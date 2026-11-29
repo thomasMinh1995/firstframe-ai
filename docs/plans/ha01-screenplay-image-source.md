@@ -159,3 +159,7 @@ chấp nhận ID dàn cảnh. Sau khi chuyển điều kiện kiểm cảnh vào
 và store giả trong bộ nhớ cho thấy yêu cầu không token hoặc token giả vẫn
 đọc được dự án tổng hợp. Store trên dev dùng SQLite và chưa có tích hợp
 Postgres. Docker Desktop tạm dừng khi kiểm tra. PR 10 vẫn chờ cả hai gate.
+
+Review tiếp tại `e9963c0` tái hiện trường hợp cảnh đích mất liên kết với
+cảnh gốc trong dàn cảnh của snapshot. Model nay kiểm liên kết lúc capture
+và lúc đọc lại. Ca hồi quy mới đỏ trước sửa rồi xanh cùng bộ 5 test HA-01.

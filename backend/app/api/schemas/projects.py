@@ -282,6 +282,9 @@ class ScreenplayImageSource(BaseModel):
         )
         if scene is None:
             raise ValueError("Không tìm thấy cảnh trong kịch bản đã lưu.")
+        outline = self.source_screenplay.source_outline
+        if not any(original.id == scene.source_scene_id for original in outline.scenes):
+            raise ValueError("Thiếu cảnh gốc trong dàn cảnh của kịch bản đã lưu.")
         if not any(block.kind == "action" and block.text.strip() for block in scene.blocks):
             raise ValueError("Cần lưu hành động của cảnh trước khi tạo ảnh.")
         return self

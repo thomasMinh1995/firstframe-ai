@@ -147,6 +147,24 @@ def test_reloaded_source_requires_a_screenplay_scene_with_written_action(project
         ScreenplayImageSource.model_validate({**stored, "target_scene_id": script.scenes[1].id})
 
 
+def test_target_must_link_to_its_frozen_outline_before_and_after_storage(project):
+    from app.api.schemas.projects import ScreenplayImageSource
+    from app.application.screenplay_image_source import capture_screenplay_image_source
+
+    script = project.screenplay
+    assert script is not None
+    target = script.scenes[0]
+    source = capture_screenplay_image_source(project, project.revision, target.id)
+    stored = source.model_dump()
+    stored["source_screenplay"]["scenes"][0]["source_scene_id"] = str(uuid4())
+    with pytest.raises(ValidationError, match="Thiếu cảnh gốc trong dàn cảnh"):
+        ScreenplayImageSource.model_validate(stored)
+
+    target.source_scene_id = str(uuid4())
+    with pytest.raises(ValidationError, match="Thiếu cảnh gốc trong dàn cảnh"):
+        capture_screenplay_image_source(project, project.revision, target.id)
+
+
 def test_ignores_save_counters_but_checks_screenplay_content_and_provenance(project):
     from app.application.screenplay_image_source import (
         capture_screenplay_image_source,
