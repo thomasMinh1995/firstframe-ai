@@ -11,6 +11,9 @@ const content = (p: Project) => {
 const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const confirmedSave = (project: Project | null, id: string) => project?.last_save_id === id
   && project.revision === project.last_save_revision;
+const plainSave = (project: Project) => !project.pending_scene_proposal_id && !project.pending_scene_previews
+  && !project.pending_staging_use && !project.pending_staging_edits
+  && !project.pending_screenplay_proposal_id && !project.pending_screenplay_previews;
 
 /** Acknowledgements update server metadata without replacing newer local input. */
 export function acknowledgeSave(current: Project, sent: Project, next: Project): Project {
@@ -108,7 +111,7 @@ export class ProjectAutosave {
     return this.state.project;
   };
 
-  private async send(sent: Project, body: SaveBody): Promise<Project> {
+  private async send(sent: Project, body: SaveBody, baseline?: Project | null): Promise<Project | null> {
     let next: Project;
     try {next = await this.write(sent, body);}
     catch (error) {
@@ -117,7 +120,20 @@ export class ProjectAutosave {
         throw error;
       }
       const remote = await this.read(sent.id).catch(() => null);
-      if (!confirmedSave(remote, body.save_id)) throw error;
+      if (!confirmedSave(remote, body.save_id)) {
+        const current = this.state.project;
+        // Recover only a rejected text save when an image advanced the revision.
+        if (error instanceof Error && "status" in error && error.status === 409 && baseline && remote
+          && this.state.saved === baseline && baseline.id === sent.id && baseline.revision === body.revision
+          && current?.id === sent.id && remote.id === sent.id && remote.revision > body.revision
+          && remote.last_save_id !== body.save_id && plainSave(sent) && plainSave(current)
+          && !equal(baseline.screenplay_sketches ?? [], remote.screenplay_sketches ?? [])
+          && sameEditableContent(baseline, remote)) {
+          this.acknowledge(baseline, remote);
+          return null;
+        }
+        throw error;
+      }
       next = remote!;
     }
     // An idempotent replay can return a newer project; it is not our acknowledgement.
@@ -149,7 +165,10 @@ export class ProjectAutosave {
         if (confirmedSave(remote, body.save_id)) this.acknowledge(sent, remote);
         else if (remote.revision !== sent.revision) throw new Error("Bản lưu đã đổi ở cửa sổ khác. Hãy tải bản sao trước khi mở lại.");
         else {
-          try {this.acknowledge(sent, await this.send(sent, body));}
+          try {
+            const next = await this.send(sent, body);
+            if (next) this.acknowledge(sent, next);
+          }
           catch (error) {
             if (!(error instanceof Error && "status" in error && error.status === 422
                 && this.state.project && content(this.state.project) !== content(sent))) throw error;
@@ -158,12 +177,15 @@ export class ProjectAutosave {
         }
       }
       this.update({error: null});
+      let allowImageRebase = mode === "autosave";
       while (this.dirty && !this.composing) {
         const sent = this.state.project!;
         const body: SaveBody = {...editableProject(sent), save_mode: mode,
           edit_session_id: this.session, save_id: this.uuid()};
         this.uncertain = {sent, body};
-        this.acknowledge(sent, await this.send(sent, body));
+        const next = await this.send(sent, body, allowImageRebase ? this.state.saved : null);
+        if (next) this.acknowledge(sent, next);
+        else allowImageRebase = false;
       }
       return this.state.project;
     };

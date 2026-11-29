@@ -2,25 +2,48 @@
 
 import {useState} from "react";
 import type {Project} from "./projectsApi";
-import {SketchImage} from "./SceneSketchPanel";
+import type {ScriptScene} from "./screenplayTypes";
+import {SketchImage, type SketchInput} from "./SceneSketchPanel";
 
 const statusLabels = {ready: "Xem thử", pending: "Đang chờ", failed: "Lượt tạo ảnh lỗi", discarded: "Đã bỏ"};
 
-export function ScreenplaySketchPanel({saved, scriptId, sceneId, dirty, onDecide, onInspect}: {
-  saved: Project; scriptId: string; sceneId: string; dirty: boolean;
+export type ScreenplaySketchProgress = {sceneId: string; receiving: boolean; label: string};
+
+export function ScreenplaySketchPanel({saved, scriptId, scene, dirty, progress, onGenerate, onDecide, onInspect}: {
+  saved: Project; scriptId: string; scene: ScriptScene; dirty: boolean;
+  progress: ScreenplaySketchProgress | null;
+  onGenerate: (input: SketchInput) => void;
   onDecide: (id: string, decision: "keep" | "discard") => void;
-  onInspect: () => Promise<boolean>;
+  onInspect: () => void;
 }) {
   const [previewId, setPreviewId] = useState<string | null>(null);
-  const attempts = (saved.screenplay_sketches ?? []).filter(({source}) =>
+  const [instructions, setInstructions] = useState("");
+  const sceneId = scene.id;
+  const all = saved.screenplay_sketches ?? [];
+  const hasAction = scene.blocks.some(block => block.kind === "action" && block.text.trim());
+  const pending = all.some(sketch => sketch.status === "pending");
+  const attempts = all.filter(({source}) =>
     source.target_scene_id === sceneId && source.source_screenplay.id === scriptId);
   const selectedId = saved.selected_screenplay_sketches?.[sceneId];
-  if (!attempts.length) return null;
+  if (!attempts.length && !hasAction && progress?.sceneId !== sceneId) return null;
 
   return <section className="scene-sketches" aria-label="Phác hình từ kịch bản">
     <details onToggle={event => { if (!event.currentTarget.open) setPreviewId(null); }}>
       <summary>Phác hình từ kịch bản</summary>
-      <button type="button" className="secondary" onClick={() => void onInspect()}>Kiểm tra ảnh đã lưu</button>
+      <label>Khoảnh khắc muốn phác · tùy chọn
+        <textarea rows={2} maxLength={1000} value={instructions} onChange={event => setInstructions(event.target.value)} />
+      </label>
+      <div className="scene-order">
+        <button type="button" disabled={!hasAction || !!progress || pending || all.length >= 20}
+          onClick={() => onGenerate({request_id: crypto.randomUUID(), scene_id: sceneId, instructions})}>
+          Tạo một hình phác
+        </button>
+        <button type="button" className="secondary" disabled={progress?.receiving} onClick={onInspect}>Kiểm tra ảnh đã lưu</button>
+      </div>
+      {progress && <p role="status">{progress.sceneId === sceneId ? progress.label
+        : progress.receiving ? "Đang phác hình cho cảnh khác." : "Hãy kiểm tra lượt ảnh đã yêu cầu ở cảnh khác."}</p>}
+      {pending && !progress && <p role="status">Có lượt ảnh đang chờ. Bạn có thể kiểm tra hoặc bỏ lượt đó.</p>}
+      {all.length >= 20 && <p role="status">Đã đủ 20 lượt phác hình từ kịch bản.</p>}
       {[...attempts].reverse().map(sketch => {
         const source = sketch.source.source_screenplay;
         const scene = source.scenes.find(item => item.id === sceneId);
