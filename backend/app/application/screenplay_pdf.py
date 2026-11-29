@@ -9,7 +9,7 @@ import unicodedata
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import Flowable, SimpleDocTemplate, CondPageBreak
+from reportlab.platypus import Flowable, SimpleDocTemplate, CondPageBreak, Image
 
 
 @lru_cache(maxsize=1)
@@ -75,33 +75,51 @@ def selection_title(selection):
     return selection.screenplay.source_outline.source.draft.title
 
 
-def filename(selection):
+def filename(selection, *, illustrated=False):
     title = unicodedata.normalize("NFKD", selection_title(selection).replace("đ", "d").replace("Đ", "D"))
     slug = re.sub(r"[^a-zA-Z0-9]+", "-", title.encode("ascii", "ignore").decode()).strip("-")[:70]
-    return f"{slug or 'screenplay'}-{selection.id}.pdf"
+    suffix = "-kem-anh" if illustrated else ""
+    return f"{slug or 'screenplay'}-{selection.id}{suffix}.pdf"
 
 
-def render_pdf(selection):
+def render_pdf(selection, *, illustrations: dict[str, bytes | None] | None = None):
     fonts()
     buffer = BytesIO()
     title = printable(selection_title(selection))
     document = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=72, rightMargin=60,
         topMargin=54, bottomMargin=54, title=title, author="", creator="", subject="",
         invariant=1, pageCompression=1)
+    # SimpleDocTemplate's default frame has 6 pt padding on all four sides.
+    width, frame_height = document.width - 12, document.height - 12
     story = []
     if title.strip():
         story.append(ScriptText(title, bold=True, size=16, heading=True))
     for scene in selection.screenplay.scenes:
         heading = ScriptText(printable(scene.heading), bold=True, heading=True)
         blocks = [ScriptText(printable(b.text), speaker=printable(b.speaker) if b.kind == "dialogue" else "") for b in scene.blocks]
-        heading.wrap(document.width - 12, 0)
-        needed = heading.height + heading.spaceBefore + heading.spaceAfter
+        heading.wrap(width, 0)
+        heading_height = heading.height + heading.spaceBefore + heading.spaceAfter
+        first_lines = 0
         if blocks:
             first = blocks[0]
-            first.wrap(document.width - 12, 0)
-            needed += (len(first.labels) + min(2, len(first.lines))) * first.leading
-        # Reserve only the beginning of a scene, not its entire potentially long first block.
-        story.extend([CondPageBreak(needed), heading, *blocks])
+            first.wrap(width, 0)
+            first_lines = (len(first.labels) + min(2, len(first.lines))) * first.leading
+        if illustrations is None or scene.id not in illustrations:
+            story.extend([CondPageBreak(heading_height + first_lines), heading, *blocks])
+            continue
+        png = illustrations[scene.id]
+        if png is None:
+            illustration = ScriptText("Ảnh minh họa đã chọn không còn khả dụng.", size=10)
+        else:
+            illustration = Image(BytesIO(png), width=width, height=width * 432 / 768)
+            illustration.spaceAfter = 10
+        _, height = illustration.wrap(width, frame_height)
+        pair_height = heading_height + illustration.getSpaceBefore() + height + illustration.getSpaceAfter()
+        if pair_height + first_lines <= frame_height:
+            story.append(CondPageBreak(pair_height + first_lines))
+        elif pair_height <= frame_height:
+            story.append(CondPageBreak(pair_height))
+        story.extend([heading, illustration, *blocks])
 
     def page_number(canvas, doc):
         canvas.saveState()

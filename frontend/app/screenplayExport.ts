@@ -9,9 +9,10 @@ export async function selectReadScreenplay(source:Project,input:ScreenplaySelect
   return projectRequest(`/${source.id}/screenplay-selections`,'POST',{revision:source.revision,...input});
 }
 
-export async function downloadScreenplayPdf(projectId:string,selectionId:string):Promise<void> {
+export async function downloadScreenplayPdf(projectId:string,selectionId:string,includeImages=false):Promise<void> {
   const base=process.env.NEXT_PUBLIC_API_BASE_URL??'http://localhost:8000';
-  const response=await authenticatedFetch(`${base}/api/projects/${encodeURIComponent(projectId)}/screenplay-selections/${encodeURIComponent(selectionId)}/pdf`,{cache:'no-store',signal:AbortSignal.timeout(45_000)});
+  const query=includeImages?'?include_images=true':'';
+  const response=await authenticatedFetch(`${base}/api/projects/${encodeURIComponent(projectId)}/screenplay-selections/${encodeURIComponent(selectionId)}/pdf${query}`,{cache:'no-store',signal:AbortSignal.timeout(45_000)});
   if(!response.ok){const error=await response.json().catch(()=>null);throw new Error(typeof error?.detail==='string'?error.detail:'Chưa tải được PDF. Bản đã chọn vẫn giữ, bạn có thể thử lại.');}
   const blob=await response.blob();
   if(!response.headers.get('content-type')?.startsWith('application/pdf')||await blob.slice(0,5).text()!=='%PDF-')throw new Error('Chưa nhận được tệp PDF hợp lệ. Bản đã chọn vẫn giữ.');
