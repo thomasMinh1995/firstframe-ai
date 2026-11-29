@@ -125,7 +125,7 @@ CI trên đúng SHA theo kế hoạch beta. Không mock để kết luận quy�
 auth gate dùng test tích hợp riêng. Không gọi Qwen/MFLUX hoặc tải model
 để chứng minh một snapshot được giữ đúng. Docs-only: RED/GREEN N/A.
 
-Nhánh triển khai giữ `codex/ff-sb-10-screenplay-image-source`, base dev
+Nhánh triển khai giữ `fix/screenplay-image-source`, base dev
 sau auth, squash; dự toán tối đa 450 dòng, trần <500 tính cả test/docs.
 Nếu cần thêm runtime/API/collection mới, đưa đúng sang HA-02 thay vì mở
 rộng PR 10. Không làm HA-02/03, auth, quota, backup hoặc Postgres trong
