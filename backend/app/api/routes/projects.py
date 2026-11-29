@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from app.api.routes.generate import _to_response, get_story_generation_service
@@ -234,14 +234,14 @@ def archive_clarifications(project: ProjectResponse, answers: list[str] | None =
 
 
 @router.get("", response_model=list[ProjectSummary])
-def list_projects():
-    return get_project_store().list()
+def list_projects(request: Request):
+    return get_project_store().list(owner_uid=request.state.owner_uid)
 
 
 @router.post("", response_model=ProjectResponse, status_code=201)
-def create_project():
+def create_project(request: Request):
     project = ProjectResponse(id=str(uuid4()), updated_at=datetime.now(UTC).isoformat())
-    return get_project_store().create(project.model_dump(exclude_computed_fields=True))
+    return get_project_store().create(project.model_dump(exclude_computed_fields=True), owner_uid=request.state.owner_uid)
 
 
 @router.get("/{project_id}", response_model=ProjectResponse)

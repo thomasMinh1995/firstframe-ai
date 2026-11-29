@@ -4,6 +4,9 @@ from pathlib import Path
 backend=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(backend),str(backend/'tests')]
 data=Path(tempfile.mkdtemp(prefix='firstframe-streaming-fixture-'))
+os.environ['PYTHON_DOTENV_DISABLED']='1'
+os.environ['AUTH_MODE']='local'
+os.environ['CORS_ORIGINS']='http://127.0.0.1:3055'
 os.environ['DATASET_DIR']=str(data/'datasets')
 from app.main import create_app
 from app.api.routes import projects

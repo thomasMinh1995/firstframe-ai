@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from app.api.routes.draft_runs import router as draft_runs_router, lifespan
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.auth import AuthenticationMiddleware, allowed_origins, router as auth_router
 from app.api.routes.dataset_branches import router as dataset_branches_router
 from app.api.routes.dataset_transfer import router as dataset_transfer_router
 from app.api.routes.datasets import router as datasets_router
@@ -21,18 +22,15 @@ def create_app() -> FastAPI:
         description="Backend foundation for the FirstFrame AI Creative Reasoning Harness.",
         version="0.1.0",
     )
+    app.add_middleware(AuthenticationMiddleware)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[
-            "http://localhost:3000",
-            "http://127.0.0.1:3000",
-            "http://localhost:3001",
-            "http://127.0.0.1:3001",
-        ],
+        allow_origins=allowed_origins(),
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.include_router(auth_router)
     app.include_router(draft_runs_router)
     app.include_router(health_router)
     app.include_router(demo_router)

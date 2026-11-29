@@ -198,12 +198,19 @@ cd backend
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-dev.txt
-uvicorn app.main:app --reload
+AUTH_MODE=local uvicorn app.main:app --host 127.0.0.1 --no-proxy-headers --reload
 ```
 
 Create `backend/.env` from `backend/.env.example`. With `AI_PROVIDER=auto` (the default),
 a non-empty `OPENAI_API_KEY` selects OpenAI; a missing or blank key selects Ollama.
 `MODEL` still configures the OpenAI model; `OLLAMA_MODEL` configures the local model.
+
+`AUTH_MODE=local` is for direct loopback development. Keep Google mode for hosted
+instances. Google mode is the backend default and needs `FIREBASE_PROJECT_ID`,
+Firebase Admin application default credentials, and the matching frontend Google
+configuration. Set `CORS_ORIGINS` to the trusted frontend origins when deployed.
+`ADMIN_UIDS` accepts a comma-separated allowlist for datasets and demos. Project
+ownership applies to administrators as well. The `/health` route remains public.
 
 To use Ollama without an OpenAI key:
 
