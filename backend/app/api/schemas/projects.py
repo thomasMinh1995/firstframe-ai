@@ -349,6 +349,7 @@ class ScreenplaySelection(BaseModel):
     source_revision: int = Field(ge=0)
     source_version_id: Literal["current"] | SceneId
     screenplay: Screenplay
+    screenplay_sketch_ids: dict[SceneId, SceneId] = Field(default_factory=dict)
 
 
 class SceneOutlineVersion(BaseModel):

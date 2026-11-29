@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from typing import Literal
 from uuid import uuid4
 
 from pydantic import ValidationError
@@ -16,6 +17,7 @@ from app.application.progress import progress_step
 from app.application.screenplay_writing import PROMPT_VERSION, ScreenplayContextTooLarge, write_scene
 from app.application.screenplay_composition import SceneSourceConflict
 from app.application.screenplay_revisions import validate_request
+from app.application.screenplay_image_source import screenplay_image_source_matches
 from app.infrastructure.provider_factory import create_provider
 
 
@@ -24,6 +26,35 @@ def get_screenplay_provider():
 
 
 router = APIRouter(prefix="/api/projects", tags=["screenplays"])
+
+
+def read_source(project: ProjectResponse, source_version_id: str) -> Screenplay:
+    script = project.screenplay if source_version_id == "current" else next(
+        (v.screenplay for v in project.screenplay_versions if v.id == source_version_id), None)
+    if script is None:
+        raise HTTPException(404, "Không tìm thấy bản kịch bản đã lưu trong dự án.")
+    return script
+
+
+def kept_illustrations(project: ProjectResponse, script: Screenplay) -> dict[str, str]:
+    scenes = {scene.id for scene in script.scenes}
+    result = {}
+    for sketch in project.screenplay_sketches:
+        scene_id = sketch.source.target_scene_id
+        if (scene_id in scenes and project.selected_screenplay_sketches.get(scene_id) == sketch.id
+                and sketch.status == "ready" and sketch.asset_id
+                and screenplay_image_source_matches(sketch.source, script)):
+            result[scene_id] = sketch.id
+    return result
+
+
+@router.get("/{project_id}/screenplay-illustrations")
+def preview_screenplay_illustrations(project_id: str, source_version_id: Literal["current"] | SceneId):
+    with projects.project_errors():
+        project = projects.load_project(project_id)
+        script = read_source(project, source_version_id)
+        return {"revision": project.revision, "source_version_id": source_version_id,
+                "screenplay_sketch_ids": kept_illustrations(project, script)}
 
 
 @router.post("/{project_id}/screenplay-selections", response_model=ProjectResponse)
@@ -37,10 +68,7 @@ def select_screenplay(project_id: str, request: SelectScreenplay):
             return project
         if project.revision != request.revision:
             raise projects.ProjectConflict
-        script = project.screenplay if request.source_version_id == "current" else next(
-            (v.screenplay for v in project.screenplay_versions if v.id == request.source_version_id), None)
-        if script is None:
-            raise HTTPException(404, "Không tìm thấy bản kịch bản đã lưu trong dự án.")
+        script = read_source(project, request.source_version_id)
         incomplete = [str(i + 1) for i, s in enumerate(script.scenes)
             if not s.heading.strip() or not s.blocks or any(
                 not b.text.strip() or (b.kind == "dialogue" and not b.speaker.strip()) for b in s.blocks)]
@@ -51,7 +79,8 @@ def select_screenplay(project_id: str, request: SelectScreenplay):
             raise HTTPException(422, "Đã đủ 100 lần chọn nguồn; nguồn đã chọn vẫn giữ, bạn vẫn tự sửa và lưu được.")
         project.screenplay_selections.append(ScreenplaySelection(id=request.request_id,
             created_at=datetime.now(UTC).isoformat(), source_revision=project.revision,
-            source_version_id=request.source_version_id, screenplay=script.model_copy(deep=True)))
+            source_version_id=request.source_version_id, screenplay=script.model_copy(deep=True),
+            screenplay_sketch_ids=kept_illustrations(project, script)))
         return projects.save_project(project)
 
 

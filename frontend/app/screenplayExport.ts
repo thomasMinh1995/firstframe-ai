@@ -2,9 +2,10 @@ import { authenticatedFetch } from "./authRequest";
 import {projectRequest,type Project} from './projectsApi';
 import type {Screenplay,ScreenplaySelectionInput} from './screenplayTypes';
 
-export async function selectReadScreenplay(source:Project,input:ScreenplaySelectionInput,read:Screenplay):Promise<Project> {
+export async function selectReadScreenplay(source:Project,input:ScreenplaySelectionInput,read:Screenplay,previewRevision?:number):Promise<Project> {
   const target=input.source_version_id==='current'?source.screenplay:source.screenplay_versions?.find(v=>v.id===input.source_version_id)?.screenplay;
   if(!target||JSON.stringify(target)!==JSON.stringify(read))throw new Error('Bản để xuất đã đổi trong lúc lưu. Hãy đọc lại và chọn đúng bản trước khi tải PDF.');
+  if(previewRevision!==undefined&&source.revision!==previewRevision)throw new Error('Bản lưu đã đổi sau khi đối chiếu ảnh. Hãy xem lại bản đọc trước khi chọn.');
   return projectRequest(`/${source.id}/screenplay-selections`,'POST',{revision:source.revision,...input});
 }
 

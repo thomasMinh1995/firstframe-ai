@@ -142,7 +142,7 @@ export async function streamProjectOperation(
   }
 }
 
-function sameJson(a: unknown, b: unknown): boolean {
+export function sameJson(a: unknown, b: unknown): boolean {
   const sorted = (_key: string, value: unknown) => isRecord(value) && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value;
   return JSON.stringify(a, sorted) === JSON.stringify(b, sorted);
@@ -195,6 +195,16 @@ export async function projectRequest(path: string, method = "GET", body?: unknow
   if (!isProject(data)) throw new Error("Dự án trả về không hợp lệ. Nội dung đang sửa được giữ nguyên.");
   return data;
 }
+export async function screenplayIllustrations(projectId: string, sourceVersionId: string) {
+  const query = new URLSearchParams({source_version_id: sourceVersionId});
+  const data = await request(`/${encodeURIComponent(projectId)}/screenplay-illustrations?${query}`);
+  if (!isRecord(data) || typeof data.revision !== 'number' || !Number.isInteger(data.revision) || data.revision < 0
+    || data.source_version_id !== sourceVersionId || !isSketchIdMap(data.screenplay_sketch_ids)) {
+    throw new Error('Danh sách ảnh của bản đọc không hợp lệ.');
+  }
+  return {revision: data.revision, ids: data.screenplay_sketch_ids};
+}
+
 export function sceneSketchUrl(projectId: string, sketchId: string, kind: "scene-sketches" | "screenplay-sketches" = "scene-sketches"): string {
   return `${baseUrl}/api/projects/${encodeURIComponent(projectId)}/${kind}/${encodeURIComponent(sketchId)}/image`;
 }
@@ -298,9 +308,7 @@ export function isProject(value: unknown): value is Project {
     && (value.applicable_sketch_ids === undefined || (Array.isArray(value.applicable_sketch_ids) && value.applicable_sketch_ids.every(uuid)))
     && (value.screenplay_sketches === undefined || (Array.isArray(value.screenplay_sketches)
       && value.screenplay_sketches.length <= 20 && value.screenplay_sketches.every(isScreenplaySketch)))
-    && (value.selected_screenplay_sketches === undefined || (isRecord(value.selected_screenplay_sketches)
-      && !Array.isArray(value.selected_screenplay_sketches)
-      && Object.entries(value.selected_screenplay_sketches).every(([key, id]) => uuid(key) && uuid(id))))
+    && (value.selected_screenplay_sketches === undefined || isSketchIdMap(value.selected_screenplay_sketches))
     && (value.applicable_screenplay_sketch_ids === undefined || (Array.isArray(value.applicable_screenplay_sketch_ids)
       && value.applicable_screenplay_sketch_ids.every(uuid)))
     && (value.applicable_scene_proposal_ids === undefined || strings(value.applicable_scene_proposal_ids))
@@ -454,9 +462,15 @@ function isScreenplayProposal(v:unknown):v is ScreenplayProposal {
     &&(!['ready','applied'].includes(String(v.status))||v.scene!==null);
 }
 
+function isSketchIdMap(value: unknown): value is Record<string,string> {
+  return isRecord(value) && !Array.isArray(value) && Object.entries(value).every(([scene, id]) => uuid(scene) && uuid(id));
+}
+
 function isScreenplaySelection(v:unknown):v is ScreenplaySelection {
-  return isRecord(v)&&uuid(v.id)&&typeof v.created_at==='string'&&Number.isInteger(v.source_revision)&&Number(v.source_revision)>=0
-    &&(v.source_version_id==='current'||uuid(v.source_version_id))&&isScreenplay(v.screenplay)&&!unfinishedScriptScenes(v.screenplay).length;
+  if (!isRecord(v)||!uuid(v.id)||typeof v.created_at!=='string'||!Number.isInteger(v.source_revision)||Number(v.source_revision)<0
+    ||(v.source_version_id!=='current'&&!uuid(v.source_version_id))||!isScreenplay(v.screenplay)||unfinishedScriptScenes(v.screenplay).length) return false;
+  const {screenplay, screenplay_sketch_ids: ids}=v;
+  return ids===undefined || (isSketchIdMap(ids) && Object.keys(ids).every(id=>screenplay.scenes.some(scene=>scene.id===id)));
 }
 
 function isScreenplayReview(v:unknown):v is ScreenplayReview {

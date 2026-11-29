@@ -3,7 +3,7 @@ export type ScriptBlock = {id: string; kind: "action" | "dialogue"; text: string
 export type ScriptScene = {id: string; source_scene_id: string; heading: string; blocks: ScriptBlock[]};
 export type Screenplay = {id: string; version: number; scenes: ScriptScene[]; source_revision: number; source_outline: SceneOutline; provenance?: Record<string, import('./provenance').TextProvenance>};
 export type ScreenplayVersion = {id: string; created_at: string; screenplay: Screenplay};
-export type ScreenplaySelection = {id:string;created_at:string;source_revision:number;source_version_id:string;screenplay:Screenplay};
+export type ScreenplaySelection = {id:string;created_at:string;source_revision:number;source_version_id:string;screenplay:Screenplay;screenplay_sketch_ids?:Record<string,string>};
 export type ScreenplaySelectionInput = {request_id:string;source_version_id:string};
 export function unfinishedScriptScenes(script:Screenplay):ScriptScene[] {
   return script.scenes.filter(s=>!s.heading.trim()||!s.blocks.length||s.blocks.some(b=>!b.text.trim()||(b.kind==='dialogue'&&!b.speaker.trim())));

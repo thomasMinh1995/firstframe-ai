@@ -89,8 +89,10 @@ def test_legacy_storage_and_selection_quota_keep_manual_path(written):
     raw=store.get(p['id']);raw.pop('screenplay_selections',None);store.save(raw,raw['revision'])
     p=client.get(url).json();assert p['screenplay_selections']==[] and p['screenplay_handoff'] is None
     p=select(client,p)[0].json();first=deepcopy(p['screenplay_handoff'])
-    raw=store.get(p['id']);raw['screenplay_selections']=[{**raw['screenplay_selections'][0],'id':str(uuid4())} for _ in range(100)];store.save(raw,raw['revision'])
+    raw=store.get(p['id']);raw['screenplay_selections'][0].pop('screenplay_sketch_ids')
+    raw['screenplay_selections']=[{**raw['screenplay_selections'][0],'id':str(uuid4())} for _ in range(100)];store.save(raw,raw['revision'])
     full=client.get(url).json();assert select(client,full)[0].status_code==422
+    assert full['screenplay_handoff']['screenplay_sketch_ids']=={}
     body=edit(full);body['screenplay']['scenes'][0]['blocks'][0]['text']='Tự sửa sau khi đủ số lần chọn.'
     r=client.put(url,json=body);assert r.status_code==200,r.text
     assert r.json()['screenplay_handoff']==full['screenplay_handoff']
