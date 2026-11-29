@@ -68,7 +68,7 @@ export type ProgressEvent = {
 export type PlanCheckpoint = {type: "checkpoint"; stage: "plan_checkpoint"; generation_id: string; project: Project};
 
 export async function streamProjectOperation(
-  project: Project, kind: "analyze" | "plan" | "review" | "scene-suggestions" | "scene-sketches" | "screenplay-proposals" | "screenplay-reviews",
+  project: Project, kind: "analyze" | "plan" | "review" | "scene-suggestions" | "scene-sketches" | "screenplay-sketches" | "screenplay-proposals" | "screenplay-reviews",
   onProgress: (event: ProgressEvent) => void, language: UiLanguage = "vi", input?: SceneWritingInput | SceneSuggestionInput | {request_id: string; scene_id: string; instructions: string},
   onCheckpoint?: (event: PlanCheckpoint) => void,
 ): Promise<Project> {

@@ -89,6 +89,58 @@ const { openScriptScene } = require('./screenplay-browser-helpers.cjs');
     assert.ok(await attempt(attempts[0]).getByRole('button', {name:'Giữ hình phác này'}).isDisabled());
     await attempt(attempts[0]).getByText(original, {exact:true}).waitFor();
     assert.equal((await json('/__test/state')).image_requests, startCount);
-    console.log('PASS screenplay image panel: M3 source and PNG, explicit keep/discard, reload, scene IDs and stale source');
+
+    const requests = [];
+    let release, received, dropResponse = false;
+    const held = new Promise(resolve => { release = resolve; });
+    const stored = new Promise(resolve => { received = resolve; });
+    await page.route('**/screenplay-sketches/stream', async route => {
+      if (route.request().method() !== 'POST') return route.continue();
+      requests.push(route.request().postDataJSON());
+      const response = await route.fetch();
+      assert.equal(response.status(), 200);
+      if (dropResponse) { await route.abort(); return; }
+      await response.body();
+      received();
+      await held;
+      await route.fulfill({response});
+    });
+    const editor = area.getByLabel('Editor liền mạch', {exact:true}).locator('textarea');
+    const create = panel.getByRole('button', {name:'Tạo một hình phác', exact:true});
+    const sceneA = 'An đặt thư còn kín lên bàn.';
+    const sceneB = 'Bình đứng ở cửa và chờ.';
+    try {
+      await editor.fill(sceneA);
+      await create.click({timeout:5000});
+      await Promise.race([stored, new Promise((_,reject) => {
+        setTimeout(() => reject(new Error('Image stream did not reach the fixture')), 10000).unref();
+      })]);
+      const entry = (await json(url)).screenplay_sketches.at(-1);
+      assert.equal(requests[0].revision, entry.source.source_revision);
+      assert.ok(requests[0].revision > latest.revision, 'save text before generating');
+      assert.equal(entry.source.target_scene_id, sceneId);
+      assert.equal(entry.source.source_screenplay.scenes[0].blocks[0].text, sceneA);
+      await openScriptScene(area, 1);
+      await editor.fill(sceneB);
+      await page.waitForFunction(async ({api,url,text}) => {
+        const remote = await fetch(api + url).then(response => response.json());
+        return remote.screenplay.scenes[1].blocks[0]?.text === text;
+      }, {api,url,text:sceneB}, {timeout:10000});
+      assert.equal((await json(url)).selected_screenplay_sketches[sceneId], attempts[0]);
+      assert.equal(await editor.inputValue(), sceneB);
+      assert.equal(requests.length, 1);
+    } finally { release(); }
+    await openScriptScene(area);
+    await panel.locator('summary').click();
+    await attempt(requests[0].request_id).getByRole('button', {name:'Xem hình phác'}).waitFor();
+    dropResponse = true;
+    await create.click();
+    await panel.getByText(/Chưa rõ kết quả/).waitFor();
+    assert.ok(await create.isDisabled());
+    await panel.getByRole('button', {name:'Kiểm tra ảnh đã lưu'}).click();
+    await attempt(requests[1].request_id).getByRole('button', {name:'Xem hình phác'}).waitFor();
+    assert.equal(requests.length, 2, 'one POST per explicit request');
+    assert.equal((await json('/__test/state')).image_requests, startCount + 2);
+    console.log('PASS screenplay images: view/keep/discard, stale source, concurrent scene autosave and lost stream recovery');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

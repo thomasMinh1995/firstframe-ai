@@ -17,6 +17,8 @@ import { StoryPlanEditor, type DraftField } from "./StoryPlanEditor";
 import type { Scene, SceneSuggestionInput } from "./sceneTypes";
 import {sceneAfterAdoption} from "./draftWorkflowActions";
 import { ScreenplayEditor, ScreenplayHistory } from "./ScreenplayEditor";
+import type { SketchInput } from "./SceneSketchPanel";
+import type { ScreenplaySketchProgress } from "./ScreenplaySketchPanel";
 import { SceneHistory, SavedOutline, SceneOutlineEditor } from "./SceneOutlineEditor";
 import { ClarificationConversation } from "./ClarificationConversation";
 import "./storyWorkspace.css";
@@ -26,7 +28,7 @@ import { OperationProgress } from "./OperationProgress";
 import {PlanCheckpointReader, type PlanReading} from "./PlanCheckpointReader";
 import { OnboardingTour, useOnboarding } from "./OnboardingTour";
 import type { TourStep } from "./onboardingState";
-import { applyProgress, progressLanguage, type OperationStep } from "./progressState";
+import { applyProgress, progressCopy, progressLanguage, type OperationStep } from "./progressState";
 import { workspaceFallbackStage } from "./workspaceToolState";
 import { feedbackGuidance, sectionLabels } from "./storyLabels";
 import { responseLanguageLabels, type ResponseLanguage } from "./language";
@@ -48,8 +50,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   activeProjectId.current = project?.id;
   const [planReading, setPlanReading] = useState<PlanReading | null>(null);
   const visiblePlanReading = planReading?.projectId === project?.id ? planReading : null;
-  useEffect(() => { streamEpoch.current++; setPlanReading(null); }, [project?.id]);
-  useEffect(() => () => { streamEpoch.current++; }, []);
+  const [sketchProgress, setSketchProgress] = useState<ScreenplaySketchProgress | null>(null);
+  const sketchRequest = useRef<string | null>(null);
+  useEffect(() => { streamEpoch.current++; sketchRequest.current = null; setPlanReading(null); setSketchProgress(null); }, [project?.id]);
+  useEffect(() => () => { streamEpoch.current++; sketchRequest.current = null; }, []);
   const candidateFlush = useRef<()=>Promise<void>>(async()=>{});
   const registerCandidateFlush=useCallback((fn:()=>Promise<void>)=>{candidateFlush.current=fn;return()=>{if(candidateFlush.current===fn)candidateFlush.current=async()=>{}}},[]);
   const draftStart = useRef<{projectId:string;revision:number;request_id:string}|null>(null);
@@ -161,6 +165,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     const previous = autosave.getSnapshot().project;
     const next = await autosave.inspect(refreshSelections);
     if (next) syncProjectUi(next, previous);
+    return next;
   }
   useEffect(() => {
     let cancelled = false;
@@ -213,6 +218,64 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   }
   const persist = (retry = false) => autosave.flush("autosave", retry);
   const currentRevision = () => autosave.getSnapshot().project!.revision;
+
+  async function inspectScreenplaySketches() {
+    const request = sketchRequest.current;
+    await run("Đang kiểm tra ảnh kịch bản đã lưu…", async () => {
+      if (autosave.getSnapshot().project?.id !== project?.id) return;
+      const next = await inspectProject();
+      if (next && sketchRequest.current === request) {
+        sketchRequest.current = null;
+        setSketchProgress(null);
+      }
+    });
+  }
+
+  async function createScreenplaySketch(input: SketchInput) {
+    if (!project?.screenplay || operation.current || sketchRequest.current) return;
+    const scriptId = project.screenplay.id;
+    const sceneId = input.scene_id;
+    sketchRequest.current = input.request_id;
+    const current = () => sketchRequest.current === input.request_id && autosave.getSnapshot().project?.id === project.id;
+    const prepared: {source?: Project} = {};
+    await run("Đang lưu nguồn hình phác…", async () => {
+      await persist();
+      const source = autosave.getSnapshot().saved;
+      if (!current()) return;
+      const scene = source?.screenplay?.scenes.find(item => item.id === sceneId);
+      if (!source || source.id !== project.id || source.screenplay?.id !== scriptId || autosave.dirty
+        || !scene?.blocks.some(block => block.kind === "action" && block.text.trim())) {
+        throw new Error("Hãy lưu hành động của cảnh trước khi phác hình.");
+      }
+      if ((source.screenplay_sketches?.length ?? 0) >= 20 || source.screenplay_sketches?.some(item => item.status === "pending")) {
+        throw new Error("Hãy kiểm tra lượt ảnh đang chờ hoặc giới hạn 20 lượt của dự án.");
+      }
+      prepared.source = source;
+      setSketchProgress({sceneId, receiving: true, label: "Đang phác hình từ kịch bản…"});
+    });
+    if (!current()) return;
+    const source = prepared.source;
+    if (!source) { sketchRequest.current = null; return; }
+
+    const language = progressLanguage(source.response_language);
+    const labels: Record<string, string> = progressCopy[language].stages;
+    try {
+      const result = await streamProjectOperation(source, "screenplay-sketches", event => {
+        if (current() && event.status === "active" && labels[event.stage]) {
+          setSketchProgress({sceneId, receiving: true, label: labels[event.stage]});
+        }
+      }, language, input);
+      if (!current()) return;
+      const sketch = result.screenplay_sketches?.find(item => item.id === input.request_id);
+      if (sketch?.source.target_scene_id !== sceneId || sketch.source.source_revision !== source.revision
+        || sketch.source.source_screenplay.id !== scriptId) throw new Error("Kết quả ảnh không khớp yêu cầu.");
+      setSketchProgress({sceneId, receiving: false, label: "Đã nhận kết quả. Kiểm tra ảnh đã lưu."});
+      await inspectScreenplaySketches();
+    } catch (caught) {
+      if (current()) setSketchProgress({sceneId, receiving: false, label: `Chưa rõ kết quả. ${message(caught)}`});
+    }
+  }
+
   function action(kind: "analyze" | "plan" | "review", confirmedKey?: string) {
     if (operation.current) return;
     if (kind === "plan" && confirmedKey !== decisionKey) return;
@@ -678,6 +741,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               const target=document.getElementById("workspace-script");revealWorkspaceTarget(target);target?.scrollIntoView({block:"start"});target?.focus({preventScroll:true});
             })} />}
           {saved && <ScreenplayEditor initialScene={adoptedScene} onInitialSceneOpened={()=>setAdoptedScene(null)} busy={!!busy} key={`script:${project.id}`} project={project} savedProject={saved} dirty={dirty}
+            sketchProgress={sketchProgress} onSketchGenerate={createScreenplaySketch} onSketchInspect={inspectScreenplaySketches}
             onSketchDecision={(id, decision) => void run("Đang lưu lựa chọn hình phác kịch bản…", async () => {
               const baseline = autosave.getSnapshot().saved;
               if (baseline?.id !== project.id || baseline.screenplay?.id !== project.screenplay?.id) return;

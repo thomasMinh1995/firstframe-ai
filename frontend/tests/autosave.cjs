@@ -123,5 +123,36 @@ const acknowledge = (sent,body) => ({...structuredClone(sent),revision:sent.revi
  // A response for an old project must never replace the newly opened project.
  const gate=deferred(),old=project(),other=project();const switched=new ProjectAutosave(async(sent,body)=>{await gate.promise;return acknowledge(sent,body);},async()=>old,5,randomUUID);
  switched.accept(old);switched.setProject(p=>({...p,title:'Đang lưu'}));const pending=switched.flush();switched.accept(other);gate.resolve();await assert.rejects(pending,/không khớp/);assert.equal(switched.getSnapshot().project.id,other.id);
- console.log('PASS autosave: serialization, newer input, exact acknowledgement recovery, explicit retry, conflict, IME, server versions and project isolation');
+ // A rejected text PUT may rebase once over a sketch revision, with the latest buffer.
+ for (const scenario of ['sketch','other-tab','lost-response','second-conflict','selection']) {
+   const base=project(),requests=[],id=randomUUID();
+   const image={id,status:'ready'};
+   let server={...base,revision:2,screenplay_sketches:[image]};
+   if(scenario==='other-tab')server.title='Chữ từ tab khác';
+   if(scenario==='selection')server.selected_screenplay_sketches={[randomUUID()]:id};
+   const autosave=new ProjectAutosave(async(sent,body)=>{
+     requests.push(body);
+     if(requests.length===1 && scenario==='lost-response')throw Error('Mất phản hồi');
+     if(requests.length===1 || scenario==='second-conflict')throw Object.assign(Error('Revision 409'),{status:409});
+     return server=acknowledge(sent,body);
+   },async()=>{
+     autosave.setProject(current=>({...current,title:'Chữ gõ thêm trong GET'}));
+     return server;
+   },5,randomUUID);
+   autosave.accept(base);
+   autosave.setProject(current=>({...current,title:'Chữ lúc gửi'}));
+   if(scenario==='sketch'){
+     await autosave.flush();
+     assert.equal(autosave.getSnapshot().saved.title,'Chữ gõ thêm trong GET');
+     assert.equal(autosave.dirty,false);
+   }else{
+     await assert.rejects(autosave.flush(),/409|Mất phản hồi/);
+     assert.equal(autosave.getSnapshot().project.title,'Chữ gõ thêm trong GET');
+     assert.ok(autosave.dirty);
+   }
+   const retried=scenario==='sketch'||scenario==='second-conflict';
+   assert.equal(requests.length,retried?2:1);
+   if(retried){assert.equal(requests[1].revision,2);assert.notEqual(requests[1].save_id,requests[0].save_id);}
+ }
+ console.log('PASS autosave: serialization, exact acknowledgement, guarded image revision recovery, conflicts, IME and project isolation');
 })().catch(error=>{console.error(error);process.exit(1);});
