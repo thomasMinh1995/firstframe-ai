@@ -269,6 +269,12 @@ def screenplay_content(script: Screenplay) -> dict:
     return data
 
 
+class ScreenplayImageSource(BaseModel):
+    source_revision: int = Field(ge=0)
+    source_screenplay: Screenplay
+    target_scene_id: SceneId
+
+
 class ScreenplayProposal(BaseModel):
     scope: Literal["scene", "blocks"] = "scene"
     dialogue_only: bool = False

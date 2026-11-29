@@ -39,10 +39,12 @@ không phải nghiệm thu đã đạt; kiểm kỹ thuật và chất lượng 
 14. Với mỗi PR giữ raw evidence, cả lỗi và ngân sách đã dùng; không chỉ chọn lượt đẹp. Tham chiếu nơi lưu bền vững, không đẩy raw/private evidence lớn vào PR để vượt giới hạn.
 15. Quy tắc này không phải lệnh mở/merge PR, deploy, nhắn quản trị viên hoặc mời người dùng trong đợt lập plan.
 
-## Cách ly dữ liệu: đã chốt SQLite
-**Quyết định ngày 23/11/2026:** trước mắt dùng SQLite theo xác nhận của chủ sản phẩm.
+## Cách ly dữ liệu
+SQLite là nền kiểm thử trước HA-01, theo quyết định ngày 23/11/2026.
+Từ HA-01, chủ sản phẩm yêu cầu Postgres local riêng cho test cần DB.
+Store và fixture trên dev `cf8da7d` vẫn dùng SQLite. Test tích hợp HA-01 cần
+lớp lưu trữ và fixture tương thích Postgres trong PR nền riêng.
 Mọi project/dataset/ảnh thử nằm trong thư mục tạm riêng của từng test; không dùng backend/.data hoặc DB thật.
-Không chuyển sang Postgres trong kế hoạch này. Nếu sau này có nhu cầu, lập kế hoạch migration riêng.
 - Luôn dùng checkout sạch không có .env/.env.local/.env.test và không copy/symlink env, DB, ảnh riêng từ workspace chính.
 - Backend đặt PYTHON_DOTENV_DISABLED=1 từ đầu tiến trình; phiên bản python-dotenv sử dụng phải hỗ trợ và có test xác nhận. Không tin chỉ vào biến này nếu chưa kiểm.
 - Next.js cũng tự nạp env riêng: chạy từ checkout sạch, không mang env file theo. Giá trị cần cho QA truyền tường minh bằng môi trường đã kiểm, không lấy secret production.
@@ -78,7 +80,7 @@ Dự toán dưới đây là giới hạn lập kế hoạch, chưa phải số 
 | 7 | BK-06 | feat/ff-sb-07-dialogue-revision | PR 4, 6. | 450 |
 | 8 | BK-07 backend | codex/ff-sb-08-feedback-source | PR 3–6; chỉ triển khai khi đã chốt lỗi cần sửa. | 400 |
 | 9 | BK-07 frontend | codex/ff-sb-09-feedback-reading | PR 8. | 350 |
-| 10 | HA-01 | codex/ff-sb-10-screenplay-image-source | PR 1; nền đăng nhập/phân quyền phải đã merge vào dev. | 450 |
+| 10 | [HA-01 — Nguồn ảnh kịch bản](../ha01-screenplay-image-source.md) | codex/ff-sb-10-screenplay-image-source | PR 1, auth/phân quyền trên dev và test tích hợp bằng Postgres local. | 450 |
 | 11 | HA-02 backend | codex/ff-sb-11-scene-image-generation | PR 10; provider và trần chi phí/thời gian được chốt. | 450 |
 | 12 | HA-02 frontend | codex/ff-sb-12-scene-image-panel | PR 11. | 400 |
 | 13 | HA-03 bản đọc | codex/ff-sb-13-illustrated-reader | PR 12; chốt cách chọn snapshot ảnh trước triển khai. | 350 |
