@@ -678,6 +678,21 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               const target=document.getElementById("workspace-script");revealWorkspaceTarget(target);target?.scrollIntoView({block:"start"});target?.focus({preventScroll:true});
             })} />}
           {saved && <ScreenplayEditor initialScene={adoptedScene} onInitialSceneOpened={()=>setAdoptedScene(null)} busy={!!busy} key={`script:${project.id}`} project={project} savedProject={saved} dirty={dirty}
+            onSketchDecision={(id, decision) => void run("Đang lưu lựa chọn hình phác kịch bản…", async () => {
+              const baseline = autosave.getSnapshot().saved;
+              if (baseline?.id !== project.id || baseline.screenplay?.id !== project.screenplay?.id) return;
+              if (decision === "keep" && (autosave.dirty || !baseline.applicable_screenplay_sketch_ids?.includes(id))) {
+                throw new Error("Hãy lưu kịch bản và kiểm tra nguồn ảnh trước khi giữ.");
+              }
+              const next = await projectRequest(`/${baseline.id}/screenplay-sketches/${id}/${decision}`, "POST", {revision: baseline.revision});
+              if (next.id !== baseline.id || next.revision !== baseline.revision + 1 || autosave.getSnapshot().saved !== baseline) {
+                throw new Error("Bản đang xem đã đổi. Hãy kiểm tra ảnh đã lưu.");
+              }
+              setSaved(next);
+              setProject(current => current?.id === next.id ? {...current, revision: next.revision,
+                screenplay_sketches: next.screenplay_sketches, selected_screenplay_sketches: next.selected_screenplay_sketches,
+                applicable_screenplay_sketch_ids: next.applicable_screenplay_sketch_ids} : current);
+            })}
             onDownloadPdf={id=>run("Đang tải PDF bản đã chọn…",async()=>{await downloadScreenplayPdf(project.id,id);setNotice("Đã tải PDF đúng bản kịch bản đã chọn.");})}
             onSelectSource={(input,read)=>run("Đang chọn đúng bản đã đọc và tải PDF…",async()=>{
               const source=await persist();if(!source)return;

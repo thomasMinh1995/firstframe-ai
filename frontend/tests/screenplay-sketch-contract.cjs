@@ -1,5 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
+const {randomUUID}=require('node:crypto');
 const {screenplaySketches}=require(process.argv[2]+'/screenplaySketches.js');
+const {editableProject,isProject,sameEditableContent}=require(process.argv[2]+'/projectsApi.js');
 const p=JSON.parse(fs.readFileSync('../docs/evaluations/m3-scene-review-qwen7b-2026-10-27/inputs.json','utf8'))[0].project;
 const outline=structuredClone(p.screenplay.source_outline),id=outline.scenes[0].id;
 const image={id:'image',scene_id:id,status:'ready',asset_id:'asset',source_outline:structuredClone(outline)};
@@ -21,4 +23,21 @@ assert.deepEqual(screenplaySketches(saved,outline),{},'never join by title/posit
 for(const status of ['failed','discarded','pending']){image.status=status;assert.deepEqual(screenplaySketches(saved,outline),{});}
 image.status='ready';image.asset_id=null;assert.deepEqual(screenplaySketches(saved,outline),{});image.asset_id='asset';
 saved.selected_scene_sketches={};assert.deepEqual(screenplaySketches(saved,outline),{},'never choose an unselected image');
-console.log('PASS M3 sketch contract: exact snapshot + intent, stable key order, ID selection, status/asset guards, no mutation of sources');
+const attemptId=randomUUID(),sceneId=p.screenplay.scenes[0].id;
+const attempt={id:attemptId,created_at:p.updated_at,instructions:'',prompt:'Phong bì',prompt_version:'screenplay-sketch-direct-v1',
+  provider:'mflux',model:'fixture',parameters:{},status:'ready',asset_id:randomUUID(),error:null,duration_seconds:1,
+  source:{source_revision:p.revision,source_screenplay:p.screenplay,target_scene_id:sceneId}};
+const withM3={...p,screenplay_sketches:[attempt],selected_screenplay_sketches:{},applicable_screenplay_sketch_ids:[attemptId]};
+assert.ok(isProject(p),'legacy project may omit M3 sketch fields');
+assert.ok(isProject(withM3),'valid saved snapshot');
+assert.equal(isProject({...withM3,screenplay_sketches:[{...attempt,source:{...attempt.source,target_scene_id:randomUUID()}}]}),false);
+assert.equal(isProject({...withM3,screenplay_sketches:[{...attempt,source:{...attempt.source,source_screenplay:{}}}]}),false);
+assert.equal(isProject({...withM3,screenplay_sketches:[{...attempt,source:{...attempt.source,source_revision:-1}}]}),false);
+assert.equal(isProject({...withM3,screenplay_sketches:Array(21).fill(attempt)}),false);
+assert.equal(isProject({...withM3,selected_screenplay_sketches:[]}),false);
+assert.equal(isProject({...withM3,applicable_screenplay_sketch_ids:['wrong']}),false);
+assert.deepEqual(editableProject(withM3),editableProject(p),'M3 image metadata is read-only');
+assert.equal(sameEditableContent(p,withM3),true,'a new preview does not change editable content');
+assert.equal(sameEditableContent(withM3,{...withM3,selected_screenplay_sketches:{[sceneId]:attemptId}}),false);
+assert.equal(sameEditableContent(withM3,{...withM3,screenplay_sketches:[{...attempt,status:'discarded'}]}),false);
+console.log('PASS M3 sketch contract: frozen sources, read-only metadata, legacy guards and explicit decisions');

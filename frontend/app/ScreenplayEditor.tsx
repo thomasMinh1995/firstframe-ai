@@ -10,6 +10,7 @@ import {ScreenplayReading, SavedScript} from "./ScreenplayReading";
 import {stagingLabels, type StagingKey} from "./sceneTypes";
 import {screenplaySketches} from "./screenplaySketches";
 import {SketchImage} from "./SceneSketchPanel";
+import {ScreenplaySketchPanel} from "./ScreenplaySketchPanel";
 import {ScriptSceneFields} from "./ScriptSceneFields";
 import {ContinuousSceneEditor} from "./ContinuousSceneEditor";
 import {ScreenplayProposals} from "./ScreenplayProposals";
@@ -20,7 +21,7 @@ import "./screenplay.css";
 
 const undoContent = (script: Screenplay) => JSON.stringify({id:script.id, scenes:script.scenes, source:script.source_outline.id});
 
-export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, savedProject, onSelectSource, onDownloadPdf, onSourceInspect, dirty, sourceDirty, onChange, onStart, onSave, onInspect, onWrite, onProposalInspect, onPreview, onDiscard, canUse, onReview, onReviewInspect, onReviewDiscard, onReviewAssess, canNavigateReview,onApply,onUndoProposal,onStructural,busy=false}: {
+export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, savedProject, onSelectSource, onDownloadPdf, onSourceInspect, dirty, sourceDirty, onChange, onStart, onSave, onInspect, onSketchDecision, onWrite, onProposalInspect, onPreview, onDiscard, canUse, onReview, onReviewInspect, onReviewDiscard, onReviewAssess, canNavigateReview,onApply,onUndoProposal,onStructural,busy=false}: {
   initialScene?:{scriptId:string;sceneId:string}|null;
   onInitialSceneOpened?:()=>void;
   busy?:boolean;onApply?:(id:string,scene:ScriptScene)=>void;onUndoProposal?:(id:string)=>void;onStructural?:(instructions:string)=>void;
@@ -32,6 +33,7 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
   onWrite:(input:SceneWritingInput)=>Promise<void>;onProposalInspect:()=>Promise<boolean>;
   onPreview:(id:string,scene:ScriptScene)=>void;onDiscard:(id:string)=>void;canUse:boolean; onStart: (requestId: string) => Promise<void>;
   onSave: () => void; onInspect: () => Promise<boolean>;
+  onSketchDecision: (id: string, decision: "keep" | "discard") => void;
 }) {
   const editorId=useId();
   const [toolsOpen,setToolsOpen]=useState(false);
@@ -186,6 +188,9 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
             </div>
             <button type="button" onClick={onSave}>Lưu kịch bản</button>
             <p>Chuyển cảnh giữ phần đang viết. Thay đổi tự lưu khi dừng gõ; bản nháp không cần đủ mọi cảnh.</p>
+            {savedProject.id === project.id && savedProject.screenplay?.id === script.id &&
+              <ScreenplaySketchPanel key={`${project.id}:${script.id}:${scene.id}`} saved={savedProject} scriptId={script.id}
+                sceneId={scene.id} dirty={dirty} onDecide={onSketchDecision} onInspect={onInspect}/>}
             <ReviewPanel disabled={busy} open={toolsOpen} onClose={closeTools} label="Góp ý và phương án sửa"><div className="screenplay-tools" id={`${editorId}-support`} aria-label="Hỗ trợ cảnh đang viết">
               <details className="screenplay-source"><summary>Nguồn dàn cảnh của cảnh đang viết</summary>
                 <p>Đây là nguồn được giữ lúc bắt đầu, không phải bản soạn.</p>

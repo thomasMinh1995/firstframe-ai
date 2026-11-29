@@ -7,9 +7,11 @@ import {SceneHint} from "./SceneHint";
 import type {Scene} from "./sceneTypes";
 
 export type SketchInput = {request_id: string; scene_id: string; instructions: string};
-export function SketchImage({projectId, sketchId, alt}: {projectId: string; sketchId: string; alt: string}) {
+export function SketchImage({projectId, sketchId, alt, kind}: {
+  projectId: string; sketchId: string; alt: string; kind?: "scene-sketches" | "screenplay-sketches";
+}) {
   const [missing, setMissing] = useState(false);
-  const url = sceneSketchUrl(projectId, sketchId);
+  const url = sceneSketchUrl(projectId, sketchId, kind);
   if (googleAuthEnabled()) return <PrivateSketchImage key={url} url={url} alt={alt} />;
   return missing ? <span role="status">Tệp ảnh thiếu hoặc lỗi. Nội dung cảnh vẫn được giữ; có thể viết tiếp không cần ảnh.</span>
     : <Image unoptimized width={768} height={432} className="scene-sketch-image" src={url} alt={alt} onError={() => setMissing(true)} />;
