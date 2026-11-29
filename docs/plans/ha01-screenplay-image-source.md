@@ -1,65 +1,8 @@
 # HA-01 — Nguồn ảnh từ kịch bản đã lưu
 
-Ngày lập/review: 29/11/2026. Source đối chiếu: `origin/dev`
-`cf8da7d634a97464300bd2a78eb655cb5b7fff53`, đã gồm BK-07.
-Hợp đồng nguồn ảnh đã được chuẩn bị trên nhánh HA-01, cùng ba test
-trong bộ nhớ. PR 10 chờ nền auth/phân quyền và kiểm thử tích hợp trên
-Postgres local theo yêu cầu mới của chủ sản phẩm.
-
-## Kết quả kiểm tra nền
-
-| Source trên dev | Kết quả |
-| --- | --- |
-| `backend/app/main.py` | Không có middleware/dependency xác thực hoặc router auth |
-| `backend/app/application/project_store.py` | Bảng projects gồm id/revision/data; không có owner hoặc truy vấn theo user |
-| `backend/app/api/routes/projects.py` | Load/list dự án theo ID/store, không kiểm chủ sở hữu |
-| `backend/app/api/routes/scene_sketches.py` | Tạo/stream/giữ/bỏ/đọc ảnh dựa trên load_project; kiểm ảnh thuộc dự án không đồng nghĩa người gọi được quyền vào dự án |
-| `frontend/app/SceneSketchPanel.tsx`, `projectsApi.ts`, `screenplayExport.ts` | Ảnh dùng URL trực tiếp qua Image; fetch dự án/PDF chưa có transport auth. Image không tự gắn Bearer header |
-
-Kiểm chứng bằng TestClient, SQLite trong TemporaryDirectory, tắt dotenv,
-không gọi model: POST dự án không token trả **201**; GET danh sách/dự án
-trả **200**; GET dự án với Bearer token giả vẫn **200**. Chưa chạy kiểm
-hai tài khoản vì dev chưa có khái niệm tài khoản. Không coi CORS, UUID,
-`no-store` hoặc kiểm project_id/asset_id là phân quyền.
-
-Kiểm tra lại từ GitHub ngày 29/11/2026: `origin/dev` vẫn ở `cf8da7d`.
-TestClient cho cùng kết quả `201 / 200 / 200 / 200`. Hai test hiện có về
-đọc ảnh M2 và xuất PDF từ snapshot đã chọn đều đạt với dữ liệu thử và
-request không có token. Chốt chặn auth/phân quyền của PR 10 vẫn còn.
-
-Workspace chính có mã Firebase/Google Login riêng nhưng không có trong
-snapshot dev đã kiểm. Metadata Git workspace chính báo pack lỗi khi đọc;
-không sửa, reset hoặc copy nguyên thay đổi local vào plan/nhánh này.
-Không đọc env, token hoặc DB thật; không xác minh đăng nhập Google thật.
-
-## Chốt phụ thuộc auth trước PR 10
-
-Làm/review phần auth bằng PR riêng từ dev sạch, tận dụng mã Google/Firebase
-đã có ở workspace nếu phù hợp; không chọn thêm nhà cung cấp, RBAC hoặc
-hệ thống tài khoản mới trong HA-01. Không lấy giao diện đăng nhập làm
-bằng chứng backend đã bảo vệ dữ liệu.
-
-Gate tối thiểu phải được kiểm trên commit đã merge:
-
-- Thiếu/hết hạn/token giả bị từ chối trước khi đọc dự án, mở stream hoặc
-  gọi provider. Chính sách local nếu có phải tường minh, không âm thầm
-  fallback khi Google/token lỗi. Health/preflight theo chính sách auth.
-- Danh sách chỉ có dự án của người gọi; user B không đọc/sửa dự án A,
-  bản lịch sử, nguồn PDF hoặc ảnh A dù biết đủ ID. Tạo/giữ/bỏ/stream ảnh
-  cũng kiểm owner, không chỉ route GET. Không tin owner gửi từ client.
-- Dự án SQLite cũ chưa có owner có chính sách rõ: không tự giao cho người
-  đăng nhập đầu tiên. Chốt việc gán owner có kiểm soát hoặc giữ local;
-  không đổi DB thật bằng test hay migration ngầm trong HA-01.
-- Ảnh riêng và PDF tải được qua auth transport hiện có sau khi nền merge.
-  Với Bearer auth, dùng fetch được xác thực → Blob URL nếu cần; thu hồi
-  URL khi đổi ảnh/logout/unmount, không cho token vào query/path/storage
-  ảnh. Không dựng signed URL, CDN hoặc endpoint ảnh public để né auth.
-- Dùng verifier giả, hai user, Postgres local riêng và thư mục ảnh tạm
-  để kiểm quyền qua router với middleware và kiểm owner đang bật.
-
-Giữ phần chuẩn bị HA-01 trên nhánh local đến khi auth và kiểm thử
-Postgres sẵn sàng trên dev. Sau đó cập nhật nhánh từ dev, kiểm lại quyền
-và chạy các gate trên SHA mới trước khi mở PR.
+Beta giữ SQLite. Nền Auth 1–3 đã merge vào `dev` tại `d4c2b6a`.
+PR 10 dùng nhánh `fix/screenplay-image-source` từ nền đó. Điều kiện mở PR
+gồm kiểm thử API với SQLite tạm và các kiểm tra theo kế hoạch beta.
 
 ## HA-01 thực sự cần làm
 
@@ -107,9 +50,12 @@ không tự nhận vào bản hiện tại. Cách hiển thị/chọn/xuất thu
   hiện có; không đổi shape SceneSketch M2 hoặc schema SQLite.
 - `backend/app/application/screenplay_image_source.py`: chỉ capture và
   đối chiếu nguồn nói trên, không registry/source engine hoặc router mới.
-- `backend/tests/test_screenplay_image_source.py`: test hành vi bằng
-  snapshot tổng hợp. Không thêm frontend/runtime hook chưa có người gọi;
-  HA-02 nối helper này vào route tạo ảnh thực, không thêm bước API.
+- `backend/tests/test_screenplay_image_source.py`: năm ca kiểm hợp đồng
+  nguồn với snapshot tổng hợp.
+- `backend/tests/test_authentication.py`: một ca qua FastAPI `TestClient`
+  với fixture `signed_in`, middleware thật và `ProjectStore` tại `tmp_path`.
+  Lưu và đọc lại kịch bản qua API, capture từ bản vừa đọc, sửa cảnh qua API
+  rồi kiểm snapshot giữ nội dung cũ và phát hiện bản mới đã khác.
 
 Test mới trước/sau cùng assertions: sửa bản live không làm đổi snapshot;
 ID cảnh M3 khác ID dàn cảnh; counter-only còn khớp; đổi khối/thoại/speaker,
@@ -117,20 +63,14 @@ thứ tự, ý đồ/provenance hoặc script ID thì không khớp. ID lạ/rev
 chưa có hành động không tạo nguồn; cảnh khác chưa hoàn tất không chặn.
 Test ảnh M2 cũ vẫn giữ nhãn/nguồn và không thành ảnh của M3 sau khi sửa.
 
-Test nguồn mới dùng mô hình dữ liệu trong bộ nhớ. Các test cần DB,
-gồm hồi quy scene_sketches, screenplay selection/context và full backend,
-chạy trên Postgres local riêng sau khi có lớp lưu trữ tương thích. Tắt
-đọc dotenv và truyền cấu hình DB local tường minh. Tại `cf8da7d`, store
-và fixture vẫn gọi SQLite trực tiếp, vì vậy nhóm test tích hợp này còn chờ. Giữ typecheck/lint/test/build frontend, diff check và
-CI trên đúng SHA theo kế hoạch beta. Không mock để kết luận quyền đã đạt;
-auth gate dùng test tích hợp riêng. Không gọi Qwen/MFLUX hoặc tải model
-để chứng minh một snapshot được giữ đúng. Docs-only: RED/GREEN N/A.
+Chạy RED/GREEN cùng ca API trên `dev` và nhánh HA-01. Giữ hồi quy quyền
+A/B, lưu sai revision, ảnh M2 và PDF chữ. Chạy toàn bộ backend cùng
+typecheck, lint, test, build frontend và diff check. Checkout sạch, đặt
+`PYTHON_DOTENV_DISABLED=1` trước pytest. SQLite và ảnh nằm trong thư mục
+tạm, dùng verifier và provider giả.
 
-Nhánh triển khai giữ `fix/screenplay-image-source`, base dev
-sau auth, squash; dự toán tối đa 450 dòng, trần <500 tính cả test/docs.
-Nếu cần thêm runtime/API/collection mới, đưa đúng sang HA-02 thay vì mở
-rộng PR 10. Không làm HA-02/03, auth, quota, backup hoặc Postgres trong
-cùng PR. Không mở/merge PR triển khai ở lượt lập plan này.
+Mở PR vào `dev` dưới 500 dòng thêm và xóa, tính cả test và docs. Squash
+merge khi CI xanh trên đúng SHA. HA-02 nối helper nguồn vào lượt tạo ảnh.
 
 ## Review tính gọn và định hướng FirstFrame
 
@@ -143,23 +83,3 @@ cùng PR. Không mở/merge PR triển khai ở lượt lập plan này.
   phim; chỉ xét sau nếu nhu cầu thực tế và HA-02 chứng minh cần.
 - Pilot bỏ qua theo yêu cầu; kiểm quyền, bảo toàn dữ liệu và gate kỹ thuật
   vẫn giữ. #96 chưa đạt chất lượng critic không được ghi thành đã giải quyết.
-
-Phần nguồn ảnh đã qua test trong bộ nhớ. Các gate còn lại trước khi mở
-PR 10 là auth/phân quyền trên dev và test tích hợp trên Postgres local.
-
-RED tại `cf8da7d` với `pytest -q tests/test_screenplay_image_source.py -x`
-dừng ở ca capture vì module HA-01 chưa tồn tại. Cùng bộ test sau sửa đạt
-3/3. Typecheck, lint, 29 suite frontend, build và diff check đều đạt
-trong worktree sạch, không nạp `.env`. Chưa chạy hồi quy cần DB.
-
-Review nhánh `fix/screenplay-image-source` bổ sung ca đọc lại snapshot có
-ID dàn cảnh hoặc cảnh chưa có hành động. Ca này đỏ tại `8ef3775` vì model
-chấp nhận ID dàn cảnh. Sau khi chuyển điều kiện kiểm cảnh vào model,
-4/4 test HA-01 đạt. Kiểm tra lại `origin/dev` tại `cf8da7d` bằng TestClient
-và store giả trong bộ nhớ cho thấy yêu cầu không token hoặc token giả vẫn
-đọc được dự án tổng hợp. Store trên dev dùng SQLite và chưa có tích hợp
-Postgres. Docker Desktop tạm dừng khi kiểm tra. PR 10 vẫn chờ cả hai gate.
-
-Review tiếp tại `e9963c0` tái hiện trường hợp cảnh đích mất liên kết với
-cảnh gốc trong dàn cảnh của snapshot. Model nay kiểm liên kết lúc capture
-và lúc đọc lại. Ca hồi quy mới đỏ trước sửa rồi xanh cùng bộ 5 test HA-01.

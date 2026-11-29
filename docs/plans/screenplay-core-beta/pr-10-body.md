@@ -1,15 +1,17 @@
 # PR 10 — HA-01
 
-Đóng băng kịch bản đã lưu cùng revision và ID cảnh để HA-02 lấy đúng nguồn minh họa. Ảnh M2 vẫn gắn với dàn cảnh gốc.
+Chuẩn bị hợp đồng nguồn ảnh từ snapshot cảnh kịch bản đã lưu.
 
-- Nhánh `fix/screenplay-image-source`, base `dev`, squash merge.
-- Phụ thuộc auth/phân quyền và lớp lưu trữ, fixture Postgres local trên dev. SHA và bằng chứng đạt kiểm thử ___
-- Tổng additions + deletions ___ (<500, gồm code/test/docs/lockfile).
-- RED trên dev cùng test và SHA ___
-- GREEN sau sửa cùng test và SHA ___
-- `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` ___
-- Hồi quy backend và nguồn ảnh M2/kịch bản/PDF ___
-- Môi trường cách ly với dotenv tắt và Postgres local riêng ___
-- Điểm kiểm tra trước merge gồm base dev, SHA head và CI đạt ___
+- Nhánh `fix/screenplay-image-source`, base `dev`, merge **squash**.
+- Phụ thuộc PR 1 và Auth 1–3 đã merge. Kiểm thử API với SQLite tạm phải đạt trước khi mở PR.
+- Phạm vi/dự toán: tối đa 450 dòng; tổng additions + deletions thực: ___ (<500, gồm test/docs/lockfile).
+- Hoàn tất khi snapshot giữ đúng cảnh và nội dung đã lưu, phát hiện bản kịch bản đã sửa, và hồi quy ảnh M2/PDF chữ đạt.
+- Ca mới về capture và đối chiếu snapshot phải RED trên `dev`, GREEN trên nhánh HA-01. Dùng kết quả hồi quy riêng cho quyền A/B, revision cũ và ảnh/PDF.
+- Bằng chứng RED trên dev (SHA/lệnh/lỗi hoặc N/A có lý do): ___
+- GREEN cùng test/assertions (SHA/lệnh/kết quả): ___
+- `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` trong frontend: ___
+- Kết quả backend và hồi quy quyền A/B, revision cũ, ảnh M2/PDF chữ: ___
+- Bằng chứng dùng API thật, SQLite/ảnh tạm, checkout sạch và `PYTHON_DOTENV_DISABLED=1`: ___
+- Khác biệt người dùng thấy và cách khôi phục khi lỗi: ___
 
 Closes #___

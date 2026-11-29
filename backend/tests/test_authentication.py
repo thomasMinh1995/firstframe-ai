@@ -9,6 +9,7 @@ from test_screenplay_selection import select
 from test_screenplays import block, edit, prepare, start
 
 from app.api.routes import projects, scene_sketches
+from app.api.schemas.projects import ProjectResponse
 from app.application import workflow
 from app.main import create_app
 
@@ -136,6 +137,51 @@ def test_owner_can_read_image_and_pdf_while_other_user_cannot(signed_in, monkeyp
         response = client.get(path + suffix)
         assert response.status_code == 200 and response.headers["content-type"] == content_type
         assert client.get(path + suffix, headers=bearer("bob")).status_code == 404
+
+
+def test_saved_screenplay_image_source_keeps_the_original_scene_after_api_edit(signed_in):
+    client = signed_in
+    client.headers.update(bearer("alice"))
+    started = start(client, prepare(client))
+    assert started.status_code == 200, started.text
+    project = started.json()
+    path = f"/api/projects/{project['id']}"
+    body = edit(project)
+    original_action = "An đặt bức thư lên bàn."
+    body["screenplay"]["scenes"][0]["blocks"] = [block(text=original_action)]
+    saved = client.put(path, json=body)
+    assert saved.status_code == 200, saved.text
+    reopened = client.get(path)
+    assert reopened.status_code == 200, reopened.text
+    assert reopened.json() == saved.json()
+
+    from app.application.screenplay_image_source import (
+        capture_screenplay_image_source,
+        screenplay_image_source_matches,
+    )
+
+    stored = ProjectResponse.model_validate_json(reopened.content)
+    scene_id = body["screenplay"]["scenes"][0]["id"]
+    source = capture_screenplay_image_source(stored, stored.revision, scene_id)
+    original_source = source.model_dump()
+    assert source.source_screenplay == stored.screenplay
+    assert source.source_screenplay.scenes[0].blocks[0].text == original_action
+    assert source.source_revision == stored.revision and source.target_scene_id == scene_id
+    assert screenplay_image_source_matches(source, stored.screenplay)
+
+    updated_body = edit(reopened.json())
+    updated_action = "An cất bức thư vào ngăn kéo."
+    updated_body["screenplay"]["scenes"][0]["blocks"][0]["text"] = updated_action
+    updated = client.put(path, json=updated_body)
+    assert updated.status_code == 200, updated.text
+    latest = client.get(path)
+    assert latest.status_code == 200, latest.text
+    assert latest.json() == updated.json()
+    latest_screenplay = ProjectResponse.model_validate_json(latest.content).screenplay
+    assert latest_screenplay is not None
+    assert latest_screenplay.scenes[0].blocks[0].text == updated_action
+    assert not screenplay_image_source_matches(source, latest_screenplay)
+    assert source.model_dump() == original_source
 
 
 def test_loopback_only_local_mode_and_cors_preflight(signed_in, monkeypatch):
