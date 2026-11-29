@@ -50,9 +50,10 @@ def review_card_ids(context: dict) -> list[str]:
         card["id"] for card in context["cards"]]
 
 
-def _quote_matches_cards(check: GroundedDecisionCheck, context: dict) -> bool:
+def _quote_matches_cards(check: GroundedDecisionCheck, context: dict, target: str | None = None) -> bool:
     cited = set(check.card_ids)
-    if any(check.draft_quote in c["text"] for c in context["cards"] if c["id"] in cited):
+    if any(check.draft_quote in c["text"] for c in context["cards"]
+           if c["id"] in cited and (target is None or c["id"] == target)):
         return True
     # Preserve original separators when a quote spans adjacent cited cards.
     for passage in context.get("passages", []):
@@ -65,13 +66,20 @@ def _quote_matches_cards(check: GroundedDecisionCheck, context: dict) -> bool:
             end = start
             while end < len(ids) and ids[end] in cited:
                 end += 1
-            if end > start and check.draft_quote in passage["text"][spans[start][0]:spans[end - 1][1]]:
-                return True
+            if end > start:
+                offset = spans[start][0]
+                text = passage["text"][offset:spans[end - 1][1]]
+                for match in re.finditer(re.escape(check.draft_quote), text):
+                    if target is None or any(ids[i] == target and passage["text"][
+                        max(offset + match.start(), spans[i][0]):min(offset + match.end(), spans[i][1])
+                    ].strip(BROWSER_WHITESPACE) for i in range(start, end)):
+                        return True
             start = max(end, start + 1)
     return False
 
 
-def validate_decision_checks(reviews: list[CardReview], checks: list[DecisionCheck], context: dict) -> None:
+def validate_decision_checks(reviews: list[CardReview], checks: list[DecisionCheck], context: dict,
+                             *, require_target_quote: bool = False) -> None:
     expected = {d["id"] for d in context["decisions"]}
     if len(reviews) != 1 or len(checks) != len(expected) or {c.decision_id for c in checks} != expected:
         raise MalformedProviderResponseError("Card review did not check each author decision exactly once.")
@@ -90,6 +98,9 @@ def validate_decision_checks(reviews: list[CardReview], checks: list[DecisionChe
     selected = next((c for c in checks if c.decision_id == review.decision_id), None)
     if selected is None or selected.draft_comparison == "not_applicable":
         raise MalformedProviderResponseError("Card review cites an unchecked or unrelated decision.")
+    if (require_target_quote and isinstance(selected, GroundedDecisionCheck) and selected.draft_quote
+            and not _quote_matches_cards(selected, context, review.card_id)):
+        raise MalformedProviderResponseError("Card review quote does not touch its main target.")
     mismatches = {c.decision_id for c in checks if c.draft_comparison == "mismatch"}
     cited_evidence = set(selected.card_ids).intersection((review.card_id, review.related_card_id))
     if mismatches and (review.comparison != "mismatch" or review.decision_id not in mismatches or not cited_evidence):

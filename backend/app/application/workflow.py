@@ -106,6 +106,11 @@ class _GroundedRevisionReviewOutput(_CheckedRevisionReviewOutput):
     decision_checks: list[GroundedDecisionCheck]
 
 
+class _TargetedRevisionReviewOutput(_GroundedRevisionReviewOutput):
+    """Schema title records the stricter quote contract without changing response fields."""
+    model_config = ConfigDict(title="_TargetedRevisionReviewOutput")
+
+
 @dataclass(frozen=True)
 class RevisionEvaluation:
     passed: bool | None
@@ -128,7 +133,7 @@ def _card_review_schema(context: dict) -> type[_RevisionReviewOutput]:
     decision_check = create_model("ScopedDecisionCheck", __base__=GroundedDecisionCheck,
                                   decision_id=(Literal[tuple(decisions)], ...),
                                   card_ids=(list[Literal[tuple(cards)]], ...))
-    return create_model("_RevisionReviewOutput", __base__=_GroundedRevisionReviewOutput,
+    return create_model("_RevisionReviewOutput", __base__=_TargetedRevisionReviewOutput,
                         reviews=(list[card_review], Field(min_length=1, max_length=1)),
                         decision_checks=(list[decision_check], Field(min_length=len(decisions), max_length=len(decisions))),
                         rubric_scores=(type(None), ...))
@@ -404,9 +409,9 @@ class LLMEvaluationLayer(EvaluationLayer):
             )
         )
         if review_context is not None:
-            if not isinstance(result.output, _GroundedRevisionReviewOutput):
+            if not isinstance(result.output, _TargetedRevisionReviewOutput):
                 raise MalformedProviderResponseError("Card review is missing grounded decision checks.")
-            review = _expect_output(result.output, _GroundedRevisionReviewOutput)
+            review = _expect_output(result.output, _TargetedRevisionReviewOutput)
             output = revision_evaluation(review, review_context)
         else:
             output = _expect_output(result.output, _EvaluationOutput)
@@ -892,7 +897,8 @@ def _evaluation_input(planning: PlanningArtifact, rubric: object) -> str:
 
 def revision_evaluation(review: _RevisionReviewOutput, context: dict) -> RevisionEvaluation:
     if isinstance(review, _CheckedRevisionReviewOutput):
-        validate_decision_checks(review.reviews, review.decision_checks, context)
+        validate_decision_checks(review.reviews, review.decision_checks, context,
+                                 require_target_quote=isinstance(review, _TargetedRevisionReviewOutput))
     strengths, weaknesses, suggestions, clarifications = feedback_messages(review.reviews, context)
     passed = False if weaknesses else None if clarifications else True
     return RevisionEvaluation(passed=passed, strengths=strengths, weaknesses=weaknesses,

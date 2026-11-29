@@ -3,6 +3,14 @@ Ngày rà soát: 25/11/2026. PR 1–6 đã squash merge vào dev qua #100, #115,
 Kế thừa [định hướng](../vietnam-first-screenplay-mvp.md) và [Task 2](../screenplay-quality-and-feedback.md).
 BK/HA/QA là nhóm mục tiêu; bảng bên dưới mới là đơn vị PR. Không gom một nhóm vào một PR lớn.
 
+Cập nhật 29/11/2026: PR 7 đã merge qua #125; #98 đã merge vào dev tại
+`7e42390` theo yêu cầu chủ sản phẩm, chưa chứng minh critic đạt chất lượng.
+BK-07 backend sửa quote đúng nguồn nhưng không chạm đích nhận xét; frontend
+hiển thị rõ đích chính và ngữ cảnh lân cận, dùng metadata hiện có.
+Chủ sản phẩm bỏ pilot người viết thật (Task 3/PR 17) khỏi đợt hiện tại;
+không tuyển người hoặc lấy pilot làm điều kiện tiếp tục. Đây là bỏ qua,
+không phải nghiệm thu đã đạt; kiểm kỹ thuật và chất lượng nội bộ vẫn giữ.
+
 ## Những điểm đã xác minh
 - Baseline PR 1: origin/dev tại b929ea268c1440b52633711a1db66f75600e583b; dùng clone sạch, không lấy workspace đang bẩn làm baseline.
 - Script typecheck/lint/test/build nằm trong frontend/package.json, không ở repo root.
@@ -75,7 +83,7 @@ Dự toán dưới đây là giới hạn lập kế hoạch, chưa phải số 
 | 14 | HA-03 bản xuất | codex/ff-sb-14-illustrated-pdf | PR 13; chốt fallback khi ảnh thiếu. | 450 |
 | 15 | QA-01 | codex/ff-sb-15-independent-quality | PR 6–9; đánh giá ảnh bổ sung sau PR 12–14. | 300 |
 | 16 | QA-02 kỹ thuật | codex/ff-sb-16-beta-rehearsal | PR 14–15; auth, quota, backup và quyết định DB đã hoàn tất. | 300 |
-| 17 | QA-02 người dùng | codex/ff-sb-17-beta-session | PR 16 đạt; quản trị viên đồng ý đăng và có người dùng tham gia. | 250 |
+| 17 | QA-02 người dùng — bỏ qua theo yêu cầu 29/11 | codex/ff-sb-17-beta-session | Không triển khai trong đợt hiện tại. | — |
 
 ## Ranh giới triển khai
 - PR 2–3 không tự nghiệm thu tính năng; PR 5/8 có thể bỏ nếu baseline không có lỗi tương ứng.

@@ -1,5 +1,9 @@
 # Task 2 — Chất lượng phát triển kịch bản và góp ý AI
 
+- Quyết định 29/11/2026: chủ sản phẩm yêu cầu merge PR #98 vào dev
+  (`7e42390`) và tiếp tục BK-07; các trạng thái draft dưới đây là lịch sử.
+  #96 vẫn mở vì lỗi hiểu ràng buộc chưa đạt. Pilot người viết thật được
+  bỏ qua trong đợt hiện tại, không ghi thành nghiệm thu đã đạt.
 - Ngày lập: 04/11/2026.
 - Review phạm vi: 04/11/2026; thu gọn đợt đầu vào Story plan và vòng góp ý–sửa.
 - Trạng thái: các đợt [baseline](../testing/task-2-screenplay-quality.md),

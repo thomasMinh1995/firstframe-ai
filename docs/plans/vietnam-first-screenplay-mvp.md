@@ -1,6 +1,9 @@
 # Định hướng và roadmap: phim ngắn đầu tiên cho người viết Việt Nam
 
 - Ngày cập nhật: 02/11/2026.
+- Quyết định 29/11/2026: chủ sản phẩm bỏ pilot với người viết thật trong
+  đợt hiện tại; không dùng pilot làm điều kiện triển khai BK-07. Các ngưỡng
+  pilot dưới đây giữ để tham chiếu lịch sử, không được ghi nhận là đã đạt.
 - Trạng thái: M1–M4 có nền kỹ thuật trên `dev`, gồm luồng viết/sửa cảnh và xuất PDF; [PR #89](https://github.com/thomasMinh1995/firstframe-ai/pull/89) bổ sung bảo toàn tiến độ và thao tác sửa tại chỗ. Chưa có kết luận nghiệm thu người dùng; thứ tự triển khai trước pilot không thay các ngưỡng nghiệm thu.
 - Phạm vi đợt tài liệu: lưu định hướng, thứ tự ưu tiên và tiêu chí kiểm chứng;
   không thay code, prompt, rubric, schema, dữ liệu dự án hoặc cấu hình model.
