@@ -78,6 +78,7 @@ jobs:
           exit 1
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/saved-library.browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/onboarding-seven-steps.browser.cjs
+      - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/feedback-target-reading.browser.cjs
       - run: |
           python ../backend/tests/ui_workspace_fixture.py > "$RUNNER_TEMP/fixture.log" 2>&1 &
           for attempt in $(seq 1 30); do

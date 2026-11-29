@@ -1,0 +1,50 @@
+// All project requests are intercepted. No model, real data or write request.
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs/promises');
+const {setup,fullProject,edit}=require('./onboarding.browser.cjs');
+function fixture(){
+ const p=fullProject('p1');
+ p.idea='Một bữa cơm';p.constraints=[];p.answers=['Giữ kết mở.'];
+ p.analysis={artifact_id:'a',summary:'Một khoảng dừng.',notes:[],missing_information:['Kết?']};
+ p.author_context={idea:p.idea,constraints:[],clarifications:[{question:'Kết?',answer:p.answers[0],input_index:0}],pending_questions:[]};
+ p.draft={title:'Bữa cơm',logline:'Một khoảng dừng',sections:[{title:'Beginning',purpose:'Mở',content:'Mẹ đặt bát cơm. Con kéo ghế.'},{title:'Ending',purpose:'Dừng',content:'Mẹ vẫn chờ.'}]};
+ p.feedback={artifact_id:'f',passed:false,rubric_scores:{},findings:[],revision_notes:[{note_id:'n',artifact_id:'f',comparison:'mismatch',observation:'Một nhận xét cục bộ.',suggestion:'Cân nhắc giữ khoảng dừng.',decision_id:'answer-0',decision_quote:p.answers[0],decision_question:'Kết?',targets:[{target_id:'section-1',quote:'Mẹ vẫn chờ.'},{target_id:'section-0-part-1',quote:'Con kéo ghế.'}]}]};
+ p.feedback_is_current=true;p.feedback_source={project_id:p.id,artifact_id:'f',revision:p.revision,content_key:'qa',draft:structuredClone(p.draft),context:structuredClone(p.author_context)};
+ return p;
+}
+(async()=>{
+ const browser=await chromium.launch({channel:'chrome',headless:true});
+ const output=process.env.TOUR_SCREENSHOTS||'/tmp/firstframe-bk07-reading';await fs.mkdir(output,{recursive:true});
+ try{
+  for(const width of [1440,390,320]){
+   const t=await setup(browser,{projects:[fixture()],viewport:{width,height:900},storage:JSON.stringify({version:2,status:'dismissed',stepId:'save',projectId:'p1'})});
+   try{
+    const {page,mock}=t,original=structuredClone(mock.projects);
+    await page.getByRole('navigation',{name:'Hành trình câu chuyện'}).getByRole('button',{name:/Story plan/}).click();
+    const open=()=>page.getByRole('button',{name:'Xem góp ý cho card 2',exact:true}).click();
+    await open();const panel=page.locator('.card-feedback');await panel.waitFor();
+    await panel.getByText(/Card đang mở là ngữ cảnh đối chiếu/).waitFor();
+    const target=panel.locator('[data-review-target="section-1"]');
+    assert.match(await target.innerText(),/Đoạn được nhận xét:[\s\S]*Kết thúc[\s\S]*Mẹ vẫn chờ\./);
+    assert.equal(await panel.locator('details').getAttribute('open'),null,'target is visible with evidence details closed');
+    await panel.getByText('Cân nhắc giữ khoảng dừng.',{exact:false}).waitFor();
+    await panel.locator('summary').getByText('Xem nguồn đối chiếu',{exact:true}).click();
+    await panel.getByText('Giữ kết mở.',{exact:true}).waitFor();
+    await page.screenshot({path:`${output}/neighbor-${width}.png`});
+    await panel.getByRole('button',{name:'Đóng góp ý cạnh card',exact:true}).click();
+    await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Xem góp ý cho card 2');
+    assert.equal(mock.calls.filter(c=>c.method!=='GET').length,0);
+    // Opening/closing while another field is dirty preserves the exact unsaved buffer.
+    const input=page.locator('#section-0-part-1');
+    await edit(page,'section-0-part-1');
+    await input.fill('Con kéo ghế chậm, chưa nói.');
+    await open();await panel.getByText(/Góp ý cũ thuộc bản trước/).waitFor();
+    assert.equal(await panel.locator('[data-review-target]').count(),0,'old note is not rebound to the new buffer');
+    await panel.getByRole('button',{name:'Đóng góp ý cạnh card',exact:true}).click();
+    assert.equal(await input.inputValue(),'Con kéo ghế chậm, chưa nói.');
+    assert.equal(mock.calls.filter(c=>c.method!=='GET').length,0);assert.deepEqual(mock.projects,original);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+    console.log(`PASS BK-07 reading ${width}: visible primary quote, neighbor role, saved source, close focus, stale/dirty buffer, no writes/AI`);
+   }finally{await t.close()}
+  }
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
