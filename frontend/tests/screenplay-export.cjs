@@ -12,6 +12,9 @@ const base=JSON.parse(fs.readFileSync('../docs/evaluations/m3-scene-review-qwen7
  changed.screenplay_versions=[{id:'history',created_at:'now',screenplay:read}];
  await selectReadScreenplay(changed,{request_id:id,source_version_id:'history'},read);
  assert.equal(JSON.parse(calls[1].options.body).source_version_id,'history');
+ const newer={...base,revision:base.revision+1};
+ await assert.rejects(()=>selectReadScreenplay(newer,{request_id:id,source_version_id:'current'},read,base.revision),/đã đổi/);
+ assert.equal(calls.length,2,'a revision change after image preview must stop selection before POST');
  const clicks=[];let revoked=false;const oldCreate=URL.createObjectURL,oldRevoke=URL.revokeObjectURL,oldTimeout=global.setTimeout;
  URL.createObjectURL=()=> 'blob:pdf';URL.revokeObjectURL=()=>{revoked=true};global.setTimeout=f=>{f();return 0};
  global.document={body:{appendChild(){}},createElement(){return {href:'',download:'',click(){clicks.push(this.download)},remove(){}}}};

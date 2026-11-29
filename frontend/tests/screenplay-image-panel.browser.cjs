@@ -142,5 +142,104 @@ const { openScriptScene } = require('./screenplay-browser-helpers.cjs');
     assert.equal(requests.length, 2, 'one POST per explicit request');
     assert.equal((await json('/__test/state')).image_requests, startCount + 2);
     console.log('PASS screenplay images: view/keep/discard, stale source, concurrent scene autosave and lost stream recovery');
+
+    const imageA = requests[1].request_id;
+    const imagePath = id => `${url}/screenplay-sketches/${id}`;
+    const decide = (p, id, verb = 'keep') => json(imagePath(id) + '/' + verb, 'POST', {revision:p.revision});
+    latest = await decide(await json(url), imageA);
+    const read = page.getByRole('region', {name:'Đọc bản đã lưu và chọn bản để xuất'});
+    const toggle = read.getByRole('checkbox', {name:'Đọc kèm ảnh đã giữ'});
+    const main = read.locator(':scope > .screenplay-full-text');
+    const frozen = read.locator('.screenplay-handoff');
+    const picture = (section, id) => section.locator(`[data-reading-scene="${sceneId}"] img[src*="/${id}/image"]`);
+    const selectSource = read.getByRole('button', {name:'Chọn bản đã đọc & tải PDF'});
+    const versions = read.getByLabel('Bản để đọc và đối chiếu');
+    const writes = [];
+    page.on('request', req => { if (req.url().includes(url) && req.method() !== 'GET') writes.push(req.method()); });
+    async function openReader() {
+      await page.reload();
+      await page.locator('.workspace-stage-nav button[aria-controls="workspace-export"]').click();
+    }
+    async function choose() {
+      await Promise.all([page.waitForEvent('download'), selectSource.click()]);
+      return (await json(url)).screenplay_handoff;
+    }
+    await openReader();
+    await main.getByText(sceneA, {exact:true}).waitFor();
+    assert.equal(await main.locator('img').count(), 0);
+    await toggle.check({timeout:5000});
+    await picture(main, imageA).waitFor();
+    assert.equal((await json(url)).revision, latest.revision);
+    assert.deepEqual(writes, []);
+    const choiceA = await choose();
+    assert.deepEqual(choiceA.screenplay_sketch_ids, {[sceneId]:imageA});
+
+    latest = await json(url);
+    const next = edit(latest, sceneA);
+    next.screenplay.scenes[0].blocks.push({id:randomUUID(), kind:'dialogue', speaker:'AN', text:'Mở thư đi.'});
+    latest = await json(url, 'PUT', next);
+    const history = latest.screenplay_versions.at(-1).id;
+    async function generateReaderImage() {
+      const id = randomUUID();
+      const response = await request(url + '/screenplay-sketches/stream', 'POST', {revision:latest.revision, request_id:id, scene_id:sceneId});
+      const event = (await response.text()).trim().split('\n').map(JSON.parse).at(-1);
+      assert.equal(event.type, 'result', JSON.stringify(event));
+      latest = await decide(event.project, id);
+      return id;
+    }
+    const imageB = await generateReaderImage();
+    await openReader();
+    let releaseHistory;
+    const heldHistory = new Promise(resolve => { releaseHistory = resolve; });
+    await page.route(`**/screenplay-illustrations?source_version_id=${history}`, async route => {
+      const response = await route.fetch();
+      await heldHistory;
+      await route.fulfill({response});
+    });
+    await versions.selectOption(history);
+    const isHistory = req => req.url().endsWith(`/screenplay-illustrations?source_version_id=${history}`);
+    const delayed = page.waitForResponse(res => isHistory(res.request()));
+    try {
+      await Promise.all([page.waitForRequest(isHistory), toggle.check()]);
+      await versions.selectOption('current');
+      await picture(main, imageB).waitFor();
+    } finally { releaseHistory(); }
+    await (await delayed).finished();
+    await picture(main, imageB).waitFor();
+    assert.deepEqual(await main.locator('[data-reading-scene]').evaluateAll(nodes => nodes.map(n => n.dataset.readingScene)),
+      latest.screenplay.scenes.map(scene => scene.id));
+    assert.deepEqual(await main.locator(`[data-reading-scene="${sceneId}"] .reading-block`).allTextContents(), [sceneA, 'ANMở thư đi.']);
+
+    const imageC = await generateReaderImage();
+    const conflict = page.waitForResponse(r => r.url().endsWith('/screenplay-selections') && r.status() === 409);
+    await selectSource.click();
+    await conflict;
+    assert.equal((await json(url)).screenplay_handoff.id, choiceA.id);
+    await read.getByRole('button', {name:'Kiểm tra nguồn xuất kịch bản đã lưu'}).click();
+    await picture(main, imageC).waitFor();
+    assert.deepEqual((await choose()).screenplay_sketch_ids, {[sceneId]:imageC});
+    latest = await decide(await json(url), imageB);
+    const inspect = read.getByRole('button', {name:'Kiểm tra nguồn xuất kịch bản đã lưu'});
+    await inspect.click();
+    await picture(main, imageB).waitFor();
+    const choiceB = await choose();
+    assert.deepEqual(choiceB.screenplay_sketch_ids, {[sceneId]:imageB});
+    assert.equal((await json(url)).screenplay_selections.length, 3, 'same text with a new image needs a new selection');
+    await choose();
+    assert.equal((await json(url)).screenplay_selections.length, 3, 'matching text and image reuse the frozen selection');
+    await frozen.locator(':scope > summary').click();
+    await frozen.getByLabel('Bản đã chọn để tải lại').selectOption(choiceA.id);
+    await picture(frozen, imageA).waitFor();
+    await page.route(`**${imagePath(imageA)}/image`, route => route.fulfill({status:404}));
+    await toggle.uncheck();
+    assert.equal(await frozen.locator('img').count(), 0);
+    await toggle.check();
+    await frozen.getByText(/Tệp ảnh thiếu hoặc lỗi/).waitFor();
+    await frozen.getByText(sceneA, {exact:true}).waitFor();
+    latest = await decide(await json(url), imageA, 'discard');
+    await inspect.click();
+    await frozen.getByText('Ảnh không còn khả dụng cho cảnh này.').waitFor();
+    assert.deepEqual(latest.screenplay_selections.find(choice => choice.id === choiceA.id), choiceA);
+    console.log('PASS illustrated reader: exact snapshot, stale preview/conflict, frozen image and PNG fallback');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

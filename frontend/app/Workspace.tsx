@@ -758,9 +758,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                 applicable_screenplay_sketch_ids: next.applicable_screenplay_sketch_ids} : current);
             })}
             onDownloadPdf={id=>run("Đang tải PDF bản đã chọn…",async()=>{await downloadScreenplayPdf(project.id,id);setNotice("Đã tải PDF đúng bản kịch bản đã chọn.");})}
-            onSelectSource={(input,read)=>run("Đang chọn đúng bản đã đọc và tải PDF…",async()=>{
-              const source=await persist();if(!source)return;
-              const next=await selectReadScreenplay(source,input,read);
+            onSelectSource={(input,read,previewRevision)=>run("Đang chọn đúng bản đã đọc và tải PDF…",async()=>{
+              await persist();
+              const source=autosave.getSnapshot().saved;if(source?.id!==project.id)return;
+              const next=await selectReadScreenplay(source,input,read,previewRevision);
               setSaved(next);setProject(current=>current?{...current,revision:next.revision,screenplay_selections:next.screenplay_selections,screenplay_handoff:next.screenplay_handoff}:current);
               await downloadScreenplayPdf(source.id,input.request_id);
               setNotice("Đã giữ bản đã đọc và tải PDF. Sửa tiếp không đổi PDF của bản chọn này.");

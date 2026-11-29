@@ -311,6 +311,73 @@ def test_late_screenplay_sketch_preserves_author_edits_and_selection(screenplay_
     assert len(provider.requests) == 2
 
 
+def test_illustrated_screenplay_selection_freezes_owned_snapshot(screenplay_sketch_request):
+    client, url, project, body, _ = screenplay_sketch_request
+    sketches = url + "/screenplay-sketches"
+    previews = url + "/screenplay-illustrations?source_version_id="
+    selections = url + "/screenplay-selections"
+    scene, image_a = body["scene_id"], body["request_id"]
+
+    def generate_sketch(project, image_id):
+        event = sketch_events(client.post(sketches + "/stream", json={
+            **body, "revision": project["revision"], "request_id": image_id,
+        }))[-1]
+        assert event["type"] == "result", event
+        return event["project"]
+
+    def decide(project, image_id, action="keep"):
+        response = client.post(f"{sketches}/{image_id}/{action}", json={"revision": project["revision"]})
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    m2_response, _ = generate(client, project)
+    m2 = m2_response.json()
+    m2_id = m2["scene_sketches"][-1]["id"]
+    project = client.post(f"{url}/scene-sketches/{m2_id}/keep", json={"revision": m2["revision"]}).json()
+    project = generate_sketch(generate_sketch(project, image_a), str(uuid4()))
+    project = decide(project, image_a)
+    preview = client.get(previews + "current")
+    assert preview.status_code == 200, preview.text
+    assert preview.json() == {"revision": project["revision"], "source_version_id": "current",
+                              "screenplay_sketch_ids": {scene: image_a}}
+    assert client.get(previews + "current", headers=bearer("bob")).status_code == 404
+    assert client.get(previews + str(uuid4())).status_code == 404
+    png = f"{sketches}/{image_a}/image"
+    assert client.get(png).headers["content-type"] == "image/png"
+    assert client.get(png, headers=bearer("bob")).status_code == 404
+    choice = {"revision": project["revision"], "request_id": str(uuid4()), "source_version_id": "current"}
+    assert client.post(selections, json={**choice, "screenplay_sketch_ids": {scene: m2_id}}).status_code == 422
+    chosen = client.post(selections, json=choice)
+    assert chosen.status_code == 200, chosen.text
+    frozen = chosen.json()["screenplay_handoff"]
+    assert frozen["screenplay_sketch_ids"] == {scene: image_a}
+
+    edited = edit(chosen.json())
+    edited["screenplay"]["scenes"][1]["blocks"] = [dict(block("dialogue", "Mở thư đi."), speaker="BÌNH")]
+    project = client.put(url, json=edited).json()
+    history = project["screenplay_versions"][-1]["id"]
+    assert client.get(previews + "current").json()["screenplay_sketch_ids"] == {}
+    assert client.get(previews + history).json()["screenplay_sketch_ids"] == {scene: image_a}
+    assert client.post(selections, json={**choice, "request_id": str(uuid4())}).status_code == 409
+
+    def restore(project, version_id):
+        response = client.post(f"{url}/screenplay-versions/{version_id}/restore", json={"revision": project["revision"]})
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    project = restore(project, history)
+    assert project["screenplay"]["version"] > frozen["screenplay"]["version"]
+    assert client.get(previews + "current").json()["screenplay_sketch_ids"] == {scene: image_a}
+    project = restore(project, project["screenplay_versions"][-1]["id"])
+    image_b = str(uuid4())
+    project = decide(generate_sketch(project, image_b), image_b)
+    assert client.get(previews + "current").json()["screenplay_sketch_ids"] == {scene: image_b}
+    assert client.get(previews + history).json()["screenplay_sketch_ids"] == {}
+    assert client.post(selections, json=choice).json()["screenplay_handoff"] == frozen
+    assert decide(project, image_a, "discard")["screenplay_handoff"] == frozen
+    assert client.get(png).status_code == 404
+
+
 def test_loopback_only_local_mode_and_cors_preflight(signed_in, monkeypatch):
     response = signed_in.options("/api/projects", headers={
         "Origin": "http://localhost:3000", "Access-Control-Request-Method": "GET",
