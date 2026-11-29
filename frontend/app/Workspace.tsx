@@ -194,14 +194,17 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
   }, [dirty, busy, saving, saveError]);
 
-  async function run(label: string, action: () => Promise<void>, showProgress = false) {
+  async function run(label: string, action: () => Promise<void>, showProgress = false, {readOnly = false} = {}) {
     if (operation.current) return;
     operation.current = true;
-    autosave.setEnabled(false);
+    if (!readOnly) autosave.setEnabled(false);
     if (!showProgress) { streamEpoch.current++; setPlanReading(null); setSteps([]); setOperationFailed(false); setOperationTiming(null); }
     setBusy(label); setError(null); setNotice(null);
-    try { await autosave.idle(); await candidateFlush.current(); await action(); } catch (caught) { setError(message(caught)); }
-    finally { operation.current = false; setBusy(null); autosave.setEnabled(!library); }
+    try {
+      if (!readOnly) { await autosave.idle(); await candidateFlush.current(); }
+      await action();
+    } catch (caught) { setError(message(caught)); }
+    finally { operation.current = false; setBusy(null); if (!readOnly) autosave.setEnabled(!library); }
   }
   async function startDraftRun(existing?:DraftRun|null) {
     tour.pause("Theo dõi bản nháp trong công đoạn Tạo bản nháp; bản đang viết vẫn được giữ.");
@@ -757,7 +760,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                 screenplay_sketches: next.screenplay_sketches, selected_screenplay_sketches: next.selected_screenplay_sketches,
                 applicable_screenplay_sketch_ids: next.applicable_screenplay_sketch_ids} : current);
             })}
-            onDownloadPdf={id=>run("Đang tải PDF bản đã chọn…",async()=>{await downloadScreenplayPdf(project.id,id);setNotice("Đã tải PDF đúng bản kịch bản đã chọn.");})}
+            onDownloadPdf={(id,includeImages)=>run("Đang tải PDF bản đã chọn…",async()=>{
+              await downloadScreenplayPdf(project.id,id,includeImages);
+              setNotice("Đã tải PDF đúng bản kịch bản đã chọn.");
+            },false,{readOnly:true})}
             onSelectSource={(input,read,previewRevision)=>run("Đang chọn đúng bản đã đọc và tải PDF…",async()=>{
               await persist();
               const source=autosave.getSnapshot().saved;if(source?.id!==project.id)return;

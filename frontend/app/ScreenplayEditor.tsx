@@ -25,7 +25,7 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
   initialScene?:{scriptId:string;sceneId:string}|null;
   onInitialSceneOpened?:()=>void;
   busy?:boolean;onApply?:(id:string,scene:ScriptScene)=>void;onUndoProposal?:(id:string)=>void;onStructural?:(instructions:string)=>void;
-  savedProject:Project;onSelectSource:(input:ScreenplaySelectionInput,read:Screenplay,previewRevision?:number)=>Promise<void>;onDownloadPdf?:(selectionId:string)=>Promise<void>;onSourceInspect:()=>Promise<boolean>;
+  savedProject:Project;onSelectSource:(input:ScreenplaySelectionInput,read:Screenplay,previewRevision?:number)=>Promise<void>;onDownloadPdf?:(selectionId:string,includeImages?:boolean)=>Promise<void>;onSourceInspect:()=>Promise<boolean>;
   onReview:(input:SceneWritingInput)=>Promise<void>;onReviewInspect:()=>Promise<boolean>;onReviewDiscard:(id:string)=>void;
   onReviewAssess:(reviewId:string,noteId:string,value:ReviewAssessment)=>void;canNavigateReview:boolean;
   project: Project; dirty: boolean; sourceDirty: boolean;

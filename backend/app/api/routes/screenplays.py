@@ -6,12 +6,13 @@ from pydantic import ValidationError
 
 from fastapi import APIRouter, HTTPException
 
-from app.api.routes import projects
+from app.api.routes import projects, scene_sketches
 from app.api.schemas.projects import ProjectResponse, RevisionRequest, Screenplay, ScreenplayProposal, ScreenplaySelection
 from app.api.schemas.screenplays import ScriptScene, StartScreenplay, SceneWritingRequest, SelectScreenplay
 from app.api.schemas.scenes import SceneId
 from app.api.schemas.provenance import TextProvenance
 
+from app.application.ai_provider import ProviderRequestError
 from app.application.dataset import capture_workflow, recording_provider
 from app.application.progress import progress_step
 from app.application.screenplay_writing import PROMPT_VERSION, ScreenplayContextTooLarge, write_scene
@@ -84,8 +85,27 @@ def select_screenplay(project_id: str, request: SelectScreenplay):
         return projects.save_project(project)
 
 
+def selected_pdf_images(project: ProjectResponse, selection: ScreenplaySelection) -> dict[str, bytes | None]:
+    sketches = {sketch.id: sketch for sketch in project.screenplay_sketches}
+    store = scene_sketches.get_image_store()
+    images: dict[str, bytes | None] = {}
+    for scene in selection.screenplay.scenes:
+        sketch_id = selection.screenplay_sketch_ids.get(scene.id)
+        if sketch_id is None:
+            continue
+        images[scene.id] = None
+        sketch = sketches.get(sketch_id)
+        if not sketch or sketch.status != "ready" or not sketch.asset_id or sketch.source.target_scene_id != scene.id:
+            continue
+        try:
+            images[scene.id] = store.read(project.id, sketch.asset_id)
+        except (OSError, ProviderRequestError):
+            continue
+    return images
+
+
 @router.get("/{project_id}/screenplay-selections/{selection_id}/pdf")
-def export_screenplay_pdf(project_id: str, selection_id: SceneId):
+def export_screenplay_pdf(project_id: str, selection_id: SceneId, include_images: bool = False):
     from fastapi.responses import Response
     from reportlab.pdfbase.ttfonts import TTFError
     from app.application.screenplay_pdf import render_pdf, filename
@@ -94,14 +114,15 @@ def export_screenplay_pdf(project_id: str, selection_id: SceneId):
         selection = next((s for s in project.screenplay_selections if s.id == selection_id), None)
         if selection is None:
             raise HTTPException(404, "Không tìm thấy bản kịch bản đã chọn trong dự án.")
+        illustrated = include_images and bool(selection.screenplay_sketch_ids)
         try:
-            data = render_pdf(selection)
+            data = render_pdf(selection, illustrations=selected_pdf_images(project, selection)) if illustrated else render_pdf(selection)
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
         except (OSError, TTFError) as error:
             raise HTTPException(503, "Chưa xuất được PDF. Bản đã chọn vẫn giữ; hãy kiểm tra font PDF và thử lại.") from error
         return Response(data, media_type="application/pdf", headers={
-            "Content-Disposition": f'attachment; filename="{filename(selection)}"',
+            "Content-Disposition": f'attachment; filename="{filename(selection, illustrated=illustrated)}"',
             "Cache-Control": "no-store",
             "Access-Control-Expose-Headers": "Content-Disposition",
         })

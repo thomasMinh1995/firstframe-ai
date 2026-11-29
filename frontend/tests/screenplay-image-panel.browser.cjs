@@ -241,5 +241,42 @@ const { openScriptScene } = require('./screenplay-browser-helpers.cjs');
     await frozen.getByText('Ảnh không còn khả dụng cho cảnh này.').waitFor();
     assert.deepEqual(latest.screenplay_selections.find(choice => choice.id === choiceA.id), choiceA);
     console.log('PASS illustrated reader: exact snapshot, stale preview/conflict, frozen image and PNG fallback');
+
+    await toggle.uncheck();
+    const illustrated = frozen.getByRole('button', {name:'Tải PDF kèm ảnh', exact:true});
+    await illustrated.waitFor({timeout:5000});
+    await page.locator('.workspace-stage-nav button[aria-controls="workspace-script"]').click();
+    await openScriptScene(area);
+    let releaseSave;
+    const heldSave = new Promise(resolve => { releaseSave = resolve; });
+    const isAutosave = req => req.url() === api + url && req.method() === 'PUT';
+    await page.route(api + url, async route => {
+      if (isAutosave(route.request())) await heldSave;
+      await route.continue();
+    });
+    try {
+      await Promise.all([
+        page.waitForRequest(isAutosave),
+        area.getByRole('textbox', {name:'Hành động đoạn'}).fill('Chữ mới còn trong editor.'),
+      ]);
+      await page.locator('.workspace-stage-nav button[aria-controls="workspace-export"]').click();
+      await read.getByText(/Có sửa chưa lưu/).waitFor();
+      const writeCount = writes.length;
+      for (const [button, suffix] of [
+        [frozen.getByRole('button', {name:'Tải lại PDF bản đã chọn'}), ''],
+        [illustrated, '?include_images=true'],
+      ]) {
+        const [req, download] = await Promise.all([
+          page.waitForRequest(r => r.url().endsWith(`/${choiceA.id}/pdf${suffix}`), {timeout:10000}),
+          page.waitForEvent('download', {timeout:10000}),
+          button.click(),
+        ]);
+        assert.equal(req.method(), 'GET');
+        assert.ok(download.suggestedFilename().endsWith(`${choiceA.id}${suffix ? '-kem-anh' : ''}.pdf`));
+        assert.equal(await download.failure(), null);
+      }
+      assert.equal(writes.length, writeCount, 'downloading a frozen PDF does not save the editor');
+    } finally { releaseSave(); }
+    console.log('PASS illustrated PDF: selected ID, explicit mode and no save before download');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -6,7 +6,7 @@ import {unfinishedScriptScenes,type Screenplay,type ScreenplaySelectionInput} fr
 import {stagingLabels,type StagingKey} from './sceneTypes';
 
 export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownload}: {
-  saved:Project;dirty:boolean;onSelect:(input:ScreenplaySelectionInput,read:Screenplay,previewRevision?:number)=>Promise<void>;onDownload?:(selectionId:string)=>Promise<void>;onInspect:()=>Promise<boolean>;onEdit:(sceneId:string)=>void;
+  saved:Project;dirty:boolean;onSelect:(input:ScreenplaySelectionInput,read:Screenplay,previewRevision?:number)=>Promise<void>;onDownload?:(selectionId:string,includeImages?:boolean)=>Promise<void>;onInspect:()=>Promise<boolean>;onEdit:(sceneId:string)=>void;
 }) {
   const id=useId(),[version,setVersion]=useState('current'),[exportId,setExportId]=useState(''),[sent,setSent]=useState<string|null>(null);
   const [showImages,setShowImages]=useState(false),[inspection,setInspection]=useState(0);
@@ -56,7 +56,6 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
     </div>}
     <button id="workspace-export-choice" type="button" disabled={dirty||!!incomplete.length||uncertain||(showImages&&!imageIds)||(!matching&&(saved.screenplay_selections?.length??0)>=100)}
       onClick={()=>{if(matching&&onDownload){void onDownload(matching.id);return;}const request_id=crypto.randomUUID();setSent(request_id);void onSelect({request_id,source_version_id:selected.id},script,showImages?revision:undefined);}}>Chọn bản đã đọc &amp; tải PDF</button>
-    {showImages&&<p className="storage-note">PDF hiện xuất phần chữ.</p>}
     <button type="button" className="secondary" onClick={async()=>{if(await onInspect()){setSent(null);setInspection(n=>n+1);}}}>Kiểm tra nguồn xuất kịch bản đã lưu</button>
     {uncertain&&<p role="status">Chưa rõ kết quả chọn nguồn. Kiểm tra nguồn xuất kịch bản đã lưu trước lượt chọn mới; không tự gửi lại.</p>}
     {(saved.screenplay_selections?.length??0)>=100&&<p>Đã đủ 100 lần chọn nguồn; bạn vẫn tự viết/lưu và đọc nguồn đã chọn được.</p>}
@@ -67,6 +66,10 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
       <p>Bản chọn lúc {new Date(chosen.created_at).toLocaleString('vi-VN')} không tự đổi khi sửa hoặc khôi phục kịch bản. Tải lại vẫn dùng snapshot này, kể cả khi có chữ chưa lưu.</p>
       {!chosen.screenplay.source_outline.source.draft.title.trim()&&<p>Nguồn cũ chưa có tên phim; PDF dùng tên tệp trung tính.</p>}
       <button type="button" disabled={!onDownload} onClick={()=>void onDownload?.(chosen.id)}>Tải lại PDF bản đã chọn</button>
+      {Object.keys(chosen.screenplay_sketch_ids??{}).length>0&&<>
+        <button type="button" disabled={!onDownload} onClick={()=>void onDownload?.(chosen.id,true)}>Tải PDF kèm ảnh</button>
+        <p className="storage-note">Ảnh đã bỏ hoặc thiếu sẽ có ghi chú tại cảnh trong PDF.</p>
+      </>}
       <SavedScript script={chosen.screenplay} illustrations={showImages&&chosen.screenplay_sketch_ids
         ?{project:saved,ids:chosen.screenplay_sketch_ids}:undefined}/>
     </details>}

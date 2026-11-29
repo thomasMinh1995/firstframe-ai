@@ -1,15 +1,18 @@
 from copy import deepcopy
 from io import BytesIO
+from re import findall
 from unicodedata import normalize
 from uuid import uuid4
 
 import pytest
+from PIL import Image
 from pypdf import PdfReader
+from test_authentication import bearer, screenplay_sketch_request, signed_in, sketch_events
 from test_draft_runs import drafting, begin, complete
 from test_projects import project_client
 from test_screenplay_selection import written, select
-from test_screenplays import edit
-from app.api.routes import projects
+from test_screenplays import block, edit
+from app.api.routes import projects, scene_sketches
 from app.application import screenplay_pdf
 
 
@@ -134,3 +137,111 @@ def test_multiline_speaker_is_drawn_as_separate_lines():
     block=screenplay_pdf.ScriptText('Con vẫn ở đây.',speaker='Con gái\n(nhỏ giọng)')
     block.wrap(450,700)
     assert block.labels==['Con gái','(nhỏ giọng)']
+
+
+def keep_pdf_sketch(client, url, project, provider, scene, color):
+    png = BytesIO()
+    Image.new("RGB", (768, 432), color).save(png, "PNG")
+    provider.data = png.getvalue()
+    image_id = str(uuid4())
+    sketches = url + "/screenplay-sketches"
+    result = sketch_events(client.post(sketches + "/stream", json={
+        "request_id": image_id, "scene_id": scene["id"], "revision": project["revision"],
+    }))[-1]
+    assert result["type"] == "result", result
+    kept = client.post(f"{sketches}/{image_id}/keep", json={"revision": result["project"]["revision"]})
+    assert kept.status_code == 200, kept.text
+    return kept.json(), kept.json()["screenplay_sketches"][-1]
+
+
+def pdf_colors(pages):
+    return sorted(image.image.getpixel((0, 0)) for page in pages for image in page.images)
+
+
+def test_pdf_uses_frozen_sketch_and_falls_back_per_scene(screenplay_sketch_request, tmp_path):
+    client, url, project, _, provider = screenplay_sketch_request
+    first, second = project["screenplay"]["scenes"]
+    legacy = select(client, project)[0].json()
+    legacy_path = f"{url}/screenplay-selections/{legacy['screenplay_handoff']['id']}/pdf"
+    project, image_a = keep_pdf_sketch(client, url, legacy, provider, first, "red")
+    project, _ = keep_pdf_sketch(client, url, project, provider, second, "green")
+    project = select(client, project)[0].json()
+    choice = project["screenplay_handoff"]
+    path = f"{url}/screenplay-selections/{choice['id']}/pdf"
+    with_images = path + "?include_images=true"
+    project, _ = keep_pdf_sketch(client, url, project, provider, first, "blue")
+
+    result = client.get(with_images)
+    assert result.status_code == 200, result.text
+    assert pdf_colors(PdfReader(BytesIO(result.content)).pages) == [(0, 128, 0), (255, 0, 0)]
+    assert result.headers["content-disposition"].endswith(f"{choice['id']}-kem-anh.pdf" + '"')
+    assert result.headers["cache-control"] == "no-store"
+    assert client.get(with_images, headers=bearer("bob")).status_code == 404
+    plain = client.get(path)
+    assert not pdf_colors(PdfReader(BytesIO(plain.content)).pages)
+    legacy_plain = client.get(legacy_path)
+    legacy_illustrated = client.get(legacy_path + "?include_images=true")
+    assert legacy_illustrated.content == legacy_plain.content
+    assert legacy_illustrated.headers["content-disposition"] == legacy_plain.headers["content-disposition"]
+
+    edited = edit(project)
+    edited["screenplay"]["scenes"][0]["blocks"][0]["text"] = "Bản đang sửa."
+    project = client.put(url, json=edited).json()
+    assert client.get(with_images).content == result.content
+    calls = len(provider.requests)
+    file = scene_sketches.get_image_store().path(project["id"], image_a["asset_id"])
+    original = file.read_bytes()
+    missing = "Ảnh minh họa đã chọn không còn khả dụng."
+
+    def check_missing():
+        response = client.get(with_images)
+        assert response.status_code == 200, response.text
+        pages = PdfReader(BytesIO(response.content)).pages
+        text = "\n".join(p.extract_text() for p in pages)
+        assert pdf_colors(pages) == [(0, 128, 0)]
+        assert text.count(missing) == 1
+        assert text.index(first["heading"]) < text.index(missing) < text.index(first["blocks"][0]["text"])
+        assert second["blocks"][0]["text"] in text
+        assert client.get(url).json() == project
+
+    file.unlink()
+    check_missing()
+    file.write_bytes(b"corrupt PNG")
+    check_missing()
+    file.write_bytes(original)
+    project = client.post(f"{url}/screenplay-sketches/{image_a['id']}/discard",
+                          json={"revision": project["revision"]}).json()
+    assert file.is_file() and project["screenplay_handoff"] == choice
+    check_missing()
+    assert client.get(path).content == plain.content
+    assert len(provider.requests) == calls
+    (tmp_path / "missing-illustration.pdf").write_bytes(client.get(with_images).content)
+
+
+@pytest.mark.parametrize("oversized", [False, True])
+def test_illustrated_pdf_paginates_long_dialogue(screenplay_sketch_request, oversized, tmp_path):
+    client, url, project, _, provider = screenplay_sketch_request
+    body = edit(project)
+    first, second = body["screenplay"]["scenes"]
+    target = first if oversized else second
+    heading = "NỘI. NHÀ — ĐÊM"
+    target["heading"] = ("Tiêu đề dài\n" * 33 if oversized else "") + heading
+    markers = [f"CÂU{i:03}" for i in range(130)]
+    target["blocks"].insert(0, dict(block("dialogue", "\n".join(markers)), speaker="Mẹ\n(nhỏ giọng)"))
+    if not oversized:
+        first["blocks"] = [block(text="\n".join(["Cảnh trước."] * 19))]
+    saved = client.put(url, json=body)
+    assert saved.status_code == 200, saved.text
+    project, _ = keep_pdf_sketch(client, url, saved.json(), provider, target, "yellow")
+    project = select(client, project)[0].json()
+    response = client.get(f"{url}/screenplay-selections/{project['screenplay_handoff']['id']}/pdf?include_images=true")
+    assert response.status_code == 200, response.text
+    pages = PdfReader(BytesIO(response.content)).pages
+    texts = [p.extract_text() for p in pages]
+    assert pdf_colors(pages) == [(255, 255, 0)]
+    assert len(pages[1].images) == 1 and markers[0] in texts[1]
+    assert heading in texts[0 if oversized else 1]
+    assert heading not in texts[1 if oversized else 0]
+    assert findall(r"CÂU\d{3}", "\n".join(texts)) == markers
+    assert all("Mẹ" in text and "(nhỏ giọng)" in text for text in texts if "CÂU" in text)
+    (tmp_path / "illustrated-dialogue.pdf").write_bytes(response.content)

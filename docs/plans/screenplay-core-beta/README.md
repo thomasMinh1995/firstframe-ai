@@ -83,7 +83,7 @@ Dự toán dưới đây là giới hạn lập kế hoạch, chưa phải số 
 | 12A | [HA-02 frontend — Xem, giữ, bỏ ảnh](../ha02-frontend-screenplay-images.md) | feat/ff-sb-12-scene-image-panel | PR 11 đã merge. | 450 |
 | 12B | HA-02 frontend — Tạo qua stream và giữ autosave | feat/ff-sb-12-screenplay-image-generation | PR 12A. | 460 |
 | 13 | [HA-03 bản đọc](../ha03-illustrated-screenplay-reader.md) | feat/ff-sb-13-illustrated-reader | PR 12B đã merge; dùng ảnh giữ đúng snapshot và đóng băng ID. | 460 |
-| 14 | HA-03 bản xuất | codex/ff-sb-14-illustrated-pdf | PR 13; chốt fallback khi ảnh thiếu. | 450 |
+| 14 | [HA-03 bản xuất](../ha03-illustrated-screenplay-pdf.md) | feat/ff-sb-14-illustrated-pdf | PR #145 đã merge; xuất đúng bản chọn và ghi chú tại cảnh nếu ảnh thiếu. | 450 |
 | 15 | QA-01 | codex/ff-sb-15-independent-quality | PR 6–9; đánh giá ảnh bổ sung sau PR 12–14. | 300 |
 | 16 | QA-02 kỹ thuật | codex/ff-sb-16-beta-rehearsal | PR 14–15; auth, quota, backup và quyết định DB đã hoàn tất. | 300 |
 | 17 | QA-02 người dùng — bỏ qua theo yêu cầu 29/11 | codex/ff-sb-17-beta-session | Không triển khai trong đợt hiện tại. | — |
