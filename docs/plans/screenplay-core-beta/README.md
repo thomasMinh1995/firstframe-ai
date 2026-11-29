@@ -86,6 +86,7 @@ Dự toán dưới đây là giới hạn lập kế hoạch, chưa phải số 
 | 14 | [HA-03 bản xuất](../ha03-illustrated-screenplay-pdf.md) | feat/ff-sb-14-illustrated-pdf | PR #145 đã merge; xuất đúng bản chọn và ghi chú tại cảnh nếu ảnh thiếu. | 450 |
 | 15 | [QA-01 — Đánh giá chất lượng độc lập](../qa01-independent-screenplay-quality.md) | codex/ff-sb-15-independent-quality | BK-03–BK-07 và PR #147 đã merge. | 300 |
 | 16 | [QA-02 kỹ thuật](../qa02-technical-beta-rehearsal.md) | codex/ff-sb-16-beta-rehearsal | Sau #149; kiểm auth, quota, backup/restore SQLite và blocker MFLUX. | 300 |
+| 16B | [QA-02 — MFLUX đúng pin và một ảnh M3](../../testing/qa02-mflux-pinned-smoke-2026-11-29.md) | fix/mflux-pinned-smoke | Sau #151; cache, parser và một lượt sinh/giữ/đọc ảnh đã kiểm trên SQLite tạm. | 250 |
 | 17 | QA-02 người dùng — bỏ qua theo yêu cầu 29/11 | codex/ff-sb-17-beta-session | Không triển khai trong đợt hiện tại. | — |
 
 ## Ranh giới triển khai
