@@ -50,8 +50,10 @@ export function CardFeedback({ cardId, label, evaluation, source, current, selec
   current: boolean; selected?: Pick<EvaluationFinding, "message"> | null; onClose: () => void; onReview: () => void;
 }) {
   const notes = evaluation ? readRevisionNotes(evaluation) : null;
-  const cardNotes = current ? notes?.filter(note => validatedTargets(note, source, evaluation?.artifact_id)
-    ?.some(target => target.target_id === cardId)) ?? [] : [];
+  const cardNotes = current ? notes?.flatMap(note => {
+    const targets = validatedTargets(note, source, evaluation?.artifact_id);
+    return targets?.some(target => target.target_id === cardId) ? [{ note, targets }] : [];
+  }) ?? [] : [];
   const entries = current && notes === null ? (evaluation?.findings ?? []).flatMap(finding => {
     const review = anchoredReview(finding, source);
     return review?.cardIds.includes(cardId) ? [{ finding, review }] : [];
@@ -61,7 +63,12 @@ export function CardFeedback({ cardId, label, evaluation, source, current, selec
       <button type="button" className="secondary" aria-label="Đóng góp ý cạnh card" onClick={onClose}>Đóng</button></header>
     <p>{feedbackGuidance.vi}</p>
     {!current && <p className="form-message" role="status">{evaluation ? "Nội dung đã thay đổi. Góp ý cũ thuộc bản trước." : "Chưa có góp ý cho bản này."}</p>}
-    {cardNotes.map(note => <div key={note.note_id} className="card-feedback-item">
+    {cardNotes.map(({ note, targets }) => <div key={note.note_id} className="card-feedback-item">
+      <div data-review-target={targets[0].target_id}>
+        <p><strong>Đoạn được nhận xét: </strong>{targets[0].label}</p>
+        <blockquote className="preserve-lines">{targets[0].quote}</blockquote>
+      </div>
+      {targets[0].target_id !== cardId && <p className="storage-note">Card đang mở là ngữ cảnh đối chiếu; nhận xét chính thuộc {targets[0].label}.</p>}
       <p>{note.comparison === "uncertain" ? "Chưa đủ căn cứ — cần làm rõ" : "Điều có thể trái lựa chọn của bạn"}</p>
       <p className="preserve-lines">{note.observation}</p>
       {note.comparison === "uncertain" && <p>Chưa xác định đây là lỗi. Bạn có thể giữ nguyên hoặc làm rõ ý định.</p>}

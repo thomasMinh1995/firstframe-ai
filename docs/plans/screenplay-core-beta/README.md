@@ -7,6 +7,8 @@ Cập nhật 29/11/2026: PR 7 đã merge qua #125; #98 đã merge vào dev tại
 `7e42390` theo yêu cầu chủ sản phẩm, chưa chứng minh critic đạt chất lượng.
 BK-07 backend sửa quote đúng nguồn nhưng không chạm đích nhận xét; frontend
 hiển thị rõ đích chính và ngữ cảnh lân cận, dùng metadata hiện có.
+Backend đã merge qua PR #127 (`494b391`); frontend triển khai tại issue #128
+trên nhánh `codex/ff-sb-09-feedback-reading`. Probe chưa đạt, #96 còn mở.
 Chủ sản phẩm bỏ pilot người viết thật (Task 3/PR 17) khỏi đợt hiện tại;
 không tuyển người hoặc lấy pilot làm điều kiện tiếp tục. Đây là bỏ qua,
 không phải nghiệm thu đã đạt; kiểm kỹ thuật và chất lượng nội bộ vẫn giữ.
