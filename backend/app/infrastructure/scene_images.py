@@ -7,14 +7,20 @@ import tempfile
 from pathlib import Path
 from uuid import UUID
 
-from PIL import Image
 from dotenv import load_dotenv
+from PIL import Image
 
-from app.application.ai_provider import MissingProviderConfigurationError, ProviderRequestError, ProviderTimeoutError
+from app.api.schemas.screenplays import ScriptScene
+from app.application.ai_provider import (
+    MissingProviderConfigurationError,
+    ProviderRequestError,
+    ProviderTimeoutError,
+)
 
 ROOT = Path(__file__).resolve().parents[2] / ".data"
 MODEL = "filipstrand/Z-Image-Turbo-mflux-4bit"
 SKETCH_PROMPT_VERSION = "scene-sketch-direct-v3"
+SCREENPLAY_SKETCH_PROMPT_VERSION = "screenplay-sketch-direct-v1"
 PARAMETERS = {"width": 768, "height": 432, "steps": 9, "seed": 42, "quantize": 4,
               "low_ram": True, "mlx_cache_limit_gb": 2, "timeout_seconds": 180,
               "model_revision": "b3a8f31115a11f2f9e2fa0bfbc8d78dcc3e6568b", "mflux_version": "0.23.0", "mlx_version": "0.32.4"}
@@ -114,13 +120,15 @@ class MfluxSceneProvider:
                 return validate_png(output.read_bytes())
 
 
+SKETCH_STYLE = (
+    "An unfinished HAND-DRAWN GRAPHITE PENCIL LINE DRAWING on plain white paper, not a photograph. "
+    "Use visible thin, slightly irregular pencil contours, a few light hatch marks and large untouched white areas. "
+    "Faces and surroundings are drawn with economical lines, without photographic skin/fabric textures, "
+    "smooth photographic shading or solid black photographic shadows. One horizontal frame, one moment."
+)
+
+
 def sketch_prompt(scene, context, instructions: str) -> str:
-    style = (
-        "An unfinished HAND-DRAWN GRAPHITE PENCIL LINE DRAWING on plain white paper, not a photograph. "
-        "Use visible thin, slightly irregular pencil contours, a few light hatch marks and large untouched white areas. "
-        "Faces and surroundings are drawn with economical lines, without photographic skin/fabric textures, "
-        "smooth photographic shading or solid black photographic shadows. One horizontal frame, one moment."
-    )
     values = [scene.action, scene.characters, scene.location, scene.time]
     values.extend(scene.staging_choices[key] for key in (
         "blocking", "performance", "setting", "lighting", "color", "costume", "composition", "shot", "angle", "moment"
@@ -140,4 +148,18 @@ def sketch_prompt(scene, context, instructions: str) -> str:
         limits.append("Render stated colors through graphite tonal differences, keeping the drawing monochrome.")
     limits.append("Do not invent an event or resolve an open ending. Only pencil strokes on white paper: "
                   "no photograph, text, labels, captions, speech bubbles or panel grid.")
-    return "\n\n".join([style, " ".join(sentences), " ".join(limits)])
+    return "\n\n".join([SKETCH_STYLE, " ".join(sentences), " ".join(limits)])
+
+
+def screenplay_sketch_prompt(scene: ScriptScene, constraints: list[str], instructions: str) -> str:
+    action = "\n".join(block.text for block in scene.blocks if block.kind == "action" and block.text.strip())
+    sections = [SKETCH_STYLE, f"Saved screenplay scene\n{scene.heading}\n{action}"]
+    if instructions.strip():
+        sections.append(f"Depiction request\n{instructions}")
+    if constraints:
+        sections.append("Author constraints\n" + "\n".join(constraints))
+    sections.append(
+        "Draw a moment from the saved scene. Depiction requests must follow the saved action and author constraints. "
+        "Do not invent events or resolve an open ending. No photograph, text, labels, captions, or speech bubbles."
+    )
+    return "\n\n".join(sections)
