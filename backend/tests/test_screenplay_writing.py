@@ -36,6 +36,25 @@ def adopt(p,proposal):
     body['screenplay']['scenes']=[replacement if s['id']==proposal['target_scene_id'] else s for s in body['screenplay']['scenes']]
     body['screenplay_proposal_id']=proposal['id'];return body
 
+def test_whole_scene_writer_carries_required_dialogue_as_speech(writing):
+    client, provider, project, _ = writing
+    instructions = "Cần một lượt thoại của Con gái trước khi Cha đặt phong thư."
+    response = client.post(f"/api/projects/{project['id']}/screenplay-proposals", json={
+        "revision": project["revision"],
+        "request_id": str(uuid4()),
+        "target_scene_id": project["screenplay"]["scenes"][1]["id"],
+        "instructions": instructions,
+    })
+    assert response.status_code == 200, response.text
+    request, = provider.requests
+    assert request.response_model is SceneWritingResult
+    assert json.loads(request.input_text)["author_request"] == instructions
+    assert "Put required speech in a dialogue block for the named speaker" in request.instructions
+    assert "before the action that depends on it" in request.instructions
+    assert "Keep required silence" in request.instructions
+    assert "Dialogue is optional" not in request.instructions
+    assert response.json()["screenplay"] == project["screenplay"]
+
 def test_preview_edit_adopt_reload_legacy_and_scope(writing):
     client,provider,p,text=writing;url=f"/api/projects/{p['id']}";calls=len(text.requests)
     result,request=generate(client,p);assert result.status_code==200,result.text
@@ -211,6 +230,7 @@ def test_recorded_short_scene_revision_fits_without_losing_source(scope):
     assert sent['target_scene_id'] == proposal.target_scene_id
     if scope == 'blocks':
         assert sent['selected_blocks'] == [script.scenes[-1].blocks[0].model_dump(mode='json')]
+        assert "Put required speech in a dialogue block" not in request.instructions
     size = len(request.input_text.encode()) + len(strict_json_instructions(request).encode())
     assert size <= 11776
 

@@ -20,7 +20,7 @@ from app.application.screenplay_composition import (
     speaker_addresses, speaker_voices,
 )
 
-PROMPT_VERSION = "screenplay-scene-v28-vietnamese-dialogue"
+PROMPT_VERSION = "screenplay-scene-v29-required-dialogue"
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/screenplay_scene_prompt.md"
 
 
@@ -52,9 +52,10 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
             "\nRevise ONLY the selected block IDs. Return replacements with exact expected original kind/text/speaker and a replacement. "
             "Return every selected ID once; never add, remove, reorder blocks or change the heading. Preserve silence and open endings. "
             "Response contract: return only the JSON object with replacements required by the schema; no scene wrapper." if scoped else
-            '\nResponse contract: return exactly {"scene":{"heading":"...","blocks":[{"kind":"action","text":"...","speaker":""}]}}. '
-            'The scene wrapper is required. A dialogue block is {"kind":"dialogue","text":"spoken words","speaker":"character name"}. '
-            'Do not return IDs, a bare scene, a scenes array, markdown or commentary.'),
+            "\nKeep required silence. Speech is optional unless required by author_intent or a compatible author_request. "
+            "Put required speech in a dialogue block for the named speaker before the action that depends on it. "
+            "Write the spoken words. Do not report the speech as action. "
+            "The scene wrapper is required: scene.heading and scene.blocks. No IDs or commentary."),
         input_text=json.dumps({
             "response_language": language,
             "story_plan": context.draft.model_dump(mode="json"),
