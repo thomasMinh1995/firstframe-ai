@@ -1,3 +1,4 @@
+import { authenticatedFetch } from "./authRequest";
 export type Review = {
   revision: number; status: "unreviewed" | "approved" | "needs_revision";
   feedback: string; use_for_demo: boolean; use_for_training: boolean; updated_at: string | null;
@@ -14,7 +15,7 @@ export type SampleDetail = Sample & {corrected_outputs: Record<string, Record<st
 }};
 export const datasetBase = `${process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000"}/api/datasets`;
 async function request(path: string, init?: RequestInit) {
-  const response = await fetch(datasetBase + path, {cache: "no-store", ...init}).catch(() => {
+  const response = await authenticatedFetch(datasetBase + path, {cache: "no-store", ...init}).catch(() => {
     throw new Error("Không kết nối được backend local.");
   });
   const data = await response.json();
@@ -79,7 +80,7 @@ export async function importBundle(content: string, resolutions: ConflictChoices
   return request("/bundle/import", {method: "POST", headers: {"Content-Type": "application/json"}, body});
 }
 export async function downloadBundle(): Promise<void> {
-  const response = await fetch(`${datasetBase}/bundle`, {cache: "no-store"}).catch(() => {
+  const response = await authenticatedFetch(`${datasetBase}/bundle`, {cache: "no-store"}).catch(() => {
     throw new Error("Không kết nối được backend local.");
   });
   if (!response.ok) {

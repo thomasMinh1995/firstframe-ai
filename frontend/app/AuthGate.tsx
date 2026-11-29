@@ -1,0 +1,114 @@
+"use client";
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { authenticatedFetch, googleAuthEnabled, setAuthSession } from "./authRequest";
+import { googleConfigured, loadGoogleAuth, type GoogleUser } from "./googleAuth";
+
+type Account = { uid: string; name: string; is_admin: boolean };
+type GoogleAuth = Awaited<ReturnType<typeof loadGoogleAuth>>;
+const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+
+function isAccount(value: unknown, uid: string): value is Account {
+  if (!value || typeof value !== "object") return false;
+  const account = value as Partial<Account>;
+  return account.uid === uid && typeof account.name === "string" && typeof account.is_admin === "boolean";
+}
+
+export default function AuthGate({ children }: { children: ReactNode }) {
+  return googleAuthEnabled() ? <GoogleGate>{children}</GoogleGate> : children;
+}
+
+function GoogleGate({ children }: { children: ReactNode }) {
+  const path = usePathname();
+  const [account, setAccount] = useState<Account | null>(null);
+  const [loading, setLoading] = useState(googleConfigured);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [expired, setExpired] = useState(false);
+  const client = useRef<GoogleAuth | null>(null);
+  const refresh = useRef<((user: GoogleUser | null) => Promise<void>) | null>(null);
+
+  useEffect(() => {
+    if (!googleConfigured) return;
+    let active = true, generation = 0, uid: string | undefined;
+    let unsubscribe: (() => void) | undefined;
+    async function identify(user: GoogleUser | null) {
+      if (!active) return;
+      const version = ++generation;
+      if (uid !== user?.uid) setAccount(null);
+      uid = user?.uid;
+      setAuthSession(user ? { uid: user.uid, token: () => user.getIdToken() } : null);
+      if (!user) { setExpired(false); setLoading(false); return; }
+      try {
+        const response = await authenticatedFetch(`${base}/api/auth/me`, { cache: "no-store" });
+        const profile: unknown = await response.json();
+        if (!response.ok || !isAccount(profile, user.uid)) throw new Error("Chưa xác nhận được tài khoản FirstFrame.");
+        if (active && version === generation) { setAccount(profile); setExpired(false); setError(""); }
+      } catch {
+        if (active && version === generation) setError("Chưa xác nhận được tài khoản FirstFrame. Hãy thử đăng nhập lại.");
+      } finally {
+        if (active && version === generation) setLoading(false);
+      }
+    }
+    const reauthenticate = () => setExpired(true);
+    window.addEventListener("firstframe:reauthenticate", reauthenticate);
+    void loadGoogleAuth().then((sdk) => {
+      if (!active) return;
+      client.current = sdk;
+      refresh.current = identify;
+      unsubscribe = sdk.watch(user => { void identify(user); });
+    }).catch(() => {
+      if (active) { setError("Không tải được đăng nhập Google. Hãy tải lại trang để thử lại."); setLoading(false); }
+    });
+    return () => {
+      active = false;
+      unsubscribe?.();
+      client.current = null;
+      refresh.current = null;
+      setAuthSession(null);
+      window.removeEventListener("firstframe:reauthenticate", reauthenticate);
+    };
+  }, []);
+
+  async function login() {
+    const sdk = client.current;
+    if (!sdk || busy) return;
+    setBusy(true); setError("");
+    try { await sdk.login(!!account); await refresh.current?.(sdk.currentUser()); }
+    catch { setError(account ? "Hãy xác nhận lại bằng cùng tài khoản Google." : "Chưa đăng nhập được. Hãy thử lại."); }
+    finally { setBusy(false); }
+  }
+
+  async function logout() {
+    const sdk = client.current;
+    if (!sdk || busy) return;
+    if (!window.dispatchEvent(new Event("beforeunload", { cancelable: true }))) {
+      setError("Còn thay đổi chưa lưu hoặc thao tác đang chạy. Hãy lưu xong trước khi đăng xuất.");
+      return;
+    }
+    setBusy(true);
+    try { await sdk.logout(); await refresh.current?.(sdk.currentUser()); setError(""); }
+    catch { setError("Chưa đăng xuất được. Hãy thử lại."); }
+    finally { setBusy(false); }
+  }
+
+  if (loading) return <main className="panel"><p role="status">Đang kiểm tra đăng nhập…</p></main>;
+  if (!account) return <main className="panel"><h1>Đăng nhập FirstFrame</h1>
+    {googleConfigured ? <button type="button" disabled={busy || !client.current} onClick={() => void login()}>Tiếp tục với Google</button>
+      : <p role="status">Đăng nhập Google chưa được cấu hình.</p>}
+    {error && <p role="alert">{error}</p>}
+  </main>;
+  return <>
+    <aside className="panel" aria-label="Tài khoản">
+      <span>{account.name}</span>{" "}<button type="button" disabled={busy} onClick={() => void logout()}>Đăng xuất</button>
+      {expired && <p role="status">Phiên đăng nhập cần xác nhận lại. Nội dung đang sửa vẫn được giữ.{" "}
+        <button type="button" disabled={busy} onClick={() => void login()}>Đăng nhập lại với cùng tài khoản</button></p>}
+      {error && <p role="alert">{error}</p>}
+    </aside>
+    {(path === "/datasets" || path === "/demo") && !account.is_admin
+      ? <main className="panel"><h1>Trang dành cho quản trị viên</h1><Link href="/">Về không gian viết</Link></main>
+      : <div key={account.uid}>{children}</div>}
+  </>;
+}

@@ -1,6 +1,7 @@
 "use client";
-import {useState} from "react";
+import {useEffect, useState} from "react";
 import Image from "next/image";
+import {authenticatedFetch, googleAuthEnabled} from "./authRequest";
 import {sceneSketchUrl, type Project} from "./projectsApi";
 import {SceneHint} from "./SceneHint";
 import type {Scene} from "./sceneTypes";
@@ -8,8 +9,31 @@ import type {Scene} from "./sceneTypes";
 export type SketchInput = {request_id: string; scene_id: string; instructions: string};
 export function SketchImage({projectId, sketchId, alt}: {projectId: string; sketchId: string; alt: string}) {
   const [missing, setMissing] = useState(false);
+  const url = sceneSketchUrl(projectId, sketchId);
+  if (googleAuthEnabled()) return <PrivateSketchImage key={url} url={url} alt={alt} />;
   return missing ? <span role="status">Tệp ảnh thiếu hoặc lỗi. Nội dung cảnh vẫn được giữ; có thể viết tiếp không cần ảnh.</span>
-    : <Image unoptimized width={768} height={432} className="scene-sketch-image" src={sceneSketchUrl(projectId, sketchId)} alt={alt} onError={() => setMissing(true)} />;
+    : <Image unoptimized width={768} height={432} className="scene-sketch-image" src={url} alt={alt} onError={() => setMissing(true)} />;
+}
+
+function PrivateSketchImage({url, alt}: {url: string; alt: string}) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    let objectUrl: string | undefined;
+    void authenticatedFetch(url, {signal: controller.signal, cache: "no-store"})
+      .then(async response => {
+        if (!response.ok || response.headers.get("content-type") !== "image/png") throw new Error("Image unavailable");
+        const blob = await response.blob();
+        if (controller.signal.aborted) return;
+        objectUrl = URL.createObjectURL(blob);
+        setSrc(objectUrl);
+      }).catch(() => { if (!controller.signal.aborted) setMissing(true); });
+    return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [url]);
+  if (missing) return <span role="status">Tệp ảnh thiếu hoặc lỗi. Nội dung cảnh vẫn được giữ; có thể viết tiếp không cần ảnh.</span>;
+  return src ? <Image unoptimized width={768} height={432} className="scene-sketch-image" src={src} alt={alt} onError={() => setMissing(true)} />
+    : <span role="status">Đang tải hình phác…</span>;
 }
 
 export function SceneSketchPanel({project, scene, dirty, onGenerate, onInspect, onDecide}: {

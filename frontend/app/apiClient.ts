@@ -1,3 +1,4 @@
+import { authenticatedFetch } from "./authRequest";
 import type { ResponseLanguage } from "./language";
 
 export type AnalysisNote = {
@@ -53,7 +54,7 @@ export async function generateStoryPlan(
   let response: Response;
 
   try {
-    response = await fetch(`${apiBaseUrl}/api/generate`, {
+    response = await authenticatedFetch(`${apiBaseUrl}/api/generate`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

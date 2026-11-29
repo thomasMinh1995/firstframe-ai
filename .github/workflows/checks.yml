@@ -97,3 +97,22 @@ jobs:
           exit 1
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/screenplay-context.browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/dialogue-revision.browser.cjs
+      - name: Check Google login with synthetic accounts
+        env:
+          NEXT_PUBLIC_AUTH_MODE: google
+          NEXT_PUBLIC_FIREBASE_API_KEY: fixture
+          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: fixture.example
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: fixture-project
+          NEXT_PUBLIC_FIREBASE_APP_ID: fixture-app
+        run: |
+          npm run build
+          node node_modules/next/dist/bin/next start --port 3036 > "$RUNNER_TEMP/auth-frontend.log" 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3036 > /dev/null; then
+              NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/authentication.browser.cjs
+              exit $?
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/auth-frontend.log"
+          exit 1
