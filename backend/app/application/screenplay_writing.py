@@ -16,11 +16,11 @@ from app.application.screenplay_context import (
 from app.application.progress import progress_step
 from app.application.provenance import scene_fields
 from app.application.screenplay_composition import (
-    can_compose, cast_names, composition_request, preserve_continuation_actions, render_composition,
-    speaker_addresses, speaker_voices,
+    can_compose, cast_names, composition_request, direct_address_problem,
+    preserve_continuation_actions, render_composition, speaker_addresses, speaker_voices,
 )
 
-PROMPT_VERSION = "screenplay-scene-v30-dialogue-cut-point"
+PROMPT_VERSION = "screenplay-scene-v31-direct-address"
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/screenplay_scene_prompt.md"
 
 
@@ -41,7 +41,9 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
         instructions += (
             "\nIf a character speaks, write from that named speaker's point of view and goal. "
             "speaker_self_references is their own pronoun; speaker_addresses is how they call the other person. "
-            "Follow these saved choices over generic examples. Omit a pronoun when natural."
+            + ("Follow these saved choices over generic examples." if scoped else
+               "Use speaker_addresses[speaker] to call the listener, even at line end.")
+            + " Omit a pronoun when natural."
         )
     if unanswered:
         instructions += UNANSWERED_QUESTIONS_RULE
@@ -108,6 +110,12 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
                 return proposal.model_copy(update={"scene": scene, "status": "ready", "model": result.model})
             output = (render_composition(request.response_model.model_validate(result.output.model_dump()), beats, language, json.loads(request.input_text))
                       if composed else SceneWritingResult.model_validate(result.output.model_dump()).scene)
+            if not composed and addresses:
+                for block in output.blocks:
+                    if block.kind == "dialogue" and (
+                        problem := direct_address_problem(block.text, addresses.get(block.speaker))
+                    ):
+                        raise ValueError(problem)
             validate_writing_language(output.model_dump(), request.input_text)
         except (ValidationError, ValueError) as error:
             raise MalformedProviderResponseError("Invalid single-scene screenplay", raw_output=result.raw_output) from error

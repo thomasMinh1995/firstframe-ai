@@ -56,6 +56,52 @@ def test_whole_scene_writer_carries_required_dialogue_as_speech(writing):
     assert "Dialogue is optional" not in request.instructions
     assert response.json()["screenplay"] == project["screenplay"]
 
+
+@pytest.mark.parametrize(("words", "status"), [
+    ("Anh có thể nhích chậu ra một chút không, em?", 502),
+    ("Anh nhích chậu giúp em một chút được không?", 200),
+    ("Nhích chậu giúp một chút được không?", 200),
+])
+def test_whole_scene_checks_direct_address_against_author_choice(writing, words, status):
+    client, provider, project, _ = writing
+    url = f"/api/projects/{project['id']}"
+
+    def set_author_choice(raw):
+        outline = raw["screenplay"]["source_outline"]
+        outline["scenes"][0]["characters"] = "Tín, Luân"
+        outline["source"]["context"]["constraints"] = [
+            "Tín tự xưng anh, gọi Luân là em. Luân tự xưng em, gọi Tín là anh.",
+        ]
+
+    routes.projects.get_project_store().update(project["id"], set_author_choice)
+    before = client.get(url).json()
+    provider.output = SceneWritingResult(scene={"heading": "Cửa nhà", "blocks": [
+        {"kind": "dialogue", "speaker": "Luân", "text": words},
+        {"kind": "action", "text": "Tín nhích chậu. Bánh trước vẫn chưa qua vạch."},
+    ]})
+    response = client.post(url + "/screenplay-proposals", json={
+        "revision": before["revision"],
+        "request_id": str(uuid4()),
+        "target_scene_id": before["screenplay"]["scenes"][0]["id"],
+        "instructions": "Luân phải lên tiếng nhờ Tín nhích chậu.",
+    })
+    request, = provider.requests
+    data = json.loads(request.input_text)
+    assert data["speaker_self_references"]["Luân"] == "em"
+    assert data["speaker_addresses"]["Luân"] == "anh"
+    stored = client.get(url).json()
+    proposal, = stored["screenplay_proposals"]
+    assert stored["screenplay"] == before["screenplay"]
+    assert response.status_code == status, proposal
+    if status == 502:
+        assert proposal["status"] == "failed"
+        assert proposal["error"] == "MalformedProviderResponseError"
+        assert proposal["scene"] is None
+    else:
+        assert proposal["status"] == "ready"
+        assert proposal["scene"]["blocks"][0]["text"] == words
+
+
 def test_preview_edit_adopt_reload_legacy_and_scope(writing):
     client,provider,p,text=writing;url=f"/api/projects/{p['id']}";calls=len(text.requests)
     result,request=generate(client,p);assert result.status_code==200,result.text

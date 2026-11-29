@@ -478,6 +478,17 @@ def dialogue_key(speaker, text):
     return body.strip() if separator and address.endswith(' ơi') else words
 
 
+def direct_address_problem(words: str, address: str | None) -> str | None:
+    if not address:
+        return None
+    text = normalized(words)
+    vocative = re.search(r',\s*(mẹ|cha|bố|con|chị|em)\s*(?:ạ|ơi)?[.!?]*$', text)
+    vocative = vocative or re.match(r'(mẹ|cha|bố|con|chị|em)\s+(?:ạ|ơi)\s*[,!?.]', text)
+    if vocative and vocative.group(1) != address:
+        return 'Spoken address contradicts the author voice.'
+    return None
+
+
 def dialogue_problem(turn, source, action_sentences, optional):
     text = normalized(turn['text'])
     if any(normalized(s) in action_sentences for s in sentences(turn['text'])):
@@ -486,12 +497,7 @@ def dialogue_problem(turn, source, action_sentences, optional):
     chosen_voice = voice and voice != 'tôi' if optional else voice in {'mẹ','cha','bố','con','chị','em'}
     if chosen_voice and re.search(r'(?:^|[,;.!?]\s*)tôi\b', text):
         return 'Spoken self-reference contradicts the author voice.'
-    address = source['speaker_addresses'].get(turn['speaker'])
-    vocative = re.search(r',\s*(mẹ|cha|bố|con|chị|em)\s*(?:ạ|ơi)?[.!?]*$', text)
-    vocative = vocative or re.match(r'(mẹ|cha|bố|con|chị|em)\s+(?:ạ|ơi)\s*[,!?.]', text)
-    if address and vocative and vocative.group(1) != address:
-        return 'Spoken address contradicts the author voice.'
-    return None
+    return direct_address_problem(turn['text'], source['speaker_addresses'].get(turn['speaker']))
 
 
 def render_composition(output, beats, language, source=None):
