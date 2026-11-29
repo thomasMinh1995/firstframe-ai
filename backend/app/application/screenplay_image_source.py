@@ -20,16 +20,11 @@ def capture_screenplay_image_source(
     screenplay = project.screenplay
     if screenplay is None:
         raise ValueError("Chưa có kịch bản đã lưu.")
-    scene = next((item for item in screenplay.scenes if item.id == target_scene_id), None)
-    if scene is None:
-        raise ValueError("Không tìm thấy cảnh trong kịch bản đã lưu.")
-    if not any(block.kind == "action" and block.text.strip() for block in scene.blocks):
-        raise ValueError("Cần lưu hành động của cảnh trước khi tạo ảnh.")
     return ScreenplayImageSource(
         source_revision=project.revision,
-        source_screenplay=screenplay.model_copy(deep=True),
-        target_scene_id=scene.id,
-    )
+        source_screenplay=screenplay,
+        target_scene_id=target_scene_id,
+    ).model_copy(deep=True)
 
 
 def screenplay_image_source_matches(

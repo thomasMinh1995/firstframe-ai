@@ -274,6 +274,18 @@ class ScreenplayImageSource(BaseModel):
     source_screenplay: Screenplay
     target_scene_id: SceneId
 
+    @model_validator(mode="after")
+    def validate_target_scene(self) -> "ScreenplayImageSource":
+        scene = next(
+            (scene for scene in self.source_screenplay.scenes if scene.id == self.target_scene_id),
+            None,
+        )
+        if scene is None:
+            raise ValueError("Không tìm thấy cảnh trong kịch bản đã lưu.")
+        if not any(block.kind == "action" and block.text.strip() for block in scene.blocks):
+            raise ValueError("Cần lưu hành động của cảnh trước khi tạo ảnh.")
+        return self
+
 
 class ScreenplayProposal(BaseModel):
     scope: Literal["scene", "blocks"] = "scene"

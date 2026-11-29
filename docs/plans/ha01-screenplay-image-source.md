@@ -80,6 +80,7 @@ PR 10 chỉ chuẩn bị hợp đồng nguồn cho HA-02, chưa tạo ảnh ho�
    screenplay, ID không thuộc screenplay hoặc không có hành động đã viết
    → lỗi nguồn, không gọi provider. Chỉ cảnh đích cần có hành động; không
    bắt hoàn tất toàn phim hoặc chọn nguồn xuất PDF để được minh họa.
+   Model nguồn kiểm cảnh đích cả lúc tạo và khi đọc lại snapshot đã lưu.
 3. Context lấy từ chính snapshot kịch bản, gồm nguồn ý đồ và provenance
    đã đóng băng; không trộn brief/dàn cảnh mới hoặc buffer chưa lưu.
    Không biến đề xuất AI trong provenance thành lựa chọn đã chốt.
@@ -150,3 +151,11 @@ RED tại `cf8da7d` với `pytest -q tests/test_screenplay_image_source.py -x`
 dừng ở ca capture vì module HA-01 chưa tồn tại. Cùng bộ test sau sửa đạt
 3/3. Typecheck, lint, 29 suite frontend, build và diff check đều đạt
 trong worktree sạch, không nạp `.env`. Chưa chạy hồi quy cần DB.
+
+Review nhánh `fix/screenplay-image-source` bổ sung ca đọc lại snapshot có
+ID dàn cảnh hoặc cảnh chưa có hành động. Ca này đỏ tại `8ef3775` vì model
+chấp nhận ID dàn cảnh. Sau khi chuyển điều kiện kiểm cảnh vào model,
+4/4 test HA-01 đạt. Kiểm tra lại `origin/dev` tại `cf8da7d` bằng TestClient
+và store giả trong bộ nhớ cho thấy yêu cầu không token hoặc token giả vẫn
+đọc được dự án tổng hợp. Store trên dev dùng SQLite và chưa có tích hợp
+Postgres. Docker Desktop tạm dừng khi kiểm tra. PR 10 vẫn chờ cả hai gate.

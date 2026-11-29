@@ -1,6 +1,7 @@
 from uuid import uuid4
 
 import pytest
+from pydantic import ValidationError
 
 from app.api.schemas.projects import ProjectResponse
 from app.api.schemas.provenance import TextProvenance
@@ -122,6 +123,28 @@ def test_requires_current_revision_and_written_action_in_target(project):
     project.screenplay = None
     with pytest.raises(ValueError, match="Chưa có kịch bản"):
         capture_screenplay_image_source(project, project.revision, scene.id)
+
+
+def test_reloaded_source_requires_a_screenplay_scene_with_written_action(project):
+    from app.api.schemas.projects import ScreenplayImageSource
+    from app.application.screenplay_image_source import (
+        capture_screenplay_image_source,
+        screenplay_image_source_matches,
+    )
+
+    script = project.screenplay
+    assert script is not None
+    scene = script.scenes[0]
+    source = capture_screenplay_image_source(project, project.revision, scene.id)
+    reloaded = ScreenplayImageSource.model_validate_json(source.model_dump_json())
+    assert reloaded == source
+    assert screenplay_image_source_matches(reloaded, script)
+
+    stored = source.model_dump()
+    with pytest.raises(ValidationError, match="Không tìm thấy cảnh"):
+        ScreenplayImageSource.model_validate({**stored, "target_scene_id": scene.source_scene_id})
+    with pytest.raises(ValidationError, match="Cần lưu hành động"):
+        ScreenplayImageSource.model_validate({**stored, "target_scene_id": script.scenes[1].id})
 
 
 def test_ignores_save_counters_but_checks_screenplay_content_and_provenance(project):
