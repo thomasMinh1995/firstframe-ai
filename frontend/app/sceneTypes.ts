@@ -1,4 +1,5 @@
 import type { AuthorContext, StoryDraft } from "./projectsApi";
+import type { Screenplay } from "./screenplayTypes";
 
 export const stagingLabels = {
   blocking: "Vị trí & chuyển động", performance: "Cử chỉ & diễn xuất",
@@ -50,10 +51,17 @@ export type StagingIdea = {
 };
 export type StagingUse = { proposal_id: string; idea_id: string; value: string };
 
-export type SceneSketch = {
-  id: string; scene_id: string; created_at: string; source_revision: number; source_content: string;
-  source_outline: SceneOutline; instructions: string; prompt: string; prompt_version: string;
+export type SketchAttempt = {
+  id: string; created_at: string; instructions: string; prompt: string; prompt_version: string;
   provider: string; model: string; parameters: Record<string, unknown>;
   status: "pending" | "ready" | "failed" | "discarded"; asset_id: string | null;
   error: string | null; duration_seconds: number | null;
+};
+
+export type SceneSketch = SketchAttempt & {
+  scene_id: string; source_revision: number; source_content: string; source_outline: SceneOutline;
+};
+
+export type ScreenplaySketch = SketchAttempt & {
+  source: { source_revision: number; source_screenplay: Screenplay; target_scene_id: string };
 };

@@ -4,7 +4,7 @@ import { progressCopy } from "./progressState";
 import {isProvenanceMap} from './provenance';
 import type { UiLanguage } from "./language";
 import type { ResponseLanguage } from "./language";
-import { stagingLabels, type Scene, type SceneOutline, type SceneVersion, type SceneHandoff, type SceneProposal, type SceneSuggestionInput, type StagingIdea, type StagingUse, type SceneSketch } from "./sceneTypes";
+import { stagingLabels, type Scene, type SceneOutline, type SceneVersion, type SceneHandoff, type SceneProposal, type SceneSuggestionInput, type StagingIdea, type StagingUse, type SceneSketch, type ScreenplaySketch, type SketchAttempt } from "./sceneTypes";
 
 import {unfinishedScriptScenes,type Screenplay, type ScreenplayVersion, type ScreenplayProposal, type ScriptScene, type SceneWritingInput, type ScreenplaySelection} from "./screenplayTypes";
 
@@ -53,6 +53,7 @@ export type Project = {
   scene_outline?: SceneOutline | null; scene_versions?: SceneVersion[];
   staging_proposals?: SceneProposal[];
   scene_sketches?: SceneSketch[]; selected_scene_sketches?: Record<string, string>; applicable_sketch_ids?: string[];
+  screenplay_sketches?: ScreenplaySketch[]; selected_screenplay_sketches?: Record<string, string>; applicable_screenplay_sketch_ids?: string[];
   scene_proposals?: SceneProposal[]; applicable_scene_proposal_ids?: string[];
   pending_staging_use?: StagingUse; pending_staging_edits?: Record<string, string>;
   pending_scene_proposal_id?: string; pending_scene_previews?: Record<string, Scene[]>;
@@ -194,8 +195,8 @@ export async function projectRequest(path: string, method = "GET", body?: unknow
   if (!isProject(data)) throw new Error("Dự án trả về không hợp lệ. Nội dung đang sửa được giữ nguyên.");
   return data;
 }
-export function sceneSketchUrl(projectId: string, sketchId: string): string {
-  return `${baseUrl}/api/projects/${encodeURIComponent(projectId)}/scene-sketches/${encodeURIComponent(sketchId)}/image`;
+export function sceneSketchUrl(projectId: string, sketchId: string, kind: "scene-sketches" | "screenplay-sketches" = "scene-sketches"): string {
+  return `${baseUrl}/api/projects/${encodeURIComponent(projectId)}/${kind}/${encodeURIComponent(sketchId)}/image`;
 }
 export function editableProject(project: Project) {
   return { revision: project.revision, response_language: project.response_language,
@@ -223,7 +224,8 @@ export function sameEditableContent(a: Project, b: Project): boolean {
   const ideaDecisions = (project: Project) => (project.staging_proposals ?? []).flatMap(p => (p.staging_ideas ?? [])
     .filter(i => i.status !== "available").map(i => [i.id, i.status, i.applied_text]));
   const imageDecisions = (p: Project) => [p.selected_scene_sketches ?? {},
-    (p.scene_sketches ?? []).filter(s => s.status === "discarded").map(s => s.id)];
+    (p.scene_sketches ?? []).filter(s => s.status === "discarded").map(s => s.id),
+    p.selected_screenplay_sketches ?? {}, (p.screenplay_sketches ?? []).filter(s => s.status === "discarded").map(s => s.id)];
   const scriptDecisions=(p:Project)=>(p.screenplay_proposals??[]).filter(x=>x.preview_scene!==null||['applied','discarded'].includes(x.status))
     .map(x=>[x.id,x.status==='applied'||x.status==='discarded'?x.status:null,x.preview_scene]);
   const reviewDecisions=(p:Project)=>(p.screenplay_reviews??[]).filter(r=>r.status==='discarded'||r.notes.some(n=>n.assessment!==null)).map(r=>[r.id,r.status==='discarded',r.notes.map(n=>[n.id,n.assessment])]);
@@ -294,6 +296,13 @@ export function isProject(value: unknown): value is Project {
     && (value.selected_scene_sketches === undefined || (isRecord(value.selected_scene_sketches)
       && Object.entries(value.selected_scene_sketches).every(([k,v]) => uuid(k) && uuid(v))))
     && (value.applicable_sketch_ids === undefined || (Array.isArray(value.applicable_sketch_ids) && value.applicable_sketch_ids.every(uuid)))
+    && (value.screenplay_sketches === undefined || (Array.isArray(value.screenplay_sketches)
+      && value.screenplay_sketches.length <= 20 && value.screenplay_sketches.every(isScreenplaySketch)))
+    && (value.selected_screenplay_sketches === undefined || (isRecord(value.selected_screenplay_sketches)
+      && !Array.isArray(value.selected_screenplay_sketches)
+      && Object.entries(value.selected_screenplay_sketches).every(([key, id]) => uuid(key) && uuid(id))))
+    && (value.applicable_screenplay_sketch_ids === undefined || (Array.isArray(value.applicable_screenplay_sketch_ids)
+      && value.applicable_screenplay_sketch_ids.every(uuid)))
     && (value.applicable_scene_proposal_ids === undefined || strings(value.applicable_scene_proposal_ids))
     && (value.screenplay_reviews===undefined||(Array.isArray(value.screenplay_reviews)&&value.screenplay_reviews.length<=100&&value.screenplay_reviews.every(isScreenplayReview)))
     && (value.current_screenplay_review_ids===undefined||(Array.isArray(value.current_screenplay_review_ids)&&value.current_screenplay_review_ids.every(uuid)))
@@ -368,13 +377,23 @@ function isSceneHandoff(v: unknown): v is SceneHandoff {
   return isRecord(v) && uuid(v.outline_id) && uuid(v.source_id) && positive(v.version)
     && Number.isInteger(v.project_revision) && Number(v.project_revision) >= 0 && isScenes(v.scenes);
 }
-function isSketch(v: unknown): v is SceneSketch {
-  return isRecord(v) && uuid(v.id) && uuid(v.scene_id) && typeof v.created_at === "string"
-    && Number.isInteger(v.source_revision) && Number(v.source_revision) >= 0 && typeof v.source_content === "string"
-    && isSceneOutline(v.source_outline) && ["instructions", "prompt", "prompt_version", "provider", "model"].every(k => typeof v[k] === "string")
+function isSketchAttempt(v: unknown): v is SketchAttempt & Record<string, unknown> {
+  return isRecord(v) && uuid(v.id) && typeof v.created_at === "string"
+    && ["instructions", "prompt", "prompt_version", "provider", "model"].every(k => typeof v[k] === "string")
     && isRecord(v.parameters) && ["pending", "ready", "failed", "discarded"].includes(String(v.status))
     && (v.asset_id === null || uuid(v.asset_id)) && (v.error === null || typeof v.error === "string")
     && (v.duration_seconds === null || (typeof v.duration_seconds === "number" && Number.isFinite(v.duration_seconds) && v.duration_seconds >= 0));
+}
+function isSketch(v: unknown): v is SceneSketch {
+  return isSketchAttempt(v) && uuid(v.scene_id) && Number.isInteger(v.source_revision)
+    && Number(v.source_revision) >= 0 && typeof v.source_content === "string" && isSceneOutline(v.source_outline);
+}
+function isScreenplaySketch(v: unknown): v is ScreenplaySketch {
+  if (!isSketchAttempt(v) || !isRecord(v.source)) return false;
+  const source = v.source;
+  return Number.isInteger(source.source_revision) && Number(source.source_revision) >= 0
+    && uuid(source.target_scene_id) && isScreenplay(source.source_screenplay)
+    && source.source_screenplay.scenes.some(scene => scene.id === source.target_scene_id);
 }
 function isPlanGeneration(value: unknown): value is PlanGeneration {
   return isRecord(value) && typeof value.id === "string" && typeof value.created_at === "string"

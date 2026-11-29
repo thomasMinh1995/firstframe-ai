@@ -80,8 +80,9 @@ Dự toán dưới đây là giới hạn lập kế hoạch, chưa phải số 
 | 9 | BK-07 frontend | codex/ff-sb-09-feedback-reading | PR 8. | 350 |
 | 10 | [HA-01 — Nguồn ảnh kịch bản](../ha01-screenplay-image-source.md) | fix/screenplay-image-source | PR 1, Auth 1–3 và kiểm thử API với SQLite tạm. | 450 |
 | 11 | [HA-02 backend](../ha02-backend-screenplay-images.md) | feat/ff-sb-11-scene-image-generation | PR 10; tái dùng MFLUX local và SQLite. | 470 |
-| 12 | HA-02 frontend | codex/ff-sb-12-scene-image-panel | PR 11. | 400 |
-| 13 | HA-03 bản đọc | codex/ff-sb-13-illustrated-reader | PR 12; chốt cách chọn snapshot ảnh trước triển khai. | 350 |
+| 12A | [HA-02 frontend — Xem, giữ, bỏ ảnh](../ha02-frontend-screenplay-images.md) | feat/ff-sb-12-scene-image-panel | PR 11 đã merge. | 450 |
+| 12B | HA-02 frontend — Tạo qua stream và giữ autosave | feat/ff-sb-12-screenplay-image-generation | PR 12A. | 460 |
+| 13 | HA-03 bản đọc | codex/ff-sb-13-illustrated-reader | PR 12B; chốt cách chọn snapshot ảnh trước triển khai. | 350 |
 | 14 | HA-03 bản xuất | codex/ff-sb-14-illustrated-pdf | PR 13; chốt fallback khi ảnh thiếu. | 450 |
 | 15 | QA-01 | codex/ff-sb-15-independent-quality | PR 6–9; đánh giá ảnh bổ sung sau PR 12–14. | 300 |
 | 16 | QA-02 kỹ thuật | codex/ff-sb-16-beta-rehearsal | PR 14–15; auth, quota, backup và quyết định DB đã hoàn tất. | 300 |
