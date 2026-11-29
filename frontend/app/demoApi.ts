@@ -1,3 +1,4 @@
+import { authenticatedFetch } from "./authRequest";
 import type { GenerateResponse } from "./apiClient";
 import { isDraft, isFeedback, type StoryDraft } from "./projectsApi";
 
@@ -20,7 +21,7 @@ const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 async function request(path: string): Promise<unknown> {
   let response: Response;
   try {
-    response = await fetch(`${baseUrl}/api/demo/scenarios${path}`, { cache: "no-store" });
+    response = await authenticatedFetch(`${baseUrl}/api/demo/scenarios${path}`, { cache: "no-store" });
   } catch {
     throw new Error("Không đọc được dữ liệu demo. Hãy kiểm tra backend local rồi tải lại.");
   }

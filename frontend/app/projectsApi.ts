@@ -1,3 +1,4 @@
+import { authenticatedFetch } from "./authRequest";
 import type { GenerateResponse, StoryPlanSection } from "./apiClient";
 import { progressCopy } from "./progressState";
 import {isProvenanceMap} from './provenance';
@@ -76,7 +77,7 @@ export async function streamProjectOperation(
   let timer = setTimeout(() => controller.abort(), 45_000);
   let checkpoint: PlanCheckpoint | undefined;
   try {
-    const response = await fetch(`${baseUrl}/api/projects/${project.id}/${kind === "analyze" ? "clarify" : kind}/stream${kind === "plan" && onCheckpoint ? "?checkpoints=true" : ""}`, {
+    const response = await authenticatedFetch(`${baseUrl}/api/projects/${project.id}/${kind === "analyze" ? "clarify" : kind}/stream${kind === "plan" && onCheckpoint ? "?checkpoints=true" : ""}`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ revision: project.revision, ...input }), signal: controller.signal,
     }).catch(() => { throw new Error(copy.connectionError); });
@@ -165,7 +166,7 @@ export class ProjectRequestError extends Error {
 export async function request(path: string, method = "GET", body?: unknown): Promise<unknown> {
   let response: Response;
   try {
-    response = await fetch(`${baseUrl}/api/projects${path}`, {
+    response = await authenticatedFetch(`${baseUrl}/api/projects${path}`, {
       method, signal: AbortSignal.timeout(45_000), headers: body === undefined ? undefined : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body), cache: "no-store",
     });
