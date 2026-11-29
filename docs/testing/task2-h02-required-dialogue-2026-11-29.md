@@ -37,3 +37,32 @@ kỹ thuật. Issue #96 vẫn mở.
 - Giữ bằng chứng ngoài diff tại
   `artifacts/task2-h02-dialogue-2026-11-29/h02-ab-evidence.tar.gz`.
   SHA-256 `0c1eff8ab05924a5857252f461e8d1ce6c0fa85756632d3f8d1b5c764a401bd3`.
+
+## Vòng hai — Xưng hô và trạng thái điểm cắt
+
+**Chưa đạt tiêu chí merge.** A giữ `8577c5a`, B là `ceadf1b`
+với prompt `screenplay-scene-v30-dialogue-cut-point`. Cùng
+snapshot và cấu hình Ollama đã khóa, qua route stream với SQLite
+tạm, không dùng `.env`. Cả hai đề xuất `ready` và giữ nguyên
+bản đã lưu.
+
+Request B chứa đúng hai map. Tín xưng anh, gọi em. Luân xưng em,
+gọi anh. Bỏ hai map khỏi request B cho kết quả JSON đầu vào
+khớp A. Preflight H01 cũng khớp dữ liệu và schema ở hai nhánh.
+
+| Lượt | Kết quả nội dung |
+| --- | --- |
+| H02 A, 15,36 giây | Lời nhờ xuất hiện cả trong `action` lẫn `dialogue` và thiếu trạng thái bánh trước ở khối cuối. |
+| H02 B, 10,81 giây | Lời Luân nằm trong `dialogue` trước khi Tín kéo chậu. Khối cuối có “bánh trước xe đạp Luân vẫn chưa qua vạch gạch”. Luân vẫn gọi Tín là “em” trong “Anh có thể nhích chậu ra một chút không, em?”. |
+
+Dừng tại H02 B đầu tiên theo plan. Đã dùng **2/6 call mới**,
+**4/8 call tổng**, 0 call ảnh. H01 thật và hai lượt xác nhận
+H02 B chưa chạy. Bộ trích xuất đã đưa đúng dữ kiện vào request.
+Ca thoại thật vẫn trượt vì model dùng sai đại từ.
+
+RED xác nhận thiếu map và hướng dẫn điểm cắt. GREEN 154 test
+tập trung. Backend 964 test đạt, 1 skip. Frontend typecheck,
+lint, 30 bộ test, build và diff check đều qua. Giữ ngưỡng context
+11.776 byte. Bằng chứng vòng hai nằm ngoài diff tại
+`artifacts/task2-h02-dialogue-2026-11-29/h02-ab-round2-evidence.tar.gz`.
+SHA-256 `1c982a44782b621716af0bdcadef49ed6086c4af63d19dedd58255423cc7c2c9`.
