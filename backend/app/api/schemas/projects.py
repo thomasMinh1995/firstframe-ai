@@ -381,13 +381,9 @@ class SceneProposal(BaseModel):
     applied_revision: int | None = None
 
 
-class SceneSketch(BaseModel):
+class SketchAttempt(BaseModel):
     id: SceneId
-    scene_id: SceneId
     created_at: str
-    source_revision: int
-    source_content: str
-    source_outline: SceneOutline
     instructions: str = ""
     prompt: str
     prompt_version: str = "scene-sketch-v1"
@@ -399,6 +395,17 @@ class SceneSketch(BaseModel):
     error: str | None = None
     diagnostic: str | None = None
     duration_seconds: float | None = None
+
+
+class SceneSketch(SketchAttempt):
+    scene_id: SceneId
+    source_revision: int
+    source_content: str
+    source_outline: SceneOutline
+
+
+class ScreenplaySketch(SketchAttempt):
+    source: ScreenplayImageSource
 
 
 class ProjectResponse(BaseModel):
@@ -435,6 +442,8 @@ class ProjectResponse(BaseModel):
     staging_proposals: list[SceneProposal] = Field(default_factory=list)
     scene_sketches: list[SceneSketch] = Field(default_factory=list)
     selected_scene_sketches: dict[SceneId, SceneId] = Field(default_factory=dict)
+    screenplay_sketches: list[ScreenplaySketch] = Field(default_factory=list)
+    selected_screenplay_sketches: dict[SceneId, SceneId] = Field(default_factory=dict)
 
     @computed_field
     @property
@@ -478,6 +487,14 @@ class ProjectResponse(BaseModel):
     def applicable_sketch_ids(self) -> list[str]:
         return [s.id for s in self.scene_sketches if s.status == "ready"
                 and s.source_outline == self.scene_outline and s.source_content == self.content_key()]
+
+    @computed_field
+    @property
+    def applicable_screenplay_sketch_ids(self) -> list[str]:
+        from app.application.screenplay_image_source import screenplay_image_source_matches
+
+        return [s.id for s in self.screenplay_sketches if s.status == "ready" and s.asset_id
+                and screenplay_image_source_matches(s.source, self.screenplay)]
 
     @computed_field
     @property

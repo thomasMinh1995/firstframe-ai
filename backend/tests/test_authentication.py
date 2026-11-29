@@ -1,9 +1,11 @@
+import json
 import re
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 from test_generate_workflow import FakeProvider
+from test_scene_outline import update
 from test_scene_sketches import FakeImageProvider, generate
 from test_screenplay_selection import select
 from test_screenplays import block, edit, prepare, start
@@ -11,6 +13,7 @@ from test_screenplays import block, edit, prepare, start
 from app.api.routes import projects, scene_sketches
 from app.api.schemas.projects import ProjectResponse
 from app.application import workflow
+from app.application.ai_provider import ProviderTimeoutError
 from app.main import create_app
 
 
@@ -182,6 +185,130 @@ def test_saved_screenplay_image_source_keeps_the_original_scene_after_api_edit(s
     assert latest_screenplay.scenes[0].blocks[0].text == updated_action
     assert not screenplay_image_source_matches(source, latest_screenplay)
     assert source.model_dump() == original_source
+
+
+@pytest.fixture
+def screenplay_sketch_request(signed_in, monkeypatch):
+    client = signed_in
+    client.headers.update(bearer("alice"))
+    outline = prepare(client)
+    url = f"/api/projects/{outline['id']}"
+    scenes = outline["scene_outline"]["scenes"]
+    scenes[0].update(action="An bóc thư.", location="Ga cũ", staging_choices={"blocking": "Xé phong bì."})
+    outlined = client.put(url, json=update(outline, scenes))
+    assert outlined.status_code == 200, outlined.text
+    started = start(client, outlined.json())
+    assert started.status_code == 200, started.text
+    body = edit(started.json())
+    first, second = body["screenplay"]["scenes"]
+    first.update(heading="NỘI. CĂN NHÀ — CHIỀU", blocks=[block(text="An để thư nguyên niêm phong.")])
+    second["blocks"] = [block(text="Bình bước vào ngõ.")]
+    saved = client.put(url, json=body)
+    assert saved.status_code == 200, saved.text
+    provider = FakeImageProvider()
+    monkeypatch.setattr(scene_sketches, "get_image_provider", lambda: provider)
+    request = {"revision": saved.json()["revision"], "request_id": str(uuid4()), "scene_id": first["id"],
+               "instructions": "Cận cảnh bàn tay."}
+    return client, url, saved.json(), request, provider
+
+
+def sketch_events(response):
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"].startswith("application/x-ndjson")
+    return [json.loads(line) for line in response.text.splitlines() if line.strip()]
+
+
+def test_owner_streams_sketch_with_saved_screenplay_source(screenplay_sketch_request):
+    client, url, saved, body, provider = screenplay_sketch_request
+    path = url + "/screenplay-sketches"
+
+    def check_checkpoint():
+        entry, = client.get(url).json()["screenplay_sketches"]
+        assert entry["status"] == "pending"
+        assert entry["source"] == {"source_revision": saved["revision"], "target_scene_id": body["scene_id"],
+                                   "source_screenplay": saved["screenplay"]}
+
+    provider.hook = check_checkpoint
+    events = sketch_events(client.post(path + "/stream", json=body))
+    assert [event["stage"] for event in events[:-1] if event["status"] == "completed"] == [
+        "sketch_checkpoint", "sketch_generation", "sketch_validation", "sketch_save",
+    ]
+    assert events[-1]["type"] == "result", events[-1]
+    latest = events[-1]["project"]
+    assert latest == client.get(url).json()
+    entry, = latest["screenplay_sketches"]
+    prompt, = provider.requests
+    assert entry["prompt"] == prompt and entry["status"] == "ready"
+    for text in ("NỘI. CĂN NHÀ — CHIỀU", "An để thư nguyên niêm phong.", "Only one apartment", body["instructions"]):
+        assert text in prompt
+    for text in ("An bóc thư.", "Ga cũ", "Xé phong bì.", "Bình bước vào ngõ."):
+        assert text not in prompt
+    assert latest["applicable_screenplay_sketch_ids"] == [entry["id"]]
+    assert latest["selected_screenplay_sketches"] == {}
+    png_path = f"{path}/{entry['id']}/image"
+    image = client.get(png_path)
+    assert image.status_code == 200 and image.headers["content-type"] == "image/png"
+    assert image.headers["cache-control"] == "no-store"
+    assert client.get(png_path, headers=bearer("bob")).status_code == 404
+    assert client.post(path + "/stream", headers=bearer("bob"), json=body).status_code == 404
+    assert len(provider.requests) == 1
+
+
+def test_screenplay_sketch_conflict_timeout_and_replay(screenplay_sketch_request):
+    client, url, saved, body, provider = screenplay_sketch_request
+    path = url + "/screenplay-sketches/stream"
+    assert client.post(path, json={**body, "source": saved["screenplay"]}).status_code == 422
+    for invalid in ({"revision": body["revision"] - 1}, {"scene_id": saved["scene_outline"]["scenes"][0]["id"]}):
+        assert sketch_events(client.post(path, json={**body, **invalid}))[-1]["type"] == "error"
+    assert not provider.requests and not client.get(url).json()["screenplay_sketches"]
+
+    provider.error = ProviderTimeoutError("Synthetic timeout")
+    assert "180" in sketch_events(client.post(path, json=body))[-1]["detail"]
+    latest = client.get(url).json()
+    entry, = latest["screenplay_sketches"]
+    assert entry["status"] == "failed" and entry["asset_id"] is None
+    assert latest["screenplay"] == saved["screenplay"]
+    assert sketch_events(client.post(path, json=body))[-1]["project"] == latest
+    for change in ({"instructions": "Khác"}, {"scene_id": str(uuid4())}, {"revision": latest["revision"]}):
+        assert sketch_events(client.post(path, json={**body, **change}))[-1]["type"] == "error"
+    assert len(provider.requests) == 1
+
+
+@pytest.mark.parametrize("discard", [False, True])
+def test_late_screenplay_sketch_preserves_author_edits_and_selection(screenplay_sketch_request, discard):
+    client, url, saved, body, provider = screenplay_sketch_request
+    path = url + "/screenplay-sketches"
+    first = sketch_events(client.post(path + "/stream", json=body))[-1]["project"]
+    kept = client.post(f"{path}/{body['request_id']}/keep", json={"revision": first["revision"]})
+    assert kept.status_code == 200, kept.text
+    selected = {body["scene_id"]: body["request_id"]}
+    assert kept.json()["selected_screenplay_sketches"] == selected
+    second = {**body, "revision": kept.json()["revision"], "request_id": str(uuid4())}
+    second_path = f"{path}/{second['request_id']}"
+
+    def write_during_generation():
+        pending = client.get(url).json()
+        extra = {**second, "revision": pending["revision"], "request_id": str(uuid4())}
+        assert sketch_events(client.post(path + "/stream", json=extra))[-1]["type"] == "error"
+        changes = edit(pending)
+        changes["screenplay"]["scenes"][0]["blocks"][0]["text"] = "An đặt phong bì xuống."
+        updated = client.put(url, json=changes)
+        assert updated.status_code == 200, updated.text
+        if discard:
+            dropped = client.post(f"{second_path}/discard", json={"revision": updated.json()["revision"]})
+            assert dropped.status_code == 200, dropped.text
+
+    provider.hook = write_during_generation
+    latest = sketch_events(client.post(path + "/stream", json=second))[-1]["project"]
+    entry = latest["screenplay_sketches"][-1]
+    assert entry["source"]["source_screenplay"] == saved["screenplay"]
+    assert latest["screenplay"]["scenes"][0]["blocks"][0]["text"] == "An đặt phong bì xuống."
+    assert entry["status"] == ("discarded" if discard else "ready")
+    assert latest["applicable_screenplay_sketch_ids"] == []
+    assert client.get(f"{second_path}/image").status_code == (404 if discard else 200)
+    assert client.post(f"{second_path}/keep", json={"revision": latest["revision"]}).status_code == 409
+    assert client.get(url).json()["selected_screenplay_sketches"] == selected
+    assert len(provider.requests) == 2
 
 
 def test_loopback_only_local_mode_and_cors_preflight(signed_in, monkeypatch):
