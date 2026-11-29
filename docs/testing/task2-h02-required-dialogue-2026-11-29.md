@@ -66,3 +66,34 @@ lint, 30 bộ test, build và diff check đều qua. Giữ ngưỡng context
 11.776 byte. Bằng chứng vòng hai nằm ngoài diff tại
 `artifacts/task2-h02-dialogue-2026-11-29/h02-ab-round2-evidence.tar.gz`.
 SHA-256 `1c982a44782b621716af0bdcadef49ed6086c4af63d19dedd58255423cc7c2c9`.
+
+## Vòng ba — Kiểm từ gọi trực tiếp
+
+**Chưa đạt tiêu chí merge.** B là `1a8efdc`, prompt
+`screenplay-scene-v31-direct-address`. Đối chứng A H02 từ
+vòng đầu và A H01 từ QA-01 khớp request khi phát lại trên
+`8577c5a`. Hai snapshot và cấu hình Ollama giữ đúng như trước.
+Chỉ gọi model cho B qua route stream với SQLite/dataset tạm
+và không dùng `.env`.
+
+- **RED/GREEN.** Câu vòng hai kết thúc bằng “, em?” cho đề
+  xuất `ready` trên đầu PR cũ. Sau sửa, API trả 502 và lưu
+  đề xuất `failed`, một call, bản đã lưu nguyên vẹn. Hai ca
+  Luân xưng “em” hợp lệ và lược đại từ vẫn thành `ready`.
+- **H02 B, 14,76 giây — trượt.** Đề xuất `ready` đặt lời
+  Luân trước hành động Tín kéo chậu, giữ nước rơi vào chậu
+  và ghi bánh trước chưa qua vạch. Luân nói “bánh xe anh”
+  rồi hỏi “Em có thể nhích chậu một chút không?”. Câu hỏi
+  có chủ ngữ “em”, thành lời xin phép tự nhích chậu. Câu
+  này không thể hiện đúng yêu cầu Luân nhờ Tín nhích chậu.
+  Phát lại phần kiểm xác nhận mẫu từ gọi trực tiếp hiện có
+  không nhận diện mâu thuẫn trong câu này.
+- **Dừng sau 1/4 call mới, 5/8 tổng.** Chưa chạy H01 B thật
+  hoặc hai lượt B xác nhận H02. Preflight H01 xác nhận
+  request và schema khớp nguồn đã khóa. Issue #96 còn mở.
+
+157 test tập trung qua. Backend 967 đạt, 1 skip. Frontend
+typecheck, lint, 30 bộ test, build và diff check đều qua.
+Bằng chứng ngoài diff ở
+`artifacts/task2-h02-dialogue-2026-11-29/h02-ab-round3-evidence.tar.gz`.
+SHA-256 `121ce20fbaccb429d6692d776ca298934596d96433abe81d47f17c2cadc7726a`.
