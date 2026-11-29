@@ -20,7 +20,7 @@ from app.application.screenplay_composition import (
     speaker_addresses, speaker_voices,
 )
 
-PROMPT_VERSION = "screenplay-scene-v29-required-dialogue"
+PROMPT_VERSION = "screenplay-scene-v30-dialogue-cut-point"
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/screenplay_scene_prompt.md"
 
 
@@ -55,6 +55,7 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
             "\nKeep required silence. Speech is optional unless required by author_intent or a compatible author_request. "
             "Put required speech in a dialogue block for the named speaker before the action that depends on it. "
             "Write the spoken words. Do not report the speech as action. "
+            "Show the author's cut-point state in the last action block, then stop. "
             "The scene wrapper is required: scene.heading and scene.blocks. No IDs or commentary."),
         input_text=json.dumps({
             "response_language": language,

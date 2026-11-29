@@ -121,7 +121,7 @@ def speaker_statements(proposal):
             if not QUOTED.search(text)
             for sentence in re.split(r'[.!?]', normalized(text))
             if not re.search(r'\b(có thể|nếu|hoặc|hay là|thử cho|ví dụ)\b', sentence)
-            for clause in re.split(r'[,;]', sentence)]
+            for clause in re.split(r';|,(?!\s*gọi\s+[\w ]+\s+là\b)', sentence)]
 
 
 def speaker_voices(proposal, speakers):
@@ -129,7 +129,7 @@ def speaker_voices(proposal, speakers):
     voices = {}
     for speaker in speakers:
         choices = {match.group(1) for clause in clauses
-                   if (match := re.search(rf'\b{re.escape(normalized(speaker))}\s+xưng\s+(\w+)\b(?=\s*(?:gọi\b|và\b|với\b|đừng\b|$))', clause))
+                   if (match := re.search(rf'\b{re.escape(normalized(speaker))}\s+(?:tự\s+)?xưng\s+(\w+)\b(?=\s*(?:,|gọi\b|và\b|với\b|đừng\b|$))', clause))
                    and not NEGATION.search(clause[:match.start()]) and not contains(clause[:match.start()], 'đừng')}
         if len(choices) == 1:
             voices[speaker] = choices.pop()
@@ -140,20 +140,27 @@ def speaker_addresses(proposal, speakers, voices, *, use_role_defaults=True):
     clauses = speaker_statements(proposal)
     addresses = {}
     for speaker in speakers:
+        peer = next((other for other in speakers if other != speaker), None) if len(speakers) == 2 else None
         choices = set()
         mentions_call = False
         for clause in clauses:
-            own = re.search(rf'\b{re.escape(normalized(speaker))}\s+xưng\s+\w+\b', clause)
+            own = re.search(rf'\b{re.escape(normalized(speaker))}\s+(?:tự\s+)?xưng\s+\w+\b', clause)
             if own:
                 suffix = clause[own.end():]
-                call = re.search(r'\bgọi(?:\s+.+?\s+là)?\s+(\w+)\b', suffix)
+                linked = suffix.lstrip().startswith(',')
+                if linked:
+                    mentions_call = True
+                    call = re.fullmatch(r'\s*,\s*gọi\s+([\w ]+?)\s+là\s+(\w+)\s*', suffix)
+                    if not call or peer is None or normalized(call[1]) != normalized(peer):
+                        continue
+                else:
+                    call = re.search(r'\bgọi(?:\s+.+?\s+là)?\s+(\w+)\b', suffix.split(',', 1)[0])
                 mentions_call |= call is not None
                 if call and not NEGATION.search(clause[:own.start()]+suffix[:call.start()]) and not contains(suffix[:call.start()], 'đừng'):
-                    choices.add(call.group(1))
+                    choices.add(call[2] if linked else call[1])
         if len(choices) == 1:
             addresses[speaker] = choices.pop()
-        elif use_role_defaults and not mentions_call and len(speakers) == 2:
-            peer = next(s for s in speakers if s != speaker)
+        elif use_role_defaults and not mentions_call and peer is not None:
             pair = {voices.get(speaker), voices.get(peer)}
             if pair in ({'mẹ','con'},{'cha','con'},{'bố','con'},{'chị','em'}):
                 addresses[speaker] = voices[peer]
