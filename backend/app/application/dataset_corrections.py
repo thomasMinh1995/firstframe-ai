@@ -15,6 +15,7 @@ from app.application.workflow import (
     _RevisionReviewOutput,
     _CheckedRevisionReviewOutput,
     _GroundedRevisionReviewOutput,
+    _TargetedRevisionReviewOutput,
     revision_evaluation,
     _structured_plan_sections,
 )
@@ -49,7 +50,10 @@ def _recorded_review_model(schema: dict) -> type[_RevisionReviewOutput]:
         return _RevisionReviewOutput
     item = schema["properties"]["decision_checks"]["items"]
     fields = schema.get("$defs", {}).get(item.get("$ref", "").rsplit("/", 1)[-1], item)["properties"]
-    return _GroundedRevisionReviewOutput if "draft_quote" in fields else _CheckedRevisionReviewOutput
+    if "draft_quote" not in fields:
+        return _CheckedRevisionReviewOutput
+    return (_TargetedRevisionReviewOutput if schema.get("title") == "_TargetedRevisionReviewOutput"
+            else _GroundedRevisionReviewOutput)
 
 
 def _validate_recorded_card_shape(output: _RevisionReviewOutput, raw: dict, schema: dict) -> None:

@@ -159,10 +159,11 @@ def test_project_workflow_uses_local_fallback_and_preserves_edits(tmp_path, monk
     def post(url, **kwargs):
         body = kwargs["json"]
         assert body["model"] == "local-test"
-        model = models[body["format"]["title"]]
         if "decision_checks" in body["format"]["properties"]:
             context = json.loads(body["messages"][1]["content"].split("Card review context (JSON data):\n", 1)[1])
             model = _card_review_schema(context)
+        else:
+            model = models[body["format"]["title"]]
         result = fake.request_structured(
             StructuredRequest(
                 instructions=body["messages"][0]["content"],
