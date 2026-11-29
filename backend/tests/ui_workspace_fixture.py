@@ -13,6 +13,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 directory = Path(tempfile.mkdtemp(prefix="firstframe-workspace-"))
+os.environ["PYTHON_DOTENV_DISABLED"] = "1"
+os.environ["AUTH_MODE"] = "local"
+os.environ["CORS_ORIGINS"] = "http://127.0.0.1:3034"
 os.environ["DATASET_DIR"] = str(directory / "datasets")
 
 from fastapi import Request

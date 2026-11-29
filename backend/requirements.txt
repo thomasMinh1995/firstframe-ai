@@ -9,6 +9,7 @@ httpx~=0.28
 
 # Configuration
 python-dotenv~=1.2
+firebase-admin>=7,<8
 
 # Decode and validate local scene sketches before storing/serving them.
 Pillow~=12.3
