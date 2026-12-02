@@ -25,11 +25,17 @@ function fixture(){
     await panel.getByText(/Card đang mở là ngữ cảnh đối chiếu/).waitFor();
     const target=panel.locator('[data-review-target="section-1"]');
     assert.match(await target.innerText(),/Đoạn được nhận xét:[\s\S]*Kết thúc[\s\S]*Mẹ vẫn chờ\./);
-    assert.equal(await panel.locator('details').getAttribute('open'),null,'target is visible with evidence details closed');
-    await panel.getByText('Cân nhắc giữ khoảng dừng.',{exact:false}).waitFor();
-    await panel.locator('summary').getByText('Xem nguồn đối chiếu',{exact:true}).click();
+    assert.equal(await panel.locator('details').getAttribute('open'),null,'sources are visible with the AI note closed');
+    await panel.getByRole('heading',{name:'Đối chiếu với quyết định của bạn'}).waitFor();
     await panel.getByText('Giữ kết mở.',{exact:true}).waitFor();
+    await panel.getByText('Con kéo ghế.',{exact:true}).waitFor();
+    await panel.getByText('Đoạn này cho thấy điều gì về quyết định đã lưu?',{exact:false}).waitFor();
+    assert.equal(await panel.getByText('Một nhận xét cục bộ.',{exact:true}).isVisible(),false);
+    assert.equal(await panel.getByText('Cân nhắc giữ khoảng dừng.',{exact:false}).isVisible(),false);
     await page.screenshot({path:`${output}/neighbor-${width}.png`});
+    await panel.getByText('Xem nhận xét AI',{exact:true}).click();
+    await panel.getByText('Một nhận xét cục bộ.',{exact:true}).waitFor();
+    await panel.getByText('Cân nhắc giữ khoảng dừng.',{exact:false}).waitFor();
     await panel.getByRole('button',{name:'Đóng góp ý cạnh card',exact:true}).click();
     await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Xem góp ý cho card 2');
     assert.equal(mock.calls.filter(c=>c.method!=='GET').length,0);
@@ -39,6 +45,7 @@ function fixture(){
     await input.fill('Con kéo ghế chậm, chưa nói.');
     await open();await panel.getByText(/Góp ý cũ thuộc bản trước/).waitFor();
     assert.equal(await panel.locator('[data-review-target]').count(),0,'old note is not rebound to the new buffer');
+    assert.equal(await panel.getByRole('heading',{name:'Đối chiếu với quyết định của bạn'}).count(),0);
     await panel.getByRole('button',{name:'Đóng góp ý cạnh card',exact:true}).click();
     assert.equal(await input.inputValue(),'Con kéo ghế chậm, chưa nói.');
     assert.equal(mock.calls.filter(c=>c.method!=='GET').length,0);assert.deepEqual(mock.projects,original);

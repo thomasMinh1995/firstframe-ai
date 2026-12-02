@@ -171,6 +171,10 @@
 .card-feedback details { margin: 12px 0; }
 .card-feedback summary { font-size: 12px; cursor: pointer; }
 .card-feedback-item { border-top: 1px solid #d2ddca; padding-top: 6px; margin-top: 10px; }
+.card-feedback-item h5 { font-size: 14px; margin: 8px 0; }
+.card-feedback-sources { display: grid; gap: 12px; }
+.card-feedback-sources p { margin: 4px 0; }
+.card-feedback-sources blockquote { margin: 4px 0; padding-inline-start: 10px; border-inline-start: 2px solid #b7cbb0; }
 .card-feedback .feedback-source-label { font-size: 11px; font-weight: 600; color: #49633c; }
 @media (max-width: 760px) {
   .story-workspace .save-toolbar { position: sticky; top: 79px; gap: 8px; padding: 10px; }
