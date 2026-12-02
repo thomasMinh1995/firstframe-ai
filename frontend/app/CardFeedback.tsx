@@ -59,7 +59,7 @@ export function CardFeedback({ cardId, label, evaluation, source, current, selec
     return review?.cardIds.includes(cardId) ? [{ finding, review }] : [];
   }) : [];
   return <aside className="card-feedback" aria-label={`Góp ý cạnh ${label}`}>
-    <header><div><span className="eyebrow">Góp ý AI · tham khảo</span><h4>{label}</h4></div>
+    <header><div><span className="eyebrow">Firstfarme góp ý · tham khảo</span><h4>{label}</h4></div>
       <button type="button" className="secondary" aria-label="Đóng góp ý cạnh card" onClick={onClose}>Đóng</button></header>
     {!current && <p className="form-message" role="status">{evaluation ? "Nội dung đã thay đổi. Góp ý cũ thuộc bản trước." : "Chưa có góp ý cho bản này."}</p>}
     {cardNotes.map(({ note, targets }) => <div key={note.note_id} className="card-feedback-item">
