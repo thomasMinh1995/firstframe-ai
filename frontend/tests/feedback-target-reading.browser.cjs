@@ -26,6 +26,7 @@ function fixture(){
     const target=panel.locator('[data-review-target="section-1"]');
     assert.match(await target.innerText(),/Đoạn được nhận xét:[\s\S]*Kết thúc[\s\S]*Mẹ vẫn chờ\./);
     assert.equal(await panel.locator('details').getAttribute('open'),null,'sources are visible with the AI note closed');
+    await panel.getByText('FirstFrame góp ý · tham khảo',{exact:true}).waitFor();
     await panel.getByRole('heading',{name:'Đối chiếu với quyết định của bạn'}).waitFor();
     await panel.getByText('Giữ kết mở.',{exact:true}).waitFor();
     await panel.getByText('Con kéo ghế.',{exact:true}).waitFor();

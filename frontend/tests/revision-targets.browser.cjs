@@ -91,6 +91,7 @@ async function go(page, target) {
         assert.doesNotMatch(await inspector.innerText(), /Chưa xác định đây là lỗi|Gợi ý tùy chọn:/);
         await inspector.getByText('Xem nhận xét AI', { exact: true }).click();
         assert.match(await inspector.innerText(), /Chưa đủ căn cứ[\s\S]*Chưa xác định đây là lỗi/);
+        assert.doesNotMatch(await inspector.innerText(), /Gợi ý tùy chọn:/);
         await inspector.screenshot({ path: path.join(output, `uncertain-${viewport.width}.png`) });
         assert.deepEqual(await exactBuffer(page), before);
         assert.deepEqual(mock.projects, server); assert.equal(mock.calls.length, calls);
