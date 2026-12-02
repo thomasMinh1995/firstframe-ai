@@ -51,6 +51,7 @@ def test_whole_scene_writer_carries_required_dialogue_as_speech(writing):
     assert json.loads(request.input_text)["author_request"] == instructions
     assert "Put required speech in a dialogue block for the named speaker" in request.instructions
     assert "before the action that depends on it" in request.instructions
+    assert "for a request, ask the intended actor to perform that action" in request.instructions
     assert "Keep required silence" in request.instructions
     assert "Show the author's cut-point state in the last action block" in request.instructions
     assert "Dialogue is optional" not in request.instructions

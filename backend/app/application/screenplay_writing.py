@@ -20,7 +20,7 @@ from app.application.screenplay_composition import (
     preserve_continuation_actions, render_composition, speaker_addresses, speaker_voices,
 )
 
-PROMPT_VERSION = "screenplay-scene-v31-direct-address"
+PROMPT_VERSION = "screenplay-scene-v32-request-actor"
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/screenplay_scene_prompt.md"
 
 
@@ -55,7 +55,8 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
             "Return every selected ID once; never add, remove, reorder blocks or change the heading. Preserve silence and open endings. "
             "Response contract: return only the JSON object with replacements required by the schema; no scene wrapper." if scoped else
             "\nKeep required silence. Speech is optional unless required by author_intent or a compatible author_request. "
-            "Put required speech in a dialogue block for the named speaker before the action that depends on it. "
+            "Put required speech in a dialogue block for the named speaker before the action that depends on it; "
+            "for a request, ask the intended actor to perform that action. "
             "Write the spoken words. Do not report the speech as action. "
             "Show the author's cut-point state in the last action block, then stop. "
             "The scene wrapper is required: scene.heading and scene.blocks. No IDs or commentary."),
