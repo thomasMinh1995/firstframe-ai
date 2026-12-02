@@ -59,23 +59,39 @@ export function CardFeedback({ cardId, label, evaluation, source, current, selec
     return review?.cardIds.includes(cardId) ? [{ finding, review }] : [];
   }) : [];
   return <aside className="card-feedback" aria-label={`Góp ý cạnh ${label}`}>
-    <header><div><span className="eyebrow">Góp ý AI · tham khảo</span><h4>{label}</h4></div>
+    <header><div><span className="eyebrow">FirstFrame góp ý · tham khảo</span><h4>{label}</h4></div>
       <button type="button" className="secondary" aria-label="Đóng góp ý cạnh card" onClick={onClose}>Đóng</button></header>
-    <p>{feedbackGuidance.vi}</p>
     {!current && <p className="form-message" role="status">{evaluation ? "Nội dung đã thay đổi. Góp ý cũ thuộc bản trước." : "Chưa có góp ý cho bản này."}</p>}
     {cardNotes.map(({ note, targets }) => <div key={note.note_id} className="card-feedback-item">
-      <div data-review-target={targets[0].target_id}>
-        <p><strong>Đoạn được nhận xét: </strong>{targets[0].label}</p>
-        <blockquote className="preserve-lines">{targets[0].quote}</blockquote>
+      <h5>Đối chiếu với quyết định của bạn</h5>
+      <div className="card-feedback-sources">
+        <div>
+          <p><strong>{note.decision_id === "idea" ? "Ý tưởng đã lưu" : "Quyết định đã lưu"}</strong></p>
+          {note.decision_question && <p className="preserve-lines">{note.decision_question}</p>}
+          <blockquote className="preserve-lines">{note.decision_quote}</blockquote>
+        </div>
+        <div>
+          <p><strong>Bản thảo đang đối chiếu</strong></p>
+          <div data-review-target={targets[0].target_id}>
+            <p><strong>Đoạn được nhận xét: </strong>{targets[0].label}</p>
+            <blockquote className="preserve-lines">{targets[0].quote}</blockquote>
+          </div>
+          {targets[0].target_id !== cardId && <p className="storage-note">Card đang mở là ngữ cảnh đối chiếu; nhận xét chính thuộc {targets[0].label}.</p>}
+          {targets.slice(1).map(target => <div key={target.target_id}>
+            <p><strong>Ngữ cảnh đối chiếu: </strong>{target.label}</p>
+            <blockquote className="preserve-lines">{target.quote}</blockquote>
+          </div>)}
+        </div>
       </div>
-      {targets[0].target_id !== cardId && <p className="storage-note">Card đang mở là ngữ cảnh đối chiếu; nhận xét chính thuộc {targets[0].label}.</p>}
-      <p>{note.comparison === "uncertain" ? "Chưa đủ căn cứ — cần làm rõ" : "Điều có thể trái lựa chọn của bạn"}</p>
-      <p className="preserve-lines">{note.observation}</p>
-      {note.comparison === "uncertain" && <p>Chưa xác định đây là lỗi. Bạn có thể giữ nguyên hoặc làm rõ ý định.</p>}
-      {note.suggestion.trim() && <p className="preserve-lines"><strong>Gợi ý tùy chọn: </strong>{note.suggestion}</p>}
-      <details><summary>Xem nguồn đối chiếu</summary><p>{note.decision_question}</p>
-        <p className="preserve-lines">{note.decision_quote}</p>
-        {note.targets.map(target => <blockquote key={target.target_id} className="preserve-lines">{target.quote}</blockquote>)}
+      <p><strong>Câu hỏi đối chiếu: </strong>{note.decision_id === "idea"
+        ? "Đoạn này thể hiện ý tưởng đã lưu như thế nào?"
+        : "Đoạn này cho thấy điều gì về quyết định đã lưu?"}</p>
+      <details>
+        <summary>Xem nhận xét AI</summary>
+        <p>{note.comparison === "uncertain" ? "Chưa đủ căn cứ — cần làm rõ" : "Điều có thể trái lựa chọn của bạn"}</p>
+        <p className="preserve-lines">{note.observation}</p>
+        {note.comparison === "uncertain" && <p>Chưa xác định đây là lỗi. Bạn có thể giữ nguyên hoặc làm rõ ý định.</p>}
+        {note.suggestion.trim() && <p className="preserve-lines"><strong>Gợi ý tùy chọn: </strong>{note.suggestion}</p>}
       </details>
     </div>)}
     {entries.map(({ finding, review }) => {
@@ -88,6 +104,7 @@ export function CardFeedback({ cardId, label, evaluation, source, current, selec
     })}
     {current && !entries.length && !cardNotes.length && <p>Chưa có nhận xét riêng cho card này. Góp ý chung nằm trong phần “Toàn bộ góp ý”.</p>}
     {!current && selected && <details><summary>Góp ý trước đó đang tham khảo</summary><p className="preserve-lines">{selected.message}</p></details>}
+    <p>{feedbackGuidance.vi}</p>
     <button type="button" data-tour-review onClick={onReview}>Nhận phản hồi trên bản hiện tại</button>
     <p className="storage-note">Bạn quyết định sửa hay giữ. Thao tác này lưu nội dung hiện tại trước khi gửi AI.</p>
   </aside>;
