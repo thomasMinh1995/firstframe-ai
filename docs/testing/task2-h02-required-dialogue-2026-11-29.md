@@ -97,3 +97,30 @@ typecheck, lint, 30 bộ test, build và diff check đều qua.
 Bằng chứng ngoài diff ở
 `artifacts/task2-h02-dialogue-2026-11-29/h02-ab-round3-evidence.tar.gz`.
 SHA-256 `121ce20fbaccb429d6692d776ca298934596d96433abe81d47f17c2cadc7726a`.
+
+## Vòng bốn — Người thực hiện trong lời nhờ (02/12/2026)
+
+**Chưa đạt tiêu chí merge.** Ứng viên B `ddd096a` dùng
+`screenplay-scene-v32-request-actor`. So với B vòng ba,
+request H02 giữ nguyên JSON và schema, chỉ thêm chỉ dẫn
+nhờ đúng người sẽ thực hiện hành động trong một câu prompt.
+Đối chứng A của H02 và H01 vẫn khớp khi phát lại trên
+`8577c5a`. Lượt thật dùng SQLite/dataset tạm và không dùng
+`.env`. Giữ model, digest và tham số đã khóa ở các vòng trước.
+
+- **RED/GREEN.** Test request trượt trên `1471e92` vì thiếu
+  chỉ dẫn người thực hiện. Bản sửa qua 157 test tập trung,
+  gồm ca giữ ngưỡng context và kiểm từ gọi trực tiếp.
+- **H02 B, 41,42 giây — trượt.** Luân nói “Anh em, bánh xe
+  anh hơi kẹt. Em có thể nhích chậu một chút không?”. Câu sau
+  vẫn là lời xin phép tự nhích chậu. Khối cuối đặt đúng Tín
+  kéo chậu, nước tiếp tục rơi vào chậu và bánh trước còn
+  trước vạch. Đề xuất `ready` vẫn giữ nguyên bản đã lưu.
+- **Dừng sau 1/4 call mới, 6/9 tổng.** H01 qua kiểm hợp đồng
+  request bằng phát lại. Lượt H01 thật và hai lượt H02
+  xác nhận chưa chạy. Issue #96 vẫn mở.
+
+Backend 967 test đạt, 1 skip. Frontend typecheck, lint, 30 bộ
+test, build và diff check đều qua. Bằng chứng ngoài diff ở
+`artifacts/task2-h02-dialogue-2026-11-29/h02-ab-round4-evidence.tar.gz`.
+SHA-256 `75c6a0b95e1207c9ea67fde8a931e2bcc3d6ff563ded9a182d0644023eac70e3`.
