@@ -413,6 +413,13 @@ class LLMEvaluationLayer(EvaluationLayer):
                 raise MalformedProviderResponseError("Card review is missing grounded decision checks.")
             review = _expect_output(result.output, _TargetedRevisionReviewOutput)
             output = revision_evaluation(review, review_context)
+            # Apply this check to fresh model output; dataset edits keep their recorded contract.
+            main_review = review.reviews[0]
+            if main_review.comparison == "mismatch" and not any(
+                check.decision_id == main_review.decision_id and check.suggestion_comparison == "aligned"
+                for check in review.decision_checks
+            ):
+                raise MalformedProviderResponseError("Card review did not verify the suggestion against the cited violation.")
         else:
             output = _expect_output(result.output, _EvaluationOutput)
         metadata = _metadata(planning.metadata.domain_id, "evaluation")
