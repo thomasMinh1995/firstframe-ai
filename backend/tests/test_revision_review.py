@@ -293,6 +293,12 @@ def issue_provider(provider, monkeypatch):
             result.output.reviews[0].comparison = 'mismatch'
             result.output.reviews[0].observation = 'This detail conflicts with the stated stopping point.'
             result.output.reviews[0].suggestion = 'End on the chosen gesture.'
+            check = next(c for c in result.output.decision_checks
+                         if c.decision_id == result.output.reviews[0].decision_id)
+            check.draft_comparison = 'mismatch'
+            check.draft_reason = result.output.reviews[0].observation
+            check.suggestion_comparison = 'aligned'
+            check.suggestion_reason = 'Ending on the chosen gesture respects the stopping point.'
         return result
     monkeypatch.setattr(provider, 'request_structured', with_issue)
 
@@ -408,6 +414,13 @@ def test_fake_provider_verdict_persists_without_changing_writer_data(
             result.output.reviews[0].comparison = comparison
             result.output.reviews[0].suggestion = suggestion
             result.output.reviews[0].observation = 'Đối chiếu giới hạn và điểm dừng trong nguồn.'
+            if comparison == 'mismatch':
+                check = next(c for c in result.output.decision_checks
+                             if c.decision_id == result.output.reviews[0].decision_id)
+                check.draft_comparison = 'mismatch'
+                check.draft_reason = result.output.reviews[0].observation
+                check.suggestion_comparison = 'aligned'
+                check.suggestion_reason = 'Bỏ phần vượt điểm dừng giữ được giới hạn.'
             result.output.passed = expected is not True  # Ignore the model's aggregate verdict.
         return result
 

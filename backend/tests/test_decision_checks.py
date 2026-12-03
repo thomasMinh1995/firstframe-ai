@@ -1,4 +1,5 @@
 from copy import deepcopy
+from dataclasses import replace
 import json
 
 import pytest
@@ -219,3 +220,73 @@ def test_failed_check_preserves_saved_draft_feedback_and_never_retries(project_c
     assert response.status_code == 502
     assert client.get(url).json() == project
     assert len(provider.requests) == before_calls + 1
+
+
+@pytest.mark.parametrize("suggestion_check, expected_status", [("not_applicable", 502), ("aligned", 200)])
+def test_envelope_review_checks_the_proposed_fix_against_the_violated_constraint(
+    project_client, monkeypatch, suggestion_check, expected_status
+):
+    from app.api.routes import projects
+    from app.api.schemas.projects import ProjectResponse, StoryDraft
+    from app.api.schemas.story import EvaluationResponse
+
+    client, provider = project_client
+    lead = "Quy đặt hai tờ tiền vào phong bì, bà Ngà giữ mép bàn."
+    ending = "Quy dán kín miệng phong bì rồi đặt nó lên bậu cửa."
+    suggestion = "Bỏ động tác dán kín miệng phong bì."
+    draft = StoryDraft(title="Gói trả tiền thừa", logline="Quy chuẩn bị trả tiền thừa.",
+                       sections=[dict(title="Ending", purpose="Khép cảnh",
+                                      content=f"{lead} Quy cầm phong bì cạnh cửa sổ.")])
+    project = ProjectResponse(id="envelope", updated_at="2026-12-03", title=draft.title,
+                              idea="Quy và bà Ngà đếm tiền thừa trong phòng thu đồ cũ.",
+                              constraints=["Phong bì phải còn mở để người nhận kiểm tiền.",
+                                           "Phong bì phải nằm trên bậu cửa ở cuối cảnh."],
+                              response_language="vi", draft=draft,
+                              feedback=EvaluationResponse(artifact_id="previous-review"))
+    projects.attach_feedback_source(project, project.author_context)
+    project.draft = draft.model_copy(update={"sections": [
+        draft.sections[0].model_copy(update={"content": f"{lead} {ending}"})
+    ]})
+    projects.get_project_store().create(project.model_dump(mode="json", exclude_computed_fields=True))
+    url = f"/api/projects/{project.id}"
+    before = client.get(url).raise_for_status().json()
+    original = provider.request_structured
+
+    def respond(request):
+        result = original(request)
+        context = json.loads(request.input_text.split("Card review context (JSON data):\n", 1)[1])
+        pair = context["neighbor_checks"][0]
+        card_id = pair["card_id"]
+        raw = dict(
+            reviews=[dict(**pair, decision_id="constraint-0", comparison="mismatch",
+                          observation="Quy đã dán kín phong bì.", suggestion=suggestion)],
+            decision_checks=[
+                dict(decision_id="idea", draft_comparison="not_applicable", draft_quote="",
+                     card_ids=[], draft_reason="Ý tưởng chỉ nêu tiền đề.",
+                     suggestion_comparison="not_applicable", suggestion_reason="Không đổi tiền đề."),
+                dict(decision_id="constraint-0", draft_comparison="mismatch", draft_quote=ending,
+                     card_ids=[card_id], draft_reason="Phong bì đã bị dán kín.",
+                     suggestion_comparison=suggestion_check,
+                     suggestion_reason=("Bỏ động tác dán sẽ giữ phong bì mở." if suggestion_check == "aligned"
+                                        else "Không có đề xuất để đối chiếu.")),
+                dict(decision_id="constraint-1", draft_comparison="aligned", draft_quote=ending,
+                     card_ids=[card_id], draft_reason="Phong bì đã được đặt lên bậu cửa.",
+                     suggestion_comparison="not_applicable",
+                     suggestion_reason="Đề xuất chỉ bỏ động tác dán, không đổi vị trí phong bì."),
+            ],
+            passed=False, rubric_scores=None,
+        )
+        return replace(result, output=request.response_model.model_validate(raw))
+
+    monkeypatch.setattr(provider, "request_structured", respond)
+    response = client.post(url + "/review", json={"revision": before["revision"]})
+    assert response.status_code == expected_status, response.text
+    saved = client.get(url).raise_for_status().json()
+    assert len(provider.requests) == 1
+    if expected_status == 502:
+        assert saved == before
+    else:
+        assert saved["draft"] == before["draft"]
+        assert saved["feedback_source"]["draft"] == before["draft"]
+        assert saved["feedback"]["passed"] is False
+        assert saved["feedback"]["revision_notes"][0]["suggestion"] == suggestion
