@@ -21,6 +21,10 @@ function fixture(){
    try{
     const {page,mock}=t,original=structuredClone(mock.projects);
     await (await openWorkspaceNavigation(page)).getByRole('button',{name:/Story plan/}).click();
+    const preview=page.locator('[data-card-id="section-1"] .story-card-feedback-summary');
+    assert.equal(await preview.count(),1,'Feedback preview belongs to its primary card');
+    assert.match(await preview.innerText(),/Một nhận xét cục bộ\./);
+    assert.equal(await page.locator('[data-card-id="section-0-part-1"] .story-card-feedback-summary').count(),0);
     const open=()=>page.getByRole('button',{name:'Xem góp ý cho card 2',exact:true}).click();
     await open();const panel=page.locator('.card-feedback');await panel.waitFor();
     await panel.getByText(/Card đang mở là ngữ cảnh đối chiếu/).waitFor();
@@ -45,6 +49,7 @@ function fixture(){
     const input=page.locator('#section-0-part-1');
     await edit(page,'section-0-part-1');
     await input.fill('Con kéo ghế chậm, chưa nói.');
+    assert.equal(await preview.count(),0,'Stale feedback stays out of the active card');
     await open();await panel.getByText(/Góp ý cũ thuộc bản trước/).waitFor();
     assert.equal(await panel.locator('[data-review-target]').count(),0,'old note is not rebound to the new buffer');
     assert.equal(await panel.getByRole('heading',{name:'Đối chiếu với quyết định của bạn'}).count(),0);

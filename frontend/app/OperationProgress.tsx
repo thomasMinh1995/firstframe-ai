@@ -75,8 +75,8 @@ export function OperationProgress({ steps, failed, timing, language, dirty = fal
       <span className={`process-badge${failed ? " is-failed" : ""}`}>{!failed && !completed && <span className="process-spinner" aria-hidden="true" />}{failed ? ui.stopped : completed ? ui.done : ui.running}</span>
     </div>
     <p className="process-notice" role="status" aria-live="polite">{reading ? (language === "vi"
-      ? "Story plan đã lưu ở vùng đọc bên dưới. Trạng thái góp ý cập nhật ngay tại bản đọc."
-      : "The saved story plan is shown below. Feedback status updates in the reader.") : failed ? (dirty ? copy.unsavedError : prepared ? copy.error : copy.prepareError)
+      ? "Story plan đã lưu. Trạng thái góp ý cập nhật ngay tại bản đọc."
+      : "The story plan is saved. Feedback status updates in the reader.") : failed ? (dirty ? copy.unsavedError : prepared ? copy.error : copy.prepareError)
       : completed ? (dirty ? copy.savedWithEdits : copy.saved) : active ? copy.stages[active.stage] ?? copy.other : copy.preparing}</p>
     <ol className="process-groups" aria-label={copy.title}>
       {groups.map(group => {

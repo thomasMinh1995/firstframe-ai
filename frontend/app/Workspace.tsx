@@ -12,7 +12,7 @@ import { revealSceneInViewport } from "./sceneViewport";
 import type { ScreenplaySourceTarget } from "./screenplaySourceNavigation";
 import {WorkspaceNavigation,WorkspaceTools} from "./WorkspaceTools";
 import { SavedLibrary } from "./SavedLibrary";
-import { CardFeedback } from "./CardFeedback";
+import { CardFeedback, storyFeedbackPreviews } from "./CardFeedback";
 import { readRevisionNotes, validatedTargets } from "./revisionNotes";
 import { StoryFeedback } from "./StoryResultCards";
 import { StoryPlanEditor, type DraftField } from "./StoryPlanEditor";
@@ -97,6 +97,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const decisionKey = JSON.stringify([project?.id, project?.idea, project?.constraints, project?.response_language,
     project?.analysis?.artifact_id, project?.analysis?.missing_information, project?.answers]);
   const currentFeedback = project?.feedback_is_current && !feedbackChanged;
+  const feedbackSource = saved?.feedback_source?.project_id === project?.id
+    && saved?.feedback_source?.artifact_id === project?.feedback?.artifact_id ? saved?.feedback_source : null;
   const selectableFeedback = currentFeedback && !busy && !!project?.draft && !!project.feedback?.artifact_id
     && saved?.feedback_source?.project_id === project.id
     && saved.feedback_source.artifact_id === project.feedback.artifact_id;
@@ -503,6 +505,15 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       </nav>
   );
 
+  const completedPlan = operationTiming?.kind === "plan" && operationTiming.finishedAt !== null && !operationFailed;
+  const operationProgress = !!steps.length && operationTiming && <details className="operation-details"
+    open={operationTiming.finishedAt === null || operationFailed}
+    data-progress-stage={`workspace-${operationTiming.kind === "analyze" ? "choices" : ["plan", "review"].includes(operationTiming.kind) ? "draft" : operationTiming.kind.startsWith("scene-") ? "outline" : "script"}`}>
+    <summary>{operationTiming.finishedAt === null ? "Đang xử lý…" : operationFailed ? "Xem lỗi và phần đã giữ" : "Xem tiến trình lần vừa hoàn tất"}</summary>
+    <OperationProgress steps={steps} failed={operationFailed}
+      timing={operationTiming} dirty={dirty} language={progressLanguage(project?.response_language ?? "auto")} reading={!!visiblePlanReading} />
+  </details>;
+
   return (
     <main className={`page-shell story-workspace${library ? " library-workspace" : ""}`} data-desktop-stage="workspace-idea"
       onCompositionStartCapture={() => autosave.setComposing(true)} onCompositionEndCapture={() => autosave.setComposing(false)}><div className="workspace">
@@ -572,12 +583,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         </div>}
         {library && error && <p className="error" role="alert">{error}</p>}
         {!library && saved && <WorkspaceTools key={project.id} project={project} saved={saved} dirty={dirty} busy={!!busy} run={projectBlockingRun} steps={steps} timing={operationTiming} briefChanged={briefChanged} onAnalyze={()=>action("analyze")} />}
-      {!!steps.length && operationTiming && <details className="operation-details" open={operationTiming.finishedAt===null||operationFailed||!!visiblePlanReading} data-progress-stage={`workspace-${operationTiming.kind === "analyze" ? "choices" : ["plan", "review"].includes(operationTiming.kind) ? "draft" : operationTiming.kind.startsWith("scene-") ? "outline" : "script"}`}>
-        <summary>{operationTiming.finishedAt===null?'Đang xử lý…':operationFailed?'Xem lỗi và phần đã giữ':'Xem tiến trình lần vừa hoàn tất'}</summary>
-        <OperationProgress steps={steps} failed={operationFailed}
-          timing={operationTiming} dirty={dirty} language={progressLanguage(project?.response_language ?? "auto")} reading={!!visiblePlanReading} />
-      </details>}
         {visiblePlanReading && <PlanCheckpointReader reading={visiblePlanReading} onClose={() => setPlanReading(null)} />}
+        {(!completedPlan || visiblePlanReading || !project.draft) && operationProgress}
         {/* Modal dialogs escape inert ancestors; their own fieldset locks edits while Close stays usable. */}
         {!library && <fieldset inert={!!busy} aria-busy={!!busy} className="project-fields">
           <WorkspaceStage key={`${project.id}:idea`} id="workspace-idea" tourStep="idea" title="Khoảnh khắc bạn muốn kể"
@@ -637,6 +644,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               summary={project.analysis.summary} questions={project.analysis.missing_information} answers={project.answers}
               thinking={!!busy && operationTiming?.kind === "analyze"} confirmationKey={decisionKey} idea={project.idea} constraints={project.constraints} hasDraft={!!project.draft}
               retained={saved?.author_context?.clarifications.filter(item => item.input_index === null) ?? []}
+              confirmLabel={project.draft ? "Tạo đề xuất khung truyện" : "Tạo khung truyện"}
               onAskMore={() => action("analyze")} onConfirm={() => action("plan", decisionKey)}
               onChange={(index, value) => setProject(current => {
                 if (!current) return current;
@@ -658,7 +666,6 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             && JSON.stringify(project.draft) === JSON.stringify(visiblePlanReading.generation.draft)} className="panel form-stack working-draft" data-workspace-stage="workspace-draft">
             <h2 id="workspace-draft" data-tour="draft" tabIndex={-1}>Story plan đang làm việc</h2>
             <h3 id="draft-editor-title" tabIndex={-1}>Đọc và sửa ngay tại card</h3>
-            {operationTiming?.kind === "plan" && operationTiming.finishedAt !== null && <a className="storage-note" href="#workspace-operation">Xem lại tiến trình tạo bản này</a>}
             {selectedFeedback && !selectedCard && <aside className="revision-note" aria-labelledby="selected-feedback-title">
               <h4 id="selected-feedback-title" tabIndex={-1}>Góp ý bạn đang cân nhắc</h4>
               <p>{feedbackGuidance.vi}</p>
@@ -675,19 +682,21 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               }}>Bỏ chọn góp ý này</button>
             </aside>}
             <StoryPlanEditor key={`${project.id}:${draftEditorRevision}`} draft={project.draft} disabled={!!busy}
+              feedbackPreviews={currentFeedback && project.feedback && feedbackSource
+                ? storyFeedbackPreviews(project.feedback, feedbackSource) : undefined}
               dirty={dirty} onChange={updateDraftField} selectedCardId={selectedCard?.id} onSelectCard={card => {
                 const previous = selectedCard?.id;
                 setSelectedCard(card);
                 if (!card && previous) requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-card-id="${previous}"] .card-feedback-trigger`)?.focus({preventScroll: true}));
               }}
               inspector={selectedCard && <CardFeedback cardId={selectedCard.id} label={selectedCard.label}
-                evaluation={project.feedback} source={saved?.feedback_source?.project_id === project.id
-                  && saved.feedback_source.artifact_id === project.feedback?.artifact_id ? saved.feedback_source : null}
+                evaluation={project.feedback} source={feedbackSource}
                 current={!!currentFeedback} selected={selectedFeedback ? { message: selectedFeedback.message } : null}
                 onClose={() => {
                   const id = selectedCard.id; setSelectedCard(null); setSelectedFeedback(null);
                   requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-card-id="${id}"] .card-feedback-trigger`)?.focus());
                 }} onReview={() => action("review")} />} />
+            {completedPlan && !visiblePlanReading && operationProgress}
             {!selectedCard && <button data-tour-review onClick={() => action("review")}>Nhận phản hồi trên bản hiện tại</button>}
         {project.feedback && <details id="workspace-feedback" tabIndex={-1} className="feedback-section" aria-label="Phản hồi"><summary>Toàn bộ góp ý</summary>
           <p className={currentFeedback ? "operation-status" : "form-message"} role="status">
