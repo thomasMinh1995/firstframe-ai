@@ -2,12 +2,12 @@
 import {useCallback,useEffect,useRef,useState,useSyncExternalStore,useId} from 'react';
 import type {Project} from './projectsApi';
 import {DraftWorkflow,WorkflowSkeleton} from './DraftWorkflow';
-import {newerRun,draftRunSummary,nextDraftFollow,draftReaderHeading,type WorkflowItem} from './draftWorkflowState';
+import {newerRun,draftRunSummary,nextDraftFollow,draftReaderHeading,currentWorkflowItem,workflowItemLabel,type WorkflowItem} from './draftWorkflowState';
 import {runCapabilities,continuationBody,sceneAfterAdoption} from './draftWorkflowActions';
 import {DraftRunPoller} from './draftRunPolling';
 import {WorkflowReveals} from './draftWorkflowReveal';
 import {CandidateAutosave} from './candidateAutosave';
-import {blockingDraftRun,draftRunActionLabel,candidateRequest,listRuns,runPath,runRequest,statusLabels,type DraftRun} from './draftRunsApi';
+import {blockingDraftRun,draftRunActionLabel,candidateRequest,listRuns,runPath,runRequest,statusLabels,stepLabels,type DraftRun} from './draftRunsApi';
 import {revealWorkspaceTarget} from './WorkspaceStage';
 import {ClarificationConversation} from './ClarificationConversation';
 import {sameReviewScript} from './screenplayReviewTypes';
@@ -28,8 +28,8 @@ export function DraftRunPanel(props:Props){
  const activeRun=runs.find(r=>r.id===active);
  return <section id="draft-run" data-tour="draft-run" className="panel draft-run-panel" data-workspace-stage="draft-run" tabIndex={-1}>
    <h2>Tạo bản nháp</h2>
-   <p>Một lượt tạo story plan, dàn cảnh và nội dung từng cảnh. Bản nháp AI được giữ riêng để bạn đọc, sửa và chọn dùng. Phạm vi hiện tại tối đa 6 cảnh.</p>
-   <button type="button" disabled={!blocking&&!props.project.idea.trim()} onClick={()=>void props.onStart(blocking)}>{draftRunActionLabel(blocking)??'Tạo bản nháp mới'}</button>
+   {!activeRun&&<p>Một lượt tạo story plan, dàn cảnh và nội dung từng cảnh. Bản nháp AI được giữ riêng để bạn đọc, sửa và chọn dùng. Phạm vi hiện tại tối đa 6 cảnh.</p>}
+   {(!blocking||blocking.id!==active)&&<button type="button" disabled={!blocking&&!props.project.idea.trim()} onClick={()=>void props.onStart(blocking)}>{draftRunActionLabel(blocking)??'Tạo bản nháp mới'}</button>}
    {!!runs.length&&<label>Lượt tạo đã lưu<select value={active??''} onChange={e=>{const id=e.target.value;void flush.current().then(()=>setActive(id)).catch(e=>setError(e instanceof Error?e.message:String(e)))}}>{runs.map(r=><option key={r.id} value={r.id}>{statusLabels[r.status]} · {r.created_at?new Date(r.created_at).toLocaleString('vi-VN'):'Lượt đã lưu'}</option>)}</select></label>}
    {activeRun?.created_at&&<p className="draft-run-created-at">Lượt đang xem được tạo lúc {new Date(activeRun.created_at).toLocaleString('vi-VN')}.</p>}
    {error&&<p role="alert" className="error">{error}</p>}
@@ -73,6 +73,24 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
  useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(dirty||state.saving||state.error){e.preventDefault();e.returnValue=''}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[dirty,state.saving,state.error]);
  async function action(fn:()=>Promise<void>){if(workingNow.current)return;workingNow.current=true;setWorking(true);setError('');try{await queue.flush();await fn()}catch(e){setError(e instanceof Error?e.message:String(e))}finally{workingNow.current=false;setWorking(false)}}
  const capabilities=run?runCapabilities(run,state.saved):null;
+ const savedDraft=state.saved?.project;
+ const currentStep=run&&currentWorkflowItem(run.workflow_items??[]);
+ const runningStep=run&&(currentStep?.scene_id?workflowItemLabel(currentStep,state.saved):stepLabels[run.step]??'Tạo bản nháp');
+ const needsDecision=run?.status==='needs_input';
+ const canResume=!!run&&['partial','failed','interrupted'].includes(run.status);
+ const savedParts=[
+  savedDraft?.analysis&&'Làm rõ',
+  savedDraft?.draft&&'Story plan',
+  savedDraft?.scene_outline&&'Dàn cảnh',
+  run&&run.completed_scenes>0&&`${run.completed_scenes}/${run.total_scenes||'…'} cảnh đã viết`,
+ ].filter(Boolean);
+ const decisionId=`run-${id}-decisions`;
+ function openDecisions(){
+  const decisions=document.getElementById(decisionId);
+  const target=decisions?.querySelector('textarea')??decisions;
+  target?.scrollIntoView({block:'center',behavior:'auto'});
+  target?.focus({preventScroll:true});
+ }
  const editable=!!capabilities?.canEdit&&(!cards||editing);
  const show=(target:string)=>!cards||selectedTarget===target;
  const showScript=!cards||selectedTarget==='script'||!!selectedTarget?.startsWith('scene:');
@@ -80,15 +98,38 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
  const cancelRun=()=>action(async()=>{receive(await runRequest(path+'/cancel','POST'))});
  const adoptRun=(sceneId?:string|null)=>action(async()=>{setAdopting(true);try{const c=queue.getSnapshot().saved;const fresh=await runRequest(path);receive(fresh);if(!c||c.revision!==fresh.candidate_revision||!runCapabilities(fresh,c).canAdopt)throw Error('Bản nháp đã đổi hoặc chưa thể nhận. Hãy kiểm tra và đọc lại bản đã lưu.');await props.onAdopt(fresh,c.revision,sceneId??lastScene.current);const checked=await inspect();if(checked.adopted_revision===null)throw Error('Chưa xác nhận nhận bản nháp. Phần đang sửa vẫn được giữ.');setEditing(false)}finally{setAdopting(false)}});
  const readerScene=sceneAfterAdoption(state.saved?.project.screenplay,selectedTarget?.startsWith('scene:')?selectedTarget.slice(6):lastScene.current);
- const readerSceneNumber=state.saved?.project.screenplay?.scenes.findIndex(scene=>scene.id===readerScene?.sceneId)??-1;
  const readerOptions=[...(edited?.analysis?[{value:'understanding',label:'Ý tưởng và ý đồ đã lưu'}]:[]),...(state.saved?.plan_review?[{value:'plan-review',label:'Góp ý Story plan'}]:[]),...(edited?.draft?[{value:'plan',label:'Story plan'}]:[]),...(edited?.scene_outline?[{value:'outline',label:'Dàn cảnh'}]:[]),...(edited?.screenplay?[{value:'script',label:'Toàn bộ kịch bản'},...edited.screenplay.scenes.map((scene,index)=>({value:`scene:${scene.id}`,label:`Cảnh ${index+1} · ${scene.heading||'Cảnh chưa đặt tên'}`}))]:[]),...(edited?.screenplay_reviews?.length?[{value:'reviews',label:'Góp ý kịch bản'}]:[])];
  const adoptLabel=adopting?'Đang nhận toàn bộ nháp…':`Nhận toàn bộ nháp (${state.saved?.project.screenplay?.scenes.length??0} cảnh)`;
+ function adoptionChoice(sceneId?:string){
+  if(!run||!capabilities?.canAdopt||!savedDraft)return null;
+  const workingScript=props.project.screenplay;
+  const workingPlan=props.project.draft;
+  const workingTitle=workingScript?.source_outline.source.draft.title||workingPlan?.title;
+  const destination=savedDraft.screenplay?.scenes.find(scene=>scene.id===sceneId);
+  return <div className="draft-adoption" role="group" aria-label="Chọn nhận bản nháp">
+    <div className="draft-adoption-versions">
+      <div><strong>Bản nháp AI</strong>
+        <p>{savedDraft.draft?.title||savedDraft.title}</p>
+        <p>Đã viết {run.completed_scenes}/{run.total_scenes||'…'} cảnh</p>
+      </div>
+      <div><strong>Bản đang viết</strong>
+        {workingTitle&&<p>{workingTitle}</p>}
+        <p>{workingScript?`Phiên bản ${workingScript.version} · ${workingScript.scenes.length} cảnh`
+          :workingPlan?'Đã có Story plan':'Chưa có kịch bản đang viết'}</p>
+      </div>
+    </div>
+    <p className="storage-note">{workingPlan||workingScript||props.project.scene_outline
+      ?'Khi nhận, bản nháp AI trở thành bản đang viết. Bản trước đó được giữ trong Bản đã lưu.'
+      :'Nội dung nháp sẽ trở thành bản đang viết trong Workspace.'}</p>
+    {destination?.heading&&<p className="storage-note">Sau khi nhận, bạn sẽ mở cảnh “{destination.heading}”.</p>}
+    <button type="button" disabled={working||state.saving||!!state.error} onClick={()=>void adoptRun(sceneId)}>{adoptLabel}</button>
+  </div>;
+ }
  const closeReader=()=>action(async()=>{setSelectedTarget(null);setEditing(false);try{sessionStorage.removeItem(`firstframe-draft-read:${id}`)}catch{}const button=readTrigger.current?.isConnected?readTrigger.current:[...document.querySelectorAll<HTMLButtonElement>('#draft-run [data-read-target]')].find(b=>b.dataset.readTarget===selectedTarget);const details=button?.closest('details');if(details)details.open=true;button?.focus();button?.scrollIntoView({block:'nearest',behavior:'auto'})});
  const cancelButton=run&&capabilities?.canCancel&&<button type="button" className="secondary" disabled={working} onClick={()=>void cancelRun()}>{run.status==='running'?'Hủy các bước tiếp theo':'Kết thúc lượt này'}</button>;
  const controls=run&&<div className="draft-run-actions">
-  {['partial','failed','interrupted'].includes(run.status)&&<><button type="button" disabled={working||!capabilities?.canContinue||!!state.error} onClick={()=>void continueRun()}>Tiếp tục bước chưa gửi</button>{capabilities?.continueReason&&<p>{capabilities.continueReason}</p>}</>}
   {run.status!=='running'&&run.status!=='needs_input'&&cancelButton}
-  {capabilities?.canAdopt&&<button type="button" disabled={working||state.saving||!!state.error} onClick={()=>void adoptRun()}>{adoptLabel}</button>}
+  {adoptionChoice()}
   {run.cancel_requested&&<p>{run.status==='running'?'Đang dừng sau bước hiện tại; lần gọi đã gửi có thể vẫn trả kết quả.':'Lượt này đã được kết thúc. Phần đã lưu vẫn đọc được.'}</p>}
   {run.adopted_revision!==null&&<p>Đã nhận vào không gian viết. Các sửa tiếp theo lưu tại bản đang viết.</p>}
  </div>;
@@ -98,7 +139,7 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
   onChange={(i,v)=>queue.edit({...edited,answers:edited.answers.map((a,j)=>j===i?v:a)})}
   confirmLabel={cards&&!follow.manual?'Tiếp tục và theo dõi':undefined}
   onConfirm={capabilities?.canContinue&&!state.error?()=>void continueRun():undefined}/>;
- const intentActions=run?.status==='needs_input'&&<div className="draft-workflow-decisions">{clarification}{!edited?.analysis&&<p>Đang tải câu hỏi đã lưu…</p>}{capabilities?.continueReason&&<p>{capabilities.continueReason}</p>}{cancelButton}</div>;
+ const intentActions=needsDecision&&<div id={decisionId} tabIndex={-1} className="draft-workflow-decisions">{clarification}{!edited?.analysis&&<p>Đang tải câu hỏi đã lưu…</p>}{capabilities?.continueReason&&<p>{capabilities.continueReason}</p>}{cancelButton}</div>;
  function cardActions(item:WorkflowItem){
   if(item.kind==='intent'&&run?.status==='needs_input')return intentActions;
   if([item.id,...item.children.map(child=>child.id)].includes(run?.workflow_items?.find(i=>i.status==='running')?.id??''))return <div className="draft-workflow-decisions">{cancelButton}{run?.cancel_requested&&<p>Đang dừng sau bước hiện tại; kết quả đã gửi vẫn có thể được giữ.</p>}</div>;
@@ -109,10 +150,25 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
    {syncError&&<p role="status" className="draft-workflow-network">Chưa cập nhật được tiến độ. Bản đã tải vẫn được giữ; FirstFrame sẽ tự thử kết nối lại. {syncError}</p>}
    {!run&&!syncError&&<div role="status"><p>Đang tải lượt tạo đã lưu…</p><WorkflowSkeleton/></div>}
    {run&&<>
-     <p role="status" aria-live="polite"><strong>{draftRunSummary(run,state.saved)}</strong></p>
+     <section className="draft-run-status" aria-label="Tiến độ lượt tạo">
+       <div className="draft-run-status-row">
+         <div role="status">
+           <p><strong>{needsDecision?'Chờ bạn xem câu hỏi làm rõ'
+             :run.status==='running'&&!run.cancel_requested?`Đang chạy · ${runningStep}`
+             :draftRunSummary(run,state.saved)}</strong></p>
+           <p className="storage-note">{savedParts.length?`Đã lưu trong lượt này · ${savedParts.join(' · ')}`
+             :savedDraft?'Chưa có phần nào được lưu trong lượt này.':'Đang tải phần đã lưu…'}</p>
+         </div>
+         {needsDecision&&<button type="button" aria-controls={decisionId} disabled={!edited?.analysis||working}
+           onClick={openDecisions}>Tiếp tục làm rõ</button>}
+         {canResume&&<button type="button" disabled={working||!capabilities?.canContinue||!!state.error}
+           onClick={()=>void continueRun()}>Tiếp tục bước chưa gửi</button>}
+       </div>
+       {canResume&&capabilities?.continueReason&&<p className="storage-note">{capabilities.continueReason}</p>}
+       {run.total_scenes>0&&<progress aria-label="Số cảnh đã lưu" max={run.total_scenes} value={run.completed_scenes}/>}
+     </section>
      <label className="draft-workflow-toggle"><input type="checkbox" disabled={!run.workflow_items?.length} checked={cards} onChange={e=>{setReveals([]);setCards(e.target.checked);try{sessionStorage.setItem(`firstframe-draft-cards:${id}`,e.target.checked?'1':'0')}catch{}}}/>Xem thử tiến độ dạng card</label>
      {cards&&<DraftWorkflow run={run} candidate={state.saved} following={follow.enabled} onFollowingChange={changeFollowing} reading={!!selectedTarget} reveals={reveals} actions={cardActions} onRead={(target,trigger)=>void action(async()=>{readCard(target,trigger)})}/>}
-     {run.total_scenes>0&&<progress aria-label="Số cảnh đã lưu" max={run.total_scenes} value={run.completed_scenes}/>}
      {run.revision_instructions&&<p className="preserve-lines">Yêu cầu thay đổi cấu trúc: {run.revision_instructions} · {run.affected_scene_ids?.length??0} cảnh nguồn có thể bị ảnh hưởng. Bản đang viết được giữ nguyên cho đến khi bạn nhận bản nháp mới.</p>}
      <p>Tiến độ được giữ trên máy chủ. Mở lại trang không gọi AI lần nữa.</p>
      {run.error&&<p role="alert" className="error">{run.error}</p>}
@@ -126,7 +182,27 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
    {state.error&&<div role="alert"><p>{state.error}</p><button type="button" onClick={()=>void queue.flush(true).catch(e=>setError(e instanceof Error?e.message:String(e)))}>Thử lưu lại bản nháp</button><button type="button" disabled={state.saving} onClick={()=>{if(window.confirm('Mở lại sẽ bỏ phần candidate chưa xác nhận lưu. Hãy tải bản sao trước nếu cần giữ.'))void queue.reopen().then(()=>setError('')).catch(e=>setError(e instanceof Error?e.message:String(e)))}}>Mở lại bản nháp đã lưu</button><button type="button" onClick={()=>{const blob=new Blob([JSON.stringify(state.local,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`draft-${id}.json`;a.click();URL.revokeObjectURL(url)}}>Tải bản sao bản nháp</button></div>}
    {!cards&&intentActions}
    <div className={cards?'draft-candidate-reader':undefined} role={cards?'region':undefined} aria-label={cards?'Đọc và sửa bản nháp':undefined} hidden={cards&&!selectedTarget}>
-   {cards&&selectedTarget&&<header className="draft-candidate-reader-header" aria-busy={adopting}><h3>{run?draftReaderHeading(run,state.saved,selectedTarget,editing):'Bản nháp đang xem'}</h3><p>{state.saving?'Đang lưu bản nháp riêng…':state.error?'Chưa xác nhận lưu bản nháp riêng':dirty?'Có thay đổi đang chờ lưu':'Bản nháp riêng đã lưu'}</p>{capabilities?.canAdopt&&readerScene&&<p className="storage-note">Nhận toàn bộ bản nháp vào workspace, sau đó mở cảnh “{state.saved?.project.screenplay?.scenes[readerSceneNumber]?.heading||`Cảnh ${readerSceneNumber+1}`}” để sửa.</p>}{adopting&&<p role="status">Đang nhận toàn bộ nháp…</p>}<div className="draft-reader-picker"><label htmlFor={readerSelectId}>Phần cần xem hoặc sửa</label><select id={readerSelectId} value={selectedTarget} disabled={working||state.saving} onChange={event=>{const target=event.target.value;void action(async()=>readCard(target))}}>{readerOptions.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select></div><div className="draft-run-actions">{capabilities?.canAdopt&&readerScene&&<button type="button" disabled={working||state.saving||!!state.error} onClick={()=>void adoptRun(readerScene.sceneId)}>{adoptLabel}</button>}<button type="button" className="secondary" disabled={working} onClick={()=>void closeReader()}>Quay lại card</button>{capabilities?.canEdit&&(selectedTarget==='plan'||showScript)&&<button type="button" disabled={working||!!state.error} onClick={()=>{if(editing)void action(async()=>setEditing(false));else setEditing(true)}}>{editing?'Lưu và đọc lại':'Chỉnh bản nháp'}</button>}</div></header>}
+   {cards&&selectedTarget&&<header className="draft-candidate-reader-header" aria-busy={adopting}>
+     <h3>{run?draftReaderHeading(run,state.saved,selectedTarget,editing):'Bản nháp đang xem'}</h3>
+     <p>{state.saving?'Đang lưu bản nháp riêng…':state.error?'Chưa xác nhận lưu bản nháp riêng':dirty?'Có thay đổi đang chờ lưu':'Bản nháp riêng đã lưu'}</p>
+     {adopting&&<p role="status">Đang nhận toàn bộ nháp…</p>}
+     <div className="draft-reader-picker">
+       <label htmlFor={readerSelectId}>Phần cần xem hoặc sửa</label>
+       <select id={readerSelectId} value={selectedTarget} disabled={working||state.saving} onChange={event=>{
+         const target=event.target.value;
+         void action(async()=>readCard(target));
+       }}>
+         {readerOptions.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}
+       </select>
+     </div>
+     <div className="draft-run-actions">
+       <button type="button" className="secondary" disabled={working} onClick={()=>void closeReader()}>Quay lại card</button>
+       {capabilities?.canEdit&&(selectedTarget==='plan'||showScript)&&<button type="button" disabled={working||!!state.error} onClick={()=>{
+         if(editing)void action(async()=>setEditing(false));else setEditing(true);
+       }}>{editing?'Lưu và đọc lại':'Chỉnh bản nháp'}</button>}
+     </div>
+   </header>}
+   {cards&&selectedTarget&&readerScene&&adoptionChoice(readerScene.sceneId)}
    {edited?.analysis&&<details hidden={!show('understanding')} open={cards?true:undefined} id={`run-${id}-understanding`} tabIndex={-1}><summary>Điều đã hiểu và ý đồ đã lưu</summary><p>{edited.analysis.summary}</p><p>{edited.constraints.join(' · ')}</p></details>}
    {!!state.saved?.plan_review&&<details hidden={!show('plan-review')} open={cards?true:undefined} id={`run-${id}-plan-review`} tabIndex={-1}><summary>Góp ý story plan đã lưu</summary><p>Góp ý thuộc nguồn lúc tạo story plan; chỉ dùng tham khảo nếu bạn đã sửa bản.</p>{typeof state.saved.plan_review==='object'&&state.saved.plan_review!==null&&'findings' in state.saved.plan_review&&Array.isArray(state.saved.plan_review.findings)&&state.saved.plan_review.findings.map((f:unknown,i:number)=>f&&typeof f==='object'&&'message' in f&&typeof f.message==='string'?<p key={i}>{f.message}</p>:null)}</details>}
    {edited?.draft&&<details hidden={!show('plan')} open={cards?true:undefined} id={`run-${id}-plan`} tabIndex={-1}><summary>Story plan · {edited.draft.title}</summary>{cards&&editable?<div className="draft-plan-fields"><label>Tên story plan<input disabled={working} maxLength={200} value={edited.draft.title} onChange={e=>queue.edit({...edited,draft:{...edited.draft!,title:e.target.value}})}/></label><label>Tóm tắt story plan<textarea disabled={working} rows={3} maxLength={2000} value={edited.draft.logline} onChange={e=>queue.edit({...edited,draft:{...edited.draft!,logline:e.target.value}})}/></label>{edited.draft.sections.map((section,i)=><label key={i}>{section.title}<textarea disabled={working} rows={4} maxLength={10000} value={section.content} onChange={e=>queue.edit({...edited,draft:{...edited.draft!,sections:edited.draft!.sections.map((s,j)=>j===i?{...s,content:e.target.value}:s)}})}/></label>)}</div>:<><p className="preserve-lines">{edited.draft.logline}</p>{edited.draft.sections.map((s,i)=><p key={i} className="preserve-lines"><strong>{s.title}</strong><br/>{s.content}</p>)}</>}</details>}

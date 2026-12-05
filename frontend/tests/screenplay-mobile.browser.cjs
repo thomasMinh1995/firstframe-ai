@@ -197,6 +197,64 @@ async function downloadPdf(page, button) {
   return bytes;
 }
 const cases = [
+  ['tien-do-tao-nhap', async ({ page, project, projectPath, width }) => {
+    const runId = uuid();
+    const runPath = projectPath + '/draft-runs/' + runId;
+    const readRun = () => apiRequest(runPath);
+    const controls = values => apiRequest('/__test/control', 'POST', values);
+    await apiRequest(projectPath + '/draft-runs', 'POST', { revision: project.revision, request_id: runId });
+    await eventual(async () => assert.equal((await readRun()).status, 'needs_input'));
+    await openProject(page, project.id);
+    await openWorkspaceNavigation(page);
+    await button(page, 'Tùy chọn: tạo nháp tự động').click();
+    const panel = page.locator('#draft-run');
+    const form = await wait(panel.locator('.clarification-conversation'));
+    const status = panel.getByRole('region', { name: 'Tiến độ lượt tạo', exact: true });
+    assert.equal(await status.count(), 1, 'The draft run needs one status region with its next action.');
+    await wait(status.getByText('Chờ bạn xem câu hỏi làm rõ', { exact: true }));
+    assert.match(await status.innerText(), /Đã lưu trong lượt này · Làm rõ/);
+    await checkFit(page, width, ['.draft-run-status']);
+    const before = await fixtureState();
+    await button(status, 'Tiếp tục làm rõ').click();
+    const answer = form.locator('textarea').first();
+    assert.ok(await answer.evaluate(node => node === document.activeElement));
+    await sameWrites(before);
+
+    await controls({ hold_provider_stage: 'planning' });
+    try {
+      await button(form, 'Tiếp tục tạo bản nháp').click();
+      await wait(status.getByText('Đang chạy · Tạo story plan', { exact: true }));
+      assert.match(await status.innerText(), /Đã lưu trong lượt này · Làm rõ/);
+      assert.deepEqual((await apiRequest(projectPath)).screenplay, project.screenplay);
+    } finally {
+      await controls({ hold_provider_stage: null, release: true });
+    }
+
+    await eventual(async () => {
+      const run = await readRun();
+      assert.equal(run.status, 'ready', JSON.stringify({ status: run.status, error: run.error, review: run.review_error }));
+    });
+    const candidate = await apiRequest(runPath + '/candidate');
+    await wait(status.getByText(/Đã lưu trong lượt này · .*Story plan.*Dàn cảnh/));
+    const choice = panel.getByRole('group', { name: 'Chọn nhận bản nháp', exact: true });
+    await wait(choice.getByText('Bản nháp AI', { exact: true }));
+    await wait(choice.getByText('Bản đang viết', { exact: true }));
+    assert.match(await choice.innerText(), /Phiên bản .*Bản đã lưu/s);
+    await checkFit(page, width, ['.draft-adoption', '.draft-adoption-versions']);
+    await field(panel, 'Xem thử tiến độ dạng card').check();
+    await wait(button(panel, 'Đọc nháp'));
+    await button(panel, 'Đọc nháp').click();
+    const reader = await wait(panel.getByRole('region', { name: 'Đọc và sửa bản nháp', exact: true }));
+    const readerChoice = reader.getByRole('group', { name: 'Chọn nhận bản nháp', exact: true });
+    await wait(readerChoice.getByText('Bản nháp AI', { exact: true }));
+    await wait(readerChoice.getByText('Bản đang viết', { exact: true }));
+    assert.deepEqual((await apiRequest(projectPath)).screenplay, project.screenplay);
+    await readerChoice.getByRole('button', { name: /Nhận toàn bộ nháp/ }).click();
+    await eventual(async () => assert.notEqual((await readRun()).adopted_revision, null));
+    const saved = await apiRequest(projectPath);
+    assert.deepEqual(saved.screenplay, candidate.project.screenplay);
+    assert.ok(saved.screenplay_versions.some(version => version.screenplay.id === project.screenplay.id));
+  }],
   ['danh-sach-canh-truoc', async ({ page, project, projectPath, width }) => {
     const outline = project.scene_outline;
     const [first, ...remaining] = outline.scenes;
