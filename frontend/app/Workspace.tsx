@@ -8,6 +8,8 @@ import {draftRunActionLabel,startOrOpenDraftRun,runRequest,runPath,type DraftRun
 import {useProjectAutosave} from "./useProjectAutosave";
 import { useRouter } from "next/navigation";
 import { WorkspaceStage, revealWorkspaceTarget } from "./WorkspaceStage";
+import { revealSceneInViewport } from "./sceneViewport";
+import type { ScreenplaySourceTarget } from "./screenplaySourceNavigation";
 import {WorkspaceNavigation,WorkspaceTools} from "./WorkspaceTools";
 import { SavedLibrary } from "./SavedLibrary";
 import { CardFeedback } from "./CardFeedback";
@@ -68,6 +70,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     projectId: string; artifactId: string; criterionId: string; message: string;
   } | null>(null);
   const [adoptedScene,setAdoptedScene]=useState<{scriptId:string;sceneId:string}|null>(null);
+  const [sourceTrip, setSourceTrip] = useState<{ projectId: string; scriptId: string; sceneId: string; target: ScreenplaySourceTarget } | null>(null);
+  const activeSourceTrip = sourceTrip && sourceTrip.projectId === project?.id && sourceTrip.scriptId === project.screenplay?.id ? sourceTrip : null;
   const [pendingStage, setPendingStage] = useState<string | null>(null);
   const [selectedCard, setSelectedCard] = useState<{ id: string; label: string } | null>(null);
   const [workspaceLoadState, setWorkspaceLoadState] = useState<"loading" | "ready" | "error">("loading");
@@ -152,7 +156,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   function syncProjectUi(next: Project, previous: Project | null) {
     setSelectedFeedback(current => current?.projectId === next.id
       && current.artifactId === next.feedback?.artifact_id ? current : null);
-    if (next.id !== previous?.id) setSelectedCard(null);
+    if (next.id !== previous?.id) { setSelectedCard(null); setSourceTrip(null); }
     if (JSON.stringify(previous?.draft) !== JSON.stringify(next.draft)
         || (!autosave.dirty && previous?.feedback?.artifact_id !== next.feedback?.artifact_id)) setDraftEditorRevision(n => n + 1);
     setWorkspaceLoadState("ready");
@@ -384,6 +388,40 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       else field?.querySelector<HTMLButtonElement>(".story-edit-button")?.click();
     });
   }
+  function openScreenplaySource(sceneId: string, target: ScreenplaySourceTarget) {
+    if (!project?.screenplay) return;
+    setSourceTrip({ projectId: project.id, scriptId: project.screenplay.id, sceneId, target });
+    if (target.kind === "outline") {
+      revealWorkspaceTarget(document.getElementById("workspace-outline"));
+      return;
+    }
+    if (target.kind === "plan") setPlanReading(null);
+    requestAnimationFrame(() => {
+      const field = target.kind === "plan"
+        ? document.querySelector<HTMLElement>(`.working-draft [data-revision-target="${target.id}"]`)
+        : document.getElementById(target.id);
+      if (!field) return;
+      revealWorkspaceTarget(field);
+      revealSceneInViewport(field, "center");
+      if (target.kind === "plan") {
+        const input = field.querySelector<HTMLElement>("textarea, input");
+        if (input) input.focus({ preventScroll: true });
+        else field.querySelector<HTMLButtonElement>(".story-edit-button")?.click();
+      } else {
+        field.focus({ preventScroll: true });
+        if (target.selection && field instanceof HTMLTextAreaElement) field.setSelectionRange(...target.selection);
+      }
+    });
+  }
+  function returnToScreenplay() {
+    if (!activeSourceTrip) return;
+    const button = document.querySelector<HTMLButtonElement>(`[data-script-scene="${CSS.escape(activeSourceTrip.sceneId)}"]`);
+    const target = button ?? document.getElementById("workspace-script");
+    revealWorkspaceTarget(target);
+    target?.focus({ preventScroll: true });
+    button?.click();
+    setSourceTrip(null);
+  }
   function downloadBackup() {
     if (!project) return;
     const url = URL.createObjectURL(new Blob([JSON.stringify(project, null, 2)],
@@ -509,6 +547,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         {!library && <div className="save-toolbar" data-tour="save" tabIndex={-1}>
           <span className="save-project-title">{project.title}</span>
           <p id="save-status" role="status" tabIndex={-1}>{saving ? "Đang lưu…" : saveError ? "Chưa lưu được · Bản đang sửa vẫn được giữ" : dirty ? "Có thay đổi · Sẽ tự lưu" : "Đã lưu"}</p>
+          {activeSourceTrip && <button type="button" className="secondary" disabled={!!busy} onClick={returnToScreenplay}>Về cảnh đang viết</button>}
           {saveError && <button disabled={!!busy || saving} onClick={() => void run("Đang đối chiếu kết quả lưu…", async () => {
             await persist(true); setNotice("Đã lưu thay đổi."); document.getElementById("save-status")?.focus();
           })}>Thử lưu lại</button>}
@@ -662,6 +701,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
 
           </section>}
           {saved && <SceneOutlineEditor key={project.id} project={project} saved={saved} dirty={dirty} error={error || saveError}
+            sourceTarget={activeSourceTrip?.target.kind === "outline" ? activeSourceTrip.target.target : null} onReturnToScreenplay={returnToScreenplay}
             onSketch={input => {
               setSteps([{stage:"prepare",status:"active",occurrence:1}]);setOperationFailed(false);
               setOperationTiming({kind:"scene-sketches",startedAt:performance.now(),finishedAt:null});
@@ -744,6 +784,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               const target=document.getElementById("workspace-script");revealWorkspaceTarget(target);target?.scrollIntoView({block:"start"});target?.focus({preventScroll:true});
             })} />}
           {saved && <ScreenplayEditor initialScene={adoptedScene} onInitialSceneOpened={()=>setAdoptedScene(null)} busy={!!busy} key={`script:${project.id}`} project={project} savedProject={saved} dirty={dirty}
+            onOpenSource={openScreenplaySource}
             sketchProgress={sketchProgress} onSketchGenerate={createScreenplaySketch} onSketchInspect={inspectScreenplaySketches}
             onSketchDecision={(id, decision) => void run("Đang lưu lựa chọn hình phác kịch bản…", async () => {
               const baseline = autosave.getSnapshot().saved;

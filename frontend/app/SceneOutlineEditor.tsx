@@ -10,14 +10,18 @@ import { SceneSuggestions } from "./SceneSuggestions";
 import {SceneSketchPanel, SketchImage, type SketchInput} from "./SceneSketchPanel";
 import { IntentDetails } from "./AuthorIntentCard";
 import { SceneHint } from "./SceneHint";
+import { revealSceneInViewport } from "./sceneViewport";
+import { revealWorkspaceTarget } from "./WorkspaceStage";
+import type { OutlineSourceTarget } from "./screenplaySourceNavigation";
 import "./sceneOutline.css";
 
 type Tab = "content" | "staging" | "sketch";
 const tabs: [Tab, string][] = [["content", "Nội dung"], ["staging", "Dàn cảnh"], ["sketch", "Phác hình"]];
 const groups = stagingGroups;
 
-export function SceneOutlineEditor({ project, saved, dirty, sourceCurrent, error, onChange, onStart, onPrepare, onSave, onSuggest, onInspect, onDiscard, onPreviewChange, canUseProposal, onStagingEdit, onDiscardIdea, onSketch, onSketchDecision }: {
+export function SceneOutlineEditor({ project, saved, dirty, sourceCurrent, error, onChange, onStart, onPrepare, onSave, onSuggest, onInspect, onDiscard, onPreviewChange, canUseProposal, onStagingEdit, onDiscardIdea, onSketch, onSketchDecision, sourceTarget, onReturnToScreenplay }: {
   project: Project; saved: Project; dirty: boolean; sourceCurrent: boolean;
+  sourceTarget: OutlineSourceTarget | null; onReturnToScreenplay: () => void;
   onChange: (outline: SceneOutline, proposalId?: string | null, stagingUse?: StagingUse | null) => void; onStart: (versionId: string) => void;
   onPrepare: () => void;
   onSave: () => void;
@@ -34,6 +38,7 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceCurrent, error
   const [notice, setNotice] = useState("");
   const [undo, setUndo] = useState<{ before: Scene[]; after: string; proposalId?: string; stagingUse?: StagingUse } | null>(null);
   const dialog = useRef<HTMLDivElement>(null);
+  const sourceFocus = useRef<OutlineSourceTarget | null>(null);
   const list = useRef<HTMLOListElement>(null);
   const id = useId();
   const selectedScene = outline?.scenes.find(s => s.id === selected);
@@ -41,12 +46,30 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceCurrent, error
     if (!dirty) setNotice("");
   }, [dirty]);
   useEffect(() => {
+    sourceFocus.current = sourceTarget;
+    if (!sourceTarget) return;
+    const { sceneId, field } = sourceTarget;
+    const choice = field.startsWith("staging:") ? field.slice(8) as StagingKey : null;
+    setSelected(sceneId);
+    setTab(choice || field === "keep_or_avoid" || field === "viewer_intent" ? "staging" : "content");
+    setEditingChoice(choice);
+  }, [sourceTarget]);
+  useEffect(() => {
     const node = dialog.current;
     if (node && selectedScene && !node.matches(":popover-open")) {
       node.showPopover(); node.querySelector<HTMLButtonElement>("[data-close-scene]")?.focus();
     }
     if (selected && !selectedScene) setSelected(null);
   }, [selected, selectedScene]);
+  useEffect(() => {
+    if (!sourceFocus.current || sourceFocus.current.sceneId !== selected) return;
+    const field = document.getElementById(`${id}-${sourceFocus.current.field}`);
+    if (!field || field.closest("[hidden]")) return;
+    revealWorkspaceTarget(field);
+    revealSceneInViewport(field, "center");
+    field.focus({ preventScroll: true });
+    sourceFocus.current = null;
+  }, [id, editingChoice, selected, tab, sourceTarget]);
   function close() {
     dialog.current?.hidePopover();
     setSelected(null); setEditingChoice(null);
@@ -157,7 +180,11 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceCurrent, error
       {selectedScene && <div ref={dialog} popover="auto" className="scene-popover" role="dialog" aria-labelledby={`${id}-dialog-title`}
         onToggle={e => { if (e.target === e.currentTarget && (e.nativeEvent as ToggleEvent).newState === "closed") { setSelected(null); setEditingChoice(null); } }}>
         <header className="scene-heading"><SceneHint title={`Chi tiết cảnh ${outline.scenes.findIndex(s => s.id === selected) + 1}`} heading="h3" titleId={`${id}-dialog-title`}>Đóng hoặc Esc giữ phần đang sửa.</SceneHint>
-          <button type="button" data-close-scene className="secondary" onClick={close}>Đóng</button></header>
+          <button type="button" data-close-scene className="secondary" onClick={close}>Đóng</button>
+          {sourceTarget?.sceneId === selected && <button type="button" className="secondary" onClick={() => {
+            close();
+            onReturnToScreenplay();
+          }}>Về cảnh đang viết</button>}</header>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="scene-heading"><div className="scene-order">
           <button type="button" disabled={outline.scenes[0].id === selected} onClick={() => move(-1)}>Lên trước</button>
@@ -193,7 +220,7 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceCurrent, error
               {groups.map(group => <section key={group.title}><h4>{group.title}</h4>{group.keys.map(choice => <div className="scene-choice" key={choice}>
                 <div className="scene-heading"><span>{stagingLabels[choice]}</span>
                   <button type="button" className="secondary" onClick={() => setEditingChoice(editingChoice === choice ? null : choice)}>{editingChoice === choice ? "Xong" : "Tự chỉnh"}</button></div>
-                {editingChoice === choice ? <textarea aria-label={stagingLabels[choice]} maxLength={2000} rows={2}
+                {editingChoice === choice ? <textarea id={`${id}-staging:${choice}`} aria-label={stagingLabels[choice]} maxLength={2000} rows={2}
                   value={selectedScene.staging_choices[choice] ?? ""} onChange={e => changeScene({ staging_choices: {
                     ...selectedScene.staging_choices, [choice]: e.target.value,
                   } })} /> : <p className="preserve-lines">{selectedScene.staging_choices[choice] || "Chưa quyết định"}</p>}
