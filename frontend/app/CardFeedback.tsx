@@ -45,6 +45,26 @@ export function anchoredReview(finding: EvaluationFinding, source: FeedbackSourc
   return { cardIds: ids, decision, observation: remaining.slice(`\n${decision.label}: “${decision.text}”\n`.length), original: finding.message };
 }
 
+export function storyFeedbackPreviews(evaluation: Feedback, source: FeedbackSource) {
+  const previews = new Map<string, string>();
+  function add(id: string | undefined, observation: string) {
+    if (id && observation.trim() && !previews.has(id)) previews.set(id, observation);
+  }
+  const notes = readRevisionNotes(evaluation);
+  if (notes) {
+    for (const note of notes) {
+      const [target] = validatedTargets(note, source, evaluation.artifact_id) ?? [];
+      add(target?.target_id, note.observation);
+    }
+  } else {
+    for (const finding of evaluation.findings ?? []) {
+      const review = anchoredReview(finding, source);
+      if (review) add(review.cardIds[0], review.observation);
+    }
+  }
+  return previews;
+}
+
 export function CardFeedback({ cardId, label, evaluation, source, current, selected, onClose, onReview }: {
   cardId: string; label: string; evaluation: Feedback | null; source: FeedbackSource | null | undefined;
   current: boolean; selected?: Pick<EvaluationFinding, "message"> | null; onClose: () => void; onReview: () => void;

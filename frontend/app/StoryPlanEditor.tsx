@@ -44,12 +44,13 @@ export function replaceStoryBeat(content: string, spans: Span[], part: number, v
     ? { start, end: start + value.length } : { start: span.start + delta, end: span.end + delta }) };
 }
 
-export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSelectCard, inspector, disabled=false }: {
+export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSelectCard, inspector, feedbackPreviews, disabled=false }: {
   disabled?: boolean;
   draft: StoryDraft;
   dirty: boolean;
   onChange: (field: DraftField, value: string) => void;
   selectedCardId?: string; onSelectCard?: (card: { id: string; label: string } | null) => void; inspector?: ReactNode;
+  feedbackPreviews?: ReadonlyMap<string, string>;
 }) {
   const [layout, setLayout] = useState(() => draft.sections.map(section => splitStorySection(section.content)));
   const path = useRef<HTMLOListElement>(null);
@@ -86,6 +87,7 @@ export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSele
         const wideRow = Math.floor(position / 3), row = Math.floor(position / 2);
         const id = `section-${index}${part ? `-part-${part}` : ""}`;
         const label = `${sectionLabels[section.title] ?? section.title}${layout[index].length > 1 ? ` · ${part + 1}` : ""}`;
+        const preview = feedbackPreviews?.get(id);
         return <li data-card-id={id} className={selectedCardId === id ? "is-selected" : undefined} key={`${index}:${part}`} style={{ "--wide-row": wideRow + 1,
           "--wide-column": wideRow % 2 ? 3 - position % 3 : position % 3 + 1,
           "--row": row + 1, "--column": row % 2 ? 2 - position % 2 : position % 2 + 1 } as CSSProperties}>
@@ -95,6 +97,7 @@ export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSele
             value={section.content.slice(span.start, span.end)}
             maxLength={10000 - section.content.length + span.end - span.start}
             onChange={value => changePart(index, part, value)} />
+          {preview && <p className="story-card-feedback-summary"><strong>Góp ý AI</strong> · {preview}</p>}
           {onSelectCard && <button type="button" className="secondary card-feedback-trigger"
             aria-pressed={selectedCardId === id} aria-label={`Xem góp ý cho card ${position + 1}`}
             onClick={() => onSelectCard({ id, label: `Card ${position + 1} · ${label}` })}>Xem góp ý</button>}

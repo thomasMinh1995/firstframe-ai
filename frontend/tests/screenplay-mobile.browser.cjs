@@ -196,6 +196,51 @@ async function downloadPdf(page, button) {
   return bytes;
 }
 const cases = [
+  ['lam-ro-va-khung-truyen', async ({ page, width }) => {
+    const blank = await apiRequest('/api/projects', 'POST', undefined, 201);
+    const projectPath = '/api/projects/' + blank.id;
+    const material = await apiRequest(projectPath, 'PUT', { ...edit(blank),
+      idea: 'Minh đến tiễn Linh. Anh trả chiếc móc khóa cũ cho con trước lúc cô lên xe.',
+      response_language: 'vi',
+    });
+    const analyzed = await apiRequest(projectPath + '/analyze', 'POST', { revision: material.revision });
+    await apiRequest(projectPath, 'PUT', { ...edit(analyzed), answers: ['Linh đi xa sáng nay.', ''] });
+    await openProject(page, blank.id);
+    await (await openWorkspaceNavigation(page)).locator('button[aria-controls="workspace-choices"]').click();
+
+    const questions = page.getByRole('list', { name: 'Các câu hỏi làm rõ' }).getByRole('listitem');
+    await wait(questions.first());
+    assert.equal(await questions.first().getByText('Bạn đã quyết', { exact: true }).count(), 1, 'A saved answer is marked as the author’s decision.');
+    await wait(questions.nth(1).getByText('Còn mở cho AI đề xuất', { exact: true }));
+    const answer = questions.nth(1).locator('textarea');
+    await answer.fill('Anh muốn nói lời xin lỗi.');
+    await wait(questions.nth(1).getByText('Bạn đã quyết', { exact: true }));
+    assert.ok(await answer.evaluate(node => node === document.activeElement));
+    await answer.fill('');
+
+    const completion = page.locator('#clarification-complete');
+    assert.match(await completion.getByRole('status').textContent(), /1 đã quyết.*1 còn mở/);
+    await checkFit(page, width, ['#clarification-complete', '#answer-1']);
+    await button(completion, 'Tạo khung truyện').click();
+    const reader = await wait(page.getByRole('region', { name: 'Story plan đã lưu' }));
+    await wait(reader.getByText('Góp ý đã lưu', { exact: true }));
+    const progress = page.locator('.operation-details');
+    for (const milestone of ['Mở đầu', 'Phần giữa', 'Kết thúc']) {
+      await wait(reader.getByRole('heading', { name: milestone, exact: true }));
+    }
+    assert.ok(await reader.evaluate(node =>
+      node.compareDocumentPosition(document.querySelector('.operation-details')) & Node.DOCUMENT_POSITION_FOLLOWING));
+    assert.equal(await progress.evaluate(node => node.open), false);
+    await progress.locator(':scope > summary').click();
+    assert.equal(await progress.evaluate(node => node.open), true);
+
+    await button(reader, 'Đóng bản đọc sớm · Xem bản đang viết và đề xuất đã lưu').click();
+    const draft = await wait(page.locator('.working-draft'));
+    assert.ok(await draft.locator('.story-draft-path').evaluate(node =>
+      node.compareDocumentPosition(document.querySelector('.operation-details')) & Node.DOCUMENT_POSITION_FOLLOWING));
+    await checkFit(page, width, ['.story-draft-overview', '.story-draft-path']);
+    assert.deepEqual((await apiRequest(projectPath)).answers, ['Linh đi xa sáng nay.', '']);
+  }],
   ['dieu-huong-workspace', async ({ page, project, width }) => {
     await openProject(page, project.id);
     const before = await fixtureState();

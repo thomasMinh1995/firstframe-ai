@@ -24,26 +24,38 @@ export function ClarificationConversation({ summary, questions, answers, onChang
         <ul>{aiSuggestions.map((s,i)=><li key={i}>{s}</li>)}</ul>
         <p>Đây chưa phải lựa chọn của bạn. Chỉ nhập vào câu trả lời nếu bạn muốn chọn hướng đó.</p>
       </aside>}
-      {!questions.length ? <p role="status">Đã đủ thông tin để tạo story plan. Bạn không cần trả lời thêm.</p> : <>
-        <h3>Phần còn để mở</h3>
-        <p>Trả lời phần bạn muốn quyết định. Bỏ trống để AI đưa phương án cho bạn review.</p>
+      {!!questions.length && <>
+        <h3>Lựa chọn của bạn</h3>
+        <p>Trả lời phần bạn muốn quyết định. Bỏ trống để AI đề xuất.</p>
         <ol className="clarification-thread" aria-label="Các câu hỏi làm rõ">
-          {questions.map((question,i)=><li key={i} className="clarification-current">
-            <label htmlFor={`${idPrefix}answer-${i}`}>{question}</label>
-            <textarea className="short-textarea" id={`${idPrefix}answer-${i}`} rows={3} maxLength={2000} value={answers[i] ?? ""}
-              onChange={e=>onChange(i,e.target.value)} placeholder="Có thể để mở…" />
-          </li>)}
+          {questions.map((question, i) => {
+            const decided = !!answers[i]?.trim();
+            const answerId = `${idPrefix}answer-${i}`;
+            return <li key={i} className="clarification-current">
+              <label htmlFor={answerId}>{question}</label>
+              <p id={`${answerId}-state`} className="clarification-decision-state" data-decided={decided}>
+                {decided ? "Bạn đã quyết" : "Còn mở cho AI đề xuất"}
+              </p>
+              <textarea className="short-textarea" id={answerId} aria-describedby={`${answerId}-state`}
+                rows={3} maxLength={2000} value={answers[i] ?? ""}
+                onChange={e => onChange(i, e.target.value)} placeholder="Có thể để mở…" />
+            </li>;
+          })}
         </ol>
       </>}
       {thinking && <p role="status">FirstFrame đang đọc ý tưởng…</p>}
       <div id={`${idPrefix}clarification-complete`} tabIndex={-1} className="clarification-complete">
-        <p>{creatingScreenplay ? "Tiếp tục tạo dàn cảnh và nội dung kịch bản. Các phần chưa quyết định vẫn là phương án AI để bạn review." : hasDraft ? "Bản đề xuất mới được giữ riêng để bạn đọc và chọn nhận." : "Bước này tạo story plan để bạn đọc và sửa."}</p>
+        <p role="status">{questions.length
+          ? `${questions.length - pending} đã quyết · ${pending} còn mở cho AI đề xuất`
+          : "Đã đủ thông tin để tiếp tục."}</p>
         <div className="clarification-actions">
           {onConfirm && <button type="button" data-tour-action="plan" onClick={onConfirm}>
             {confirmLabel ?? (creatingScreenplay ? "Tiếp tục tạo bản nháp" : pending ? "Tạo story plan với phần còn để mở" : hasDraft ? "Tạo đề xuất story plan mới" : "Tạo story plan")}
           </button>}
           {onAskMore && questions.length < 20 && <button type="button" className="secondary" onClick={onAskMore}>Làm rõ thêm nếu cần</button>}
         </div>
+        {creatingScreenplay && <p className="storage-note">Bước tiếp theo tạo dàn cảnh và nội dung kịch bản.</p>}
+        {hasDraft && !creatingScreenplay && <p className="storage-note">Bản đề xuất mới được giữ riêng để bạn đọc và chọn nhận.</p>}
       </div>
     </fieldset>
   </div>;
