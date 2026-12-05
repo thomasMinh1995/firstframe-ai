@@ -24,3 +24,10 @@ Loại `fix` · Issue #170 · PR vào `dev`
 - Dự án QA trống ở chiều cao 900 px: cạnh trên ô ý tưởng từ 1.170 xuống 710 px tại 320 px và từ 1.116 xuống 672 px tại 390 px. Toàn bộ ô hiện trong màn đầu ở cả hai kích thước.
 - Cổng kiểm tra local đã qua: typecheck, lint, 31 suite frontend, production build và diff check. Các ca góp ý Story plan và hướng dẫn bảy bước cũng qua trên bản production.
 - GREEN trên bản production của nhánh này: `pnpm test:browser:screenplay-mobile` qua 24/24, mỗi kích thước qua 12/12. Dùng Chrome và SQLite tạm do fixture QA tạo.
+
+## Sửa bố cục sau lượt CI đầu của PR #171
+
+- Baseline `5ebf0db` trên GitHub Actions: ca `dieu-huong-workspace` ở 320×900 px đo đáy ô ý tưởng ở 910,53 px. Cùng ca ở 390×900 px qua.
+- Đặt quy tắc giãn cách của bước Chất liệu cạnh CSS dùng chung của các bước Workspace. Dùng selector riêng cho bước này để padding chung của form không lấn quy tắc mobile. Giảm khoảng đệm quanh các trường và giữ chiều cao ô nhập.
+- Giữ nguyên bộ test, gồm yêu cầu toàn bộ ô nằm trong 900 px. Chạy cổng kiểm tra local và suite browser tại 320 px và 390 px với SQLite tạm. Cập nhật PR #171 trên cùng nhánh và squash vào `dev` sau khi toàn bộ check xanh.
+- Bản sửa qua 24/24 ca browser local với kỳ vọng cũ. Trong bản production local, đáy ô ý tưởng ở 858 px tại 320 px và 801 px tại 390 px. Typecheck, lint, 31 suite frontend, production build và diff check đều qua.

@@ -39,9 +39,6 @@
   .workspace-tool-process > summary > span { float: none; display: block; margin-left: 18px; }
   .workspace-tool-process li { flex-wrap: wrap; }
   .workspace-tool-process em { margin-left: 24px; }
-
-  .story-workspace [data-workspace-stage="workspace-idea"] > summary { padding: 6px 0 12px; }
-  .story-workspace [data-workspace-stage="workspace-idea"] > .form-stack { padding: 14px 0; gap: 10px; }
 }
 
 /* Creation has its own progress map; editing tools appear after leaving it. */
