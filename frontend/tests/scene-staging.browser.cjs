@@ -58,6 +58,7 @@ const fs=require('node:fs/promises');const path=require('node:path');
  assert.equal((await read()).feedback_source.content_key,seed.feedback_source.content_key);assert.deepEqual(errors,[]);
  const stageHistory=structuredClone((await read()).staging_proposals);
  await pop.getByRole('button',{name:'Đóng',exact:true}).click();
+ await p.locator('.scene-suggestions > summary').click();
  await p.locator('.scene-suggestions').getByRole('button',{name:'Gợi ý thêm một cảnh',exact:true}).click();
  await p.locator('.scene-suggestions .scene-proposal').first().waitFor();
  const mixed=await read();assert.deepEqual(mixed.staging_proposals,stageHistory);assert.equal(mixed.scene_proposals.length,1);
