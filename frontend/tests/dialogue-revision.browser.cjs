@@ -46,6 +46,7 @@ const {randomUUID:uuid}=require('node:crypto');
     assert.equal(saved.screenplay_proposals.at(-1).dialogue_only,true);
     assert.deepEqual(saved.screenplay_proposals.at(-1).block_ids,[scene.blocks[1].id]);
     await proposal.getByRole('textbox').fill('Con ngồi thêm một lát.');
+    await proposal.getByRole('button',{name:'Xem trước khi áp dụng',exact:true}).click();
     await proposal.getByRole('button',{name:'Dùng phương án và lưu'}).click();
     await proposal.getByText(/đã dùng và lưu/).waitFor();
     const applied=(await req(url)).screenplay.scenes[0];

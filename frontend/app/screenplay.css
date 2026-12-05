@@ -97,6 +97,8 @@
 .revision-create { max-width: 100%; min-height: 44px; white-space: normal; }
 .script-review blockquote .script-text-block { margin-block: 0; }
 .screenplay-proposal-text, .revision-before > div { margin-block-start: 12px; }
+.revision-confirmation-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px; }
+.revision-confirmation-actions p { flex-basis: 100%; margin: 0; }
 
 @media (max-width: 760px) {
   .review-sheet .script-review-note { border-inline: 0; padding-inline: 0; }
