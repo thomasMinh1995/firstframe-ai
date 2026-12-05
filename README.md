@@ -314,7 +314,7 @@ training exports are not implemented.
 ## Local Demo From Recordings
 
 Start the backend and frontend as above, then open `http://localhost:3000/demo`,
-or choose **Xem demo local từ kịch bản có sẵn** on the home page. No OpenAI key,
+or choose **Công cụ → Demo nội bộ** from the writing workspace. No OpenAI key,
 running Ollama server, or installed model is required for demo playback.
 
 Choose a scenario and move through its recorded brief, analysis, author answers,
@@ -381,7 +381,7 @@ See [the roadmap](docs/roadmap.md) and [the detailed demo plan](docs/plans/vietn
 
 ### Human dataset review
 
-Open `/datasets` from the writing or demo page to inspect original inputs, model
+Open `/datasets` from **Công cụ** or the demo page to inspect original inputs, model
 outputs and provider/model provenance. Mark a sample good or not suitable, record
 feedback, and explicitly select approved samples for demo or future training.
 Reviews are saved separately in `DATASET_DIR/reviews.sqlite3`; automatic re-export

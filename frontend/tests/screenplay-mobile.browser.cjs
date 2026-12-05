@@ -197,6 +197,43 @@ async function downloadPdf(page, button) {
   return bytes;
 }
 const cases = [
+  ['du-an-va-cong-cu', async ({ page, project, width }) => {
+    const listUrl = API_ORIGIN + '/api/projects';
+    await page.route(listUrl, route => route.fulfill({ json: [], headers: { 'access-control-allow-origin': APP_ORIGIN } }));
+    await page.goto(APP_ORIGIN);
+    const welcome = await wait(page.getByRole('heading', { name: 'Ghi lại khoảnh khắc của bạn' }));
+    const localStorageNote = 'Dự án lưu trên máy đang chạy FirstFrame.';
+    assert.match(await page.getByRole('navigation', { name: 'Dự án', exact: true }).innerText(), /Dự án lưu trên máy đang chạy FirstFrame/);
+    await wait(welcome.locator('..').getByRole('link', { name: /^Xem dự án mẫu/ }));
+
+    await page.unroute(listUrl);
+    const fresh = await apiRequest('/api/projects', 'POST', undefined, 201);
+    await openProject(page, fresh.id);
+    await wait(page.locator('#idea'));
+    const older = await fixtureState();
+    const [sample] = await Promise.all([
+      page.waitForEvent('popup'),
+      page.locator('[data-workspace-stage="workspace-idea"]').getByRole('link', { name: /^Xem dự án mẫu/ }).click(),
+    ]);
+    await wait(sample.getByRole('heading', { name: 'Vải đầu mùa' }));
+    await wait(sample.getByRole('heading', { name: 'Kịch bản mẫu' }));
+    await checkFit(sample, width, ['.sample-project', '.sample-project .script-copy']);
+    await sample.close();
+    assert.equal(await page.locator('#project-picker').inputValue(), fresh.id);
+    await sameWrites(older);
+
+    await openProject(page, project.id, { library: true });
+    await wait(page.getByText(localStorageNote, { exact: true }));
+    await checkFit(page, width, ['.project-toolbar', '#project-picker', '#project-storage']);
+    assert.equal(await page.locator('header a[href="/tools"], header a[href="/datasets"]').count(), 0);
+    await page.getByRole('link', { name: 'Công cụ', exact: true }).click();
+    const tools = page.getByRole('navigation', { name: 'Công cụ FirstFrame' });
+    for (const name of ['Demo nội bộ', 'Đánh giá chất lượng dataset', 'Prototype tương tác']) {
+      await wait(tools.getByRole('link', { name, exact: true }));
+    }
+    await checkFit(page, width, ['.tools-index']);
+    await sameWrites(older);
+  }],
   ['phien-ban-nhat-quan', async ({ page, project, projectPath, width }) => {
     const rewrite = (base, text) => {
       const [first, ...remaining] = base.screenplay.scenes;

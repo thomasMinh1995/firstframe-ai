@@ -7,6 +7,7 @@ import {confirmedAdoption} from "./draftWorkflowActions";
 import {draftRunActionLabel,startOrOpenDraftRun,runRequest,runPath,type DraftRun} from "./draftRunsApi";
 import {useProjectAutosave} from "./useProjectAutosave";
 import { useRouter } from "next/navigation";
+import { googleAuthEnabled } from "./authRequest";
 import { WorkspaceStage, revealWorkspaceTarget } from "./WorkspaceStage";
 import { revealSceneInViewport } from "./sceneViewport";
 import type { ScreenplaySourceTarget } from "./screenplaySourceNavigation";
@@ -480,7 +481,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const projectToolbar = (
       <nav className="project-toolbar panel" aria-label="Dự án">
         <label htmlFor="project-picker">Dự án của bạn</label>
-        <select id="project-picker" value={project?.id ?? ""} disabled={!!busy}
+        <select id="project-picker" aria-describedby="project-storage" value={project?.id ?? ""} disabled={!!busy}
           onChange={(event) => {
             const id = event.target.value;
             tour.pause();
@@ -501,7 +502,9 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             } catch (caught) { tour.failed(ticket); throw caught; }
           });
         }}>Dự án mới</button>}
-        <p className="storage-note">Dự án được lưu cục bộ trên máy này. Chưa có đồng bộ tài khoản.</p>
+        <p className="storage-note" id="project-storage">{googleAuthEnabled()
+          ? "Dự án lưu theo tài khoản Google."
+          : "Dự án lưu trên máy đang chạy FirstFrame."}</p>
       </nav>
   );
 
@@ -532,11 +535,6 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         <p className="tagline">Một khoảnh khắc nhỏ cũng đủ để bắt đầu.</p>
         <p className="summary">Ghi lại điều bạn thấy, nghe hoặc nhớ. Cùng làm rõ điều muốn kể,
           đọc bản phác thảo câu chuyện rồi tự sửa theo ý bạn.</p>
-        <details className="workspace-tools">
-          <summary>Demo và công cụ đánh giá</summary>
-          <a className="demo-entry secondary" href="/demo">Xem demo local từ kịch bản có sẵn</a>{" "}
-          <a className="demo-entry secondary" href="/datasets">Đánh giá chất lượng dataset</a>
-        </details>
         {library && projectToolbar}
       </header>
       <div className="workspace-layout">
@@ -555,6 +553,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         <h2>Ghi lại khoảnh khắc của bạn</h2>
         <p>Chọn “Dự án mới”, kể một khoảnh khắc bạn nhớ rồi lưu để quay lại viết tiếp.
           Chưa cần biết toàn bộ câu chuyện sẽ đi tới đâu.</p>
+        {!library && !error && <SampleProjectLink />}
         {error && <button onClick={() => window.location.reload()}>Thử kết nối lại</button>}
       </section>}
       {project && <>
@@ -596,6 +595,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               aria-describedby="idea-help"
               placeholder="Ví dụ: Tôi về muộn. Mẹ để phần cơm trên bàn, chỉ hỏi có cần hâm lại không. Tôi nhớ tiếng chiếc quạt quay trong lúc hai mẹ con ngồi ăn."
               onChange={(event) => setProject({ ...project, idea: event.target.value })} />
+            {!project.analysis && !project.draft && <SampleProjectLink />}
             <label htmlFor="constraints">Điều bạn muốn giữ hoặc giới hạn thực hiện (tùy chọn)</label>
             <textarea id="constraints" className="short-textarea" rows={3}
               value={project.constraints.join("\n")}
@@ -996,4 +996,9 @@ function PastAnswers({ questions, answers }: { questions: string[]; answers: str
     <dt>{question}</dt>
     <dd className="preserve-lines">{answers[index] || "Chưa trả lời"}</dd>
   </div>)}</dl>;
+}
+
+function SampleProjectLink() {
+  return <a className="sample-project-link" href="/sample" target="_blank" rel="noopener"
+    aria-label="Xem dự án mẫu (mở trong thẻ mới)">Xem dự án mẫu</a>;
 }

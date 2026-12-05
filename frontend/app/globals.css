@@ -785,3 +785,19 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 
 .output-change .output-compare-selectors > div { padding: .75rem; border-radius: .5rem; background: #fff4f1; }
 .output-change .output-compare-selectors > div + div { background: #edf7f1; }
+
+.account-bar, .tools-footer { width: min(1360px, calc(100% - 32px)); margin-inline: auto; font-size: 13px; }
+.account-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding-block: 4px; }
+.account-bar > span { overflow-wrap: anywhere; color: var(--muted); }
+.account-bar > button { min-height: 44px; padding: 6px 12px; }
+.account-bar > p { grid-column: 1 / -1; margin: 4px 0; }
+.tools-footer { display: flex; justify-content: flex-end; }
+.tools-footer > a { display: grid; place-items: center; min-height: 44px; color: var(--muted); }
+.utility-content { max-width: 720px; color: var(--foreground); line-height: 1.55; }
+.utility-content a { color: var(--accent); }
+.utility-content ol { padding-inline-start: 24px; }
+.utility-content li + li { margin-top: 4px; }
+.utility-content h1 { font-size: clamp(1.75rem, 6vw, 2.5rem); margin: 16px 0; }
+.utility-content section { margin-top: 24px; }
+.tools-index nav { display: grid; gap: 8px; }
+.tools-index nav a { display: grid; align-items: center; min-height: 44px; }

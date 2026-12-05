@@ -2,9 +2,9 @@
 .story-workspace.library-workspace .workspace-layout { grid-template-columns: minmax(0, 1fr); }
 .story-workspace.library-workspace .workspace-content { max-width: none; }
 .story-workspace.library-workspace .intro { margin-bottom: 20px; }
-.story-workspace.library-workspace .workspace-mode-label, .story-workspace.library-workspace .workspace-tools { display: none; }
+.story-workspace.library-workspace .workspace-mode-label { display: none; }
 .story-workspace.library-workspace .project-toolbar { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; padding: 0; border: 0; margin: 0 0 24px; background: transparent; }
-.story-workspace.library-workspace .project-toolbar .storage-note { display: none; }
+.story-workspace.library-workspace .project-toolbar .storage-note { margin-top: 4px; }
 .story-workspace.library-workspace .project-toolbar select { width: min(100%, 480px); padding: 8px 12px; font-size: 13px; }
 .workspace-library.saved-library { --library-green: #315e4b; --library-soft: #eaf1e6; color: #28372e; display: block; margin: 0; border: 0; padding: 0; min-width: 0; }
 .saved-library p { margin: 0; }
