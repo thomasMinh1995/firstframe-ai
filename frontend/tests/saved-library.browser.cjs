@@ -37,25 +37,30 @@ const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
    });
    await page.goto(`${base}/library?project=${p.id}`);
    const tabs=page.getByRole('navigation',{name:'Loại nội dung đã lưu'});
+   const versions=page.getByRole('complementary',{name:'Các phiên bản kịch bản'});
+   const versionPicker=versions.getByLabel('Bản để đọc và đối chiếu',{exact:true});
+   const selectVersion=version=>width<=760?versionPicker.selectOption(version.id)
+    :versions.getByRole('button',{name:new RegExp(`^Phiên bản ${version.screenplay.version}\\b`)}).click();
    await page.getByRole('heading',{name:'Bản đã lưu',exact:true}).waitFor();
    assert.equal(await tabs.getByRole('button',{name:'Kịch bản',exact:true}).getAttribute('aria-pressed'),'true');
    const scenes=page.locator('.library-scene');assert.equal(await scenes.count(),script.scenes.length);
    assert.equal(await page.locator('.library-attachment').count(),script.scenes.length);
    assert.equal(await page.locator('.library-attachment img').count(),script.scenes.length);
    // Identical scene headings still open the correct source by immutable scene ID.
-   await scenes.nth(1).locator('.library-script-hit').click();
+   const opener=scenes.nth(1).getByRole('button',{name:/Xem dàn cảnh nguồn của cảnh 2/});
+   await opener.click();
    const source=page.locator('.library-source:visible,.library-mobile-source:visible');
    assert.match(await source.innerText(),new RegExp('Cảnh 2'));
    assert.ok((await source.innerText()).includes(originalSource.scenes.find(s=>s.id===script.scenes[1].source_scene_id).action));
    await source.getByRole('button',{name:'Đóng Dàn cảnh',exact:true}).press('Escape');
-   await page.waitForFunction(()=>document.activeElement?.classList.contains('library-script-hit'));
+   assert.ok(await opener.evaluate(node=>node===document.activeElement));
    assert.equal(await source.count(),0);
    const image=scenes.first().getByRole('button',{name:'Xem hình phác cảnh 1',exact:true});await image.click();
    const preview=page.getByRole('dialog',{name:'Hình phác · Cảnh 1',exact:true});assert.equal(await preview.evaluate(n=>n.matches(':modal')),true);
    await preview.press('Escape');await preview.waitFor({state:'detached'});await image.waitFor();
    await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Xem hình phác cảnh 1');
    // Historical script reads its own source and never borrows mismatched current images.
-   await page.getByRole('complementary',{name:'Các phiên bản kịch bản'}).getByRole('button',{name:/Phiên bản 2/}).click();
+   await selectVersion(p.screenplay_versions[0]);
    await page.getByText('Nội dung lịch sử.',{exact:true}).waitFor();
    assert.match(await source.innerText(),/NGUỒN LỊCH SỬ PHẢI GIỮ RIÊNG/);
    assert.equal(await page.locator('.library-attachment img').count(),0);
@@ -70,8 +75,8 @@ const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
    await page.getByRole('button',{name:'Khôi phục kịch bản này',exact:true}).click();await page.getByText('Bản đã thay đổi; chưa khôi phục.',{exact:true}).waitFor();
    assert.equal(mock.projects[0].screenplay.version,3);await page.getByText('Nội dung lịch sử.',{exact:true}).waitFor();
    failRestore=false;await page.getByRole('button',{name:'Khôi phục kịch bản này',exact:true}).click();
-   await page.getByRole('complementary',{name:'Các phiên bản kịch bản'}).getByRole('button',{name:/Phiên bản 4/}).waitFor();
    await page.waitForFunction(()=>document.querySelector('.library-versions button[aria-pressed="true"]')?.textContent.includes('Phiên bản 4'));
+   if(width<=760)assert.equal(await versionPicker.inputValue(),'current');
    assert.deepEqual(mock.projects[0].scene_outline,outline);assert.deepEqual(mock.projects[0].draft,draft);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    if(width===1280||width===390)await page.screenshot({path:path.join(os.tmpdir(),`firstframe-saved-library-${width}.png`),fullPage:true});
@@ -80,7 +85,8 @@ const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
    // An unavailable image is reported without losing the scene text.
    missing=true;
    for(const sketch of mock.projects[0].scene_sketches){sketch.id=uuid();mock.projects[0].selected_scene_sketches[sketch.scene_id]=sketch.id;}
-   await page.locator('#project-picker').selectOption(p.id);await page.getByRole('button',{name:'Phiên bản 3',exact:false}).click();
+   const previous=mock.projects[0].screenplay_versions.find(version=>version.screenplay.version===3);
+   await page.locator('#project-picker').selectOption(p.id);await selectVersion(previous);
    await page.getByText(/Tệp ảnh thiếu hoặc lỗi/).first().waitFor();assert.equal(await scenes.count(),script.scenes.length);
    assert.deepEqual(t.errors,[]);await t.close();
    console.log(`PASS ${width}: script-first layout, every attachment, image dialog/focus, source IDs/history, missing/mismatched images, no browsing writes, restore failure/success, project reset and long content`);

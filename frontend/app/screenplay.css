@@ -218,10 +218,9 @@
 }
 .screenplay-reading .screenplay-version-picker { margin: 16px 0 12px; border-inline-start: 3px solid var(--accent); }
 .screenplay-reading label { display: block; margin-bottom: 4px; }
-.screenplay-version-info { margin-top: 10px; }
+.screenplay-version-info { min-width: 0; margin-top: 10px; overflow-wrap: anywhere; }
 .screenplay-version-info p { margin: 4px 0 0; }
 .screenplay-version-info strong { color: var(--foreground); }
-.screenplay-version-summary { display: flex; flex-wrap: wrap; column-gap: 8px; }
 .screenplay-version-summary > span { white-space: nowrap; }
 .screenplay-reading .screenplay-handoff { margin-top: 16px; }
 .screenplay-reading .screenplay-handoff > summary {

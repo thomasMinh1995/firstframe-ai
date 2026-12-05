@@ -197,6 +197,63 @@ async function downloadPdf(page, button) {
   return bytes;
 }
 const cases = [
+  ['phien-ban-nhat-quan', async ({ page, project, projectPath, width }) => {
+    const rewrite = (base, text) => {
+      const [first, ...remaining] = base.screenplay.scenes;
+      return scriptEdit(base, [{ ...first, blocks: [{ ...first.blocks[0], text }, ...first.blocks.slice(1)] }, ...remaining]);
+    };
+    const current = await apiRequest(projectPath, 'PUT', rewrite(project, 'Mẹ nhắc Hương đợi mưa tạnh.'));
+    const historic = current.screenplay_versions.find(version => version.screenplay.scenes[0]?.blocks[0]?.text === DIALOGUE);
+    assert.ok(historic);
+    const read = async () => {
+      await openProject(page, project.id);
+      await button(await openWriter(page), 'Đọc & xuất PDF').click();
+      return wait(page.getByRole('region', { name: 'Đọc bản đã lưu và chọn bản để xuất', exact: true }));
+    };
+    let reader = await read();
+    const before = await fixtureState();
+    const currentInfo = reader.locator('.screenplay-version-info').first();
+    const currentText = await currentInfo.innerText();
+    assert.match(currentText, new RegExp(`Bản hiện tại · Phiên bản ${current.screenplay.version}`));
+    assert.equal(await currentInfo.locator('time').getAttribute('datetime'), current.updated_at);
+    await field(reader, 'Bản để đọc và đối chiếu').selectOption(historic.id);
+    const historicText = await currentInfo.innerText();
+    assert.match(historicText, new RegExp(`Bản lịch sử · Phiên bản ${historic.screenplay.version}`));
+    assert.equal(await currentInfo.locator('time').getAttribute('datetime'), historic.created_at);
+
+    await openProject(page, project.id, { library: true });
+    const library = await wait(page.getByRole('group', { name: 'Quản lý bản đã lưu', exact: true }));
+    const picker = field(library, 'Bản để đọc và đối chiếu');
+    const libraryInfo = library.locator('.screenplay-version-info');
+    assert.equal(await libraryInfo.innerText(), currentText);
+    await checkOptionLabels(picker);
+    await picker.selectOption(historic.id);
+    assert.equal(await libraryInfo.innerText(), historicText);
+    await checkFit(page, width, ['.library-version-select select', '.library-document .screenplay-version-info']);
+    const scene = library.locator('.library-scene').nth(1);
+    const copy = scene.locator('.script-copy').first();
+    assert.ok(await copy.evaluate(node => !node.closest('button') && getComputedStyle(node).userSelect !== 'none'));
+    await copy.click();
+    assert.equal(await scene.locator('.library-mobile-source').count(), 0);
+    await scene.getByRole('button', { name: /Xem dàn cảnh nguồn của cảnh 2/ }).click();
+    assert.match(await scene.locator('.library-mobile-source').innerText(), /Mái hiên/);
+    await sameWrites(before);
+
+    reader = await read();
+    await field(reader, 'Bản để đọc và đối chiếu').selectOption(historic.id);
+    const originalPdf = await downloadPdf(page, button(reader, 'Chọn bản đã đọc & tải PDF'));
+    const pinned = await apiRequest(projectPath);
+    const selection = pinned.screenplay_handoff;
+    assert.deepEqual(selection.screenplay, historic.screenplay);
+    const edited = await apiRequest(projectPath, 'PUT', rewrite(pinned, 'Chỉ bản đang viết có lời thoại này.'));
+    assert.notEqual(edited.screenplay.version, selection.screenplay.version);
+    reader = await read();
+    const handoff = reader.locator('.screenplay-handoff');
+    await handoff.locator(':scope > summary').click();
+    assert.equal(await field(handoff, 'Bản đã chọn để tải lại').inputValue(), selection.id);
+    assert.equal(await handoff.locator('.screenplay-version-info time').getAttribute('datetime'), selection.created_at);
+    assert.deepEqual(await downloadPdf(page, button(handoff, 'Tải lại PDF bản đã chọn')), originalPdf);
+  }],
   ['tien-do-tao-nhap', async ({ page, project, projectPath, width }) => {
     const runId = uuid();
     const runPath = projectPath + '/draft-runs/' + runId;
@@ -823,8 +880,8 @@ const cases = [
     const library = await wait(page.getByRole('group', { name: 'Quản lý bản đã lưu', exact: true }));
     const scenes = library.locator('.library-scene');
     await checkTypography(scenes.first());
-    await checkFit(page, width, ['.library-script-hit', '.library-script-hit .script-copy']);
-    const opener = scenes.nth(1).locator('.library-script-hit');
+    await checkFit(page, width, ['.library-script-text', '.library-script-text .script-copy']);
+    const opener = scenes.nth(1).getByRole('button', { name: /Xem dàn cảnh nguồn của cảnh 2/ });
     await opener.press('Enter');
     const close = scenes.nth(1).locator('.library-mobile-source').getByRole('button', { name: 'Đóng Dàn cảnh', exact: true });
     await wait(close);
