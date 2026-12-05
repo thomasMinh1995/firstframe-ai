@@ -7,6 +7,7 @@ import {stagingLabels, type StagingKey, type Scene, type SceneSketch} from "./sc
 import type {Screenplay} from "./screenplayTypes";
 import {SketchImage} from "./SceneSketchPanel";
 import {screenplaySketches} from "./screenplaySketches";
+import {ScreenplayBlockText} from "./ScreenplayText";
 import "./savedLibrary.css";
 
 export function SavedLibrary({project, busy, outline, storyPlan, onRestoreScreenplay}: {
@@ -19,6 +20,7 @@ export function SavedLibrary({project, busy, outline, storyPlan, onRestoreScreen
   const [preview, setPreview] = useState<{sketch: SceneSketch; heading: string; trigger: HTMLButtonElement} | null>(null);
   const sourceClose = useRef<HTMLButtonElement>(null);
   const mobileClose = useRef<HTMLButtonElement>(null);
+  const sourceOpener = useRef<HTMLButtonElement | null>(null);
   const sceneTriggers = useRef(new Map<string, HTMLButtonElement>());
   const versions = [
     ...(project.screenplay ? [{id:"current", screenplay:project.screenplay, created_at:project.updated_at}] : []),
@@ -32,21 +34,32 @@ export function SavedLibrary({project, busy, outline, storyPlan, onRestoreScreen
 
   const firstSceneId = project.screenplay?.scenes[0]?.id ?? null;
   useEffect(() => {
+    sourceOpener.current = null;
     setVersionId("current");
     setSourceId(firstSceneId);
     setPreview(null);
   }, [project.screenplay?.id, project.screenplay?.version, firstSceneId]);
 
   function closeSource() {
-    const id = sourceId;
+    const opener = sourceOpener.current;
+    const fallback = sourceId ? sceneTriggers.current.get(sourceId) : undefined;
+    sourceOpener.current = null;
     setSourceId(null);
-    if (id) sceneTriggers.current.get(id)?.focus({preventScroll:true});
+    (opener?.isConnected ? opener : fallback)?.focus();
   }
-  function openSource(id: string) {
+  function openSource(id: string, opener: HTMLButtonElement) {
+    sourceOpener.current = opener;
     setSourceId(id);
     // Let the responsive detail panel mount before moving keyboard focus.
     requestAnimationFrame(() => {
-      const close = sourceClose.current?.getClientRects().length ? sourceClose.current : mobileClose.current;
+      if (sourceOpener.current !== opener || !opener.isConnected) return;
+      const desktopClose = sourceClose.current;
+      if (desktopClose?.getClientRects().length) {
+        desktopClose.focus();
+        return;
+      }
+      const close = mobileClose.current;
+      close?.closest(".library-mobile-source")?.scrollIntoView({block:"start"});
       close?.focus({preventScroll:true});
     });
   }
@@ -59,6 +72,7 @@ export function SavedLibrary({project, busy, outline, storyPlan, onRestoreScreen
     {tab === "script" && (selected && script ? <div className="library-layout">
       <aside className="library-versions" aria-label="Các phiên bản kịch bản"><p className="library-overline">Phiên bản kịch bản</p>
         {versions.map(version => <button type="button" key={version.id} aria-pressed={selected.id===version.id} onClick={() => {
+          sourceOpener.current = null;
           setVersionId(version.id);setSourceId(version.screenplay.scenes[0]?.id ?? null);setPreview(null);
         }}><strong>{version.id === "current" && <span className="library-saved-dot" />}Phiên bản {version.screenplay.version}</strong>
           <small>{version.id === "current" ? "Đang lưu" : new Date(version.created_at).toLocaleString("vi-VN")}</small>
@@ -74,13 +88,10 @@ export function SavedLibrary({project, busy, outline, storyPlan, onRestoreScreen
             return <article className={`library-scene${sourceId === scene.id ? " is-selected" : ""}`} key={scene.id} data-library-scene={scene.id}>
               <button type="button" className="library-script-hit" ref={node => {if(node)sceneTriggers.current.set(scene.id,node);else sceneTriggers.current.delete(scene.id);}}
                 aria-label={`Đọc Dàn cảnh nguồn của cảnh ${index+1}: ${scene.heading || "Chưa có tiêu đề"}`} aria-expanded={sourceId===scene.id}
-                onClick={() => openSource(scene.id)}><span className="library-scene-kicker">CẢNH {String(index+1).padStart(2,"0")}<span aria-hidden="true">↶</span></span>
-                <span className="library-scene-title">{scene.heading.trim() || "Cảnh chưa có tiêu đề"}</span>
-                <span className="library-script-text">{!scene.blocks.length && <span className="library-script-paragraph">Cảnh chưa viết.</span>}
-                  {scene.blocks.map(block => <span key={block.id} className={block.kind === "dialogue" ? "library-dialogue" : "library-script-paragraph"}>
-                    {block.kind === "dialogue" && <span className="library-speaker">{block.speaker.trim() || "Chưa có người nói"}</span>}
-                    {block.text.trim() ? block.text : "Khối chưa có nội dung."}</span>)}
-                </span>
+                onClick={event => openSource(scene.id, event.currentTarget)}><span className="library-scene-kicker">CẢNH {String(index+1).padStart(2,"0")}<span aria-hidden="true">↶</span></span>
+                <span className="script-heading">{scene.heading.trim() || "Cảnh chưa có tiêu đề"}</span>
+                {!scene.blocks.length && <span className="script-copy">Cảnh chưa viết.</span>}
+                {scene.blocks.map(block => <ScreenplayBlockText key={block.id} block={block}/>)}
               </button>
               <figure className="library-attachment" aria-label={`Hình đính kèm cảnh ${index+1}`}>
                 {image?.matches ? <button type="button" className="library-image-button" aria-label={`Xem hình phác cảnh ${index+1}`}
@@ -91,7 +102,7 @@ export function SavedLibrary({project, busy, outline, storyPlan, onRestoreScreen
                   : image ? "Ảnh đang chọn khác nguồn của kịch bản này." : "Chọn hình cho cảnh tại phần Dàn cảnh."}</span></figcaption>
               </figure>
               <div className="library-scene-footer"><span>Dàn cảnh nguồn · bản {script.source_outline.version}</span>
-                <button type="button" className="library-link" onClick={() => openSource(scene.id)}>{sourceId === scene.id ? "Đang đối chiếu" : "Xem Dàn cảnh"}<span aria-hidden="true">↗</span></button>
+                <button type="button" className="library-link" onClick={event => openSource(scene.id, event.currentTarget)}>{sourceId === scene.id ? "Đang đối chiếu" : "Xem Dàn cảnh"}<span aria-hidden="true">↗</span></button>
               </div>
               {sourceId===scene.id && source && <div className="library-mobile-source" onKeyDown={event => {if(event.key === "Escape")closeSource();}}><SourceDetails source={source} script={script}
                 index={index} onClose={closeSource} closeRef={mobileClose} /></div>}

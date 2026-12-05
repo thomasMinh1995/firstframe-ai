@@ -208,7 +208,7 @@ const { openScriptScene } = require('./screenplay-browser-helpers.cjs');
     await picture(main, imageB).waitFor();
     assert.deepEqual(await main.locator('[data-reading-scene]').evaluateAll(nodes => nodes.map(n => n.dataset.readingScene)),
       latest.screenplay.scenes.map(scene => scene.id));
-    assert.deepEqual(await main.locator(`[data-reading-scene="${sceneId}"] .reading-block`).allTextContents(), [sceneA, 'ANMở thư đi.']);
+    assert.deepEqual(await main.locator(`[data-reading-scene="${sceneId}"] .script-text-block`).allTextContents(), [sceneA, 'ANMở thư đi.']);
 
     const imageC = await generateReaderImage();
     const conflict = page.waitForResponse(r => r.url().endsWith('/screenplay-selections') && r.status() === 409);

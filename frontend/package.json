@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "node scripts/checks.cjs lint",
     "typecheck": "node scripts/checks.cjs typecheck",
-    "test": "node scripts/checks.cjs test"
+    "test": "node scripts/checks.cjs test",
+    "test:browser:screenplay-mobile": "node tests/screenplay-mobile.browser.cjs"
   },
   "dependencies": {
     "next": "^15.0.0",

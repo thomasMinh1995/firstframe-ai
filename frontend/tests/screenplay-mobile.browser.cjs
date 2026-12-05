@@ -1,0 +1,523 @@
+// Local SQLite/API fixture and fake providers. Run with npm run test:browser:screenplay-mobile.
+const { chromium, request } = require('playwright');
+const { openScriptScene } = require('./screenplay-browser-helpers.cjs');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
+const { randomUUID: uuid } = require('node:crypto');
+const APP_ORIGIN = 'http://127.0.0.1:3034';
+const API_ORIGIN = 'http://127.0.0.1:8034';
+const VIEWPORT_HEIGHT = 900;
+const ACTION_TIMEOUT = 10_000;
+const formatVersionTime = stamp => new Date(stamp).toLocaleString('vi-VN');
+const DIALOGUE = 'Con muốn đọc cùng mẹ.\nCon sẽ đợi khi mưa tạnh.';
+const ACTION = 'Hương đặt lá thư lên bàn.\nMẹ dừng tay, lắng nghe mưa ngoài hiên.';
+const KITCHEN_HEADING = 'NỘI. BẾP NHÀ – ĐÊM';
+const PORCH_HEADING = 'NGOẠI. MÁI HIÊN SAU CĂN NHÀ CŨ – RẠNG SÁNG';
+const block = (text, speaker = '') => ({ id: uuid(), kind: speaker ? 'dialogue' : 'action', text, speaker });
+let client;
+async function apiRequest(route, method = 'GET', data, status = 200) {
+  const response = await client.fetch(API_ORIGIN + route, { method, data });
+  if (response.status() !== status) {
+    assert.fail(`${method} ${route}: expected ${status}, received ${response.status()}
+${await response.text()}`);
+  }
+  return response.json();
+}
+function edit(project) {
+  return Object.fromEntries(['revision', 'title', 'idea', 'constraints', 'answers', 'draft', 'response_language'].map(k => [k, project[k]]));
+}
+function scriptEdit(project, scenes) {
+  return { ...edit(project), screenplay: { id: project.screenplay.id, version: project.screenplay.version, scenes } };
+}
+async function seedProject(seed, width, label) {
+  let project = await apiRequest('/api/projects', 'POST', undefined, 201);
+  const projectPath = '/api/projects/' + project.id;
+  project = await apiRequest(projectPath, 'PUT', {
+    ...edit(project),
+    title: `QA ${width} ${label}`,
+    idea: seed.idea,
+    draft: { ...seed.draft, title: 'Lá thư ngày mưa' },
+    response_language: 'vi',
+  });
+  project = await apiRequest(projectPath + '/scene-outline', 'POST', { revision: project.revision, source_version_id: 'current' });
+  project = await apiRequest(projectPath, 'PUT', {
+    ...edit(project),
+    scene_outline: {
+      id: project.scene_outline.id,
+      version: project.scene_outline.version,
+      scenes: [
+        { id: uuid(), title: 'Bếp nhà', action: 'Hương đặt lá thư xuống. Mẹ nghe mưa.', keep_or_avoid: 'Giữ khoảng lặng.' },
+        { id: uuid(), title: 'Mái hiên', action: 'Mưa đã tạnh. Hương mở cửa đón mẹ.' },
+      ],
+    },
+  });
+  project = await apiRequest(projectPath + '/screenplay', 'POST', { revision: project.revision, request_id: uuid() });
+  const [first, second] = project.screenplay.scenes;
+  project = await apiRequest(projectPath, 'PUT', scriptEdit(project, [
+    { ...first, heading: KITCHEN_HEADING, blocks: [block(DIALOGUE, 'HƯƠNG'), block(ACTION)] },
+    { ...second, heading: PORCH_HEADING, blocks: [block('Mẹ bước ra, chờ Hương hỏi trước.')] },
+  ]));
+  return { project, projectPath };
+}
+function button(scope, name) { return scope.getByRole('button', { name, exact: true }); }
+function field(scope, name) { return scope.getByLabel(name, { exact: true }); }
+const writes = state => state.calls.filter(call => call.method !== 'GET');
+const fixtureState = () => apiRequest('/__test/state');
+async function sameWrites(older) { assert.equal(writes(await fixtureState()).length, writes(older).length); }
+async function wait(locator) { await locator.waitFor({ state: 'visible' }); return locator; }
+async function checkFit(page, width, selectors) {
+  const fits = await page.evaluate(({ selectors, width }) => {
+    const details = selectors.map(selector => {
+      const node = document.querySelector(selector);
+      if (!node)
+        return { selector, missing: true };
+      const el = node.getBoundingClientRect();
+      return { selector, left: el.left, right: el.right, w: el.width, overflow: node.scrollWidth - node.clientWidth };
+    });
+    return { width: innerWidth, expected: width, overflow: document.documentElement.scrollWidth - innerWidth, details };
+  }, { selectors, width });
+  assert.equal(fits.width, width);
+  assert.ok(fits.overflow <= 1, JSON.stringify(fits));
+  for (const row of fits.details)
+    assert.ok(row.w > 0 && row.left >= -1 && row.right <= width + 1 && row.overflow <= 1, JSON.stringify(row));
+}
+async function checkTypography(locator, text = DIALOGUE, { input = false } = {}) {
+  const metrics = await locator.evaluate((root, input) => {
+    const measure = el => {
+      const s = getComputedStyle(el);
+      return { font: s.fontFamily, weight: s.fontWeight, align: s.textAlign, size: s.fontSize, white: s.whiteSpace, content: el.value ?? el.textContent };
+    };
+    const title = root.querySelector(input ? '.script-heading-input' : '.script-heading');
+    const speaker = root.querySelector(input ? '.script-speaker-input' : '.script-speaker');
+    const copy = root.querySelector(input ? '.script-dialogue .script-copy-input' : '.script-dialogue .script-copy');
+    return { title: measure(title), speaker: measure(speaker), copy: measure(copy), indent: getComputedStyle(speaker.closest('.script-dialogue')).marginInlineStart };
+  }, input);
+  for (const name of ['title', 'speaker', 'copy'])
+    assert.match(metrics[name].font, /Courier New/);
+  assert.equal(metrics.title.weight, '600');
+  assert.equal(metrics.title.size, input ? '16px' : '15px');
+  assert.equal(metrics.speaker.weight, '700');
+  assert.equal(metrics.speaker.align, 'center');
+  assert.equal(metrics.speaker.content, 'HƯƠNG');
+  assert.equal(metrics.copy.content, text);
+  assert.equal(metrics.copy.size, '16px');
+  assert.equal(metrics.indent, '0px');
+  if (!input)
+    assert.equal(metrics.copy.white, 'pre-wrap');
+}
+async function openProject(page, id, { library = false } = {}) {
+  await page.goto(library ? APP_ORIGIN + '/library?project=' + id : APP_ORIGIN, { waitUntil: 'domcontentloaded' });
+  const picker = page.locator('#project-picker');
+  await page.waitForFunction(id => [...(document.querySelector('#project-picker')?.options ?? [])].some(o => o.value === id), id);
+  if (await picker.inputValue() !== id)
+    await picker.selectOption(id);
+  await page.waitForFunction(id => document.querySelector('#project-picker')?.value === id, id);
+}
+async function openWriter(page, num = 0) {
+  const nav = page.getByRole('navigation', { name: 'Hành trình câu chuyện', exact: true });
+  await nav.locator('button[aria-controls="workspace-script"]').click();
+  const area = page.getByRole('region', { name: 'Kịch bản', exact: true });
+  await openScriptScene(area, num);
+  await wait(area.getByLabel('Editor liền mạch', { exact: true }));
+  return area;
+}
+async function openSupportPanel(page, area, name) {
+  await button(area, 'Dàn cảnh & góp ý').click();
+  const dialog = await wait(page.getByRole('dialog', { name: 'Góp ý và phương án sửa', exact: true }));
+  const details = dialog.locator(name);
+  if (!await details.evaluate(node => node.open))
+    await details.locator(':scope > summary').click();
+  return { dialog, details };
+}
+async function checkScope(cta, expected) {
+  await wait(cta);
+  const scope = await cta.evaluate(node => {
+    const scope = document.getElementById(node.getAttribute('aria-describedby'));
+    return scope && {
+      text: scope.innerText,
+      above: scope.nextElementSibling === node,
+      buttonHeight: node.getBoundingClientRect().height,
+      overflow: scope.scrollWidth - scope.clientWidth,
+    };
+  });
+  assert.ok(scope, 'The create button must describe its revision scope.');
+  assert.ok(scope.above && scope.buttonHeight >= 44 && scope.overflow <= 1, JSON.stringify(scope));
+  assert.match(scope.text, expected);
+}
+async function save(page, area, projectPath) {
+  await button(area, 'Lưu kịch bản').click();
+  await wait(page.getByText('Đã lưu kịch bản và mọi sửa đang chờ.', { exact: true }));
+  return apiRequest(projectPath);
+}
+async function eventual(check) {
+  let problem;
+  const deadline = Date.now() + ACTION_TIMEOUT;
+  do {
+    try {
+      return await check();
+    } catch (error) {
+      if (!(error instanceof assert.AssertionError))
+        throw error;
+      problem = error;
+    }
+    await delay(100);
+  } while (Date.now() < deadline);
+  throw problem;
+}
+async function checkOptionLabels(locator) {
+  const values = await locator.evaluate(select => {
+    const css = getComputedStyle(select);
+    const context = document.createElement('canvas').getContext('2d');
+    context.font = css.fontSize + ' ' + css.fontFamily;
+    const available = select.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - 16;
+    return [...select.options].map(o => [o.text, context.measureText(o.text).width, available]);
+  });
+  for (const [text, actual, available] of values)
+    assert.ok(actual <= available + 1, `Nhãn "${text}" cần ${actual.toFixed(1)} px, chỉ có ${available} px`);
+}
+async function downloadPdf(page, button) {
+  const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
+  assert.match(download.suggestedFilename(), /\.pdf$/i);
+  const bytes = await fs.readFile(await download.path());
+  assert.equal(bytes.subarray(0, 4).toString(), '%PDF');
+  return bytes;
+}
+const cases = [
+  ['viet', async ({ page, project, projectPath, width }) => {
+    const baseline = await fixtureState();
+    await openProject(page, project.id);
+    const area = await openWriter(page);
+    const editor = area.locator('.continuous-scene');
+    const speaker = editor.locator('.script-speaker-input');
+    await checkTypography(editor, DIALOGUE, { input: true });
+    await speaker.press('Enter');
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.scriptField), 'text');
+    const speech = editor.locator('.script-dialogue textarea');
+    const newSpoken = '  Mẹ ơi, con về rồi.\n\nCon đặt thư ở đây.  ';
+    await speech.fill(newSpoken);
+    const actionField = editor.locator('.continuous-block:not(.script-dialogue) textarea');
+    await actionField.focus();
+    const index = ACTION.indexOf('Mẹ');
+    await actionField.evaluate((e, i) => e.setSelectionRange(i, i), index);
+    await actionField.press('Enter');
+    assert.equal(await editor.locator('[data-script-block]').count(), 3);
+    const secondPart = editor.locator('.continuous-block:not(.script-dialogue) textarea').last();
+    await secondPart.evaluate(e => e.setSelectionRange(0, 0));
+    await secondPart.press('Backspace');
+    assert.equal(await actionField.inputValue(), ACTION);
+    const saved = await save(page, area, projectPath);
+    assert.equal(saved.screenplay.scenes[0].blocks[0].text, newSpoken);
+    assert.equal(saved.screenplay.scenes[0].blocks[1].id, project.screenplay.scenes[0].blocks[1].id);
+    assert.deepEqual(saved.screenplay.scenes[1], project.screenplay.scenes[1]);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    const restored = await openWriter(page);
+    await checkTypography(restored.locator('.continuous-scene'), newSpoken, { input: true });
+    await checkFit(page, width, ['.continuous-page', '.script-speaker-input']);
+    const after = await fixtureState();
+    assert.equal(after.review_requests, baseline.review_requests);
+    assert.equal(after.writing_requests, baseline.writing_requests);
+    }],
+  ['gop-y', async ({ page, project, projectPath, width }) => {
+    await openProject(page, project.id);
+    const area = await openWriter(page);
+    const { dialog, details } = await openSupportPanel(page, area, '.screenplay-feedback-tools');
+    await button(details, 'Nhận góp ý cảnh này').click();
+    const note = await wait(details.locator('.script-review-note').first());
+    const quote = note.locator('blockquote .script-copy');
+    assert.equal(await quote.textContent(), DIALOGUE);
+    assert.equal(await note.locator('blockquote .script-speaker').textContent(), 'HƯƠNG');
+    const older = await fixtureState();
+    await note.getByRole('button', { name: 'Đọc nguồn đã giữ', exact: true }).click();
+    const proof = await wait(details.getByRole('region', { name: 'Nguồn góp ý đã giữ', exact: true }));
+    assert.equal(await proof.locator('p.preserve-lines').textContent(), DIALOGUE);
+    await button(proof, 'Đóng nguồn góp ý').click();
+    await sameWrites(older);
+    const create = button(note, 'Đề xuất cách sửa phần được trích dẫn');
+    await checkScope(create, /Cảnh 1 · NỘI\. BẾP NHÀ – ĐÊM\s+Đoạn 1 · Lời thoại · HƯƠNG/);
+    await checkFit(page, width, ['.script-review-note .revision-scope']);
+    const [response] = await Promise.all([page.waitForResponse(response => response.url().endsWith('/screenplay-proposals/stream')), create.click()]);
+    assert.equal(response.status(), 200);
+    const sent = response.request().postDataJSON();
+    assert.equal(sent.scope, 'blocks');
+    assert.deepEqual(sent.block_ids, [project.screenplay.scenes[0].blocks[0].id]);
+    assert.ok(sent.review_id && sent.note_id);
+    const proposal = await wait(dialog.locator('.screenplay-proposal-text').first());
+    await checkTypography(proposal, 'Khoảng lặng vẫn được giữ.');
+    assert.deepEqual((await apiRequest(projectPath)).screenplay, project.screenplay);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => document.activeElement.textContent.trim() === 'Dàn cảnh & góp ý');
+    const proofPanel = await openSupportPanel(page, area, '.screenplay-feedback-tools');
+    await proofPanel.details.getByRole('button', { name: 'Đến phần đang viết', exact: true }).first().click();
+    await proofPanel.dialog.waitFor({ state: 'hidden' });
+    await page.waitForFunction(id => document.activeElement?.tagName === 'TEXTAREA' && document.activeElement?.closest('[data-script-block]')?.dataset.scriptBlock === id, project.screenplay.scenes[0].blocks[0].id);
+    const focused = await page.locator('.screenplay-author-fields .review-highlight textarea').boundingBox();
+    assert.ok(focused && focused.y >= 0 && focused.y + focused.height <= VIEWPORT_HEIGHT, JSON.stringify(focused));
+    }],
+  ['pham-vi-phuong-an', async ({ page, project, projectPath, width }) => {
+    await openProject(page, project.id);
+    const area = await openWriter(page);
+    const { details } = await openSupportPanel(page, area, '.screenplay-writing-tools');
+    const create = details.locator('.revision-create');
+    const check = button(details, 'Xem phạm vi sửa');
+    const filter = details.getByRole('combobox', { name: /Phạm vi sửa/ });
+    const instruction = field(details, 'Bạn muốn sửa điều gì? · tùy chọn');
+    assert.ok(await create.isDisabled());
+    const verify = async () => {
+      const [response] = await Promise.all([page.waitForResponse(response => response.url().endsWith('/screenplay-revision-target')), check.click()]);
+      assert.equal(response.status(), 200);
+    };
+    await verify();
+    await eventual(() => checkScope(create, /Cảnh 1 · NỘI\. BẾP NHÀ – ĐÊM\s+Toàn cảnh/));
+    await instruction.fill('Thử sửa cảnh 2');
+    await verify();
+    await eventual(() => checkScope(create, /Cảnh 2 · NGOẠI\. MÁI HIÊN SAU CĂN NHÀ CŨ – RẠNG SÁNG\s+Toàn cảnh/));
+    assert.equal(await create.textContent(), 'Tạo phương án cho cảnh đã nêu');
+    await instruction.fill('Sửa cảnh 99');
+    await verify();
+    await eventual(() => checkScope(create, /Số cảnh không có/));
+    assert.ok(await create.isDisabled());
+    await instruction.fill('Đổi kết');
+    await verify();
+    await eventual(() => checkScope(create, /Có thể ảnh hưởng 2 cảnh/));
+    await instruction.fill('Thử sửa cảnh 2');
+    await filter.selectOption('blocks');
+    await details.getByRole('checkbox').first().check();
+    await verify();
+    await eventual(() => checkScope(create, /Chọn Cảnh 2/));
+    assert.ok(await create.isDisabled());
+    await instruction.fill('Giữ lời thoại ngắn');
+    // Deliver the first scope response only after the author changes the instructions.
+    const { promise: hold, resolve: release } = Promise.withResolvers();
+    const pattern = '**/screenplay-revision-target';
+    const delayScope = async (route) => {
+      const response = await route.fetch();
+      await hold;
+      await route.fulfill({ response });
+    };
+    await page.route(pattern, delayScope);
+    try {
+      const requested = page.waitForRequest(request => request.url().endsWith('/screenplay-revision-target'));
+      await check.click();
+      await requested;
+      await instruction.fill('Giữ hai nhịp im lặng');
+      const late = page.waitForResponse(response => response.url().endsWith('/screenplay-revision-target'));
+      release();
+      await (await late).finished();
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+      await checkScope(create, /Xem phạm vi sửa/);
+    } finally {
+      release();
+      await page.unroute(pattern, delayScope);
+    }
+    assert.ok(await create.isDisabled());
+    await verify();
+    await eventual(() => checkScope(create, /Cảnh 1 · NỘI\. BẾP NHÀ – ĐÊM\s+Đoạn 1 · Lời thoại · HƯƠNG/));
+    await checkFit(page, width, ['.screenplay-proposals .revision-scope']);
+    const [response] = await Promise.all([page.waitForResponse(response => response.url().endsWith('/screenplay-proposals/stream')), create.click()]);
+    assert.equal(response.status(), 200);
+    assert.deepEqual(response.request().postDataJSON().block_ids, [project.screenplay.scenes[0].blocks[0].id]);
+    await wait(details.locator('.revision-before .script-speaker'));
+    const apply = button(details, 'Dùng phương án và lưu').first();
+    await eventual(async () => assert.ok(await apply.isEnabled()));
+    await apply.click();
+    await eventual(async () => {
+      const current = await apiRequest(projectPath);
+      assert.equal(current.screenplay_proposals.at(-1).status, 'applied');
+      assert.equal(current.screenplay.scenes[0].blocks[0].text, 'Khoảng lặng vẫn được giữ.');
+      assert.deepEqual(current.screenplay.scenes[0].blocks[1], project.screenplay.scenes[0].blocks[1]);
+      assert.deepEqual(current.screenplay.scenes[1], project.screenplay.scenes[1]);
+    });
+    }],
+  ['doc-va-xuat-pdf', async ({ page, project, projectPath, width }) => {
+    const [first, second] = project.screenplay.scenes;
+    const current = await apiRequest(projectPath, 'PUT', scriptEdit(project, [{ ...first, blocks: [{ ...first.blocks[0], text: 'Lời thoại ở bản mới.' }, first.blocks[1]] }, second]));
+    const historic = current.screenplay_versions.find(v => v.screenplay.scenes[0].blocks[0]?.text === DIALOGUE);
+    assert.ok(historic, 'fixture has an actual historical script');
+    const older = await fixtureState();
+    await openProject(page, project.id);
+    const area = await openWriter(page);
+    await button(area, 'Đọc & xuất PDF').click();
+    const reader = await wait(page.getByRole('region', { name: 'Đọc bản đã lưu và chọn bản để xuất', exact: true }));
+    const choices = field(reader, 'Bản để đọc và đối chiếu');
+    await checkOptionLabels(choices);
+    assert.match(await reader.locator('.screenplay-full-text').first().innerText(), /Lời thoại ở bản mới/);
+    await choices.selectOption(historic.id);
+    const info = reader.locator('.screenplay-version-info').first();
+    assert.match(await info.innerText(), /Đang đọc · Bản lịch sử/);
+    assert.equal(await info.locator('p').nth(1).textContent(), formatVersionTime(historic.created_at));
+    await checkTypography(reader.locator('[data-reading-scene]').first());
+    await checkFit(page, width, ['.screenplay-reading', '.screenplay-reading [data-reading-scene]:nth-of-type(2) .script-heading']);
+    await sameWrites(older);
+    const pdf = await downloadPdf(page, button(reader, 'Chọn bản đã đọc & tải PDF'));
+    const selected = (await apiRequest(projectPath)).screenplay_handoff;
+    assert.equal(selected.source_version_id, historic.id);
+    assert.deepEqual(selected.screenplay, historic.screenplay);
+    const handoff = reader.locator('.screenplay-handoff');
+    await handoff.locator(':scope > summary').click();
+    assert.equal(await handoff.locator('.screenplay-version-info p').nth(1).textContent(), formatVersionTime(selected.created_at));
+    await checkOptionLabels(field(handoff, 'Bản đã chọn để tải lại'));
+    const [reloaded, response] = await Promise.all([
+      downloadPdf(page, button(handoff, 'Tải lại PDF bản đã chọn')),
+      page.waitForResponse(response => response.request().method() === 'GET' && response.url().includes(selected.id) && response.headers()['content-type']?.includes('application/pdf')),
+    ]);
+    assert.equal(response.status(), 200);
+    assert.deepEqual(reloaded, pdf);
+    assert.equal((await fixtureState()).writing_requests, older.writing_requests);
+    assert.equal((await fixtureState()).review_requests, older.review_requests);
+    }],
+  ['ban-da-luu', async ({ page, project, width }) => {
+    const older = await fixtureState();
+    await openProject(page, project.id, { library: true });
+    const library = await wait(page.getByRole('group', { name: 'Quản lý bản đã lưu', exact: true }));
+    const scenes = library.locator('.library-scene');
+    await checkTypography(scenes.first());
+    await checkFit(page, width, ['.library-script-hit', '.library-script-hit .script-copy']);
+    const opener = scenes.nth(1).locator('.library-script-hit');
+    await opener.press('Enter');
+    const close = scenes.nth(1).locator('.library-mobile-source').getByRole('button', { name: 'Đóng Dàn cảnh', exact: true });
+    await wait(close);
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Đóng Dàn cảnh');
+    const box = await close.boundingBox();
+    assert.ok(box && box.y >= 0 && box.y + box.height <= VIEWPORT_HEIGHT, JSON.stringify(box));
+    assert.match(await scenes.nth(1).locator('.library-mobile-source').innerText(), /Mái hiên/);
+    await page.keyboard.press('Escape');
+    await close.waitFor({ state: 'hidden' });
+    assert.ok(await opener.evaluate(e => e === document.activeElement));
+    await sameWrites(older);
+    }],
+  ['loi-gop-y-va-thu-lai', async ({ page, project, projectPath }) => {
+    await openProject(page, project.id);
+    const area = await openWriter(page);
+    const { details } = await openSupportPanel(page, area, '.screenplay-feedback-tools');
+    const control = (values) => apiRequest('/__test/control', 'POST', values);
+    const review = button(details, 'Nhận góp ý cảnh này');
+    const reviews = async () => writes(await fixtureState()).filter(call => call.path === projectPath + '/screenplay-reviews/stream');
+    const older = await fixtureState();
+    try {
+      await control({ fail_review: true });
+      await review.click();
+      await eventual(async () => assert.equal((await apiRequest(projectPath)).screenplay_reviews.at(-1)?.status, 'failed'));
+      await button(details, 'Kiểm tra góp ý đã lưu').click();
+      const failed = details.locator('.script-review').first();
+      await failed.locator(':scope > summary').waitFor();
+      if (!await failed.evaluate(e => e.open))
+        await failed.locator(':scope > summary').click();
+      await wait(failed.getByText(/ProviderTimeoutError/));
+      assert.equal(await failed.locator('.script-review-note').count(), 0);
+      assert.deepEqual((await apiRequest(projectPath)).screenplay, project.screenplay);
+      assert.equal((await fixtureState()).review_requests, older.review_requests + 1);
+      await control({ fail_review: false });
+      await review.click();
+      await wait(details.locator('.script-review').first().locator('.script-review-note').first());
+      const posts = await reviews();
+      assert.equal(posts.length, 2);
+      assert.notEqual(posts[0].body.request_id, posts[1].body.request_id);
+      // The failed call stops at the first block. The successful retry checks each block once.
+      assert.equal((await fixtureState()).review_requests, older.review_requests + 1 + project.screenplay.scenes[0].blocks.length);
+    } finally {
+      await control({ fail_review: false });
+    }
+    }],
+  ['mat-phan-hoi-gop-y', async ({ page, project, projectPath }) => {
+    await openProject(page, project.id);
+    const area = await openWriter(page);
+    const { details } = await openSupportPanel(page, area, '.screenplay-feedback-tools');
+    const controls = values => apiRequest('/__test/control', 'POST', values);
+    const review = button(details, 'Nhận góp ý cảnh này');
+    const suffix = projectPath + '/screenplay-reviews/stream';
+    const reviewPosts = async () => writes(await fixtureState()).filter(call => call.path === suffix);
+    try {
+      await controls({ lose_response_suffix: suffix });
+      const [response] = await Promise.all([page.waitForResponse(response => response.url().endsWith(suffix)), review.click()]);
+      assert.equal(response.status(), 503);
+      await wait(details.getByText(/Chưa rõ kết quả/));
+      assert.ok(await review.isDisabled());
+      await eventual(async () => assert.equal((await apiRequest(projectPath)).screenplay_reviews.at(-1)?.status, 'ready'));
+      assert.equal((await reviewPosts()).length, 1);
+      await button(details, 'Kiểm tra góp ý đã lưu').click();
+      const note = await wait(details.locator('.script-review').first().locator('.script-review-note').first());
+      assert.equal(await note.locator('blockquote .script-copy').textContent(), DIALOGUE);
+      assert.ok(await review.isEnabled());
+      assert.equal((await reviewPosts()).length, 1);
+      assert.deepEqual((await apiRequest(projectPath)).screenplay, project.screenplay);
+    } finally {
+      await controls({ lose_response_suffix: null });
+    }
+    }],
+];
+async function main() {
+  const directory = process.env.FIRSTFRAME_QA_DIRECTORY;
+  assert.ok(directory && path.basename(directory).startsWith('firstframe-workspace-'), 'Start backend/tests/ui_workspace_fixture.py and set FIRSTFRAME_QA_DIRECTORY to its printed directory.');
+  const seed = JSON.parse(await fs.readFile(path.join(directory, 'seed.json'), 'utf8'));
+  client = await request.newContext({ timeout: ACTION_TIMEOUT });
+  try {
+    const state = await fixtureState();
+    assert.ok(Array.isArray(state.calls) && Number.isInteger(state.review_requests), 'Expected the disposable API fixture on port 8034.');
+    await apiRequest('/api/projects/' + seed.id);
+    const artifacts = await fs.mkdtemp(path.join(os.tmpdir(), 'firstframe-screenplay-mobile-'));
+    const browser = await chromium.launch({ headless: true, channel: 'chrome', args: ['--disable-background-networking'] });
+    let failed = 0;
+    let total = 0;
+    console.log(`Chrome ${browser.version()}`);
+    try {
+      for (const width of [320, 390]) {
+        for (const [name, check] of cases) {
+          total++;
+          const context = await browser.newContext({
+            viewport: { width, height: VIEWPORT_HEIGHT },
+            locale: 'vi-VN',
+            reducedMotion: 'reduce',
+            acceptDownloads: true,
+            hasTouch: true,
+            isMobile: true,
+          });
+          try {
+            // A QA build must send every app API request to the disposable fixture.
+            await context.route('**/api/**', route => new URL(route.request().url()).origin === API_ORIGIN ? route.continue() : route.abort());
+            await context.addInitScript(() => {
+              localStorage.setItem('firstframe:onboarding', JSON.stringify({
+                version: 1, status: 'dismissed', stepId: 'save', projectId: null,
+              }));
+            });
+            const page = await context.newPage();
+            page.setDefaultTimeout(ACTION_TIMEOUT);
+            const pageErrors = [];
+            page.on('pageerror', error => pageErrors.push(error.message));
+            try {
+              await check({ page, width, ...await seedProject(seed, width, name) });
+              assert.equal(await page.evaluate(() => innerWidth), width);
+              assert.deepEqual(pageErrors, []);
+              console.log(`PASS ${width}px ${name}`);
+            } catch (error) {
+              failed++;
+              console.error(`FAIL ${width}px ${name}\n${error.stack}`);
+              await page.screenshot({ path: path.join(artifacts, `${width}-${name}.png`), timeout: 3000 })
+                .catch(error => console.error(`Screenshot unavailable: ${error.message}`));
+            }
+          } finally {
+            await context.close();
+          }
+        }
+      }
+    } finally {
+      await browser.close();
+    }
+    console.log(`${total - failed}/${total} mobile screenplay browser tests passed`);
+    if (failed) {
+      console.error(`Failure screenshots: ${artifacts}`);
+      process.exitCode = 1;
+    } else {
+      await fs.rmdir(artifacts);
+    }
+  } finally {
+    await client.dispose();
+  }
+}
+main().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

@@ -4,6 +4,9 @@ import {sameJson,screenplayIllustrations,type Project} from './projectsApi';
 import {SketchImage} from './SceneSketchPanel';
 import {unfinishedScriptScenes,type Screenplay,type ScreenplaySelectionInput} from './screenplayTypes';
 import {stagingLabels,type StagingKey} from './sceneTypes';
+import {ScreenplayBlockText} from './ScreenplayText';
+
+const formatVersionTime=(value:string)=>new Date(value).toLocaleString('vi-VN');
 
 export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownload}: {
   saved:Project;dirty:boolean;onSelect:(input:ScreenplaySelectionInput,read:Screenplay,previewRevision?:number)=>Promise<void>;onDownload?:(selectionId:string,includeImages?:boolean)=>Promise<void>;onInspect:()=>Promise<boolean>;onEdit:(sceneId:string)=>void;
@@ -11,8 +14,8 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
   const id=useId(),[version,setVersion]=useState('current'),[exportId,setExportId]=useState(''),[sent,setSent]=useState<string|null>(null);
   const [showImages,setShowImages]=useState(false),[inspection,setInspection]=useState(0);
   const [preview,setPreview]=useState<{key:string;ids:Record<string,string>|null}|null>(null);
-  const versions=[...(saved.screenplay?[{id:'current',label:`Bản đang lưu · phiên bản ${saved.screenplay.version}`,screenplay:saved.screenplay}]:[]),
-    ...[...(saved.screenplay_versions??[])].reverse().map(v=>({id:v.id,label:`Lịch sử · phiên bản ${v.screenplay.version} · ${v.created_at}`,screenplay:v.screenplay}))];
+  const versions=[...(saved.screenplay?[{id:'current',kind:'Bản đang lưu',time:'',screenplay:saved.screenplay}]:[]),
+    ...[...(saved.screenplay_versions??[])].reverse().map(v=>({id:v.id,kind:'Bản lịch sử',time:formatVersionTime(v.created_at),screenplay:v.screenplay}))];
   const selected=versions.find(v=>v.id===version)??versions[0];
   const {id:projectId,revision}=saved,sourceVersionId=selected?.id;
   const previewKey=showImages&&sourceVersionId?JSON.stringify([projectId,sourceVersionId,revision,inspection]):null;
@@ -29,19 +32,28 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
   const imageIds=previewResult?.ids;
   const script=selected.screenplay,incomplete=unfinishedScriptScenes(script),handoff=saved.screenplay_handoff;
   const uncertain=sent!==null&&!(saved.screenplay_selections??[]).some(s=>s.id===sent);
-  const matching=(saved.screenplay_selections??[]).find(s=>JSON.stringify(s.screenplay)===JSON.stringify(script)
+  const selections=saved.screenplay_selections??[];
+  const matching=selections.find(s=>JSON.stringify(s.screenplay)===JSON.stringify(script)
     &&(!showImages||(imageIds&&sameJson(s.screenplay_sketch_ids??{},imageIds))));
-  const chosen=(saved.screenplay_selections??[]).find(s=>s.id===exportId)??handoff;
-  const title=script.source_outline.source.draft.title;
+  const chosen=selections.find(s=>s.id===exportId)??handoff;
+  const title=script.source_outline.source.draft.title.trim();
+  const chosenTitle=chosen?.screenplay.source_outline.source.draft.title.trim();
   return <section className="screenplay-reading" tabIndex={-1} aria-label="Đọc bản đã lưu và chọn bản để xuất">
     <h3>Đọc toàn kịch bản đã lưu</h3>
     <p>Đọc đúng bản đã lưu, gồm cả cảnh/khối chưa viết. PDF lấy đúng bản đã đọc và chọn, chưa xuất bản và không xác nhận chất lượng tác phẩm.</p>
     {dirty&&<p role="status">Có sửa chưa lưu. Phần đọc và chọn nguồn bên dưới vẫn dùng bản đã lưu; lưu kịch bản nếu muốn dùng các sửa mới.</p>}
-    <label htmlFor={`${id}-version`}>Bản để đọc và đối chiếu</label><select id={`${id}-version`} value={selected.id} onChange={e=>setVersion(e.target.value)}>
-      {versions.map(v=><option key={v.id} value={v.id}>{v.label}</option>)}
-    </select>
-    <p>Kịch bản phiên bản {script.version} · {script.scenes.length} cảnh · nguồn dàn cảnh phiên bản {script.source_outline.version}.</p>
-    <p>Tên phim đi cùng bản này: <strong>{title.trim()?title:"Chưa có tên phim trong nguồn; PDF dùng tên tệp trung tính."}</strong></p>
+    <div className="screenplay-version-picker">
+      <label htmlFor={`${id}-version`}>Bản để đọc và đối chiếu</label>
+      <select id={`${id}-version`} value={selected.id} onChange={e=>setVersion(e.target.value)}>
+        {versions.map(v=><option key={v.id} value={v.id}>{v.id==='current'?'Đang lưu':'Lịch sử'} · Bản {v.screenplay.version}</option>)}
+      </select>
+      <div className="screenplay-version-info" role="status">
+        <p className="screenplay-version-summary"><strong>Đang đọc · {selected.kind}</strong>{' '}<span>Phiên bản {script.version}</span></p>
+        {selected.time&&<p>{selected.time}</p>}
+        <p><strong>{title||'Chưa có tên phim'}</strong> · {script.scenes.length} cảnh · Dàn cảnh phiên bản {script.source_outline.version}</p>
+        {!title&&<p>PDF dùng tên tệp trung tính.</p>}
+      </div>
+    </div>
     <label><input type="checkbox" checked={showImages} onChange={e=>{setShowImages(e.target.checked);setPreview(null);}}/> Đọc kèm ảnh đã giữ</label>
     {showImages&&(previewResult===null
       ?<p role="status">Đang đối chiếu ảnh với bản đọc…</p>
@@ -54,17 +66,28 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
         {selected.id==='current'&&<button type="button" className="secondary" onClick={()=>onEdit(s.id)}>Quay lại sửa cảnh {script.scenes.indexOf(s)+1}</button>}</li>)}</ul>
       {selected.id!=='current'&&<p>Muốn sửa bản lịch sử, dùng thao tác khôi phục ở trang Bản đã lưu; nguồn đã chọn trước vẫn giữ.</p>}
     </div>}
-    <button id="workspace-export-choice" type="button" disabled={dirty||!!incomplete.length||uncertain||(showImages&&!imageIds)||(!matching&&(saved.screenplay_selections?.length??0)>=100)}
+    <div className="screenplay-export-actions">
+      <button id="workspace-export-choice" type="button" disabled={dirty||!!incomplete.length||uncertain||(showImages&&!imageIds)||(!matching&&(saved.screenplay_selections?.length??0)>=100)}
       onClick={()=>{if(matching&&onDownload){void onDownload(matching.id);return;}const request_id=crypto.randomUUID();setSent(request_id);void onSelect({request_id,source_version_id:selected.id},script,showImages?revision:undefined);}}>Chọn bản đã đọc &amp; tải PDF</button>
     <button type="button" className="secondary" onClick={async()=>{if(await onInspect()){setSent(null);setInspection(n=>n+1);}}}>Kiểm tra nguồn xuất kịch bản đã lưu</button>
+    </div>
     {uncertain&&<p role="status">Chưa rõ kết quả chọn nguồn. Kiểm tra nguồn xuất kịch bản đã lưu trước lượt chọn mới; không tự gửi lại.</p>}
     {(saved.screenplay_selections?.length??0)>=100&&<p>Đã đủ 100 lần chọn nguồn; bạn vẫn tự viết/lưu và đọc nguồn đã chọn được.</p>}
     {handoff&&chosen&&<details id="workspace-export-pdf" className="screenplay-handoff" tabIndex={-1}><summary>Kịch bản đã chọn để xuất · các bản PDF đã giữ</summary>
       <label htmlFor={`${id}-export`}>Bản đã chọn để tải lại</label><select id={`${id}-export`} value={chosen.id} onChange={e=>setExportId(e.target.value)}>
-        {[...(saved.screenplay_selections??[])].reverse().map(s=><option key={s.id} value={s.id}>Kịch bản phiên bản {s.screenplay.version} · {new Date(s.created_at).toLocaleString('vi-VN')}</option>)}
+        {[...selections].reverse().map((selection,index)=>{
+          const number=selection.screenplay.version;
+          const repeated=selections.some(other=>other.id!==selection.id&&other.screenplay.version===number);
+          return <option key={selection.id} value={selection.id}>Phiên bản {number}{repeated&&` · PDF ${selections.length-index}`}</option>;
+        })}
       </select>
-      <p>Bản chọn lúc {new Date(chosen.created_at).toLocaleString('vi-VN')} không tự đổi khi sửa hoặc khôi phục kịch bản. Tải lại vẫn dùng snapshot này, kể cả khi có chữ chưa lưu.</p>
-      {!chosen.screenplay.source_outline.source.draft.title.trim()&&<p>Nguồn cũ chưa có tên phim; PDF dùng tên tệp trung tính.</p>}
+      <div className="screenplay-version-info" role="status">
+        <p className="screenplay-version-summary"><strong>Đã chọn để xuất</strong>{' '}<span>Phiên bản {chosen.screenplay.version}</span></p>
+        <p>{formatVersionTime(chosen.created_at)}</p>
+        <p><strong>{chosenTitle||'Chưa có tên phim'}</strong> · {chosen.screenplay.scenes.length} cảnh</p>
+        {!chosenTitle&&<p>PDF dùng tên tệp trung tính.</p>}
+      </div>
+      <p>Tải lại dùng đúng bản đã chọn, kể cả sau khi bạn sửa hoặc khôi phục kịch bản.</p>
       <button type="button" disabled={!onDownload} onClick={()=>void onDownload?.(chosen.id)}>Tải lại PDF bản đã chọn</button>
       {Object.keys(chosen.screenplay_sketch_ids??{}).length>0&&<>
         <button type="button" disabled={!onDownload} onClick={()=>void onDownload?.(chosen.id,true)}>Tải PDF kèm ảnh</button>
@@ -91,14 +114,11 @@ export function SavedScript({script,activeSceneId,illustrations}:{
       {Object.entries(s.staging_choices).map(([key,text])=><p key={key} className="preserve-lines">{stagingLabels[key as StagingKey]}: {text}</p>)}
     </div>)}
   </details>{script.scenes.map((s,i)=><article key={s.id} data-reading-scene={s.id} data-selected={s.id===activeSceneId?'true':undefined}>
-    <h4>{i+1}. {s.heading.trim()?s.heading:'Cảnh chưa có tiêu đề'}</h4>
+    <h4 className="script-heading">{i+1}. {s.heading.trim()?s.heading:'Cảnh chưa có tiêu đề'}</h4>
     {illustrations?.ids[s.id]&&<ReadingImage project={illustrations.project} sceneId={s.id}
       sketchId={illustrations.ids[s.id]} index={i+1}/>}
     {!s.blocks.length&&<p>Cảnh chưa viết.</p>}
-    {s.blocks.map(b=><div key={b.id} className={`reading-block reading-${b.kind}`}>
-      {b.kind==='dialogue'&&<p className="preserve-lines"><strong>{b.speaker.trim()?b.speaker:'Chưa có người nói'}</strong></p>}
-      <p className="preserve-lines">{b.text.trim()?b.text:'Khối chưa có nội dung.'}</p>
-    </div>)}
+    {s.blocks.map(block=><ScreenplayBlockText key={block.id} block={block}/>)}
   </article>)}</div>;
 }
 

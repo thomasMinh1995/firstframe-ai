@@ -459,6 +459,31 @@ npm run build
 
 GitHub Actions runs these backend/frontend checks for PRs to `dev` and pushes to `dev`. `npm test` compiles into a temporary directory, runs the non-browser suites, then removes the temporary output. Browser/device checks and live-model evaluation are separate evidence, not part of the green CI claim.
 
+The [mobile screenplay browser job](.github/workflows/screenplay-mobile.yml) runs separately on every PR.
+
+The mobile screenplay browser suite runs seven scenarios at each of 320 px and 390 px using Chrome, a temporary SQLite database, and fake AI providers. Start the API fixture with the backend dev dependencies installed.
+
+```sh
+cd backend
+AUTH_MODE=local .venv/bin/python tests/ui_workspace_fixture.py
+```
+
+In another terminal, build and start the frontend against the fixture.
+
+```sh
+cd frontend
+NEXT_PUBLIC_AUTH_MODE=local NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8034 npm run build
+npm start -- --hostname 127.0.0.1 --port 3034
+```
+
+With Google Chrome installed, run the suite from `frontend`. Use the directory printed by the fixture and the directory containing the Playwright package.
+
+```sh
+FIRSTFRAME_QA_DIRECTORY=/path/to/firstframe-workspace-fixture \
+  NODE_PATH=/path/to/playwright/node_modules \
+  npm run test:browser:screenplay-mobile
+```
+
 A manual synthetic local-model check can be run from the repository root (the output directory must be new; Ollama and `qwen2.5:7b` must already be installed):
 
 ```sh
