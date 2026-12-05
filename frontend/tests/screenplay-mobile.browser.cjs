@@ -195,6 +195,45 @@ async function downloadPdf(page, button) {
   return bytes;
 }
 const cases = [
+  ['cau-truc-gop-y', async ({ page, project, projectPath, width }) => {
+    await openProject(page, project.id);
+    const area = await openWriter(page);
+    const { details } = await openSupportPanel(page, area, '.screenplay-feedback-tools');
+    await button(details, 'Nhận góp ý cảnh này').click();
+    const note = await wait(details.locator('.script-review-note').first());
+    assert.deepEqual(await note.getByRole('heading', { level: 5 }).allTextContents(),
+      ['Nhận xét', 'Trích dẫn', 'Tác động có thể có', 'Hướng xử lý'],
+      'Thẻ góp ý cần tách rõ bốn mục theo thứ tự đọc');
+    const current = await apiRequest(projectPath);
+    const saved = current.screenplay_reviews.at(-1).notes[0];
+    const region = (scope, name) => scope.getByRole('region', { name, exact: true });
+    const citations = region(note, 'Trích dẫn');
+    assert.equal(await region(note, 'Nhận xét').locator('p').textContent(), saved.observation);
+    assert.equal(await citations.locator('blockquote .script-copy').textContent(), saved.evidence[0].quote);
+    assert.equal(await citations.locator('blockquote .script-speaker').textContent(), 'HƯƠNG');
+    assert.equal(await region(note, 'Tác động có thể có').locator('p').textContent(), saved.impact);
+
+    assert.equal(saved.suggestion, '');
+    const next = region(note, 'Hướng xử lý');
+    await wait(next.getByText(/Tự sửa đoạn đã trích/));
+    await checkScope(button(next, 'Đề xuất cách sửa phần được trích dẫn'), /Đoạn 1 · Lời thoại · HƯƠNG/);
+    await checkFit(page, width, ['.script-review-note', '.script-review-note [aria-labelledby]']);
+    await apiRequest(projectPath, 'PUT', { ...edit(current), constraints: ['Giữ cuộc gặp ở bếp.'] });
+    await openProject(page, project.id);
+    const staleArea = await openWriter(page);
+    const stalePanel = await openSupportPanel(page, staleArea, '.screenplay-feedback-tools');
+    const stale = await wait(stalePanel.details.locator('.script-review-note').first());
+    const staleNext = region(stale, 'Hướng xử lý');
+    await wait(staleNext.getByText(/Đọc nguồn đã giữ/));
+    assert.equal(await button(stale, 'Đến phần đang viết').count(), 0);
+    assert.equal(await button(staleNext, 'Đề xuất cách sửa phần được trích dẫn').count(), 0);
+    const beforeReading = await fixtureState();
+    await button(region(stale, 'Trích dẫn'), 'Đọc nguồn đã giữ').click();
+    const source = await wait(region(stalePanel.details, 'Nguồn góp ý đã giữ'));
+    assert.equal(await source.locator('p.preserve-lines').textContent(), DIALOGUE);
+    await sameWrites(beforeReading);
+    assert.deepEqual((await apiRequest(projectPath)).screenplay, project.screenplay);
+  }],
   ['nguon-can-doi-chieu', async ({ page, project, projectPath, width }) => {
     const [kitchen, porch] = project.scene_outline.scenes;
     const [first, second] = project.screenplay.scenes;

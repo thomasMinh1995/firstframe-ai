@@ -56,30 +56,52 @@ function SavedFeedback({review:r,current,onNavigate,onAssess,onDiscard,onRevise,
         const source=r.sources.find(s=>s.id===e.source_id);
         return source?.scene_id===r.target_scene_id&&source.block_id?[source.block_id]:[];
       }))];
+      const noteId=`${id}-note-${note.id}`;
       const scopeId=`${id}-scope-${note.id}`;
+      const hasSuggestion=!!note.suggestion.trim();
       return <article className="script-review-note" key={note.id} data-review-note={note.id}>
         <h4>{note.kind==='intent_mismatch'?'AI nghi có lệch ý đồ':note.kind==='craft'?'Một lựa chọn để cân nhắc':'Chưa chắc về cách hiểu'}</h4>
-        <p className="preserve-lines">{note.observation}</p><p className="preserve-lines">Tác động có thể có: {note.impact}</p>
-        {note.suggestion&&<p className="preserve-lines">Bạn có thể cân nhắc: {note.suggestion}</p>}
-        {!supported&&<p role="alert">Nguồn hoặc vai trò lựa chọn tác giả chưa đủ căn cứ; chỉ đọc tham khảo, không mở liên kết sửa.</p>}
-        {note.evidence.map((e,i)=>{
-          const s=r.sources.find(s=>s.id===e.source_id);
-          const block=supported&&s?.field==='text'?r.source_screenplay.scenes.find(scene=>scene.id===s.scene_id)?.blocks.find(b=>b.id===s.block_id):undefined;
-          return <div key={i}>
-          <blockquote className="preserve-lines">{block?<ScreenplayBlockText block={{...block,text:e.quote}}/>:e.quote}</blockquote><p>{s?sourceLabel(s):'Nguồn không xác định'}{s&&<> · {provenanceLabel(s.provenance)}</>}</p>
-          {supported&&s&&<><button type="button" className="secondary" onClick={()=>setSourceId(s.id)}>Đọc nguồn đã giữ</button>
-            {current&&(s.category==='screenplay'
-              ? <button type="button" className="secondary" onClick={()=>onNavigate(s)}>Đến phần đang viết</button>
-              : sourceLink(s.id))}</>}
-        </div>})}
-        {current&&supported&&target&&onRevise&&<>
-          <div className="revision-scope" id={scopeId}>
-            <ScreenplayRevisionScope scene={target} number={targetIndex+1} blockIds={blockIds.length?blockIds:undefined}/>
-          </div>
-          <button type="button" className="revision-create" aria-describedby={scopeId} onClick={()=>{
-            void onRevise({request_id:crypto.randomUUID(),target_scene_id:target.id,instructions:'',review_id:r.id,note_id:note.id,scope:blockIds.length?'blocks':'scene',block_ids:blockIds});
-          }}>Đề xuất cách sửa phần được trích dẫn</button>
-        </>}
+        <section className="script-review-part" aria-labelledby={`${noteId}-observation`}>
+          <h5 id={`${noteId}-observation`}>Nhận xét</h5>
+          <p className="preserve-lines">{note.observation}</p>
+        </section>
+        <section className="script-review-part" aria-labelledby={`${noteId}-evidence`}>
+          <h5 id={`${noteId}-evidence`}>Trích dẫn</h5>
+          {!supported&&<p role="alert">Nguồn hoặc vai trò lựa chọn tác giả chưa đủ căn cứ để mở liên kết sửa.</p>}
+          {note.evidence.map((e,i)=>{
+            const s=r.sources.find(s=>s.id===e.source_id);
+            const block=supported&&s?.field==='text'?r.source_screenplay.scenes.find(scene=>scene.id===s.scene_id)?.blocks.find(b=>b.id===s.block_id):undefined;
+            return <div key={i}>
+              <blockquote className="preserve-lines">{block?<ScreenplayBlockText block={{...block,text:e.quote}}/>:e.quote}</blockquote>
+              <p>{s?sourceLabel(s):'Nguồn không xác định'}{s&&<> · {provenanceLabel(s.provenance)}</>}</p>
+              {supported&&s&&<>
+                <button type="button" className="secondary" onClick={()=>setSourceId(s.id)}>Đọc nguồn đã giữ</button>
+                {current&&(s.category==='screenplay'
+                  ? <button type="button" className="secondary" onClick={()=>onNavigate(s)}>Đến phần đang viết</button>
+                  : sourceLink(s.id))}
+              </>}
+            </div>;
+          })}
+        </section>
+        <section className="script-review-part" aria-labelledby={`${noteId}-impact`}>
+          <h5 id={`${noteId}-impact`}>Tác động có thể có</h5>
+          <p className="preserve-lines">{note.impact}</p>
+        </section>
+        <section className="script-review-part" aria-labelledby={`${noteId}-next`}>
+          <h5 id={`${noteId}-next`}>Hướng xử lý</h5>
+          {hasSuggestion&&<p className="preserve-lines"><strong>Gợi ý đã lưu</strong> · {note.suggestion}</p>}
+          {!supported&&<p>Kiểm tra lại căn cứ của nhận xét trước khi sửa.</p>}
+          {supported&&!current&&<p>Đọc nguồn đã giữ trong mục Trích dẫn để đối chiếu với bản đang viết.</p>}
+          {supported&&current&&!hasSuggestion&&<p>Tự sửa đoạn đã trích{target&&onRevise?' hoặc yêu cầu phương án bên dưới.':'.'}</p>}
+          {current&&supported&&target&&onRevise&&<>
+            <div className="revision-scope" id={scopeId}>
+              <ScreenplayRevisionScope scene={target} number={targetIndex+1} blockIds={blockIds.length?blockIds:undefined}/>
+            </div>
+            <button type="button" className="revision-create" aria-describedby={scopeId} onClick={()=>{
+              void onRevise({request_id:crypto.randomUUID(),target_scene_id:target.id,instructions:'',review_id:r.id,note_id:note.id,scope:blockIds.length?'blocks':'scene',block_ids:blockIds});
+            }}>Đề xuất cách sửa phần được trích dẫn</button>
+          </>}
+        </section>
         {r.status==='ready'&&<div role="group" aria-label="Ghi nhận của tác giả">{choices.map(([value,label])=><button key={value} type="button" className="secondary" aria-pressed={note.assessment===value} onClick={()=>onAssess(note.id,value)}>{label}</button>)}</div>}
         <p className="storage-note">Ghi nhận chỉ lưu đánh giá của bạn về góp ý, không nhận phương án hoặc sửa nội dung.</p>
       </article>;
