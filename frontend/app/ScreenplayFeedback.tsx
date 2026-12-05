@@ -4,6 +4,8 @@ import {provenanceLabel} from './provenance';
 import type {Project} from './projectsApi';
 import type {SceneWritingInput,ScriptScene} from './screenplayTypes';
 import {reviewNoteSupported,reviewSourceMatches,sameReviewScript,type ReviewAssessment,type ReviewSource,type ScreenplayReview} from './screenplayReviewTypes';
+import {ScreenplayRevisionScope} from './ScreenplayRevisionScope';
+import {ScreenplayBlockText} from './ScreenplayText';
 
 export function ScreenplayFeedback({project,scene,canNavigate,onReview,onInspect,onDiscard,onAssess,onNavigate,onRevise}: {
   onRevise?:(input:SceneWritingInput)=>Promise<void>;project:Project;scene:ScriptScene;canNavigate:boolean;onReview:(input:SceneWritingInput)=>Promise<void>;onInspect:()=>Promise<boolean>;
@@ -33,8 +35,11 @@ const sourceLabel = (source: ReviewSource) => source.label.replace("Diễn tiế
 function SavedFeedback({review:r,current,onNavigate,onAssess,onDiscard,onRevise}: {
   onRevise?:(input:SceneWritingInput)=>Promise<void>;review:ScreenplayReview;current:boolean;onNavigate:(source:ReviewSource)=>void;onAssess:(noteId:string,value:ReviewAssessment)=>void;onDiscard:()=>void;
 }) {
-  const [sourceId,setSourceId]=useState<string|null>(null);
+  const id=useId(),[sourceId,setSourceId]=useState<string|null>(null);
   const source=r.sources.find(s=>s.id===sourceId);
+  const targetIndex=r.source_screenplay.scenes.findIndex(s=>s.id===r.target_scene_id);
+  const target=r.source_screenplay.scenes[targetIndex];
+  const sourceBlock=r.source_screenplay.scenes.find(s=>s.id===source?.scene_id)?.blocks.find(b=>b.id===source?.block_id);
   const labels={pending:'đang chờ',ready:'đã lưu góp ý',failed:'lỗi',discarded:'đã bỏ'};
   const choices:[ReviewAssessment,string][]=[['helpful','Hữu ích'],['misleading','Dẫn sai'],['uncertain','Chưa đủ căn cứ'],['dismissed','Bỏ qua']];
   return <details className="script-review" open={r.status==='ready'}><summary>Góp ý · {labels[r.status]} · nguồn kịch bản bản {r.source_screenplay.version}</summary>
@@ -45,26 +50,40 @@ function SavedFeedback({review:r,current,onNavigate,onAssess,onDiscard,onRevise}
     {r.question&&<p className="preserve-lines">Điều cần làm rõ: {r.question}</p>}
     {r.notes.map(note=>{
       const supported=reviewNoteSupported(r,note);
+      const blockIds=[...new Set(note.evidence.flatMap(e=>{
+        const source=r.sources.find(s=>s.id===e.source_id);
+        return source?.scene_id===r.target_scene_id&&source.block_id?[source.block_id]:[];
+      }))];
+      const scopeId=`${id}-scope-${note.id}`;
       return <article className="script-review-note" key={note.id} data-review-note={note.id}>
         <h4>{note.kind==='intent_mismatch'?'AI nghi có lệch ý đồ':note.kind==='craft'?'Một lựa chọn để cân nhắc':'Chưa chắc về cách hiểu'}</h4>
         <p className="preserve-lines">{note.observation}</p><p className="preserve-lines">Tác động có thể có: {note.impact}</p>
         {note.suggestion&&<p className="preserve-lines">Bạn có thể cân nhắc: {note.suggestion}</p>}
         {!supported&&<p role="alert">Nguồn hoặc vai trò lựa chọn tác giả chưa đủ căn cứ; chỉ đọc tham khảo, không mở liên kết sửa.</p>}
-        {note.evidence.map((e,i)=>{const s=r.sources.find(s=>s.id===e.source_id);return <div key={i}>
-          <blockquote className="preserve-lines">{e.quote}</blockquote><p>{s?sourceLabel(s):'Nguồn không xác định'}{s&&<> · {provenanceLabel(s.provenance)}</>}</p>
+        {note.evidence.map((e,i)=>{
+          const s=r.sources.find(s=>s.id===e.source_id);
+          const block=supported&&s?.field==='text'?r.source_screenplay.scenes.find(scene=>scene.id===s.scene_id)?.blocks.find(b=>b.id===s.block_id):undefined;
+          return <div key={i}>
+          <blockquote className="preserve-lines">{block?<ScreenplayBlockText block={{...block,text:e.quote}}/>:e.quote}</blockquote><p>{s?sourceLabel(s):'Nguồn không xác định'}{s&&<> · {provenanceLabel(s.provenance)}</>}</p>
           {supported&&s&&<><button type="button" className="secondary" onClick={()=>setSourceId(s.id)}>Đọc nguồn đã giữ</button>
             {current&&s.category==='screenplay'&&<button type="button" className="secondary" onClick={()=>onNavigate(s)}>Đến phần đang viết</button>}</>}
         </div>})}
-        {current&&supported&&onRevise&&<button type="button" onClick={()=>{
-          const ids=[...new Set(note.evidence.flatMap(e=>{const source=r.sources.find(s=>s.id===e.source_id);return source?.scene_id===r.target_scene_id&&source.block_id?[source.block_id]:[]}))];
-          void onRevise({request_id:crypto.randomUUID(),target_scene_id:r.target_scene_id,instructions:'',review_id:r.id,note_id:note.id,scope:ids.length?'blocks':'scene',block_ids:ids});
-        }}>Đề xuất cách sửa phần được trích dẫn</button>}
+        {current&&supported&&target&&onRevise&&<>
+          <div className="revision-scope" id={scopeId}>
+            <ScreenplayRevisionScope scene={target} number={targetIndex+1} blockIds={blockIds.length?blockIds:undefined}/>
+          </div>
+          <button type="button" className="revision-create" aria-describedby={scopeId} onClick={()=>{
+            void onRevise({request_id:crypto.randomUUID(),target_scene_id:target.id,instructions:'',review_id:r.id,note_id:note.id,scope:blockIds.length?'blocks':'scene',block_ids:blockIds});
+          }}>Đề xuất cách sửa phần được trích dẫn</button>
+        </>}
         {r.status==='ready'&&<div role="group" aria-label="Ghi nhận của tác giả">{choices.map(([value,label])=><button key={value} type="button" className="secondary" aria-pressed={note.assessment===value} onClick={()=>onAssess(note.id,value)}>{label}</button>)}</div>}
         <p className="storage-note">Ghi nhận chỉ lưu đánh giá của bạn về góp ý, không nhận phương án hoặc sửa nội dung.</p>
       </article>;
     })}
     {source&&reviewSourceMatches(r.source_screenplay,source)&&<div className="script-review-source" role="region" aria-label="Nguồn góp ý đã giữ">
-      <h4>{sourceLabel(source)}</h4><p>Nguồn tại lúc nhận góp ý, không phải buffer hiện tại.</p><p className="preserve-lines">{source.text}</p>
+      <h4>{sourceLabel(source)}</h4><p>Nguồn tại lúc nhận góp ý, không phải buffer hiện tại.</p>
+      {source.field==='text'&&sourceBlock?.kind==='dialogue'&&<strong className="script-speaker">{sourceBlock.speaker.trim() || 'Chưa có người nói'}</strong>}
+      <p className="preserve-lines"><span className={source.field==='heading'?'script-heading':source.category==='screenplay'?'script-copy':undefined}>{source.text}</span></p>
       <button type="button" className="secondary" onClick={()=>setSourceId(null)}>Đóng nguồn góp ý</button>
     </div>}
     <details><summary>Thông tin lượt và ngữ cảnh nguồn</summary><p>{r.created_at} · {r.model??'Chưa xác định model'} · {r.prompt_version}</p>
