@@ -557,7 +557,8 @@ if (require.main === module) (async () => {
     t = await setup(browser, { projects: [project()] }); ({ page, mock } = t);
     assert.equal(await page.locator('.story-draft-editor').count(), 0, 'no draft means no invented reader');
     assert.equal(await page.locator('#idea').getAttribute('aria-describedby'), 'idea-help');
-    await page.locator('.workspace-tools summary').click();
+    await page.getByRole('link', { name: 'Công cụ', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Công cụ FirstFrame' }).waitFor();
     assert.equal(await page.getByRole('link', { name: 'Đánh giá chất lượng dataset' }).isVisible(), true);
     assert.equal(countWrites(mock), 0);
     await t.close();

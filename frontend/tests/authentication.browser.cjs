@@ -27,16 +27,75 @@ export const signInWithPopup = async () => ({user:change('alice')});
 export const signOut = async () => {change(null);};
 export const reauthenticateWithPopup = async user => {window.reauthenticated = user.uid; return {user};};`;
 
+const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization',
+  'access-control-allow-methods': 'GET, OPTIONS' };
+
+async function mockFirebase(page) {
+  await page.route('https://www.gstatic.com/firebasejs/**', route => route.fulfill({
+    contentType: 'text/javascript', headers, body: route.request().url().endsWith('firebase-auth.js')
+      ? sdk : 'export const getApps=()=>[]; export const initializeApp=()=>({});',
+  }));
+}
+
+async function checkProjectAccount(browser, width) {
+  const page = await browser.newPage({ viewport: { width, height: 900 }, isMobile: true, hasTouch: true });
+  const name = 'Nguyễn-Bảo-Khánh-Tên-Tài-Khoản-Thử-Rất-Dài'.repeat(3);
+  try {
+    await mockFirebase(page);
+    await page.route('**/api/**', route => {
+      const request = route.request();
+      if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      const uid = request.headers().authorization?.slice(7);
+      const path = new URL(request.url()).pathname;
+      const json = path === '/api/auth/me'
+        ? { uid, name, is_admin: uid === 'admin' }
+        : path === '/api/projects' ? [project] : project;
+      return route.fulfill({ headers, json });
+    });
+    const login = () => page.getByRole('button', { name: 'Tiếp tục với Google' }).click();
+    const account = page.getByRole('complementary', { name: 'Tài khoản' });
+    const tools = page.getByRole('link', { name: 'Công cụ', exact: true });
+    await page.goto(`${endpoint}/library?project=${project.id}`);
+    await login();
+    await account.getByText(name, { exact: true }).waitFor();
+    const projects = page.getByRole('navigation', { name: 'Dự án', exact: true });
+    assert.match(await projects.innerText(), /Dự án lưu theo tài khoản Google/);
+    for (const panel of [account, projects]) {
+      assert.ok(await panel.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        return box.right <= innerWidth && el.scrollWidth <= el.clientWidth;
+      }), 'Account and project controls fit the phone width');
+    }
+    assert.equal(await page.evaluate(() => innerWidth), width);
+    await account.getByRole('button', { name: 'Đăng xuất' }).waitFor();
+    assert.equal(await tools.count(), 0);
+    await page.goto(`${endpoint}/sample`);
+    await login();
+    await page.getByRole('heading', { name: 'Vải đầu mùa' }).waitFor();
+
+    await page.goto(`${endpoint}/tools`);
+    await login();
+    await page.getByRole('heading', { name: 'Trang dành cho quản trị viên' }).waitFor();
+    await page.evaluate(() => window.changeTestAccount('admin'));
+    await page.getByRole('link', { name: 'Đánh giá chất lượng dataset' }).waitFor();
+
+    await page.goto(`${endpoint}/`);
+    await login();
+    await page.locator('.project-switcher > summary').click();
+    await projects.getByText('Dự án lưu theo tài khoản Google.', { exact: true }).waitFor();
+    assert.equal(await tools.count(), 0);
+    await page.evaluate(() => window.changeTestAccount('admin'));
+    await tools.waitFor();
+    assert.equal(await tools.getAttribute('href'), '/tools');
+    console.log(`PASS Google project and tools at ${width}px`);
+  } finally { await page.close(); }
+}
+
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
-    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization',
-      'access-control-allow-methods': 'GET, OPTIONS' };
-    await page.route('https://www.gstatic.com/firebasejs/**', route => route.fulfill({
-      contentType: 'text/javascript', headers, body: route.request().url().endsWith('firebase-auth.js')
-        ? sdk : 'export const getApps=()=>[]; export const initializeApp=()=>({});',
-    }));
+    await mockFirebase(page);
     const requests = [];
     let expired = false;
     await page.route('**/api/**', route => {
@@ -100,6 +159,12 @@ export const reauthenticateWithPopup = async user => {window.reauthenticated = u
     await failed.goto(endpoint);
     await failed.getByRole('alert').filter({ hasText: 'Không tải được đăng nhập Google' }).waitFor();
     assert.equal(await failed.getByRole('button', { name: 'Tiếp tục với Google' }).isDisabled(), true);
+    const projectAccountFailures = [];
+    for (const width of [320, 390]) {
+      try { await checkProjectAccount(browser, width); }
+      catch (error) { projectAccountFailures.push(new Error(`Google project and tools at ${width}px: ${error.message}`, { cause: error })); }
+    }
+    if (projectAccountFailures.length) throw new AggregateError(projectAccountFailures, 'Google project and tools checks failed');
     console.log('PASS Google auth browser with fixtures: CDN modules and load failure, private image, reauth, account switch, logout');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

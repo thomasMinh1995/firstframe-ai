@@ -8,9 +8,7 @@
 .story-workspace .intro > .eyebrow, .story-workspace .intro > .tagline, .story-workspace .intro > .summary { display: none; }
 .story-workspace .intro h1 { grid-column: 1; grid-row: 1; font-size: 29px; letter-spacing: -1px; }
 .workspace-mode-label { grid-column: 1; grid-row: 2; font-size: 11px; color: #74826c; margin: 0; }
-.story-workspace .workspace-tools { grid-column: 2; grid-row: 2; text-align: right; margin: 0; font-size: 11px; }
-.story-workspace .workspace-tools summary { margin-bottom: 0; }
-.story-workspace .workspace-tools[open] a { display: block; margin-top: 10px; }
+.story-workspace .sample-project-link { width: fit-content; color: var(--accent); font-size: 13px; }
 .story-workspace .workspace-layout { display: grid; grid-template-columns: 195px minmax(0, 1fr); gap: 32px; align-items: start; }
 .workspace-rail { position: sticky; top: 24px; padding: 16px 20px 24px 0; min-width: 0; }
 .workspace-rail > .eyebrow { font-size: 10px; letter-spacing: 1px; color: #7b8870; margin-bottom: 24px; }
@@ -26,7 +24,7 @@
 .story-workspace .project-toolbar { padding: 15px 18px; margin-top: 0; box-shadow: none; }
 .story-workspace .project-toolbar label { font-size: 12px; }
 .story-workspace .project-toolbar button { font-size: 12px; }
-.story-workspace .project-toolbar .storage-note { font-size: 11px; }
+.story-workspace .project-toolbar .storage-note { font-size: 12px; }
 .story-workspace .save-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 14px 0; margin: 12px 0 20px; background: #f8f9f5f5; border-bottom: 1px solid var(--line); }
 .story-workspace .save-toolbar p { font-size: 12px; }
 .story-workspace .save-toolbar button { padding: 10px 12px; font-size: 11px; }
@@ -329,7 +327,7 @@ html:has(.feedback-popup[open]) { overflow: hidden; }
 .story-workspace .workspace-rail { border:1px solid var(--line); border-radius:16px; padding:16px; background:#f5f7f1; box-shadow:0 8px 24px rgb(31 57 42 / 5%); }
 .story-workspace .save-toolbar { position:sticky; top:12px; z-index:7; border:1px solid var(--line); border-radius:12px; padding:10px 14px; background:#f7f9f3; box-shadow:0 4px 16px rgb(31 57 42 / 7%); }
 .story-workspace .project-switcher { border:1px solid var(--line); border-radius:12px; padding:12px 16px; background:#f7f9f3; margin-bottom:12px; }
-.story-workspace .project-switcher > summary { margin:0; color:var(--muted); font-size:13px; }
+.story-workspace .project-switcher > summary { margin:0; color:var(--muted); font-size:13px; overflow-wrap:anywhere; }
 .story-workspace .project-switcher[open] > summary { margin-bottom:12px; }
 .story-workspace .project-toolbar { border:0; padding:0; background:transparent; }
 .story-workspace .workspace-stage-nav button { min-height:44px; }
