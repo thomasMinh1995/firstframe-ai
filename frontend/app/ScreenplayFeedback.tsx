@@ -1,5 +1,5 @@
 "use client";
-import {useId,useState} from 'react';
+import {useId,useState,type ReactNode} from 'react';
 import {provenanceLabel} from './provenance';
 import type {Project} from './projectsApi';
 import type {SceneWritingInput,ScriptScene} from './screenplayTypes';
@@ -7,7 +7,8 @@ import {reviewNoteSupported,reviewSourceMatches,sameReviewScript,type ReviewAsse
 import {ScreenplayRevisionScope} from './ScreenplayRevisionScope';
 import {ScreenplayBlockText} from './ScreenplayText';
 
-export function ScreenplayFeedback({project,scene,canNavigate,onReview,onInspect,onDiscard,onAssess,onNavigate,onRevise}: {
+export function ScreenplayFeedback({project,scene,canNavigate,onReview,onInspect,onDiscard,onAssess,onNavigate,onRevise,sourceLink}: {
+  sourceLink:(id:string)=>ReactNode;
   onRevise?:(input:SceneWritingInput)=>Promise<void>;project:Project;scene:ScriptScene;canNavigate:boolean;onReview:(input:SceneWritingInput)=>Promise<void>;onInspect:()=>Promise<boolean>;
   onDiscard:(id:string)=>void;onAssess:(reviewId:string,noteId:string,value:ReviewAssessment)=>void;onNavigate:(source:ReviewSource)=>void;
 }) {
@@ -24,7 +25,7 @@ export function ScreenplayFeedback({project,scene,canNavigate,onReview,onInspect
     {all.length>=100&&<p>Đã đủ 100 lượt góp ý; bạn vẫn tự sửa và lưu được.</p>}
     {[...all].reverse().filter(r=>r.source_screenplay.id===project.screenplay?.id&&r.target_scene_id===scene.id).map(r=><SavedFeedback key={r.id} review={r}
       current={canNavigate&&!!project.screenplay&&sameReviewScript(r.source_screenplay,project.screenplay)&&(project.current_screenplay_review_ids??[]).includes(r.id)} onNavigate={onNavigate}
-      onRevise={onRevise}
+      onRevise={onRevise} sourceLink={sourceLink}
       onAssess={(noteId,value)=>onAssess(r.id,noteId,value)} onDiscard={()=>onDiscard(r.id)}/>)}
     <p className="storage-note">Tự sửa ở phần kịch bản rồi lưu; nếu cần, chủ động nhận góp ý mới. Chuyển cảnh hoặc lưu không gọi AI. Bạn có thể giữ nguyên bản của mình.</p>
   </section>;
@@ -32,7 +33,8 @@ export function ScreenplayFeedback({project,scene,canNavigate,onReview,onInspect
 // Older reviews keep their original evidence IDs and text; update only the system label.
 const sourceLabel = (source: ReviewSource) => source.label.replace("Diễn tiến M2 đã chọn", "Diễn tiến dàn cảnh đã chọn");
 
-function SavedFeedback({review:r,current,onNavigate,onAssess,onDiscard,onRevise}: {
+function SavedFeedback({review:r,current,onNavigate,onAssess,onDiscard,onRevise,sourceLink}: {
+  sourceLink:(id:string)=>ReactNode;
   onRevise?:(input:SceneWritingInput)=>Promise<void>;review:ScreenplayReview;current:boolean;onNavigate:(source:ReviewSource)=>void;onAssess:(noteId:string,value:ReviewAssessment)=>void;onDiscard:()=>void;
 }) {
   const id=useId(),[sourceId,setSourceId]=useState<string|null>(null);
@@ -66,7 +68,9 @@ function SavedFeedback({review:r,current,onNavigate,onAssess,onDiscard,onRevise}
           return <div key={i}>
           <blockquote className="preserve-lines">{block?<ScreenplayBlockText block={{...block,text:e.quote}}/>:e.quote}</blockquote><p>{s?sourceLabel(s):'Nguồn không xác định'}{s&&<> · {provenanceLabel(s.provenance)}</>}</p>
           {supported&&s&&<><button type="button" className="secondary" onClick={()=>setSourceId(s.id)}>Đọc nguồn đã giữ</button>
-            {current&&s.category==='screenplay'&&<button type="button" className="secondary" onClick={()=>onNavigate(s)}>Đến phần đang viết</button>}</>}
+            {current&&(s.category==='screenplay'
+              ? <button type="button" className="secondary" onClick={()=>onNavigate(s)}>Đến phần đang viết</button>
+              : sourceLink(s.id))}</>}
         </div>})}
         {current&&supported&&target&&onRevise&&<>
           <div className="revision-scope" id={scopeId}>

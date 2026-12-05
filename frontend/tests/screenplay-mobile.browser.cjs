@@ -40,8 +40,17 @@ async function seedProject(seed, width, label) {
     title: `QA ${width} ${label}`,
     idea: seed.idea,
     draft: { ...seed.draft, title: 'Lá thư ngày mưa' },
+    ...(label === 'quay-lai-nguon' && { constraints: ['Mẹ không mở lá thư.'] }),
     response_language: 'vi',
   });
+  if (label === 'quay-lai-nguon') {
+    project = await apiRequest(projectPath + '/analyze', 'POST', { revision: project.revision });
+    project = await apiRequest(projectPath, 'PUT', {
+      ...edit(project),
+      answers: project.analysis.missing_information.map((_, i) => i === 0 ? 'Đây là lần cuối Hương ở nhà trước khi đi.' : ''),
+      draft: { ...seed.draft, title: 'Lá thư ngày mưa' },
+    });
+  }
   project = await apiRequest(projectPath + '/scene-outline', 'POST', { revision: project.revision, source_version_id: 'current' });
   project = await apiRequest(projectPath, 'PUT', {
     ...edit(project),
@@ -50,7 +59,7 @@ async function seedProject(seed, width, label) {
       version: project.scene_outline.version,
       scenes: [
         { id: uuid(), title: 'Bếp nhà', action: 'Hương đặt lá thư xuống. Mẹ nghe mưa.', keep_or_avoid: 'Giữ khoảng lặng.' },
-        { id: uuid(), title: 'Mái hiên', action: 'Mưa đã tạnh. Hương mở cửa đón mẹ.' },
+        { id: uuid(), title: 'Mái hiên', action: 'Mưa đã tạnh. Hương mở cửa đón mẹ.', ...(label === 'quay-lai-nguon' && { characters: 'Hương, Mẹ' }) },
       ],
     },
   });
@@ -58,7 +67,7 @@ async function seedProject(seed, width, label) {
   const [first, second] = project.screenplay.scenes;
   project = await apiRequest(projectPath, 'PUT', scriptEdit(project, [
     { ...first, heading: KITCHEN_HEADING, blocks: [block(DIALOGUE, 'HƯƠNG'), block(ACTION)] },
-    { ...second, heading: PORCH_HEADING, blocks: [block('Mẹ bước ra, chờ Hương hỏi trước.')] },
+    { ...second, heading: PORCH_HEADING, blocks: [block(label === 'quay-lai-nguon' ? 'Mẹ mở lá thư.' : 'Mẹ bước ra, chờ Hương hỏi trước.')] },
   ]));
   return { project, projectPath };
 }
@@ -186,6 +195,55 @@ async function downloadPdf(page, button) {
   return bytes;
 }
 const cases = [
+  ['quay-lai-nguon', async ({ page, project, projectPath }) => {
+    await openProject(page, project.id);
+    const area = await openWriter(page, 1);
+    const baseline = await fixtureState();
+    assert.equal(await button(area, 'Mở cảnh trong Dàn cảnh').count(), 1, 'Cảnh đang viết cần nút mở đúng cảnh trong Dàn cảnh');
+    await button(area, 'Mở cảnh trong Dàn cảnh').click();
+    const outline = page.getByRole('dialog', { name: 'Chi tiết cảnh 2' });
+    const action = field(outline, 'Chuyện gì xảy ra trong cảnh này?');
+    await page.waitForFunction(() => document.activeElement?.value === 'Mưa đã tạnh. Hương mở cửa đón mẹ.');
+    assert.equal(await action.inputValue(), 'Mưa đã tạnh. Hương mở cửa đón mẹ.');
+    await button(outline, 'Về cảnh đang viết').click();
+    await wait(area.getByLabel('Editor liền mạch', { exact: true }));
+    assert.match(await area.locator('.screenplay-writing-heading').innerText(), /Cảnh 2 \/ 2/);
+
+    for (const [name, target, index] of [
+      ['Mở câu trả lời trong Làm rõ', '#answer-0', 0],
+      ['Mở mục trong Story plan', '[data-revision-target="section-2"] textarea', 2],
+    ]) {
+      const { details } = await openSupportPanel(page, area, '.screenplay-source');
+      const context = details.locator('details').filter({ hasText: 'Story plan và ý đồ đi cùng nguồn' });
+      if (!await context.evaluate(node => node.open)) await context.locator('summary').click();
+      await button(details, name).nth(index).click();
+      await page.waitForFunction(selector => document.activeElement?.matches(selector), target);
+      await button(page.locator('.save-toolbar'), 'Về cảnh đang viết').click();
+      assert.match(await area.locator('.screenplay-writing-heading').innerText(), /Cảnh 2 \/ 2/);
+    }
+    await sameWrites(baseline);
+
+    const { details } = await openSupportPanel(page, area, '.screenplay-feedback-tools');
+    await button(details, 'Nhận góp ý cảnh này').click();
+    const note = await wait(details.locator('.script-review-note').first());
+    assert.match(await note.innerText(), /Mẹ không mở lá thư/);
+    const reviewed = await fixtureState();
+    await button(note, 'Mở điều muốn giữ trong Chất liệu').click();
+    await page.waitForFunction(() => document.activeElement?.id === 'constraints');
+    const selectedConstraint = await page.locator('#constraints').evaluate(node => node.value.slice(node.selectionStart, node.selectionEnd));
+    assert.equal(selectedConstraint, 'Mẹ không mở lá thư.');
+    await button(page.locator('.save-toolbar'), 'Về cảnh đang viết').click();
+    await sameWrites(reviewed);
+    const current = await apiRequest(projectPath);
+    await apiRequest(projectPath, 'PUT', { ...edit(current), constraints: ['Giữ bối cảnh ở mái hiên.'] });
+    await openProject(page, project.id);
+    const reopened = await openWriter(page, 1);
+    const savedReview = await openSupportPanel(page, reopened, '.screenplay-feedback-tools');
+    const oldNote = await wait(savedReview.details.locator('.script-review-note').first());
+    assert.equal(await button(oldNote, 'Mở điều muốn giữ trong Chất liệu').count(), 0);
+    await button(oldNote, 'Đọc nguồn đã giữ').last().click();
+    await wait(savedReview.details.getByRole('region', { name: 'Nguồn góp ý đã giữ' }).getByText('Mẹ không mở lá thư.'));
+    }],
   ['viet', async ({ page, project, projectPath, width }) => {
     const baseline = await fixtureState();
     await openProject(page, project.id);
