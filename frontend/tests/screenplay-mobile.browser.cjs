@@ -127,6 +127,7 @@ async function openProject(page, id, { library = false } = {}) {
   await page.waitForFunction(id => document.querySelector('#project-picker')?.value === id, id);
 }
 async function openWriter(page, num = 0) {
+  await page.locator('.workspace-stage-nav button[aria-controls="workspace-script"]:enabled').waitFor({ state: 'attached' });
   const nav = await openWorkspaceNavigation(page);
   await nav.locator('button[aria-controls="workspace-script"]').click();
   const area = page.getByRole('region', { name: 'Kịch bản', exact: true });
@@ -196,6 +197,89 @@ async function downloadPdf(page, button) {
   return bytes;
 }
 const cases = [
+  ['danh-sach-canh-truoc', async ({ page, project, projectPath, width }) => {
+    const outline = project.scene_outline;
+    const [first, ...remaining] = outline.scenes;
+    const goal = 'Hương muốn trao lá thư mà không làm Mẹ lo.';
+    const revised = await apiRequest(projectPath, 'PUT', {
+      ...edit(project),
+      scene_outline: { id: outline.id, version: outline.version, scenes: [{ ...first, goal }, ...remaining] },
+    });
+    const imageId = uuid();
+    const sketched = await apiRequest(projectPath + '/scene-sketches', 'POST', {
+      revision: revised.revision, request_id: imageId, scene_id: first.id,
+    });
+    await apiRequest(projectPath + '/scene-sketches/' + imageId + '/keep', 'POST', { revision: sketched.revision });
+    await openProject(page, project.id);
+    await (await openWorkspaceNavigation(page)).locator('button[aria-controls="workspace-outline"]').click();
+    const stage = page.locator('.scene-outline');
+    const scenes = await wait(stage.getByRole('list', { name: 'Danh sách cảnh', exact: true }));
+    assert.ok(await scenes.evaluate(node => node.compareDocumentPosition(
+      node.closest('.scene-outline').querySelector('.scene-suggestions')) & Node.DOCUMENT_POSITION_FOLLOWING),
+    'The scene list must precede the suggestion form.');
+    const card = scenes.getByRole('listitem').first().locator('.scene-select');
+    assert.match(await card.innerText(), /Bếp nhà[\s\S]*Mục tiêu.*Hương muốn trao lá thư[\s\S]*Giữ hoặc tránh.*Giữ khoảng lặng/);
+    const before = await fixtureState();
+    const suggestions = stage.locator('.scene-suggestions');
+    const instructions = field(suggestions, 'Bạn muốn gợi ý thêm điều gì? · tùy chọn');
+    assert.equal(await instructions.isVisible(), false);
+    await checkFit(page, width, ['.scene-path', '.scene-suggestions']);
+    await suggestions.locator(':scope > summary').click();
+    await instructions.fill('Giữ khoảng lặng của cảnh.');
+    await suggestions.locator(':scope > summary').click();
+    await suggestions.locator(':scope > summary').click();
+    assert.equal(await instructions.inputValue(), 'Giữ khoảng lặng của cảnh.');
+
+    assert.equal(await card.locator('img').count(), 0);
+    const images = button(stage, 'Hiện hình phác');
+    await images.click();
+    await wait(card.getByRole('img', { name: 'Hình phác đã giữ: Bếp nhà', exact: true }));
+    await images.click();
+    assert.equal(await card.locator('img').count(), 0);
+    await card.click();
+    const dialog = page.getByRole('dialog', { name: 'Chi tiết cảnh 1', exact: true });
+    assert.equal(await field(dialog, 'Nhân vật muốn gì?').inputValue(), goal);
+    await button(dialog, 'Đóng').click();
+    assert.ok(await card.evaluate(node => node === document.activeElement));
+    await sameWrites(before);
+  }],
+  ['chon-story-plan-nguon', async ({ page, project, width }) => {
+    const blank = await apiRequest('/api/projects', 'POST', undefined, 201);
+    const projectPath = '/api/projects/' + blank.id;
+    const longTitle = 'Lá thư ngày mưa bên mái hiên căn nhà cũ, trước khi Hương đi xa';
+    const draft = await apiRequest(projectPath, 'PUT', {
+      ...edit(blank), idea: project.idea, draft: { ...project.draft, title: longTitle }, response_language: 'vi',
+    });
+    const reviewed = await apiRequest(projectPath + '/review', 'POST', { revision: draft.revision });
+    const historic = reviewed.versions[0];
+    const current = await apiRequest(projectPath, 'PUT', {
+      ...edit(reviewed), draft: { ...reviewed.draft, title: 'Một buổi sáng trước chuyến đi' },
+    });
+    await openProject(page, current.id);
+    await (await openWorkspaceNavigation(page)).locator('button[aria-controls="workspace-outline"]').click();
+    const picker = await wait(field(page, 'Story plan nguồn'));
+    await checkOptionLabels(picker);
+    assert.deepEqual(await picker.locator('option').allTextContents(), ['Bản đang lưu', 'Bản lịch sử 1']);
+    const sourceInfo = page.locator('.scene-start-source');
+    await wait(sourceInfo.getByText(current.draft.title, { exact: true }));
+    assert.equal(await sourceInfo.locator('time').textContent(), formatVersionTime(current.updated_at));
+    await picker.selectOption(historic.id);
+    await wait(sourceInfo.getByText(longTitle, { exact: true }));
+    await wait(sourceInfo.getByText('Bản lịch sử 1', { exact: true }));
+    assert.equal(await sourceInfo.locator('time').textContent(), formatVersionTime(historic.created_at));
+    await checkFit(page, width, ['.scene-start select', '.scene-start-source']);
+    await button(page, 'Bắt đầu dàn cảnh từ bản đã chọn').click();
+    await wait(button(page, 'Tự thêm cảnh'));
+    await wait(page.getByText(/Chưa có cảnh nào\./));
+    const stored = await apiRequest(projectPath);
+    assert.equal(stored.scene_outline.source.version_id, historic.id);
+    assert.deepEqual(stored.scene_outline.scenes, []);
+    const suggestions = page.locator('.scene-outline .scene-suggestions');
+    await suggestions.locator(':scope > summary').click();
+    await button(suggestions, 'Gợi ý danh sách cảnh ban đầu').click();
+    await wait(button(suggestions, 'Dùng danh sách này'));
+    assert.deepEqual((await apiRequest(projectPath)).scene_outline.scenes, []);
+  }],
   ['lam-ro-va-khung-truyen', async ({ page, width }) => {
     const blank = await apiRequest('/api/projects', 'POST', undefined, 201);
     const projectPath = '/api/projects/' + blank.id;
