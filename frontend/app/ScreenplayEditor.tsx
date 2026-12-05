@@ -17,6 +17,8 @@ import {ScreenplayProposals} from "./ScreenplayProposals";
 import {ScreenplayFeedback} from "./ScreenplayFeedback";
 import type {ReviewAssessment,ReviewSource} from "./screenplayReviewTypes";
 import {screenplaySourceTarget, type ScreenplaySourceTarget} from "./screenplaySourceNavigation";
+import {screenplaySourceChanges} from "./sourceChanges";
+import {SourceComparison} from "./SourceComparison";
 import {SceneHint} from "./SceneHint";
 import "./screenplay.css";
 
@@ -25,7 +27,7 @@ const undoContent = (script: Screenplay) => JSON.stringify({id:script.id, scenes
 export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, savedProject, onSelectSource, onDownloadPdf, onSourceInspect, dirty, sourceDirty, onChange, onStart, onSave, onInspect, sketchProgress, onSketchGenerate, onSketchInspect, onSketchDecision, onWrite, onProposalInspect, onPreview, onDiscard, canUse, onReview, onReviewInspect, onReviewDiscard, onReviewAssess, canNavigateReview,onApply,onUndoProposal,onStructural,onOpenSource,busy=false}: {
   initialScene?:{scriptId:string;sceneId:string}|null;
   onInitialSceneOpened?:()=>void;
-  onOpenSource:(sceneId:string,target:ScreenplaySourceTarget)=>void;
+  onOpenSource:(sceneId:string|null,target:ScreenplaySourceTarget)=>void;
   busy?:boolean;onApply?:(id:string,scene:ScriptScene)=>void;onUndoProposal?:(id:string)=>void;onStructural?:(instructions:string)=>void;
   savedProject:Project;onSelectSource:(input:ScreenplaySelectionInput,read:Screenplay,previewRevision?:number)=>Promise<void>;onDownloadPdf?:(selectionId:string,includeImages?:boolean)=>Promise<void>;onSourceInspect:()=>Promise<boolean>;
   onReview:(input:SceneWritingInput)=>Promise<void>;onReviewInspect:()=>Promise<boolean>;onReviewDiscard:(id:string)=>void;
@@ -55,20 +57,23 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
   const [undo, setUndo] = useState<{before: Screenplay; after: string; label:string} | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const script = project.screenplay;
+  const comparison = script && screenplaySourceChanges(project, script);
+  const fallbackComparison = comparison && !comparison.changes.length && !sourceDirty && project.screenplay_source_is_current === false;
   const uncertain = sent !== null && script?.id !== sent && !project.screenplay_versions?.some(v=>v.screenplay.id===sent);
   const scene = selected?.scriptId===script?.id ? script?.scenes.find(s=>s.id===selected?.sceneId) : undefined;
   const sourceOutline = script?.source_outline;
   const sketches = useMemo(()=>savedProject.id===project.id && sourceOutline ? screenplaySketches(savedProject,sourceOutline) : {},[savedProject,project.id,sourceOutline]);
   const sketch = scene ? sketches[scene.source_scene_id] : undefined;
   const source = script?.source_outline.scenes.find(s=>s.id===scene?.source_scene_id);
+  function openSource(sceneId: string | null, target: ScreenplaySourceTarget) {
+    setToolsOpen(false);
+    onOpenSource(sceneId, target);
+  }
   function sourceLink(id:string) {
     if (!script || !scene) return null;
     const target = screenplaySourceTarget(project, script, id);
     if (target?.kind === "brief" && target.id.startsWith("answer-") && sourceDirty) return null;
-    return target && <button type="button" className="secondary" onClick={() => {
-      setToolsOpen(false);
-      onOpenSource(scene.id, target);
-    }}>{target.label}</button>;
+    return target && <button type="button" className="secondary" onClick={() => openSource(scene.id, target)}>{target.label}</button>;
   }
   const edit = (next: ScriptScene) => script && onChange({...script,scenes:script.scenes.map(s=>s.id===next.id?next:s)});
   const openedInitialScene=useRef<string|null>(null);
@@ -174,7 +179,12 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
     </details>
     {script && <>
       <p role="status">Bản kịch bản phiên bản {script.version} · {dirty?"Có sửa chưa lưu trong dự án":"Đang xem bản đã lưu"}.</p>
-      {(!project.screenplay_source_is_current || sourceDirty) && <p role="status">Dàn cảnh hoặc ý đồ hiện tại khác nguồn kịch bản. Giữ bản nguồn trước; không tự đồng bộ.</p>}
+      {comparison && (comparison.changes.length > 0 || fallbackComparison) && <SourceComparison changes={comparison.changes}
+        summary={`Cần đối chiếu · ${comparison.whole ? "Cả bản kịch bản" : comparison.affectedSceneIds.size ? `${comparison.affectedSceneIds.size} cảnh kịch bản` : "Nguồn kịch bản"}`}
+        onOpen={(target, sourceSceneId) => {
+          const origin = script.scenes.find(item => item.source_scene_id === sourceSceneId) ?? scene ?? script.scenes[0];
+          openSource(origin?.id ?? null, target);
+        }} />}
       <nav className="screenplay-scene-list" aria-label="Các cảnh kịch bản"><ol>{script.scenes.map((s,i)=><li key={s.id}>
         {i>0&&<span className="screenplay-scene-arrow" aria-hidden="true">→</span>}
         <button type="button" aria-pressed={s.id===scene?.id} aria-controls={editorId} data-script-scene={s.id}
@@ -182,7 +192,8 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
           <span>Cảnh {i+1}</span>
           {sketches[s.source_scene_id]?.matches ? <SketchImage key={sketches[s.source_scene_id].sketch.id} projectId={project.id} sketchId={sketches[s.source_scene_id].sketch.id} alt={`Phác họa dàn cảnh tham khảo cho cảnh ${i+1}`}/> : <span className="screenplay-sketch-placeholder">{sketches[s.source_scene_id] ? "Ảnh dàn cảnh khác nguồn" : "Chưa có ảnh phù hợp"}</span>}
           <strong>{s.heading || "Cảnh chưa đặt tiêu đề"}</strong>
-          <span>{s.blocks.some(b=>b.text.trim())?'Đang viết':'Chưa viết'}</span>
+          <span>{s.blocks.some(b=>b.text.trim())?'Đang viết':'Chưa viết'}
+            {comparison?.affectedSceneIds.has(s.id) && <b> · Cần đối chiếu</b>}</span>
         </button>
       </li>)}</ol></nav>
       <div className="screenplay-columns screenplay-layout">

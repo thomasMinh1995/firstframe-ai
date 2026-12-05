@@ -70,7 +70,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     projectId: string; artifactId: string; criterionId: string; message: string;
   } | null>(null);
   const [adoptedScene,setAdoptedScene]=useState<{scriptId:string;sceneId:string}|null>(null);
-  const [sourceTrip, setSourceTrip] = useState<{ projectId: string; scriptId: string; sceneId: string; target: ScreenplaySourceTarget } | null>(null);
+  const [sourceTrip, setSourceTrip] = useState<{ projectId: string; scriptId: string; sceneId: string | null; target: ScreenplaySourceTarget } | null>(null);
   const activeSourceTrip = sourceTrip && sourceTrip.projectId === project?.id && sourceTrip.scriptId === project.screenplay?.id ? sourceTrip : null;
   const [pendingStage, setPendingStage] = useState<string | null>(null);
   const [selectedCard, setSelectedCard] = useState<{ id: string; label: string } | null>(null);
@@ -388,14 +388,12 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       else field?.querySelector<HTMLButtonElement>(".story-edit-button")?.click();
     });
   }
-  function openScreenplaySource(sceneId: string, target: ScreenplaySourceTarget) {
-    if (!project?.screenplay) return;
-    setSourceTrip({ projectId: project.id, scriptId: project.screenplay.id, sceneId, target });
+  function openWorkspaceSource(target: ScreenplaySourceTarget) {
     if (target.kind === "outline") {
       revealWorkspaceTarget(document.getElementById("workspace-outline"));
       return;
     }
-    if (target.kind === "plan") setPlanReading(null);
+    if (target.kind === "plan" || target.id === "workspace-draft") setPlanReading(null);
     requestAnimationFrame(() => {
       const field = target.kind === "plan"
         ? document.querySelector<HTMLElement>(`.working-draft [data-revision-target="${target.id}"]`)
@@ -413,8 +411,13 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       }
     });
   }
+  function openScreenplaySource(sceneId: string | null, target: ScreenplaySourceTarget) {
+    if (!project?.screenplay) return;
+    setSourceTrip({ projectId: project.id, scriptId: project.screenplay.id, sceneId, target });
+    openWorkspaceSource(target);
+  }
   function returnToScreenplay() {
-    if (!activeSourceTrip) return;
+    if (!activeSourceTrip?.sceneId) return;
     const button = document.querySelector<HTMLButtonElement>(`[data-script-scene="${CSS.escape(activeSourceTrip.sceneId)}"]`);
     const target = button ?? document.getElementById("workspace-script");
     revealWorkspaceTarget(target);
@@ -547,7 +550,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         {!library && <div className="save-toolbar" data-tour="save" tabIndex={-1}>
           <span className="save-project-title">{project.title}</span>
           <p id="save-status" role="status" tabIndex={-1}>{saving ? "Đang lưu…" : saveError ? "Chưa lưu được · Bản đang sửa vẫn được giữ" : dirty ? "Có thay đổi · Sẽ tự lưu" : "Đã lưu"}</p>
-          {activeSourceTrip && <button type="button" className="secondary" disabled={!!busy} onClick={returnToScreenplay}>Về cảnh đang viết</button>}
+          {activeSourceTrip?.sceneId && <button type="button" className="secondary" disabled={!!busy} onClick={returnToScreenplay}>Về cảnh đang viết</button>}
           {saveError && <button disabled={!!busy || saving} onClick={() => void run("Đang đối chiếu kết quả lưu…", async () => {
             await persist(true); setNotice("Đã lưu thay đổi."); document.getElementById("save-status")?.focus();
           })}>Thử lưu lại</button>}
@@ -701,7 +704,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
 
           </section>}
           {saved && <SceneOutlineEditor key={project.id} project={project} saved={saved} dirty={dirty} error={error || saveError}
-            sourceTarget={activeSourceTrip?.target.kind === "outline" ? activeSourceTrip.target.target : null} onReturnToScreenplay={returnToScreenplay}
+            sourceTarget={activeSourceTrip?.target.kind === "outline" ? activeSourceTrip.target.target : null}
+            onReturnToScreenplay={activeSourceTrip?.sceneId ? returnToScreenplay : undefined} onOpenSource={openWorkspaceSource}
             onSketch={input => {
               setSteps([{stage:"prepare",status:"active",occurrence:1}]);setOperationFailed(false);
               setOperationTiming({kind:"scene-sketches",startedAt:performance.now(),finishedAt:null});
@@ -720,7 +724,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               setSaved(next);setProject(current=>current?{...current,revision:next.revision,scene_sketches:next.scene_sketches,
                 selected_scene_sketches:next.selected_scene_sketches,applicable_sketch_ids:next.applicable_sketch_ids}:current);
             })}
-            sourceCurrent={!feedbackChanged && !!project.scene_source_is_current}
+            sourceDirty={feedbackChanged}
             canUseProposal={!feedbackChanged && !project.pending_scene_proposal_id && !project.pending_staging_use && JSON.stringify(project.scene_outline) === JSON.stringify(saved.scene_outline)}
             onPreviewChange={(id: string, scenes: Scene[]) => setProject(current => current ? { ...current,
               pending_scene_previews: { ...current.pending_scene_previews, [id]: scenes } } : current)}

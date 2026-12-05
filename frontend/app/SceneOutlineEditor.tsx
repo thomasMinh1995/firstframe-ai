@@ -12,16 +12,19 @@ import { IntentDetails } from "./AuthorIntentCard";
 import { SceneHint } from "./SceneHint";
 import { revealSceneInViewport } from "./sceneViewport";
 import { revealWorkspaceTarget } from "./WorkspaceStage";
-import type { OutlineSourceTarget } from "./screenplaySourceNavigation";
+import type { OutlineSourceTarget, ScreenplaySourceTarget } from "./screenplaySourceNavigation";
+import { storySourceChanges } from "./sourceChanges";
+import { SourceComparison } from "./SourceComparison";
 import "./sceneOutline.css";
 
 type Tab = "content" | "staging" | "sketch";
 const tabs: [Tab, string][] = [["content", "Nội dung"], ["staging", "Dàn cảnh"], ["sketch", "Phác hình"]];
 const groups = stagingGroups;
 
-export function SceneOutlineEditor({ project, saved, dirty, sourceCurrent, error, onChange, onStart, onPrepare, onSave, onSuggest, onInspect, onDiscard, onPreviewChange, canUseProposal, onStagingEdit, onDiscardIdea, onSketch, onSketchDecision, sourceTarget, onReturnToScreenplay }: {
-  project: Project; saved: Project; dirty: boolean; sourceCurrent: boolean;
-  sourceTarget: OutlineSourceTarget | null; onReturnToScreenplay: () => void;
+export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, onChange, onStart, onPrepare, onSave, onSuggest, onInspect, onDiscard, onPreviewChange, canUseProposal, onStagingEdit, onDiscardIdea, onSketch, onSketchDecision, sourceTarget, onReturnToScreenplay, onOpenSource }: {
+  project: Project; saved: Project; dirty: boolean; sourceDirty: boolean;
+  sourceTarget: OutlineSourceTarget | null; onReturnToScreenplay?: () => void;
+  onOpenSource: (target: ScreenplaySourceTarget) => void;
   onChange: (outline: SceneOutline, proposalId?: string | null, stagingUse?: StagingUse | null) => void; onStart: (versionId: string) => void;
   onPrepare: () => void;
   onSave: () => void;
@@ -31,6 +34,8 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceCurrent, error
   onSuggest: (input: SceneSuggestionInput) => Promise<void>; onInspect: () => Promise<boolean>; onDiscard: (id: string) => void;
 }) {
   const outline = project.scene_outline;
+  const changes = outline ? storySourceChanges(project, outline.source) : [];
+  const needsComparison = changes.length > 0 || (!sourceDirty && project.scene_source_is_current === false);
   const [source, setSource] = useState("current");
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("content");
@@ -146,8 +151,7 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceCurrent, error
         <IntentDetails context={outline.source.context} />
         {outline.source.draft.sections.map((s, i) => <div key={i}><h4>{s.title}</h4><p className="preserve-lines">{s.content}</p></div>)}
       </details>
-      {!sourceCurrent && <p className="form-message" role="status">Story plan hoặc ý đồ hiện tại khác nguồn đã chọn.
-        Dàn cảnh vẫn giữ nguồn riêng; không tự cập nhật hoặc ghi đè.</p>}
+      {needsComparison && <SourceComparison summary="Cần đối chiếu · Cả bản dàn cảnh" changes={changes} onOpen={onOpenSource} />}
       <SceneSuggestions project={project} dirty={dirty} onSuggest={onSuggest} onInspect={onInspect} onDiscard={onDiscard}
         onPreviewChange={onPreviewChange} canUse={canUseProposal}
         onKeepManual={() => { onChange(outline, null, null); setUndo(null);
@@ -181,7 +185,7 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceCurrent, error
         onToggle={e => { if (e.target === e.currentTarget && (e.nativeEvent as ToggleEvent).newState === "closed") { setSelected(null); setEditingChoice(null); } }}>
         <header className="scene-heading"><SceneHint title={`Chi tiết cảnh ${outline.scenes.findIndex(s => s.id === selected) + 1}`} heading="h3" titleId={`${id}-dialog-title`}>Đóng hoặc Esc giữ phần đang sửa.</SceneHint>
           <button type="button" data-close-scene className="secondary" onClick={close}>Đóng</button>
-          {sourceTarget?.sceneId === selected && <button type="button" className="secondary" onClick={() => {
+          {onReturnToScreenplay && sourceTarget?.sceneId === selected && <button type="button" className="secondary" onClick={() => {
             close();
             onReturnToScreenplay();
           }}>Về cảnh đang viết</button>}</header>
