@@ -156,6 +156,9 @@
 .save-more > summary { cursor: pointer; font-size: 11px; margin: 0; }
 .save-more > div { display: grid; gap: 8px; padding: 12px; background: white; border: 1px solid var(--line); border-radius: 8px; position: absolute; right: 0; top: 30px; min-width: 190px; }
 .story-workspace .save-toolbar .error { flex-basis: 100%; font-size: 13px; margin: 0; }
+.source-comparison { overflow-wrap: anywhere; }
+.source-comparison ul { display: grid; gap: 8px; padding-inline-start: 20px; }
+.source-comparison li > button { display: block; margin-block-start: 4px; }
 .story-workspace [id^="workspace-"], .story-workspace #draft-editor-title, [data-card-id] { scroll-margin-top: 110px; }
 .story-workbench { min-width: 0; }
 .story-draft-path > li { display: flex; flex-direction: column; gap: 8px; }

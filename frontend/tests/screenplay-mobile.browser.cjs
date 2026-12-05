@@ -195,6 +195,58 @@ async function downloadPdf(page, button) {
   return bytes;
 }
 const cases = [
+  ['nguon-can-doi-chieu', async ({ page, project, projectPath, width }) => {
+    const [kitchen, porch] = project.scene_outline.scenes;
+    const [first, second] = project.screenplay.scenes;
+    await openProject(page, project.id);
+    let area = await openWriter(page, 1);
+    assert.equal(await area.locator('.source-comparison').count(), 0, 'Nguồn khớp kịch bản lúc bắt đầu');
+
+    const changedAction = 'Hương mở cửa nhưng Mẹ vẫn đứng dưới mưa.';
+    const changed = await apiRequest(projectPath, 'PUT', {
+      ...edit(project),
+      scene_outline: { id: project.scene_outline.id, version: project.scene_outline.version,
+        scenes: [kitchen, { ...porch, action: changedAction }] },
+    });
+    assert.equal(changed.screenplay_source_is_current, false);
+    await openProject(page, project.id);
+    area = await openWriter(page, 1);
+    let comparison = area.locator('.source-comparison');
+    assert.equal(await comparison.count(), 1, 'Cần chỉ rõ nguồn nào làm cảnh kịch bản cần đối chiếu');
+    await comparison.getByText('Cần đối chiếu · 1 cảnh kịch bản', { exact: true }).click();
+    assert.match(await comparison.innerText(), /Dàn cảnh · Mái hiên.*Diễn tiến/);
+    assert.doesNotMatch(await area.locator(`[data-script-scene="${first.id}"]`).innerText(), /Cần đối chiếu/);
+    assert.match(await area.locator(`[data-script-scene="${second.id}"]`).innerText(), /Cần đối chiếu/);
+    await checkFit(page, width, ['.screenplay .source-comparison']);
+    const beforeRoute = await fixtureState();
+    await button(comparison, 'Mở cảnh trong Dàn cảnh').click();
+    await page.waitForFunction(value => document.activeElement?.value === value, changedAction);
+    await button(page.getByRole('dialog', { name: 'Chi tiết cảnh 2' }), 'Về cảnh đang viết').click();
+    assert.match(await area.locator('.screenplay-writing-heading').innerText(), /Cảnh 2 \/ 2/);
+    await sameWrites(beforeRoute);
+
+    const revised = await apiRequest(projectPath, 'PUT', {
+      ...edit(changed),
+      constraints: ['Quay toàn bộ trong một ngày.'],
+      draft: { ...changed.draft, logline: 'Hai mẹ con chờ mưa tạnh để đọc một lá thư.' },
+    });
+    await openProject(page, project.id);
+    area = await openWriter(page, 1);
+    comparison = area.locator('.source-comparison');
+    await comparison.getByText('Cần đối chiếu · Cả bản kịch bản', { exact: true }).click();
+    assert.match(await comparison.innerText(), /Chất liệu · Điều muốn giữ/);
+    assert.match(await comparison.innerText(), /Story plan · Tóm tắt/);
+    await button(comparison, 'Mở điều muốn giữ trong Chất liệu').click();
+    await page.waitForFunction(() => document.activeElement?.id === 'constraints');
+    await page.locator('.workspace-stage-nav button[aria-controls="workspace-outline"]').click();
+    const outline = page.locator('.scene-outline .source-comparison');
+    await outline.getByText('Cần đối chiếu · Cả bản dàn cảnh', { exact: true }).click();
+    assert.match(await outline.innerText(), /Story plan · Tóm tắt/);
+    assert.doesNotMatch(await outline.innerText(), /Dàn cảnh · Mái hiên/);
+    await button(outline, 'Mở tóm tắt trong Story plan').click();
+    await page.waitForFunction(value => document.activeElement?.value === value, revised.draft.logline);
+    assert.deepEqual((await apiRequest(projectPath)).screenplay, project.screenplay);
+  }],
   ['quay-lai-nguon', async ({ page, project, projectPath }) => {
     await openProject(page, project.id);
     const area = await openWriter(page, 1);
