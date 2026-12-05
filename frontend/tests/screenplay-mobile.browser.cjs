@@ -195,6 +195,62 @@ async function downloadPdf(page, button) {
   return bytes;
 }
 const cases = [
+  ['xac-nhan-phuong-an', async ({ page, project, projectPath, width }) => {
+    await openProject(page, project.id);
+    const area = await openWriter(page);
+    const { details } = await openSupportPanel(page, area, '.screenplay-writing-tools');
+    const scope = details.getByRole('combobox', { name: /Phạm vi sửa/ });
+    await scope.selectOption('dialogue');
+    await details.getByRole('checkbox').first().check();
+    const makeProposal = async () => {
+      await button(details, 'Xem phạm vi sửa').click();
+      await button(details, 'Tạo phương án sửa trong phạm vi này').click();
+      const proposal = details.locator('.screenplay-proposal').first();
+      await wait(proposal.locator('.screenplay-proposal-text'));
+      return proposal;
+    };
+    const proposal = await makeProposal();
+    assert.equal(await button(proposal, 'Dùng phương án và lưu').count(), 0, 'Chỉ hiện nút áp dụng sau khi mở bước xem trước');
+    const beforeReview = await fixtureState();
+    const openPreview = button(proposal, 'Xem trước khi áp dụng');
+    await openPreview.click();
+    const review = proposal.getByRole('region', { name: 'Xem trước phần thay đổi', exact: true });
+    await page.waitForFunction(() => document.activeElement?.textContent === 'Xem trước phần thay đổi');
+    assert.match(await review.innerText(), /Cảnh 1.*BẾP NHÀ/);
+    assert.match(await review.innerText(), /1 khối thoại/);
+    assert.deepEqual(await review.locator('.revision-before .script-copy').allTextContents(), [DIALOGUE]);
+    assert.deepEqual(await review.locator('.screenplay-proposal-text .script-copy').allTextContents(), ['Khoảng lặng vẫn được giữ.']);
+    await checkFit(page, width, ['.revision-confirmation', '.revision-confirmation .script-copy']);
+
+    await button(review, 'Quay lại').click();
+    await page.waitForFunction(() => document.activeElement?.textContent === 'Xem trước khi áp dụng');
+    assert.equal(await button(proposal, 'Dùng phương án và lưu').count(), 0);
+    assert.deepEqual((await apiRequest(projectPath)).screenplay, project.screenplay);
+    await openPreview.click();
+    await sameWrites(beforeReview);
+    const [applied] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith('/apply') && response.request().method() === 'POST'),
+      button(review, 'Dùng phương án và lưu').click(),
+    ]);
+    assert.equal(applied.status(), 200);
+    const current = await applied.json();
+    const [first, second] = project.screenplay.scenes;
+    const revisedLine = { ...first.blocks[0], text: 'Khoảng lặng vẫn được giữ.' };
+    assert.deepEqual(current.screenplay.scenes, [{ ...first, blocks: [revisedLine, first.blocks[1]] }, second]);
+    await scope.selectOption('scene');
+    const whole = await makeProposal();
+    await button(whole, 'Xem trước khi áp dụng').click();
+    const wholeReview = whole.getByRole('region', { name: 'Xem trước phần thay đổi', exact: true });
+    assert.match(await wholeReview.innerText(), /toàn bộ cảnh đã chọn/);
+    assert.deepEqual(await wholeReview.locator('.revision-before .script-copy').allTextContents(), [revisedLine.text, ACTION]);
+    const latest = await apiRequest(projectPath);
+    await apiRequest(projectPath, 'PUT', { ...edit(latest), constraints: ['Giữ bối cảnh ở bếp.'] });
+    await button(details, 'Kiểm tra phương án đã lưu').click();
+    await wait(wholeReview.getByText(/Nguồn hoặc phương án đã đổi/));
+    assert.ok(await button(wholeReview, 'Dùng phương án và lưu').isDisabled());
+    await button(wholeReview, 'Quay lại').click();
+    assert.deepEqual((await apiRequest(projectPath)).screenplay.scenes, current.screenplay.scenes);
+  }],
   ['cau-truc-gop-y', async ({ page, project, projectPath, width }) => {
     await openProject(page, project.id);
     const area = await openWriter(page);
@@ -470,6 +526,7 @@ const cases = [
     assert.equal(response.status(), 200);
     assert.deepEqual(response.request().postDataJSON().block_ids, [project.screenplay.scenes[0].blocks[0].id]);
     await wait(details.locator('.revision-before .script-speaker'));
+    await button(details, 'Xem trước khi áp dụng').first().click();
     const apply = button(details, 'Dùng phương án và lưu').first();
     await eventual(async () => assert.ok(await apply.isEnabled()));
     await apply.click();

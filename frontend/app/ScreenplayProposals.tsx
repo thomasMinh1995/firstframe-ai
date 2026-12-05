@@ -1,5 +1,5 @@
 "use client";
-import {useId,useRef,useState} from 'react';
+import {useEffect,useId,useRef,useState} from 'react';
 import {request,type Project} from './projectsApi';
 import type {ScriptScene,SceneWritingInput,ScreenplayProposal} from './screenplayTypes';
 import {ScriptSceneFields} from './ScriptSceneFields';
@@ -86,19 +86,38 @@ export function ScreenplayProposals({project,scene,canUse,onWrite,onInspect,onPr
     {uncertain&&<p role="status">Chưa rõ kết quả viết thử. Kiểm tra phương án đã lưu trước khi yêu cầu lượt mới; không tự chạy lại.</p>}
     {all.length>=100&&<p role="status">Đã đủ 100 lượt viết thử; bạn vẫn tự viết và lưu được.</p>}
     {[...all].reverse().filter(p=>p.source_screenplay.id===project.screenplay?.id&&p.target_scene_id===scene.id).map(p=><Proposal key={p.id} proposal={p}
-      value={project.pending_screenplay_previews?.[p.id]??p.preview_scene??p.scene} current={scene}
+      value={project.pending_screenplay_previews?.[p.id]??p.preview_scene??p.scene}
       eligible={canUse&&(project.applicable_screenplay_proposal_ids??[]).includes(p.id)}
       selected={project.pending_screenplay_proposal_id===p.id} onPreview={s=>onPreview(p.id,s)} onUse={s=>onUse(p.id,s)} onDiscard={()=>onDiscard(p.id)} onUndo={onUndo?()=>onUndo(p.id):undefined}/>)}
     <p className="storage-note">Phương án mới không thay bản đang viết. Mở/đóng phần xem, chuyển cảnh và lưu không gọi lại AI. Không có điểm chứng nhận chất lượng.</p>
   </section>;
 }
-function Proposal({proposal:p,value,current,eligible,selected,onPreview,onUse,onDiscard,onUndo}: {
-  proposal:ScreenplayProposal;value:ScriptScene|null;current:ScriptScene;eligible:boolean;selected:boolean;
+function Proposal({proposal:p,value,eligible,selected,onPreview,onUse,onDiscard,onUndo}: {
+  proposal:ScreenplayProposal;value:ScriptScene|null;eligible:boolean;selected:boolean;
   onUndo?:()=>void;onPreview:(scene:ScriptScene)=>void;onUse:(scene:ScriptScene)=>void;onDiscard:()=>void;
 }) {
-  const [editing,setEditing]=useState(false);const [replace,setReplace]=useState(false);
+  const [editing,setEditing]=useState(false);
+  const [reviewed,setReviewed]=useState<ScriptScene|null>(null);
+  const reviewId=useId();
+  const reviewHeading=useRef<HTMLHeadingElement>(null);
+  const previewButton=useRef<HTMLButtonElement>(null);
+  const sourceIndex=p.source_screenplay.scenes.findIndex(scene=>scene.id===p.target_scene_id);
+  const original=p.source_screenplay.scenes[sourceIndex];
+  const scopedBlocks=p.scope==='blocks'?p.block_ids??[]:undefined;
+  const scope=p.dialogue_only?`${scopedBlocks?.length??0} khối thoại; giữ người nói và hành động`
+    :scopedBlocks?`${scopedBlocks.length} khối; giữ tiêu đề và các khối khác`:'toàn bộ cảnh đã chọn';
+  const inScope=(scene:ScriptScene)=>scopedBlocks?{...scene,blocks:scene.blocks.filter(block=>scopedBlocks.includes(block.id))}:scene;
+  const display=reviewed??value;
+  const canConfirm=eligible&&reviewed!==null&&JSON.stringify(reviewed)===JSON.stringify(value);
   const labels={pending:'đang chờ',ready:'chờ tác giả chọn',failed:'lỗi',applied:'đã dùng và lưu',discarded:'đã bỏ'};
-  return <details className="screenplay-proposal" open={p.status==='ready'}><summary>Phương án · {labels[p.status]} · bản kịch bản {p.source_screenplay.version}</summary>
+
+  useEffect(()=>{
+    if(reviewed)reviewHeading.current?.focus();
+  },[reviewed]);
+
+  return <details className="screenplay-proposal" open={p.status==='ready'} onToggle={event=>{
+    if(event.target===event.currentTarget&&!event.currentTarget.open)setReviewed(null);
+  }}><summary>Phương án · {labels[p.status]} · bản kịch bản {p.source_screenplay.version}</summary>
     {selected&&<p role="status">Đã đưa vào bản đang sửa, chưa lưu. Bạn có thể hoàn tác hoặc lưu để giữ.</p>}
     {p.error&&<p role="status">Lượt viết lỗi ({p.error}); bản tác giả vẫn giữ. Kiểm tra kết quả/nguyên nhân trước khi chủ động tạo lượt mới.</p>}
     {p.status==='pending'&&<p>Bỏ lượt chỉ ngừng chờ/nhận kết quả; model có thể vẫn chạy. Không tự retry.</p>}
@@ -110,22 +129,43 @@ function Proposal({proposal:p,value,current,eligible,selected,onPreview,onUse,on
       {p.source_screenplay.scenes.map(s=><ScreenplaySceneText key={s.id} scene={s}/>)}
       <p className="preserve-lines">Yêu cầu thêm: {p.instructions||'Không có'}</p>
     </details>
-    <p>Phạm vi: {p.dialogue_only?`${p.block_ids?.length??0} khối thoại; giữ người nói và hành động`:p.scope==='blocks'?`${p.block_ids?.length??0} khối; giữ tiêu đề và các khối khác`:'toàn bộ cảnh đã chọn'}. Các cảnh khác giữ nguyên.</p>
+    {!reviewed&&<p>Phạm vi · {scope}.</p>}
     {p.status==='applied'&&p.applied_scene&&p.undone_revision==null&&onUndo&&<button type="button" className="secondary" onClick={onUndo}>Hoàn tác lần nhận này</button>}
     {p.undone_revision!=null&&<p>Đã hoàn tác và giữ lịch sử.</p>}
-    {value&&<>
-      <details open className="revision-before"><summary>Trước khi sửa · nguồn đã giữ</summary>{p.source_screenplay.scenes.filter(s=>s.id===p.target_scene_id).map(s=><ScreenplaySceneText key={s.id} scene={s}/>)}</details>
-      <h4>Sau khi sửa · phương án riêng</h4>
-      {editing&&p.status==='ready'&&!selected?<fieldset className="screenplay-proposal-edit"><legend>Chỉnh phương án riêng, chưa đổi bản tác giả</legend>{p.scope==='blocks'?value.blocks.filter(b=>p.block_ids?.includes(b.id)).map(b=><label key={b.id}>Khối được chọn<textarea className="script-copy-input" maxLength={10000} value={b.text} onChange={e=>onPreview({...value,blocks:value.blocks.map(x=>x.id===b.id?{...x,text:e.target.value}:x)})}/></label>):<ScriptSceneFields scene={value} onChange={onPreview}/>}</fieldset>
-        :<div className="screenplay-proposal-text"><ScreenplaySceneText scene={value}/></div>}
-      {p.status==='ready'&&!selected&&<>
-        <button type="button" className="secondary" onClick={()=>setEditing(!editing)}>{editing?'Xong phần chỉnh phương án':'Chỉnh phương án'}</button>
-        {p.scope!=='blocks'&&!!current.blocks.length&&<label><input type="checkbox" checked={replace} onChange={e=>setReplace(e.target.checked)}/>Tôi hiểu phương án sẽ thay tiêu đề và toàn bộ khối của cảnh này sau khi bấm Dùng; bản trước được giữ trong lịch sử và có thể hoàn tác nếu chưa sửa tiếp.</label>}
-        <button type="button" disabled={!eligible||selected||(p.scope!=='blocks'&&!!current.blocks.length&&!replace)} onClick={()=>onUse(value)}>Dùng phương án và lưu</button>
-        {!eligible&&!selected&&<p role="status">Nguồn/ngữ cảnh hoặc bản đang sửa đã đổi. Lưu và đối chiếu lại; không tự nhận phương án cũ.</p>}
+    {display&&<section className={reviewed?'revision-confirmation':undefined} aria-labelledby={reviewed?reviewId:undefined}>
+      {reviewed&&<><h4 id={reviewId} tabIndex={-1} ref={reviewHeading}>Xem trước phần thay đổi</h4>
+        <p><strong>Cảnh {sourceIndex+1} · {original?.heading||'Cảnh chưa có tiêu đề'}</strong><br/>Phạm vi · {scope}.</p>
       </>}
-      <details><summary>Bản viết thử ban đầu</summary>{p.scene&&<ScreenplaySceneText scene={p.scene}/>}</details>
-    </>}
+      {original&&<details key={reviewed?'review':'read'} open className="revision-before">
+        <summary>Trước khi sửa · nguồn đã giữ</summary><ScreenplaySceneText scene={inScope(original)}/>
+      </details>}
+      <h4>Sau khi sửa · phương án riêng</h4>
+      {editing&&!reviewed&&value&&p.status==='ready'&&!selected
+        ? <fieldset className="screenplay-proposal-edit"><legend>Chỉnh phương án riêng, chưa đổi bản tác giả</legend>
+          {scopedBlocks?inScope(value).blocks.map(b=><label key={b.id}>Khối được chọn
+            <textarea className="script-copy-input" maxLength={10000} value={b.text} onChange={e=>onPreview({...value,blocks:value.blocks.map(x=>x.id===b.id?{...x,text:e.target.value}:x)})}/>
+          </label>):<ScriptSceneFields scene={value} onChange={onPreview}/>}
+        </fieldset>
+        : <div className="screenplay-proposal-text"><ScreenplaySceneText scene={inScope(display)}/></div>}
+      {p.status==='ready'&&!selected&&(reviewed?<div className="revision-confirmation-actions">
+        <p>Bản trước được giữ trong lịch sử khi bạn áp dụng và lưu phương án.</p>
+        {!canConfirm&&<p role="status">Nguồn hoặc phương án đã đổi. Quay lại và xem phần thay đổi trước khi xác nhận.</p>}
+        <button type="button" className="secondary" onClick={()=>{
+          setReviewed(null);
+          requestAnimationFrame(()=>previewButton.current?.focus());
+        }}>Quay lại</button>
+        <button type="button" disabled={!canConfirm} onClick={()=>{
+          if(!canConfirm)return;
+          setReviewed(null);
+          onUse(reviewed);
+        }}>Dùng phương án và lưu</button>
+      </div>:<>
+        <button type="button" className="secondary" onClick={()=>setEditing(!editing)}>{editing?'Xong phần chỉnh phương án':'Chỉnh phương án'}</button>
+        <button type="button" ref={previewButton} disabled={!eligible||!original||!value} onClick={()=>setReviewed(value)}>Xem trước khi áp dụng</button>
+        {!eligible&&<p role="status">Nguồn/ngữ cảnh hoặc bản đang sửa đã đổi. Lưu và đối chiếu lại; không tự nhận phương án cũ.</p>}
+      </>)}
+    </section>}
+    {value&&!reviewed&&<details><summary>Bản viết thử ban đầu</summary>{p.scene&&<ScreenplaySceneText scene={p.scene}/>}</details>}
     {p.status!=='applied'&&p.status!=='discarded'&&!selected&&<button type="button" className="secondary" onClick={onDiscard}>Bỏ qua phương án</button>}
   </details>;
 }
