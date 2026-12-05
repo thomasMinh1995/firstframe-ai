@@ -459,7 +459,7 @@ npm run build
 
 GitHub Actions runs these backend/frontend checks for PRs to `dev` and pushes to `dev`. `npm test` compiles into a temporary directory, runs the non-browser suites, then removes the temporary output. Browser/device checks and live-model evaluation are separate evidence, not part of the green CI claim.
 
-The [mobile screenplay browser job](.github/workflows/screenplay-mobile.yml) runs separately on every PR.
+The [mobile screenplay browser job](.github/workflows/screenplay-mobile.yml) runs separately on every PR and after pushes to `dev`.
 
 The mobile screenplay browser suite runs seven scenarios at each of 320 px and 390 px using Chrome, a temporary SQLite database, and fake AI providers. Start the API fixture with the backend dev dependencies installed.
 
