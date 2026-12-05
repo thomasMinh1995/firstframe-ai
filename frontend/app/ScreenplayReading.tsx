@@ -5,8 +5,7 @@ import {SketchImage} from './SceneSketchPanel';
 import {unfinishedScriptScenes,type Screenplay,type ScreenplaySelectionInput} from './screenplayTypes';
 import {stagingLabels,type StagingKey} from './sceneTypes';
 import {ScreenplayBlockText} from './ScreenplayText';
-
-const formatVersionTime=(value:string)=>new Date(value).toLocaleString('vi-VN');
+import {screenplayVersions,ScreenplayVersionInfo,ScreenplayVersionSelect} from './ScreenplayVersions';
 
 export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownload}: {
   saved:Project;dirty:boolean;onSelect:(input:ScreenplaySelectionInput,read:Screenplay,previewRevision?:number)=>Promise<void>;onDownload?:(selectionId:string,includeImages?:boolean)=>Promise<void>;onInspect:()=>Promise<boolean>;onEdit:(sceneId:string)=>void;
@@ -14,8 +13,7 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
   const id=useId(),[version,setVersion]=useState('current'),[exportId,setExportId]=useState(''),[sent,setSent]=useState<string|null>(null);
   const [showImages,setShowImages]=useState(false),[inspection,setInspection]=useState(0);
   const [preview,setPreview]=useState<{key:string;ids:Record<string,string>|null}|null>(null);
-  const versions=[...(saved.screenplay?[{id:'current',kind:'Bản đang lưu',time:'',screenplay:saved.screenplay}]:[]),
-    ...[...(saved.screenplay_versions??[])].reverse().map(v=>({id:v.id,kind:'Bản lịch sử',time:formatVersionTime(v.created_at),screenplay:v.screenplay}))];
+  const versions=screenplayVersions(saved);
   const selected=versions.find(v=>v.id===version)??versions[0];
   const {id:projectId,revision}=saved,sourceVersionId=selected?.id;
   const previewKey=showImages&&sourceVersionId?JSON.stringify([projectId,sourceVersionId,revision,inspection]):null;
@@ -36,23 +34,13 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
   const matching=selections.find(s=>JSON.stringify(s.screenplay)===JSON.stringify(script)
     &&(!showImages||(imageIds&&sameJson(s.screenplay_sketch_ids??{},imageIds))));
   const chosen=selections.find(s=>s.id===exportId)??handoff;
-  const title=script.source_outline.source.draft.title.trim();
-  const chosenTitle=chosen?.screenplay.source_outline.source.draft.title.trim();
   return <section className="screenplay-reading" tabIndex={-1} aria-label="Đọc bản đã lưu và chọn bản để xuất">
     <h3>Đọc toàn kịch bản đã lưu</h3>
     <p>Đọc đúng bản đã lưu, gồm cả cảnh/khối chưa viết. PDF lấy đúng bản đã đọc và chọn, chưa xuất bản và không xác nhận chất lượng tác phẩm.</p>
     {dirty&&<p role="status">Có sửa chưa lưu. Phần đọc và chọn nguồn bên dưới vẫn dùng bản đã lưu; lưu kịch bản nếu muốn dùng các sửa mới.</p>}
     <div className="screenplay-version-picker">
-      <label htmlFor={`${id}-version`}>Bản để đọc và đối chiếu</label>
-      <select id={`${id}-version`} value={selected.id} onChange={e=>setVersion(e.target.value)}>
-        {versions.map(v=><option key={v.id} value={v.id}>{v.id==='current'?'Đang lưu':'Lịch sử'} · Bản {v.screenplay.version}</option>)}
-      </select>
-      <div className="screenplay-version-info" role="status">
-        <p className="screenplay-version-summary"><strong>Đang đọc · {selected.kind}</strong>{' '}<span>Phiên bản {script.version}</span></p>
-        {selected.time&&<p>{selected.time}</p>}
-        <p><strong>{title||'Chưa có tên phim'}</strong> · {script.scenes.length} cảnh · Dàn cảnh phiên bản {script.source_outline.version}</p>
-        {!title&&<p>PDF dùng tên tệp trung tính.</p>}
-      </div>
+      <ScreenplayVersionSelect versions={versions} selectedId={selected.id} onChange={setVersion} infoId={`${id}-read-info`} />
+      <ScreenplayVersionInfo id={`${id}-read-info`} version={selected} pdf />
     </div>
     <label><input type="checkbox" checked={showImages} onChange={e=>{setShowImages(e.target.checked);setPreview(null);}}/> Đọc kèm ảnh đã giữ</label>
     {showImages&&(previewResult===null
@@ -74,19 +62,15 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
     {uncertain&&<p role="status">Chưa rõ kết quả chọn nguồn. Kiểm tra nguồn xuất kịch bản đã lưu trước lượt chọn mới; không tự gửi lại.</p>}
     {(saved.screenplay_selections?.length??0)>=100&&<p>Đã đủ 100 lần chọn nguồn; bạn vẫn tự viết/lưu và đọc nguồn đã chọn được.</p>}
     {handoff&&chosen&&<details id="workspace-export-pdf" className="screenplay-handoff" tabIndex={-1}><summary>Kịch bản đã chọn để xuất · các bản PDF đã giữ</summary>
-      <label htmlFor={`${id}-export`}>Bản đã chọn để tải lại</label><select id={`${id}-export`} value={chosen.id} onChange={e=>setExportId(e.target.value)}>
+      <label htmlFor={`${id}-export`}>Bản đã chọn để tải lại</label><select id={`${id}-export`} value={chosen.id}
+        aria-describedby={`${id}-export-info`} onChange={e=>setExportId(e.target.value)}>
         {[...selections].reverse().map((selection,index)=>{
           const number=selection.screenplay.version;
           const repeated=selections.some(other=>other.id!==selection.id&&other.screenplay.version===number);
           return <option key={selection.id} value={selection.id}>Phiên bản {number}{repeated&&` · PDF ${selections.length-index}`}</option>;
         })}
       </select>
-      <div className="screenplay-version-info" role="status">
-        <p className="screenplay-version-summary"><strong>Đã chọn để xuất</strong>{' '}<span>Phiên bản {chosen.screenplay.version}</span></p>
-        <p>{formatVersionTime(chosen.created_at)}</p>
-        <p><strong>{chosenTitle||'Chưa có tên phim'}</strong> · {chosen.screenplay.scenes.length} cảnh</p>
-        {!chosenTitle&&<p>PDF dùng tên tệp trung tính.</p>}
-      </div>
+      <ScreenplayVersionInfo id={`${id}-export-info`} version={chosen} label="Đã chọn để xuất" pdf />
       <p>Tải lại dùng đúng bản đã chọn, kể cả sau khi bạn sửa hoặc khôi phục kịch bản.</p>
       <button type="button" disabled={!onDownload} onClick={()=>void onDownload?.(chosen.id)}>Tải lại PDF bản đã chọn</button>
       {Object.keys(chosen.screenplay_sketch_ids??{}).length>0&&<>
