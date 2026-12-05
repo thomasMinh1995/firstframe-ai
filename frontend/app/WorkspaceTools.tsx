@@ -32,7 +32,10 @@ export function WorkspaceNavigation({project,tourStep,draftRun,briefChanged}: {
   project:Project|null;draftRun?:DraftRun|null;tourStep?:TourStep;briefChanged:boolean;
 }) {
   const stage=useWorkspaceStage(project?.id);
+  const [expanded,setExpanded]=useState(false);
+  const menuId=useId();
   useEffect(()=>{
+    setExpanded(false);
     const workspace=document.querySelector<HTMLElement>('[data-desktop-stage]');
     const remember=(e:Event)=>{try{sessionStorage.setItem(`firstframe-stage:${project?.id}`,(e as CustomEvent<string>).detail)}catch{}};
     workspace?.addEventListener('workspace-stage-change',remember);
@@ -45,11 +48,39 @@ export function WorkspaceNavigation({project,tourStep,draftRun,briefChanged}: {
   const hasPrivateDraft=!!draftRun&&draftRun.project_id===project?.id&&draftRun.adopted_revision===null&&draftRun.completed_scenes>0;
   const finishHint=hasPrivateDraft?(project?.screenplay?'Bản đang lưu · Nháp mới chưa nhận':'Chưa nhận nháp vào workspace'):null;
   const items=workspaceJourney(project,briefChanged);
-  return <aside className="workspace-rail"><p className="eyebrow">Câu chuyện của bạn</p><nav className="workspace-stage-nav" aria-label="Hành trình câu chuyện">
-    {items.map((item,i)=><Fragment key={item.id}>{i>0&&<span className="workspace-journey-arrow" aria-hidden="true">↓</span>}<button type="button" disabled={!item.available} aria-controls={item.id} aria-current={shown===item.id&&(item.available||tourStep==='script')?'step':undefined} onClick={()=>openTarget(item.id)}>
-      <span className="workspace-stage-number" aria-hidden="true">{String(i+1).padStart(2,'0')}</span><span>{item.label}<small>{item.id==='workspace-choices'&&project?.analysis&&briefChanged?changedClarificationLabel:item.id==='workspace-export'&&finishHint?finishHint:!item.available?(item.id==='workspace-export'?'Chưa có kịch bản':'Chưa có nội dung'):shown===item.id?'Đang làm việc':'Xem lại'}</small></span>
-    </button></Fragment>)}
-  </nav><button type="button" className="secondary workspace-run-link" disabled={!project} onClick={()=>openTarget('draft-run')}>Tùy chọn: tạo nháp tự động</button><button type="button" className="secondary workspace-run-link" disabled={!project} onClick={()=>openTarget('workspace-history')}>Các phiên bản đã giữ</button></aside>;
+  const historyLabel='Các phiên bản đã giữ';
+  const draftRunLabel='Tiến độ bản nháp';
+  const currentLabel=items.find(item=>item.id===shown)?.label
+    ??(shown==='draft-run'?draftRunLabel:shown==='workspace-history'?historyLabel:items[0].label);
+  function navigate(id:string) {
+    if (!expanded) {
+      openTarget(id);
+      return;
+    }
+    setExpanded(false);
+    // Measure the target after the mobile list has collapsed.
+    requestAnimationFrame(()=>openTarget(id));
+  }
+  return <aside className="workspace-rail">
+    <p className="eyebrow">Câu chuyện của bạn</p>
+    <button type="button" className="secondary workspace-mobile-toggle" aria-expanded={expanded} aria-controls={menuId} onClick={()=>setExpanded(!expanded)}>
+      <strong>{currentLabel}</strong><span>Đổi bước <span aria-hidden="true">{expanded?'▴':'▾'}</span></span>
+    </button>
+    <div id={menuId} className="workspace-navigation-menu" data-expanded={expanded}>
+      <nav className="workspace-stage-nav" aria-label="Hành trình câu chuyện">
+        {items.map((item,i)=><Fragment key={item.id}>
+          {i>0&&<span className="workspace-journey-arrow" aria-hidden="true">↓</span>}
+          <button type="button" disabled={!item.available} aria-controls={item.id}
+            aria-current={shown===item.id&&(item.available||tourStep==='script')?'step':undefined} onClick={()=>navigate(item.id)}>
+            <span className="workspace-stage-number" aria-hidden="true">{String(i+1).padStart(2,'0')}</span>
+            <span>{item.label}<small>{item.id==='workspace-choices'&&project?.analysis&&briefChanged?changedClarificationLabel:item.id==='workspace-export'&&finishHint?finishHint:!item.available?(item.id==='workspace-export'?'Chưa có kịch bản':'Chưa có nội dung'):shown===item.id?'Đang làm việc':'Xem lại'}</small></span>
+          </button>
+        </Fragment>)}
+      </nav>
+      <button type="button" className="secondary workspace-run-link" disabled={!project} onClick={()=>navigate('draft-run')}>Tùy chọn: tạo nháp tự động</button>
+      <button type="button" className="secondary workspace-run-link" disabled={!project} onClick={()=>navigate('workspace-history')}>{historyLabel}</button>
+    </div>
+  </aside>;
 }
 
 type Tool={id:WorkspaceTool;label:string;target:string;available:boolean};
@@ -60,6 +91,14 @@ export function WorkspaceTools({project,saved,dirty,busy,run,steps,timing,briefC
 }) {
   const stage=useWorkspaceStage(project.id),group=workspaceGroup(stage),selectId=useId();
   const [selected,setSelected]=useState<{stage:string;tool:WorkspaceTool}|null>(null);
+  const [wideLayout,setWideLayout]=useState(false);
+  useEffect(()=>{
+    const narrow=window.matchMedia('(max-width: 760px)');
+    const update=()=>setWideLayout(!narrow.matches);
+    update();
+    narrow.addEventListener('change',update);
+    return()=>narrow.removeEventListener('change',update);
+  },[]);
   const tools:Tool[]=group==='idea'?[
     {id:'moment',label:'Khoảnh khắc',target:'idea',available:true},
     {id:'clarify',label:'Làm rõ',target:'workspace-choices',available:!!project.analysis&&!briefChanged},
@@ -94,7 +133,7 @@ export function WorkspaceTools({project,saved,dirty,busy,run,steps,timing,briefC
   const next=workspaceNextStep(stage,project,briefChanged,!!run);
   const nextCopy=stage==='workspace-idea'?'Bắt đầu từ một quan sát, hành động hoặc chi tiết đời sống.':stage==='workspace-choices'?'Trả lời, để mở hoặc chỉnh lựa chọn trước khi yêu cầu AI tạo Story plan.':stage==='workspace-draft'?'Đọc và sửa Story plan; bạn quyết định khi nào chuyển sang dàn cảnh.':stage==='workspace-outline'?'Tự dựng cảnh hoặc yêu cầu gợi ý, rồi lưu bản nguồn bạn muốn viết tiếp.':stage==='workspace-script'?'Tự viết và sửa từng cảnh; yêu cầu AI hỗ trợ khi cần.':'Đọc đúng bản đã lưu, chọn phiên bản rồi xuất PDF.';
   return <section className="workspace-tools-at-hand" aria-label="Công cụ trong workspace">
-    <div className="workspace-next"><div><span>Bước tiếp theo</span><p>{nextCopy}</p></div>
+    <div className="workspace-next" data-idea-action={next.target==='analyze'||undefined}><div><span>Bước tiếp theo</span><p>{nextCopy}</p></div>
       <button type="button" disabled={busy||(next.target==='analyze'&&!project.idea.trim())} onClick={()=>{
         if(next.target==='analyze')onAnalyze();else openTarget(next.target);
       }}>{next.label} <span aria-hidden="true">→</span></button>
@@ -105,11 +144,11 @@ export function WorkspaceTools({project,saved,dirty,busy,run,steps,timing,briefC
         {tools.map(tool=><option key={tool.id} value={tool.id} disabled={!tool.available}>{tool.label}{tool.id==='clarify'&&project.analysis&&briefChanged?` · ${changedClarificationLabel}`:!tool.available?' · Chưa có nội dung':''}</option>)}
       </select>
       <div className="workspace-tool-actions">
-        <button type="button" disabled={busy||!tools.find(tool=>tool.id===current)?.available} onClick={()=>{const tool=tools.find(item=>item.id===current);if(tool)choose(tool)}}>Mở {tools.find(tool=>tool.id===current)?.label}</button>
-        <button type="button" className="secondary" disabled={busy} onClick={()=>openTarget('draft-run')}>Mở lượt tự động</button>
+        <button type="button" className="workspace-open-tool" disabled={busy||!tools.find(tool=>tool.id===current)?.available} onClick={()=>{const tool=tools.find(item=>item.id===current);if(tool)choose(tool)}}>Mở {tools.find(tool=>tool.id===current)?.label}</button>
+        <button type="button" className="secondary" disabled={busy} onClick={()=>openTarget('draft-run')}>Tiến độ bản nháp</button>
       </div>
     </div>
-    {process.length>0&&<details className="workspace-tool-process" key={`${project.id}:${current}`} open><summary>Tiến trình · {tools.find(t=>t.id===current)?.label}<span>{live.some(s=>s.status==='active')||runSteps.some(s=>s.status==='running')?'Đang xử lý':'Nội dung đã lưu'}</span></summary>
+    {process.length>0&&<details className="workspace-tool-process" key={`${project.id}:${current}`} open={wideLayout}><summary>Tiến trình · {tools.find(t=>t.id===current)?.label}<span>{live.some(s=>s.status==='active')||runSteps.some(s=>s.status==='running')?'Đang xử lý':'Nội dung đã lưu'}</span></summary>
       <ol>{process.map(step=><li key={step.label} data-state={step.status}><span aria-hidden="true">{step.status==='available'?'✓':step.status==='unsaved'?'…':'○'}</span><div>{step.label}<small>{step.detail}</small></div><em>{step.status==='available'?'Đã có':step.status==='unsaved'?'Chờ lưu':'Chưa có'}</em></li>)}</ol>
       {live.length>0&&<details open={timing?.finishedAt===null}><summary>Các bước của lượt xử lý gần nhất</summary><ol>{live.map(s=><li key={`${s.stage}:${s.occurrence}`}><span aria-hidden="true">{s.status==='completed'?'✓':s.status==='failed'?'!':'…'}</span><div>{copy.stages[s.stage]??copy.other}</div><em>{copy[s.status]}</em></li>)}</ol></details>}
       {runSteps.length>0&&<details open><summary>Các bước của lượt tạo đang có</summary><ol>{runSteps.map((s,i)=><li key={s.id}><span aria-hidden="true">{s.status==='completed'?'✓':s.status==='running'?'…':'○'}</span><div>{runLabels[s.kind]??'Xử lý bản nháp'}{s.scene_id?` · ${project.screenplay?.scenes.find(scene=>scene.id===s.scene_id)?.heading||saved.screenplay?.scenes.find(scene=>scene.id===s.scene_id)?.heading||`Cảnh ${i+1}`}`:runSteps.length>1?` · ${i+1}`:''}</div><em>{runStates[s.status]??'Chưa rõ trạng thái'}</em></li>)}</ol></details>}

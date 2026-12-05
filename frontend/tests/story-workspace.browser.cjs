@@ -1,4 +1,5 @@
 // Cross-engine card-workspace regression. Uses the existing isolated request mock.
+const { openWorkspaceNavigation } = require('./workspace-browser-helpers.cjs');
 const { chromium, firefox, webkit } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
@@ -111,7 +112,7 @@ async function noOverflow(page) {
         assert.deepEqual(Object.keys(writes(mock)[0].body).sort(), ['answers', 'constraints', 'draft', 'idea', 'response_language', 'revision', 'title']);
         assert.deepEqual(mock.projects[0].feedback_source.draft, copy.draft);
         assert.deepEqual(mock.projects[0].draft.sections.map(s => s.title), before.draft.sections.map(s => s.title));
-        await page.getByRole('navigation', { name: 'Hành trình câu chuyện', exact: true }).getByRole('button', { name: /^Story plan/ }).click();
+        await (await openWorkspaceNavigation(page)).getByRole('button', { name: /^Story plan/ }).click();
         await page.screenshot({ path: path.join(output, `s-path-${viewport.width}.png`), fullPage: true });
       }, { projects: [{ ...fixture(), draft: { ...clone(original), sections: [section('Characters', 'Hai mẹ con.'),
         section('Beginning', 'Mẹ chờ.  \nCon về muộn. Tiếng quạt vẫn quay.'),
@@ -141,7 +142,7 @@ async function noOverflow(page) {
         assert.deepEqual(writes(mock).map(c => c.method), ['PUT', 'PUT', 'POST']);
         assert.ok(writes(mock)[2].pathname.endsWith('/plan/stream'));
         await page.reload();
-        await page.getByRole('navigation', { name: 'Hành trình câu chuyện' }).getByRole('button', { name: /^Làm rõ/ }).click();
+        await (await openWorkspaceNavigation(page)).getByRole('button', { name: /^Làm rõ/ }).click();
         await page.locator('.clarification-thread').waitFor();
         assert.equal(await page.locator('#answer-0-value').innerText(), 'Giữ tiếng quạt và khoảng lặng.');
       }, { projects: [{ ...fixture(), draft: null, feedback: null, versions: [], plan_generations: [], applicable_plan_ids: [],
@@ -206,7 +207,7 @@ async function noOverflow(page) {
         assert.deepEqual(Object.keys(writes(mock)[0].body).sort(), ['answers', 'constraints', 'draft', 'idea', 'response_language', 'revision', 'title']);
         await open(page); await input(page).fill('Hủy sau lần lưu.'); await overview(page).getByRole('button', { name: 'Hủy', exact: true }).click();
         assert.match(await overview(page).innerText(), /Tiếng Việt: chữ chưa bấm Xong/);
-        await page.getByRole('navigation', { name: 'Hành trình câu chuyện', exact: true }).getByRole('button', { name: /^Story plan/ }).click();
+        await (await openWorkspaceNavigation(page)).getByRole('button', { name: /^Story plan/ }).click();
         await page.screenshot({ path: path.join(output, `cards-${viewport.width}.png`) });
       });
       await run('save-review-failures', viewport, async ({ page, mock }) => {

@@ -1,4 +1,5 @@
 // All project requests are intercepted. No model, real data or write request.
+const { openWorkspaceNavigation } = require('./workspace-browser-helpers.cjs');
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs/promises');
 const {setup,fullProject,edit}=require('./onboarding.browser.cjs');
 function fixture(){
@@ -19,7 +20,7 @@ function fixture(){
    const t=await setup(browser,{projects:[fixture()],viewport:{width,height:900},storage:JSON.stringify({version:2,status:'dismissed',stepId:'save',projectId:'p1'})});
    try{
     const {page,mock}=t,original=structuredClone(mock.projects);
-    await page.getByRole('navigation',{name:'Hành trình câu chuyện'}).getByRole('button',{name:/Story plan/}).click();
+    await (await openWorkspaceNavigation(page)).getByRole('button',{name:/Story plan/}).click();
     const open=()=>page.getByRole('button',{name:'Xem góp ý cho card 2',exact:true}).click();
     await open();const panel=page.locator('.card-feedback');await panel.waitFor();
     await panel.getByText(/Card đang mở là ngữ cảnh đối chiếu/).waitFor();
