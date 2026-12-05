@@ -1,5 +1,6 @@
 // Run with ui_workspace_fixture.py on 8034 and the isolated frontend on 3034.
 // Real API/SQLite and fake providers; never use a user's project DB.
+const { openWorkspaceNavigation } = require('./workspace-browser-helpers.cjs');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
@@ -23,7 +24,7 @@ const {reveal}=require('./onboarding.browser.cjs');
  const click=async(name,root=page)=>{const button=root.getByRole('button',{name,exact:true,includeHidden:true});await reveal(page,button);await button.click()};
  const stage=expected=>page.waitForFunction(s=>document.querySelector('[data-desktop-stage]')?.dataset.desktopStage===s,expected);
  const next=async()=>{const button=page.locator('.workspace-next button');await button.focus();await button.press('Enter')};
- const nav=id=>page.locator(`.workspace-stage-nav button[aria-controls="workspace-${id}"]`).click();
+ const nav=async id=>(await openWorkspaceNavigation(page)).locator(`button[aria-controls="workspace-${id}"]`).click();
  const newProject=async()=>{const previous=await page.locator('#project-picker').inputValue();await click('Dự án mới');await page.waitForFunction(id=>{const picker=document.querySelector('#project-picker');return picker?.value&&picker.value!==id&&!picker.disabled&&!document.querySelector('.project-fields')?.inert},previous)};
  const save=async()=>{const button=page.locator('[data-tour-action="save"]');await reveal(page,button);if(await button.isEnabled())await button.click();await page.getByText('Đã lưu',{exact:true}).waitFor()};
  try{
@@ -115,7 +116,7 @@ const {reveal}=require('./onboarding.browser.cjs');
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
    await page.screenshot({path:path.join(directory,`author-led-${width}.png`)});
    await page.evaluate(()=>scrollTo(0,0));
-   await page.locator('.workspace-stage-nav').scrollIntoViewIfNeeded();
+   await (await openWorkspaceNavigation(page)).scrollIntoViewIfNeeded();
    for(const button of await page.locator('.workspace-stage-nav button').all()){const r=await button.boundingBox();assert.ok(r.x>=0&&r.x+r.width<=width+1)}
    await page.screenshot({path:path.join(directory,`author-led-navigation-${width}.png`)});
   }

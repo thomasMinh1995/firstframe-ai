@@ -1,5 +1,6 @@
 // Run against the production frontend with Playwright supplied via NODE_PATH.
 // Every project request is intercepted: no backend, real project or model is used.
+const { openWorkspaceNavigation } = require('./workspace-browser-helpers.cjs');
 const { chromium, firefox, webkit } = require('playwright');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -36,7 +37,10 @@ async function reveal(page, locator) {
   await locator.waitFor({state: 'attached'});
   const stage = await locator.evaluate(node => node.closest('[data-workspace-stage]')?.getAttribute('data-workspace-stage'));
   const navigation = stage && page.locator(`.workspace-stage-nav button[aria-controls="${stage}"]`);
-  if (navigation && await navigation.count()) await navigation.click();
+  if (navigation && await navigation.count()) {
+    await openWorkspaceNavigation(page);
+    await navigation.click();
+  }
   const ancestors = locator.locator('xpath=ancestor::details');
   for (let i = await ancestors.count() - 1; i >= 0; i--) {
     const item = ancestors.nth(i);

@@ -1,4 +1,5 @@
 // Local SQLite/API fixture and fake providers. Run with npm run test:browser:screenplay-mobile.
+const { openWorkspaceNavigation } = require('./workspace-browser-helpers.cjs');
 const { chromium, request } = require('playwright');
 const { openScriptScene } = require('./screenplay-browser-helpers.cjs');
 const assert = require('node:assert/strict');
@@ -126,7 +127,7 @@ async function openProject(page, id, { library = false } = {}) {
   await page.waitForFunction(id => document.querySelector('#project-picker')?.value === id, id);
 }
 async function openWriter(page, num = 0) {
-  const nav = page.getByRole('navigation', { name: 'Hành trình câu chuyện', exact: true });
+  const nav = await openWorkspaceNavigation(page);
   await nav.locator('button[aria-controls="workspace-script"]').click();
   const area = page.getByRole('region', { name: 'Kịch bản', exact: true });
   await openScriptScene(area, num);
@@ -195,6 +196,60 @@ async function downloadPdf(page, button) {
   return bytes;
 }
 const cases = [
+  ['dieu-huong-workspace', async ({ page, project, width }) => {
+    await openProject(page, project.id);
+    const before = await fixtureState();
+    const toggle = page.getByRole('button', { name: /Chất liệu.*Đổi bước/ });
+    const currentStep = page.locator('.workspace-mobile-toggle');
+    const nav = page.getByRole('navigation', { name: 'Hành trình câu chuyện', exact: true });
+    assert.equal(await toggle.count(), 1, 'Mobile needs one collapsed control naming the current step.');
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+    assert.equal(await nav.isVisible(), false);
+    await checkFit(page, width, ['.workspace-mobile-toggle']);
+
+    await toggle.click();
+    await wait(nav);
+    assert.equal(await currentStep.getAttribute('aria-expanded'), 'true');
+    const stages = nav.locator('button');
+    assert.equal(await stages.count(), 6);
+    assert.ok((await stages.allTextContents()).every((text, index) =>
+      text.includes(['Chất liệu', 'Làm rõ', 'Story plan', 'Dàn cảnh', 'Viết & sửa', 'Đọc & xuất'][index])));
+    assert.equal(await nav.locator('[aria-current="step"]').getAttribute('aria-controls'), 'workspace-idea');
+    await checkFit(page, width, ['.workspace-stage-nav']);
+    assert.ok(await button(page, 'Tùy chọn: tạo nháp tự động').isVisible());
+    assert.ok(await button(page, 'Các phiên bản đã giữ').isVisible());
+    const outline = nav.locator('[aria-controls="workspace-outline"]');
+    await outline.click();
+    await wait(page.getByRole('button', { name: /Dàn cảnh.*Đổi bước/ }));
+    assert.equal(await currentStep.getAttribute('aria-expanded'), 'false');
+    assert.equal(await nav.isVisible(), false);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'workspace-outline');
+
+    const tools = page.getByRole('region', { name: 'Công cụ trong workspace', exact: true });
+    const picker = field(tools, 'Phần cần sửa');
+    assert.equal(await picker.inputValue(), 'outline');
+    assert.equal(await button(tools, 'Mở Dàn cảnh').isVisible(), false);
+    await checkFit(page, width, ['.workspace-tool-picker select']);
+    const process = tools.locator('.workspace-tool-process');
+    assert.equal(await process.evaluate(element => element.open), false);
+    await process.locator(':scope > summary').click();
+    assert.equal(await process.evaluate(element => element.open), true);
+    await picker.selectOption('write');
+    await wait(page.getByRole('button', { name: /Viết & sửa.*Đổi bước/ }));
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'workspace-script');
+    await sameWrites(before);
+
+    const blank = await apiRequest('/api/projects', 'POST', undefined, 201);
+    await openProject(page, blank.id);
+    await wait(page.getByRole('button', { name: /Chất liệu.*Đổi bước/ }));
+    const idea = await wait(page.locator('#idea'));
+    const box = await idea.boundingBox();
+    assert.ok(box.y >= 0 && box.y + box.height <= VIEWPORT_HEIGHT, JSON.stringify(box));
+    await checkFit(page, width, ['.workspace-mobile-toggle', '#idea']);
+    await toggle.click();
+    await wait(nav);
+    assert.equal(await nav.locator('button:disabled').count(), 5);
+  }],
   ['xac-nhan-phuong-an', async ({ page, project, projectPath, width }) => {
     await openProject(page, project.id);
     const area = await openWriter(page);
@@ -333,7 +388,7 @@ const cases = [
     assert.match(await comparison.innerText(), /Story plan · Tóm tắt/);
     await button(comparison, 'Mở điều muốn giữ trong Chất liệu').click();
     await page.waitForFunction(() => document.activeElement?.id === 'constraints');
-    await page.locator('.workspace-stage-nav button[aria-controls="workspace-outline"]').click();
+    await (await openWorkspaceNavigation(page)).locator('button[aria-controls="workspace-outline"]').click();
     const outline = page.locator('.scene-outline .source-comparison');
     await outline.getByText('Cần đối chiếu · Cả bản dàn cảnh', { exact: true }).click();
     assert.match(await outline.innerText(), /Story plan · Tóm tắt/);

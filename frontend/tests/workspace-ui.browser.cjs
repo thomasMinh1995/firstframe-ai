@@ -1,5 +1,6 @@
 // Run against the local frontend with Playwright available through NODE_PATH.
 // Project API requests are intercepted; real projects are never changed.
+const { openWorkspaceNavigation } = require('./workspace-browser-helpers.cjs');
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const {setup, fullProject, reveal} = require('./onboarding.browser.cjs');
@@ -15,7 +16,7 @@ const {setup, fullProject, reveal} = require('./onboarding.browser.cjs');
       const t = await setup(browser,{projects:[project],viewport});
       const {page,mock}=t;
       await page.locator('.working-draft').waitFor({state:'attached'});
-      const navigate = label => page.locator('.workspace-stage-nav').getByRole('button',{name:new RegExp('^'+label+'(?: |$)')}).click();
+      const navigate = async label => (await openWorkspaceNavigation(page)).getByRole('button',{name:new RegExp('^'+label+'(?: |$)')}).click();
       await navigate('Story plan');
       // Feedback opens as a modal; Escape and Close both return to the trigger.
       const trigger = page.getByRole('button',{name:'Xem góp ý cho card 3',exact:true});
