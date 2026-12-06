@@ -167,6 +167,12 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     syncProjectUi(next, autosave.getSnapshot().project);
     autosave.accept(next);
   }
+  function openProject(next: Project) {
+    accept(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set("project", next.id);
+    window.history.replaceState(null, "", url);
+  }
   async function inspectProject(refreshSelections = false) {
     const previous = autosave.getSnapshot().project;
     const next = await autosave.inspect(refreshSelections);
@@ -490,7 +496,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             const id = event.target.value;
             tour.pause();
             void run("Đang lưu và mở dự án…", async () => {
-              await persist(); accept(await projectRequest(`/${id}`));
+              await persist();
+              openProject(await projectRequest(`/${id}`));
             });
           }}>
           <option value="" disabled>Chọn dự án</option>
@@ -505,7 +512,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             try {
               await persist();
               const created = await projectRequest("", "POST");
-              accept(created); tour.succeeded(ticket, created.id);
+              openProject(created); tour.succeeded(ticket, created.id);
               if (switcher?.open && matchMedia("(max-width: 760px)").matches) {
                 switcher.open = false;
                 if (wasFocused && (document.activeElement === trigger || document.activeElement === document.body)) {
