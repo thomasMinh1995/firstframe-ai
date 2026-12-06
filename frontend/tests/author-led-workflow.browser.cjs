@@ -86,7 +86,7 @@ const {reveal}=require('./onboarding.browser.cjs');
   assert.deepEqual((await project()).screenplay,manual,'critique does not rewrite the script');
   await page.keyboard.press('Escape');
   const written=await state();assert.equal(written.writing_requests,outlined.writing_requests+1);assert.equal(written.review_requests,outlined.review_requests+1);
-  await next();await stage('workspace-export');
+  await page.getByRole('button',{name:'Đọc & xuất PDF',exact:true}).press('Enter');await stage('workspace-export');
   await next();
   assert.equal(await page.locator('#workspace-export-choice').evaluate(e=>e===document.activeElement),true);
   assert.deepEqual(ai(await state()),ai(written));
