@@ -39,6 +39,7 @@ Dùng **khung truyện** trong hướng dẫn tiếng Việt. Khi chỉ đườn
 - Đặt danh sách cảnh trước biểu mẫu gợi ý. Trên thẻ, ưu tiên tên cảnh, mục tiêu và điều cần giữ hoặc tránh. Khi chưa có mục tiêu, dùng đóng góp hoặc diễn tiến để nhận diện cảnh. Thu gọn biểu mẫu gợi ý, giữ nội dung đang nhập, và cho bật hình phác đã giữ khi cần. Khi chưa có cảnh, giữ cả lối tự thêm và lối nhận gợi ý.
 - Giữ nhãn **Story plan nguồn** và mục chọn ngắn, ví dụ **Bản đang lưu** hoặc **Bản lịch sử 1**. Đặt tên phim, thông tin bản và ngày giờ đầy đủ bên dưới. Với bản đang lưu, ghi rõ **Dự án cập nhật**. Dùng đúng ID nguồn đã chọn khi bắt đầu dàn cảnh.
 - Với lượt tạo nháp, hiện bước đang chạy và phần đã lưu ngay đầu, kể cả khi xem tiến độ dạng thẻ. Tách trạng thái đang xử lý, chờ tác giả và có thể tiếp tục. Đặt **Tiếp tục làm rõ** hoặc **Tiếp tục bước chưa gửi** cạnh trạng thái phù hợp. Mở câu hỏi đưa tiêu điểm đến chỗ trả lời. Việc gửi tiếp do tác giả quyết định.
+- Trong ô **Lượt tạo đã lưu**, dùng số lượt và trạng thái, ví dụ **Nháp 2 · Sẵn sàng**. Giữ ngày giờ đầy đủ của lượt đang xem ngay bên dưới.
 - Cạnh nút nhận nháp, hiện riêng **Bản nháp AI** và **Bản đang viết** ở cả tiến độ lẫn phần đọc. Nói rõ bản đang viết cũ được giữ trong lịch sử. Chỉ đưa bản nháp vào bản đang viết khi tác giả chọn nhận.
 
 ## Viết, góp ý và quay về nguồn

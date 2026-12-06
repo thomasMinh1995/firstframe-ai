@@ -18,21 +18,56 @@ type Props={project:Project;opened:DraftRun|null;onStart:(existing?:DraftRun|nul
 export function DraftRunPanel(props:Props){
  const [runs,setRuns]=useState<DraftRun[]>([]),[active,setActive]=useState<string|null>(null),[error,setError]=useState('');
  const flush=useRef<()=>Promise<void>>(async()=>{});
+ const createdAtId=useId();
  const {onBlockingRun,registerFlush}=props;
  const blocking=blockingDraftRun(runs);
  useEffect(()=>onBlockingRun(blocking),[blocking,onBlockingRun]);
- useEffect(()=>{let cancelled=false;listRuns(props.project.id).then(rows=>{if(!cancelled){let remembered:string|null=null;try{remembered=sessionStorage.getItem(`firstframe-draft-run:${props.project.id}`)}catch{}setRuns(current=>[...current,...rows.filter(r=>!current.some(c=>c.id===r.id))]);setActive(current=>current??rows.find(r=>r.id===remembered)?.id??rows[0]?.id??null)}}).catch(e=>{if(!cancelled)setError(e instanceof Error?e.message:String(e))});return()=>{cancelled=true}},[props.project.id]);
+ useEffect(()=>{
+   let cancelled=false;
+   listRuns(props.project.id).then(rows=>{
+     if(cancelled)return;
+     let remembered:string|null=null;
+     try{remembered=sessionStorage.getItem(`firstframe-draft-run:${props.project.id}`)}catch{}
+     // Use the API's newest-first order, preserving any run opened while the list was loading.
+     setRuns(current=>[
+       ...current.filter(run=>!rows.some(row=>row.id===run.id)),
+       ...rows.map(row=>current.find(run=>run.id===row.id)??row),
+     ]);
+     setActive(current=>current??rows.find(row=>row.id===remembered)?.id??rows[0]?.id??null);
+   }).catch(e=>{if(!cancelled)setError(e instanceof Error?e.message:String(e))});
+   return()=>{cancelled=true};
+ },[props.project.id]);
  useEffect(()=>{if(active)try{sessionStorage.setItem(`firstframe-draft-run:${props.project.id}`,active)}catch{}},[active,props.project.id]);
- useEffect(()=>{if(props.opened){setRuns(rows=>[props.opened!,...rows.filter(r=>r.id!==props.opened!.id)]);setActive(props.opened.id)}},[props.opened]);
+ useEffect(()=>{
+   const opened=props.opened;
+   if(!opened)return;
+   setRuns(rows=>rows.some(row=>row.id===opened.id)
+     ?rows.map(row=>row.id===opened.id?opened:row)
+     :[opened,...rows]);
+   setActive(opened.id);
+ },[props.opened]);
  const register=useCallback((fn:()=>Promise<void>)=>{flush.current=fn;const remove=registerFlush(fn);return()=>{flush.current=async()=>{};remove()}},[registerFlush]);
  const onStatus=useCallback((r:DraftRun)=>setRuns(rows=>rows.map(row=>row.id===r.id?r:row)),[]);
  const activeRun=runs.find(r=>r.id===active);
+ const createdAt=activeRun?.created_at??undefined;
+ const createdDate=createdAt?new Date(createdAt):null;
  return <section id="draft-run" data-tour="draft-run" className="panel draft-run-panel" data-workspace-stage="draft-run" tabIndex={-1}>
    <h2>Tạo bản nháp</h2>
    {!activeRun&&<p>Một lượt tạo story plan, dàn cảnh và nội dung từng cảnh. Bản nháp AI được giữ riêng để bạn đọc, sửa và chọn dùng. Phạm vi hiện tại tối đa 6 cảnh.</p>}
    {(!blocking||blocking.id!==active)&&<button type="button" disabled={!blocking&&!props.project.idea.trim()} onClick={()=>void props.onStart(blocking)}>{draftRunActionLabel(blocking)??'Tạo bản nháp mới'}</button>}
-   {!!runs.length&&<label>Lượt tạo đã lưu<select value={active??''} onChange={e=>{const id=e.target.value;void flush.current().then(()=>setActive(id)).catch(e=>setError(e instanceof Error?e.message:String(e)))}}>{runs.map(r=><option key={r.id} value={r.id}>{statusLabels[r.status]} · {r.created_at?new Date(r.created_at).toLocaleString('vi-VN'):'Lượt đã lưu'}</option>)}</select></label>}
-   {activeRun?.created_at&&<p className="draft-run-created-at">Lượt đang xem được tạo lúc {new Date(activeRun.created_at).toLocaleString('vi-VN')}.</p>}
+   {!!runs.length&&<label className="draft-run-picker">Lượt tạo đã lưu
+     <select value={active??''} aria-describedby={activeRun?createdAtId:undefined} onChange={e=>{
+       const id=e.target.value;
+       void flush.current().then(()=>setActive(id)).catch(e=>setError(e instanceof Error?e.message:String(e)));
+     }}>
+       {runs.map((run,index)=><option key={run.id} value={run.id}>Nháp {runs.length-index} · {statusLabels[run.status]}</option>)}
+     </select>
+   </label>}
+   {activeRun&&<p id={createdAtId} className="draft-run-created-at" role="status">
+     {createdDate&&!Number.isNaN(createdDate.getTime())
+       ?<>Tạo lúc <time dateTime={createdAt}>{createdDate.toLocaleString('vi-VN')}</time></>
+       :'Chưa có ngày giờ tạo lượt này.'}
+   </p>}
    {error&&<p role="alert" className="error">{error}</p>}
    {active&&<RunCandidate key={active} {...props} id={active} onStatus={onStatus} registerFlush={register}/>}
  </section>;

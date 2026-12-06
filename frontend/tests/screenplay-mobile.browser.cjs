@@ -356,6 +356,62 @@ const cases = [
     assert.equal(await handoff.locator('.screenplay-version-info time').getAttribute('datetime'), selection.created_at);
     assert.deepEqual(await downloadPdf(page, button(handoff, 'Tải lại PDF bản đã chọn')), originalPdf);
   }],
+  ['chon-luot-tao-nhap', async ({ page, project, projectPath, width }) => {
+    const runsPath = projectPath + '/draft-runs';
+    async function createReadyRun() {
+      const id = uuid();
+      const runUrl = `${runsPath}/${id}`;
+      await apiRequest(runsPath, 'POST', { revision: project.revision, request_id: id });
+      let run;
+      await eventual(async () => {
+        run = await apiRequest(runUrl);
+        assert.equal(run.status, 'needs_input');
+      });
+      await apiRequest(runUrl + '/continue', 'POST', { candidate_revision: run.candidate_revision });
+      await eventual(async () => {
+        run = await apiRequest(runUrl);
+        assert.equal(run.status, 'ready');
+      });
+      return run;
+    }
+    const first = await createReadyRun();
+    await delay(1050); // Give the two runs distinct times at the displayed second precision.
+    const second = await createReadyRun();
+    const olderDraft = await apiRequest(`${runsPath}/${first.id}/candidate`);
+    const before = await fixtureState();
+
+    await openProject(page, project.id);
+    async function openRuns() {
+      await openWorkspaceNavigation(page);
+      await button(page, 'Tùy chọn: tạo nháp tự động').click();
+      return wait(page.locator('#draft-run').getByLabel(/^Lượt tạo đã lưu/));
+    }
+    const expectedLabels = ['Nháp 2 · Sẵn sàng', 'Nháp 1 · Sẵn sàng'];
+    const picker = await openRuns();
+    await checkOptionLabels(picker);
+    assert.deepEqual(await picker.locator('option').allTextContents(), expectedLabels);
+    const createdAt = page.locator('.draft-run-created-at');
+    async function checkSelection(run) {
+      assert.equal(await picker.inputValue(), run.id);
+      const time = await wait(createdAt.locator('time'));
+      assert.equal(await time.getAttribute('datetime'), run.created_at);
+      assert.equal(await time.textContent(), formatVersionTime(run.created_at));
+      assert.equal(await picker.getAttribute('aria-describedby'), await createdAt.getAttribute('id'));
+      assert.ok(await createdAt.evaluate(node => node.previousElementSibling?.querySelector('select')?.getBoundingClientRect().bottom <= node.getBoundingClientRect().top));
+      await checkFit(page, width, ['.draft-run-panel select', '.draft-run-created-at']);
+    }
+    await checkSelection(second);
+    await picker.selectOption(first.id);
+    const adoption = page.getByRole('group', { name: 'Chọn nhận bản nháp', exact: true });
+    await wait(adoption.getByText(olderDraft.project.draft.title, { exact: true }));
+    await checkSelection(first);
+
+    await page.reload();
+    await openRuns();
+    assert.deepEqual(await picker.locator('option').allTextContents(), expectedLabels);
+    await checkSelection(first);
+    await sameWrites(before);
+  }],
   ['tien-do-tao-nhap', async ({ page, project, projectPath, width }) => {
     const runId = uuid();
     const runPath = projectPath + '/draft-runs/' + runId;
