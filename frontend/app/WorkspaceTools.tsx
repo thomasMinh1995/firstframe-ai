@@ -92,9 +92,9 @@ export function WorkspaceNavigation({project,tourStep,draftRun,briefChanged,mobi
 
 type Tool={id:WorkspaceTool;label:string;target:string;available:boolean};
 type NavigationRun=DraftRun&{workflow_items?:{id:string;kind:string;status:string;children:{id:string;kind:string;status:string}[]}[]};
-export function WorkspaceTools({project,saved,dirty,busy,run,steps,timing,briefChanged,onAnalyze}: {
+export function WorkspaceTools({project,saved,dirty,busy,run,steps,timing,briefChanged,storyPlanProgressHost,onAnalyze}: {
   project:Project;saved:Project;dirty:boolean;busy:boolean;run:NavigationRun|null;steps:OperationStep[];
-  timing:{kind:OperationKind;finishedAt:number|null}|null;briefChanged:boolean;onAnalyze:()=>void;
+  timing:{kind:OperationKind;finishedAt:number|null}|null;briefChanged:boolean;storyPlanProgressHost:HTMLDivElement|null;onAnalyze:()=>void;
 }) {
   const stage=useWorkspaceStage(project.id),group=workspaceGroup(stage),selectId=useId();
   const [selected,setSelected]=useState<{stage:string;tool:WorkspaceTool}|null>(null);
@@ -121,6 +121,11 @@ export function WorkspaceTools({project,saved,dirty,busy,run,steps,timing,briefC
   const live=timing&&toolOperations[current]?.includes(timing.kind)?steps:[];
   const runKinds:Partial<Record<WorkspaceTool,string[]>>={plan:['plan','plan_review'],outline:['outline'],write:['write'],review:['review','review_scene']};
   const runSteps=run?.workflow_items?.filter(item=>runKinds[current]?.includes(item.kind)).flatMap(item=>item.children.length?item.children:[item])??[];
+  const processing=live.some(step=>step.status==='active')||runSteps.some(step=>step.status==='running');
+  const planRunNeedsAttention=current==='plan'&&runSteps.some(step=>
+    ['running','needs_input','warning','failed','interrupted'].includes(step.status));
+  const planProgressTarget=stage==='workspace-draft'&&current==='plan'&&!planRunNeedsAttention
+    ?storyPlanProgressHost:null;
   const runLabels:Record<string,string>={plan:'Tạo Story plan',plan_review:'Đối chiếu Story plan',outline:'Tạo dàn cảnh',write:'Viết nội dung cảnh',review:'Góp ý kịch bản',review_scene:'Góp ý cảnh'};
   const runStates:Record<string,string>={pending:'Chờ bước trước',running:'Đang xử lý',completed:'Đã có kết quả',needs_input:'Cần bạn xem',warning:'Cần kiểm tra',failed:'Chưa hoàn tất',interrupted:'Gián đoạn',cancelled:'Đã hủy',skipped:'Chưa thực hiện',unknown:'Chưa rõ trạng thái'};
   const copy=progressCopy[progressLanguage(project.response_language)];
@@ -133,6 +138,13 @@ export function WorkspaceTools({project,saved,dirty,busy,run,steps,timing,briefC
   }
   const next=workspaceNextStep(stage,project,briefChanged,!!run);
   const nextCopy=stage==='workspace-idea'?'Bắt đầu từ một quan sát, hành động hoặc chi tiết đời sống.':stage==='workspace-choices'?'Trả lời, để mở hoặc chỉnh lựa chọn trước khi yêu cầu AI tạo Story plan.':stage==='workspace-draft'?'Đọc và sửa Story plan; bạn quyết định khi nào chuyển sang dàn cảnh.':stage==='workspace-outline'?'Tự dựng cảnh hoặc yêu cầu gợi ý, rồi lưu bản nguồn bạn muốn viết tiếp.':stage==='workspace-script'?'Tự viết và sửa từng cảnh; yêu cầu AI hỗ trợ khi cần.':'Đọc đúng bản đã lưu, chọn phiên bản rồi xuất PDF.';
+  const processDetails=process.length>0&&<details className="workspace-tool-process" key={`${project.id}:${current}`} open={planRunNeedsAttention||(!planProgressTarget&&wideLayout)}>
+      <summary>Tiến trình · {tools.find(t=>t.id===current)?.label}<span>{processing?'Đang xử lý':planRunNeedsAttention?'Cần bạn xem':'Nội dung đã lưu'}</span></summary>
+      <ol>{process.map(step=><li key={step.label} data-state={step.status}><span aria-hidden="true">{step.status==='available'?'✓':step.status==='unsaved'?'…':'○'}</span><div>{step.label}<small>{step.detail}</small></div><em>{step.status==='available'?'Đã có':step.status==='unsaved'?'Chờ lưu':'Chưa có'}</em></li>)}</ol>
+      {live.length>0&&<details open={timing?.finishedAt===null}><summary>Các bước của lượt xử lý gần nhất</summary><ol>{live.map(s=><li key={`${s.stage}:${s.occurrence}`}><span aria-hidden="true">{s.status==='completed'?'✓':s.status==='failed'?'!':'…'}</span><div>{copy.stages[s.stage]??copy.other}</div><em>{copy[s.status]}</em></li>)}</ol></details>}
+      {runSteps.length>0&&<details open><summary>Các bước của lượt tạo đang có</summary><ol>{runSteps.map((s,i)=><li key={s.id}><span aria-hidden="true">{s.status==='completed'?'✓':s.status==='running'?'…':'○'}</span><div>{runLabels[s.kind]??'Xử lý bản nháp'}{s.scene_id?` · ${project.screenplay?.scenes.find(scene=>scene.id===s.scene_id)?.heading||saved.screenplay?.scenes.find(scene=>scene.id===s.scene_id)?.heading||`Cảnh ${i+1}`}`:runSteps.length>1?` · ${i+1}`:''}</div><em>{runStates[s.status]??'Chưa rõ trạng thái'}</em></li>)}</ol></details>}
+      {run&&<p className="storage-note">Lượt tạo hiện có: {run.completed_scenes}/{run.total_scenes||'…'} cảnh đã giữ. <button type="button" className="secondary" onClick={()=>openWorkspaceTarget('draft-run')}>Mở đúng tiến độ</button></p>}
+    </details>;
   return <section className="workspace-tools-at-hand" aria-label="Công cụ trong workspace">
     <div className="workspace-next" data-idea-action={next.target==='analyze'||undefined}><div><span>Bước tiếp theo</span><p>{nextCopy}</p></div>
       <button type="button" disabled={busy||(next.target==='analyze'&&!project.idea.trim())} onClick={()=>{
@@ -149,11 +161,6 @@ export function WorkspaceTools({project,saved,dirty,busy,run,steps,timing,briefC
         <button type="button" className="secondary" disabled={busy} onClick={()=>openWorkspaceTarget('draft-run')}>Tiến độ bản nháp</button>
       </div>
     </div>
-    {process.length>0&&<details className="workspace-tool-process" key={`${project.id}:${current}`} open={wideLayout}><summary>Tiến trình · {tools.find(t=>t.id===current)?.label}<span>{live.some(s=>s.status==='active')||runSteps.some(s=>s.status==='running')?'Đang xử lý':'Nội dung đã lưu'}</span></summary>
-      <ol>{process.map(step=><li key={step.label} data-state={step.status}><span aria-hidden="true">{step.status==='available'?'✓':step.status==='unsaved'?'…':'○'}</span><div>{step.label}<small>{step.detail}</small></div><em>{step.status==='available'?'Đã có':step.status==='unsaved'?'Chờ lưu':'Chưa có'}</em></li>)}</ol>
-      {live.length>0&&<details open={timing?.finishedAt===null}><summary>Các bước của lượt xử lý gần nhất</summary><ol>{live.map(s=><li key={`${s.stage}:${s.occurrence}`}><span aria-hidden="true">{s.status==='completed'?'✓':s.status==='failed'?'!':'…'}</span><div>{copy.stages[s.stage]??copy.other}</div><em>{copy[s.status]}</em></li>)}</ol></details>}
-      {runSteps.length>0&&<details open><summary>Các bước của lượt tạo đang có</summary><ol>{runSteps.map((s,i)=><li key={s.id}><span aria-hidden="true">{s.status==='completed'?'✓':s.status==='running'?'…':'○'}</span><div>{runLabels[s.kind]??'Xử lý bản nháp'}{s.scene_id?` · ${project.screenplay?.scenes.find(scene=>scene.id===s.scene_id)?.heading||saved.screenplay?.scenes.find(scene=>scene.id===s.scene_id)?.heading||`Cảnh ${i+1}`}`:runSteps.length>1?` · ${i+1}`:''}</div><em>{runStates[s.status]??'Chưa rõ trạng thái'}</em></li>)}</ol></details>}
-      {run&&<p className="storage-note">Lượt tạo hiện có: {run.completed_scenes}/{run.total_scenes||'…'} cảnh đã giữ. <button type="button" className="secondary" onClick={()=>openWorkspaceTarget('draft-run')}>Mở đúng tiến độ</button></p>}
-    </details>}
+    {planProgressTarget ? createPortal(processDetails,planProgressTarget) : processDetails}
   </section>;
 }

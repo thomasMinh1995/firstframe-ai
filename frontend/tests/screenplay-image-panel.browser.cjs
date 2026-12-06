@@ -230,10 +230,22 @@ const { openScriptScene } = require('./screenplay-browser-helpers.cjs');
     await frozen.locator(':scope > summary').click();
     await frozen.getByLabel('Bản đã chọn để tải lại').selectOption(choiceA.id);
     await picture(frozen, imageA).waitFor();
-    await page.route(`**${imagePath(imageA)}/image`, route => route.fulfill({status:404}));
     await toggle.uncheck();
     assert.equal(await frozen.locator('img').count(), 0);
-    await toggle.check();
+    const missingImageUrl = `${api}${imagePath(imageA)}/image`;
+    await page.route(missingImageUrl, route => route.fulfill({status:404}));
+    // Reopen the saved PDF in a new document so Chromium can't reuse the decoded image.
+    await openReader();
+    await frozen.locator(':scope > summary').click();
+    await frozen.getByLabel('Bản đã chọn để tải lại').selectOption(choiceA.id);
+    await Promise.all([
+      page.waitForResponse(response => response.url() === missingImageUrl && response.status() === 404),
+      (async () => {
+        await toggle.check();
+        // Scroll to the scene to trigger lazy loading of its image.
+        await frozen.locator(`[data-reading-scene="${sceneId}"] > h4`).scrollIntoViewIfNeeded();
+      })(),
+    ]);
     await frozen.getByText(/Tệp ảnh thiếu hoặc lỗi/).waitFor();
     await frozen.getByText(sceneA, {exact:true}).waitFor();
     latest = await decide(await json(url), imageA, 'discard');

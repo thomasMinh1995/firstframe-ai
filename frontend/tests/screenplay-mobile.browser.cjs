@@ -385,6 +385,14 @@ const cases = [
       await wait(status.getByText('Đang chạy · Tạo story plan', { exact: true }));
       assert.match(await status.innerText(), /Đã lưu trong lượt này · Làm rõ/);
       assert.deepEqual((await apiRequest(projectPath)).screenplay, project.screenplay);
+      await (await openWorkspaceNavigation(page)).locator('button[aria-controls="workspace-draft"]').click();
+      const planProgress = page.locator('.workspace-tool-process').filter({ hasText: 'Tiến trình · Story plan' });
+      await wait(planProgress.getByText('Đang xử lý', { exact: true }).first());
+      assert.equal(await planProgress.evaluate(node => node.open), true, 'An active Story plan run must stay expanded.');
+      assert.ok(await planProgress.evaluate(node =>
+        node.compareDocumentPosition(document.querySelector('.story-draft-overview')) & Node.DOCUMENT_POSITION_FOLLOWING));
+      await openWorkspaceNavigation(page);
+      await button(page, 'Tùy chọn: tạo nháp tự động').click();
     } finally {
       await controls({ hold_provider_stage: null, release: true });
     }
@@ -496,6 +504,33 @@ const cases = [
     await button(suggestions, 'Gợi ý danh sách cảnh ban đầu').click();
     await wait(button(suggestions, 'Dùng danh sách này'));
     assert.deepEqual((await apiRequest(projectPath)).scene_outline.scenes, []);
+  }],
+  ['noi-dung-khung-truyen-truoc-tien-trinh', async ({ page, project, width }) => {
+    await openProject(page, project.id);
+    const before = await fixtureState();
+    const nav = await openWorkspaceNavigation(page);
+    await nav.locator('button[aria-controls="workspace-draft"]').press('Enter');
+
+    const draft = await wait(page.locator('.working-draft'));
+    const overview = await wait(draft.locator('.story-draft-overview'));
+    await wait(overview.getByText(project.draft.logline, { exact: true }));
+    const milestones = draft.locator('.story-draft-path');
+    for (const part of ['Mở đầu', 'Phần giữa', 'Kết thúc']) {
+      await wait(milestones.getByRole('heading', { name: new RegExp(`^${part}(?: · |$)`) }).first());
+    }
+    const progress = page.locator('.workspace-tool-process').filter({ hasText: 'Tiến trình · Story plan' });
+    const summary = await wait(progress.locator(':scope > summary'));
+    assert.ok(await progress.evaluate(node =>
+      ['.story-draft-overview', '.story-draft-path'].every(selector =>
+        node.compareDocumentPosition(document.querySelector(selector)) & Node.DOCUMENT_POSITION_PRECEDING)),
+    'Saved Story plan summary and milestones must precede the progress disclosure.');
+    assert.equal(await progress.evaluate(node => node.open), false);
+    await summary.press('Enter');
+    await wait(progress.getByText('Nguồn đã lưu cùng dự án.', { exact: true }));
+    await summary.press('Enter');
+    assert.equal(await progress.evaluate(node => node.open), false);
+    await checkFit(page, width, ['.story-draft-overview', '.story-draft-path', '.workspace-tool-process']);
+    await sameWrites(before);
   }],
   ['lam-ro-va-khung-truyen', async ({ page, width }) => {
     const blank = await apiRequest('/api/projects', 'POST', undefined, 201);
