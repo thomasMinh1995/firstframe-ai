@@ -964,10 +964,16 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           </section>
         </fieldset>}
         {library && <SavedLibrary key={project.id} project={saved ?? project} busy={!!busy}
-          onRestoreScreenplay={id => run("Đang khôi phục kịch bản…", async () => {
-            const next = await persist(); if (!next) return;
-            accept(await projectRequest(`/${next.id}/screenplay-versions/${id}/restore`, "POST", {revision: next.revision}));
-          })}
+          onRestoreScreenplay={async id => {
+            let version: number | null = null;
+            await run("Đang khôi phục kịch bản…", async () => {
+              const next = await persist(); if (!next) return;
+              const restored = await projectRequest(`/${next.id}/screenplay-versions/${id}/restore`, "POST", {revision: next.revision});
+              accept(restored);
+              version = restored.screenplay?.version ?? null;
+            });
+            return version;
+          }}
           outline={<>
             <section className="panel"><h3>Dàn cảnh đang lưu</h3>
               {project.scene_outline ? <SavedOutline outline={project.scene_outline} /> : <p>Chưa có dàn cảnh đã lưu.</p>}

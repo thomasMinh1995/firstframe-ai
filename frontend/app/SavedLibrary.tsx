@@ -13,13 +13,15 @@ import "./savedLibrary.css";
 
 export function SavedLibrary({project, busy, outline, storyPlan, onRestoreScreenplay}: {
   project: Project; busy: boolean; outline: ReactNode; storyPlan: ReactNode;
-  onRestoreScreenplay: (id: string) => Promise<void>;
+  onRestoreScreenplay: (id: string) => Promise<number | null>;
 }) {
   const [tab, setTab] = useState("script");
   const [versionId, setVersionId] = useState("current");
+  const [restoredVersion, setRestoredVersion] = useState<number | null>(null);
   const [sourceId, setSourceId] = useState<string | null>(project.screenplay?.scenes[0]?.id ?? null);
   const [preview, setPreview] = useState<{sketch: SceneSketch; heading: string; trigger: HTMLButtonElement} | null>(null);
   const sourceClose = useRef<HTMLButtonElement>(null);
+  const restoreNotice = useRef<HTMLParagraphElement>(null);
   const mobileClose = useRef<HTMLButtonElement>(null);
   const sourceOpener = useRef<HTMLButtonElement | null>(null);
   const sourceTriggers = useRef(new Map<string, HTMLButtonElement>());
@@ -27,6 +29,7 @@ export function SavedLibrary({project, busy, outline, storyPlan, onRestoreScreen
   const versions = screenplayVersions(project);
   const selected = versions.find(version => version.id === versionId) ?? versions[0];
   const script = selected?.screenplay;
+  const confirmedVersion = selected?.id === "current" && script?.version === restoredVersion ? restoredVersion : null;
   const selectedScene = script?.scenes.find(scene => scene.id === sourceId);
   const source = script?.source_outline.scenes.find(scene => scene.id === selectedScene?.source_scene_id);
   const images = script ? screenplaySketches(project, script.source_outline) : {};
@@ -35,6 +38,7 @@ export function SavedLibrary({project, busy, outline, storyPlan, onRestoreScreen
     const version = versions.find(item => item.id === id);
     if (!version) return;
     sourceOpener.current = null;
+    setRestoredVersion(null);
     setVersionId(id);
     setSourceId(version.screenplay.scenes[0]?.id ?? null);
     setPreview(null);
@@ -47,6 +51,10 @@ export function SavedLibrary({project, busy, outline, storyPlan, onRestoreScreen
     setSourceId(firstSceneId);
     setPreview(null);
   }, [project.screenplay?.id, project.screenplay?.version, firstSceneId]);
+
+  useEffect(() => {
+    if (confirmedVersion !== null) restoreNotice.current?.focus();
+  }, [confirmedVersion]);
 
   function closeSource() {
     const opener = sourceOpener.current;
@@ -75,7 +83,7 @@ export function SavedLibrary({project, busy, outline, storyPlan, onRestoreScreen
     <header className="library-heading"><h2>Bản đã lưu</h2><p>{project.title}</p></header>
     <nav className="library-tabs" aria-label="Loại nội dung đã lưu">
       {([["script","Kịch bản"],["outline","Dàn cảnh"],["plan","Story plan"]] as const).map(([id,label]) =>
-        <button key={id} type="button" aria-pressed={tab===id} onClick={() => {setTab(id); setPreview(null);}}>{label}</button>)}
+        <button key={id} type="button" aria-pressed={tab===id} onClick={() => {setTab(id); setPreview(null); setRestoredVersion(null);}}>{label}</button>)}
     </nav>
     {tab === "script" && (selected && script ? <div className="library-layout">
       <aside className="library-versions" aria-label="Các phiên bản kịch bản">
@@ -98,6 +106,9 @@ export function SavedLibrary({project, busy, outline, storyPlan, onRestoreScreen
           <ScreenplayVersionInfo id={versionInfoId} version={selected} />
           <span className="library-tag">Chỉ đọc</span>
         </div>
+        {confirmedVersion !== null && <p ref={restoreNotice} className="library-restore-notice" role="status" tabIndex={-1}>
+          Đã khôi phục kịch bản. Bản hiện tại · <strong>Phiên bản {confirmedVersion}.</strong>
+        </p>}
         {!script.scenes.length && <p className="library-empty">Kịch bản này chưa có cảnh.</p>}
         <div className={`library-reading-layout${source ? " has-source" : ""}`}>
           <div className="library-scenes">{script.scenes.map((scene,index) => {
@@ -135,7 +146,7 @@ export function SavedLibrary({project, busy, outline, storyPlan, onRestoreScreen
           </aside>}
         </div>
         {selected.id !== "current" && <div className="library-restore"><p>Khôi phục giữ bản hiện tại trong lịch sử; Story plan và Dàn cảnh vẫn được giữ.</p>
-          <button type="button" onClick={() => void onRestoreScreenplay(selected.id)}>Khôi phục kịch bản này</button></div>}
+          <button type="button" onClick={async () => setRestoredVersion(await onRestoreScreenplay(selected.id))}>Khôi phục kịch bản này</button></div>}
         <p className="library-history-note">Đang đọc bản đã lưu. Đối chiếu Dàn cảnh không thay đổi nội dung hoặc khôi phục phiên bản.</p>
       </section>
     </div> : <section className="library-empty"><h3>Chưa có kịch bản đã lưu</h3><p>Bắt đầu viết từ Dàn cảnh, rồi lưu kịch bản để đọc và đối chiếu tại đây.</p>
