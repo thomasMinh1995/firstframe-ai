@@ -390,6 +390,13 @@ html:has(.feedback-popup[open]) { overflow: hidden; }
  .story-workspace .workspace-rail { position:relative; top:auto; }
  .story-workspace .save-toolbar { top:8px; }
  .story-workspace button { min-height:44px; }
+
+ .story-workspace:not(.library-workspace) { padding-top:12px; }
+ .story-workspace:not(.library-workspace) .intro { padding-bottom:12px; margin-bottom:8px; }
+ .story-workspace .tour-help { margin-bottom:8px; }
+ .story-workspace .project-switcher { padding-block:8px; margin-bottom:8px; }
+ .story-workspace [data-workspace-stage="workspace-idea"] > summary { min-height:44px; }
+ .story-workspace [data-workspace-stage="workspace-idea"] > summary .stage-toggle { display:none; }
 }
 .story-workspace .story-draft-overview .story-field h3,.story-workspace .story-draft-caption,.story-workspace .story-draft-context > summary,.story-workspace .workspace-author-context > summary span,.story-workspace .clarification-question > span,.story-workspace .clarification-answer > span,.story-workspace .clarification-you,.story-workspace .scene-outline > .scene-heading .eyebrow { color:var(--muted); }
 
