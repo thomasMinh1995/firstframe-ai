@@ -2,6 +2,7 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),{randomUUID:uuid}=require('node:crypto');
 const {checkExportKeyboardNavigation}=require('./screenplay-browser-helpers.cjs');
 const {checkStoryPlanProgressNavigation}=require('./story-plan-progress-navigation.browser.cjs');
+const {checkStoryPlanReaderFocus}=require('./story-plan-reader-focus.browser.cjs');
 const {checkResumeScreenplayScene}=require('./resume-screenplay-scene.browser.cjs');
 const {checkDraftReaderContentFirst}=require('./draft-reader-content-first.browser.cjs');
 const {checkExportSaveFocus}=require('./screenplay-export-save-focus.browser.cjs');
@@ -87,6 +88,7 @@ const {checkExportSaveFocus}=require('./screenplay-export-save-focus.browser.cjs
  console.log('PASS M3 context: closed support, no writes/AI on toggles/navigation, exact frozen source, duplicate titles/reordered M2, current kept choice, stale warning, missing asset, save without image, 3 widths');
  await context.close();await browser.close();
  await checkStoryPlanProgressNavigation();
+ await checkStoryPlanReaderFocus();
  await checkResumeScreenplayScene();
  await checkDraftReaderContentFirst();
  await checkExportSaveFocus();

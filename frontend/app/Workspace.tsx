@@ -2,6 +2,7 @@
 import {selectReadScreenplay,downloadScreenplayPdf} from "./screenplayExport";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {DraftRunPanel} from "./DraftRunPanel";
 import {confirmedAdoption} from "./draftWorkflowActions";
 import {draftRunActionLabel,startOrOpenDraftRun,runRequest,runPath,type DraftRun} from "./draftRunsApi";
@@ -53,8 +54,9 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const streamEpoch = useRef(0);
   const activeProjectId = useRef(project?.id);
   activeProjectId.current = project?.id;
-  const [planReading, setPlanReading] = useState<PlanReading | null>(null);
-  const visiblePlanReading = planReading?.projectId === project?.id ? planReading : null;
+  const [planReading, setPlanReading] = useState<(PlanReading & {open: boolean}) | null>(null);
+  const currentPlanReading = planReading?.projectId === project?.id ? planReading : null;
+  const visiblePlanReading = currentPlanReading?.open ? currentPlanReading : null;
   const [sketchProgress, setSketchProgress] = useState<ScreenplaySketchProgress | null>(null);
   const sketchRequest = useRef<string | null>(null);
   useEffect(() => { streamEpoch.current++; sketchRequest.current = null; setPlanReading(null); setSketchProgress(null); }, [project?.id]);
@@ -291,6 +293,11 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     }
   }
 
+  function setPlanReaderOpen(open: boolean) {
+    flushSync(() => setPlanReading(reading => reading && {...reading, open}));
+    openWorkspaceTarget(open ? "workspace-draft" : "workspace-reopen-plan-reading");
+  }
+
   function action(kind: "analyze" | "plan" | "review", confirmedKey?: string) {
     if (operation.current) return;
     if (kind === "plan" && confirmedKey !== decisionKey) return;
@@ -315,7 +322,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         }, progressLanguage(next.response_language), undefined, kind === "plan" ? event => {
           if (!current()) return;
           receivedCheckpoint = true;
-          setPlanReading({projectId: next.id, generation: event.project.plan_generations!.find(g => g.id === event.generation_id)!, status: "pending"});
+          setPlanReading({projectId: next.id, generation: event.project.plan_generations!.find(g => g.id === event.generation_id)!, status: "pending", open: true});
         } : undefined);
         if (!current()) return;
         if (receivedCheckpoint) setPlanReading(previous => {
@@ -613,7 +620,11 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         {library && error && <p className="error" role="alert">{error}</p>}
         {!library && saved && <WorkspaceTools key={project.id} project={project} saved={saved} dirty={dirty} busy={!!busy} hasSaveError={!!saveError} run={projectBlockingRun} steps={steps} timing={operationTiming} briefChanged={briefChanged}
           storyPlanProgressHost={storyPlanProgressHost} onAnalyze={()=>action("analyze")} />}
-        {visiblePlanReading && <PlanCheckpointReader reading={visiblePlanReading} onClose={() => setPlanReading(null)} />}
+        {currentPlanReading && <div data-progress-stage="workspace-draft">
+          {visiblePlanReading && <PlanCheckpointReader reading={visiblePlanReading} onClose={() => setPlanReaderOpen(false)} />}
+          <button type="button" className="secondary" id="workspace-reopen-plan-reading" hidden={!!visiblePlanReading}
+            onClick={() => setPlanReaderOpen(true)}>Mở bản đọc sớm</button>
+        </div>}
         {(!completedPlan || visiblePlanReading || !project.draft) && operationProgress}
         {visiblePlanReading && storyPlanProgressSlot}
         {/* Modal dialogs escape inert ancestors; their own fieldset locks edits while Close stays usable. */}
@@ -696,7 +707,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             })}}/>
           {project.draft && <section hidden={!!visiblePlanReading && visiblePlanReading.generation.applied_revision !== null
             && JSON.stringify(project.draft) === JSON.stringify(visiblePlanReading.generation.draft)} className="panel form-stack working-draft" data-workspace-stage="workspace-draft">
-            <h2 id="workspace-draft" data-tour="draft" tabIndex={-1}>{workspaceStepLabels.draft}</h2>
+            <h2 id={visiblePlanReading ? undefined : "workspace-draft"} data-tour="draft" tabIndex={-1}>{workspaceStepLabels.draft}</h2>
             {selectedFeedback && !selectedCard && <aside className="revision-note" aria-labelledby="selected-feedback-title">
               <h4 id="selected-feedback-title" tabIndex={-1}>Góp ý bạn đang cân nhắc</h4>
               <p>{feedbackGuidance.vi}</p>
