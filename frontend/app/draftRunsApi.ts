@@ -45,5 +45,8 @@ export async function candidateRequest(path:string,method='GET',body?:unknown):P
  const r=await request(path,method,body) as Candidate;
  if(!r||!Number.isInteger(r.revision)||!isProject(r.project)||r.project.id!==path.split('/')[1])throw Error('Bản nháp trả về không hợp lệ.');return r;
 }
-export const statusLabels={running:'Đang tạo',needs_input:'Cần bạn xem phần còn thiếu',ready:'Bản nháp đã sẵn sàng',partial:'Đã giữ một phần',failed:'Chưa tạo được bản nháp',interrupted:'Bị gián đoạn',cancelled:'Đã hủy'};
+export const statusLabels:Record<DraftRun['status'],string>={
+ running:'Đang tạo',needs_input:'Cần làm rõ',ready:'Sẵn sàng',partial:'Đã giữ một phần',
+ failed:'Chưa hoàn tất',interrupted:'Gián đoạn',cancelled:'Đã hủy',
+};
 export const stepLabels:Record<string,string>={prepare:'Giữ nguồn ý tưởng',clarify:'Đọc ý tưởng',plan:'Tạo story plan',plan_review:'Đối chiếu story plan',outline:'Tạo dàn cảnh',write:'Viết nội dung cảnh',review:'Chuẩn bị góp ý',done:'Hoàn tất'};
