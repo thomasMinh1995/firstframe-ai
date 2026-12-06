@@ -480,7 +480,8 @@ if (require.main === module) (async () => {
     for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
       t = await setup(browser, { projects: [readingProject], viewport }); ({ page, mock } = t);
       const reading = page.locator('.story-draft-editor');
-      assert.match(await reading.innerText(), /Bản đang viết · Đã lưu/);
+      assert.match(await reading.innerText(), /Bản đang viết/);
+      assert.equal(await page.locator('#save-status').innerText(), 'Đã lưu');
       assert.equal(await reading.locator('.story-field-title .story-field-value').textContent(), 'Bữa cơm muộn');
       assert.equal(await reading.locator('.story-draft-path .story-field-value').first().textContent(), 'Con mở cửa.');
       assert.equal(await reading.locator('.story-draft-path > li').count(), 4);
@@ -546,7 +547,8 @@ if (require.main === module) (async () => {
       await click(page, 'Lưu thay đổi');
       await page.getByText('Đã lưu thay đổi.', { exact: true }).waitFor();
       assert.deepEqual(await buffer(page), before);
-      assert.match(await reading.innerText(), /Bản đang viết · Đã lưu/);
+      assert.match(await reading.innerText(), /Bản đang viết/);
+      assert.equal(await page.locator('#save-status').innerText(), 'Đã lưu');
       assert.deepEqual(mock.projects[0].versions, serverBefore[0].versions);
       await page.reload(); await reading.waitFor();
       assert.deepEqual(await buffer(page), before, 'save/reopen preserves the exact edited content');

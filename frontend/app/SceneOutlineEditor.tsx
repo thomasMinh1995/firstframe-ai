@@ -12,6 +12,7 @@ import { IntentDetails } from "./AuthorIntentCard";
 import { SceneHint } from "./SceneHint";
 import { revealSceneInViewport } from "./sceneViewport";
 import { revealWorkspaceTarget } from "./WorkspaceStage";
+import { workspaceStepLabels } from "./workspaceToolState";
 import type { OutlineSourceTarget, ScreenplaySourceTarget } from "./screenplaySourceNavigation";
 import { storySourceChanges } from "./sourceChanges";
 import { SourceComparison } from "./SourceComparison";
@@ -168,8 +169,8 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
     </SceneHint>;
 
   return <section className="scene-outline panel" data-workspace-stage="workspace-outline" aria-labelledby="workspace-outline">
-    <header className="scene-heading"><div><p className="eyebrow">Dàn cảnh</p>
-      <h2 id="workspace-outline" data-tour="outline" tabIndex={-1}>Kể câu chuyện qua từng cảnh</h2></div>
+    <header className="scene-heading">
+      <h2 id="workspace-outline" data-tour="outline" tabIndex={-1}>{workspaceStepLabels.outline}</h2>
       {outline && <button type="button" onClick={add} disabled={outline.scenes.length >= 60}>Tự thêm cảnh</button>}</header>
     {!outline && guide}
     {!outline ? <div className="scene-start">
@@ -289,12 +290,12 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
           {key === "sketch" && <SceneSketchPanel key={selectedScene.id} project={project} scene={selectedScene} dirty={dirty}
             onGenerate={onSketch} onInspect={onInspect} onDecide={onSketchDecision} />}
         </div>)}
-        <div className="scene-heading"><p className="storage-note">{dirty ? "Có thay đổi chưa lưu trong dự án." : "Đang xem bản đã lưu."}</p>
+        <div className="scene-heading">{dirty && <p className="storage-note">Có thay đổi chưa lưu trong dự án.</p>}
           <button type="button" onClick={onSave}>Lưu thay đổi dàn cảnh</button></div>
       </div>}
       <div className="scene-next"><button type="button" disabled={!outline.scenes.length || outline.scenes.some(s => !s.title.trim() || !s.action.trim())}
         onClick={onPrepare}>Lưu bản dàn cảnh để viết tiếp</button>
-        <SceneHint title="Viết tiếp từ bản đã lưu">Thao tác này lưu bản nguồn để đối chiếu; bắt đầu viết từng cảnh tại phần Kịch bản, lưu rồi đọc toàn bản và chọn bản để xuất kịch bản. Bạn có thể đi hết đường viết tay, không cần AI hay ảnh. Chọn nguồn chưa phải xuất bản.</SceneHint>
+        <SceneHint title="Viết tiếp từ bản đã lưu">Thao tác này lưu bản nguồn để đối chiếu. Sang {workspaceStepLabels.script} để viết từng cảnh, rồi sang {workspaceStepLabels.export} để đọc và chọn bản PDF. Bạn có thể đi hết đường viết tay, không cần AI hay ảnh. Chọn nguồn chưa phải xuất bản.</SceneHint>
         {saved.scene_handoff && <details className="scene-handoff">
           <summary>Đối chiếu bản dàn cảnh đã lưu để viết tiếp</summary>
           <p className="storage-note">Bản nguồn đã lưu: Dàn cảnh phiên bản {saved.scene_handoff.version}, revision dự án {saved.scene_handoff.project_revision} · {saved.scene_handoff.scenes.length} cảnh.</p>

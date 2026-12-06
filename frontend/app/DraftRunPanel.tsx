@@ -170,6 +170,8 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
   </div>;
  }
  const closeReader=()=>action(async()=>{setSelectedTarget(null);setEditing(false);try{sessionStorage.removeItem(`firstframe-draft-read:${id}`)}catch{}const button=readTrigger.current?.isConnected?readTrigger.current:[...document.querySelectorAll<HTMLButtonElement>('#draft-run [data-read-target]')].find(b=>b.dataset.readTarget===selectedTarget);const details=button?.closest('details');if(details)details.open=true;button?.focus();button?.scrollIntoView({block:'nearest',behavior:'auto'})});
+ const saveStatus=state.saving?'Đang lưu bản nháp riêng…':state.error?'Chưa xác nhận lưu bản nháp riêng'
+   :dirty?'Chờ tự lưu bản nháp riêng':'Bản nháp riêng đã lưu';
  const cancelButton=run&&capabilities?.canCancel&&<button type="button" className="secondary" disabled={working} onClick={()=>void cancelRun()}>{run.status==='running'?'Hủy các bước tiếp theo':'Kết thúc lượt này'}</button>;
  const controls=run&&<div className="draft-run-actions">
   {run.status!=='running'&&run.status!=='needs_input'&&cancelButton}
@@ -222,13 +224,13 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
      {!cards&&<>{controls}{run.status==='running'&&cancelButton}</>}
    </>}
    {error&&<p role="alert" className="error">{error}</p>}
-   {state.local&&<p role="status">{state.saving?'Đang lưu bản nháp riêng…':state.error?'Chưa xác nhận lưu bản nháp riêng':dirty?'Chờ tự lưu bản nháp riêng':'Bản nháp riêng đã lưu'}</p>}
+   {state.local&&!(cards&&selectedTarget)&&<p role="status">{saveStatus}</p>}
    {state.error&&<div role="alert"><p>{state.error}</p><button type="button" onClick={()=>void queue.flush(true).catch(e=>setError(e instanceof Error?e.message:String(e)))}>Thử lưu lại bản nháp</button><button type="button" disabled={state.saving} onClick={()=>{if(window.confirm('Mở lại sẽ bỏ phần candidate chưa xác nhận lưu. Hãy tải bản sao trước nếu cần giữ.'))void queue.reopen().then(()=>setError('')).catch(e=>setError(e instanceof Error?e.message:String(e)))}}>Mở lại bản nháp đã lưu</button><button type="button" onClick={()=>{const blob=new Blob([JSON.stringify(state.local,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`draft-${id}.json`;a.click();URL.revokeObjectURL(url)}}>Tải bản sao bản nháp</button></div>}
    {!cards&&intentActions}
    <div className={cards?'draft-candidate-reader':undefined} role={cards?'region':undefined} aria-label={cards?'Đọc và sửa bản nháp':undefined} hidden={cards&&!selectedTarget}>
    {cards&&selectedTarget&&<header className="draft-candidate-reader-header" aria-busy={adopting}>
      <h3>{run?draftReaderHeading(run,state.saved,selectedTarget,editing):'Bản nháp đang xem'}</h3>
-     <p>{state.saving?'Đang lưu bản nháp riêng…':state.error?'Chưa xác nhận lưu bản nháp riêng':dirty?'Có thay đổi đang chờ lưu':'Bản nháp riêng đã lưu'}</p>
+     {state.local&&<p role="status">{saveStatus}</p>}
      {adopting&&<p role="status">Đang nhận toàn bộ nháp…</p>}
      <div className="draft-reader-picker">
        <label htmlFor={readerSelectId}>Phần cần xem hoặc sửa</label>

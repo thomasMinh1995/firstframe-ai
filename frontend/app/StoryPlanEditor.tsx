@@ -69,9 +69,10 @@ export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSele
 
   return <div className="story-draft-editor" aria-label="Phác thảo đang viết">
     <div className="story-draft-intro">
-      <p className="storage-note" role="status">{dirty ? "Bản đang viết · Có thay đổi chưa lưu" : "Bản đang viết · Đã lưu"}</p>
-      <p className="storage-note">Sửa ngay tại từng card. Thay đổi tự lưu khi bạn dừng gõ; xem trạng thái ở thanh lưu.
-        Đây là story plan, chưa phải kịch bản theo cảnh.</p>
+      <p id="draft-editor-title" tabIndex={-1} className="storage-note">
+        <strong>Bản đang viết</strong>{dirty && " · Có thay đổi chưa lưu"}
+      </p>
+      <p className="storage-note">Sửa trực tiếp trên từng thẻ. Thay đổi tự lưu khi bạn dừng gõ.</p>
     </div>
     <div className="story-draft-overview">
       <Field id="draft-title" label="Tên phim tạm thời" value={draft.title} maxLength={200}

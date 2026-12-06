@@ -44,7 +44,7 @@ async function seedProject(seed, width, label) {
     ...(label === 'quay-lai-nguon' && { constraints: ['Mẹ không mở lá thư.'] }),
     response_language: 'vi',
   });
-  if (label === 'quay-lai-nguon') {
+  if (['quay-lai-nguon', 'ten-buoc-va-trang-thai-luu'].includes(label)) {
     project = await apiRequest(projectPath + '/analyze', 'POST', { revision: project.revision });
     project = await apiRequest(projectPath, 'PUT', {
       ...edit(project),
@@ -469,6 +469,8 @@ const cases = [
     await button(panel, 'Đọc nháp').click();
     const reader = await wait(panel.getByRole('region', { name: 'Đọc và sửa bản nháp', exact: true }));
     const readerChoice = reader.getByRole('group', { name: 'Chọn nhận bản nháp', exact: true });
+    await wait(reader.getByText('Bản nháp riêng đã lưu', { exact: true }));
+    assert.equal(await panel.getByText('Bản nháp riêng đã lưu', { exact: true }).count(), 1);
     await wait(readerChoice.getByText('Bản nháp AI', { exact: true }));
     await wait(readerChoice.getByText('Bản đang viết', { exact: true }));
     assert.deepEqual((await apiRequest(projectPath)).screenplay, project.screenplay);
@@ -632,6 +634,47 @@ const cases = [
       node.compareDocumentPosition(document.querySelector('.operation-details')) & Node.DOCUMENT_POSITION_FOLLOWING));
     await checkFit(page, width, ['.story-draft-overview', '.story-draft-path']);
     assert.deepEqual((await apiRequest(projectPath)).answers, ['Linh đi xa sáng nay.', '']);
+  }],
+  ['ten-buoc-va-trang-thai-luu', async ({ page, project, width }) => {
+    const steps = [
+      ['idea', 'Chất liệu'], ['choices', 'Làm rõ'], ['draft', 'Story plan'],
+      ['outline', 'Dàn cảnh'], ['script', 'Viết & sửa'], ['export', 'Đọc & xuất'],
+    ];
+    await openProject(page, project.id);
+    const before = await fixtureState();
+    const headings = [];
+    const toolNames = [];
+    const repeats = new Set();
+    for (const [step, name] of steps) {
+      const id = 'workspace-' + step;
+      const nav = await openWorkspaceNavigation(page);
+      const destination = nav.locator(`button[aria-controls="${id}"]`);
+      assert.ok((await destination.innerText()).includes(name));
+      await destination.press('Enter');
+      await page.waitForFunction(id => document.activeElement?.id === id, id);
+      headings.push(await page.locator('#' + id).innerText());
+      const picker = page.locator('.workspace-tool-picker select');
+      toolNames.push(await picker.locator('option:checked').textContent());
+      assert.equal(await page.locator('#save-status').innerText(), 'Đã lưu');
+
+      const stage = page.locator(`[data-workspace-stage="${id}"]`);
+      if (step === 'outline') {
+        const hint = button(stage, 'Thông tin: Viết tiếp từ bản đã lưu');
+        await hint.click();
+        await wait(stage.getByText(/Sang Viết & sửa để viết từng cảnh/));
+        await hint.click();
+      }
+      const process = await page.locator('.workspace-tool-process:visible').allTextContents();
+      const copy = [await stage.innerText(), ...process].join('\n');
+      for (const text of ['Bản đang viết · Đã lưu', 'Đang xem bản đã lưu', 'Nội dung đã lưu', 'Đã đồng bộ với bản lưu hiện tại.']) {
+        if (copy.includes(text)) repeats.add(text);
+      }
+      await checkFit(page, width, ['#' + id, '.workspace-tool-picker select']);
+    }
+    const expectedNames = steps.map(([, name]) => name);
+    assert.deepEqual({ headings, toolNames, repeats: [...repeats] },
+      { headings: expectedNames, toolNames: expectedNames, repeats: [] });
+    await sameWrites(before);
   }],
   ['dieu-huong-workspace', async ({ page, project, width }) => {
     await openProject(page, project.id);

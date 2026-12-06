@@ -32,7 +32,7 @@ import {PlanCheckpointReader, type PlanReading} from "./PlanCheckpointReader";
 import { OnboardingTour, useOnboarding } from "./OnboardingTour";
 import type { TourStep } from "./onboardingState";
 import { applyProgress, progressCopy, progressLanguage, type OperationStep } from "./progressState";
-import { workspaceFallbackStage } from "./workspaceToolState";
+import { workspaceFallbackStage, workspaceStepLabels } from "./workspaceToolState";
 import { feedbackGuidance, sectionLabels } from "./storyLabels";
 import { responseLanguageLabels, type ResponseLanguage } from "./language";
 import type { EvaluationFinding, RevisionNote } from "./apiClient";
@@ -601,7 +601,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         {visiblePlanReading && storyPlanProgressSlot}
         {/* Modal dialogs escape inert ancestors; their own fieldset locks edits while Close stays usable. */}
         {!library && <fieldset inert={!!busy} aria-busy={!!busy} className="project-fields">
-          <WorkspaceStage key={`${project.id}:idea`} id="workspace-idea" tourStep="idea" title="Khoảnh khắc bạn muốn kể"
+          <WorkspaceStage key={`${project.id}:idea`} id="workspace-idea" tourStep="idea" title={workspaceStepLabels.idea}
             complete={!!project.analysis && !briefChanged} preview={project.idea || "Bắt đầu bằng một khoảnh khắc nhỏ."}>
             <label htmlFor="idea">Khoảnh khắc, kỷ niệm hoặc tình huống của bạn</label>
             <p className="storage-note" id="idea-help">Một cử chỉ, âm thanh hay chuyện vui/khó xử đều có thể bắt đầu câu chuyện.
@@ -646,11 +646,11 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               onClick={() => projectBlockingRun ? void startDraftRun(projectBlockingRun) : action("analyze")}>{draftRunActionLabel(projectBlockingRun)??"Cùng làm rõ ý tưởng"}</button>}
           </WorkspaceStage>
           {saved && <details className="workspace-author-context">
-            <summary>Ý đồ và lựa chọn đã lưu <span>{dirty ? "Có thay đổi chưa lưu" : "Bản đã lưu"}</span></summary>
+            <summary>Ý đồ và lựa chọn đã lưu{dirty && <span>Có thay đổi chưa lưu</span>}</summary>
             <AuthorIntentCard context={saved.author_context} revision={saved.revision} dirty={dirty} canEditAnswers={!briefChanged} />
           </details>}
           {project.analysis && !briefChanged && <WorkspaceStage key={`${project.id}:choices:${project.analysis.artifact_id}`}
-            id="workspace-choices" tourStep="choices" title="2. Những lựa chọn của bạn" complete={!!project.draft}
+            id="workspace-choices" tourStep="choices" title={workspaceStepLabels.choices} complete={!!project.draft}
             preview={`${project.analysis.missing_information.filter((_, i) => project.answers[i]?.trim()).length}/${project.analysis.missing_information.length} câu đã trả lời · Mở để xem hoặc sửa`}>
             <div>
             <ClarificationConversation key={`${project.id}:${project.analysis.artifact_id}`}
@@ -679,8 +679,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             })}}/>
           {project.draft && <section hidden={!!visiblePlanReading && visiblePlanReading.generation.applied_revision !== null
             && JSON.stringify(project.draft) === JSON.stringify(visiblePlanReading.generation.draft)} className="panel form-stack working-draft" data-workspace-stage="workspace-draft">
-            <h2 id="workspace-draft" data-tour="draft" tabIndex={-1}>Story plan đang làm việc</h2>
-            <h3 id="draft-editor-title" tabIndex={-1}>Đọc và sửa ngay tại card</h3>
+            <h2 id="workspace-draft" data-tour="draft" tabIndex={-1}>{workspaceStepLabels.draft}</h2>
             {selectedFeedback && !selectedCard && <aside className="revision-note" aria-labelledby="selected-feedback-title">
               <h4 id="selected-feedback-title" tabIndex={-1}>Góp ý bạn đang cân nhắc</h4>
               <p>{feedbackGuidance.vi}</p>
@@ -808,7 +807,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             onPrepare={() => void run("Đang lưu bản nguồn viết tiếp…", async () => {
               const next = await persist();
               if (!next?.scene_handoff) throw new Error("Cần tên và diễn tiến cho từng cảnh trước khi chuẩn bị bản viết tiếp.");
-              setNotice(`Đã lưu bản dàn cảnh phiên bản ${next.scene_handoff.version}. Có thể bắt đầu soạn thủ công tại phần Kịch bản; chưa tự tạo nội dung kịch bản.`);
+              setNotice(`Đã lưu bản dàn cảnh phiên bản ${next.scene_handoff.version}. Mở ${workspaceStepLabels.script} để bắt đầu soạn từng cảnh.`);
               const target=document.getElementById("workspace-script");revealWorkspaceTarget(target);target?.scrollIntoView({block:"start"});target?.focus({preventScroll:true});
             })} />}
           {saved && <ScreenplayEditor initialScene={adoptedScene} onInitialSceneOpened={()=>setAdoptedScene(null)} busy={!!busy} key={`script:${project.id}`} project={project} savedProject={saved} dirty={dirty}

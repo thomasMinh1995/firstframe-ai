@@ -6,7 +6,7 @@ import type {DraftRun} from './draftRunsApi';
 import type {TourStep} from './onboardingState';
 import {progressCopy,progressLanguage,type OperationKind,type OperationStep} from './progressState';
 import {openWorkspaceTarget,revealWorkspaceTarget} from './WorkspaceStage';
-import {workspaceGroup,workspaceJourney,workspaceNextStep,workspaceToolSteps,toolOperations,type WorkspaceTool,type WorkspaceToolSelection} from './workspaceToolState';
+import {workspaceGroup,workspaceJourney,workspaceNextStep,workspaceToolSteps,workspaceStepLabels,toolOperations,type WorkspaceTool,type WorkspaceToolSelection} from './workspaceToolState';
 import './workspaceTools.css';
 
 const changedClarificationLabel='Nguồn đã thay đổi · cần làm rõ lại';
@@ -100,17 +100,17 @@ export function WorkspaceTools({project,saved,dirty,busy,run,steps,timing,briefC
   const [selected,setSelected]=useState<{stage:string;tool:WorkspaceTool}|null>(null);
   const wideLayout=useWorkspaceWideLayout();
   const tools:Tool[]=group==='idea'?[
-    {id:'moment',label:'Khoảnh khắc',target:'idea',available:true},
-    {id:'clarify',label:'Làm rõ',target:'workspace-choices',available:!!project.analysis&&!briefChanged},
+    {id:'moment',label:workspaceStepLabels.idea,target:'idea',available:true},
+    {id:'clarify',label:workspaceStepLabels.choices,target:'workspace-choices',available:!!project.analysis&&!briefChanged},
     {id:'limits',label:'Điều muốn giữ',target:'constraints',available:true},
   ]:group==='finish'?[
-    {id:'reader',label:'Đọc toàn bộ',target:'workspace-export',available:!!saved.screenplay},
+    {id:'reader',label:workspaceStepLabels.export,target:'workspace-export',available:!!saved.screenplay},
     {id:'selection',label:'Chọn bản xuất',target:'workspace-export-choice',available:!!saved.screenplay},
     {id:'pdf',label:'Bản PDF đã giữ',target:'workspace-export-pdf',available:!!saved.screenplay_handoff},
   ]:[
-    {id:'plan',label:'Story plan',target:'workspace-draft',available:!!project.draft},
-    {id:'outline',label:'Dàn cảnh',target:'workspace-outline',available:!!project.draft||!!project.scene_outline},
-    {id:'write',label:'Viết & sửa',target:'workspace-script',available:!!project.scene_outline||!!project.screenplay},
+    {id:'plan',label:workspaceStepLabels.draft,target:'workspace-draft',available:!!project.draft},
+    {id:'outline',label:workspaceStepLabels.outline,target:'workspace-outline',available:!!project.draft||!!project.scene_outline},
+    {id:'write',label:workspaceStepLabels.script,target:'workspace-script',available:!!project.scene_outline||!!project.screenplay},
     {id:'review',label:'Góp ý AI',target:project.screenplay?'workspace-script':'workspace-draft',available:!!project.draft||!!project.screenplay},
     {id:'history',label:'Phiên bản',target:'workspace-history',available:true},
   ];
@@ -137,9 +137,9 @@ export function WorkspaceTools({project,saved,dirty,busy,run,steps,timing,briefC
     document.dispatchEvent(new CustomEvent<WorkspaceToolSelection>('workspace-tool-change',{detail:{tool:tool.id,opener}}));
   }
   const next=workspaceNextStep(stage,project,briefChanged,!!run);
-  const nextCopy=stage==='workspace-idea'?'Bắt đầu từ một quan sát, hành động hoặc chi tiết đời sống.':stage==='workspace-choices'?'Trả lời, để mở hoặc chỉnh lựa chọn trước khi yêu cầu AI tạo Story plan.':stage==='workspace-draft'?'Đọc và sửa Story plan; bạn quyết định khi nào chuyển sang dàn cảnh.':stage==='workspace-outline'?'Tự dựng cảnh hoặc yêu cầu gợi ý, rồi lưu bản nguồn bạn muốn viết tiếp.':stage==='workspace-script'?'Tự viết và sửa từng cảnh; yêu cầu AI hỗ trợ khi cần.':'Đọc đúng bản đã lưu, chọn phiên bản rồi xuất PDF.';
+  const nextCopy=stage==='workspace-idea'?'Bắt đầu từ một quan sát, hành động hoặc chi tiết đời sống.':stage==='workspace-choices'?'Trả lời hoặc để mở câu hỏi trước khi tạo khung truyện.':stage==='workspace-draft'?'Đọc và sửa Story plan; bạn quyết định khi nào chuyển sang dàn cảnh.':stage==='workspace-outline'?'Tự dựng cảnh hoặc yêu cầu gợi ý, rồi lưu bản nguồn bạn muốn viết tiếp.':stage==='workspace-script'?'Tự viết và sửa từng cảnh; yêu cầu AI hỗ trợ khi cần.':'Đọc đúng bản đã lưu, chọn phiên bản rồi xuất PDF.';
   const processDetails=process.length>0&&<details className="workspace-tool-process" key={`${project.id}:${current}`} open={planRunNeedsAttention||(!planProgressTarget&&wideLayout)}>
-      <summary>Tiến trình · {tools.find(t=>t.id===current)?.label}<span>{processing?'Đang xử lý':planRunNeedsAttention?'Cần bạn xem':'Nội dung đã lưu'}</span></summary>
+      <summary>Tiến trình · {tools.find(t=>t.id===current)?.label}{(processing||planRunNeedsAttention)&&<span>{processing?'Đang xử lý':'Cần bạn xem'}</span>}</summary>
       <ol>{process.map(step=><li key={step.label} data-state={step.status}><span aria-hidden="true">{step.status==='available'?'✓':step.status==='unsaved'?'…':'○'}</span><div>{step.label}<small>{step.detail}</small></div><em>{step.status==='available'?'Đã có':step.status==='unsaved'?'Chờ lưu':'Chưa có'}</em></li>)}</ol>
       {live.length>0&&<details open={timing?.finishedAt===null}><summary>Các bước của lượt xử lý gần nhất</summary><ol>{live.map(s=><li key={`${s.stage}:${s.occurrence}`}><span aria-hidden="true">{s.status==='completed'?'✓':s.status==='failed'?'!':'…'}</span><div>{copy.stages[s.stage]??copy.other}</div><em>{copy[s.status]}</em></li>)}</ol></details>}
       {runSteps.length>0&&<details open><summary>Các bước của lượt tạo đang có</summary><ol>{runSteps.map((s,i)=><li key={s.id}><span aria-hidden="true">{s.status==='completed'?'✓':s.status==='running'?'…':'○'}</span><div>{runLabels[s.kind]??'Xử lý bản nháp'}{s.scene_id?` · ${project.screenplay?.scenes.find(scene=>scene.id===s.scene_id)?.heading||saved.screenplay?.scenes.find(scene=>scene.id===s.scene_id)?.heading||`Cảnh ${i+1}`}`:runSteps.length>1?` · ${i+1}`:''}</div><em>{runStates[s.status]??'Chưa rõ trạng thái'}</em></li>)}</ol></details>}
