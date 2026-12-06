@@ -44,6 +44,7 @@ import {
 export default function Workspace({ library = false }: { library?: boolean }) {
   const router = useRouter();
   const [mobileNavigationHost, setMobileNavigationHost] = useState<HTMLDivElement | null>(null);
+  const [storyPlanProgressHost, setStoryPlanProgressHost] = useState<HTMLDivElement | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [busy, setBusy] = useState<string | null>("Đang mở dự án…");
   const {project, saved, saving, error: saveError, autosave} = useProjectAutosave(!busy && !library);
@@ -509,6 +510,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       </nav>
   );
 
+  const storyPlanProgressSlot = !library && <div className="story-plan-progress-slot" ref={setStoryPlanProgressHost} />;
   const completedPlan = operationTiming?.kind === "plan" && operationTiming.finishedAt !== null && !operationFailed;
   const operationProgress = !!steps.length && operationTiming && <details className="operation-details"
     open={operationTiming.finishedAt === null || operationFailed}
@@ -583,9 +585,11 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           {(error || saveError) && <p className="error" role="alert">{error || saveError}</p>}
         </div>}
         {library && error && <p className="error" role="alert">{error}</p>}
-        {!library && saved && <WorkspaceTools key={project.id} project={project} saved={saved} dirty={dirty} busy={!!busy} run={projectBlockingRun} steps={steps} timing={operationTiming} briefChanged={briefChanged} onAnalyze={()=>action("analyze")} />}
+        {!library && saved && <WorkspaceTools key={project.id} project={project} saved={saved} dirty={dirty} busy={!!busy} run={projectBlockingRun} steps={steps} timing={operationTiming} briefChanged={briefChanged}
+          storyPlanProgressHost={storyPlanProgressHost} onAnalyze={()=>action("analyze")} />}
         {visiblePlanReading && <PlanCheckpointReader reading={visiblePlanReading} onClose={() => setPlanReading(null)} />}
         {(!completedPlan || visiblePlanReading || !project.draft) && operationProgress}
+        {visiblePlanReading && storyPlanProgressSlot}
         {/* Modal dialogs escape inert ancestors; their own fieldset locks edits while Close stays usable. */}
         {!library && <fieldset inert={!!busy} aria-busy={!!busy} className="project-fields">
           <WorkspaceStage key={`${project.id}:idea`} id="workspace-idea" tourStep="idea" title="Khoảnh khắc bạn muốn kể"
@@ -712,7 +716,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             onTarget={chooseTarget} source={saved?.feedback_source?.project_id === project.id ? saved.feedback_source : null}
             selectedCriterion={selectedFeedback?.criterionId} selectionDisabled={!selectableFeedback} />
         </details>}
-
+            {!visiblePlanReading && storyPlanProgressSlot}
           </section>}
           {saved && <SceneOutlineEditor key={project.id} project={project} saved={saved} dirty={dirty} error={error || saveError}
             sourceTarget={activeSourceTrip?.target.kind === "outline" ? activeSourceTrip.target.target : null}

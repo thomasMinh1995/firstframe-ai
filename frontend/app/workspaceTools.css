@@ -3,7 +3,7 @@
 .story-workspace[data-desktop-stage="workspace-history"] .project-fields>[data-workspace-stage="workspace-history"]{display:block}
 .story-workspace[data-desktop-stage="workspace-export"] .project-fields>[data-workspace-stage="workspace-export"]{display:block}
 .story-workspace .workspace-mobile-toggle { display: none; }
-.workspace-mobile-nav-slot { display: none; }
+.workspace-mobile-nav-slot, .story-plan-progress-slot:empty { display: none; }
 
 @media (max-width: 760px) {
   .workspace-mobile-nav-slot:not(:empty) { display: block; flex-basis: 100%; min-width: 0; }
