@@ -1,7 +1,7 @@
 "use client";
 import {isComposingKey} from './inputEvents';
 
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { Project } from "./projectsApi";
 import { emptyScene, stagingLabels, type Scene, type SceneOutline, type StagingKey, type SceneSuggestionInput, type StagingUse, stagingGroups } from "./sceneTypes";
 import { StoryPath } from "./StoryPlanEditor";
@@ -42,10 +42,12 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
   const [tab, setTab] = useState<Tab>("content");
   const [editingChoice, setEditingChoice] = useState<StagingKey | null>(null);
   const [notice, setNotice] = useState("");
-  const [undo, setUndo] = useState<{ before: Scene[]; after: string; proposalId?: string; stagingUse?: StagingUse } | null>(null);
+  const [undo, setUndo] = useState<{ before: Scene[]; after: string; proposalId?: string; stagingUse?: StagingUse; removedIndex?: number } | null>(null);
   const dialog = useRef<HTMLDivElement>(null);
   const sourceFocus = useRef<OutlineSourceTarget | null>(null);
   const list = useRef<HTMLOListElement>(null);
+  const undoButton = useRef<HTMLButtonElement>(null);
+  const pendingFocus = useRef<{ kind: "undo" } | { kind: "scene"; id: string } | null>(null);
   const id = useId();
   const selectedScene = outline?.scenes.find(s => s.id === selected);
   const hasSketches = outline?.scenes.some(s => project.selected_scene_sketches?.[s.id]);
@@ -81,18 +83,34 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
     field.focus({ preventScroll: true });
     sourceFocus.current = null;
   }, [id, editingChoice, selected, tab, sourceTarget]);
+  useLayoutEffect(() => {
+    const focus = pendingFocus.current;
+    if (!focus) return;
+    pendingFocus.current = null;
+    const target = focus.kind === "undo" ? undoButton.current
+      : list.current?.querySelector<HTMLButtonElement>(`[data-select-scene="${CSS.escape(focus.id)}"]`);
+    if (!target) return;
+    revealSceneInViewport(target);
+    target.focus({ preventScroll: true });
+  }, [outline, undo]);
+
   function close() {
     dialog.current?.hidePopover();
     setSelected(null); setEditingChoice(null);
-    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-select-scene="${selected}"]`)?.focus());
+    const focusedAfterClose = document.activeElement;
+    requestAnimationFrame(() => {
+      if (document.activeElement === focusedAfterClose && selected) {
+        list.current?.querySelector<HTMLButtonElement>(`[data-select-scene="${CSS.escape(selected)}"]`)?.focus();
+      }
+    });
   }
   function choose(sceneId: string) { setTab("content"); setEditingChoice(null); setSelected(sceneId); }
   function changeScene(patch: Partial<Scene>) {
     if (outline && selected) onChange({ ...outline, scenes: outline.scenes.map(s => s.id === selected ? { ...s, ...patch } : s) });
   }
-  function replace(scenes: Scene[], message: string) {
+  function replace(scenes: Scene[], message: string, removedIndex?: number) {
     if (!outline) return;
-    setUndo({ before: structuredClone(outline.scenes), after: JSON.stringify(scenes), proposalId: project.pending_scene_proposal_id, stagingUse: project.pending_staging_use });
+    setUndo({ before: structuredClone(outline.scenes), after: JSON.stringify(scenes), proposalId: project.pending_scene_proposal_id, stagingUse: project.pending_staging_use, removedIndex });
     onChange({ ...outline, scenes }); setNotice(message);
   }
   function add() {
@@ -101,7 +119,10 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
   }
   function remove(sceneId: string) {
     if (!outline) return;
-    replace(outline.scenes.filter(s => s.id !== sceneId), "Đã bỏ cảnh trong bản chưa lưu. Có thể hoàn tác nếu chưa sửa tiếp.");
+    const removedIndex = outline.scenes.findIndex(scene => scene.id === sceneId);
+    if (removedIndex < 0) return;
+    pendingFocus.current = { kind: "undo" };
+    replace(outline.scenes.filter(s => s.id !== sceneId), "", removedIndex);
     if (selected === sceneId) close();
   }
   function move(delta: number) {
@@ -116,6 +137,7 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
     if (JSON.stringify(outline.scenes) !== undo.after) {
       setNotice("Bạn đã sửa tiếp. Không tự ghi đè phần mới để hoàn tác."); return;
     }
+    if (undo.removedIndex !== undefined) pendingFocus.current = { kind: "scene", id: undo.before[undo.removedIndex].id };
     onChange({ ...outline, scenes: structuredClone(undo.before) }, undo.proposalId ?? null, undo.stagingUse ?? null); setUndo(null); setNotice("Đã hoàn tác trong bản chưa lưu.");
   }
   const fields = (key: keyof Omit<Scene, "id" | "staging_choices">, label: string, maxLength = 2000, rows = 2) => selectedScene &&
@@ -124,6 +146,14 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
         onChange={e => changeScene({ [key]: e.target.value })} />
         : <textarea id={`${id}-${key}`} value={selectedScene[key]} rows={rows} maxLength={maxLength}
           onChange={e => changeScene({ [key]: e.target.value })} />}</div>;
+
+  const removedIndex = undo?.removedIndex;
+  const removedScene = removedIndex === undefined ? undefined : undo?.before[removedIndex];
+  const removalUndo = removedScene && <div className="scene-removal-undo">
+    <p id={`${id}-removal`} role="status">{notice || (removedScene.title ? `Đã xóa cảnh “${removedScene.title}”.` : "Đã xóa cảnh chưa đặt tên.")}</p>
+    <button type="button" className="secondary" ref={undoButton} aria-describedby={`${id}-removal`}
+      onClick={undoChange}>Hoàn tác thao tác cảnh</button>
+  </div>;
 
   const guide = <SceneHint title="Bắt đầu từ đâu?">
       <ol aria-label="Ba bước dàn cảnh">
@@ -170,6 +200,7 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
             "--wide-row": Math.floor(i / 3) + 1, "--wide-column": Math.floor(i / 3) % 2 ? 3 - i % 3 : i % 3 + 1,
             "--row": Math.floor(i / 2) + 1, "--column": Math.floor(i / 2) % 2 ? 2 - i % 2 : i % 2 + 1,
           } as CSSProperties}>
+            {removedIndex === i && removalUndo}
             <button type="button" className="scene-select" data-select-scene={s.id} aria-haspopup="dialog"
               aria-expanded={selected === s.id} onClick={() => choose(s.id)}>
               <span className="story-card-number"><span className="scene-sr-only">Cảnh </span>{i + 1}</span>
@@ -183,11 +214,15 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
                   {(dirty || !(project.applicable_sketch_ids ?? []).includes(project.selected_scene_sketches[s.id])) && <span>Hình phác cần đối chiếu với nguồn hiện tại.</span>}</>}
             </button>
             <button type="button" className="secondary" onClick={() => remove(s.id)} aria-label={`Xóa cảnh ${i + 1}: ${s.title || "chưa đặt tên"}`}>Xóa cảnh</button>
+            {i === outline.scenes.length - 1 && removedIndex === outline.scenes.length && removalUndo}
           </li>)}
         </ol>
       </div>
       {!outline.scenes.length && <p className="storage-note">Chưa có cảnh nào. Chọn Tự thêm cảnh để bắt đầu; không cần đủ một số lượng cảnh cố định.</p>}
-      <div className="scene-heading"><p role="status">{notice}</p>{undo && <button type="button" className="secondary" onClick={undoChange}>Hoàn tác thao tác cảnh</button>}</div>
+      {!outline.scenes.length && removalUndo}
+      {!removedScene && <div className="scene-heading"><p role="status">{notice}</p>
+        {undo && <button type="button" className="secondary" onClick={undoChange}>Hoàn tác thao tác cảnh</button>}
+      </div>}
       <details className="scene-source"><summary>Story plan và ý đồ nguồn · Dàn cảnh phiên bản {outline.version}</summary>
         <p>Nguồn {outline.source.version_id === "current" ? "bản hiện tại khi bắt đầu" : "bản lịch sử đã chọn"}, revision dự án {outline.source.project_revision}.</p>
         <p className="preserve-lines">{outline.source.draft.title}{"\n"}{outline.source.draft.logline}</p>
