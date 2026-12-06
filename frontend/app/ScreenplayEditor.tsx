@@ -200,19 +200,6 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
         <button type="button" className="secondary" disabled={savedProject.id!==project.id||!savedProject.screenplay} onClick={()=>openWorkspaceTarget('workspace-export')}>Đọc &amp; xuất PDF</button>
       </div>
     </header>
-    <SceneHint title="Bắt đầu viết từ đâu?">Chọn cảnh → viết và sửa → đợi tự lưu; mở bản đã lưu để đối chiếu khi cần.
-      Không bắt buộc có lời thoại hoặc hình phác. Mở nguồn, ảnh và góp ý khi cần; bạn có thể tự viết hoặc nhờ AI viết thử một cảnh. Quyết định vẫn thuộc về bạn.</SceneHint>
-    <details className="screenplay-start"><summary>Bắt đầu từ dàn cảnh nào?</summary>
-      <p>Lưu mọi sửa đang chờ trước khi bắt đầu. Nguồn dàn cảnh được giữ riêng; sửa dàn cảnh sau đó không tự thay kịch bản. Muốn đổi cấu trúc cảnh, sửa dàn cảnh rồi chủ động bắt đầu bản khác.</p>
-      {project.scene_handoff ? <p>Dàn cảnh phiên bản {project.scene_handoff.version} · {project.scene_handoff.scenes.length} cảnh · {project.scene_outline?.source.draft.title}</p>
-        : <p>Cần lưu tên và diễn tiến cho mọi cảnh trong dàn cảnh trước khi bắt đầu. Bạn vẫn lưu nháp dàn cảnh được.</p>}
-      {project.scene_outline?.scenes.map((s,i)=><p key={s.id} className="preserve-lines">{i+1}. {s.title}: {s.action}</p>)}
-    {script && <label><input type="checkbox" checked={replace} onChange={e=>setReplace(e.target.checked)} />Tôi muốn bắt đầu bản khác từ dàn cảnh đã lưu; bản kịch bản hiện tại sẽ giữ trong lịch sử.</label>}
-    <button id="workspace-script-start" type="button" disabled={uncertain || (!!script&&!replace) || !project.scene_outline?.scenes.length || project.scene_outline.scenes.some(s=>!s.title.trim()||!s.action.trim())}
-      onClick={()=>{const id=crypto.randomUUID();setSent(id);setReplace(false);void onStart(id);}}>{script?"Bắt đầu bản kịch bản khác":"Bắt đầu viết từ bản dàn cảnh này"}</button>
-    <button type="button" className="secondary" onClick={async()=>{if(await onInspect())setSent(null);}}>Kiểm tra kịch bản đã lưu</button>
-    {uncertain && <p role="status">Chưa rõ kết quả bắt đầu bản mới. Kiểm tra bản đã lưu trước; không tự gửi lại.</p>}
-    </details>
     {script && <>
       <p>Kịch bản · Phiên bản {script.version}{dirty&&" · Có sửa chưa lưu trong dự án"}</p>
       {comparison && (comparison.changes.length > 0 || fallbackComparison) && <SourceComparison changes={comparison.changes}
@@ -232,6 +219,21 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
             {comparison?.affectedSceneIds.has(s.id) && <b> · Cần đối chiếu</b>}</span>
         </button>
       </li>)}</ol></nav>
+    </>}
+    <SceneHint title="Bắt đầu viết từ đâu?">Chọn cảnh → viết và sửa → đợi tự lưu; mở bản đã lưu để đối chiếu khi cần.
+      Không bắt buộc có lời thoại hoặc hình phác. Mở nguồn, ảnh và góp ý khi cần; bạn có thể tự viết hoặc nhờ AI viết thử một cảnh. Quyết định vẫn thuộc về bạn.</SceneHint>
+    <details className="screenplay-start"><summary>Bắt đầu từ dàn cảnh nào?</summary>
+      <p>Lưu mọi sửa đang chờ trước khi bắt đầu. Nguồn dàn cảnh được giữ riêng; sửa dàn cảnh sau đó không tự thay kịch bản. Muốn đổi cấu trúc cảnh, sửa dàn cảnh rồi chủ động bắt đầu bản khác.</p>
+      {project.scene_handoff ? <p>Dàn cảnh phiên bản {project.scene_handoff.version} · {project.scene_handoff.scenes.length} cảnh · {project.scene_outline?.source.draft.title}</p>
+        : <p>Cần lưu tên và diễn tiến cho mọi cảnh trong dàn cảnh trước khi bắt đầu. Bạn vẫn lưu nháp dàn cảnh được.</p>}
+      {project.scene_outline?.scenes.map((s,i)=><p key={s.id} className="preserve-lines">{i+1}. {s.title}: {s.action}</p>)}
+    {script && <label><input type="checkbox" checked={replace} onChange={e=>setReplace(e.target.checked)} />Tôi muốn bắt đầu bản khác từ dàn cảnh đã lưu; bản kịch bản hiện tại sẽ giữ trong lịch sử.</label>}
+    <button id="workspace-script-start" type="button" disabled={uncertain || (!!script&&!replace) || !project.scene_outline?.scenes.length || project.scene_outline.scenes.some(s=>!s.title.trim()||!s.action.trim())}
+      onClick={()=>{const id=crypto.randomUUID();setSent(id);setReplace(false);void onStart(id);}}>{script?"Bắt đầu bản kịch bản khác":"Bắt đầu viết từ bản dàn cảnh này"}</button>
+    <button type="button" className="secondary" onClick={async()=>{if(await onInspect())setSent(null);}}>Kiểm tra kịch bản đã lưu</button>
+    {uncertain && <p role="status">Chưa rõ kết quả bắt đầu bản mới. Kiểm tra bản đã lưu trước; không tự gửi lại.</p>}
+    </details>
+    {script && <>
       <div className="screenplay-columns screenplay-layout">
         <div className="screenplay-scene" id={editorId}>
           {scene ? <>

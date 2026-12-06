@@ -145,7 +145,9 @@ export function WorkspaceTools({project,saved,dirty,busy,run,steps,timing,briefC
   }
   const next=workspaceNextStep(stage,project,briefChanged,!!run);
   const nextCopy=stage==='workspace-idea'?'Bắt đầu từ một quan sát, hành động hoặc chi tiết đời sống.':stage==='workspace-choices'?'Trả lời hoặc để mở câu hỏi trước khi tạo khung truyện.':stage==='workspace-draft'?'Đọc và sửa Story plan; bạn quyết định khi nào chuyển sang dàn cảnh.':stage==='workspace-outline'?'Tự dựng cảnh hoặc yêu cầu gợi ý, rồi lưu bản nguồn bạn muốn viết tiếp.':stage==='workspace-script'?'Tự viết và sửa từng cảnh; yêu cầu AI hỗ trợ khi cần.':'Đọc đúng bản đã lưu, chọn phiên bản rồi xuất PDF.';
-  const processDetails=process.length>0&&<details className="workspace-tool-process" key={`${project.id}:${current}`} open={planRunNeedsAttention||(!planProgressTarget&&wideLayout)}>
+  const writingWithScript=stage==='workspace-script'&&!!project.screenplay;
+  const processOpen=planRunNeedsAttention||(!planProgressTarget&&wideLayout&&(!writingWithScript||processing));
+  const processDetails=process.length>0&&<details className="workspace-tool-process" key={`${project.id}:${current}`} open={processOpen}>
       <summary>Tiến trình · {tools.find(t=>t.id===current)?.label}{(processing||planRunNeedsAttention)&&<span>{processing?'Đang xử lý':'Cần bạn xem'}</span>}</summary>
       <ol>{process.map(step=><li key={step.label} data-state={step.status}><span aria-hidden="true">{step.status==='available'?'✓':step.status==='unsaved'?'…':'○'}</span><div>{step.label}<small>{step.detail}</small></div><em>{step.status==='available'?'Đã có':step.status==='unsaved'?'Chờ lưu':'Chưa có'}</em></li>)}</ol>
       {live.length>0&&<details open={timing?.finishedAt===null}><summary>Các bước của lượt xử lý gần nhất</summary><ol>{live.map(s=><li key={`${s.stage}:${s.occurrence}`}><span aria-hidden="true">{s.status==='completed'?'✓':s.status==='failed'?'!':'…'}</span><div>{copy.stages[s.stage]??copy.other}</div><em>{copy[s.status]}</em></li>)}</ol></details>}
@@ -153,11 +155,11 @@ export function WorkspaceTools({project,saved,dirty,busy,run,steps,timing,briefC
       {run&&<p className="storage-note">Lượt tạo hiện có: {run.completed_scenes}/{run.total_scenes||'…'} cảnh đã giữ. <button type="button" className="secondary" onClick={()=>openWorkspaceTarget('draft-run')}>Mở đúng tiến độ</button></p>}
     </details>;
   return <section className="workspace-tools-at-hand" aria-label="Công cụ trong workspace">
-    <div className="workspace-next" data-idea-action={next.target==='analyze'||undefined}><div><span>Bước tiếp theo</span><p>{nextCopy}</p></div>
+    {!writingWithScript&&<div className="workspace-next" data-idea-action={next.target==='analyze'||undefined}><div><span>Bước tiếp theo</span><p>{nextCopy}</p></div>
       <button type="button" disabled={busy||(next.target==='analyze'&&!project.idea.trim())} onClick={()=>{
         if(next.target==='analyze')onAnalyze();else openWorkspaceTarget(next.target);
       }}>{next.label} <span aria-hidden="true">→</span></button>
-    </div>
+    </div>}
     <div className="workspace-tool-picker">
       <label htmlFor={selectId}>{group==='finish'?'Phần cần xem':'Phần cần sửa'}</label>
       <select id={selectId} value={current} disabled={busy} onChange={event=>{const tool=tools.find(item=>item.id===event.target.value);if(tool?.available)choose(tool,event.currentTarget)}}>

@@ -96,6 +96,24 @@ async function checkResumeScreenplayScene() {
         await loaded(first.id);
         const before = await writes();
         await openWriting();
+        const layout = await writing.evaluate(async root => {
+          window.scrollTo({ top: 0, behavior: 'instant' });
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const list = root.querySelector('.screenplay-scene-list');
+          const scene = list.querySelector('button');
+          const box = scene.getBoundingClientRect();
+          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          const before = selector => !!(list.compareDocumentPosition(root.querySelector(selector)) & Node.DOCUMENT_POSITION_FOLLOWING);
+          return {
+            beforeGuide: before('.scene-help'),
+            beforeSource: before('.screenplay-start'),
+            firstSceneOnScreen: box.top >= 0 && box.bottom <= innerHeight && scene.contains(hit),
+          };
+        });
+        const exportButtons = page.locator('.workspace-content').getByRole('button', { name: /^Đọc & xuất/ });
+        assert.deepEqual({ ...layout, exportButtons: await exportButtons.count() },
+          { beforeGuide: true, beforeSource: true, firstSceneOnScreen: true, exportButtons: 1 },
+          'Viết & sửa must show the scene list before secondary controls and offer one direct export button');
         await writing.getByRole('heading', { name: 'Chọn một cảnh để viết', exact: true }).waitFor();
         await sceneButton(wanted.id).press('Enter');
         await checkScene(wanted);
@@ -142,7 +160,7 @@ async function checkResumeScreenplayScene() {
         await writing.getByRole('heading', { name: 'Chọn một cảnh để viết', exact: true }).waitFor();
         assert.equal(await writing.locator('button[data-script-scene][aria-pressed=true]').count(), 0);
         assert.equal((await writes()).length, before.length + 1);
-        console.log(`PASS ${width}px: resume exact scene, separate projects, keep reading stage, ignore replaced script, no extra writes`);
+        console.log(`PASS ${width}px: resume exact scene, separate projects, keep reading stage, ignore replaced script, no extra writes, scenes first and one export button`);
       } catch (error) {
         console.error(`FAIL ${width}px`, error);
         failures.push(width);
