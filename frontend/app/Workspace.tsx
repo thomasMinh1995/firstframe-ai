@@ -583,9 +583,12 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           <span className="save-project-title">{project.title}</span>
           <p id="save-status" role="status" tabIndex={-1}>{saving ? "Đang lưu…" : saveError ? "Chưa lưu được · Bản đang sửa vẫn được giữ" : dirty ? "Có thay đổi · Sẽ tự lưu" : "Đã lưu"}</p>
           {activeSourceTrip?.sceneId && <button type="button" className="secondary" disabled={!!busy} onClick={returnToScreenplay}>Về cảnh đang viết</button>}
-          {saveError && <button disabled={!!busy || saving} onClick={() => void run("Đang đối chiếu kết quả lưu…", async () => {
-            await persist(true); setNotice("Đã lưu thay đổi."); document.getElementById("save-status")?.focus();
-          })}>Thử lưu lại</button>}
+          {saveError && <>
+            <p id="save-error" className="error" role="alert" tabIndex={-1}>{saveError}</p>
+            <button type="button" aria-describedby="save-error" disabled={!!busy || saving} onClick={() => void run("Đang đối chiếu kết quả lưu…", async () => {
+              await persist(true); setNotice("Đã lưu thay đổi."); document.getElementById("save-status")?.focus();
+            })}>Thử lưu lại</button>
+          </>}
           <details className="save-more"><summary>Tùy chọn bản lưu</summary><div>
           <button data-tour-action="save" disabled={!!busy || saving || !dirty} onClick={() => void run("Đang lưu…", async () => {
             await persist(true); setNotice("Đã lưu thay đổi.");
@@ -605,10 +608,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             <button type="button" id="view-plan-progress" className="secondary" aria-controls="workspace-operation"
               onClick={() => openWorkspaceTarget("workspace-operation")}>Xem tiến độ</button>
           </div>}
-          {(error || saveError) && <p className="error" role="alert">{error || saveError}</p>}
+          {error && error !== saveError && <p className="error" role="alert">{error}</p>}
         </div>}
         {library && error && <p className="error" role="alert">{error}</p>}
-        {!library && saved && <WorkspaceTools key={project.id} project={project} saved={saved} dirty={dirty} busy={!!busy} run={projectBlockingRun} steps={steps} timing={operationTiming} briefChanged={briefChanged}
+        {!library && saved && <WorkspaceTools key={project.id} project={project} saved={saved} dirty={dirty} busy={!!busy} hasSaveError={!!saveError} run={projectBlockingRun} steps={steps} timing={operationTiming} briefChanged={briefChanged}
           storyPlanProgressHost={storyPlanProgressHost} onAnalyze={()=>action("analyze")} />}
         {visiblePlanReading && <PlanCheckpointReader reading={visiblePlanReading} onClose={() => setPlanReading(null)} />}
         {(!completedPlan || visiblePlanReading || !project.draft) && operationProgress}
