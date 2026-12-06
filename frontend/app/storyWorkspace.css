@@ -159,6 +159,7 @@
 .save-more > summary { cursor: pointer; font-size: 11px; margin: 0; }
 .save-more > div { display: grid; gap: 8px; padding: 12px; background: white; border: 1px solid var(--line); border-radius: 8px; position: absolute; right: 0; top: 30px; min-width: 190px; }
 .story-workspace .save-toolbar .error { flex-basis: 100%; font-size: 13px; margin: 0; }
+.story-workspace .save-toolbar .error:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .save-plan-progress { display: flex; align-items: center; gap: 8px; color: var(--accent); }
 .save-plan-progress > p { margin: 0; font-weight: 600; }
 .source-comparison { overflow-wrap: anywhere; }

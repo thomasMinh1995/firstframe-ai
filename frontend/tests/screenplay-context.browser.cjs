@@ -4,6 +4,7 @@ const {checkExportKeyboardNavigation}=require('./screenplay-browser-helpers.cjs'
 const {checkStoryPlanProgressNavigation}=require('./story-plan-progress-navigation.browser.cjs');
 const {checkResumeScreenplayScene}=require('./resume-screenplay-scene.browser.cjs');
 const {checkDraftReaderContentFirst}=require('./draft-reader-content-first.browser.cjs');
+const {checkExportSaveFocus}=require('./screenplay-export-save-focus.browser.cjs');
 (async()=>{
  const directory=process.env.FIRSTFRAME_QA_DIRECTORY;assert.ok(directory&&path.basename(directory).startsWith('firstframe-workspace-'));
  const seed=JSON.parse(await fs.readFile(path.join(directory,'seed.json'),'utf8'));
@@ -88,4 +89,5 @@ const {checkDraftReaderContentFirst}=require('./draft-reader-content-first.brows
  await checkStoryPlanProgressNavigation();
  await checkResumeScreenplayScene();
  await checkDraftReaderContentFirst();
+ await checkExportSaveFocus();
 })().catch(e=>{console.error(e);process.exit(1)});

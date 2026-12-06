@@ -99,8 +99,8 @@ export function WorkspaceNavigation({project,tourStep,draftRun,briefChanged,mobi
 
 type Tool={id:WorkspaceTool;label:string;target:string;available:boolean};
 type NavigationRun=DraftRun&{workflow_items?:{id:string;kind:string;status:string;children:{id:string;kind:string;status:string}[]}[]};
-export function WorkspaceTools({project,saved,dirty,busy,run,steps,timing,briefChanged,storyPlanProgressHost,onAnalyze}: {
-  project:Project;saved:Project;dirty:boolean;busy:boolean;run:NavigationRun|null;steps:OperationStep[];
+export function WorkspaceTools({project,saved,dirty,busy,hasSaveError,run,steps,timing,briefChanged,storyPlanProgressHost,onAnalyze}: {
+  project:Project;saved:Project;dirty:boolean;busy:boolean;hasSaveError:boolean;run:NavigationRun|null;steps:OperationStep[];
   timing:{kind:OperationKind;finishedAt:number|null}|null;briefChanged:boolean;storyPlanProgressHost:HTMLDivElement|null;onAnalyze:()=>void;
 }) {
   const stage=useWorkspaceStage(project.id),group=workspaceGroup(stage),selectId=useId();
@@ -136,14 +136,19 @@ export function WorkspaceTools({project,saved,dirty,busy,run,steps,timing,briefC
   const runLabels:Record<string,string>={plan:'Tạo Story plan',plan_review:'Đối chiếu Story plan',outline:'Tạo dàn cảnh',write:'Viết nội dung cảnh',review:'Góp ý kịch bản',review_scene:'Góp ý cảnh'};
   const runStates:Record<string,string>={pending:'Chờ bước trước',running:'Đang xử lý',completed:'Đã có kết quả',needs_input:'Cần bạn xem',warning:'Cần kiểm tra',failed:'Chưa hoàn tất',interrupted:'Gián đoạn',cancelled:'Đã hủy',skipped:'Chưa thực hiện',unknown:'Chưa rõ trạng thái'};
   const copy=progressCopy[progressLanguage(project.response_language)];
+  function openToolTarget(id:string) {
+    if(id==='workspace-export-choice'&&hasSaveError) document.getElementById('save-error')?.focus();
+    else openWorkspaceTarget(id);
+  }
   function choose(tool:Tool, opener:HTMLElement) {
-    openWorkspaceTarget(tool.target);
+    openToolTarget(tool.target);
     const target=document.getElementById(tool.target);
     const nextStage=target?.closest<HTMLElement>('[data-workspace-stage]')?.dataset.workspaceStage??stage;
     setSelected({stage:nextStage,tool:tool.id});
     document.dispatchEvent(new CustomEvent<WorkspaceToolSelection>('workspace-tool-change',{detail:{tool:tool.id,opener}}));
   }
   const next=workspaceNextStep(stage,project,briefChanged,!!run);
+  const exportNeedsRetry=next.target==='workspace-export-choice'&&hasSaveError;
   const nextCopy=stage==='workspace-idea'?'Bắt đầu từ một quan sát, hành động hoặc chi tiết đời sống.':stage==='workspace-choices'?'Trả lời hoặc để mở câu hỏi trước khi tạo khung truyện.':stage==='workspace-draft'?'Đọc và sửa Story plan; bạn quyết định khi nào chuyển sang dàn cảnh.':stage==='workspace-outline'?'Tự dựng cảnh hoặc yêu cầu gợi ý, rồi lưu bản nguồn bạn muốn viết tiếp.':stage==='workspace-script'?'Tự viết và sửa từng cảnh; yêu cầu AI hỗ trợ khi cần.':'Đọc đúng bản đã lưu, chọn phiên bản rồi xuất PDF.';
   const writingWithScript=stage==='workspace-script'&&!!project.screenplay;
   const processOpen=planRunNeedsAttention||(!planProgressTarget&&wideLayout&&(!writingWithScript||processing));
@@ -155,10 +160,10 @@ export function WorkspaceTools({project,saved,dirty,busy,run,steps,timing,briefC
       {run&&<p className="storage-note">Lượt tạo hiện có: {run.completed_scenes}/{run.total_scenes||'…'} cảnh đã giữ. <button type="button" className="secondary" onClick={()=>openWorkspaceTarget('draft-run')}>Mở đúng tiến độ</button></p>}
     </details>;
   return <section className="workspace-tools-at-hand" aria-label="Công cụ trong workspace">
-    {!writingWithScript&&<div className="workspace-next" data-idea-action={next.target==='analyze'||undefined}><div><span>Bước tiếp theo</span><p>{nextCopy}</p></div>
+    {!writingWithScript&&<div className="workspace-next" data-idea-action={next.target==='analyze'||undefined}><div><span>Bước tiếp theo</span><p>{exportNeedsRetry?'Thử lưu lại trước khi chọn bản xuất.':nextCopy}</p></div>
       <button type="button" disabled={busy||(next.target==='analyze'&&!project.idea.trim())} onClick={()=>{
-        if(next.target==='analyze')onAnalyze();else openWorkspaceTarget(next.target);
-      }}>{next.label} <span aria-hidden="true">→</span></button>
+        if(next.target==='analyze')onAnalyze();else openToolTarget(next.target);
+      }}>{exportNeedsRetry?'Xem lỗi lưu':next.label} <span aria-hidden="true">→</span></button>
     </div>}
     <div className="workspace-tool-picker">
       <label htmlFor={selectId}>{group==='finish'?'Phần cần xem':'Phần cần sửa'}</label>
