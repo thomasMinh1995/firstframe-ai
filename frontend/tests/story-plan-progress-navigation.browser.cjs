@@ -35,9 +35,9 @@ async function checkStoryPlanProgressNavigation() {
       };
       const control = data => req('/__test/control', 'POST', data);
       const nav = page.getByRole('navigation', { name: 'Hành trình câu chuyện' });
-      const toggle = page.getByRole('button', { name: /Đổi bước/ });
-      const progress = page.locator('#workspace-operation');
       const toolbar = page.locator('.save-toolbar');
+      const toggle = toolbar.getByRole('button', { name: /Đổi bước/ });
+      const progress = page.locator('#workspace-operation');
       const status = toolbar.getByRole('status').filter({ hasText: 'Đang tạo Story plan' });
       const view = button(toolbar, 'Xem tiến độ');
 
@@ -59,6 +59,8 @@ async function checkStoryPlanProgressNavigation() {
         });
         await req(route + '/analyze', 'POST', { revision: project.revision });
         await page.goto(app + '/?project=' + fresh.id);
+        // The rail moves into the save toolbar when the project loads.
+        await toolbar.waitFor();
         await selectStep('choices');
         const state = () => req('/__test/state');
         const writes = info => info.calls.filter(call => call.method !== 'GET' && call.path.startsWith(route));

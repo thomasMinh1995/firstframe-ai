@@ -22,3 +22,14 @@
 - GREEN với bản production, Chrome và SQLite tạm. Cả ba độ rộng giữ tiêu điểm nhìn thấy được khi đổi bước và mở lại bảng tiến độ. Xác nhận một POST tạo plan duy nhất. Nếu đang đứng ở nút Xem tiến độ khi lượt kết thúc, tiêu điểm về trạng thái lưu.
 - Ca mới chạy cùng `node tests/screenplay-context.browser.cjs` trong job browser hiện có, và có thể chạy riêng. Bộ context và onboarding đều qua.
 - Bộ mobile qua 46/46 ca. Typecheck, lint, 31 bộ test frontend, build production và kiểm tra khoảng trắng trong diff đều qua.
+
+## Xử lý timeout ở 390 px trên PR #199
+
+- Loại `fix`. Cập nhật cùng nhánh, base `dev` và issue #198. Head trước khi sửa là `fba2052`. Dự kiến thêm dưới 25 dòng vào PR.
+- Làm chậm GET dự án đích trên bản build hiện tại để kiểm tra thời điểm test bấm **Đổi bước** so với lúc dự án và điều hướng ghim được gắn. Lưu log RED chỉ đúng chỗ chờ **Làm rõ**.
+- Đồng bộ bước chuẩn bị với Workspace đã mở và dùng nút điều hướng thật bằng bàn phím. Giữ nguyên timeout và toàn bộ kỳ vọng về tiến độ, tiêu điểm, khóa sửa và số lần gọi API.
+- Chạy lại probe chậm, ca browser trong CI và cổng kiểm frontend. Theo dõi đúng head mới của PR và chỉ squash khi cả bốn check đã qua.
+
+- RED trên `fba2052`. Giữ GET dự án ở 390 px và cho phản hồi đến giữa hai thao tác. Test mở menu cạnh Workspace tạm. Khi dự án tải xong, menu chuyển vào thanh lưu ở trạng thái đóng, còn `locator.press` chờ nút Làm rõ đến hết 5 giây.
+- GREEN với cùng probe. Test đợi thanh lưu rồi bấm **Đổi bước** trong đó. Cả 320, 390 và 1440 px đều qua với các kỳ vọng ban đầu.
+- Chạy lại context, ca P1 ở cả ba kích thước, 46/46 ca mobile và chuỗi kiểm frontend với SQLite tạm. Tất cả đều qua.
