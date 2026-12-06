@@ -92,7 +92,7 @@ async function checkResumeScreenplayScene() {
           .filter(call => call.method !== 'GET' && [first, second].some(project => call.path.startsWith(projectPath(project.id))))
           .map(call => [call.method, call.path]);
 
-        await page.goto(app + '/?project=' + first.id);
+        await page.goto(app + '/?project=' + first.id + '&qa=keep#qa');
         await loaded(first.id);
         const before = await writes();
         await openWriting();
@@ -129,10 +129,46 @@ async function checkResumeScreenplayScene() {
         });
         assert.equal(await headingInput.evaluate(node => document.activeElement === node), false);
 
+        const historyLength = await page.evaluate(() => history.length);
         await switchProject(second.id);
         await openWriting();
         await writing.getByRole('heading', { name: 'Chọn một cảnh để viết', exact: true }).waitFor();
         await sceneButton(other.id).press('Enter');
+        await checkScene(other);
+        await page.reload();
+        await page.waitForFunction(() => !!document.querySelector('#project-picker')?.value
+          && !!document.querySelector('.project-fields:not([inert])'));
+        assert.equal(await picker.inputValue(), second.id, 'Reload after switching must keep the newly selected project');
+        const switchedUrl = new URL(page.url());
+        assert.equal(switchedUrl.searchParams.get('project'), second.id);
+        assert.equal(switchedUrl.searchParams.get('qa'), 'keep');
+        assert.equal(switchedUrl.hash, '#qa');
+        assert.equal(await page.evaluate(() => history.length), historyLength);
+        await checkScene(other);
+
+        const failedUrl = api + projectPath(first.id);
+        const unavailable = route => route.fulfill({ status: 503, json: { detail: 'QA · Không thể mở dự án' } });
+        await page.route(failedUrl, unavailable);
+        const failedLoad = page.waitForResponse(response => response.url() === failedUrl && response.status() === 503);
+        const switcher = page.locator('.project-switcher');
+        await switcher.locator(':scope > summary').click();
+        await picker.selectOption(first.id);
+        await failedLoad;
+        await page.getByRole('alert').filter({ hasText: 'QA · Không thể mở dự án' }).waitFor();
+        await loaded(second.id);
+        assert.equal(page.url(), switchedUrl.href);
+        await checkScene(other);
+        await page.unroute(failedUrl, unavailable);
+
+        await page.getByRole('link', { name: 'Bản đã lưu', exact: true }).click();
+        await page.waitForURL(app + '/library?project=' + second.id);
+        await page.waitForFunction(id => {
+          const select = document.querySelector('#project-picker');
+          return select?.value === id && !select.disabled;
+        }, second.id);
+        await page.getByRole('link', { name: /Quay lại viết/ }).click();
+        await page.waitForURL(app + '/?project=' + second.id);
+        await loaded(second.id);
         await checkScene(other);
         await switchProject(first.id);
         await checkScene(wanted);
@@ -160,7 +196,18 @@ async function checkResumeScreenplayScene() {
         await writing.getByRole('heading', { name: 'Chọn một cảnh để viết', exact: true }).waitFor();
         assert.equal(await writing.locator('button[data-script-scene][aria-pressed=true]').count(), 0);
         assert.equal((await writes()).length, before.length + 1);
-        console.log(`PASS ${width}px: resume exact scene, separate projects, keep reading stage, ignore replaced script, no extra writes, scenes first and one export button`);
+
+        if (!(await switcher.evaluate(node => node.open))) await switcher.locator(':scope > summary').click();
+        await switcher.getByRole('button', { name: 'Dự án mới', exact: true }).click();
+        await page.waitForFunction(id => {
+          const selected = document.querySelector('#project-picker')?.value;
+          return !!selected && selected !== id && !!document.querySelector('.project-fields:not([inert])');
+        }, first.id);
+        const newProject = await picker.inputValue();
+        await page.reload();
+        await loaded(newProject);
+        assert.equal(new URL(page.url()).searchParams.get('project'), newProject);
+        console.log(`PASS ${width}px: switch or create then reload, exact scene per project, failed switch, library link, reading stage, replaced script, no extra writes, scenes first and one export button`);
       } catch (error) {
         console.error(`FAIL ${width}px`, error);
         failures.push(width);
