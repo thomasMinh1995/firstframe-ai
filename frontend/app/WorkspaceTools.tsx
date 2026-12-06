@@ -1,5 +1,5 @@
 "use client";
-import {Fragment,useEffect,useState,useId} from 'react';
+import {Fragment,useEffect,useState,useId,useRef} from 'react';
 import {createPortal} from 'react-dom';
 import type {Project} from './projectsApi';
 import type {DraftRun} from './draftRunsApi';
@@ -38,6 +38,7 @@ export function WorkspaceNavigation({project,tourStep,draftRun,briefChanged,mobi
 }) {
   const stage=useWorkspaceStage(project?.id);
   const [expanded,setExpanded]=useState(false);
+  const toggleRef=useRef<HTMLButtonElement>(null);
   const menuId=useId();
   const wideLayout=useWorkspaceWideLayout();
   useEffect(()=>{
@@ -58,18 +59,18 @@ export function WorkspaceNavigation({project,tourStep,draftRun,briefChanged,mobi
   const draftRunLabel='Tiến độ bản nháp';
   const currentLabel=items.find(item=>item.id===shown)?.label
     ??(shown==='draft-run'?draftRunLabel:shown==='workspace-history'?historyLabel:items[0].label);
-  function navigate(id:string) {
+  function navigate(id:string,trigger:HTMLButtonElement) {
     if (!expanded) {
-      openWorkspaceTarget(id);
+      openWorkspaceTarget(id,trigger);
       return;
     }
     setExpanded(false);
     // Measure the target after the mobile list has collapsed.
-    requestAnimationFrame(()=>openWorkspaceTarget(id));
+    requestAnimationFrame(()=>openWorkspaceTarget(id,toggleRef.current));
   }
   const rail=<aside className="workspace-rail">
     <p className="eyebrow">Câu chuyện của bạn</p>
-    <button type="button" className="secondary workspace-mobile-toggle" aria-expanded={expanded} aria-controls={menuId} onClick={()=>setExpanded(!expanded)}>
+    <button ref={toggleRef} type="button" className="secondary workspace-mobile-toggle" aria-expanded={expanded} aria-controls={menuId} onClick={()=>setExpanded(!expanded)}>
       <strong>{currentLabel}</strong><span>Đổi bước <span aria-hidden="true">{expanded?'▴':'▾'}</span></span>
     </button>
     <div id={menuId} className="workspace-navigation-menu" data-expanded={expanded}>
@@ -77,14 +78,14 @@ export function WorkspaceNavigation({project,tourStep,draftRun,briefChanged,mobi
         {items.map((item,i)=><Fragment key={item.id}>
           {i>0&&<span className="workspace-journey-arrow" aria-hidden="true">↓</span>}
           <button type="button" disabled={!item.available} aria-controls={item.id}
-            aria-current={shown===item.id&&(item.available||tourStep==='script')?'step':undefined} onClick={()=>navigate(item.id)}>
+            aria-current={shown===item.id&&(item.available||tourStep==='script')?'step':undefined} onClick={event=>navigate(item.id,event.currentTarget)}>
             <span className="workspace-stage-number" aria-hidden="true">{String(i+1).padStart(2,'0')}</span>
             <span>{item.label}<small>{item.id==='workspace-choices'&&project?.analysis&&briefChanged?changedClarificationLabel:item.id==='workspace-export'&&finishHint?finishHint:!item.available?(item.id==='workspace-export'?'Chưa có kịch bản':'Chưa có nội dung'):shown===item.id?'Đang làm việc':'Xem lại'}</small></span>
           </button>
         </Fragment>)}
       </nav>
-      <button type="button" className="secondary workspace-run-link" disabled={!project} onClick={()=>navigate('draft-run')}>Tùy chọn: tạo nháp tự động</button>
-      <button type="button" className="secondary workspace-run-link" disabled={!project} onClick={()=>navigate('workspace-history')}>{historyLabel}</button>
+      <button type="button" className="secondary workspace-run-link" disabled={!project} onClick={event=>navigate('draft-run',event.currentTarget)}>Tùy chọn: tạo nháp tự động</button>
+      <button type="button" className="secondary workspace-run-link" disabled={!project} onClick={event=>navigate('workspace-history',event.currentTarget)}>{historyLabel}</button>
     </div>
   </aside>;
   return !wideLayout&&mobileHost ? createPortal(rail,mobileHost) : rail;
