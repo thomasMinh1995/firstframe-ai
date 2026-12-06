@@ -3,6 +3,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
 const {checkExportKeyboardNavigation}=require('./screenplay-browser-helpers.cjs');
 const {checkStoryPlanProgressNavigation}=require('./story-plan-progress-navigation.browser.cjs');
 const {checkResumeScreenplayScene}=require('./resume-screenplay-scene.browser.cjs');
+const {checkDraftReaderContentFirst}=require('./draft-reader-content-first.browser.cjs');
 (async()=>{
  const directory=process.env.FIRSTFRAME_QA_DIRECTORY;assert.ok(directory&&path.basename(directory).startsWith('firstframe-workspace-'));
  const seed=JSON.parse(await fs.readFile(path.join(directory,'seed.json'),'utf8'));
@@ -86,4 +87,5 @@ const {checkResumeScreenplayScene}=require('./resume-screenplay-scene.browser.cj
  await context.close();await browser.close();
  await checkStoryPlanProgressNavigation();
  await checkResumeScreenplayScene();
+ await checkDraftReaderContentFirst();
 })().catch(e=>{console.error(e);process.exit(1)});
