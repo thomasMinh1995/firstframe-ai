@@ -221,6 +221,27 @@ const cases = [
     await toggle.press('Enter');
     const nav = await wait(page.getByRole('navigation', { name: 'Hành trình câu chuyện' }));
     assert.equal(await nav.getByRole('button').count(), 6);
+
+    const closeWithEscape = async () => {
+      await page.keyboard.press('Escape');
+      const state = await toggle.evaluate(node => {
+        const box = node.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return { expanded: node.getAttribute('aria-expanded'), focused: node === document.activeElement, reachable: node.contains(hit) };
+      });
+      assert.deepEqual(state, { expanded: 'false', focused: true, reachable: true }, 'Escape must collapse the menu and return visible focus to Đổi bước.');
+      assert.equal(await nav.isVisible(), false);
+      assert.ok(await page.locator('.screenplay-reading').isVisible(), 'Closing the menu must keep the current step.');
+    };
+    await page.keyboard.press('Tab');
+    assert.ok(await nav.evaluate(node => node.contains(document.activeElement)), 'Tab must enter the step list before testing Escape.');
+    await closeWithEscape();
+    await page.keyboard.press('Enter');
+    await wait(nav);
+    await closeWithEscape();
+    await page.keyboard.press('Enter');
+    await wait(nav);
+
     await nav.locator('[aria-controls="workspace-outline"]').press('Enter');
     await page.waitForFunction(() => document.activeElement?.id === 'workspace-outline');
     assert.equal(await nav.isVisible(), false);
