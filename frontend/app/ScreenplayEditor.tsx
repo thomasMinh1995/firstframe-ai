@@ -1,6 +1,6 @@
 "use client";
 
-import {revealWorkspaceTarget} from "./WorkspaceStage";
+import {openWorkspaceTarget,revealWorkspaceTarget} from "./WorkspaceStage";
 import {revealSceneInViewport} from "./sceneViewport";
 import {ReviewPanel} from "./ReviewPanel";
 import {useEffect,useId,useMemo,useRef,useState} from "react";
@@ -158,10 +158,7 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
           host?.querySelectorAll<HTMLDetailsElement>('.screenplay-source, .screenplay-feedback-tools').forEach(node=>{node.open=true;});
           host?.scrollIntoView({block:'start'});host?.querySelector<HTMLElement>('summary')?.focus({preventScroll:true});
         }}>Dàn cảnh &amp; góp ý</button>
-        <button type="button" className="secondary" disabled={savedProject.id!==project.id||!savedProject.screenplay} onClick={e=>{
-          const target=document.getElementById('workspace-export');revealWorkspaceTarget(target);
-          target?.scrollIntoView({block:'start'});target?.focus({preventScroll:true});
-        }}>Đọc &amp; xuất PDF</button>
+        <button type="button" className="secondary" disabled={savedProject.id!==project.id||!savedProject.screenplay} onClick={()=>openWorkspaceTarget('workspace-export')}>Đọc &amp; xuất PDF</button>
       </div>
     </header>
     <SceneHint title="Bắt đầu viết từ đâu?">Chọn cảnh → viết và sửa → đợi tự lưu; mở bản đã lưu để đối chiếu khi cần.

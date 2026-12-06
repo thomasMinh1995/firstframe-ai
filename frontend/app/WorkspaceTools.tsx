@@ -4,7 +4,7 @@ import type {Project} from './projectsApi';
 import type {DraftRun} from './draftRunsApi';
 import type {TourStep} from './onboardingState';
 import {progressCopy,progressLanguage,type OperationKind,type OperationStep} from './progressState';
-import {revealWorkspaceTarget} from './WorkspaceStage';
+import {openWorkspaceTarget,revealWorkspaceTarget} from './WorkspaceStage';
 import {workspaceGroup,workspaceJourney,workspaceNextStep,workspaceToolSteps,toolOperations,type WorkspaceTool} from './workspaceToolState';
 import './workspaceTools.css';
 
@@ -20,13 +20,6 @@ function useWorkspaceStage(projectId?:string) {
     return()=>workspace?.removeEventListener('workspace-stage-change',change);
   },[projectId]);
   return stage;
-}
-function openTarget(id:string) {
-  const target=document.getElementById(id);
-  if(!target)return;
-  revealWorkspaceTarget(target);
-  if(target instanceof HTMLDetailsElement)target.open=true;
-  target.scrollIntoView({block:'start'});target.focus({preventScroll:true});
 }
 export function WorkspaceNavigation({project,tourStep,draftRun,briefChanged}: {
   project:Project|null;draftRun?:DraftRun|null;tourStep?:TourStep;briefChanged:boolean;
@@ -54,12 +47,12 @@ export function WorkspaceNavigation({project,tourStep,draftRun,briefChanged}: {
     ??(shown==='draft-run'?draftRunLabel:shown==='workspace-history'?historyLabel:items[0].label);
   function navigate(id:string) {
     if (!expanded) {
-      openTarget(id);
+      openWorkspaceTarget(id);
       return;
     }
     setExpanded(false);
     // Measure the target after the mobile list has collapsed.
-    requestAnimationFrame(()=>openTarget(id));
+    requestAnimationFrame(()=>openWorkspaceTarget(id));
   }
   return <aside className="workspace-rail">
     <p className="eyebrow">Câu chuyện của bạn</p>
@@ -124,7 +117,7 @@ export function WorkspaceTools({project,saved,dirty,busy,run,steps,timing,briefC
   const runStates:Record<string,string>={pending:'Chờ bước trước',running:'Đang xử lý',completed:'Đã có kết quả',needs_input:'Cần bạn xem',warning:'Cần kiểm tra',failed:'Chưa hoàn tất',interrupted:'Gián đoạn',cancelled:'Đã hủy',skipped:'Chưa thực hiện',unknown:'Chưa rõ trạng thái'};
   const copy=progressCopy[progressLanguage(project.response_language)];
   function choose(tool:Tool) {
-    openTarget(tool.target);
+    openWorkspaceTarget(tool.target);
     const target=document.getElementById(tool.target);
     const nextStage=target?.closest<HTMLElement>('[data-workspace-stage]')?.dataset.workspaceStage??stage;
     setSelected({stage:nextStage,tool:tool.id});
@@ -135,7 +128,7 @@ export function WorkspaceTools({project,saved,dirty,busy,run,steps,timing,briefC
   return <section className="workspace-tools-at-hand" aria-label="Công cụ trong workspace">
     <div className="workspace-next" data-idea-action={next.target==='analyze'||undefined}><div><span>Bước tiếp theo</span><p>{nextCopy}</p></div>
       <button type="button" disabled={busy||(next.target==='analyze'&&!project.idea.trim())} onClick={()=>{
-        if(next.target==='analyze')onAnalyze();else openTarget(next.target);
+        if(next.target==='analyze')onAnalyze();else openWorkspaceTarget(next.target);
       }}>{next.label} <span aria-hidden="true">→</span></button>
     </div>
     <div className="workspace-tool-picker">
@@ -145,14 +138,14 @@ export function WorkspaceTools({project,saved,dirty,busy,run,steps,timing,briefC
       </select>
       <div className="workspace-tool-actions">
         <button type="button" className="workspace-open-tool" disabled={busy||!tools.find(tool=>tool.id===current)?.available} onClick={()=>{const tool=tools.find(item=>item.id===current);if(tool)choose(tool)}}>Mở {tools.find(tool=>tool.id===current)?.label}</button>
-        <button type="button" className="secondary" disabled={busy} onClick={()=>openTarget('draft-run')}>Tiến độ bản nháp</button>
+        <button type="button" className="secondary" disabled={busy} onClick={()=>openWorkspaceTarget('draft-run')}>Tiến độ bản nháp</button>
       </div>
     </div>
     {process.length>0&&<details className="workspace-tool-process" key={`${project.id}:${current}`} open={wideLayout}><summary>Tiến trình · {tools.find(t=>t.id===current)?.label}<span>{live.some(s=>s.status==='active')||runSteps.some(s=>s.status==='running')?'Đang xử lý':'Nội dung đã lưu'}</span></summary>
       <ol>{process.map(step=><li key={step.label} data-state={step.status}><span aria-hidden="true">{step.status==='available'?'✓':step.status==='unsaved'?'…':'○'}</span><div>{step.label}<small>{step.detail}</small></div><em>{step.status==='available'?'Đã có':step.status==='unsaved'?'Chờ lưu':'Chưa có'}</em></li>)}</ol>
       {live.length>0&&<details open={timing?.finishedAt===null}><summary>Các bước của lượt xử lý gần nhất</summary><ol>{live.map(s=><li key={`${s.stage}:${s.occurrence}`}><span aria-hidden="true">{s.status==='completed'?'✓':s.status==='failed'?'!':'…'}</span><div>{copy.stages[s.stage]??copy.other}</div><em>{copy[s.status]}</em></li>)}</ol></details>}
       {runSteps.length>0&&<details open><summary>Các bước của lượt tạo đang có</summary><ol>{runSteps.map((s,i)=><li key={s.id}><span aria-hidden="true">{s.status==='completed'?'✓':s.status==='running'?'…':'○'}</span><div>{runLabels[s.kind]??'Xử lý bản nháp'}{s.scene_id?` · ${project.screenplay?.scenes.find(scene=>scene.id===s.scene_id)?.heading||saved.screenplay?.scenes.find(scene=>scene.id===s.scene_id)?.heading||`Cảnh ${i+1}`}`:runSteps.length>1?` · ${i+1}`:''}</div><em>{runStates[s.status]??'Chưa rõ trạng thái'}</em></li>)}</ol></details>}
-      {run&&<p className="storage-note">Lượt tạo hiện có: {run.completed_scenes}/{run.total_scenes||'…'} cảnh đã giữ. <button type="button" className="secondary" onClick={()=>openTarget('draft-run')}>Mở đúng tiến độ</button></p>}
+      {run&&<p className="storage-note">Lượt tạo hiện có: {run.completed_scenes}/{run.total_scenes||'…'} cảnh đã giữ. <button type="button" className="secondary" onClick={()=>openWorkspaceTarget('draft-run')}>Mở đúng tiến độ</button></p>}
     </details>}
   </section>;
 }
