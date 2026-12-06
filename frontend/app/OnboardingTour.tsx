@@ -3,6 +3,7 @@ import {isComposingKey} from './inputEvents';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { revealWorkspaceTarget } from "./WorkspaceStage";
+import { workspaceStepLabels } from "./workspaceToolState";
 import { createPortal } from "react-dom";
 import {
   available, continuation, initialTour, nextStep, previousStep, reduceTour, tourSteps, tourStorageKey,
@@ -72,18 +73,18 @@ type Props = {
   idea: string; answers: string[]; questionCount: number;
 };
 const titles: Record<TourStep, string> = {
-  "new-project": "Dự án mới", idea: "Chất liệu", choices: "Làm rõ", draft: "Story plan",
-  outline: "Dàn cảnh", script: "Viết & sửa", save: "Lưu",
+  "new-project": "Dự án mới", ...workspaceStepLabels, save: "Lưu",
 };
 const targetLabels: Record<TourStep, string> = {
-  "new-project": "Dự án mới", idea: "Vùng Ý tưởng", choices: "Vùng Làm rõ",
-  draft: "Vùng Story plan", outline: "Vùng Dàn cảnh", script: "Vùng Kịch bản", save: "Thanh lưu",
+  "new-project": "Dự án mới", idea: `Vùng ${workspaceStepLabels.idea}`, choices: `Vùng ${workspaceStepLabels.choices}`,
+  draft: `Vùng ${workspaceStepLabels.draft}`, outline: `Vùng ${workspaceStepLabels.outline}`,
+  script: `Vùng ${workspaceStepLabels.script}`, save: "Thanh lưu",
 };
 function copy(step: TourStep, p: Props) {
   switch (step) {
     case "new-project": return p.context.projectId ? "Tạo câu chuyện mới; thay đổi hiện tại sẽ được lưu trước." : "Tạo nơi viết cho câu chuyện của bạn.";
     case "idea": return "Ghi lại khoảnh khắc, điều muốn giữ và giới hạn nếu có.";
-    case "choices": return p.questionCount ? "Trả lời từng câu hỏi để chọn hướng phát triển." : "Xem lại lựa chọn trước khi tạo Story plan.";
+    case "choices": return p.questionCount ? "Trả lời từng câu hỏi để chọn hướng phát triển." : "Xem lại lựa chọn trước khi tạo khung truyện.";
     case "draft": return "Đọc và sửa trực tiếp trên từng card.";
     case "outline": return "Chia Story plan thành các cảnh. Tự viết trước; AI là tùy chọn.";
     case "script": return "Chọn một cảnh để viết và lưu kịch bản.";
@@ -95,7 +96,7 @@ function instructions(step: TourStep, hasDraft: boolean): string[] {
   switch (step) {
     case "new-project": return ["Chọn Dự án mới để bắt đầu."];
     case "idea": return ["Viết ý tưởng, rồi chọn Cùng làm rõ ý tưởng."];
-    case "choices": return ["Trả lời hoặc để quyết định sau. Chọn tạo Story plan khi đã sẵn sàng."];
+    case "choices": return ["Trả lời hoặc để quyết định sau. Chọn Tạo khung truyện khi đã sẵn sàng."];
     case "draft": return [hasDraft ? "Sửa từng card; Xong để giữ, Lưu thay đổi để lưu." : "Story plan sẽ xuất hiện sau bước Làm rõ."];
     case "outline": return ["Chọn nguồn, thêm cảnh, rồi lưu dàn cảnh."];
     case "script": return ["Chọn cảnh, viết và lưu kịch bản. Sang Đọc & xuất để tải PDF của bản đã chọn."];

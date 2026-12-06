@@ -37,7 +37,6 @@
 .story-workspace .question-block { padding: 16px; background: #f4f6ef; border-radius: 7px; }
 .story-workspace .question-block label { font-size: 14px; line-height: 1.7; }
 .story-workspace .working-draft { background: transparent; border: 0; padding: 0; }
-.story-workspace #draft-editor-title { margin: 0; font-family: Georgia, serif; font-size: 25px; font-weight: 400; }
 .story-workspace [id^="workspace-"], .story-workspace #draft-editor-title { scroll-margin-top: 100px; }
 .workspace-author-context { border: 1px solid var(--line); border-radius: 8px; padding: 15px 18px; margin-top: 20px; background: #f4f5ed; }
 .workspace-author-context > summary { font-size: 12px; margin: 0; color: #667758; }

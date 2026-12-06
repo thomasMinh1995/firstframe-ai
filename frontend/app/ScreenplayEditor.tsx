@@ -3,7 +3,7 @@
 import {openWorkspaceTarget,revealWorkspaceTarget} from "./WorkspaceStage";
 import {revealSceneInViewport} from "./sceneViewport";
 import {ReviewPanel} from "./ReviewPanel";
-import type {WorkspaceToolSelection} from "./workspaceToolState";
+import {workspaceStepLabels,type WorkspaceToolSelection} from "./workspaceToolState";
 import {useEffect,useId,useMemo,useRef,useState} from "react";
 import type {Project} from "./projectsApi";
 import type {Screenplay, ScriptScene, SceneWritingInput, ScreenplaySelectionInput} from "./screenplayTypes";
@@ -161,7 +161,7 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
     setUndo({before:structuredClone(script),after:undoContent(next),label:"Hoàn tác xóa khối"});onChange(next);
   }
   return <><section className="panel screenplay" data-workspace-stage="workspace-script" aria-label="Kịch bản">
-    <header className="screenplay-heading"><div><p className="eyebrow">Kịch bản</p><h2 id="workspace-script" data-tour="script" tabIndex={-1}>Viết kịch bản</h2></div>
+    <header className="screenplay-heading"><h2 id="workspace-script" data-tour="script" tabIndex={-1}>{workspaceStepLabels.script}</h2>
       <div className="screenplay-actions">
         <button ref={toolsButton} type="button" className="secondary" disabled={!scene} aria-expanded={toolsOpen&&!!scene} aria-haspopup="dialog" aria-controls={scene?`${editorId}-support`:undefined} onClick={e=>{
           toolsOpener.current=e.currentTarget;setToolsOpen(true);
@@ -186,7 +186,7 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
     {uncertain && <p role="status">Chưa rõ kết quả bắt đầu bản mới. Kiểm tra bản đã lưu trước; không tự gửi lại.</p>}
     </details>
     {script && <>
-      <p role="status">Bản kịch bản phiên bản {script.version} · {dirty?"Có sửa chưa lưu trong dự án":"Đang xem bản đã lưu"}.</p>
+      <p>Kịch bản · Phiên bản {script.version}{dirty&&" · Có sửa chưa lưu trong dự án"}</p>
       {comparison && (comparison.changes.length > 0 || fallbackComparison) && <SourceComparison changes={comparison.changes}
         summary={`Cần đối chiếu · ${comparison.whole ? "Cả bản kịch bản" : comparison.affectedSceneIds.size ? `${comparison.affectedSceneIds.size} cảnh kịch bản` : "Nguồn kịch bản"}`}
         onOpen={(target, sourceSceneId) => {
@@ -283,7 +283,7 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
 
     </>}
   </section><section className="panel screenplay-export" data-workspace-stage="workspace-export" aria-labelledby="workspace-export">
-    <h2 id="workspace-export" data-tour="export" tabIndex={-1}>Hoàn tất · đọc và xuất PDF kịch bản</h2><ScreenplayReading saved={savedProject} dirty={dirty} onSelect={onSelectSource} onDownload={onDownloadPdf} onInspect={onSourceInspect}
+    <h2 id="workspace-export" data-tour="export" tabIndex={-1}>{workspaceStepLabels.export}</h2><ScreenplayReading saved={savedProject} dirty={dirty} onSelect={onSelectSource} onDownload={onDownloadPdf} onInspect={onSourceInspect}
       onEdit={id=>{revealWorkspaceTarget(document.getElementById("workspace-script"));chooseScene(id)}}/>
 
   </section></>;

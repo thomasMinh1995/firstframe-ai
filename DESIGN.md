@@ -7,20 +7,20 @@ FirstFrame giúp người viết Việt Nam phát triển trải nghiệm của 
 - Đưa nội dung của bước đang làm lên trước. Dùng khoảng trắng và đường ngăn để nhóm thông tin. Dùng một panel chính khi cần tách vùng đọc hoặc soạn, rồi chia các phần bên trong bằng tiêu đề và đường kẻ mảnh.
 - Viết ngắn ở điều hướng, nút và trạng thái. Bắt đầu nhãn nút bằng động từ và nêu đích hoặc đối tượng, như **Mở cảnh trong Dàn cảnh** và **Tải lại PDF bản đã chọn**. Đặt thao tác chính cạnh trạng thái giải thích vì sao cần thao tác đó.
 - Giữ đủ chữ ở kịch bản, câu trả lời của tác giả, trích dẫn, phiên bản và đối chiếu trước khi nhận thay đổi. Thu gọn tiến trình đã hoàn tất, chi tiết nguồn và công cụ ít dùng khi người viết vẫn thấy được bước tiếp theo.
-- Dùng **Đang lưu…** và **Đã lưu** cho tiến trình lưu. Dùng **Bản hiện tại**, **Bản lịch sử**, **Bản nháp AI** và **Bản đang viết** để nhận diện bản đang nói tới. Đặt cảnh báo và lối xử lý cạnh nội dung liên quan.
+- Hiện **Đang lưu…** và **Đã lưu** ở thanh lưu của dự án. Với nháp riêng, đặt một trạng thái lưu cạnh phần đang chỉnh. Dùng **Bản hiện tại**, **Bản lịch sử**, **Bản nháp AI** và **Bản đang viết** để nhận diện bản đang nói tới. Đặt cảnh báo và lối xử lý cạnh nội dung liên quan.
 
 ### Sáu bước và cách gọi
 
 | Nhãn điều hướng hiện tại | Nội dung xuất hiện trước |
 | --- | --- |
-| **Chất liệu** | Ô **Khoảnh khắc bạn muốn kể** và một ví dụ cụ thể. Đặt giới hạn, tên dự án và ngôn ngữ ở phần sau. |
+| **Chất liệu** | Ô **Khoảnh khắc, kỷ niệm hoặc tình huống của bạn** và một ví dụ cụ thể. Đặt giới hạn, tên dự án và ngôn ngữ ở phần sau. |
 | **Làm rõ** | Điều FirstFrame đã hiểu, rồi tới các câu tác giả có thể quyết định. |
 | **Story plan** | Tóm tắt và các mốc **Mở đầu**, **Phần giữa**, **Kết thúc**. |
 | **Dàn cảnh** | Danh sách cảnh. Khi bắt đầu, hiện bộ chọn **Story plan nguồn**. |
 | **Viết & sửa** | Cảnh và nội dung đang viết. Mở góp ý, hình phác và phương án theo nhu cầu. |
 | **Đọc & xuất** | Bộ chọn phiên bản và toàn văn bản đã lưu. Đặt xác nhận xuất sau nội dung đọc. |
 
-Dùng **khung truyện** trong hướng dẫn tiếng Việt. Khi chỉ đường thao tác, dùng đúng nhãn đang hiển thị, ví dụ **Story plan**, **Story plan nguồn** và **Tạo khung truyện**. Khi đổi tên một bước, cập nhật đồng thời điều hướng, tiêu đề, liên kết tới bước và hướng dẫn.
+Dùng cùng tên bước trong điều hướng, tiêu đề và hướng dẫn. Gọi đúng nhãn thao tác, ví dụ **Tạo khung truyện**, **Story plan nguồn** và **Đọc & xuất PDF**.
 
 ## Điều hướng và quản lý dự án
 
