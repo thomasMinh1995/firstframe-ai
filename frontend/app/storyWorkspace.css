@@ -159,6 +159,8 @@
 .save-more > summary { cursor: pointer; font-size: 11px; margin: 0; }
 .save-more > div { display: grid; gap: 8px; padding: 12px; background: white; border: 1px solid var(--line); border-radius: 8px; position: absolute; right: 0; top: 30px; min-width: 190px; }
 .story-workspace .save-toolbar .error { flex-basis: 100%; font-size: 13px; margin: 0; }
+.save-plan-progress { display: flex; align-items: center; gap: 8px; color: var(--accent); }
+.save-plan-progress > p { margin: 0; font-weight: 600; }
 .source-comparison { overflow-wrap: anywhere; }
 .source-comparison ul { display: grid; gap: 8px; padding-inline-start: 20px; }
 .source-comparison li > button { display: block; margin-block-start: 4px; }
@@ -388,6 +390,7 @@ html:has(.feedback-popup[open]) { overflow: hidden; }
 @media(max-width:760px) {
  .story-workspace .workspace-rail { position:relative; top:auto; }
  .story-workspace .save-toolbar { top:8px; }
+ .save-plan-progress { flex-basis: 100%; justify-content: space-between; }
  .story-workspace button { min-height:44px; }
 
  .story-workspace:not(.library-workspace) { padding-top:12px; }

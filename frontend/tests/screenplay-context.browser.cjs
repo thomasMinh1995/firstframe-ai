@@ -1,6 +1,7 @@
 // Disposable fixture, synthetic author data, fake image provider only.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),{randomUUID:uuid}=require('node:crypto');
 const {checkExportKeyboardNavigation}=require('./screenplay-browser-helpers.cjs');
+const {checkStoryPlanProgressNavigation}=require('./story-plan-progress-navigation.browser.cjs');
 (async()=>{
  const directory=process.env.FIRSTFRAME_QA_DIRECTORY;assert.ok(directory&&path.basename(directory).startsWith('firstframe-workspace-'));
  const seed=JSON.parse(await fs.readFile(path.join(directory,'seed.json'),'utf8'));
@@ -82,4 +83,5 @@ const {checkExportKeyboardNavigation}=require('./screenplay-browser-helpers.cjs'
  const end=await state();assert.equal(end.image_requests,2);assert.equal(end.writing_requests,0);assert.equal(end.review_requests,0);assert.deepEqual(end.provider_stages,[]);assert.deepEqual(errors,[]);
  console.log('PASS M3 context: closed support, no writes/AI on toggles/navigation, exact frozen source, duplicate titles/reordered M2, current kept choice, stale warning, missing asset, save without image, 3 widths');
  await context.close();await browser.close();
+ await checkStoryPlanProgressNavigation();
 })().catch(e=>{console.error(e);process.exit(1)});

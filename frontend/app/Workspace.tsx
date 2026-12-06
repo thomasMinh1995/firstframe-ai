@@ -8,7 +8,7 @@ import {draftRunActionLabel,startOrOpenDraftRun,runRequest,runPath,type DraftRun
 import {useProjectAutosave} from "./useProjectAutosave";
 import { useRouter } from "next/navigation";
 import { googleAuthEnabled } from "./authRequest";
-import { WorkspaceStage, revealWorkspaceTarget } from "./WorkspaceStage";
+import { WorkspaceStage, openWorkspaceTarget, revealWorkspaceTarget } from "./WorkspaceStage";
 import { revealSceneInViewport } from "./sceneViewport";
 import type { ScreenplaySourceTarget } from "./screenplaySourceNavigation";
 import {WorkspaceNavigation,WorkspaceTools} from "./WorkspaceTools";
@@ -84,6 +84,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const [operationTiming, setOperationTiming] = useState<{
     kind: "analyze" | "plan" | "review" | "scene-suggestions" | "scene-sketches" | "screenplay-proposals" | "screenplay-reviews"; startedAt: number; finishedAt: number | null;
   } | null>(null);
+  const planning = operationTiming?.kind === "plan" && operationTiming.finishedAt === null;
   const dirty = project !== null && saved !== null
     && JSON.stringify(editableProject(project)) !== JSON.stringify(editableProject(saved));
   const briefChanged = project !== null && saved !== null && (project.idea !== saved.idea
@@ -150,11 +151,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
 
   useEffect(() => {
     if (!operationTiming || !["plan", "analyze"].includes(operationTiming.kind) || operationTiming.finishedAt !== null) return;
-    const frame = requestAnimationFrame(() => {
-      const target = document.getElementById("workspace-operation");
-      revealWorkspaceTarget(target);
-      target?.scrollIntoView({ block: "start" }); target?.focus({ preventScroll: true });
-    });
+    const frame = requestAnimationFrame(() => openWorkspaceTarget("workspace-operation"));
     return () => cancelAnimationFrame(frame);
   }, [operationTiming]);
 
@@ -353,7 +350,12 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         throw caught;
       } finally {
         const finishedAt = performance.now();
-        if (streamEpoch.current === epoch) setOperationTiming((timing) => timing ? { ...timing, finishedAt } : timing);
+        if (streamEpoch.current === epoch) {
+          if (document.activeElement?.id === "view-plan-progress") {
+            document.getElementById("save-status")?.focus({ preventScroll: true });
+          }
+          setOperationTiming((timing) => timing ? { ...timing, finishedAt } : timing);
+        }
       }
       setNotice(kind === "analyze" ? questionDelta > 0 ? `Có thêm ${questionDelta} câu hỏi. Các lựa chọn trước vẫn được giữ; chưa tạo bản phát triển.`
         : "Chưa có câu hỏi mới. Các lựa chọn vẫn được giữ; bạn có thể sửa hoặc xem lại để quyết định tạo bản phát triển."
@@ -591,6 +593,11 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             });
           }}>Mở lại bản đã lưu</button>
           </div></details>
+          {planning && <div className="save-plan-progress">
+            <p role="status">Đang tạo Story plan</p>
+            <button type="button" id="view-plan-progress" className="secondary" aria-controls="workspace-operation"
+              onClick={() => openWorkspaceTarget("workspace-operation")}>Xem tiến độ</button>
+          </div>}
           {(error || saveError) && <p className="error" role="alert">{error || saveError}</p>}
         </div>}
         {library && error && <p className="error" role="alert">{error}</p>}
