@@ -1,7 +1,7 @@
 // Local SQLite/API fixture and fake providers. Run with npm run test:browser:screenplay-mobile.
 const { openWorkspaceNavigation } = require('./workspace-browser-helpers.cjs');
 const { chromium, request } = require('playwright');
-const { openScriptScene } = require('./screenplay-browser-helpers.cjs');
+const { openScriptScene, checkExportKeyboardNavigation } = require('./screenplay-browser-helpers.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
@@ -242,12 +242,15 @@ const cases = [
     const current = await apiRequest(projectPath, 'PUT', rewrite(project, 'Mẹ nhắc Hương đợi mưa tạnh.'));
     const historic = current.screenplay_versions.find(version => version.screenplay.scenes[0]?.blocks[0]?.text === DIALOGUE);
     assert.ok(historic);
-    const read = async () => {
+    const read = async (fromNavigation = false) => {
       await openProject(page, project.id);
-      await button(await openWriter(page), 'Đọc & xuất PDF').click();
+      const opener = fromNavigation
+        ? (await openWorkspaceNavigation(page)).locator('button[aria-controls="workspace-export"]')
+        : button(await openWriter(page), 'Đọc & xuất PDF');
+      await checkExportKeyboardNavigation(page, opener);
       return wait(page.getByRole('region', { name: 'Đọc bản đã lưu và chọn bản để xuất', exact: true }));
     };
-    let reader = await read();
+    let reader = await read(true);
     const before = await fixtureState();
     const currentInfo = reader.locator('.screenplay-version-info').first();
     const currentText = await currentInfo.innerText();

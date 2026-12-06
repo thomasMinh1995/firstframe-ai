@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { revealSceneInViewport } from "./sceneViewport";
 
 export function revealWorkspaceTarget(target: HTMLElement | null) {
   const workspace = target?.closest<HTMLElement>("[data-desktop-stage]");
@@ -14,6 +16,21 @@ export function revealWorkspaceTarget(target: HTMLElement | null) {
   for (let parent = target?.parentElement; parent; parent = parent.parentElement) {
     if (parent instanceof HTMLDetailsElement) parent.open = true;
   }
+}
+
+export function openWorkspaceTarget(id: string) {
+  const target = document.getElementById(id);
+  if (!target) return;
+  if (id === "workspace-export") {
+    // The tool panel shrinks at this step. Commit that layout before measuring the sticky bar.
+    flushSync(() => revealWorkspaceTarget(target));
+    revealSceneInViewport(target, "start");
+  } else {
+    revealWorkspaceTarget(target);
+    if (target instanceof HTMLDetailsElement) target.open = true;
+    target.scrollIntoView({ block: "start" });
+  }
+  target.focus({ preventScroll: true });
 }
 
 export function WorkspaceStage({ id, title, preview, complete, children, tourStep }: {
