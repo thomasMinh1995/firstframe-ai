@@ -69,7 +69,16 @@ export function WorkspaceNavigation({project,tourStep,draftRun,briefChanged,mobi
     requestAnimationFrame(()=>openWorkspaceTarget(id,toggleRef.current));
   }
   const rail=<aside className="workspace-rail" onKeyDown={event=>{
-    if(wideLayout||!expanded||event.key!=="Escape")return;
+    if(wideLayout||!expanded)return;
+    if(event.key==="Tab"){
+      const rail=event.currentTarget;
+      // Check after the browser has moved focus in its normal Tab order.
+      requestAnimationFrame(()=>{
+        if(!rail.contains(document.activeElement))setExpanded(false);
+      });
+      return;
+    }
+    if(event.key!=="Escape")return;
     event.preventDefault();
     event.stopPropagation();
     setExpanded(false);

@@ -242,6 +242,35 @@ const cases = [
     await page.keyboard.press('Enter');
     await wait(nav);
 
+    async function tabOut(from, key, destination) {
+      await from.focus();
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'true', 'Focus within the navigation must keep it open.');
+      await page.keyboard.press(key);
+      const landing = await destination.evaluate(async node => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const box = node.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return { focused: node === document.activeElement, reachable: node.contains(hit) };
+      });
+      return { expanded: await toggle.getAttribute('aria-expanded'), menuVisible: await nav.isVisible(), ...landing };
+    }
+
+    const lastMenuItem = button(page.locator('.workspace-rail'), 'Các phiên bản đã giữ');
+    const forward = await tabOut(lastMenuItem, 'Tab', page.locator('.save-more > summary'));
+    if (forward.expanded === 'true') {
+      await toggle.focus();
+      await closeWithEscape();
+    }
+    await toggle.press('Enter');
+    await wait(nav);
+    const backward = await tabOut(toggle, 'Shift+Tab', page.locator('.project-switcher > summary'));
+    const closed = { expanded: 'false', menuVisible: false, focused: true, reachable: true };
+    assert.deepEqual({ forward, backward }, { forward: closed, backward: closed },
+      'Leaving the menu in either Tab direction must collapse it and keep visible focus on the native destination.');
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await toggle.press('Enter');
+    await wait(nav);
+
     await nav.locator('[aria-controls="workspace-outline"]').press('Enter');
     await page.waitForFunction(() => document.activeElement?.id === 'workspace-outline');
     assert.equal(await nav.isVisible(), false);
