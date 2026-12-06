@@ -1,4 +1,5 @@
 Closes #___
+Closes #___
 
 ## Phạm vi
 
@@ -11,3 +12,8 @@ Closes #___
 - GREEN ở 320 px và 390 px với fixture SQLite tạm — ___
 - Desktop, kiểm tra frontend và diff — ___
 - Tổng dòng thêm và xóa, tối đa 499 — ___
+
+## Ca ảnh thiếu khi xuất PDF
+
+- Nguyên nhân và cách tái hiện trên dev — ___
+- Kết quả chạy lại với cùng kỳ vọng — ___
