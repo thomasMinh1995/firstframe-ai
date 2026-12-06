@@ -9,8 +9,9 @@ const base=process.env.TOUR_TEST_URL || 'http://localhost:3033';
 const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3XcAAAAASUVORK5CYII=','base64');
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true});
+ const restoreFocusFailures=[];
  try{
-  for(const width of [1280,897,390,320]){
+  for(const width of [1280,897,320,390,1440]){
    const p=structuredClone(fixture);p.id='library-test';p.title='Thư viện kiểm thử';
    const script=p.screenplay;script.version=3;
    const originalSource=structuredClone(script.source_outline);
@@ -72,13 +73,35 @@ const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
    assert.deepEqual(mock.projects[0].screenplay.source_outline,originalSource);
    // Restore failure keeps the selected history and source. Successful restore preserves all other stages.
    const outline=structuredClone(mock.projects[0].scene_outline),draft=structuredClone(mock.projects[0].draft);
-   await page.getByRole('button',{name:'Khôi phục kịch bản này',exact:true}).click();await page.getByText('Bản đã thay đổi; chưa khôi phục.',{exact:true}).waitFor();
+   await page.setViewportSize({width,height:900});
+   const restore=page.getByRole('button',{name:'Khôi phục kịch bản này',exact:true});
+   const confirmation='Đã khôi phục kịch bản. Bản hiện tại · Phiên bản 4.';
+   await restore.press('Enter');await page.getByText('Bản đã thay đổi; chưa khôi phục.',{exact:true}).waitFor();
+   assert.equal(await page.getByRole('status').filter({hasText:confirmation}).count(),0);
    assert.equal(mock.projects[0].screenplay.version,3);await page.getByText('Nội dung lịch sử.',{exact:true}).waitFor();
-   failRestore=false;await page.getByRole('button',{name:'Khôi phục kịch bản này',exact:true}).click();
+   failRestore=false;await restore.press('Enter');
    await page.waitForFunction(()=>document.querySelector('.library-versions button[aria-pressed="true"]')?.textContent.includes('Phiên bản 4'));
    if(width<=760)assert.equal(await versionPicker.inputValue(),'current');
+   const recovery=await page.evaluate(async confirmation=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const status=Array.from(document.querySelectorAll('.library-document [role="status"]'))
+      .find(node=>node.textContent?.trim()===confirmation);
+    const box=status?.getBoundingClientRect();
+    const hit=box && document.elementFromPoint(box.left+box.width/2,box.top+box.height/2);
+    return {present:!!status, focus:status===document.activeElement,
+      visible:!!box && box.top>=0 && box.bottom<=innerHeight && !!hit && status.contains(hit),
+      active:document.activeElement?.tagName};
+   },confirmation);
+   if(!recovery.present||!recovery.focus||!recovery.visible)restoreFocusFailures.push({width,...recovery});
+   else {
+    await page.keyboard.press('Tab');
+    assert.ok(await page.evaluate(()=>document.activeElement?.closest('.library-document')),
+      'Tab after the restore confirmation must continue in the saved script');
+    console.log(`PASS ${width}×900: restoration announces and focuses the new current version`);
+   }
    assert.deepEqual(mock.projects[0].scene_outline,outline);assert.deepEqual(mock.projects[0].draft,draft);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+   await page.setViewportSize({width,height:1000});
    if(width===1280||width===390)await page.screenshot({path:path.join(os.tmpdir(),`firstframe-saved-library-${width}.png`),fullPage:true});
    await page.locator('#project-picker').selectOption('empty');await page.getByRole('heading',{name:'Chưa có kịch bản đã lưu',exact:true}).waitFor();
    assert.equal(await page.locator('.library-scene,.library-attachment').count(),0,'project switch clears old script/images');
@@ -92,4 +115,5 @@ const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
    console.log(`PASS ${width}: script-first layout, every attachment, image dialog/focus, source IDs/history, missing/mismatched images, no browsing writes, restore failure/success, project reset and long content`);
   }
  }finally{await browser.close();}
+ assert.deepEqual(restoreFocusFailures,[],'Restore must focus the visible confirmation for the new current version');
 })().catch(e=>{console.error(e);process.exitCode=1;});
