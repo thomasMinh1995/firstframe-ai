@@ -61,6 +61,9 @@ const {checkExportKeyboardNavigation}=require('./screenplay-browser-helpers.cjs'
  p=await read();assert.equal(p.screenplay.scenes[0].blocks[0].text,'Vẫn lưu được khi ảnh thiếu.');assert.deepEqual(p.screenplay.source_outline,frozen);assert.equal(p.scene_outline.scenes[0].id,second);
  for(const width of [1440,390,320]){await page.setViewportSize({width,height:1000});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await area.screenshot({path:path.join(directory,`context-${width}.png`)});}
  await page.setViewportSize({width:1440,height:900});
+ const sidePanel=page.getByRole('dialog',{name:'Góp ý và phương án sửa',exact:true});
+ await sidePanel.getByRole('button',{name:'Đóng panel góp ý',exact:true}).press('Enter');
+ await page.waitForFunction(()=>document.activeElement?.textContent?.trim()==='Dàn cảnh & góp ý');
  const beforeExport=await state(), failures=[];
  const exportEntries=[
   ['Viết & sửa',area.getByRole('button',{name:'Đọc & xuất PDF',exact:true})],

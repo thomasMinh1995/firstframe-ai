@@ -9,6 +9,7 @@ import {WorkflowReveals} from './draftWorkflowReveal';
 import {CandidateAutosave} from './candidateAutosave';
 import {blockingDraftRun,draftRunActionLabel,candidateRequest,listRuns,runPath,runRequest,statusLabels,stepLabels,type DraftRun} from './draftRunsApi';
 import {revealWorkspaceTarget} from './WorkspaceStage';
+import {revealSceneInViewport} from './sceneViewport';
 import {ClarificationConversation} from './ClarificationConversation';
 import {sameReviewScript} from './screenplayReviewTypes';
 import {provenanceLabel} from './provenance';
@@ -56,7 +57,15 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
  const [selectedTarget,setSelectedTarget]=useState<string|null>(null),[editing,setEditing]=useState(false);
  useEffect(()=>{try{setCards(sessionStorage.getItem(`firstframe-draft-cards:${id}`)==='1');lastRead.current=sessionStorage.getItem(`firstframe-draft-read:${id}`);lastScene.current=sessionStorage.getItem(`firstframe-draft-scene:${id}`)}catch{}},[id]);
  const receive=useCallback((next:DraftRun)=>{const accepted=newerRun(latest.current,next);latest.current=accepted;setRun(accepted);onStatus(accepted);onViewedRun?.(accepted)},[onStatus,onViewedRun]);
- const focusRead=useCallback((target:string,focus=true)=>{const el=document.getElementById(`run-${id}-${target}`);if(!el)return;if(el instanceof HTMLDetailsElement)el.open=true;if(focus)el.focus({preventScroll:true});if(el.getClientRects().length)(cards?el.closest('.draft-candidate-reader')??el:el).scrollIntoView({block:'start',behavior:'auto'})},[id,cards]);
+ const focusRead=useCallback((target:string,focus=true)=>{
+  const el=document.getElementById(`run-${id}-${target}`);if(!el)return;
+  if(el instanceof HTMLDetailsElement)el.open=true;
+  if(focus)el.focus({preventScroll:true});
+  if(!el.getClientRects().length)return;
+  const reader=cards?el.closest<HTMLElement>('.draft-candidate-reader')??el:el;
+  if(matchMedia('(max-width: 760px)').matches)revealSceneInViewport(reader,'start');
+  else reader.scrollIntoView({block:'start',behavior:'auto'});
+ },[id,cards]);
  function readCard(target:string,trigger?:HTMLButtonElement){if(target.startsWith('scene:'))rememberScene(target.slice(6));if(trigger)readTrigger.current=trigger;try{sessionStorage.setItem(`firstframe-draft-read:${id}`,target)}catch{}setEditing(false);if(selectedTarget===target)focusRead(target);else{pendingRead.current=target;setSelectedTarget(target)}}
  useEffect(()=>{if(selectedTarget===pendingRead.current&&selectedTarget){focusRead(selectedTarget);pendingRead.current=null}else if(selectedTarget===restoreRead.current&&selectedTarget){focusRead(selectedTarget,false);restoreRead.current=null}},[selectedTarget,focusRead]);
  const edited=state.local?.project,dirty=queue.dirty;

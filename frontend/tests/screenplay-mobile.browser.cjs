@@ -197,6 +197,68 @@ async function downloadPdf(page, button) {
   return bytes;
 }
 const cases = [
+  ['doi-buoc-khi-cuon-sau', async ({ page, project, projectPath, width }) => {
+    const [first, ...otherScenes] = project.screenplay.scenes;
+    const text = Array.from({ length: 65 }, (_, index) => `${index + 1}. Hương đặt lá thư xuống, chờ mẹ bước tới.`).join('\n');
+    await apiRequest(projectPath, 'PUT', scriptEdit(project, [
+      { ...first, blocks: [{ ...first.blocks[0], text }, ...first.blocks.slice(1)] }, ...otherScenes,
+    ]));
+    await openProject(page, project.id);
+    const before = await fixtureState();
+    await button(await openWriter(page), 'Đọc & xuất PDF').click();
+    await wait(page.locator('.screenplay-reading'));
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const toggle = page.getByRole('button', { name: /Đọc & xuất.*Đổi bước/ });
+    const position = await toggle.evaluate(node => {
+      const box = node.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return { top: box.top, bottom: box.bottom, viewport: innerHeight, scroll: scrollY, reachable: !!hit && node.contains(hit) };
+    });
+    assert.ok(position.scroll > 900, 'Expected to have scrolled deep into a saved script.');
+    assert.ok(position.top >= 0 && position.bottom <= position.viewport && position.reachable,
+      `Đổi bước must stay usable while reading: ${JSON.stringify(position)}`);
+
+    await toggle.press('Enter');
+    const nav = await wait(page.getByRole('navigation', { name: 'Hành trình câu chuyện' }));
+    assert.equal(await nav.getByRole('button').count(), 6);
+    await nav.locator('[aria-controls="workspace-outline"]').press('Enter');
+    await page.waitForFunction(() => document.activeElement?.id === 'workspace-outline');
+    assert.equal(await nav.isVisible(), false);
+    await checkFit(page, width, ['.workspace-mobile-toggle', '.save-toolbar']);
+    await sameWrites(before);
+  }],
+  ['mo-lai-gop-y', async ({ page, project }) => {
+    await openProject(page, project.id);
+    const area = await openWriter(page);
+    const picker = page.getByLabel('Phần cần sửa', { exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Góp ý và phương án sửa' });
+    const close = button(dialog, 'Đóng panel góp ý');
+    const before = await fixtureState();
+    const waitForClose = async () => {
+      await dialog.waitFor({ state: 'hidden' });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    };
+    await picker.selectOption('review');
+    await wait(dialog);
+    await close.click();
+    await waitForClose();
+    const pickerState = await picker.evaluate(node => ({ focused: document.activeElement === node, value: node.value }));
+    assert.deepEqual(pickerState, { focused: true, value: 'write' }, 'The picker must regain focus and allow Góp ý AI to be selected again.');
+
+    await page.keyboard.press('ArrowDown');
+    await wait(dialog);
+    await page.keyboard.press('Escape');
+    await waitForClose();
+    assert.ok(await picker.evaluate(node => document.activeElement === node));
+
+    const direct = button(area, 'Dàn cảnh & góp ý');
+    await direct.press('Enter');
+    await wait(dialog);
+    await close.click();
+    await waitForClose();
+    assert.ok(await direct.evaluate(node => document.activeElement === node));
+    await sameWrites(before);
+  }],
   ['du-an-va-cong-cu', async ({ page, project, width }) => {
     const listUrl = API_ORIGIN + '/api/projects';
     await page.route(listUrl, route => route.fulfill({ json: [], headers: { 'access-control-allow-origin': APP_ORIGIN } }));

@@ -2,6 +2,7 @@ import type {Project} from './projectsApi';
 import type {OperationKind} from './progressState';
 
 export type WorkspaceTool = 'moment'|'clarify'|'limits'|'plan'|'outline'|'write'|'review'|'history'|'reader'|'selection'|'pdf';
+export type WorkspaceToolSelection = { tool: WorkspaceTool; opener: HTMLElement };
 export const toolOperations: Partial<Record<WorkspaceTool, OperationKind[]>> = {
   plan:['plan'], outline:['scene-suggestions','scene-sketches'],
   write:['screenplay-proposals'], review:['review','screenplay-reviews'],

@@ -59,7 +59,7 @@ function mount(Component, props) {
     return tree;
   };
 }
-const fire = name => [...listeners.get(name) ?? []].forEach(fn => fn({detail: 'review'}));
+const fire = (name, detail) => [...listeners.get(name) ?? []].forEach(fn => fn({detail}));
 test('Manual scrolling uses the latest callback', () => {
 const run = {workflow_items: [], status: 'running'};
 const calls = [];
@@ -78,7 +78,7 @@ const renderEditor = mount(ScreenplayEditor, editorProps);
 renderEditor();
 const updated = {...editorProps, project: {...project, screenplay: {...project.screenplay, scenes: [scene('new')]}}};
 renderEditor(updated);
-fire('workspace-tool-change');
+fire('workspace-tool-change', {tool: 'review', opener: document.activeElement});
 const tree = renderEditor();
 function find(node, name) {
   if (!node || typeof node !== 'object') return;
