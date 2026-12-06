@@ -68,7 +68,13 @@ export function WorkspaceNavigation({project,tourStep,draftRun,briefChanged,mobi
     // Measure the target after the mobile list has collapsed.
     requestAnimationFrame(()=>openWorkspaceTarget(id,toggleRef.current));
   }
-  const rail=<aside className="workspace-rail">
+  const rail=<aside className="workspace-rail" onKeyDown={event=>{
+    if(wideLayout||!expanded||event.key!=="Escape")return;
+    event.preventDefault();
+    event.stopPropagation();
+    setExpanded(false);
+    toggleRef.current?.focus({preventScroll:true});
+  }}>
     <p className="eyebrow">Câu chuyện của bạn</p>
     <button ref={toggleRef} type="button" className="secondary workspace-mobile-toggle" aria-expanded={expanded} aria-controls={menuId} onClick={()=>setExpanded(!expanded)}>
       <strong>{currentLabel}</strong><span>Đổi bước <span aria-hidden="true">{expanded?'▴':'▾'}</span></span>
