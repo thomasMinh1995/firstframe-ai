@@ -494,13 +494,22 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           <option value="" disabled>Chọn dự án</option>
           {projects.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
         </select>
-        {!library && <button data-tour="new-project" disabled={!!busy} onClick={() => {
+        {!library && <button data-tour="new-project" disabled={!!busy} onClick={event => {
+          const trigger = event.currentTarget;
+          const switcher = trigger.closest<HTMLDetailsElement>(".project-switcher");
+          const wasFocused = document.activeElement === trigger;
           const ticket = tour.begin("create");
           void run("Đang tạo dự án…", async () => {
             try {
               await persist();
               const created = await projectRequest("", "POST");
               accept(created); tour.succeeded(ticket, created.id);
+              if (switcher?.open && matchMedia("(max-width: 760px)").matches) {
+                switcher.open = false;
+                if (wasFocused && (document.activeElement === trigger || document.activeElement === document.body)) {
+                  switcher.querySelector("summary")?.focus({ preventScroll: true });
+                }
+              }
             } catch (caught) { tour.failed(ticket); throw caught; }
           });
         }}>Dự án mới</button>}

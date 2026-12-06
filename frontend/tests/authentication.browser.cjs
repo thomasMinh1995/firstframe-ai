@@ -28,7 +28,7 @@ export const signOut = async () => {change(null);};
 export const reauthenticateWithPopup = async user => {window.reauthenticated = user.uid; return {user};};`;
 
 const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization',
-  'access-control-allow-methods': 'GET, OPTIONS' };
+  'access-control-allow-methods': 'GET, POST, OPTIONS' };
 
 async function mockFirebase(page) {
   await page.route('https://www.gstatic.com/firebasejs/**', route => route.fulfill({
@@ -40,6 +40,12 @@ async function mockFirebase(page) {
 async function checkProjectAccount(browser, width) {
   const page = await browser.newPage({ viewport: { width, height: 900 }, isMobile: true, hasTouch: true });
   const name = 'Nguyễn-Bảo-Khánh-Tên-Tài-Khoản-Thử-Rất-Dài'.repeat(3);
+  const freshProject = {
+    id: randomUUID(), title: 'Dự án chưa đặt tên', updated_at: project.updated_at, revision: 1,
+    idea: '', constraints: [], answers: [], response_language: 'auto', analysis: null, draft: null,
+    feedback: null, feedback_is_current: false, versions: [], clarification_history: [],
+  };
+  let created = false;
   try {
     await mockFirebase(page);
     await page.route('**/api/**', route => {
@@ -47,9 +53,15 @@ async function checkProjectAccount(browser, width) {
       if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
       const uid = request.headers().authorization?.slice(7);
       const path = new URL(request.url()).pathname;
-      const json = path === '/api/auth/me'
-        ? { uid, name, is_admin: uid === 'admin' }
-        : path === '/api/projects' ? [project] : project;
+      if (path === '/api/projects' && request.method() === 'POST') {
+        assert.equal(uid, 'alice');
+        created = true;
+        return route.fulfill({ status: 201, headers, json: freshProject });
+      }
+      const json = path === '/api/auth/me' ? { uid, name, is_admin: uid === 'admin' }
+        : path === '/api/projects' ? (created ? [freshProject, project] : [project])
+          : path.endsWith('/draft-runs') ? []
+            : path === `/api/projects/${freshProject.id}` ? freshProject : project;
       return route.fulfill({ headers, json });
     });
     const login = () => page.getByRole('button', { name: 'Tiếp tục với Google' }).click();
@@ -88,6 +100,40 @@ async function checkProjectAccount(browser, width) {
     await tools.waitFor();
     assert.equal(await tools.getAttribute('href'), '/tools');
     console.log(`PASS Google project and tools at ${width}px`);
+
+    const readIdeaBounds = async () => {
+      const idea = page.getByRole('textbox', { name: 'Khoảnh khắc, kỷ niệm hoặc tình huống của bạn', exact: true });
+      await idea.waitFor();
+      assert.equal(await idea.inputValue(), '');
+      return idea.evaluate(async node => {
+        await document.fonts.ready;
+        window.scrollTo(0, 0);
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const { top, bottom, left, right } = node.getBoundingClientRect();
+        return { top, bottom, left, right, width: innerWidth, height: innerHeight, scrollY, pageWidth: document.documentElement.scrollWidth };
+      });
+    };
+
+    await page.evaluate(() => window.changeTestAccount('alice'));
+    await tools.waitFor({ state: 'hidden' });
+    const switcher = page.locator('.project-switcher');
+    const summary = switcher.locator(':scope > summary');
+    await summary.click();
+    await page.getByRole('button', { name: 'Dự án mới', exact: true }).press('Enter');
+    await page.getByText('Dự án chưa đặt tên · Đổi hoặc tạo dự án', { exact: true }).waitFor();
+    const createdBounds = await readIdeaBounds();
+    const closedWithFocus = await switcher.evaluate(node => !node.open && document.activeElement === node.firstElementChild);
+    await page.goto(`${endpoint}/?project=${freshProject.id}`);
+    await login();
+    const reopenedBounds = await readIdeaBounds();
+    const positions = { created: createdBounds, reopened: reopenedBounds };
+    assert.ok(Object.values(positions).every(box => box.width === width && box.height === 900 && box.scrollY === 0
+      && box.top >= 0 && box.bottom <= box.height && box.left >= 0 && box.right <= box.width && box.pageWidth <= box.width),
+    `The new project's idea field must fit without scrolling at ${width}×900: ${JSON.stringify(positions)}`);
+    assert.ok(closedWithFocus, 'Closing the project switcher after keyboard creation returns focus to its summary.');
+    await page.getByRole('button', { name: 'Hướng dẫn sử dụng', exact: true }).waitFor();
+    await account.getByRole('button', { name: 'Đăng xuất' }).waitFor();
+    console.log(`PASS Google new project at ${width}×900 ${JSON.stringify(positions)}`);
   } finally { await page.close(); }
 }
 
