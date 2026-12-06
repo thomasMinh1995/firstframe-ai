@@ -21,13 +21,16 @@ export function revealWorkspaceTarget(target: HTMLElement | null) {
 export function openWorkspaceTarget(id: string) {
   const target = document.getElementById(id);
   if (!target) return;
-  if (id === "workspace-export") {
-    // The tool panel shrinks at this step. Commit that layout before measuring the sticky bar.
-    flushSync(() => revealWorkspaceTarget(target));
-    revealSceneInViewport(target, "start");
-  } else {
+  const reveal = () => {
     revealWorkspaceTarget(target);
     if (target instanceof HTMLDetailsElement) target.open = true;
+  };
+  if (id === "workspace-export" || matchMedia("(max-width: 760px)").matches) {
+    // Commit the new step before measuring the toolbar and scroll target.
+    flushSync(reveal);
+    revealSceneInViewport(target, "start");
+  } else {
+    reveal();
     target.scrollIntoView({ block: "start" });
   }
   target.focus({ preventScroll: true });

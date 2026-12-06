@@ -43,6 +43,7 @@ import {
 
 export default function Workspace({ library = false }: { library?: boolean }) {
   const router = useRouter();
+  const [mobileNavigationHost, setMobileNavigationHost] = useState<HTMLDivElement | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [busy, setBusy] = useState<string | null>("Đang mở dự án…");
   const {project, saved, saving, error: saveError, autosave} = useProjectAutosave(!busy && !library);
@@ -538,7 +539,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         {library && projectToolbar}
       </header>
       <div className="workspace-layout">
-      {!library && <WorkspaceNavigation project={project} draftRun={viewedDraftRun?.project_id===project?.id?viewedDraftRun:null} briefChanged={briefChanged}
+      {!library && <WorkspaceNavigation mobileHost={mobileNavigationHost} project={project} draftRun={viewedDraftRun?.project_id===project?.id?viewedDraftRun:null} briefChanged={briefChanged}
         tourStep={tour.state.record?.status === "active" && !busy ? tour.state.record.stepId : undefined} />}
       <div className="workspace-content">
       {!library && <OnboardingTour tour={tour} context={tourContext} ready={workspaceLoadState === "ready"}
@@ -558,6 +559,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       </section>}
       {project && <>
         {!library && <div className="save-toolbar" data-tour="save" tabIndex={-1}>
+          <div className="workspace-mobile-nav-slot" ref={setMobileNavigationHost} />
           <span className="save-project-title">{project.title}</span>
           <p id="save-status" role="status" tabIndex={-1}>{saving ? "Đang lưu…" : saveError ? "Chưa lưu được · Bản đang sửa vẫn được giữ" : dirty ? "Có thay đổi · Sẽ tự lưu" : "Đã lưu"}</p>
           {activeSourceTrip?.sceneId && <button type="button" className="secondary" disabled={!!busy} onClick={returnToScreenplay}>Về cảnh đang viết</button>}

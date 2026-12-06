@@ -1,12 +1,17 @@
 "use client";
-import {useEffect,useRef,useState,type ReactNode} from 'react';
+import {useEffect,useRef,useState,type ReactNode,type RefObject} from 'react';
 import {isComposingKey} from './inputEvents';
-export function ReviewPanel({open,onClose,label,children,disabled=false}:{disabled?:boolean;open:boolean;onClose:()=>void;label:string;children:ReactNode}){
+import {revealSceneInViewport} from './sceneViewport';
+export function ReviewPanel({open,onClose,label,children,disabled=false,returnFocusTo}:{
+ disabled?:boolean;open:boolean;onClose:()=>void;label:string;children:ReactNode;returnFocusTo?:RefObject<HTMLElement|null>;
+}){
  const latest=useRef({open,onClose});latest.current={open,onClose};
  const marker=useRef<HTMLSpanElement>(null);const [stageVisible,setStageVisible]=useState(false);
  const [mobile,setMobile]=useState(false);const mode=useRef(mobile);mode.current=mobile;
  const dialog=useRef<HTMLDialogElement>(null);const composing=useRef(false);
  const resizeFocus=useRef<HTMLElement|null>(null);
+ const preferredReturn=useRef<HTMLElement|null>(null);
+ function dismiss(){preferredReturn.current=returnFocusTo?.current??null;onClose();}
  useEffect(()=>{const stage=marker.current?.closest<HTMLElement>('[data-workspace-stage]');const workspace=marker.current?.closest('[data-desktop-stage]');
   const update=()=>{const tourOpen=!!document.querySelector('.tour-layer[open]');if(tourOpen&&latest.current.open)latest.current.onClose();setStageVisible(!tourOpen&&(!stage||getComputedStyle(stage).display!=='none'))};update();
   const observer=new MutationObserver(update);if(workspace)observer.observe(workspace,{attributes:true,attributeFilter:['data-desktop-stage']});const dialogs=new MutationObserver(update);dialogs.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});return()=>{observer.disconnect();dialogs.disconnect()};},[]);
@@ -20,10 +25,18 @@ export function ReviewPanel({open,onClose,label,children,disabled=false}:{disabl
   return()=>{
    const switching=mode.current!==mobile;
    if(switching&&latest.current.open&&node.contains(document.activeElement))resizeFocus.current=document.activeElement as HTMLElement;
+   const preferred=preferredReturn.current;
+   preferredReturn.current=null;
    node.close();
-   if(mobile&&!switching){
-    const target=!node.closest('[inert]')&&opener instanceof HTMLElement&&opener!==document.body&&opener.isConnected&&opener.getClientRects().length&&!opener.closest('[inert]')?opener:document.getElementById('workspace-operation');
-    requestAnimationFrame(()=>{if(!document.querySelector('dialog:modal')&&target?.isConnected&&target.getClientRects().length)target.focus({preventScroll:true})});
+   if(!switching&&(mobile||preferred)){
+    const origin=preferred??opener;
+    const target=!node.closest('[inert]')&&origin instanceof HTMLElement&&origin!==document.body&&origin.isConnected&&origin.getClientRects().length&&!origin.closest('[inert]')?origin:document.getElementById('workspace-operation');
+    const afterClose=document.activeElement;
+    requestAnimationFrame(()=>{
+     if(document.activeElement!==afterClose||document.querySelector('dialog:modal')||!target?.isConnected||!target.getClientRects().length)return;
+     if(preferred)revealSceneInViewport(target);
+     target.focus({preventScroll:true});
+    });
    }
   };
  },[mobile,open,stageVisible]);
@@ -31,9 +44,9 @@ export function ReviewPanel({open,onClose,label,children,disabled=false}:{disabl
  return <><span hidden ref={marker}/><dialog ref={dialog} className={mobile?'review-sheet':'review-side-panel'} aria-label={label}
   onCompositionStartCapture={()=>{composing.current=true}} onCompositionEndCapture={()=>{composing.current=false}}
   onKeyDownCapture={event=>{if(event.key==='Escape'&&(composing.current||isComposingKey(event))){event.preventDefault();event.stopPropagation()}}}
-  onKeyDown={event=>{if(event.key==='Escape'&&!mobile&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();onClose()}}}
-  onCancel={event=>{event.preventDefault();if(!composing.current)onClose()}}>
-  <button type="button" className="secondary review-panel-close" onClick={onClose}>Đóng panel góp ý</button>
+  onKeyDown={event=>{if(event.key==='Escape'&&!mobile&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();dismiss()}}}
+  onCancel={event=>{event.preventDefault();if(!composing.current)dismiss()}}>
+  <button type="button" className="secondary review-panel-close" onClick={dismiss}>Đóng panel góp ý</button>
   <div className="review-panel-body"><fieldset disabled={disabled} className="review-panel-fields">{children}</fieldset></div>
  </dialog></>;
 }

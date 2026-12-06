@@ -3,6 +3,7 @@
 import {openWorkspaceTarget,revealWorkspaceTarget} from "./WorkspaceStage";
 import {revealSceneInViewport} from "./sceneViewport";
 import {ReviewPanel} from "./ReviewPanel";
+import type {WorkspaceToolSelection} from "./workspaceToolState";
 import {useEffect,useId,useMemo,useRef,useState} from "react";
 import type {Project} from "./projectsApi";
 import type {Screenplay, ScriptScene, SceneWritingInput, ScreenplaySelectionInput} from "./screenplayTypes";
@@ -44,8 +45,17 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
   const editorId=useId();
   const [toolsOpen,setToolsOpen]=useState(false);
   const toolsOpener=useRef<HTMLElement|null>(null);
-  useEffect(()=>{const wide=matchMedia('(min-width:1001px)');const update=()=>setToolsOpen(wide.matches);update();wide.addEventListener('change',update);return()=>wide.removeEventListener('change',update)},[]);
-  function closeTools(){setToolsOpen(false);requestAnimationFrame(()=>toolsOpener.current?.focus({preventScroll:true}))}
+  const toolsButton=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{
+    const wide=matchMedia('(min-width:1001px)');
+    const update=()=>{
+      if(wide.matches)toolsOpener.current=toolsButton.current;
+      setToolsOpen(wide.matches);
+    };
+    update();wide.addEventListener('change',update);
+    return()=>wide.removeEventListener('change',update);
+  },[]);
+  function closeTools(){setToolsOpen(false)}
 
   const editOrigin=useRef<Element|null>(null);
   const [pendingReference,setPendingReference]=useState<ReviewSource|null>(null);
@@ -128,10 +138,11 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
   const requestedReview=useRef(false);
   useEffect(()=>{
     const openTool=(event:Event)=>{
-      if((event as CustomEvent<string>).detail!=='review'||!script)return;
+      const {tool,opener}=(event as CustomEvent<WorkspaceToolSelection>).detail;
+      if(tool!=='review'||!script)return;
       requestedReview.current=true;
       if(!scene&&script.scenes[0])setSelected({scriptId:script.id,sceneId:script.scenes[0].id});
-      toolsOpener.current=document.activeElement as HTMLElement;
+      toolsOpener.current=opener;
       setToolsOpen(true);
       const target=document.getElementById(editorId)?.querySelector<HTMLDetailsElement>('.screenplay-feedback-tools');
       if(target){target.open=true;requestedReview.current=false;}
@@ -152,7 +163,7 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
   return <><section className="panel screenplay" data-workspace-stage="workspace-script" aria-label="Kịch bản">
     <header className="screenplay-heading"><div><p className="eyebrow">Kịch bản</p><h2 id="workspace-script" data-tour="script" tabIndex={-1}>Viết kịch bản</h2></div>
       <div className="screenplay-actions">
-        <button ref={node=>{toolsOpener.current=node}} type="button" className="secondary" disabled={!scene} aria-expanded={toolsOpen&&!!scene} aria-haspopup="dialog" aria-controls={scene?`${editorId}-support`:undefined} onClick={e=>{
+        <button ref={toolsButton} type="button" className="secondary" disabled={!scene} aria-expanded={toolsOpen&&!!scene} aria-haspopup="dialog" aria-controls={scene?`${editorId}-support`:undefined} onClick={e=>{
           toolsOpener.current=e.currentTarget;setToolsOpen(true);
           const host=e.currentTarget.closest('.screenplay')?.querySelector<HTMLElement>('.screenplay-tools');
           host?.querySelectorAll<HTMLDetailsElement>('.screenplay-source, .screenplay-feedback-tools').forEach(node=>{node.open=true;});
@@ -214,7 +225,7 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
               <ScreenplaySketchPanel key={`${project.id}:${script.id}:${scene.id}`} saved={savedProject} scriptId={script.id}
                 scene={scene} dirty={dirty} progress={sketchProgress} onGenerate={onSketchGenerate}
                 onDecide={onSketchDecision} onInspect={onSketchInspect}/>}
-            <ReviewPanel disabled={busy} open={toolsOpen} onClose={closeTools} label="Góp ý và phương án sửa"><div className="screenplay-tools" id={`${editorId}-support`} aria-label="Hỗ trợ cảnh đang viết">
+            <ReviewPanel disabled={busy} open={toolsOpen} onClose={closeTools} returnFocusTo={toolsOpener} label="Góp ý và phương án sửa"><div className="screenplay-tools" id={`${editorId}-support`} aria-label="Hỗ trợ cảnh đang viết">
               <details className="screenplay-source"><summary>Nguồn dàn cảnh của cảnh đang viết</summary>
                 <p>Đây là nguồn được giữ lúc bắt đầu, không phải bản soạn.</p>
                 {source && <><h3>{source.title}</h3><p className="preserve-lines">{source.action}</p>
