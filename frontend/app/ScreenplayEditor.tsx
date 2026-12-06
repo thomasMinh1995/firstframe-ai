@@ -60,17 +60,20 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
   const editOrigin=useRef<Element|null>(null);
   const [pendingReference,setPendingReference]=useState<ReviewSource|null>(null);
   const [pendingEdit,setPendingEdit]=useState<string|null>(null);
-  const [selected, setSelected] = useState<{scriptId:string;sceneId:string} | null>(null);
+  const [selected, setSelected] = useState<{scriptId:string;sceneId:string;restoring?:boolean} | null>(null);
   const [received,setReceived]=useState<{scriptId:string;count:number}|null>(null);
   const [useBlockEditor, setUseBlockEditor] = useState(false);
   const [replace, setReplace] = useState(false);
   const [undo, setUndo] = useState<{before: Screenplay; after: string; label:string} | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const script = project.screenplay;
+  const scriptId = script?.id;
+  const sceneStorageKey = `firstframe-screenplay-scene:${project.id}:${scriptId}`;
   const comparison = script && screenplaySourceChanges(project, script);
   const fallbackComparison = comparison && !comparison.changes.length && !sourceDirty && project.screenplay_source_is_current === false;
   const uncertain = sent !== null && script?.id !== sent && !project.screenplay_versions?.some(v=>v.screenplay.id===sent);
   const scene = selected?.scriptId===script?.id ? script?.scenes.find(s=>s.id===selected?.sceneId) : undefined;
+  const sceneId = scene?.id;
   const sourceOutline = script?.source_outline;
   const sketches = useMemo(()=>savedProject.id===project.id && sourceOutline ? screenplaySketches(savedProject,sourceOutline) : {},[savedProject,project.id,sourceOutline]);
   const sketch = scene ? sketches[scene.source_scene_id] : undefined;
@@ -87,8 +90,33 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
   }
   const edit = (next: ScriptScene) => script && onChange({...script,scenes:script.scenes.map(s=>s.id===next.id?next:s)});
   const openedInitialScene=useRef<string|null>(null);
-  useEffect(()=>{setSelected(null);setReceived(null);setUseBlockEditor(false);setPendingReference(null);setPendingEdit(null);},[script?.id]);
-  const initialScriptId=initialScene?.scriptId,initialSceneId=initialScene?.sceneId,scriptId=script?.id,sceneCount=script?.scenes.length;
+  useEffect(() => {
+    let remembered: string | null = null;
+    if (scriptId) {
+      try { remembered = sessionStorage.getItem(sceneStorageKey); } catch {}
+    }
+    setSelected(scriptId && remembered ? {scriptId, sceneId:remembered, restoring:true} : null);
+    setReceived(null);
+    setUseBlockEditor(false);
+    setPendingReference(null);
+    setPendingEdit(null);
+  }, [scriptId, sceneStorageKey]);
+  useEffect(() => {
+    if (!sceneId) return;
+    try { sessionStorage.setItem(sceneStorageKey, sceneId); } catch {}
+  }, [sceneId, sceneStorageKey]);
+  useEffect(() => {
+    if (busy || !selected?.restoring || selected.sceneId !== sceneId) return;
+    const frame = requestAnimationFrame(() => {
+      const heading = document.getElementById(editorId)?.querySelector<HTMLElement>(".screenplay-writing-heading");
+      if (heading?.getClientRects().length && document.activeElement === document.body) {
+        revealSceneInViewport(heading, "start");
+      }
+      setSelected(current => current === selected ? {...selected, restoring:false} : current);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [busy, editorId, sceneId, selected]);
+  const initialScriptId=initialScene?.scriptId,initialSceneId=initialScene?.sceneId,sceneCount=script?.scenes.length;
   const initialSceneExists=!!script?.scenes.some(s=>s.id===initialSceneId);
   useEffect(()=>{if(initialScriptId&&initialSceneId&&initialScriptId===scriptId&&initialSceneExists){setSelected({scriptId:initialScriptId,sceneId:initialSceneId});setReceived({scriptId:initialScriptId,count:sceneCount??0})}},[scriptId,initialScriptId,initialSceneId,initialSceneExists,sceneCount]);
   useEffect(()=>{
