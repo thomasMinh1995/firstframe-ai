@@ -35,6 +35,14 @@ async function seedOutline(client, seed, width, count) {
 
 async function openOutline(page, project) {
   await page.goto(`${app}/?project=${project.id}`);
+  await page.waitForFunction(id => {
+    const picker = document.querySelector('#project-picker');
+    const workspaceReady = !!document.querySelector('.project-fields:not([inert])');
+    // Wait for the mobile menu to move into the loaded project's save toolbar.
+    const navigationReady = !matchMedia('(max-width: 760px)').matches
+      || !!document.querySelector('.save-toolbar .workspace-mobile-toggle');
+    return picker?.value === id && workspaceReady && navigationReady;
+  }, project.id);
   const navigation = await openWorkspaceNavigation(page);
   await navigation.locator('button[aria-controls="workspace-outline"]').click();
   const area = page.locator('.scene-outline');
