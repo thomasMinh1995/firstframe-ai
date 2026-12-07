@@ -82,7 +82,10 @@ def project_stream(action, *, checkpoints: bool = False):
             result = action()
             publish({"type": "result", "project": result.model_dump(mode="json")})
         except HTTPException as error:
-            publish({"type": "error", "detail": error.detail})
+            event = {"type": "error", "detail": error.detail}
+            if isinstance(error.__cause__, LanguageSelectionRequired):
+                event["code"] = "response_language_required"
+            publish(event)
         except Exception:
             logging.getLogger(__name__).exception("Streamed project operation failed")
             publish({"type": "error", "detail": "Không hoàn tất được thao tác. Hãy mở lại dự án để kiểm tra nội dung đã lưu."})
