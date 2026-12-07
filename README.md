@@ -431,7 +431,9 @@ it was not enabled because author-intent and issue/suggestion errors remained.
 
 `POST /api/projects/{id}/draft-runs` starts or recovers an idempotent `request_id` and project `revision`. GET list/status/candidate reads never invoke AI. Candidate PUT uses its own revision and optional save ID. Continue, cancel and adopt are explicit POST actions; adoption requires both project and candidate revisions.
 
-Runs use the project SQLite database and a local two-thread executor. Restart marks previous-process running jobs interrupted. A received model result can be replayed from storage; a sent request without a stored result blocks continuation. Cancel stops future calls and keeps late results. There is no multi-worker/host recovery guarantee. See `docs/testing/phase3-draft-runs-2026-10-29.md` for verification and limits.
+Runs use the project SQLite database and a local two-thread executor. At most four drafts may run or wait for a worker at once. Restart marks previous-process running jobs interrupted. A received model result can be replayed from storage; a sent request without a stored result blocks continuation. Cancel stops future calls and keeps late results. There is no multi-worker/host recovery guarantee. See `docs/testing/phase3-draft-runs-2026-10-29.md` for verification and limits.
+
+In Google sign-in mode, each verified account can start up to 12 AI requests per minute in the backend process. Set `AI_REQUESTS_PER_MINUTE` to change the limit. Sync endpoints and streams share the limit. The API sends `429` when an account reaches its limit and `503` when the draft queue is full, with `Retry-After` in both cases.
 
 Phase 6 local checks and the remaining release gates are recorded in [workflow acceptance](docs/testing/phase6-workflow-acceptance-2026-10-29.md). The initial 29 October local-model smoke produced an exportable screenplay but hit the then-existing context guard before screenplay review; this is retained as a limitation, not counted as a successful full AI-review round. Real-device/reader acceptance remains pending.
 

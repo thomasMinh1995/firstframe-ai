@@ -11,6 +11,7 @@ from uuid import uuid4
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
+from app.api.ai_usage import AI_REQUEST_DEPENDENCIES
 from app.api.routes.generate import _to_response, get_story_generation_service
 from app.api.schemas.projects import (
     AuthorContext,
@@ -41,6 +42,7 @@ from app.application.ai_provider import (
     ProviderError,
 )
 from app.application.dataset import capture_workflow, recording_provider
+from app.application.draft_run_store import DraftUnavailable
 from app.application.scene_suggestions import PROMPT_VERSION, suggest_scenes
 from app.application.provenance import attribute_edits, scene_fields, draft_fields, ai_draft
 from app.infrastructure.provider_factory import create_provider
@@ -54,12 +56,12 @@ from app.core.artifacts import Constraint, PlanSection, StoryPlanArtifact
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
 
-@router.post("/{project_id}/scene-suggestions/stream")
+@router.post("/{project_id}/scene-suggestions/stream", dependencies=AI_REQUEST_DEPENDENCIES)
 async def stream_scene_suggestions(project_id: str, request: SceneSuggestionRequest):
     return project_stream(lambda: scene_suggestions(project_id, request))
 
 
-@router.post("/{project_id}/{operation}/stream")
+@router.post("/{project_id}/{operation}/stream", dependencies=AI_REQUEST_DEPENDENCIES)
 async def stream_project_operation(
     project_id: str, operation: Literal["analyze", "clarify", "plan", "review"], request: RevisionRequest,
     checkpoints: bool = False,
@@ -126,6 +128,8 @@ def project_errors():
         raise HTTPException(422, str(error)) from error
     except SceneCountConflict as error:
         raise HTTPException(422, str(error)) from error
+    except DraftUnavailable as error:
+        raise HTTPException(503, str(error), headers={"Retry-After": "15"}) from error
     except ProjectConflict as error:
         raise HTTPException(
             409, "Dự án đã thay đổi ở cửa sổ khác. Hãy tải bản sao trước khi mở lại dự án."
@@ -494,7 +498,7 @@ def get_scene_provider():
     return create_provider()
 
 
-@router.post("/{project_id}/scene-suggestions", response_model=ProjectResponse)
+@router.post("/{project_id}/scene-suggestions", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
 def scene_suggestions(project_id: str, request: SceneSuggestionRequest):
     with project_errors():
         with progress_step("scene_source"):
@@ -588,12 +592,12 @@ def discard_staging_idea(project_id: str, proposal_id: str, idea_id: str, reques
         return save_project(project)
 
 
-@router.post("/{project_id}/analyze", response_model=ProjectResponse)
+@router.post("/{project_id}/analyze", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
 def analyze_project(project_id: str, request: RevisionRequest):
     return _analyze_project(project_id, request)
 
 
-@router.post("/{project_id}/clarify", response_model=ProjectResponse)
+@router.post("/{project_id}/clarify", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
 def clarify_project(project_id: str, request: RevisionRequest):
     return _analyze_project(project_id, request, conversation=True)
 
@@ -636,7 +640,7 @@ def _analyze_project(project_id: str, request: RevisionRequest, conversation: bo
             return saved
 
 
-@router.post("/{project_id}/plan", response_model=ProjectResponse)
+@router.post("/{project_id}/plan", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
 def plan_project(project_id: str, request: RevisionRequest):
     with project_errors():
         project = load_project(project_id, request.revision)
@@ -732,7 +736,7 @@ def accept_plan(project_id: str, generation_id: str, request: RevisionRequest):
         return save_project(project)
 
 
-@router.post("/{project_id}/review", response_model=ProjectResponse)
+@router.post("/{project_id}/review", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
 def review_project(project_id: str, request: RevisionRequest):
     with project_errors():
         project = load_project(project_id, request.revision)

@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException
 
+from app.api.ai_usage import AI_REQUEST_DEPENDENCIES
 from app.api.routes import projects
 from app.api.schemas.projects import ProjectResponse, RevisionRequest, ScreenplayReview
 from app.api.schemas.screenplays import ReviewAssessment, SceneWritingRequest
@@ -19,12 +20,12 @@ def get_review_provider():
     return create_provider()
 
 
-@router.post("/{project_id}/screenplay-reviews/stream")
+@router.post("/{project_id}/screenplay-reviews/stream", dependencies=AI_REQUEST_DEPENDENCIES)
 async def stream_review(project_id: str, request: SceneWritingRequest):
     return projects.project_stream(lambda: create_review(project_id, request))
 
 
-@router.post("/{project_id}/screenplay-reviews", response_model=ProjectResponse)
+@router.post("/{project_id}/screenplay-reviews", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
 def create_review(project_id: str, request: SceneWritingRequest):
     with projects.project_errors():
         with progress_step("screenplay_review_source"):

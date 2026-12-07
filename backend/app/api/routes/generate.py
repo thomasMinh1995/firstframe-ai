@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException, status
 
+from app.api.ai_usage import AI_REQUEST_DEPENDENCIES
 from app.api.schemas import (
     AnalysisNoteResponse,
     AnalysisResponse,
@@ -24,7 +25,7 @@ from app.core.artifacts import Constraint
 router = APIRouter(prefix="/api", tags=["generation"])
 
 
-@router.post("/generate", response_model=GenerateResponse)
+@router.post("/generate", response_model=GenerateResponse, dependencies=AI_REQUEST_DEPENDENCIES)
 def generate(request: IdeaRequest) -> GenerateResponse:
     try:
         with capture_workflow("generate", request.model_dump(mode="json")) as dataset:
