@@ -8,6 +8,7 @@ const { openScriptScene } = require('./screenplay-browser-helpers.cjs');
 const app = 'http://127.0.0.1:3034';
 const api = 'http://127.0.0.1:8034';
 const errorText = 'QA · Máy chủ đang bận, thử lưu lại sau.';
+const retryErrorText = 'QA · Lần thử lưu lại vẫn thất bại.';
 const editable = project => Object.fromEntries(
   ['revision', 'title', 'idea', 'constraints', 'answers', 'draft', 'response_language'].map(key => [key, project[key]]),
 );
@@ -57,7 +58,7 @@ async function seedScreenplay(context, seed, incomplete = false) {
   });
 }
 
-async function checkExportSaveFocus() {
+async function checkExportSaveFocus({ retryFails = false } = {}) {
   const directory = process.env.FIRSTFRAME_QA_DIRECTORY;
   assert.ok(directory && path.basename(directory).startsWith('firstframe-workspace-'));
   const seed = JSON.parse(await readFile(path.join(directory, 'seed.json'), 'utf8'));
@@ -87,8 +88,9 @@ async function checkExportSaveFocus() {
         await page.route(projectUrl, route => {
           if (route.request().method() !== 'PUT') return route.continue();
           saveAttempts++;
+          const detail = retryFails && saveAttempts > 1 ? retryErrorText : errorText;
           return rejectSave ? route.fulfill({
-            status: 503, headers: { 'access-control-allow-origin': app }, json: { detail: errorText },
+            status: 503, headers: { 'access-control-allow-origin': app }, json: { detail },
           }) : route.continue();
         });
         await page.goto(app + '/?project=' + project.id);
@@ -112,11 +114,27 @@ async function checkExportSaveFocus() {
         await checkVisibleFocus(retry, 'Retry must follow the error from either shortcut');
         assert.equal(saveAttempts, 1, 'Moving to the error must not retry automatically');
 
+        if (retryFails) {
+          await page.keyboard.press('Enter');
+          await toolbar.getByRole('alert').filter({ hasText: retryErrorText }).waitFor();
+          await retry.and(page.locator(':enabled')).waitFor();
+          const status = toolbar.getByRole('status').filter({ hasText: 'Chưa lưu được' });
+          await checkVisibleFocus(status, 'A failed retry must keep visible focus on the save status');
+          assert.notEqual(await status.evaluate(node => getComputedStyle(node).outlineStyle), 'none');
+          assert.equal(await choice.isDisabled(), true);
+          assert.equal(saveAttempts, 2, 'One retry must send one write');
+          const stillSaved = await (await context.request.get(projectUrl)).json();
+          assert.equal(stillSaved.revision, project.revision);
+          assert.equal(stillSaved.screenplay.scenes[0].heading, project.screenplay.scenes[0].heading);
+          await page.keyboard.press('Tab');
+          await checkVisibleFocus(retry, 'Tab after a failed retry must return to the visible retry button');
+        }
+
         rejectSave = false;
         await page.keyboard.press('Enter');
         await page.waitForFunction(() => document.activeElement?.id === 'save-status'
           && document.activeElement.textContent.trim() === 'Đã lưu');
-        assert.equal(saveAttempts, 2);
+        assert.equal(saveAttempts, retryFails ? 3 : 2);
         const saved = await (await context.request.get(projectUrl)).json();
         assert.equal(saved.screenplay.scenes[0].heading, updatedHeading);
         assert.equal(saved.screenplay_selections.length, 0, 'Retry must not choose an export version');
@@ -124,7 +142,10 @@ async function checkExportSaveFocus() {
         assert.equal(await choice.isEnabled(), true);
         await shortcut.press('Enter');
         await checkVisibleFocus(choice, 'After recovery the shortcut must return to choosing an export');
-        console.log(`PASS ${width}px: export save error, Tab to retry, explicit save and normal export shortcut`);
+        const result = retryFails
+          ? 'failed retry focus, Tab to retry, saved edits and normal export shortcut'
+          : 'export save error, Tab to retry, explicit save and normal export shortcut';
+        console.log(`PASS ${width}px: ${result}`);
       } catch (error) {
         failures.push(width);
         console.error(`FAIL ${width}px`, error);
@@ -201,7 +222,7 @@ async function checkIncompleteExportFocus() {
 module.exports = { checkExportSaveFocus, checkIncompleteExportFocus };
 if (require.main === module) {
   const check = process.argv.includes('--incomplete') ? checkIncompleteExportFocus : checkExportSaveFocus;
-  check().catch(error => {
+  check({ retryFails: process.argv.includes('--retry-failure') }).catch(error => {
     console.error(error);
     process.exitCode = 1;
   });
