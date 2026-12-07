@@ -22,3 +22,4 @@
 - RED tại `7746763` với cùng ca trình duyệt. A language selection error must offer direct recovery.
 - GREEN trên Chrome với SQLite QA tạm ở 320×900, 390×900 và 1440×900.
 - Qua chuỗi `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check`, gồm 31 bộ test frontend. Bộ browser mobile qua 46/46 ca. Backend qua 62 test liên quan.
+- Lượt CI đầu tiên cho thấy bộ screenplay context cần trạng thái fixture ban đầu. Ca ngôn ngữ chạy sau bộ browser cũ để giữ đúng thứ tự kiểm thử.
