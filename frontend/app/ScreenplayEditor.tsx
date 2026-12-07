@@ -25,10 +25,11 @@ import "./screenplay.css";
 
 const undoContent = (script: Screenplay) => JSON.stringify({id:script.id, scenes:script.scenes, source:script.source_outline.id});
 
-export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, savedProject, onSelectSource, onDownloadPdf, onSourceInspect, dirty, sourceDirty, onChange, onStart, onSave, onInspect, sketchProgress, onSketchGenerate, onSketchInspect, onSketchDecision, onWrite, onProposalInspect, onPreview, onDiscard, canUse, onReview, onReviewInspect, onReviewDiscard, onReviewAssess, canNavigateReview,onApply,onUndoProposal,onStructural,onOpenSource,busy=false}: {
+export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, savedProject, onSelectSource, onDownloadPdf, onSourceInspect, dirty, sourceDirty, onChange, onStart, onSave, onInspect, sketchProgress, onSketchGenerate, onSketchInspect, onSketchDecision, onWrite, onProposalInspect, onPreview, onDiscard, canUse, onReview, onReviewInspect, onReviewDiscard, onReviewAssess, canNavigateReview,onApply,onUndoProposal,onStructural,onOpenSource,onOpenSavedVersion,busy=false}: {
   initialScene?:{scriptId:string;sceneId:string}|null;
   onInitialSceneOpened?:()=>void;
   onOpenSource:(sceneId:string|null,target:ScreenplaySourceTarget)=>void;
+  onOpenSavedVersion:(href:string)=>void;
   busy?:boolean;onApply?:(id:string,scene:ScriptScene)=>void;onUndoProposal?:(id:string)=>void;onStructural?:(instructions:string)=>void;
   savedProject:Project;onSelectSource:(input:ScreenplaySelectionInput,read:Screenplay,previewRevision?:number)=>Promise<void>;onDownloadPdf?:(selectionId:string,includeImages?:boolean)=>Promise<void>;onSourceInspect:()=>Promise<boolean>;
   onReview:(input:SceneWritingInput)=>Promise<void>;onReviewInspect:()=>Promise<boolean>;onReviewDiscard:(id:string)=>void;
@@ -313,7 +314,7 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
 
     </>}
   </section><section className="panel screenplay-export" data-workspace-stage="workspace-export" aria-labelledby="workspace-export">
-    <h2 id="workspace-export" data-tour="export" tabIndex={-1}>{workspaceStepLabels.export}</h2><ScreenplayReading saved={savedProject} dirty={dirty} onSelect={onSelectSource} onDownload={onDownloadPdf} onInspect={onSourceInspect}
+    <h2 id="workspace-export" data-tour="export" tabIndex={-1}>{workspaceStepLabels.export}</h2><ScreenplayReading saved={savedProject} dirty={dirty} onSelect={onSelectSource} onDownload={onDownloadPdf} onInspect={onSourceInspect} onOpenSavedVersion={onOpenSavedVersion}
       onEdit={id=>{revealWorkspaceTarget(document.getElementById("workspace-script"));chooseScene(id)}}/>
 
   </section></>;

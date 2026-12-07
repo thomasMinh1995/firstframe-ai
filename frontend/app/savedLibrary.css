@@ -61,6 +61,7 @@
 .library-restore button { font-size: 12px; }
 .saved-library .library-restore-notice { margin: 0 0 16px; padding: 10px 12px; border-radius: 8px; background: var(--library-soft); color: var(--library-green); font-size: 13px; }
 .library-restore-notice strong { white-space: nowrap; }
+.library-document-heading:focus-visible,
 .library-restore-notice:focus-visible { outline: 2px solid var(--library-green); outline-offset: 3px; }
 .library-empty { padding: 24px; border: 1px solid var(--line); border-radius: 12px; background: #fffefa; }
 .library-empty h3 { font-size: 16px; font-weight: 500; margin: 0 0 10px; }

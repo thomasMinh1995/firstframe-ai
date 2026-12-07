@@ -47,6 +47,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const [mobileNavigationHost, setMobileNavigationHost] = useState<HTMLDivElement | null>(null);
   const [storyPlanProgressHost, setStoryPlanProgressHost] = useState<HTMLDivElement | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [initialLibraryVersion, setInitialLibraryVersion] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>("Đang mở dự án…");
   const {project, saved, saving, error: saveError, autosave} = useProjectAutosave(!busy && !library);
   const {setProject, setSaved} = autosave;
@@ -173,7 +174,18 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     accept(next);
     const url = new URL(window.location.href);
     url.searchParams.set("project", next.id);
+    url.searchParams.delete("screenplayVersion");
+    setInitialLibraryVersion(null);
     window.history.replaceState(null, "", url);
+  }
+  function openWorkspacePage(href: string) {
+    if (busy) return;
+    void run("Đang mở trang…", async () => {
+      const next = await persist();
+      const url = new URL(href, window.location.href);
+      if (next) url.searchParams.set("project", next.id);
+      router.push(url.pathname + url.search);
+    });
   }
   async function inspectProject(refreshSelections = false) {
     const previous = autosave.getSnapshot().project;
@@ -186,10 +198,12 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     async function openLastProject() {
       try {
         const items = await listProjects();
-        const requested = new URLSearchParams(window.location.search).get("project");
+        const query = new URLSearchParams(window.location.search);
+        const requested = query.get("project");
         const selected = items.find(item => item.id === requested) ?? items[0];
         const last = selected ? await projectRequest(`/${selected.id}`) : null;
         if (!cancelled) {
+          if (library && last?.id === requested) setInitialLibraryVersion(query.get("screenplayVersion"));
           setProjects(items); autosave.accept(last);
           setProjectsListed(true); setWorkspaceLoadState("ready");
         }
@@ -199,7 +213,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     }
     void openLastProject();
     return () => { cancelled = true; };
-  }, [autosave]);
+  }, [autosave, library]);
   useEffect(() => {
     function warnBeforeLeaving(event: BeforeUnloadEvent) {
       if (dirty || busy || saving || saveError) { event.preventDefault(); event.returnValue = ""; }
@@ -554,11 +568,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         <p className="workspace-mode-label">{library ? "Bản đã lưu" : "Không gian viết"}</p>
         <a className="workspace-page-link" href={library ? "/" : "/library"} onClick={event => {
           event.preventDefault();
-          if (busy) return;
-          void run("Đang mở trang…", async () => {
-            const next = await persist();
-            router.push(`${library ? "/" : "/library"}${next ? `?project=${encodeURIComponent(next.id)}` : ""}`);
-          });
+          openWorkspacePage(library ? "/" : "/library");
         }}>{library ? "← Quay lại viết" : "Bản đã lưu"}</a>
         <p className="tagline">Một khoảnh khắc nhỏ cũng đủ để bắt đầu.</p>
         <p className="summary">Ghi lại điều bạn thấy, nghe hoặc nhớ. Cùng làm rõ điều muốn kể,
@@ -845,7 +855,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               const target=document.getElementById("workspace-script");revealWorkspaceTarget(target);target?.scrollIntoView({block:"start"});target?.focus({preventScroll:true});
             })} />}
           {saved && <ScreenplayEditor initialScene={adoptedScene} onInitialSceneOpened={()=>setAdoptedScene(null)} busy={!!busy} key={`script:${project.id}`} project={project} savedProject={saved} dirty={dirty}
-            onOpenSource={openScreenplaySource}
+            onOpenSource={openScreenplaySource} onOpenSavedVersion={openWorkspacePage}
             sketchProgress={sketchProgress} onSketchGenerate={createScreenplaySketch} onSketchInspect={inspectScreenplaySketches}
             onSketchDecision={(id, decision) => void run("Đang lưu lựa chọn hình phác kịch bản…", async () => {
               const baseline = autosave.getSnapshot().saved;
@@ -969,13 +979,13 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             </details>
           </section>
         </fieldset>}
-        {library && <SavedLibrary key={project.id} project={saved ?? project} busy={!!busy}
+        {library && <SavedLibrary key={project.id} project={saved ?? project} busy={!!busy} initialScreenplayVersion={initialLibraryVersion}
           onRestoreScreenplay={async id => {
             let version: number | null = null;
             await run("Đang khôi phục kịch bản…", async () => {
               const next = await persist(); if (!next) return;
               const restored = await projectRequest(`/${next.id}/screenplay-versions/${id}/restore`, "POST", {revision: next.revision});
-              accept(restored);
+              openProject(restored);
               version = restored.screenplay?.version ?? null;
             });
             return version;
