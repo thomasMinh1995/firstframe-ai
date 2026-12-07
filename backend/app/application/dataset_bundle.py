@@ -42,6 +42,7 @@ from app.application.dataset_review import (
 )
 from app.application.dataset_sources import exported_values
 from app.application.demo import _read_recordings, scenarios
+from app.application.sqlite_storage import connect_private_sqlite
 
 MAX_BUNDLE_BYTES = 25 * 1024 * 1024
 
@@ -104,7 +105,7 @@ def export_bundle() -> dict[str, Any]:
     store = ReviewStore()
     entries = []
     if store.path.exists():
-        with closing(sqlite3.connect(store.path, timeout=10)) as connection, connection:
+        with closing(connect_private_sqlite(store.path)) as connection, connection:
             connection.execute("BEGIN")
             rows = connection.execute("SELECT run_id, fingerprint, data FROM reviews").fetchall()
             reviews = {
@@ -261,8 +262,7 @@ def import_bundle(
     report = inspect_bundle(bundle)
     check_resolutions(bundle, report, resolutions)
     store = ReviewStore()
-    store.path.parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(store.path, timeout=10)) as connection, connection:
+    with closing(connect_private_sqlite(store.path)) as connection, connection:
         connection.execute("BEGIN IMMEDIATE")
         report = inspect_bundle(bundle, connection)
         check_resolutions(bundle, report, resolutions)

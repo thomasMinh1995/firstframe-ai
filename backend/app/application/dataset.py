@@ -27,6 +27,7 @@ from app.application.ai_provider import (
 )
 from app.application.progress import report_progress
 from app.application.project_store import ProjectConflict
+from app.application.sqlite_storage import connect_private_sqlite
 
 logger = logging.getLogger(__name__)
 _active_run: ContextVar["DatasetRun | None"] = ContextVar("dataset_run", default=None)
@@ -68,8 +69,7 @@ class DatasetStore:
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
-        self.directory.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(self.database, timeout=10)
+        connection = connect_private_sqlite(self.database)
         try:
             with connection:
                 connection.execute(

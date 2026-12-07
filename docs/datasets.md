@@ -17,6 +17,10 @@ document. A file-export error leaves the SQLite recording available. Storage and
 export errors are logged without changing the outcome of the story operation.
 If both storage destinations are unavailable, recording cannot be guaranteed.
 
+On POSIX, FirstFrame restricts its project and dataset databases and SQLite
+journal files to their owner as it opens them. Run the backend with the
+account that owns these files.
+
 Rebuild per-run JSON files from SQLite, optionally producing a combined JSONL file:
 
 ```bash
