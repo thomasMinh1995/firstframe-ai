@@ -44,6 +44,7 @@ from app.application.dataset_sources import exported_values
 from app.application.demo import _read_recordings, scenarios
 
 MAX_BUNDLE_BYTES = 25 * 1024 * 1024
+MAX_RESOLUTION_BYTES = 512 * 1024
 
 
 class BundleEntry(SampleState):

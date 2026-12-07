@@ -1,8 +1,10 @@
 from fastapi import FastAPI
 from app.api.routes.draft_runs import router as draft_runs_router, lifespan
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware import Middleware
 
 from app.api.auth import AuthenticationMiddleware, allowed_origins, router as auth_router
+from app.api.request_body import RequestBodyLimit, api_max_request_bytes
 from app.api.routes.dataset_branches import router as dataset_branches_router
 from app.api.routes.dataset_transfer import router as dataset_transfer_router
 from app.api.routes.datasets import router as datasets_router
@@ -18,6 +20,7 @@ from app.api.routes.scene_sketches import router as scene_sketches_router
 def create_app() -> FastAPI:
     app = FastAPI(
         lifespan=lifespan,
+        middleware=[Middleware(RequestBodyLimit, max_bytes=api_max_request_bytes())],
         title="FirstFrame AI API",
         description="Backend foundation for the FirstFrame AI Creative Reasoning Harness.",
         version="0.1.0",

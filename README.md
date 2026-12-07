@@ -212,6 +212,10 @@ configuration. Set `CORS_ORIGINS` to the trusted frontend origins when deployed.
 `ADMIN_UIDS` accepts a comma-separated allowlist for datasets and demos. Project
 ownership applies to administrators as well. The `/health` route remains public.
 
+The API accepts request bodies up to 8 MiB by default. Set
+`API_MAX_REQUEST_BYTES` to change this limit. Dataset bundles keep their 25 MiB
+limit and allow an extra 512 KiB for conflict decisions during import.
+
 To use Ollama without an OpenAI key:
 
 ```bash
