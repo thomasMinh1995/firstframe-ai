@@ -155,6 +155,10 @@
 .workspace-library > summary, .feedback-section > summary { font-size: 14px; cursor: pointer; }
 .story-workspace .save-toolbar { position: sticky; top: 0; z-index: 8; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 3px 10px #243e2010; }
 .save-project-title { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.save-project-context { display:none; }
+.save-project-context > summary { margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }
+.save-project-context > p { position:absolute; inset:100% 10px auto; margin:0; padding:10px;
+  background:var(--panel); border:1px solid var(--line); border-radius:8px; overflow-wrap:anywhere; }
 .save-more { position: relative; margin-left: auto; }
 .save-more > summary { cursor: pointer; font-size: 11px; margin: 0; }
 .save-more > div { display: grid; gap: 8px; padding: 12px; background: white; border: 1px solid var(--line); border-radius: 8px; position: absolute; right: 0; top: 30px; min-width: 190px; }
@@ -188,7 +192,8 @@
 .card-feedback .feedback-source-label { font-size: 11px; font-weight: 600; color: #49633c; }
 @media (max-width: 760px) {
   .story-workspace .save-toolbar { position: sticky; top: 79px; gap: 8px; padding: 10px; }
-  .save-project-title { display: none; }
+  .save-project-title { display:none; }
+  .save-project-context { display:block; flex:1 1 0; min-width:0; }
   .story-workspace .save-toolbar button { flex-grow: 0; }
   .story-workspace [id^="workspace-"], .story-workspace #draft-editor-title, [data-card-id] { scroll-margin-top: 170px; }
   .workspace-stage > summary { padding: 16px; }
