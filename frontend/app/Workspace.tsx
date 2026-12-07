@@ -634,7 +634,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           {error && error !== saveError && <p className="error" role="alert">{error}</p>}
         </div>}
         {library && error && <p className="error" role="alert">{error}</p>}
-        {!library && saved && <WorkspaceTools key={project.id} project={project} saved={saved} dirty={dirty} busy={!!busy} hasSaveError={!!saveError} run={projectBlockingRun} steps={steps} timing={operationTiming} briefChanged={briefChanged}
+        {!library && saved && <WorkspaceTools key={project.id} project={project} saved={saved} dirty={dirty} busy={!!busy} hasSaveError={!!saveError} run={projectBlockingRun} steps={steps} timing={operationTiming && {...operationTiming, failed:operationFailed}} briefChanged={briefChanged}
           storyPlanProgressHost={storyPlanProgressHost} onAnalyze={()=>action("analyze")} />}
         {currentPlanReading && <div data-progress-stage="workspace-draft">
           {visiblePlanReading && <PlanCheckpointReader reading={visiblePlanReading} onClose={() => setPlanReaderOpen(false)} />}
