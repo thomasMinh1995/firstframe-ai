@@ -680,6 +680,9 @@ const cases = [
     assert.equal(await progress.evaluate(node => node.open), true);
 
     await button(reader, 'Đóng bản đọc sớm · Xem bản đang viết và đề xuất đã lưu').click();
+    const savedPlan = page.getByRole('region', { name: 'Các bản do AI tạo', exact: true });
+    await savedPlan.locator(':scope > details > summary').first().click();
+    await button(savedPlan, 'Dùng khung này').click();
     const draft = await wait(page.locator('.working-draft'));
     assert.ok(await draft.locator('.story-draft-path').evaluate(node =>
       node.compareDocumentPosition(document.querySelector('.operation-details')) & Node.DOCUMENT_POSITION_FOLLOWING));

@@ -135,6 +135,8 @@ function Proposal({proposal:p,value,eligible,selected,onPreview,onUse,onDiscard,
     {display&&<section className={reviewed?'revision-confirmation':undefined} aria-labelledby={reviewed?reviewId:undefined}>
       {reviewed&&<><h4 id={reviewId} tabIndex={-1} ref={reviewHeading}>Xem trước phần thay đổi</h4>
         <p><strong>Cảnh {sourceIndex+1} · {original?.heading||'Cảnh chưa có tiêu đề'}</strong><br/>Phạm vi · {scope}.</p>
+        <p className="storage-note">Nguồn · Kịch bản phiên bản {p.source_screenplay.version}</p>
+        {!canConfirm&&<p role="status">Nguồn hoặc phương án đã đổi. Quay lại và xem phần thay đổi trước khi xác nhận.</p>}
       </>}
       {original&&<details key={reviewed?'review':'read'} open className="revision-before">
         <summary>Trước khi sửa · nguồn đã giữ</summary><ScreenplaySceneText scene={inScope(original)}/>
@@ -149,7 +151,6 @@ function Proposal({proposal:p,value,eligible,selected,onPreview,onUse,onDiscard,
         : <div className="screenplay-proposal-text"><ScreenplaySceneText scene={inScope(display)}/></div>}
       {p.status==='ready'&&!selected&&(reviewed?<div className="revision-confirmation-actions">
         <p>Bản trước được giữ trong lịch sử khi bạn áp dụng và lưu phương án.</p>
-        {!canConfirm&&<p role="status">Nguồn hoặc phương án đã đổi. Quay lại và xem phần thay đổi trước khi xác nhận.</p>}
         <button type="button" className="secondary" onClick={()=>{
           setReviewed(null);
           requestAnimationFrame(()=>previewButton.current?.focus());

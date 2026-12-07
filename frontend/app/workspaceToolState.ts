@@ -23,7 +23,7 @@ export function workspaceJourney(project:Project|null, briefChanged:boolean) {
   return [
     {id:'workspace-idea',label:workspaceStepLabels.idea,available:!!project},
     {id:'workspace-choices',label:workspaceStepLabels.choices,available:!!project?.analysis&&!briefChanged},
-    {id:'workspace-draft',label:workspaceStepLabels.draft,available:!!project?.draft},
+    {id:'workspace-draft',label:workspaceStepLabels.draft,available:!!project?.draft||!!project?.plan_generations?.length},
     {id:'workspace-outline',label:workspaceStepLabels.outline,available:!!project?.draft||!!project?.scene_outline},
     {id:'workspace-script',label:workspaceStepLabels.script,available:!!project?.scene_outline||!!project?.screenplay},
     {id:'workspace-export',label:workspaceStepLabels.export,available:!!project?.screenplay},
@@ -38,7 +38,9 @@ export function workspaceNextStep(stage:string, project:Project, briefChanged:bo
   if(stage==='workspace-choices')return project.draft
     ?{label:`Đọc ${workspaceStepLabels.draft} đang có`,target:'workspace-draft'}
     :{label:'Xem lựa chọn trước khi tạo khung truyện',target:'clarification-complete'};
-  if(stage==='workspace-draft')return {label:`Sang ${workspaceStepLabels.outline}`,target:'workspace-outline'};
+  if(stage==='workspace-draft')return project.draft
+    ?{label:`Sang ${workspaceStepLabels.outline}`,target:'workspace-outline'}
+    :{label:'Xem đề xuất đã lưu',target:'workspace-draft'};
   if(stage==='workspace-outline')return project.scene_outline||project.screenplay
     ?{label:`Sang ${workspaceStepLabels.script}`,target:'workspace-script'}
     :{label:'Chọn nguồn để bắt đầu dàn cảnh',target:'workspace-outline'};
