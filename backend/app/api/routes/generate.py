@@ -38,7 +38,8 @@ def generate(request: IdeaRequest) -> GenerateResponse:
                 ),
             )
             response = _to_response(run)
-            dataset.complete(response.model_dump(mode="json"))
+            if dataset is not None:
+                dataset.complete(response.model_dump(mode="json"))
             return response
     except LanguageSelectionRequired as error:
         raise HTTPException(422, str(error)) from error

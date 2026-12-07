@@ -210,8 +210,11 @@ def test_pending_duplicate_same_id_and_different_request(setup):
     assert client.post(f"/api/projects/{project['id']}/scene-suggestions", json=body).status_code == 409
 
 
-def test_stream_progress_and_discard(setup):
+@pytest.mark.parametrize("recording", [False, True])
+def test_stream_progress_and_discard(setup, monkeypatch, recording):
     import json
+    if not recording:
+        monkeypatch.delenv("DATASET_RECORDING", raising=False)
     client, _, project = setup
     url = f"/api/projects/{project['id']}"
     body = {"revision": project["revision"], "request_id": str(uuid4()), "mode": "list"}

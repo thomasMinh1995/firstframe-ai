@@ -69,7 +69,8 @@ def create_review(project_id: str, request: SceneWritingRequest):
                 with progress_step("screenplay_review_save"):
                     project = ProjectResponse.model_validate(projects.get_project_store().update(project_id, keep_result))
                 stored = next(r for r in project.screenplay_reviews if r.id == review.id)
-                dataset.complete({"id": project.id, "review": stored.model_dump(mode="json")}, workflow_complete=False)
+                if dataset is not None:
+                    dataset.complete({"id": project.id, "review": stored.model_dump(mode="json")}, workflow_complete=False)
         except Exception as error:
             review.status, review.error = "failed", type(error).__name__
             projects.get_project_store().update(project_id, keep_result)
