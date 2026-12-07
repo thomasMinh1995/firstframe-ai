@@ -7,9 +7,9 @@ export function ScreenplayBlockText({block}:{block:ScriptBlock}) {
   </span>;
 }
 
-export function ScreenplaySceneText({scene}:{scene:ScriptScene}) {
+export function ScreenplaySceneText({scene,number}:{scene:ScriptScene;number?:number}) {
   return <div>
-    <h4 className="script-heading">{scene.heading.trim() || 'Cảnh chưa có tiêu đề'}</h4>
+    <h4 className="script-heading">{number !== undefined && `${number}. `}{scene.heading.trim() || 'Cảnh chưa có tiêu đề'}</h4>
     {scene.blocks.map(block=><ScreenplayBlockText key={block.id} block={block}/>)}
   </div>;
 }
