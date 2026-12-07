@@ -127,10 +127,42 @@ async function checkDraftReaderContentFirst() {
           const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
           return node === document.activeElement && node.contains(hit);
         }), 'Returning to the card must restore visible focus to Đọc nháp');
+        async function reloadAndReturn(opener, expectedPart, label) {
+          await page.reload();
+          await reader.waitFor();
+          assert.equal(await pickPart.inputValue(), expectedPart, 'Reload must restore the selected part');
+          await button(reader, 'Quay lại card').press('Enter');
+          await reader.waitFor({ state: 'hidden' });
+          const focus = await opener.evaluate(node => {
+            const rect = node.getBoundingClientRect();
+            const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+            const active = document.activeElement;
+            return {
+              matches: node === active, visible: node.contains(hit),
+              active: active?.textContent?.trim().slice(0, 60),
+              card: active?.closest('[data-workflow-id]')?.dataset.workflowId,
+            };
+          });
+          assert.ok(focus.matches && focus.visible, `Reload must return visible focus to ${label}: ${JSON.stringify(focus)}`);
+        }
+
+        await readButton.press('Enter');
+        await reader.waitFor();
+        await reloadAndReturn(readButton, 'script', 'Đọc nháp');
+
+        await readButton.press('Enter');
+        await pickPart.selectOption('scene:' + last.id);
+        await page.waitForFunction(id => document.activeElement?.id === id, `run-${runId}-scene:${last.id}`);
+        await reloadAndReturn(readButton, 'scene:' + last.id, 'Đọc nháp after changing the part');
+
+        const cardOpener = button(panel.locator('[data-workflow-id="draft"]'), 'Đọc nội dung');
+        await cardOpener.press('Enter');
+        await reader.waitFor();
+        await reloadAndReturn(cardOpener, 'script', 'Đọc nội dung on the draft card');
         assert.deepEqual(await writes(), before);
         assert.deepEqual((await req(route)).screenplay, project.screenplay);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-        console.log(`PASS ${width}px: draft text first, whole script and one scene, keyboard return, no writes`);
+        console.log(`PASS ${width}px: draft text first, exact keyboard return after reload from both openers, no writes`);
       } catch (error) {
         console.error(`FAIL ${width}px`, error);
         failures.push(width);
