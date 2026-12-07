@@ -1,7 +1,7 @@
 "use client";
 import {selectReadScreenplay,downloadScreenplayPdf} from "./screenplayExport";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {DraftRunPanel} from "./DraftRunPanel";
 import {confirmedAdoption} from "./draftWorkflowActions";
@@ -151,24 +151,32 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     if (selectedCard && !document.querySelector(`[data-card-id="${selectedCard.id}"]`)) setSelectedCard(null);
   }, [selectedCard, saved?.revision, project?.id]);
 
-  useEffect(() => {
-    if (!pendingStage) return;
-    const frame = requestAnimationFrame(() => {
-      const target = document.getElementById(pendingStage);
+  useLayoutEffect(() => {
+    if (!pendingStage || busy) return;
+    function focusStage(id: string) {
+      const target = document.getElementById(id);
       if (target) {
         revealWorkspaceTarget(target);
-        const focus = pendingStage === "workspace-choices"
+        const focus = id === "workspace-choices"
           ? document.querySelector<HTMLElement>(".clarification-current textarea") ?? target : target;
-        focus.scrollIntoView({ block: ["workspace-draft", "draft-run"].includes(pendingStage) ? "start" : "center" }); focus.focus({ preventScroll: true });
+        focus.scrollIntoView({ block: ["workspace-draft", "draft-run"].includes(id) ? "start" : "center" });
+        focus.focus({ preventScroll: true });
       }
       setPendingStage(null);
-    });
+    }
+    if (pendingStage === "understanding-title" || pendingStage === "workspace-choices") {
+      focusStage(pendingStage);
+      return;
+    }
+    const frame = requestAnimationFrame(() => focusStage(pendingStage));
     return () => cancelAnimationFrame(frame);
-  }, [pendingStage]);
+  }, [busy, pendingStage]);
 
   useEffect(() => {
     if (!operationTiming || !["plan", "analyze"].includes(operationTiming.kind) || operationTiming.finishedAt !== null) return;
-    const frame = requestAnimationFrame(() => openWorkspaceTarget("workspace-operation"));
+    const frame = requestAnimationFrame(() => {
+      if (operation.current) openWorkspaceTarget("workspace-operation");
+    });
     return () => cancelAnimationFrame(frame);
   }, [operationTiming]);
 
@@ -366,7 +374,16 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           throw new Error("Kết quả đã được giữ trên máy chủ. Bản đang sửa đã thay đổi; hãy giữ hoặc tải bản sao trước khi mở lại dự án.");
         }
         questionDelta = (result.analysis?.missing_information.length ?? 0) - (next.analysis?.missing_information.length ?? 0);
-        accept(result);
+        if (kind === "analyze") {
+          // Publish the result and unlock its fields in the same commit as the focus handoff.
+          const finishedAt = performance.now();
+          flushSync(() => {
+            setOperationTiming(timing => timing ? { ...timing, finishedAt } : timing);
+            setBusy(null);
+            setPendingStage(next.analysis ? "workspace-choices" : "understanding-title");
+            accept(result);
+          });
+        } else accept(result);
         if (kind === "plan") {
           const generation = result.plan_generations?.at(-1);
           if (generation && generation.critic_status !== "reviewed") {
@@ -384,7 +401,6 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             return;
           }
         }
-        if (kind === "analyze") setPendingStage(next.analysis ? "workspace-choices" : "understanding-title");
         if (kind === "plan" && !receivedCheckpoint) setPendingStage("workspace-draft");
         tour.succeeded(tourRequest, result.id);
       } catch (caught) {
@@ -400,7 +416,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           if (document.activeElement?.id === "view-plan-progress") {
             document.getElementById("save-status")?.focus({ preventScroll: true });
           }
-          setOperationTiming((timing) => timing ? { ...timing, finishedAt } : timing);
+          setOperationTiming(timing => timing?.finishedAt === null ? { ...timing, finishedAt } : timing);
         }
       }
       setNotice(kind === "analyze" ? questionDelta > 0 ? `Có thêm ${questionDelta} câu hỏi. Các lựa chọn trước vẫn được giữ; chưa tạo bản phát triển.`
