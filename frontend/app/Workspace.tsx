@@ -684,6 +684,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             });
           }}>Mở lại bản đã lưu</button>
           </div></details>
+          <details className="save-project-context" key={project.id}>
+            <summary title={project.title}>{project.title}</summary>
+            <p>{project.title}</p>
+          </details>
           {planning && <div className="save-plan-progress">
             <p role="status">Đang tạo Story plan</p>
             <button type="button" id="view-plan-progress" className="secondary" aria-controls="workspace-operation"
