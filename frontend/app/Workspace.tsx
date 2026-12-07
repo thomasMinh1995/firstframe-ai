@@ -589,13 +589,19 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           <div className="workspace-mobile-nav-slot" ref={setMobileNavigationHost} />
           <span className="save-project-title">{project.title}</span>
           <p id="save-status" role="status" tabIndex={-1}>{saving ? "Đang lưu…" : saveError ? "Chưa lưu được · Bản đang sửa vẫn được giữ" : dirty ? "Có thay đổi · Sẽ tự lưu" : "Đã lưu"}</p>
-          {activeSourceTrip?.sceneId && <button type="button" className="secondary" disabled={!!busy} onClick={returnToScreenplay}>Về cảnh đang viết</button>}
           {saveError && <>
             <p id="save-error" className="error" role="alert" tabIndex={-1}>{saveError}</p>
-            <button type="button" aria-describedby="save-error" disabled={!!busy || saving} onClick={() => void run("Đang đối chiếu kết quả lưu…", async () => {
-              await persist(true); setNotice("Đã lưu thay đổi."); document.getElementById("save-status")?.focus();
-            })}>Thử lưu lại</button>
+            <button type="button" aria-describedby="save-error" disabled={!!busy || saving} onClick={event => {
+              const status = document.getElementById("save-status");
+              if (event.currentTarget === document.activeElement) status?.focus();
+              void run("Đang đối chiếu kết quả lưu…", async () => {
+                await persist(true);
+                setNotice("Đã lưu thay đổi.");
+                status?.focus();
+              });
+            }}>Thử lưu lại</button>
           </>}
+          {activeSourceTrip?.sceneId && <button type="button" className="secondary" disabled={!!busy} onClick={returnToScreenplay}>Về cảnh đang viết</button>}
           <details className="save-more"><summary>Tùy chọn bản lưu</summary><div>
           <button data-tour-action="save" disabled={!!busy || saving || !dirty} onClick={() => void run("Đang lưu…", async () => {
             await persist(true); setNotice("Đã lưu thay đổi.");

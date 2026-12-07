@@ -93,6 +93,7 @@ const {checkWorkspaceDesktopIdea}=require('./workspace-desktop-idea.browser.cjs'
  await checkResumeScreenplayScene();
  await checkDraftReaderContentFirst();
  await checkExportSaveFocus();
+ await checkExportSaveFocus({retryFails:true});
  await checkIncompleteExportFocus();
  await checkWorkspaceDesktopIdea();
 })().catch(e=>{console.error(e);process.exit(1)});
