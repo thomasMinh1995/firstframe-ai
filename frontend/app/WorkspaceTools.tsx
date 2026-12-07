@@ -147,6 +147,7 @@ export function WorkspaceTools({project,saved,dirty,busy,hasSaveError,run,steps,
   const copy=progressCopy[progressLanguage(project.response_language)];
   function openToolTarget(id:string) {
     if(id==='workspace-export-choice'&&hasSaveError) document.getElementById('save-error')?.focus();
+    else if(id==='workspace-export-choice'&&document.getElementById('workspace-export-incomplete')) openWorkspaceTarget('workspace-export-incomplete');
     else openWorkspaceTarget(id);
   }
   function choose(tool:Tool, opener:HTMLElement) {
