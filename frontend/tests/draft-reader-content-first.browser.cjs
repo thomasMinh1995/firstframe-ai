@@ -65,7 +65,7 @@ async function checkDraftReaderContentFirst() {
         assert.deepEqual(await visibleScenes.evaluateAll(nodes => nodes.map(node => node.dataset.candidateScene)),
           scenes.map(scene => scene.id));
         const first = scenes[0];
-        const firstLine = visibleScenes.first().locator('.preserve-lines').first();
+        const firstLine = visibleScenes.first().locator('.script-copy').first();
         assert.equal(await firstLine.textContent(), first.blocks[0].text);
         assert.ok(await firstLine.evaluate(node => {
           const { left, top, width, height } = node.getBoundingClientRect();
