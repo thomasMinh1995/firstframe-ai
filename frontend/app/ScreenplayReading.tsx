@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useId,useState} from 'react';
+import Link from 'next/link';
 import {sameJson,screenplayIllustrations,type Project} from './projectsApi';
 import {SketchImage} from './SceneSketchPanel';
 import {unfinishedScriptScenes,type Screenplay,type ScreenplaySelectionInput} from './screenplayTypes';
@@ -7,7 +8,8 @@ import {stagingLabels,type StagingKey} from './sceneTypes';
 import {ScreenplayBlockText} from './ScreenplayText';
 import {screenplayVersions,ScreenplayVersionInfo,ScreenplayVersionSelect} from './ScreenplayVersions';
 
-export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownload}: {
+export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownload,onOpenSavedVersion}: {
+  onOpenSavedVersion:(href:string)=>void;
   saved:Project;dirty:boolean;onSelect:(input:ScreenplaySelectionInput,read:Screenplay,previewRevision?:number)=>Promise<void>;onDownload?:(selectionId:string,includeImages?:boolean)=>Promise<void>;onInspect:()=>Promise<boolean>;onEdit:(sceneId:string)=>void;
 }) {
   const id=useId(),[version,setVersion]=useState('current'),[exportId,setExportId]=useState(''),[sent,setSent]=useState<string|null>(null);
@@ -29,6 +31,7 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
   const previewResult=preview?.key===previewKey?preview:null;
   const imageIds=previewResult?.ids;
   const script=selected.screenplay,incomplete=unfinishedScriptScenes(script),handoff=saved.screenplay_handoff;
+  const libraryHref=`/library?${new URLSearchParams({project:projectId,screenplayVersion:selected.id})}`;
   const uncertain=sent!==null&&!(saved.screenplay_selections??[]).some(s=>s.id===sent);
   const selections=saved.screenplay_selections??[];
   const matching=selections.find(s=>JSON.stringify(s.screenplay)===JSON.stringify(script)
@@ -52,7 +55,13 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
     {incomplete.length>0&&<div role="status"><p id="workspace-export-incomplete" tabIndex={-1}>Chưa chọn được nguồn: cần tên cảnh, nội dung mỗi khối và người nói cho lời thoại. Bạn vẫn lưu nháp được.</p>
       <ul>{incomplete.map(s=><li key={s.id}>Cảnh {script.scenes.indexOf(s)+1}: {s.heading||'Chưa có tiêu đề'}
         {selected.id==='current'&&<button type="button" className="secondary" onClick={()=>onEdit(s.id)}>Quay lại sửa cảnh {script.scenes.indexOf(s)+1}</button>}</li>)}</ul>
-      {selected.id!=='current'&&<p>Muốn sửa bản lịch sử, dùng thao tác khôi phục ở trang Bản đã lưu; nguồn đã chọn trước vẫn giữ.</p>}
+      {selected.id!=='current'&&<>
+        <p>Để sửa cảnh, hãy xem lại bản lịch sử rồi chọn Khôi phục kịch bản này.</p>
+        <Link className="screenplay-library-link" href={libraryHref} onNavigate={event=>{
+          event.preventDefault();
+          onOpenSavedVersion(libraryHref);
+        }}>Mở bản lịch sử trong Bản đã lưu</Link>
+      </>}
     </div>}
     <div className="screenplay-export-actions">
       <button id="workspace-export-choice" type="button" disabled={dirty||!!incomplete.length||uncertain||(showImages&&!imageIds)||(!matching&&(saved.screenplay_selections?.length??0)>=100)}

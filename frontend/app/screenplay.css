@@ -230,7 +230,8 @@
 }
 .screenplay-export-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .screenplay-reading button { max-width: 100%; min-height: 44px; overflow-wrap: anywhere; }
-.screenplay-reading :is(button, select):focus-visible,
+.screenplay-library-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; }
+.screenplay-reading :is(button, select, .screenplay-library-link):focus-visible,
 #workspace-export-incomplete:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
 @media (max-width: 760px) {

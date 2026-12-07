@@ -457,7 +457,8 @@ const cases = [
     await checkSelection(first);
 
     await page.reload();
-    await openRuns();
+    // Workspace restores the draft stage on reload; wait for its picker to mount.
+    await picker.waitFor();
     assert.deepEqual(await picker.locator('option').allTextContents(), expectedLabels);
     await checkSelection(first);
     await sameWrites(before);

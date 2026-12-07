@@ -11,22 +11,27 @@ import {ScreenplayBlockText} from "./ScreenplayText";
 import {formatScreenplayVersionTime, screenplayVersionKind, screenplayVersions, ScreenplayVersionInfo, ScreenplayVersionSelect} from "./ScreenplayVersions";
 import "./savedLibrary.css";
 
-export function SavedLibrary({project, busy, outline, storyPlan, onRestoreScreenplay}: {
+export function SavedLibrary({project, busy, outline, storyPlan, initialScreenplayVersion, onRestoreScreenplay}: {
+  initialScreenplayVersion: string | null;
   project: Project; busy: boolean; outline: ReactNode; storyPlan: ReactNode;
   onRestoreScreenplay: (id: string) => Promise<number | null>;
 }) {
+  const versions = screenplayVersions(project);
+  const requestedVersion = versions.find(version => version.id === initialScreenplayVersion);
+  const initialVersionId = requestedVersion?.id ?? "current";
+  const firstSceneId = (requestedVersion?.screenplay ?? project.screenplay)?.scenes[0]?.id ?? null;
   const [tab, setTab] = useState("script");
-  const [versionId, setVersionId] = useState("current");
+  const [versionId, setVersionId] = useState(initialVersionId);
   const [restoredVersion, setRestoredVersion] = useState<number | null>(null);
-  const [sourceId, setSourceId] = useState<string | null>(project.screenplay?.scenes[0]?.id ?? null);
+  const [sourceId, setSourceId] = useState<string | null>(firstSceneId);
   const [preview, setPreview] = useState<{sketch: SceneSketch; heading: string; trigger: HTMLButtonElement} | null>(null);
   const sourceClose = useRef<HTMLButtonElement>(null);
   const restoreNotice = useRef<HTMLParagraphElement>(null);
+  const documentHeading = useRef<HTMLDivElement>(null);
   const mobileClose = useRef<HTMLButtonElement>(null);
   const sourceOpener = useRef<HTMLButtonElement | null>(null);
   const sourceTriggers = useRef(new Map<string, HTMLButtonElement>());
   const versionInfoId = useId();
-  const versions = screenplayVersions(project);
   const selected = versions.find(version => version.id === versionId) ?? versions[0];
   const script = selected?.screenplay;
   const confirmedVersion = selected?.id === "current" && script?.version === restoredVersion ? restoredVersion : null;
@@ -44,13 +49,16 @@ export function SavedLibrary({project, busy, outline, storyPlan, onRestoreScreen
     setPreview(null);
   }
 
-  const firstSceneId = project.screenplay?.scenes[0]?.id ?? null;
   useEffect(() => {
     sourceOpener.current = null;
-    setVersionId("current");
+    setVersionId(initialVersionId);
     setSourceId(firstSceneId);
     setPreview(null);
-  }, [project.screenplay?.id, project.screenplay?.version, firstSceneId]);
+  }, [project.screenplay?.id, project.screenplay?.version, firstSceneId, initialVersionId]);
+
+  useEffect(() => {
+    if (initialVersionId !== "current") documentHeading.current?.focus();
+  }, [initialVersionId]);
 
   useEffect(() => {
     if (confirmedVersion !== null) restoreNotice.current?.focus();
@@ -102,7 +110,7 @@ export function SavedLibrary({project, busy, outline, storyPlan, onRestoreScreen
         </div>
       </aside>
       <section className="library-document" aria-label="Nội dung kịch bản đã lưu">
-        <div className="library-document-heading">
+        <div className="library-document-heading" ref={documentHeading} tabIndex={-1} aria-describedby={versionInfoId}>
           <ScreenplayVersionInfo id={versionInfoId} version={selected} />
           <span className="library-tag">Chỉ đọc</span>
         </div>

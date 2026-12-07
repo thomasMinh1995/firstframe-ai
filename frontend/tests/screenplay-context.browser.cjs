@@ -6,6 +6,7 @@ const {checkStoryPlanReaderFocus}=require('./story-plan-reader-focus.browser.cjs
 const {checkResumeScreenplayScene}=require('./resume-screenplay-scene.browser.cjs');
 const {checkDraftReaderContentFirst}=require('./draft-reader-content-first.browser.cjs');
 const {checkExportSaveFocus,checkIncompleteExportFocus}=require('./screenplay-export-save-focus.browser.cjs');
+const {checkHistoryRestoreLink}=require('./screenplay-history-restore-link.browser.cjs');
 const {checkWorkspaceDesktopIdea}=require('./workspace-desktop-idea.browser.cjs');
 (async()=>{
  const directory=process.env.FIRSTFRAME_QA_DIRECTORY;assert.ok(directory&&path.basename(directory).startsWith('firstframe-workspace-'));
@@ -95,5 +96,6 @@ const {checkWorkspaceDesktopIdea}=require('./workspace-desktop-idea.browser.cjs'
  await checkExportSaveFocus();
  await checkExportSaveFocus({retryFails:true});
  await checkIncompleteExportFocus();
+ await checkHistoryRestoreLink();
  await checkWorkspaceDesktopIdea();
 })().catch(e=>{console.error(e);process.exit(1)});
