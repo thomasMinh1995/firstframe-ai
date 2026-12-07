@@ -58,6 +58,19 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const [planReading, setPlanReading] = useState<(PlanReading & {open: boolean}) | null>(null);
   const currentPlanReading = planReading?.projectId === project?.id ? planReading : null;
   const visiblePlanReading = currentPlanReading?.open ? currentPlanReading : null;
+  const readingGeneration = visiblePlanReading?.generation.id;
+  useEffect(() => {
+    if (!readingGeneration) return;
+    const progress = document.getElementById("workspace-operation");
+    const focus = document.activeElement;
+    if (!progress?.contains(focus)) return;
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement !== focus) return;
+      if (focus === progress) openWorkspaceTarget("workspace-draft");
+      else if (focus instanceof HTMLElement) revealSceneInViewport(focus);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [readingGeneration]);
   const [sketchProgress, setSketchProgress] = useState<ScreenplaySketchProgress | null>(null);
   const sketchRequest = useRef<string | null>(null);
   useEffect(() => { streamEpoch.current++; sketchRequest.current = null; setPlanReading(null); setSketchProgress(null); }, [project?.id]);
