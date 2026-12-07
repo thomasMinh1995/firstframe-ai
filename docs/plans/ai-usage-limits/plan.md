@@ -17,3 +17,7 @@
 - Sau sửa, chạy lại kiểm thử bằng tài khoản và provider giả, SQLite và dataset tạm, dotenv tắt. Chạy toàn bộ backend và `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` từ frontend. Tự review và kiểm cả bốn job CI trên đúng head.
 
 Kết quả tại checkout cách ly: backend 964 passed và 1 skipped. Chạy lại 81 ca auth và draft sau khi bổ sung ca worker từ chối. Cả 31 suite frontend và các cổng kiểm đều xanh.
+
+CI trên head đầu phát hiện CORS ghi đè header tên tệp PDF. Xác nhận RED với kiểm thử PDF từ origin được phép. Công bố cả `Content-Disposition` và `Retry-After` qua CORS và kiểm lại hai header.
+
+Sau sửa CORS: 32 ca auth/PDF xanh, backend 965 passed và 1 skipped. Cả chuỗi kiểm frontend xanh.

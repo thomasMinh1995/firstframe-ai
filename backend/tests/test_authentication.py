@@ -128,9 +128,11 @@ def test_signed_in_ai_requests_share_a_per_user_quota(signed_in, monkeypatch):
     assert finished["type"] == "result", finished
     calls = len(provider.requests)
 
-    blocked = client.post("/api/generate", headers=alice, json=idea)
+    allowed_origin = {"Origin": "http://localhost:3000"}
+    blocked = client.post("/api/generate", headers={**alice, **allowed_origin}, json=idea)
     assert blocked.status_code == 429
     assert 1 <= int(blocked.headers["Retry-After"]) <= 60
+    assert "Retry-After" in blocked.headers["Access-Control-Expose-Headers"]
     assert len(provider.requests) == calls
     assert client.get(url, headers=alice).status_code == 200
     assert client.put(url, headers=alice, json=payload(finished["project"])).status_code == 200
@@ -168,8 +170,10 @@ def test_owner_can_read_image_and_pdf_while_other_user_cannot(signed_in, monkeyp
     selected = select(client, project)[0].json()["screenplay_handoff"]
     for suffix, content_type in ((f"/scene-sketches/{image['id']}/image", "image/png"),
                                  (f"/screenplay-selections/{selected['id']}/pdf", "application/pdf")):
-        response = client.get(path + suffix)
+        response = client.get(path + suffix, headers={"Origin": "http://localhost:3000"})
         assert response.status_code == 200 and response.headers["content-type"] == content_type
+        if content_type == "application/pdf":
+            assert "Content-Disposition" in response.headers["Access-Control-Expose-Headers"]
         assert client.get(path + suffix, headers=bearer("bob")).status_code == 404
 
 
