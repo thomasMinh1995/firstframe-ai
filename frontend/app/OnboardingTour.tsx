@@ -3,7 +3,7 @@ import {isComposingKey} from './inputEvents';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { revealWorkspaceTarget } from "./WorkspaceStage";
-import { workspaceStepLabels } from "./workspaceToolState";
+import { storyPlanActionLabel, workspaceStepLabels } from "./workspaceToolState";
 import { createPortal } from "react-dom";
 import {
   available, continuation, initialTour, nextStep, previousStep, reduceTour, tourSteps, tourStorageKey,
@@ -84,7 +84,7 @@ function copy(step: TourStep, p: Props) {
   switch (step) {
     case "new-project": return p.context.projectId ? "Tạo câu chuyện mới; thay đổi hiện tại sẽ được lưu trước." : "Tạo nơi viết cho câu chuyện của bạn.";
     case "idea": return "Ghi lại khoảnh khắc, điều muốn giữ và giới hạn nếu có.";
-    case "choices": return p.questionCount ? "Trả lời từng câu hỏi để chọn hướng phát triển." : "Xem lại lựa chọn trước khi tạo khung truyện.";
+    case "choices": return p.questionCount ? "Chọn điều bạn muốn quyết định cho câu chuyện." : "Xem lại lựa chọn trước khi tạo khung truyện.";
     case "draft": return "Đọc và sửa trực tiếp trên từng card.";
     case "outline": return "Chia Story plan thành các cảnh. Tự viết trước; AI là tùy chọn.";
     case "script": return "Chọn một cảnh để viết và lưu kịch bản.";
@@ -92,11 +92,14 @@ function copy(step: TourStep, p: Props) {
   }
 }
 
-function instructions(step: TourStep, hasDraft: boolean): string[] {
+function instructions(step: TourStep, hasDraft: boolean, questionCount: number): string[] {
   switch (step) {
     case "new-project": return ["Chọn Dự án mới để bắt đầu."];
     case "idea": return ["Viết ý tưởng, rồi chọn Cùng làm rõ ý tưởng."];
-    case "choices": return ["Trả lời hoặc để quyết định sau. Chọn Tạo khung truyện khi đã sẵn sàng."];
+    case "choices": {
+      const action = `Chọn ${storyPlanActionLabel(hasDraft)} khi đã sẵn sàng.`;
+      return questionCount ? ["Trả lời phần bạn muốn quyết định. Bỏ trống để AI đề xuất.", action] : [action];
+    }
     case "draft": return [hasDraft ? "Sửa từng card; Xong để giữ, Lưu thay đổi để lưu." : "Story plan sẽ xuất hiện sau bước Làm rõ."];
     case "outline": return ["Chọn nguồn, thêm cảnh, rồi lưu dàn cảnh."];
     case "script": return ["Chọn cảnh, viết và lưu kịch bản. Sang Đọc & xuất để tải PDF của bản đã chọn."];
@@ -192,7 +195,7 @@ export function OnboardingTour(props: Props) {
       onMissing={() => tour.pause("Chưa thể mở bước này. Bạn có thể thử lại hoặc bỏ qua.")}
       onDismiss={dismiss}>
       <ol aria-label="Cách thực hiện" className="tour-instructions">
-        {instructions(record.stepId, context.hasDraft).map(instruction => <li key={instruction}>{instruction}</li>)}
+        {instructions(record.stepId, context.hasDraft, props.questionCount).map(instruction => <li key={instruction}>{instruction}</li>)}
       </ol>
       {record.stepId === "draft" && <button className="secondary" onClick={() => {
         tour.practice();

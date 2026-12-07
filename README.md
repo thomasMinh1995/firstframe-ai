@@ -60,7 +60,7 @@ See the [Vietnam first-screenplay and MVP demo plan](docs/plans/vietnam-first-sc
 
 ## Current MVP
 
-- Six-step author-led onboarding (project, material, story development/scene outline, writing/revision, reading/export, saving), with practice breaks, skip/replay, preserved legacy progress and no AI/project writes from tour navigation
+- Seven-step author-led onboarding (project, material, clarification, story plan, scene outline, writing/revision, saving), with practice breaks, skip/replay, preserved legacy progress and no AI/project writes from tour navigation
 - Local SQLite project storage, debounced autosave with IME support, project selection, and optional manual save controls
 - Up to three clarification questions before story-plan generation, with an explicit option to defer a decision
 - Editable story plans and feedback tied to the exact reviewed content

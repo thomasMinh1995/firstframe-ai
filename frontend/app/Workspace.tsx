@@ -33,7 +33,7 @@ import {PlanCheckpointReader, type PlanReading} from "./PlanCheckpointReader";
 import { OnboardingTour, useOnboarding } from "./OnboardingTour";
 import type { TourStep } from "./onboardingState";
 import { applyProgress, progressCopy, progressLanguage, type OperationStep } from "./progressState";
-import { workspaceFallbackStage, workspaceStepLabels } from "./workspaceToolState";
+import { storyPlanActionLabel, workspaceFallbackStage, workspaceStepLabels } from "./workspaceToolState";
 import { feedbackGuidance, sectionLabels } from "./storyLabels";
 import { responseLanguageLabels, type ResponseLanguage } from "./language";
 import type { EvaluationFinding, RevisionNote } from "./apiClient";
@@ -703,7 +703,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               summary={project.analysis.summary} questions={project.analysis.missing_information} answers={project.answers}
               thinking={!!busy && operationTiming?.kind === "analyze"} confirmationKey={decisionKey} idea={project.idea} constraints={project.constraints} hasDraft={!!project.draft}
               retained={saved?.author_context?.clarifications.filter(item => item.input_index === null) ?? []}
-              confirmLabel={project.draft ? "Tạo đề xuất khung truyện" : "Tạo khung truyện"}
+              confirmLabel={storyPlanActionLabel(!!project.draft)}
               onAskMore={() => action("analyze")} onConfirm={() => action("plan", decisionKey)}
               onChange={(index, value) => setProject(current => {
                 if (!current) return current;

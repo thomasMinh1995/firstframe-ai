@@ -3,23 +3,28 @@
 Triển khai theo [issue #22](https://github.com/thomasMinh1995/firstframe-ai/issues/22)
 và [plan đã review](../plans/new-user-tour.md), từ `dev` sau merge PR #23.
 
-## Hành vi
+## Tour hiện tại
 
-- Workspace mới mời xem tour sau khi tải thành công. Người đã có dự án mở
-  bằng **Hướng dẫn sử dụng**; điểm vào ưu tiên brief cần làm rõ trước draft cũ.
-- Sáu bước có một spotlight mỗi bước. **Thực hành** đóng thẻ và focus control
-  thật; **Tiếp tục hướng dẫn** là thao tác chủ động, không tự bật overlay sau AI.
-- Nhập ý tưởng/sửa draft có thể tiếp tục mà không lưu hoặc gọi AI. Chờ
-  create/analyze/plan chỉ được mở khóa bởi kết quả đúng phiên tour/lượt request.
-- Các nút thật của workspace giữ luồng lưu trước AI. Tour không ghi dự án,
-  thay buffer, tự chạy AI hoặc chứng nhận chất lượng câu chuyện.
-- Đóng/Escape/Bỏ qua và tín hiệu dismissed/completed từ tab khác dừng tour.
-  Reload chỉ cho chọn tiếp tục, không phát lại request. Storage lỗi/version
-  không hỗ trợ chỉ tắt lời mời tự động, vẫn xem thủ công được.
-- Dialog chặn tương tác nền và giữ vòng Tab/Shift+Tab. Viewport quá thấp
-  dùng thẻ cuộn trong màn hình; Thực hành/Hoàn tất trả focus về đích phù hợp.
+1. **Dự án mới**
+2. **Chất liệu**
+3. **Làm rõ**
+4. **Story plan**
+5. **Dàn cảnh**
+6. **Viết & sửa**
+7. **Lưu**
 
-## Kết quả kiểm tra
+**Hướng dẫn sử dụng** mở lại tour từ bước đầu. **Thực hành** đóng thẻ và
+chuyển focus tới vùng làm việc. Ở bước **Làm rõ**, để trống câu hỏi nào bạn
+muốn AI đề xuất. Khi sẵn sàng, dùng **Tạo khung truyện** cho dự án mới hoặc
+**Tạo đề xuất khung truyện** nếu đã có Story plan. Tour chỉ chuyển bước khi
+bạn bấm **Tiếp** hoặc **Tiếp tục hướng dẫn**. Chỉ thao tác trên nút của
+workspace mới gửi yêu cầu tạo nội dung.
+
+Bước **Viết & sửa** chỉ sang **Đọc & xuất** để tải PDF. Tiến độ tour lưu
+theo trình duyệt. Phiên bản v4 đọc được tiến độ v2 và v3. Xem [hợp đồng
+tour 7 bước](release-r2b-onboarding-2026-11-24.md) để biết phạm vi CI.
+
+## Kết quả kiểm tra lịch sử
 
 Ngày 22/10/2026, sau sửa lỗi review: tất cả bộ kiểm tra dưới đây đã pass trên macOS, với Chrome
 headless chạy frontend production. Dữ liệu được tổng hợp; không dùng kho dự
@@ -118,40 +123,31 @@ Tab/Shift+Tab giữ focus trong dialog, Escape đóng tour, bước 2 → 3 sau
 Thực hành, giữ ý tưởng chưa lưu và không có request ghi. Chưa đánh dấu Safari
 đạt toàn bộ suite; issue #22 vẫn giữ mục chạy full Safari regression mở.
 
-## Chạy lại
+## Chạy lại tour 7 bước
 
-Từ `frontend/`, cài dependency bằng `npm ci`. State/regression checks:
-
-```sh
-npx tsc app/onboardingState.ts app/OperationProgress.tsx app/progressState.ts app/projectsApi.ts --outDir /tmp/firstframe-tour-tests --module commonjs --target es2023 --jsx react-jsx --skipLibCheck
-node tests/onboarding.cjs /tmp/firstframe-tour-tests
-NODE_PATH="$PWD/node_modules" node tests/progress.cjs /tmp/firstframe-tour-tests
-npx tsc --noEmit
-npm run build
-npm run start -- -p 3033
-```
-
-Trong terminal thứ hai, từ `frontend/`, cần Google Chrome. Playwright chỉ là
-công cụ kiểm thử bên ngoài repository, không phải dependency runtime:
+Từ `frontend/` trong checkout sạch, chạy kiểm thử trạng thái và khởi động
+bản build production:
 
 ```sh
-npm install --prefix /tmp/firstframe-tour-browser-tools --no-audit --no-fund playwright@1.61.1
-NODE_PATH=/tmp/firstframe-tour-browser-tools/node_modules TOUR_TEST_URL=http://localhost:3033 node tests/onboarding.browser.cjs
+npm ci
+npm test
+NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8034 npm run build
+npm run start -- --hostname 127.0.0.1 --port 3034
 ```
 
-Browser suite chặn toàn bộ `/api/projects` bằng route giả trong context mới,
-kể cả khi máy có backend đang chạy. Không cần khởi động backend. Ảnh ghi vào
-`/private/tmp/firstframe-tour-screenshots` mặc định; đổi bằng `TOUR_SCREENSHOTS`.
-
-Để chạy Firefox hoặc WebKit, cài engine một lần rồi chọn `TOUR_BROWSER`.
-Giá trị mặc định là `chrome` (Google Chrome đã cài), không thay đổi dependency
-ứng dụng. Mỗi engine nên ghi ảnh vào thư mục riêng:
+Trong terminal thứ hai, cài Playwright ngoài repository và chạy suite như CI.
+Suite cần Google Chrome và dùng API dự án giả lập.
 
 ```sh
-node /tmp/firstframe-tour-browser-tools/node_modules/playwright/cli.js install firefox webkit
-NODE_PATH=/tmp/firstframe-tour-browser-tools/node_modules TOUR_BROWSER=firefox TOUR_SCREENSHOTS=/tmp/firstframe-tour-firefox node tests/onboarding.browser.cjs
-NODE_PATH=/tmp/firstframe-tour-browser-tools/node_modules TOUR_BROWSER=webkit TOUR_SCREENSHOTS=/tmp/firstframe-tour-webkit node tests/onboarding.browser.cjs
+npm install --prefix /tmp/firstframe-tour-browser-tools --no-audit --no-fund playwright@1.65.1
+NODE_PATH=/tmp/firstframe-tour-browser-tools/node_modules TOUR_TEST_URL=http://127.0.0.1:3034 node tests/onboarding-seven-steps.browser.cjs
 ```
+
+Suite kiểm tra desktop 1280 px và mobile mô phỏng 390 px, gồm đi đủ bảy bước,
+hoàn tất, focus khi thực hành, và chỉ tạo Story plan sau khi người dùng bấm
+nút thật. File `onboarding.browser.cjs` vẫn cung cấp fixture dùng chung.
+Khi chạy trực tiếp, bộ ca lịch sử trong file đó còn chờ các nút thuộc
+giao diện Làm rõ cũ. Xem [bằng chứng R2b](release-r2b-onboarding-2026-11-24.md).
 
 ## Ảnh để review
 
