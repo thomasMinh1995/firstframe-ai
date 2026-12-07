@@ -164,6 +164,7 @@ async function checkIncompleteExportFocus() {
         const heading = page.locator('.screenplay').getByLabel('Tiêu đề cảnh', { exact: true });
         await heading.waitFor();
         assert.equal(await heading.inputValue(), project.screenplay.scenes[1].heading);
+        await page.waitForFunction(() => document.activeElement === document.querySelector('.screenplay-author-fields input'));
         await checkVisibleFocus(heading, 'The scene action must focus the unfinished scene editor');
 
         const saved = await (await context.request.get(api + '/api/projects/' + project.id)).json();

@@ -86,11 +86,20 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
  const [syncError,setSyncError]=useState<string|null>(null);
  const latest=useRef<DraftRun|null>(null);
  const lastRead=useRef<string|null>(null),pendingRead=useRef<string|null>(null),restoreRead=useRef<string|null>(null);
- const readTrigger=useRef<HTMLButtonElement|null>(null),workingNow=useRef(false),lastScene=useRef<string|null>(null);
+ const readTrigger=useRef<HTMLButtonElement|null>(null),readOpener=useRef<string|null>(null);
+ const workingNow=useRef(false),lastScene=useRef<string|null>(null);
+ const readerKey=`firstframe-draft-read:${id}`,openerKey=`firstframe-draft-read-opener:${id}`;
  function rememberScene(sceneId:string){lastScene.current=sceneId;try{sessionStorage.setItem(`firstframe-draft-scene:${id}`,sceneId)}catch{}}
  const readerSelectId=useId();
  const [selectedTarget,setSelectedTarget]=useState<string|null>(null),[editing,setEditing]=useState(false);
- useEffect(()=>{try{setCards(sessionStorage.getItem(`firstframe-draft-cards:${id}`)==='1');lastRead.current=sessionStorage.getItem(`firstframe-draft-read:${id}`);lastScene.current=sessionStorage.getItem(`firstframe-draft-scene:${id}`)}catch{}},[id]);
+ useEffect(()=>{
+  try{
+   setCards(sessionStorage.getItem(`firstframe-draft-cards:${id}`)==='1');
+   lastRead.current=sessionStorage.getItem(readerKey);
+   readOpener.current=sessionStorage.getItem(openerKey);
+   lastScene.current=sessionStorage.getItem(`firstframe-draft-scene:${id}`);
+  }catch{}
+ },[id,readerKey,openerKey]);
  const receive=useCallback((next:DraftRun)=>{const accepted=newerRun(latest.current,next);latest.current=accepted;setRun(accepted);onStatus(accepted);onViewedRun?.(accepted)},[onStatus,onViewedRun]);
  const focusRead=useCallback((target:string,focus=true)=>{
   const el=document.getElementById(`run-${id}-${target}`);if(!el)return;
@@ -101,7 +110,21 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
   if(matchMedia('(max-width: 760px)').matches)revealSceneInViewport(reader,'start');
   else reader.scrollIntoView({block:'start',behavior:'auto'});
  },[id,cards]);
- function readCard(target:string,trigger?:HTMLButtonElement){if(target.startsWith('scene:'))rememberScene(target.slice(6));if(trigger)readTrigger.current=trigger;try{sessionStorage.setItem(`firstframe-draft-read:${id}`,target)}catch{}setEditing(false);if(selectedTarget===target)focusRead(target);else{pendingRead.current=target;setSelectedTarget(target)}}
+ function readCard(target:string,trigger?:HTMLButtonElement){
+  if(target.startsWith('scene:'))rememberScene(target.slice(6));
+  if(trigger){
+   readTrigger.current=trigger;
+   readOpener.current=trigger.dataset.readOpener??null;
+  }
+  try{
+   sessionStorage.setItem(readerKey,target);
+   if(readOpener.current)sessionStorage.setItem(openerKey,readOpener.current);
+   else sessionStorage.removeItem(openerKey);
+  }catch{}
+  setEditing(false);
+  if(selectedTarget===target)focusRead(target);
+  else{pendingRead.current=target;setSelectedTarget(target)}
+ }
  useEffect(()=>{if(selectedTarget===pendingRead.current&&selectedTarget){focusRead(selectedTarget);pendingRead.current=null}else if(selectedTarget===restoreRead.current&&selectedTarget){focusRead(selectedTarget,false);restoreRead.current=null}},[selectedTarget,focusRead]);
  const edited=state.local?.project,dirty=queue.dirty;
  async function inspect(){const r=await runRequest(path);receive(r);const c=await candidateRequest(path+'/candidate');queue.accept(c);return latest.current!;}
@@ -169,7 +192,21 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
     <button type="button" disabled={working||state.saving||!!state.error} onClick={()=>void adoptRun(sceneId)}>{adoptLabel}</button>
   </div>;
  }
- const closeReader=()=>action(async()=>{setSelectedTarget(null);setEditing(false);try{sessionStorage.removeItem(`firstframe-draft-read:${id}`)}catch{}const button=readTrigger.current?.isConnected?readTrigger.current:[...document.querySelectorAll<HTMLButtonElement>('#draft-run [data-read-target]')].find(b=>b.dataset.readTarget===selectedTarget);const details=button?.closest('details');if(details)details.open=true;button?.focus();button?.scrollIntoView({block:'nearest',behavior:'auto'})});
+ const closeReader=()=>action(async()=>{
+  setSelectedTarget(null);
+  setEditing(false);
+  const openers=Array.from(document.querySelectorAll<HTMLButtonElement>('#draft-run [data-read-opener]'));
+  const button=readTrigger.current?.isConnected?readTrigger.current
+   :openers.find(node=>node.dataset.readOpener===readOpener.current)
+     ??openers.find(node=>node.dataset.readTarget===selectedTarget);
+  readTrigger.current=null;
+  readOpener.current=null;
+  try{sessionStorage.removeItem(readerKey);sessionStorage.removeItem(openerKey)}catch{}
+  const details=button?.closest('details');
+  if(details)details.open=true;
+  button?.focus();
+  button?.scrollIntoView({block:'nearest',behavior:'auto'});
+ });
  const saveStatus=state.saving?'Đang lưu bản nháp riêng…':state.error?'Chưa xác nhận lưu bản nháp riêng'
    :dirty?'Chờ tự lưu bản nháp riêng':'Bản nháp riêng đã lưu';
  const cancelButton=run&&capabilities?.canCancel&&<button type="button" className="secondary" disabled={working} onClick={()=>void cancelRun()}>{run.status==='running'?'Hủy các bước tiếp theo':'Kết thúc lượt này'}</button>;
