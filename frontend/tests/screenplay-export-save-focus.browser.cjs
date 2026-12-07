@@ -26,7 +26,7 @@ async function checkVisibleFocus(target, message) {
   assert.ok(state.visible && state.focused, `${message}: ${JSON.stringify(state)}`);
 }
 
-async function seedScreenplay(context, seed) {
+async function seedScreenplay(context, seed, incomplete = false) {
   async function req(endpoint, method, data) {
     const response = await context.request.fetch(api + endpoint, { method, data });
     assert.ok(response.ok(), await response.text());
@@ -36,17 +36,22 @@ async function seedScreenplay(context, seed) {
   const endpoint = '/api/projects/' + project.id;
   project = await req(endpoint, 'PUT', { ...editable(project), title: 'QA · Lá thư ngày mưa', idea: seed.idea, draft: seed.draft });
   project = await req(endpoint + '/scene-outline', 'POST', { revision: project.revision, source_version_id: 'current' });
+  const outlineScenes = [{ id: randomUUID(), title: 'NỘI. BẾP NHÀ – ĐÊM', action: 'Mẹ đặt lá thư xuống bàn.' }];
+  if (incomplete) outlineScenes.push({ id: randomUUID(), title: 'NGOẠI. MÁI HIÊN – SÁNG', action: 'Hương nhìn ra ngõ.' });
   project = await req(endpoint, 'PUT', {
     ...editable(project), scene_outline: {
       id: project.scene_outline.id, version: project.scene_outline.version,
-      scenes: [{ id: randomUUID(), title: 'NỘI. BẾP NHÀ – ĐÊM', action: 'Mẹ đặt lá thư xuống bàn.' }],
+      scenes: outlineScenes,
     },
   });
   project = await req(endpoint + '/screenplay', 'POST', { revision: project.revision, request_id: randomUUID() });
   return req(endpoint, 'PUT', {
     ...editable(project), screenplay: {
-      id: project.screenplay.id, version: project.screenplay.version, scenes: project.screenplay.scenes.map(scene => ({
-        ...scene, blocks: [{ id: randomUUID(), kind: 'action', speaker: '', text: 'Mẹ đặt lá thư xuống bàn.' }],
+      id: project.screenplay.id, version: project.screenplay.version, scenes: project.screenplay.scenes.map((scene, index) => ({
+        ...scene, blocks: index === 0 ? [{
+          id: randomUUID(), kind: 'action', speaker: '',
+          text: incomplete ? 'Mẹ đặt lá thư xuống bàn. Hương nhìn ra cửa.\n'.repeat(30) : 'Mẹ đặt lá thư xuống bàn.',
+        }] : [],
       })),
     },
   });
@@ -133,9 +138,70 @@ async function checkExportSaveFocus() {
   assert.deepEqual(failures, [], 'Export save recovery widths with failures');
 }
 
-module.exports = { checkExportSaveFocus };
+async function checkIncompleteExportFocus() {
+  const directory = process.env.FIRSTFRAME_QA_DIRECTORY;
+  assert.ok(directory && path.basename(directory).startsWith('firstframe-workspace-'));
+  const seed = JSON.parse(await readFile(path.join(directory, 'seed.json'), 'utf8'));
+  const browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  const failures = [];
+  try {
+    for (const width of [320, 390, 1440]) {
+      const mobile = width < 760;
+      const context = await browser.newContext({ viewport: { width, height: 900 }, isMobile: mobile, hasTouch: mobile, reducedMotion: 'reduce' });
+      try {
+        await context.addInitScript(() => localStorage.setItem('firstframe:onboarding', JSON.stringify({
+          version: 1, status: 'dismissed', stepId: 'save', projectId: null,
+        })));
+        const project = await seedScreenplay(context, seed, true);
+        const page = await context.newPage();
+        page.setDefaultTimeout(6500);
+        await page.goto(app + '/?project=' + project.id);
+        if (mobile) await page.locator('.save-toolbar').getByRole('button', { name: /Đổi bước/ }).press('Enter');
+        await page.locator('.workspace-stage-nav button[aria-controls="workspace-export"]:enabled:visible').press('Enter');
+        await page.waitForFunction(() => document.activeElement?.id === 'workspace-export');
+        const reading = page.locator('.screenplay-reading');
+        const blocker = reading.getByText(/^Chưa chọn được nguồn:/);
+        const edit = reading.getByRole('button', { name: 'Quay lại sửa cảnh 2', exact: true });
+        const choice = reading.locator('#workspace-export-choice');
+        assert.equal(await choice.isDisabled(), true, 'The unfinished scene must block export');
+
+        await page.locator('.workspace-next button').press('Enter');
+        await checkVisibleFocus(blocker, 'The export shortcut must focus the visible reason export is blocked');
+        assert.notEqual(await blocker.evaluate(node => getComputedStyle(node).outlineStyle), 'none');
+        await page.keyboard.press('Tab');
+        await checkVisibleFocus(edit, 'Tab from the blocker must reach the unfinished scene action');
+
+        await page.getByLabel('Phần cần xem', { exact: true }).selectOption('selection');
+        await checkVisibleFocus(blocker, 'The export tool picker must focus the same blocker');
+        await page.keyboard.press('Tab');
+        await checkVisibleFocus(edit, 'The scene action must follow the blocker from either shortcut');
+        await page.keyboard.press('Enter');
+        const heading = page.locator('.screenplay').getByLabel('Tiêu đề cảnh', { exact: true });
+        await heading.waitFor();
+        assert.equal(await heading.inputValue(), project.screenplay.scenes[1].heading);
+        await checkVisibleFocus(heading, 'The scene action must focus the unfinished scene editor');
+
+        const saved = await (await context.request.get(api + '/api/projects/' + project.id)).json();
+        assert.equal(saved.revision, project.revision, 'The shortcut and scene navigation must not save or select an export');
+        assert.deepEqual(saved.screenplay_selections, []);
+        console.log(`PASS ${width}px: incomplete export reason, Tab to scene action and Enter to the exact scene`);
+      } catch (error) {
+        failures.push(width);
+        console.error(`FAIL ${width}px`, error);
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+  assert.deepEqual(failures, [], 'Incomplete export focus widths with failures');
+}
+
+module.exports = { checkExportSaveFocus, checkIncompleteExportFocus };
 if (require.main === module) {
-  checkExportSaveFocus().catch(error => {
+  const check = process.argv.includes('--incomplete') ? checkIncompleteExportFocus : checkExportSaveFocus;
+  check().catch(error => {
     console.error(error);
     process.exitCode = 1;
   });

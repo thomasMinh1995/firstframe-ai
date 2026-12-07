@@ -49,7 +49,7 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
         ?<p role="status">Chưa đối chiếu được ảnh với bản đang xem. Hãy kiểm tra nguồn xuất kịch bản đã lưu.</p>
         :Object.keys(imageIds??{}).length===0&&<p>Chưa có ảnh đã giữ khớp bản đọc này.</p>)}
     <SavedScript script={script} illustrations={imageIds?{project:saved,ids:imageIds}:undefined}/>
-    {incomplete.length>0&&<div role="status"><p>Chưa chọn được nguồn: cần tên cảnh, nội dung mỗi khối và người nói cho lời thoại. Bạn vẫn lưu nháp được.</p>
+    {incomplete.length>0&&<div role="status"><p id="workspace-export-incomplete" tabIndex={-1}>Chưa chọn được nguồn: cần tên cảnh, nội dung mỗi khối và người nói cho lời thoại. Bạn vẫn lưu nháp được.</p>
       <ul>{incomplete.map(s=><li key={s.id}>Cảnh {script.scenes.indexOf(s)+1}: {s.heading||'Chưa có tiêu đề'}
         {selected.id==='current'&&<button type="button" className="secondary" onClick={()=>onEdit(s.id)}>Quay lại sửa cảnh {script.scenes.indexOf(s)+1}</button>}</li>)}</ul>
       {selected.id!=='current'&&<p>Muốn sửa bản lịch sử, dùng thao tác khôi phục ở trang Bản đã lưu; nguồn đã chọn trước vẫn giữ.</p>}
