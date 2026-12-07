@@ -366,7 +366,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             return;
           }
         }
-        if (kind !== "review" && !receivedCheckpoint) setPendingStage(kind === "analyze" ? "workspace-choices" : "workspace-draft");
+        if (kind === "analyze") setPendingStage(next.analysis ? "workspace-choices" : "understanding-title");
+        if (kind === "plan" && !receivedCheckpoint) setPendingStage("workspace-draft");
         tour.succeeded(tourRequest, result.id);
       } catch (caught) {
         if (streamEpoch.current !== epoch) return;
