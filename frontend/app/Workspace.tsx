@@ -490,10 +490,22 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           <p>Đọc đề xuất và ý đồ đi cùng. Khi bạn chọn dùng, đề xuất trở thành bản đang viết.</p>
           {[...project.plan_generations].reverse().filter(g => g.id !== visiblePlanReading?.generation.id).map(generation => <details key={generation.id}>
             <summary>{generation.draft.title} · {generation.applied_revision === null ? "Bản đề xuất" : "Đã dùng làm bản nháp"}
-              {generation.critic_status !== "reviewed" || !generation.feedback_source ? " · Chưa có góp ý hợp lệ" : " · Có góp ý riêng"}</summary>
+              {generation.critic_status === "pending" ? " · Đang góp ý"
+                : generation.critic_status !== "reviewed" || !generation.feedback_source ? " · Chưa có góp ý hợp lệ" : " · Có góp ý riêng"}</summary>
             <p className="storage-note preserve-lines">Lượt tạo {generation.id} · nguồn revision {generation.source_revision}.
               {generation.applied_revision !== null && ` Đã nhận tại revision ${generation.applied_revision}. Bản đang viết có thể đã được sửa hoặc review sau đó.`}</p>
-            {(generation.critic_status !== "reviewed" || !generation.feedback_source) && <p className="form-message">
+            {generation.critic_status === "pending" ? <>
+              <p role="status">Đang góp ý. Bạn có thể đọc đề xuất đã lưu.</p>
+              <button type="button" className="secondary" disabled={!!busy} onClick={event => {
+                const summary = event.currentTarget.closest("details")?.querySelector("summary");
+                void run("Đang cập nhật góp ý đã lưu…", async () => {
+                  await inspectProject();
+                  requestAnimationFrame(() => {
+                    if (document.activeElement === document.body && summary?.isConnected) summary.focus();
+                  });
+                }, true, {readOnly: true});
+              }}>Cập nhật góp ý đã lưu</button>
+            </> : (generation.critic_status !== "reviewed" || !generation.feedback_source) && <p className="form-message">
               Bản phác thảo đã được giữ; lượt tạo này chưa có góp ý hợp lệ. Bạn có thể dùng bản này,
               tự sửa và nhận phản hồi riêng mà không cần tạo lại.</p>}
             {!project.draft && generation.applied_revision === null ? <PlanSourceChoices context={generation.context} />

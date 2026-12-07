@@ -39,9 +39,29 @@ async function check(context, page) {
   await visit(page, project.id);
   await step(page, 'choices');
   await page.locator('#answer-0').fill('Lá thư vẫn chưa mở.');
-  await button(page, 'Tạo khung truyện').press('Enter');
   const reader = page.locator('.plan-checkpoint-reader');
+  const reopened = await context.newPage();
+  reopened.setDefaultTimeout(9000);
+  await send(context, '/__test/control', 'POST', { hold_provider_stage: 'evaluation' });
+  try {
+    await button(page, 'Tạo khung truyện').press('Enter');
+    await reader.getByText('Đang góp ý', { exact: true }).waitFor();
+    await visit(reopened, project.id);
+    await step(reopened, 'draft');
+    const saved = reopened.getByRole('region', { name: 'Các bản do AI tạo', exact: true });
+    await saved.locator(':scope > details > summary').first().click();
+    assert.equal(await saved.getByRole('status').filter({ hasText: 'Đang góp ý' }).count(), 1,
+      'Opening the saved proposal during review must show that review is still in progress');
+    assert.ok(await button(saved, 'Dùng khung này').isDisabled());
+  } finally {
+    await send(context, '/__test/control', 'POST', { release: true, hold_provider_stage: null });
+  }
   await reader.getByText('Góp ý đã lưu', { exact: true }).waitFor();
+  const refresh = button(reopened, 'Cập nhật góp ý đã lưu');
+  await refresh.press('Enter');
+  await reopened.waitForFunction(() => Array.from(document.querySelectorAll('button'))
+    .some(button => button.innerText.trim() === 'Dùng khung này' && !button.disabled));
+  await reopened.close();
   const before = await send(context, route);
   assert.equal(before.draft, null, 'The first AI plan must remain separate until the author accepts it');
   const candidate = before.plan_generations.at(-1);

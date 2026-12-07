@@ -22,3 +22,4 @@ Giữ lần tạo đầu làm đề xuất có thể đọc lại. Hiện Ý đ�
 - RED tại `7746763` với cùng ca trình duyệt. The first AI plan must remain separate until the author accepts it.
 - GREEN trên Chrome với SQLite QA tạm ở 320×900, 390×900 và 1440×900.
 - Qua chuỗi `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check`, gồm 31 bộ test frontend. Bộ browser mobile qua 46/46 ca. Backend qua 89 test liên quan.
+- Ca mở lại trong lúc còn góp ý xác nhận trạng thái đang chạy, khóa thao tác nhận và có thể đọc lại góp ý đã lưu bằng yêu cầu chỉ đọc.
