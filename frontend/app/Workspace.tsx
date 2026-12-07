@@ -520,7 +520,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               await persist();
               const created = await projectRequest("", "POST");
               openProject(created); tour.succeeded(ticket, created.id);
-              if (switcher?.open && matchMedia("(max-width: 760px)").matches) {
+              if (switcher?.open) {
                 switcher.open = false;
                 if (wasFocused && (document.activeElement === trigger || document.activeElement === document.body)) {
                   switcher.querySelector("summary")?.focus({ preventScroll: true });

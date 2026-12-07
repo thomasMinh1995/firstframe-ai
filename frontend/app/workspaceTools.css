@@ -5,6 +5,19 @@
 .story-workspace .workspace-mobile-toggle { display: none; }
 .workspace-mobile-nav-slot, .story-plan-progress-slot:empty { display: none; }
 
+@media (min-width: 761px) {
+  [data-desktop-stage="workspace-idea"] .workspace-tools-at-hand { margin: 12px 0; }
+  [data-desktop-stage="workspace-idea"] .workspace-tool-picker {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 6px 8px;
+    margin-bottom: 0;
+  }
+  [data-desktop-stage="workspace-idea"] .workspace-tool-picker > label { grid-column: 1 / -1; margin: 0; }
+  [data-desktop-stage="workspace-idea"] .workspace-tool-picker > select { min-width: 0; margin: 0; }
+}
+
 @media (max-width: 760px) {
   .workspace-mobile-nav-slot:not(:empty) { display: block; flex-basis: 100%; min-width: 0; }
   .story-workspace .save-toolbar .workspace-rail { margin: 0; padding: 0; border: 0; background: transparent; box-shadow: none; backdrop-filter: none; }

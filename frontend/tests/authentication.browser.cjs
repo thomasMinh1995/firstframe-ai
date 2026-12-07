@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { chromium } = require('playwright');
 const { openScriptScene } = require('./screenplay-browser-helpers.cjs');
+const { readIdeaBounds, assertIdeaWithinViewport } = require('./workspace-browser-helpers.cjs');
 const endpoint = process.env.AUTH_TEST_URL ?? 'http://127.0.0.1:3036';
 const project = structuredClone(require('../../docs/evaluations/m3-scene-review-qwen7b-2026-10-27/inputs.json')[0].project);
 const outline = project.screenplay.source_outline;
@@ -38,7 +39,8 @@ async function mockFirebase(page) {
 }
 
 async function checkProjectAccount(browser, width) {
-  const page = await browser.newPage({ viewport: { width, height: 900 }, isMobile: true, hasTouch: true });
+  const mobile = width <= 760;
+  const page = await browser.newPage({ viewport: { width, height: 900 }, isMobile: mobile, hasTouch: mobile });
   const name = 'Nguyễn-Bảo-Khánh-Tên-Tài-Khoản-Thử-Rất-Dài'.repeat(3);
   const freshProject = {
     id: randomUUID(), title: 'Dự án chưa đặt tên', updated_at: project.updated_at, revision: 1,
@@ -76,7 +78,7 @@ async function checkProjectAccount(browser, width) {
       assert.ok(await panel.evaluate(el => {
         const box = el.getBoundingClientRect();
         return box.right <= innerWidth && el.scrollWidth <= el.clientWidth;
-      }), 'Account and project controls fit the phone width');
+      }), 'Account and project controls fit the viewport width');
     }
     assert.equal(await page.evaluate(() => innerWidth), width);
     await account.getByRole('button', { name: 'Đăng xuất' }).waitFor();
@@ -101,19 +103,6 @@ async function checkProjectAccount(browser, width) {
     assert.equal(await tools.getAttribute('href'), '/tools');
     console.log(`PASS Google project and tools at ${width}px`);
 
-    const readIdeaBounds = async () => {
-      const idea = page.getByRole('textbox', { name: 'Khoảnh khắc, kỷ niệm hoặc tình huống của bạn', exact: true });
-      await idea.waitFor();
-      assert.equal(await idea.inputValue(), '');
-      return idea.evaluate(async node => {
-        await document.fonts.ready;
-        window.scrollTo(0, 0);
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const { top, bottom, left, right } = node.getBoundingClientRect();
-        return { top, bottom, left, right, width: innerWidth, height: innerHeight, scrollY, pageWidth: document.documentElement.scrollWidth };
-      });
-    };
-
     await page.evaluate(() => window.changeTestAccount('alice'));
     await tools.waitFor({ state: 'hidden' });
     const switcher = page.locator('.project-switcher');
@@ -121,15 +110,13 @@ async function checkProjectAccount(browser, width) {
     await summary.click();
     await page.getByRole('button', { name: 'Dự án mới', exact: true }).press('Enter');
     await page.getByText('Dự án chưa đặt tên · Đổi hoặc tạo dự án', { exact: true }).waitFor();
-    const createdBounds = await readIdeaBounds();
+    const createdBounds = await readIdeaBounds(page);
     const closedWithFocus = await switcher.evaluate(node => !node.open && document.activeElement === node.firstElementChild);
     await page.goto(`${endpoint}/?project=${freshProject.id}`);
     await login();
-    const reopenedBounds = await readIdeaBounds();
+    const reopenedBounds = await readIdeaBounds(page);
     const positions = { created: createdBounds, reopened: reopenedBounds };
-    assert.ok(Object.values(positions).every(box => box.width === width && box.height === 900 && box.scrollY === 0
-      && box.top >= 0 && box.bottom <= box.height && box.left >= 0 && box.right <= box.width && box.pageWidth <= box.width),
-    `The new project's idea field must fit without scrolling at ${width}×900: ${JSON.stringify(positions)}`);
+    assertIdeaWithinViewport(positions, width);
     assert.ok(closedWithFocus, 'Closing the project switcher after keyboard creation returns focus to its summary.');
     await page.getByRole('button', { name: 'Hướng dẫn sử dụng', exact: true }).waitFor();
     await account.getByRole('button', { name: 'Đăng xuất' }).waitFor();
@@ -206,7 +193,7 @@ async function checkProjectAccount(browser, width) {
     await failed.getByRole('alert').filter({ hasText: 'Không tải được đăng nhập Google' }).waitFor();
     assert.equal(await failed.getByRole('button', { name: 'Tiếp tục với Google' }).isDisabled(), true);
     const projectAccountFailures = [];
-    for (const width of [320, 390]) {
+    for (const width of [320, 390, 1440]) {
       try { await checkProjectAccount(browser, width); }
       catch (error) { projectAccountFailures.push(new Error(`Google project and tools at ${width}px: ${error.message}`, { cause: error })); }
     }
