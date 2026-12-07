@@ -71,7 +71,8 @@ def test_provider_fails_when_api_key_is_missing(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_provider_maps_timeout_to_provider_error() -> None:
-    responses = FakeResponses(error=APITimeoutError(request=None))
+    request = httpx.Request("POST", "https://api.openai.com/v1/responses")
+    responses = FakeResponses(error=APITimeoutError(request=request))
     provider = OpenAIProvider(
         config=OpenAIProviderConfig(api_key="test-key", model="gpt-test", temperature=0.3),
         client=FakeOpenAIClient(responses),  # type: ignore[arg-type]
