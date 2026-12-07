@@ -184,6 +184,17 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
     const target=document.getElementById(editorId)?.querySelector<HTMLDetailsElement>('.screenplay-feedback-tools');
     if(target){target.open=true;requestedReview.current=false;}
   },[toolsOpen,scene?.id,editorId]);
+  function openSupport(kind:"feedback"|"writing", opener:HTMLButtonElement) {
+    toolsOpener.current=opener;
+    setToolsOpen(true);
+    const host=opener.closest('.screenplay')?.querySelector('.screenplay-tools');
+    const target=host?.querySelector<HTMLDetailsElement>(`.screenplay-${kind}-tools`);
+    host?.querySelectorAll<HTMLDetailsElement>(':scope > details').forEach(details => {
+      details.open=details===target;
+    });
+    target?.scrollIntoView({block:'start'});
+    target?.querySelector<HTMLElement>('summary')?.focus({preventScroll:true});
+  }
   function remove(id: string) {
     if (!scene || !script) return;
     const next={...script,scenes:script.scenes.map(s=>s.id===scene.id?{...s,blocks:s.blocks.filter(b=>b.id!==id)}:s)};
@@ -192,12 +203,9 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
   return <><section className="panel screenplay" data-workspace-stage="workspace-script" aria-label="Kịch bản">
     <header className="screenplay-heading"><h2 id="workspace-script" data-tour="script" tabIndex={-1}>{workspaceStepLabels.script}</h2>
       <div className="screenplay-actions">
-        <button ref={toolsButton} type="button" className="secondary" disabled={!scene} aria-expanded={toolsOpen&&!!scene} aria-haspopup="dialog" aria-controls={scene?`${editorId}-support`:undefined} onClick={e=>{
-          toolsOpener.current=e.currentTarget;setToolsOpen(true);
-          const host=e.currentTarget.closest('.screenplay')?.querySelector<HTMLElement>('.screenplay-tools');
-          host?.querySelectorAll<HTMLDetailsElement>('.screenplay-source, .screenplay-feedback-tools').forEach(node=>{node.open=true;});
-          host?.scrollIntoView({block:'start'});host?.querySelector<HTMLElement>('summary')?.focus({preventScroll:true});
-        }}>Dàn cảnh &amp; góp ý</button>
+        <button ref={toolsButton} type="button" className="secondary" disabled={!scene} aria-expanded={toolsOpen&&!!scene} aria-haspopup="dialog" aria-controls={scene?`${editorId}-support`:undefined} onClick={e=>openSupport("feedback",e.currentTarget)}>Dàn cảnh &amp; góp ý</button>
+        {scene&&<button type="button" className="secondary" aria-haspopup="dialog" aria-controls={`${editorId}-support`}
+          onClick={e=>openSupport("writing",e.currentTarget)}>Phương án sửa</button>}
         <button type="button" className="secondary" disabled={savedProject.id!==project.id||!savedProject.screenplay} onClick={()=>openWorkspaceTarget('workspace-export')}>Đọc &amp; xuất PDF</button>
       </div>
     </header>
@@ -261,6 +269,21 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
                 <strong>Cảnh {script.scenes.indexOf(scene)+1} · {scene.heading||"Cảnh chưa đặt tên"}</strong>
                 <p>Bản đang viết · Phiên bản {script.version}{dirty&&" · Có sửa chưa lưu"}</p>
               </section>
+            <details className="screenplay-feedback-tools"><summary>Góp ý có bằng chứng để tự sửa</summary>
+            <ScreenplayFeedback key={`review:${script.id}:${scene.id}`} project={project} scene={scene} canNavigate={canNavigateReview}
+              sourceLink={sourceLink}
+              onRevise={async input=>{await onWrite(input);setToolsOpen(true);requestAnimationFrame(()=>document.querySelectorAll<HTMLDetailsElement>(".screenplay-writing-tools").forEach(d=>d.open=true))}} onReview={onReview} onInspect={onReviewInspect} onDiscard={onReviewDiscard} onAssess={onReviewAssess}
+              onNavigate={source=>{if(canNavigateReview&&source.scene_id){chooseScene(source.scene_id,false);setUseBlockEditor(true);setToolsOpen(false);setPendingReference(source);}}}/>
+            </details>
+            <details className="screenplay-writing-tools"><summary>Đề xuất sửa với AI</summary>
+            <ScreenplayProposals key={`${script.id}:${scene.id}`} project={project} scene={scene} canUse={canUse}
+              onChooseScene={id=>chooseScene(id)} onWrite={onWrite} onUndo={onUndoProposal} onStructural={onStructural} onInspect={onProposalInspect} onPreview={onPreview} onDiscard={onDiscard}
+              onUse={(id,replacement)=>{
+                if(onApply){onApply(id,replacement);return;}
+                const next={...script,scenes:script.scenes.map(s=>s.id===replacement.id?replacement:s)};
+                setUndo({before:structuredClone(script),after:undoContent(next),label:"Hoàn tác dùng phương án"});onChange(next,id);
+              }}/>
+            </details>
               <details className="screenplay-source"><summary>Nguồn dàn cảnh của cảnh đang viết</summary>
                 <p>Đây là nguồn được giữ lúc bắt đầu, không phải bản soạn.</p>
                 {source && <><h3>{source.title}</h3><p className="preserve-lines">{source.action}</p>
@@ -288,21 +311,6 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
                 </details>
               </details>
             {undo && undoContent(script)===undo.after && <button type="button" onClick={()=>{onChange({...script,scenes:undo.before.scenes});setUndo(null);}}>{undo.label}</button>}
-            <details className="screenplay-writing-tools"><summary>Đề xuất sửa với AI</summary>
-            <ScreenplayProposals key={`${script.id}:${scene.id}`} project={project} scene={scene} canUse={canUse}
-              onChooseScene={id=>chooseScene(id)} onWrite={onWrite} onUndo={onUndoProposal} onStructural={onStructural} onInspect={onProposalInspect} onPreview={onPreview} onDiscard={onDiscard}
-              onUse={(id,replacement)=>{
-                if(onApply){onApply(id,replacement);return;}
-                const next={...script,scenes:script.scenes.map(s=>s.id===replacement.id?replacement:s)};
-                setUndo({before:structuredClone(script),after:undoContent(next),label:"Hoàn tác dùng phương án"});onChange(next,id);
-              }}/>
-            </details>
-            <details className="screenplay-feedback-tools"><summary>Góp ý có bằng chứng để tự sửa</summary>
-            <ScreenplayFeedback key={`review:${script.id}:${scene.id}`} project={project} scene={scene} canNavigate={canNavigateReview}
-              sourceLink={sourceLink}
-              onRevise={async input=>{await onWrite(input);setToolsOpen(true);requestAnimationFrame(()=>document.querySelectorAll<HTMLDetailsElement>(".screenplay-writing-tools").forEach(d=>d.open=true))}} onReview={onReview} onInspect={onReviewInspect} onDiscard={onReviewDiscard} onAssess={onReviewAssess}
-              onNavigate={source=>{if(canNavigateReview&&source.scene_id){chooseScene(source.scene_id,false);setUseBlockEditor(true);setToolsOpen(false);setPendingReference(source);}}}/>
-            </details>
             </div></ReviewPanel>
           </> : <div className="screenplay-empty" role="status"><h3>Chọn một cảnh để viết</h3><p>Chọn cảnh phía trên để mở form. Mở bản đã lưu để đối chiếu khi cần; bản đó không bao gồm chữ chưa lưu.</p></div>}
         </div>

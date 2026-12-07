@@ -97,6 +97,7 @@ jobs:
           exit 1
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/screenplay-context.browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/screenplay-assistance-source-context.browser.cjs
+      - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/screenplay-assistance-action-order.browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/dialogue-revision.browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/story-plan-checkpoint-focus.browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/screenplay-image-panel.browser.cjs
