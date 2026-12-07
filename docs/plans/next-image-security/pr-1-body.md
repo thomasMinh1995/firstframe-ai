@@ -7,7 +7,7 @@ Closes #245
 
 ## Kiểm chứng
 
-- RED trên `f6f4920`. Test báo Next.js `15.5.19` và sharp `0.34.5` thấp hơn mức đã vá.
+- RED trên `f6f4920` và xác nhận lại trên `fa9923d`. Test báo Next.js `15.5.19` và sharp `0.34.5` thấp hơn mức đã vá.
 - GREEN sau khi cập nhật lockfile. Bản cài qua `npm ci` phân giải Next.js `15.5.29` và sharp `0.35.6`, tạo PNG thành công.
 - Typecheck, lint, 32 bộ test frontend, production build và kiểm tra diff đều qua.
-- Tổng dòng thêm và xóa là 443.
+- Tổng dòng thêm và xóa là 448.

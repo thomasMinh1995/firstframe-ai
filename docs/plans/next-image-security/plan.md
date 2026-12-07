@@ -17,3 +17,8 @@
 - GREEN với cùng lệnh sau khi cập nhật lockfile. Sau `npm ci`, Next.js `15.5.29` dùng `sharp 0.35.6` và tạo được PNG.
 - Chuỗi frontend đã qua với 32 bộ test. Lệnh `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check`.
 - Đối chiếu diff với `origin/dev`, tự review PR và theo dõi mọi check áp dụng trên head PR.
+
+## Cập nhật PR #246
+
+- Hợp nhất `dev` tại `fa9923ded2f56816c3cd6c4e95dbb48e9ddba195` vào nhánh PR và làm lại lockfile với các dependency mới từ `dev`.
+- Test phiên bản trên lockfile của `dev` vẫn RED. Lockfile đã cập nhật GREEN với Next.js `15.5.29`, sharp `0.35.6` và kiểm tra tạo PNG từ bản cài thực tế.
