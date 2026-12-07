@@ -29,7 +29,7 @@ import "./storyWorkspace.css";
 import "./workspaceForms.css";
 import { AuthorIntentCard, FeedbackIntent, IntentDetails } from "./AuthorIntentCard";
 import { OperationProgress } from "./OperationProgress";
-import {PlanCheckpointReader, type PlanReading} from "./PlanCheckpointReader";
+import {PlanCheckpointReader, PlanSourceChoices, type PlanReading} from "./PlanCheckpointReader";
 import { OnboardingTour, useOnboarding } from "./OnboardingTour";
 import type { TourStep } from "./onboardingState";
 import { applyProgress, progressCopy, progressLanguage, type OperationStep } from "./progressState";
@@ -39,7 +39,7 @@ import { responseLanguageLabels, type ResponseLanguage } from "./language";
 import type { EvaluationFinding, RevisionNote } from "./apiClient";
 import {
   editableProject, listProjects, projectRequest, streamProjectOperation,
-  type Project, type ProjectSummary,
+  type PlanGeneration, type Project, type ProjectSummary,
 } from "./projectsApi";
 
 export default function Workspace({ library = false }: { library?: boolean }) {
@@ -337,7 +337,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           if (!current()) return;
           receivedCheckpoint = true;
           setPlanReading({projectId: next.id, generation: event.project.plan_generations!.find(g => g.id === event.generation_id)!, status: "pending", open: true});
-        } : undefined);
+        } : undefined, kind === "plan");
         if (!current()) return;
         if (receivedCheckpoint) setPlanReading(previous => {
           const generation = result.plan_generations?.find(g => g.id === previous?.generation.id);
@@ -361,8 +361,9 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             return;
           }
           if (generation?.applied_revision === null) {
-            tour.failed(tourRequest);
-            setNotice("Đã giữ bản đề xuất cùng góp ý riêng. Bản đang viết chỉ thay khi bạn chọn nhận.");
+            if (!receivedCheckpoint) setPendingStage("workspace-draft");
+            setNotice("Đã giữ bản đề xuất cùng góp ý riêng. Bạn có thể xem và chọn dùng.");
+            tour.succeeded(tourRequest, result.id);
             return;
           }
         }
@@ -468,11 +469,25 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     URL.revokeObjectURL(url);
   }
 
+  const canUsePlan = (generation: PlanGeneration) => !busy && !dirty && generation.critic_status !== "pending"
+    && !!project?.applicable_plan_ids?.includes(generation.id);
+  function adoptPlan(generation: PlanGeneration) {
+    if (!project || !canUsePlan(generation)) return;
+    const first = !project.draft;
+    void run("Đang giữ lịch sử và nhận bản đề xuất…", async () => {
+      accept(await projectRequest(`/${project.id}/plans/${generation.id}/accept`, "POST", { revision: currentRevision() }));
+      setSelectedFeedback(null);
+      setPlanReading(null);
+      if (first && !library) setPendingStage("workspace-draft");
+      setNotice(first ? "Đã dùng khung truyện này làm Story plan đang viết."
+        : "Đã nhận bản đề xuất. Bản trước được giữ trong lịch sử; có thể sửa và nhận phản hồi riêng.");
+    }, first && !library);
+  }
+
   const proposals = project && <>
         {!!project.plan_generations?.length && <section className="panel version-history" aria-label="Các bản do AI tạo">
           <h2>Các bản do AI tạo</h2>
-          <p>Bản đầu được lưu trực tiếp. Các lần tạo lại giữ thành đề xuất; bản đang viết chỉ thay khi bạn chọn nhận.
-            Mở xem không lưu hoặc gọi AI. Lưu hoặc tải bản sao các sửa đang có trước khi mở lại dự án.</p>
+          <p>Đọc đề xuất và ý đồ đi cùng. Khi bạn chọn dùng, đề xuất trở thành bản đang viết.</p>
           {[...project.plan_generations].reverse().filter(g => g.id !== visiblePlanReading?.generation.id).map(generation => <details key={generation.id}>
             <summary>{generation.draft.title} · {generation.applied_revision === null ? "Bản đề xuất" : "Đã dùng làm bản nháp"}
               {generation.critic_status !== "reviewed" || !generation.feedback_source ? " · Chưa có góp ý hợp lệ" : " · Có góp ý riêng"}</summary>
@@ -481,10 +496,11 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             {(generation.critic_status !== "reviewed" || !generation.feedback_source) && <p className="form-message">
               Bản phác thảo đã được giữ; lượt tạo này chưa có góp ý hợp lệ. Bạn có thể dùng bản này,
               tự sửa và nhận phản hồi riêng mà không cần tạo lại.</p>}
-            <details className="feedback-context">
-              <summary>Ý đồ khi tạo bản này</summary>
-              <IntentDetails context={generation.context} />
-            </details>
+            {!project.draft && generation.applied_revision === null ? <PlanSourceChoices context={generation.context} />
+              : <details className="feedback-context">
+                <summary>Ý đồ khi tạo bản này</summary>
+                <IntentDetails context={generation.context} />
+              </details>}
             <p className="preserve-lines">{generation.draft.logline}</p>
             {generation.draft.sections.map((section, i) => <div key={i}>
               <h3>{sectionLabels[section.title] ?? section.title}</h3>
@@ -498,12 +514,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               {!project.applicable_plan_ids?.includes(generation.id) && <p className="form-message">
                 Nguồn hoặc bản đang viết đã thay đổi; đề xuất này chỉ để tham khảo.</p>}
               {dirty && <p className="form-message">Có sửa chưa lưu. Chưa thể nhận đề xuất để bảo vệ bản đang viết.</p>}
-              <button disabled={!!busy || dirty || !project.applicable_plan_ids?.includes(generation.id)} onClick={() =>
-                void run("Đang giữ lịch sử và nhận bản đề xuất…", async () => {
-                  accept(await projectRequest(`/${project.id}/plans/${generation.id}/accept`, "POST", { revision: currentRevision() }));
-                  setSelectedFeedback(null);
-                  setNotice("Đã nhận bản đề xuất. Bản trước được giữ trong lịch sử; có thể sửa và nhận phản hồi riêng.");
-                })}>Dùng bản đề xuất này</button>
+              <button disabled={!canUsePlan(generation)} onClick={() => adoptPlan(generation)}>
+                {project.draft ? "Dùng bản đề xuất này" : "Dùng khung này"}</button>
             </>}
           </details>)}
         </section>}
@@ -637,7 +649,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         {!library && saved && <WorkspaceTools key={project.id} project={project} saved={saved} dirty={dirty} busy={!!busy} hasSaveError={!!saveError} run={projectBlockingRun} steps={steps} timing={operationTiming && {...operationTiming, failed:operationFailed}} briefChanged={briefChanged}
           storyPlanProgressHost={storyPlanProgressHost} onAnalyze={()=>action("analyze")} />}
         {currentPlanReading && <div data-progress-stage="workspace-draft">
-          {visiblePlanReading && <PlanCheckpointReader reading={visiblePlanReading} onClose={() => setPlanReaderOpen(false)} />}
+          {visiblePlanReading && <PlanCheckpointReader reading={visiblePlanReading} onClose={() => setPlanReaderOpen(false)}
+            firstProposal={!project.draft && visiblePlanReading.generation.applied_revision === null}
+            onUse={canUsePlan(visiblePlanReading.generation) ? () => adoptPlan(visiblePlanReading.generation) : undefined}
+            onEditIntent={() => openWorkspaceTarget("idea")} />}
           <button type="button" className="secondary" id="workspace-reopen-plan-reading" hidden={!!visiblePlanReading}
             onClick={() => setPlanReaderOpen(true)}>Mở bản đọc sớm</button>
         </div>}
@@ -721,6 +736,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                 ()=>runRequest(runPath(next.id,selected.id)),()=>projectRequest(`/${next.id}`),revision);
               accept(adopted);setAdoptedScene(sceneAfterAdoption(adopted.screenplay,sceneId));
             })}}/>
+          {!project.draft && !!project.plan_generations?.length && !visiblePlanReading && <section className="panel form-stack" data-workspace-stage="workspace-draft">
+            <h2 id="workspace-draft" tabIndex={-1}>Story plan</h2>
+            {proposals}
+          </section>}
           {project.draft && <section hidden={!!visiblePlanReading && visiblePlanReading.generation.applied_revision !== null
             && JSON.stringify(project.draft) === JSON.stringify(visiblePlanReading.generation.draft)} className="panel form-stack working-draft" data-workspace-stage="workspace-draft">
             <h2 id={visiblePlanReading ? undefined : "workspace-draft"} data-tour="draft" tabIndex={-1}>{workspaceStepLabels.draft}</h2>
