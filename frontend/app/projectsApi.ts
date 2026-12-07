@@ -66,6 +66,7 @@ export type ProgressEvent = {
   stage: string; status: "active" | "completed" | "failed";
 };
 export type PlanCheckpoint = {type: "checkpoint"; stage: "plan_checkpoint"; generation_id: string; project: Project};
+export class ProjectLanguageSelectionRequired extends Error {}
 
 export async function streamProjectOperation(
   project: Project, kind: "analyze" | "plan" | "review" | "scene-suggestions" | "scene-sketches" | "screenplay-sketches" | "screenplay-proposals" | "screenplay-reviews",
@@ -118,7 +119,12 @@ export async function streamProjectOperation(
               if (!sameJson(checkpoint, next)) throw new Error(copy.invalid);
             } else { checkpoint = next; onCheckpoint(next); }
           }
-          if (event.type === "error") throw new Error(typeof event.detail === "string" ? event.detail : copy.invalid);
+          if (event.type === "error") {
+            if (event.code === "response_language_required" && typeof event.detail === "string") {
+              throw new ProjectLanguageSelectionRequired(event.detail);
+            }
+            throw new Error(typeof event.detail === "string" ? event.detail : copy.invalid);
+          }
           if (event.type === "progress") {
             if (typeof event.stage !== "string" || !event.stage || typeof event.status !== "string"
               || !["active", "completed", "failed"].includes(event.status)) {

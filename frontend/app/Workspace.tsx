@@ -38,7 +38,7 @@ import { feedbackGuidance, sectionLabels } from "./storyLabels";
 import { responseLanguageLabels, type ResponseLanguage } from "./language";
 import type { EvaluationFinding, RevisionNote } from "./apiClient";
 import {
-  editableProject, listProjects, projectRequest, streamProjectOperation,
+  editableProject, listProjects, ProjectLanguageSelectionRequired, projectRequest, streamProjectOperation,
   type PlanGeneration, type Project, type ProjectSummary,
 } from "./projectsApi";
 
@@ -71,6 +71,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const projectBlockingRun=blockingRun?.project_id===project?.id?blockingRun:null;
   const [draftEditorRevision, setDraftEditorRevision] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [languageSelectionRequired, setLanguageSelectionRequired] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [selectedFeedback, setSelectedFeedback] = useState<{
     projectId: string; artifactId: string; criterionId: string; message: string;
@@ -227,11 +228,14 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     operation.current = true;
     if (!readOnly) autosave.setEnabled(false);
     if (!showProgress) { streamEpoch.current++; setPlanReading(null); setSteps([]); setOperationFailed(false); setOperationTiming(null); }
-    setBusy(label); setError(null); setNotice(null);
+    setBusy(label); setError(null); setNotice(null); setLanguageSelectionRequired(false);
     try {
       if (!readOnly) { await autosave.idle(); await candidateFlush.current(); }
       await action();
-    } catch (caught) { setError(message(caught)); }
+    } catch (caught) {
+      setError(message(caught));
+      setLanguageSelectionRequired(caught instanceof ProjectLanguageSelectionRequired);
+    }
     finally { operation.current = false; setBusy(null); if (!readOnly) autosave.setEnabled(!library); }
   }
   async function startDraftRun(existing?:DraftRun|null) {
@@ -656,6 +660,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               onClick={() => openWorkspaceTarget("workspace-operation")}>Xem tiến độ</button>
           </div>}
           {error && error !== saveError && <p className="error" role="alert">{error}</p>}
+          {error && languageSelectionRequired && <button type="button" className="secondary"
+            onClick={() => openWorkspaceTarget("response-language")}>Chọn ngôn ngữ đầu ra</button>}
         </div>}
         {library && error && <p className="error" role="alert">{error}</p>}
         {!library && saved && <WorkspaceTools key={project.id} project={project} saved={saved} dirty={dirty} busy={!!busy} hasSaveError={!!saveError} run={projectBlockingRun} steps={steps} timing={operationTiming && {...operationTiming, failed:operationFailed}} briefChanged={briefChanged}
