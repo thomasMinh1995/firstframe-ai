@@ -98,8 +98,13 @@ jobs:
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/screenplay-context.browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/screenplay-assistance-source-context.browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/dialogue-revision.browser.cjs
+      - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/story-plan-checkpoint-focus.browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/screenplay-image-panel.browser.cjs
+      - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/clarification-summary-focus.browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/scene-outline-undo.browser.cjs
+      - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/clarification-language-recovery.browser.cjs
+      - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/first-story-plan-adoption.browser.cjs
+      - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/mobile-workspace-project-context.browser.cjs
       - name: Check Google login with synthetic accounts
         env:
           NEXT_PUBLIC_AUTH_MODE: google

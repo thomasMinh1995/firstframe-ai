@@ -9,7 +9,7 @@ export function ClarificationConversation({ summary, questions, answers, onChang
   return <div className="clarification-conversation" aria-busy={thinking}>
     <fieldset className="conversation-content" disabled={thinking}>
       <section className="clarification-summary" aria-labelledby={`${idPrefix}understanding-title`}>
-        <h3 id={`${idPrefix}understanding-title`}>Điều FirstFrame đã hiểu</h3>
+        <h3 id={`${idPrefix}understanding-title`} tabIndex={-1}>Điều FirstFrame đã hiểu</h3>
         <p className="preserve-lines">{summary}</p>
         <p className="storage-note">Đây là cách AI hiểu ý tưởng, bạn có thể sửa nguồn bên dưới nếu chưa đúng.</p>
         {onEditBrief && <button type="button" className="secondary" onClick={onEditBrief}>Chỉnh ý tưởng và điều muốn giữ</button>}
