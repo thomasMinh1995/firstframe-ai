@@ -62,10 +62,12 @@ async def stream_scene_suggestions(project_id: str, request: SceneSuggestionRequ
 @router.post("/{project_id}/{operation}/stream")
 async def stream_project_operation(
     project_id: str, operation: Literal["analyze", "clarify", "plan", "review"], request: RevisionRequest,
-    checkpoints: bool = False,
+    checkpoints: bool = False, proposal_only: bool = False,
 ):
-    handler = {"analyze": analyze_project, "clarify": clarify_project, "plan": plan_project, "review": review_project}
-    return project_stream(lambda: handler[operation](project_id, request), checkpoints=checkpoints and operation == "plan")
+    if operation == "plan":
+        return project_stream(lambda: plan_project(project_id, request, proposal_only), checkpoints=checkpoints)
+    handler = {"analyze": analyze_project, "clarify": clarify_project, "review": review_project}
+    return project_stream(lambda: handler[operation](project_id, request))
 
 
 def project_stream(action, *, checkpoints: bool = False):
@@ -640,7 +642,7 @@ def _analyze_project(project_id: str, request: RevisionRequest, conversation: bo
 
 
 @router.post("/{project_id}/plan", response_model=ProjectResponse)
-def plan_project(project_id: str, request: RevisionRequest):
+def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool = False):
     with project_errors():
         project = load_project(project_id, request.revision)
         with progress_step("plan_choices"):
@@ -663,7 +665,7 @@ def plan_project(project_id: str, request: RevisionRequest):
                                "content": section.content} for section in plan.sections],
                 ),
             )
-            if project.draft is None:
+            if project.draft is None and not proposal_only:
                 project.draft = generation.draft.model_copy(deep=True)
                 project.draft_provenance = ai_draft(generation.draft)
                 project.feedback = project.feedback_source = project.reviewed_content = None
