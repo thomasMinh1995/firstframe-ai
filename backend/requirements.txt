@@ -1,5 +1,5 @@
 # Web API
-fastapi~=0.138
+fastapi~=0.165
 uvicorn[standard]~=0.49
 pydantic~=2.13
 
