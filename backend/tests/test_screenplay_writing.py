@@ -405,3 +405,40 @@ def test_invalid_preview_rejected_without_breaking_project(writing,mutation):
     else:preview['blocks']=[block(text='x'*10000) for _ in range(21)]
     r=client.put(url,json={**payload(p),'screenplay_proposal_previews':{proposal['id']:preview}})
     assert r.status_code==422 and client.get(url).json()==p
+
+@pytest.mark.parametrize(("blocks", "status"), [
+    ([("dialogue", "Luân", "Anh nhích chậu một chút được không?"),
+      ("action", "", "Tín kéo chậu sát mép. Bánh trước vẫn chưa qua vạch.")], 200),
+    ([("dialogue", "Luân", "Anh em, bánh xe anh hơi kẹt. Em có thể nhích chậu một chút không?"),
+      ("action", "", "Tín kéo chậu sát mép. Bánh trước vẫn chưa qua vạch.")], 502),
+    ([("action", "", "Luân xin Tín nhích chậu. Tín kéo chậu sát mép.")], 502),
+    ([("action", "", "Tín kéo chậu sát mép."),
+      ("dialogue", "Luân", "Anh nhích chậu một chút được không?")], 502),
+    ([("dialogue", "Tín", "Anh nhích chậu một chút được không?"),
+      ("action", "", "Tín kéo chậu sát mép.")], 502),
+])
+def test_author_request_turn_must_address_actor_before_the_action(writing, blocks, status):
+    client, provider, project, _ = writing
+    url = f"/api/projects/{project['id']}"
+
+    def confirmed_request(raw):
+        outline = raw["screenplay"]["source_outline"]
+        source = outline["scenes"][0]
+        source.update(characters="Tín, Luân",
+                      action="Luân xin Tín nhích chậu. Tín kéo chậu sát mép gạch. Bánh trước vẫn chưa qua vạch.")
+        outline.setdefault("provenance", {})[f"m2:{source['id']}:action"] = {"origin": "author_input"}
+        outline["source"]["context"]["constraints"] = [
+            "Tín tự xưng anh, gọi Luân là em. Luân tự xưng em, gọi Tín là anh.",
+        ]
+
+    routes.projects.get_project_store().update(project["id"], confirmed_request)
+    before = client.get(url).json()
+    provider.output = SceneWritingResult(scene={"heading": "NỘI. CỬA NHÀ — CHIỀU", "blocks": [
+        {"kind": kind, "speaker": speaker, "text": text} for kind, speaker, text in blocks
+    ]})
+    response, _ = generate(client, before)
+    after = client.get(url).json()
+    assert after["screenplay"] == before["screenplay"]
+    assert len(provider.requests) == 1
+    assert response.status_code == status, after["screenplay_proposals"]
+    assert after["screenplay_proposals"][0]["status"] == ("ready" if status == 200 else "failed")
