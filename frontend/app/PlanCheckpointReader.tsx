@@ -1,6 +1,6 @@
 "use client";
 
-import type {PlanGeneration} from "./projectsApi";
+import type {AuthorContext, PlanGeneration} from "./projectsApi";
 import {StoryFeedback} from "./StoryResultCards";
 import {sectionLabels} from "./storyLabels";
 
@@ -10,15 +10,35 @@ export type PlanReading = {
   status: "pending" | "reviewed" | "failed" | "unknown";
 };
 
-export function PlanCheckpointReader({reading, onClose}: {reading: PlanReading; onClose: () => void}) {
+export function PlanSourceChoices({context}: {context: AuthorContext}) {
+  return <section className="feedback-context" aria-label="Ý đồ của bạn">
+    <h3>Ý đồ của bạn</h3>
+    <p className="preserve-lines">{context.idea}</p>
+    {!!context.constraints.length && <ul>{context.constraints.map((value, index) => <li key={index}>{value}</li>)}</ul>}
+    <h4>Bạn đã quyết</h4>
+    {context.clarifications.length ? <ul>{context.clarifications.map((item, index) => <li key={index} className="preserve-lines">
+      <strong>{item.question}</strong><br /><span>{item.answer}</span>
+    </li>)}</ul> : <p>Chưa chốt câu trả lời nào.</p>}
+    <h4>AI được đề xuất</h4>
+    {context.pending_questions.length ? <ul>{context.pending_questions.map(item => <li key={item.input_index}>{item.question}</li>)}</ul>
+      : <p>Không có câu hỏi để mở.</p>}
+  </section>;
+}
+
+export function PlanCheckpointReader({reading, onClose, firstProposal = false, onUse, onEditIntent}: {
+  reading: PlanReading; onClose: () => void; firstProposal?: boolean; onUse?: () => void; onEditIntent?: () => void;
+}) {
   const {generation, status} = reading;
   const label = status === "pending" ? "Đang góp ý" : status === "reviewed" ? "Góp ý đã lưu"
     : status === "failed" ? "Chưa có góp ý hợp lệ" : "Chưa rõ kết quả góp ý";
-  return <section className="panel form-stack plan-checkpoint-reader" aria-labelledby="plan-checkpoint-title">
-    <h2 id="plan-checkpoint-title">{generation.applied_revision === null ? "Đề xuất Story plan đã lưu" : "Story plan đã lưu"}</h2>
+  return <section className="panel form-stack plan-checkpoint-reader" aria-labelledby="workspace-draft">
+    <h2 id="workspace-draft" tabIndex={-1}>{generation.applied_revision === null && !firstProposal ? "Đề xuất Story plan đã lưu" : "Story plan đã lưu"}</h2>
     <p role="status" aria-live="polite">{label}</p>
     <button type="button" className="secondary" onClick={onClose}>Đóng bản đọc sớm · Xem bản đang viết và đề xuất đã lưu</button>
     <p className="storage-note">Bản đọc theo nguồn lúc tạo. Đọc không nhận đề xuất, lưu sửa hoặc chọn bản xuất PDF.</p>
+    {firstProposal && <><p className="storage-note">Đề xuất AI · Chờ bạn chọn</p>
+      <PlanSourceChoices context={generation.context} />
+    </>}
     <h3>{generation.draft.title}</h3>
     <p className="preserve-lines">{generation.draft.logline}</p>
     {generation.draft.sections.map((section, i) => <div key={i}>
@@ -27,6 +47,10 @@ export function PlanCheckpointReader({reading, onClose}: {reading: PlanReading; 
     </div>)}
     {status === "reviewed" && generation.feedback && generation.feedback_source &&
       <StoryFeedback evaluation={generation.feedback} uiLanguage="vi" source={generation.feedback_source} />}
+    {firstProposal && <div className="intent-actions">
+      <button type="button" disabled={!onUse} onClick={onUse}>Dùng khung này</button>
+      <button type="button" className="secondary" disabled={status === "pending"} onClick={onEditIntent}>Chỉnh ý đồ</button>
+    </div>}
     {(status === "failed" || status === "unknown") && <p className="form-message">
       Phần đã lưu vẫn đọc được. Giữ hoặc tải bản sao sửa đang có trước khi mở lại dự án để kiểm tra; không cần tạo lại Story plan.
     </p>}

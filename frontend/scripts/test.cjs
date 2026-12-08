@@ -6,7 +6,14 @@ function run(args){
  if(result.status!==0)throw Error(`Check failed (${result.status}): ${args[0]}`);
 }
 try{
- run(['node_modules/typescript/lib/tsc.js','--outDir',output,'--noEmit','false','--module','commonjs','--moduleResolution','node','--target','es2020','--lib','esnext,dom,dom.iterable','--jsx','react-jsx','--esModuleInterop','--skipLibCheck','app/Workspace.tsx','app/draftWorkflowState.ts','app/OnboardingTour.tsx']);
+ const tsc = path.join(path.dirname(require.resolve('typescript-native/package.json')), 'bin', 'tsc');
+ run([
+  tsc, '--ignoreConfig', '--rootDir', 'app', '--outDir', output,
+  '--module', 'node16', '--moduleResolution', 'node16', '--target', 'es2020',
+  '--lib', 'esnext,dom,dom.iterable', '--types', 'node', '--jsx', 'react-jsx',
+  '--esModuleInterop', '--skipLibCheck', 'css.d.ts',
+  'app/Workspace.tsx', 'app/draftWorkflowState.ts', 'app/OnboardingTour.tsx',
+ ]);
  for(const file of fs.readdirSync(path.join(root,'app')).filter(file=>file.endsWith('.css')))fs.copyFileSync(path.join(root,'app',file),path.join(output,file));
  const suites=fs.readdirSync(path.join(root,'tests')).filter(file=>file.endsWith('.cjs')&&!file.endsWith('.browser.cjs')&&!file.endsWith('browser-helpers.cjs')).sort();
  for(const suite of suites)run([path.join('tests',suite),output]);

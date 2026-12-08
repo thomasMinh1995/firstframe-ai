@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useState } from "react";
-import { SceneHint } from "./SceneHint";
 import type { Project } from "./projectsApi";
 import type { Scene, SceneProposal, SceneSuggestionInput } from "./sceneTypes";
 
@@ -22,9 +21,10 @@ export function SceneSuggestions({ project, dirty, onSuggest, onInspect, onDisca
   const pending = allProposals.some(p => p.status === "pending");
   const targetExists = outline.scenes.some(s => s.id === target);
   const chosenTarget = targetExists ? target : "";
-  return <section className="scene-suggestions" aria-label="FirstFrame gợi ý cảnh">
-    <SceneHint title="FirstFrame gợi ý cảnh" heading="h3"><p>Lưu mọi sửa đang chờ, rồi dùng story plan và ý đồ nguồn ở trên để gợi ý.
-      Đề xuất được giữ riêng; bạn tự đọc, chỉnh, bỏ hoặc chọn dùng. Không có điểm chứng nhận chất lượng.</p></SceneHint>
+  return <details className="scene-suggestions">
+    <summary>FirstFrame gợi ý cảnh{uncertain || pending ? " · Kiểm tra lượt đã gửi"
+      : proposals.some(proposal => proposal.status === "ready") ? " · Có đề xuất để xem" : ""}</summary>
+    <p className="storage-note">Khi yêu cầu gợi ý, FirstFrame lưu các sửa đang chờ. Bạn có thể đọc, chỉnh hoặc chọn dùng từng đề xuất riêng.</p>
     {!!outline.scenes.length && <div className="scene-pair">
       <div><label htmlFor={`${id}-mode`}>Loại gợi ý</label><select id={`${id}-mode`} value={mode} onChange={e => setMode(e.target.value as typeof mode)}>
         <option value="append">Thêm một cảnh</option><option value="develop">Phát triển một cảnh</option></select></div>
@@ -69,7 +69,7 @@ export function SceneSuggestions({ project, dirty, onSuggest, onInspect, onDisca
       {p.status === "pending" && <p className="storage-note">Bỏ yêu cầu chỉ dừng chờ và không dùng kết quả; model trên máy chủ có thể vẫn chạy. Không tự gọi lại.</p>}
       {p.status !== "applied" && p.status !== "discarded" && <button type="button" className="secondary" onClick={() => onDiscard(p.id)}>{p.status === "pending" ? "Lưu sửa và bỏ yêu cầu đang chờ" : "Lưu sửa đang chờ và bỏ đề xuất"}</button>}
     </details>)}
-  </section>;
+  </details>;
 }
 const statusLabels = { pending: "chờ kết quả", ready: "chờ tác giả chọn", failed: "lỗi", applied: "đã dùng và lưu", discarded: "đã bỏ" };
 

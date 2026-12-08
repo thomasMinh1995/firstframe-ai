@@ -314,7 +314,7 @@ training exports are not implemented.
 ## Local Demo From Recordings
 
 Start the backend and frontend as above, then open `http://localhost:3000/demo`,
-or choose **Xem demo local từ kịch bản có sẵn** on the home page. No OpenAI key,
+or choose **Công cụ → Demo nội bộ** from the writing workspace. No OpenAI key,
 running Ollama server, or installed model is required for demo playback.
 
 Choose a scenario and move through its recorded brief, analysis, author answers,
@@ -381,7 +381,7 @@ See [the roadmap](docs/roadmap.md) and [the detailed demo plan](docs/plans/vietn
 
 ### Human dataset review
 
-Open `/datasets` from the writing or demo page to inspect original inputs, model
+Open `/datasets` from **Công cụ** or the demo page to inspect original inputs, model
 outputs and provider/model provenance. Mark a sample good or not suitable, record
 feedback, and explicitly select approved samples for demo or future training.
 Reviews are saved separately in `DATASET_DIR/reviews.sqlite3`; automatic re-export
@@ -458,6 +458,31 @@ npm run build
 ```
 
 GitHub Actions runs these backend/frontend checks for PRs to `dev` and pushes to `dev`. `npm test` compiles into a temporary directory, runs the non-browser suites, then removes the temporary output. Browser/device checks and live-model evaluation are separate evidence, not part of the green CI claim.
+
+The [mobile screenplay browser job](.github/workflows/screenplay-mobile.yml) runs separately on every PR and after pushes to `dev`.
+
+The mobile screenplay browser suite runs seven scenarios at each of 320 px and 390 px using Chrome, a temporary SQLite database, and fake AI providers. Start the API fixture with the backend dev dependencies installed.
+
+```sh
+cd backend
+AUTH_MODE=local .venv/bin/python tests/ui_workspace_fixture.py
+```
+
+In another terminal, build and start the frontend against the fixture.
+
+```sh
+cd frontend
+NEXT_PUBLIC_AUTH_MODE=local NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8034 npm run build
+npm start -- --hostname 127.0.0.1 --port 3034
+```
+
+With Google Chrome installed, run the suite from `frontend`. Use the directory printed by the fixture and the directory containing the Playwright package.
+
+```sh
+FIRSTFRAME_QA_DIRECTORY=/path/to/firstframe-workspace-fixture \
+  NODE_PATH=/path/to/playwright/node_modules \
+  npm run test:browser:screenplay-mobile
+```
 
 A manual synthetic local-model check can be run from the repository root (the output directory must be new; Ollama and `qwen2.5:7b` must already be installed):
 

@@ -1,5 +1,6 @@
 // Run against the production frontend with Playwright supplied via NODE_PATH.
 // Every project request is intercepted: no backend, real project or model is used.
+const { openWorkspaceNavigation } = require('./workspace-browser-helpers.cjs');
 const { chromium, firefox, webkit } = require('playwright');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -36,7 +37,10 @@ async function reveal(page, locator) {
   await locator.waitFor({state: 'attached'});
   const stage = await locator.evaluate(node => node.closest('[data-workspace-stage]')?.getAttribute('data-workspace-stage'));
   const navigation = stage && page.locator(`.workspace-stage-nav button[aria-controls="${stage}"]`);
-  if (navigation && await navigation.count()) await navigation.click();
+  if (navigation && await navigation.count()) {
+    await openWorkspaceNavigation(page);
+    await navigation.click();
+  }
   const ancestors = locator.locator('xpath=ancestor::details');
   for (let i = await ancestors.count() - 1; i >= 0; i--) {
     const item = ancestors.nth(i);
@@ -476,7 +480,8 @@ if (require.main === module) (async () => {
     for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
       t = await setup(browser, { projects: [readingProject], viewport }); ({ page, mock } = t);
       const reading = page.locator('.story-draft-editor');
-      assert.match(await reading.innerText(), /Bản đang viết · Đã lưu/);
+      assert.match(await reading.innerText(), /Bản đang viết/);
+      assert.equal(await page.locator('#save-status').innerText(), 'Đã lưu');
       assert.equal(await reading.locator('.story-field-title .story-field-value').textContent(), 'Bữa cơm muộn');
       assert.equal(await reading.locator('.story-draft-path .story-field-value').first().textContent(), 'Con mở cửa.');
       assert.equal(await reading.locator('.story-draft-path > li').count(), 4);
@@ -542,7 +547,8 @@ if (require.main === module) (async () => {
       await click(page, 'Lưu thay đổi');
       await page.getByText('Đã lưu thay đổi.', { exact: true }).waitFor();
       assert.deepEqual(await buffer(page), before);
-      assert.match(await reading.innerText(), /Bản đang viết · Đã lưu/);
+      assert.match(await reading.innerText(), /Bản đang viết/);
+      assert.equal(await page.locator('#save-status').innerText(), 'Đã lưu');
       assert.deepEqual(mock.projects[0].versions, serverBefore[0].versions);
       await page.reload(); await reading.waitFor();
       assert.deepEqual(await buffer(page), before, 'save/reopen preserves the exact edited content');
@@ -553,7 +559,8 @@ if (require.main === module) (async () => {
     t = await setup(browser, { projects: [project()] }); ({ page, mock } = t);
     assert.equal(await page.locator('.story-draft-editor').count(), 0, 'no draft means no invented reader');
     assert.equal(await page.locator('#idea').getAttribute('aria-describedby'), 'idea-help');
-    await page.locator('.workspace-tools summary').click();
+    await page.getByRole('link', { name: 'Công cụ', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Công cụ FirstFrame' }).waitFor();
     assert.equal(await page.getByRole('link', { name: 'Đánh giá chất lượng dataset' }).isVisible(), true);
     assert.equal(countWrites(mock), 0);
     await t.close();

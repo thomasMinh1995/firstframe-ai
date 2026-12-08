@@ -67,6 +67,7 @@ const path=require('node:path');
  // Explicit reload discards only this disposable test buffer. Continue with the AI-assisted path.
  await page.reload();await area.locator('[data-select-scene]').first().waitFor();
  const suggestions=area.locator('.scene-suggestions');
+ await suggestions.locator(':scope > summary').click();
  await suggestions.getByRole('button',{name:'Gợi ý thêm một cảnh',exact:true}).click();
  const proposal=suggestions.locator('.scene-proposal').first();
  await proposal.getByRole('button',{name:'Dùng cảnh đề xuất này',exact:true}).waitFor();

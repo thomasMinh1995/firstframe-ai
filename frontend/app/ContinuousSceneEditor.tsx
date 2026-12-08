@@ -76,7 +76,7 @@ export function ContinuousSceneEditor({scene, scope, blockLimit, onChange}: {
   }
 
   return <div ref={host} className="screenplay-scene continuous-scene" aria-label="Editor liền mạch">
-    <label>Tiêu đề cảnh<input maxLength={500} value={scene.heading} onChange={e => change({...scene, heading: e.target.value})}/></label>
+    <label>Tiêu đề cảnh<input className="script-heading-input" maxLength={500} value={scene.heading} onChange={e => change({...scene, heading: e.target.value})}/></label>
     <div className="continuous-toolbar">
       <label htmlFor={`${prefix}-format`}>Đang viết</label>
       <select id={`${prefix}-format`} value={part} onChange={e => convert(e.target.value as Part)}>
@@ -86,15 +86,15 @@ export function ContinuousSceneEditor({scene, scope, blockLimit, onChange}: {
     </div>
     {error && <p role="alert">{error}</p>}
     <div className="continuous-page">
-      {blocks.map((b, index) => <div key={b.id} className={`continuous-block continuous-${b.kind}`} data-script-block={b.id}>
+      {blocks.map((b, index) => <div key={b.id} className={`continuous-block${b.kind==='dialogue'?' script-dialogue':''}`} data-script-block={b.id}>
         {b.kind === 'dialogue' && <>
           <label className="sr-only" htmlFor={`${prefix}-${b.id}-speaker`}>Người nói đoạn {index + 1}</label>
-          <input id={`${prefix}-${b.id}-speaker`} data-script-field="speaker" maxLength={200} placeholder="Tên nhân vật" value={b.speaker}
+          <input id={`${prefix}-${b.id}-speaker`} className="script-speaker-input" data-script-field="speaker" maxLength={200} placeholder="Tên nhân vật" value={b.speaker}
             onFocus={() => setActive({id: b.id, part: 'character'})} onChange={e => edit(b.id, 'speaker', e.target.value)}
             onKeyDown={e => {if (e.key === 'Enter' && !isComposingKey(e)) {e.preventDefault(); setActive({id: b.id, part: 'dialogue'}); setFocus({id: b.id, field: 'text', position: 0});}}}/>
         </>}
         <label className="sr-only" htmlFor={`${prefix}-${b.id}-text`}>{b.kind === 'action' ? 'Hành động' : 'Lời thoại'} đoạn {index + 1}</label>
-        <textarea id={`${prefix}-${b.id}-text`} data-script-field="text" rows={3} maxLength={10000} value={b.text}
+        <textarea id={`${prefix}-${b.id}-text`} className="script-copy-input" data-script-field="text" rows={3} maxLength={10000} value={b.text}
           placeholder={b.kind === 'action' ? 'Viết điều người xem nhìn hoặc nghe thấy…' : 'Nhân vật nói gì?'}
           onFocus={() => setActive({id: b.id, part: b.kind})} onChange={e => edit(b.id, 'text', e.target.value)} onKeyDown={e => key(e, b)}/>
         {scene.blocks.length > 0 && <details className="continuous-block-menu"><summary>Thao tác đoạn {index + 1}</summary>

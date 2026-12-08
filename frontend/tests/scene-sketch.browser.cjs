@@ -51,8 +51,9 @@ const fs=require('node:fs/promises');const path=require('node:path');
  await latest().getByRole('button',{name:'Bỏ hình đang giữ',exact:true}).waitFor();
  const selected=(await read()).scene_sketches.at(-1);
  await pop.getByRole('button',{name:'Đóng',exact:true}).click();
+ await area.getByRole('button',{name:'Hiện hình phác',exact:true}).click();
  assert.equal(await area.locator('.scene-select img').count(),1);
- await page.reload();await area.locator('.scene-select img').waitFor();
+ await page.reload();await area.getByRole('button',{name:'Hiện hình phác',exact:true}).click();await area.locator('.scene-select img').waitFor();
  assert.equal((await read()).selected_scene_sketches[initial.scenes[0].id],selected.id);
  // Reorder text: the kept image remains attached to its ID, is marked stale, and cannot be selected anew.
  await area.locator('[data-select-scene]').first().click();await pop.getByRole('button',{name:'Xuống sau',exact:true}).click();

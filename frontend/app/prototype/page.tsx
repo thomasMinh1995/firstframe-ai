@@ -3,11 +3,11 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import styles from "./prototype.module.css";
+import { sampleIdea as originalIdea, sampleOutline as initialScenes, sampleSceneBlocks, sampleSceneHeading } from "../sampleProject";
 
 type Beat = { id: string; label: string; title: string; text: string; source: string; reason: string; added?: boolean };
 type Scene = { id: string; heading: string; text: string };
 
-const originalIdea = "Mẹ nhắc muốn ăn vải đầu mùa. Huy đạp xe đi mua, nhưng mua nhiều quá. Hai túi vải cứ nghiêng sang hai bên. Cậu dừng lại, buộc lại, rồi kiên nhẫn đưa món quà về nhà.";
 const initialBeats: Beat[] = [
   { id: "wish", label: "LỜI GỢI MỞ", title: "Một lời nhắc rất khẽ", text: "Mẹ nhắc muốn ăn vải đầu mùa. Huy nghe thấy, lặng lẽ lấy xe đi chợ.", source: "“Mẹ nhắc muốn ăn vải đầu mùa.”", reason: "Giữ lời nhắc của mẹ làm điểm bắt đầu. Sự quan tâm của Huy hiện ra qua việc cậu đi mua." },
   { id: "market", label: "MỘT QUYẾT ĐỊNH", title: "Thêm một chùm nữa", text: "Ở chợ, Huy chọn đầy hai túi vải. Nhiều hơn cậu nghĩ mình sẽ mua.", source: "“Huy đạp xe đi mua, nhưng mua nhiều quá.”", reason: "Để việc mua quá nhiều xuất phát từ một lựa chọn nhỏ của Huy, chuẩn bị cho hành trình về nhà." },
@@ -16,14 +16,9 @@ const initialBeats: Beat[] = [
   { id: "walk", label: "MỘT CÁCH KHÁC", title: "Chậm một chút cũng được", text: "Huy xuống yên, chọn dắt xe. Hai túi vải đung đưa đều theo bước chân.", source: "“Kiên nhẫn đưa món quà về nhà.”", reason: "Đề xuất dắt xe thay vì cố đạp tiếp. Cách giải quyết nhỏ này vẫn giữ hành trình xe đạp làm trung tâm.", added: true },
   { id: "home", label: "VỀ ĐẾN NHÀ", title: "Cả một quãng quan tâm", text: "Huy đặt vải lên bàn. Mẹ bật cười, kéo ghế cho cậu. Tay Huy còn hằn vết quai túi.", source: "“Đưa món quà về nhà.”", reason: "Đề xuất phản ứng của mẹ và vết quai túi để khép lại bằng hình ảnh. Bạn có thể đổi sang một kết thúc lặng hơn.", added: true },
 ];
-const initialScenes: Scene[] = [
-  { id: "scene-1", heading: "01 · NHÀ · SÁNG", text: "Mẹ nhắc đến vải đầu mùa. Huy nghe thấy và lấy xe đi chợ." },
-  { id: "scene-2", heading: "02 · CHỢ · SÁNG", text: "Huy lựa vải, ngập ngừng rồi lấy thêm. Hai túi đầy treo hai bên ghi đông." },
-  { id: "scene-3", heading: "03 · ĐƯỜNG VỀ · TRƯA", text: "Xe chao đảo. Huy dừng, buộc lại túi, thử đi rồi quyết định dắt xe." },
-  { id: "scene-4", heading: "04 · NHÀ · TRƯA", text: "Huy đặt vải lên bàn. Mẹ bật cười, kéo ghế cho cậu ngồi." },
-];
 const initialScript: Scene[] = [
-  { id: "script-1", heading: "1. NỘI. BẾP NHÀ HUY — SÁNG", text: "Mẹ rửa chiếc rổ dưới vòi nước. Huy ngồi ở bàn, xỏ lại dây giày.\n\nMẸ\nĐến mùa vải rồi nhỉ.\n\nHuy ngẩng lên. Mẹ vẫn cúi rửa rổ.\n\nCậu lấy chiếc nón treo ở cửa. Ngoài sân, chân chống xe đạp bật lên một tiếng khô." },
+  { id: "script-1", heading: sampleSceneHeading,
+    text: sampleSceneBlocks.map(block => block.speaker ? block.speaker + "\n" + block.text : block.text).join("\n\n") },
   { id: "script-2", heading: "2. NGOẠI. SẠP HOA QUẢ — SÁNG", text: "Huy nhấc một chùm vải lên, xoay trong tay. Người bán mở túi.\n\nNGƯỜI BÁN\nThế này nhé?\n\nHuy nhìn chiếc túi, rồi nhìn đống vải. Cậu chỉ thêm một chùm.\n\nHai túi vải nặng trĩu được móc lên hai bên ghi đông. Huy giữ xe thẳng, cẩn thận leo lên yên." },
   { id: "script-3", heading: "3. NGOẠI. ĐƯỜNG VỀ NHÀ — TRƯA", text: "Bánh trước lượn sang trái. Một túi vải đập nhẹ vào khung xe.\n\nHuy bóp phanh. Cậu xuống xe, tháo túi bên phải rồi buộc cao hơn. Kéo thử. Chưa chắc. Cậu buộc thêm một vòng.\n\nHuy đạp được vài mét. Chiếc xe lại nghiêng.\n\nCậu đứng yên một lúc, lau mồ hôi bằng vai áo. Rồi nắm cả hai tay lái, chậm rãi dắt xe đi.\n\nHai túi vải đung đưa đều theo bước chân." },
   { id: "script-4", heading: "4. NỘI. BẾP NHÀ HUY — TRƯA", text: "Hai túi vải được đặt xuống bàn.\n\nMẹ quay lại. Bà nhìn túi thứ nhất, rồi túi thứ hai. Một tiếng cười bật ra.\n\nBà kéo chiếc ghế bên cạnh. Huy ngồi xuống. Hai vết quai túi đỏ hằn trong lòng bàn tay.\n\nMẹ đặt chiếc rổ trước mặt cậu. Huy bứt một quả vải khỏi chùm.\n\nHẾT." },

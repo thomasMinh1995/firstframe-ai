@@ -44,12 +44,13 @@ export function replaceStoryBeat(content: string, spans: Span[], part: number, v
     ? { start, end: start + value.length } : { start: span.start + delta, end: span.end + delta }) };
 }
 
-export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSelectCard, inspector, disabled=false }: {
+export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSelectCard, inspector, feedbackPreviews, disabled=false }: {
   disabled?: boolean;
   draft: StoryDraft;
   dirty: boolean;
   onChange: (field: DraftField, value: string) => void;
   selectedCardId?: string; onSelectCard?: (card: { id: string; label: string } | null) => void; inspector?: ReactNode;
+  feedbackPreviews?: ReadonlyMap<string, string>;
 }) {
   const [layout, setLayout] = useState(() => draft.sections.map(section => splitStorySection(section.content)));
   const path = useRef<HTMLOListElement>(null);
@@ -68,9 +69,10 @@ export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSele
 
   return <div className="story-draft-editor" aria-label="Phác thảo đang viết">
     <div className="story-draft-intro">
-      <p className="storage-note" role="status">{dirty ? "Bản đang viết · Có thay đổi chưa lưu" : "Bản đang viết · Đã lưu"}</p>
-      <p className="storage-note">Sửa ngay tại từng card. Thay đổi tự lưu khi bạn dừng gõ; xem trạng thái ở thanh lưu.
-        Đây là story plan, chưa phải kịch bản theo cảnh.</p>
+      <p id="draft-editor-title" tabIndex={-1} className="storage-note">
+        <strong>Bản đang viết</strong>{dirty && " · Có thay đổi chưa lưu"}
+      </p>
+      <p className="storage-note">Sửa trực tiếp trên từng thẻ. Thay đổi tự lưu khi bạn dừng gõ.</p>
     </div>
     <div className="story-draft-overview">
       <Field id="draft-title" label="Tên phim tạm thời" value={draft.title} maxLength={200}
@@ -86,6 +88,7 @@ export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSele
         const wideRow = Math.floor(position / 3), row = Math.floor(position / 2);
         const id = `section-${index}${part ? `-part-${part}` : ""}`;
         const label = `${sectionLabels[section.title] ?? section.title}${layout[index].length > 1 ? ` · ${part + 1}` : ""}`;
+        const preview = feedbackPreviews?.get(id);
         return <li data-card-id={id} className={selectedCardId === id ? "is-selected" : undefined} key={`${index}:${part}`} style={{ "--wide-row": wideRow + 1,
           "--wide-column": wideRow % 2 ? 3 - position % 3 : position % 3 + 1,
           "--row": row + 1, "--column": row % 2 ? 2 - position % 2 : position % 2 + 1 } as CSSProperties}>
@@ -95,6 +98,7 @@ export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSele
             value={section.content.slice(span.start, span.end)}
             maxLength={10000 - section.content.length + span.end - span.start}
             onChange={value => changePart(index, part, value)} />
+          {preview && <p className="story-card-feedback-summary"><strong>Góp ý AI</strong> · {preview}</p>}
           {onSelectCard && <button type="button" className="secondary card-feedback-trigger"
             aria-pressed={selectedCardId === id} aria-label={`Xem góp ý cho card ${position + 1}`}
             onClick={() => onSelectCard({ id, label: `Card ${position + 1} · ${label}` })}>Xem góp ý</button>}

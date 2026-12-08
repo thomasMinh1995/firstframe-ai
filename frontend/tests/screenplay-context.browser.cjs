@@ -1,5 +1,14 @@
 // Disposable fixture, synthetic author data, fake image provider only.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),{randomUUID:uuid}=require('node:crypto');
+const {checkExportKeyboardNavigation}=require('./screenplay-browser-helpers.cjs');
+const {checkStoryPlanProgressNavigation}=require('./story-plan-progress-navigation.browser.cjs');
+const {checkStoryPlanReaderFocus}=require('./story-plan-reader-focus.browser.cjs');
+const {checkResumeScreenplayScene}=require('./resume-screenplay-scene.browser.cjs');
+const {checkDraftReaderContentFirst}=require('./draft-reader-content-first.browser.cjs');
+const {checkExportSaveFocus,checkIncompleteExportFocus}=require('./screenplay-export-save-focus.browser.cjs');
+const {checkHistoryRestoreLink}=require('./screenplay-history-restore-link.browser.cjs');
+const {checkOutlineProgressCollapse}=require('./outline-progress-collapse.browser.cjs');
+const {checkWorkspaceDesktopIdea}=require('./workspace-desktop-idea.browser.cjs');
 (async()=>{
  const directory=process.env.FIRSTFRAME_QA_DIRECTORY;assert.ok(directory&&path.basename(directory).startsWith('firstframe-workspace-'));
  const seed=JSON.parse(await fs.readFile(path.join(directory,'seed.json'),'utf8'));
@@ -59,7 +68,36 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  await sourcePanel.getByText(/Tệp ảnh thiếu hoặc lỗi/).waitFor();await editor.locator('textarea').fill('Vẫn lưu được khi ảnh thiếu.');await area.getByRole('button',{name:'Lưu kịch bản',exact:true}).click();await page.getByText('Đã lưu kịch bản và mọi sửa đang chờ.',{exact:true}).waitFor();
  p=await read();assert.equal(p.screenplay.scenes[0].blocks[0].text,'Vẫn lưu được khi ảnh thiếu.');assert.deepEqual(p.screenplay.source_outline,frozen);assert.equal(p.scene_outline.scenes[0].id,second);
  for(const width of [1440,390,320]){await page.setViewportSize({width,height:1000});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await area.screenshot({path:path.join(directory,`context-${width}.png`)});}
+ await page.setViewportSize({width:1440,height:900});
+ const sidePanel=page.getByRole('dialog',{name:'Góp ý và phương án sửa',exact:true});
+ await sidePanel.getByRole('button',{name:'Đóng panel góp ý',exact:true}).press('Enter');
+ await page.waitForFunction(()=>document.activeElement?.textContent?.trim()==='Dàn cảnh & góp ý');
+ const beforeExport=await state(), failures=[];
+ const exportEntries=[
+  ['Viết & sửa',area.getByRole('button',{name:'Đọc & xuất PDF',exact:true})],
+  ['Thanh điều hướng',page.locator('.workspace-stage-nav button[aria-controls="workspace-export"]')],
+ ];
+ for(const [entry,opener] of exportEntries){
+  await openScript();
+  if(entry==='Thanh điều hướng') await page.locator('.save-more > summary').press('Enter');
+  try { await checkExportKeyboardNavigation(page,opener); }
+  catch(error) { failures.push(`${entry}: ${error.message}`); }
+ }
+ assert.deepEqual(failures,[]);
+ assert.equal(writes(await state()),writes(beforeExport),'reading navigation must not write project data');
+ await page.screenshot({path:path.join(directory,'export-keyboard-desktop.png')});
+ console.log('PASS export keyboard: writer and workspace navigation at 1440 × 900');
  const end=await state();assert.equal(end.image_requests,2);assert.equal(end.writing_requests,0);assert.equal(end.review_requests,0);assert.deepEqual(end.provider_stages,[]);assert.deepEqual(errors,[]);
  console.log('PASS M3 context: closed support, no writes/AI on toggles/navigation, exact frozen source, duplicate titles/reordered M2, current kept choice, stale warning, missing asset, save without image, 3 widths');
  await context.close();await browser.close();
+ await checkStoryPlanProgressNavigation();
+ await checkStoryPlanReaderFocus();
+ await checkResumeScreenplayScene();
+ await checkDraftReaderContentFirst();
+ await checkExportSaveFocus();
+ await checkExportSaveFocus({retryFails:true});
+ await checkIncompleteExportFocus();
+ await checkHistoryRestoreLink();
+ await checkWorkspaceDesktopIdea();
+ await checkOutlineProgressCollapse();
 })().catch(e=>{console.error(e);process.exit(1)});

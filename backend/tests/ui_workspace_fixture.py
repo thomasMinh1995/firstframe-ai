@@ -9,6 +9,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -46,8 +47,14 @@ class WorkspaceProvider(FakeProvider):
     fail_scenes = False
     bad_staging = False
     empty_staging = False
+    hold_stage = None
+    release_stage = threading.Event()
 
     def request_structured(self, request):
+        if request.stage == self.hold_stage:
+            self.hold_stage = None
+            if not self.release_stage.wait(30):
+                raise ProviderTimeoutError("UI fixture held stage timeout")
         if request.stage == "staging_generation":
             self.requests.append(request)
             data = json.loads(request.input_text)
@@ -140,7 +147,7 @@ def inspect():
 
 @app.post("/__test/control")
 async def control(values: dict):
-    assert set(values) <= {"fail_critic", "hold_suffix", "lose_response_suffix", "release", "fail_scenes", "bad_staging", "empty_staging", "fail_sketch", "fail_writing", "fail_review", "bad_review", "empty_review", "review_all_fields"}
+    assert set(values) <= {"fail_critic", "hold_suffix", "lose_response_suffix", "release", "fail_scenes", "bad_staging", "empty_staging", "fail_sketch", "fail_writing", "fail_review", "bad_review", "empty_review", "review_all_fields", "hold_provider_stage"}
     if "review_all_fields" in values:
         review_provider.mode = "ui_all_fields" if values["review_all_fields"] else "valid"
     if "fail_review" in values:
@@ -163,8 +170,12 @@ async def control(values: dict):
     for key in ("hold_suffix", "lose_response_suffix"):
         if key in values:
             state[key] = values[key]
+    if "hold_provider_stage" in values:
+        provider.release_stage.clear()
+        provider.hold_stage = values["hold_provider_stage"]
     if values.get("release"):
         release.set()
+        provider.release_stage.set()
     return {"ok": True}
 
 

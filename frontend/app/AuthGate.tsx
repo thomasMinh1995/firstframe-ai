@@ -17,11 +17,18 @@ function isAccount(value: unknown, uid: string): value is Account {
 }
 
 export default function AuthGate({ children }: { children: ReactNode }) {
-  return googleAuthEnabled() ? <GoogleGate>{children}</GoogleGate> : children;
+  const path = usePathname();
+  return googleAuthEnabled() ? <GoogleGate path={path}>{children}</GoogleGate>
+    : <>{children}<ToolsFooter path={path} /></>;
 }
 
-function GoogleGate({ children }: { children: ReactNode }) {
-  const path = usePathname();
+function ToolsFooter({ path }: { path: string }) {
+  return (path === "/" || path === "/library") && <nav className="tools-footer" aria-label="Công cụ phụ">
+    <a href="/tools">Công cụ</a>
+  </nav>;
+}
+
+function GoogleGate({ children, path }: { children: ReactNode; path: string }) {
   const [account, setAccount] = useState<Account | null>(null);
   const [loading, setLoading] = useState(googleConfigured);
   const [busy, setBusy] = useState(false);
@@ -101,14 +108,16 @@ function GoogleGate({ children }: { children: ReactNode }) {
     {error && <p role="alert">{error}</p>}
   </main>;
   return <>
-    <aside className="panel" aria-label="Tài khoản">
-      <span>{account.name}</span>{" "}<button type="button" disabled={busy} onClick={() => void logout()}>Đăng xuất</button>
+    <aside className="account-bar" aria-label="Tài khoản">
+      <span>{account.name}</span>
+      <button className="secondary" type="button" disabled={busy} onClick={() => void logout()}>Đăng xuất</button>
       {expired && <p role="status">Phiên đăng nhập cần xác nhận lại. Nội dung đang sửa vẫn được giữ.{" "}
         <button type="button" disabled={busy} onClick={() => void login()}>Đăng nhập lại với cùng tài khoản</button></p>}
       {error && <p role="alert">{error}</p>}
     </aside>
-    {(path === "/datasets" || path === "/demo") && !account.is_admin
+    {["/datasets", "/demo", "/tools"].includes(path) && !account.is_admin
       ? <main className="panel"><h1>Trang dành cho quản trị viên</h1><Link href="/">Về không gian viết</Link></main>
       : <div key={account.uid}>{children}</div>}
+    {account.is_admin && <ToolsFooter path={path} />}
   </>;
 }
