@@ -20,6 +20,9 @@ muốn AI đề xuất. Khi sẵn sàng, dùng **Tạo khung truyện** cho dự
 bạn bấm **Tiếp** hoặc **Tiếp tục hướng dẫn**. Chỉ thao tác trên nút của
 workspace mới gửi yêu cầu tạo nội dung.
 
+Bước **Story plan** đưa bạn đến đề xuất đầu tiên để đọc. Khi muốn dùng đề
+xuất làm bản đang viết, chọn **Dùng khung này** rồi tiếp tục sang **Dàn cảnh**.
+
 Bước **Viết & sửa** chỉ sang **Đọc & xuất** để tải PDF. Tiến độ tour lưu
 theo trình duyệt. Phiên bản v4 đọc được tiến độ v2 và v3. Xem [hợp đồng
 tour 7 bước](release-r2b-onboarding-2026-11-24.md) để biết phạm vi CI.

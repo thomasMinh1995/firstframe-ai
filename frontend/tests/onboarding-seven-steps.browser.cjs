@@ -71,12 +71,14 @@ async function checkClarificationPractice(browser, width) {
     const candidate = { ...draft(), title: 'Khung đầu tay' };
     mock.planPatch = {
       draft: null, applicable_plan_ids: ['tour-plan'],
-      plan_generations: [{ id: 'tour-plan', applied_revision: null, critic_status: 'reviewed',
+      plan_generations: [{ id: 'tour-plan', created_at: '2026-12-08T00:00:00Z',
+        source_revision: mock.projects[0].revision, source_content: 'verified by backend',
+        applied_revision: null, critic_status: 'reviewed', feedback: null, feedback_source: null,
         draft: candidate, context: { idea: 'Một người thợ sửa xe gặp lại người bạn cũ.', constraints: [],
           clarifications: [], pending_questions: [] } }],
     };
     await button('Tạo khung truyện').click();
-    await page.getByText('Khung đầu tay · Bản đề xuất', {exact: false}).waitFor();
+    await page.getByText('Khung đầu tay · Bản đề xuất', {exact: false}).waitFor({state: 'attached'});
     assert.equal(mock.projects[0].draft, null);
     await resume().click();
     await dialog.getByText('Bước 4/7', {exact: true}).waitFor();

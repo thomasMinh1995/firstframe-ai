@@ -124,6 +124,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     && saved?.feedback_source?.project_id === project.id
     && saved.feedback_source.artifact_id === project.feedback.artifact_id;
   const tourContext = { projectId: project?.id ?? null, hasAnalysis: !!project?.analysis,
+    hasPlanProposal: project?.plan_generations?.some(generation => generation.applied_revision === null
+      && generation.critic_status !== "pending" && project.applicable_plan_ids?.includes(generation.id)),
     hasDraft: !!project?.draft, hasOutline: !!project?.scene_outline, hasScreenplay: !!project?.screenplay, briefChanged };
   const tour = useOnboarding(tourContext, !!busy, error);
   useEffect(() => {
@@ -789,7 +791,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               accept(adopted);setAdoptedScene(sceneAfterAdoption(adopted.screenplay,sceneId));
             })}}/>
           {!project.draft && !!project.plan_generations?.length && !visiblePlanReading && <section className="panel form-stack" data-workspace-stage="workspace-draft">
-            <h2 id="workspace-draft" tabIndex={-1}>Story plan</h2>
+            <h2 id="workspace-draft" data-tour="draft" tabIndex={-1}>Story plan</h2>
             {proposals}
           </section>}
           {project.draft && <section hidden={!!visiblePlanReading && visiblePlanReading.generation.applied_revision !== null

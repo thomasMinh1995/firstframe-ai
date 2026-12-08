@@ -44,7 +44,7 @@ export function useOnboarding(context: TourContext, busy: boolean, error: string
     else if (r?.status === "active" && (busy || !available(r.stepId, activeContext))) {
       update({ type: "pause", hint: busy ? undefined : "Chưa thể mở bước này. Bạn có thể thử lại." });
     }
-  }, [context.projectId, context.hasAnalysis, context.hasDraft, context.hasScreenplay, context.hasOutline, context.briefChanged, busy, update]);
+  }, [context.projectId, context.hasAnalysis, context.hasDraft, context.hasPlanProposal, context.hasScreenplay, context.hasOutline, context.briefChanged, busy, update]);
   // A pre-existing error must not close help the user explicitly opens to correct it.
   useEffect(() => { if (error) update({ type: "pause" }); }, [error, update]);
 
@@ -85,7 +85,7 @@ function copy(step: TourStep, p: Props) {
     case "new-project": return p.context.projectId ? "Tạo câu chuyện mới; thay đổi hiện tại sẽ được lưu trước." : "Tạo nơi viết cho câu chuyện của bạn.";
     case "idea": return "Ghi lại khoảnh khắc, điều muốn giữ và giới hạn nếu có.";
     case "choices": return p.questionCount ? "Chọn điều bạn muốn quyết định cho câu chuyện." : "Xem lại lựa chọn trước khi tạo khung truyện.";
-    case "draft": return "Đọc và sửa trực tiếp trên từng card.";
+    case "draft": return p.context.hasDraft ? "Đọc và sửa trực tiếp trên từng card." : "Đọc Story plan AI vừa đề xuất.";
     case "outline": return "Chia Story plan thành các cảnh. Tự viết trước; AI là tùy chọn.";
     case "script": return "Chọn một cảnh để viết và lưu kịch bản.";
     case "save": return "Lưu thay đổi trước khi rời đi hoặc mở lại dự án.";
@@ -100,7 +100,8 @@ function instructions(step: TourStep, hasDraft: boolean, questionCount: number):
       const action = `Chọn ${storyPlanActionLabel(hasDraft)} khi đã sẵn sàng.`;
       return questionCount ? ["Trả lời phần bạn muốn quyết định. Bỏ trống để AI đề xuất.", action] : [action];
     }
-    case "draft": return [hasDraft ? "Sửa từng card; Xong để giữ, Lưu thay đổi để lưu." : "Story plan sẽ xuất hiện sau bước Làm rõ."];
+    case "draft": return [hasDraft ? "Sửa từng card; Xong để giữ, Lưu thay đổi để lưu."
+      : "Mở đề xuất. Chọn Dùng khung này nếu bạn muốn lấy đề xuất làm bản đang viết."];
     case "outline": return ["Chọn nguồn, thêm cảnh, rồi lưu dàn cảnh."];
     case "script": return ["Chọn cảnh, viết và lưu kịch bản. Sang Đọc & xuất để tải PDF của bản đã chọn."];
     case "save": return ["Chờ trạng thái Đã lưu trước khi đóng hoặc chuyển dự án. Mở Tùy chọn bản lưu để lưu ngay hoặc tải bản sao JSON."];
@@ -157,7 +158,7 @@ export function OnboardingTour(props: Props) {
         });
         return;
       }
-      selector = "#draft-logline";
+      selector = context.hasDraft ? "#draft-logline" : "#workspace-draft";
     }
     tour.practice(); focusAfter(selector);
   };
@@ -186,6 +187,8 @@ export function OnboardingTour(props: Props) {
     </section>}
     {resumable && <section className="tour-notice" aria-label="Tiến độ hướng dẫn">
       <p role="status">{state.hint ?? (busy && record.stepId === "choices" ? "Theo dõi tiến trình ngay bên dưới: chuẩn bị lựa chọn → phát triển Story plan → đối chiếu và giữ kết quả. Mỗi nhóm có các bước con; khi hoàn tất, bạn có thể tiếp tục hướng dẫn."
+        : record.status === "waiting" && record.stepId === "draft" && !context.hasDraft
+          ? "Đọc đề xuất và chọn Dùng khung này khi bạn muốn tiếp tục sang Dàn cảnh."
         : record.status === "paused" ? "Hướng dẫn đang tạm dừng. Bạn có thể tiếp tục khi sẵn sàng."
         : "Bạn đang thực hành. Tiếp tục hướng dẫn khi sẵn sàng, hoặc bỏ qua để tự khám phá.")}</p>
       <button disabled={!ready || busy || !continuation(state, context)} onClick={event => open(event.currentTarget, true)}>Tiếp tục hướng dẫn</button>
@@ -197,7 +200,7 @@ export function OnboardingTour(props: Props) {
       <ol aria-label="Cách thực hiện" className="tour-instructions">
         {instructions(record.stepId, context.hasDraft, props.questionCount).map(instruction => <li key={instruction}>{instruction}</li>)}
       </ol>
-      {record.stepId === "draft" && <button className="secondary" onClick={() => {
+      {record.stepId === "draft" && context.hasDraft && <button className="secondary" onClick={() => {
         tour.practice();
         focusAfter(document.querySelector(".card-feedback-trigger") ? ".card-feedback-trigger" : "[data-tour-review]");
       }}>Thử xem góp ý</button>}
