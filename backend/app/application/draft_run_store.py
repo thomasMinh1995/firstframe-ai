@@ -6,6 +6,20 @@ from app.application.project_store import ProjectStore, ProjectConflict, Project
 from app.application import draft_progress as progress
 
 ACTIVE = ("running", "needs_input", "partial", "failed", "interrupted")
+MAX_RUNNING_DRAFTS = 4
+
+
+class DraftUnavailable(RuntimeError):
+    pass
+
+
+def check_capacity(connection):
+    if connection.execute(
+        "SELECT 1 FROM draft_runs WHERE json_extract(data, '$.status') = 'running' "
+        "LIMIT 1 OFFSET ?", (MAX_RUNNING_DRAFTS - 1,),
+    ).fetchone():
+        raise DraftUnavailable("Hàng đợi tạo bản nháp đã đầy. Hãy thử lại sau.")
+
 
 def active_run(run):
     return run["status"] in ACTIVE and run["adopted_revision"] is None
@@ -29,6 +43,10 @@ class DraftRunStore(ProjectStore):
 
     def setup(self, c):
         c.execute("CREATE TABLE IF NOT EXISTS draft_runs (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, data TEXT NOT NULL)")
+        c.execute(
+            "CREATE INDEX IF NOT EXISTS draft_runs_running ON draft_runs(id) "
+            "WHERE json_extract(data, '$.status') = 'running'"
+        )
 
     def rows(self, project_id):
         with self.connect() as c:
@@ -63,6 +81,7 @@ class DraftRunStore(ProjectStore):
             runs = [json.loads(r[0]) for r in c.execute("SELECT data FROM draft_runs WHERE project_id=?", (project_id,))]
             if any(active_run(r) for r in runs) or len(runs) >= 100:
                 raise ProjectConflict
+            check_capacity(c)
             # Start from the author's brief, never recycle an old generated artifact.
             candidate = project.model_copy(deep=True)
             candidate.draft = candidate.scene_outline = candidate.screenplay = None
@@ -94,9 +113,12 @@ class DraftRunStore(ProjectStore):
             if row is None:
                 raise ProjectNotFound
             run = json.loads(row[0])
+            previous_status = run["status"]
             progress_keys = ("workflow_items", "status", "step", "cancel_requested", "adopted_revision")
             before = json.dumps({k: run.get(k) for k in progress_keys}, sort_keys=True)
             fn(run)
+            if previous_status != "running" and run["status"] == "running":
+                check_capacity(c)
             if "workflow_items" in run:
                 progress.validate_progress(run)
                 if before != json.dumps({k: run.get(k) for k in progress_keys}, sort_keys=True):
