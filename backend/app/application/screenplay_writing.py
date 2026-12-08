@@ -17,10 +17,11 @@ from app.application.progress import progress_step
 from app.application.provenance import scene_fields
 from app.application.screenplay_composition import (
     can_compose, cast_names, composition_request, direct_address_problem,
-    preserve_continuation_actions, render_composition, speaker_addresses, speaker_voices,
+    preserve_continuation_actions, render_composition, required_request, speaker_addresses,
+    speaker_voices, validate_required_request,
 )
 
-PROMPT_VERSION = "screenplay-scene-v32-request-actor"
+PROMPT_VERSION = "screenplay-scene-v33-grounded-request"
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/screenplay_scene_prompt.md"
 
 
@@ -35,6 +36,7 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
     speakers = cast_names([source]) if language == "Vietnamese" else []
     voices = speaker_voices(proposal, speakers) if speakers else {}
     addresses = speaker_addresses(proposal, speakers, voices, use_role_defaults=False) if len(speakers) == 2 else {}
+    turn = required_request(proposal, source, speakers, addresses) if not scoped and speakers else None
     unanswered = context.context.unanswered_questions()
     instructions = PROMPT.read_text(encoding="utf-8")
     if voices or addresses:
@@ -49,6 +51,13 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
         instructions += UNANSWERED_QUESTIONS_RULE
     if proposal.dialogue_only:
         instructions += "\nRevise spoken text only. Preserve the kind and exact speaker of every selected dialogue block."
+    if turn:
+        cue = f"{turn.address.capitalize()} {turn.words} được không?"
+        # Keep names and author-derived words in the story data.
+        instructions += (
+            "\nThe required_request is a dialogue beat. Use its speaker and spoken example before "
+            "the listener performs the response action. The speaker is asking the listener to act."
+        )
     request = StructuredRequest(
         stage="screenplay_generation", instructions=instructions + (
             "\nRevise ONLY the selected block IDs. Return replacements with exact expected original kind/text/speaker and a replacement. "
@@ -75,13 +84,15 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
             "author_request": proposal.instructions,
             **({"speaker_self_references": voices} if voices else {}),
             **({"speaker_addresses": addresses} if addresses else {}),
+            **({"required_request": {"speaker": turn.speaker, "listener": turn.listener,
+                                     "spoken_example": cue, "response_verb": turn.response_verb}} if turn else {}),
             **({"unanswered_questions": unanswered} if unanswered else {}),
             **({"revision_scope": "blocks", "block_ids": proposal.block_ids,
                 "selected_blocks": [b.model_dump(mode="json") for b in target.blocks if b.id in proposal.block_ids]} if scoped else {}),
             "author_intent": context.context.ai_context(),
         }, ensure_ascii=False, separators=(",", ":")), response_model=BlockRevisionResult if scoped else SceneWritingResult)
-    composed = provider.metadata.model == 'qwen2.5:7b' and can_compose(proposal, language)
-    preserve_actions = (not composed and preserve_continuation_actions(proposal, source, position, language)
+    composed = not turn and provider.metadata.model == 'qwen2.5:7b' and can_compose(proposal, language)
+    preserve_actions = (not turn and not composed and preserve_continuation_actions(proposal, source, position, language)
                         and can_compose(proposal, language, preserve_actions=True))
     composed = composed or preserve_actions
     if composed:
@@ -111,6 +122,8 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
                 return proposal.model_copy(update={"scene": scene, "status": "ready", "model": result.model})
             output = (render_composition(request.response_model.model_validate(result.output.model_dump()), beats, language, json.loads(request.input_text))
                       if composed else SceneWritingResult.model_validate(result.output.model_dump()).scene)
+            if turn:
+                validate_required_request(output.blocks, turn)
             if not composed and addresses:
                 for block in output.blocks:
                     if block.kind == "dialogue" and (

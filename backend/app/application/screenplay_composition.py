@@ -2,7 +2,7 @@
 import json
 import re
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
@@ -167,6 +167,58 @@ def speaker_addresses(proposal, speakers, voices, *, use_role_defaults=True):
             elif normalized(peer) in {'mẹ','cha','bố','con gái','con trai','chị','em'}:
                 addresses[speaker] = 'con' if normalized(peer).startswith('con ') else normalized(peer)
     return addresses
+
+
+class RequiredRequest(NamedTuple):
+    speaker: str
+    listener: str
+    address: str
+    words: str
+    response_verb: str
+
+
+def required_request(proposal, source, speakers, addresses):
+    """Bind an authored Vietnamese request beat followed by the named listener's action."""
+    outline = proposal.source_screenplay.source_outline
+    origin = outline.provenance.get(f'm2:{source.id}:action', TextProvenance())
+    context = outline.source.context
+    author_text = [context.idea, *context.constraints, *[a.answer for a in context.clarifications],
+                   proposal.instructions]
+    if not origin.is_author_choice or len(speakers) != 2 or any(SILENCE.search(normalized(t)) for t in author_text):
+        return None
+    beats = sentences(source.action)
+    matches = []
+    for speaker, listener in (speakers, speakers[::-1]):
+        pattern = rf'{re.escape(speaker)} (?:lên tiếng )?(?:xin|nhờ) {re.escape(listener)} ([^,;.!?]+)\.'
+        response = rf'{re.escape(listener)} (\w+)\b'
+        for request, reply in zip(beats, beats[1:]):
+            turn = re.fullmatch(pattern, request, re.IGNORECASE)
+            reaction = re.match(response, reply, re.IGNORECASE)
+            if turn and reaction and not QUOTED.search(turn[1]):
+                # Permission or refusal leaves the actor unresolved in this form.
+                if re.match(r'(?i)(?:cho|phép|để|đừng|không|tự)\b', turn[1]):
+                    continue
+                matches.append(RequiredRequest(speaker, listener, addresses.get(speaker, listener),
+                                               turn[1], reaction[1]))
+    return matches[0] if len(matches) == 1 else None
+
+
+def validate_required_request(blocks, request):
+    receiver = '|'.join(re.escape(normalized(s)) for s in (request.address, request.listener))
+    words = re.escape(normalized(request.words))
+    speech = re.compile(rf'(?:^|[.!?]\s*)(?:(?:{receiver})(?: ơi)?[, ]+)?'
+                        rf'(?:có thể )?{words}\b[^.!?]*(?:\bkhông\s*\?|\bgiúp\b)')
+    response = rf'(?:^|[.!?]\s*){re.escape(normalized(request.listener))}\b[^.!?]*\b{re.escape(normalized(request.response_verb))}\b'
+    said = False
+    for block in blocks:
+        text = normalized(block.text)
+        if block.kind == 'dialogue' and normalized(block.speaker) == normalized(request.speaker):
+            said = said or speech.search(text) is not None
+        if block.kind == 'action' and re.search(response, text):
+            if said:
+                return
+            break
+    raise ValueError('The authored request must be spoken to the listener before their action.')
 
 
 def reaction_options(proposal, pair, language):
