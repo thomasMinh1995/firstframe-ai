@@ -32,7 +32,7 @@ export function PlanCheckpointReader({reading, onClose, firstProposal = false, o
   const label = status === "pending" ? "Đang góp ý" : status === "reviewed" ? "Góp ý đã lưu"
     : status === "failed" ? "Chưa có góp ý hợp lệ" : "Chưa rõ kết quả góp ý";
   return <section className="panel form-stack plan-checkpoint-reader" aria-labelledby="workspace-draft">
-    <h2 id="workspace-draft" tabIndex={-1}>{generation.applied_revision === null && !firstProposal ? "Đề xuất Story plan đã lưu" : "Story plan đã lưu"}</h2>
+    <h2 id="workspace-draft" data-tour={firstProposal ? "draft" : undefined} tabIndex={-1}>{generation.applied_revision === null && !firstProposal ? "Đề xuất Story plan đã lưu" : "Story plan đã lưu"}</h2>
     <p role="status" aria-live="polite">{label}</p>
     <button type="button" className="secondary" onClick={onClose}>Đóng bản đọc sớm · Xem bản đang viết và đề xuất đã lưu</button>
     <p className="storage-note">Bản đọc theo nguồn lúc tạo. Đọc không nhận đề xuất, lưu sửa hoặc chọn bản xuất PDF.</p>

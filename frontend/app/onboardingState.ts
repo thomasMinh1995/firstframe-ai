@@ -2,7 +2,7 @@ export const tourSteps = ["new-project", "idea", "choices", "draft", "outline", 
 export type TourStep = typeof tourSteps[number];
 export type TourStatus = "active" | "waiting" | "paused" | "dismissed" | "completed";
 export type TourRecord = { version: 4; status: TourStatus; stepId: TourStep; projectId: string | null };
-export type TourContext = { projectId: string | null; hasAnalysis: boolean; hasDraft: boolean; hasScreenplay?: boolean; hasOutline?: boolean; briefChanged: boolean };
+export type TourContext = { projectId: string | null; hasAnalysis: boolean; hasDraft: boolean; hasPlanProposal?: boolean; hasScreenplay?: boolean; hasOutline?: boolean; briefChanged: boolean };
 export type TourOperation = "create" | "analyze" | "plan";
 export type TourRequest = { session: number; serial: number; kind: TourOperation; projectId: string | null };
 export type TourState = {
@@ -31,13 +31,16 @@ export function parseTour(raw: string | null | undefined): TourRecord | null {
 
 export function validAnalysis(c: TourContext) { return c.hasAnalysis && !c.briefChanged; }
 export function entryStep(c: TourContext): TourStep {
-  return !c.projectId ? "new-project" : !validAnalysis(c) ? "idea" : !c.hasDraft ? "choices" : "draft";
+  if (!c.projectId) return "new-project";
+  if (!validAnalysis(c)) return "idea";
+  return available("draft", c) ? "draft" : "choices";
 }
 export function available(step: TourStep, c: TourContext): boolean {
   if (step === "new-project") return true;
   if (!c.projectId) return false;
   if (step === "choices") return validAnalysis(c);
-  if (step === "draft" || step === "save") return c.hasDraft;
+  if (step === "draft") return c.hasDraft || !!c.hasPlanProposal;
+  if (step === "save") return c.hasDraft;
   return true;
 }
 function safeStep(step: TourStep, c: TourContext): TourStep {
@@ -46,6 +49,7 @@ function safeStep(step: TourStep, c: TourContext): TourStep {
 }
 export function nextStep(step: TourStep, c: TourContext): TourStep | null {
   if (tourSteps.indexOf(step) >= tourSteps.indexOf("choices") && !validAnalysis(c)) return entryStep(c);
+  if (step === "draft" && !c.hasDraft) return null;
   const next = tourSteps[tourSteps.indexOf(step) + 1];
   return next && available(next, c) ? next : null;
 }
@@ -108,7 +112,7 @@ export function reduceTour(s: TourState, a: Action): TourState {
       return { ...s, hint: null, record: { ...s.record, stepId: safeStep(a.step, a.context) } };
     case "practice":
       if (s.record?.status !== "active" || s.record.stepId === "save") return s;
-      return { ...s, request: null, waitingReady: nextStep(s.record.stepId, a.context) !== null,
+      return { ...s, request: null, waitingReady: s.record.stepId === "draft" || nextStep(s.record.stepId, a.context) !== null,
         record: { ...s.record, status: "waiting" } };
     case "pause": return paused(s, a.hint ?? null);
     case "dismiss":
