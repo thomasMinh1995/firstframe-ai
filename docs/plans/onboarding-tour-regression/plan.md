@@ -25,6 +25,10 @@
 
 ## Đồng bộ sau thay đổi quy trình nhận Story plan
 
-- Baseline `dev` là `7fd02fee3f088a4b32df43636d66f4eea7eb692b`. Tiếp tục PR #243 trên nhánh cũ. Dự toán 280–360 dòng thêm và xóa cho toàn PR.
+- RED tại `dev` `7fd02fee3f088a4b32df43636d66f4eea7eb692b`. Tiếp tục PR #243 trên nhánh cũ, đồng bộ với `2b6a222` trước lần kiểm cuối. Dự toán dưới 360 dòng thêm và xóa cho toàn PR.
 - Dùng chung nhãn nút trong Làm rõ. Sau khi AI lưu đề xuất đầu tiên, tour dẫn đến bước Story plan để đọc và tự chọn **Dùng khung này**. Chỉ tiếp tục qua Dàn cảnh sau khi tác giả chọn dùng. Việc mở, đọc và điều hướng tour không trực tiếp ghi dự án hay gọi AI.
 - RED trên dev bằng ca đi từ dự án mới qua Làm rõ với một câu còn mở, nhận một đề xuất chưa áp dụng và tiếp tục tour. GREEN với cùng kỳ vọng ở 320×900, 390×900 và 1440×900. Giữ các kiểm tra tour đã có. Kiểm thêm fixture thật và bộ mobile.
+- Trên dev, lời hướng dẫn chưa ghi cách bỏ trống câu hỏi. Khi kiểm riêng kết quả API hợp lệ, nút **Tiếp tục hướng dẫn** vẫn bị khóa vì chưa có bản đang viết.
+- Qua tour bảy bước với API mô phỏng ở 320, 390, 1280 và 1440 px. Qua cùng hành trình khi dùng API fixture SQLite ở 320, 390 và 1440 px, kể cả khi đề xuất có bản đọc sớm. Sau khi bấm **Thực hành**, tiêu điểm ở Story plan và tác giả tự bấm **Dùng khung này** trước khi tiếp tục sang Dàn cảnh.
+- Qua test nhận Story plan đầu tiên, typecheck, lint, 34 bộ test frontend, production build và kiểm diff.
+- Bộ browser mobile với fixture SQLite qua 46/46 ca ở 320 px và 390 px.

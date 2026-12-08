@@ -89,6 +89,7 @@ async function checkClarificationPractice(browser, width) {
     assert.equal(mock.calls.filter(c => c.pathname.endsWith('/accept')).length, 0);
     await page.locator('summary').filter({hasText: 'Khung đầu tay · Bản đề xuất'}).click();
     await button('Dùng khung này').click();
+    await page.locator('.working-draft').waitFor();
     await resume().click();
     await dialog.getByText('Bước 5/7', {exact: true}).waitFor();
     assert.deepEqual(mock.projects[0].draft, candidate);
