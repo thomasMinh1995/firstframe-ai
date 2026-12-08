@@ -139,6 +139,39 @@ def test_signed_in_ai_requests_share_a_per_user_quota(signed_in, monkeypatch):
     assert client.post("/api/generate", headers=bob, json=idea).status_code == 200
 
 
+@pytest.mark.parametrize("streamed", [False, True], ids=["sync", "stream"])
+def test_plan_proposal_respects_quota_without_adopting(signed_in, monkeypatch, streamed):
+    monkeypatch.setenv("AI_REQUESTS_PER_MINUTE", "2")
+    client = TestClient(create_app())
+    alice = bearer("alice")
+    project = client.post("/api/projects", headers=alice).json()
+    url = f"/api/projects/{project['id']}"
+    saved = client.put(url, headers=alice, json={
+        **payload(project), "idea": "A writer waits by the window.", "response_language": "en",
+    })
+    assert saved.status_code == 200, saved.text
+    analyzed = client.post(f"{url}/analyze", headers=alice, json={"revision": saved.json()["revision"]})
+    assert analyzed.status_code == 200, analyzed.text
+
+    path = f"{url}/plan" + ("/stream" if streamed else "")
+    params = {"proposal_only": "true"}
+    response = client.post(path, headers=alice, params=params, json={"revision": analyzed.json()["revision"]})
+    assert response.status_code == 200, response.text
+    if streamed:
+        finished = json.loads(response.text.splitlines()[-1])
+        assert finished["type"] == "result", finished
+        proposal = finished["project"]
+    else:
+        proposal = response.json()
+    assert proposal["draft"] is None
+    assert len(proposal["plan_generations"]) == 1
+    assert proposal["plan_generations"][0]["applied_revision"] is None
+
+    blocked = client.post(path, headers=alice, params=params, json={"revision": proposal["revision"]})
+    assert blocked.status_code == 429
+    assert 1 <= int(blocked.headers["Retry-After"]) <= 60
+
+
 def test_legacy_hidden_until_explicit_assignment_and_root_path_guard(signed_in):
     legacy = {"id": str(uuid4()), "revision": 1, "updated_at": "now", "title": "Để mở"}
     store = projects.get_project_store()

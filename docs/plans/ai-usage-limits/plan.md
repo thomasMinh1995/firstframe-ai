@@ -21,3 +21,10 @@ Kết quả tại checkout cách ly: backend 964 passed và 1 skipped. Chạy l�
 CI trên head đầu phát hiện CORS ghi đè header tên tệp PDF. Xác nhận RED với kiểm thử PDF từ origin được phép. Công bố cả `Content-Disposition` và `Retry-After` qua CORS và kiểm lại hai header.
 
 Sau sửa CORS: 32 ca auth/PDF xanh, backend 965 passed và 1 skipped. Cả chuỗi kiểm frontend xanh.
+
+## Cập nhật theo dev sau PR #288
+
+- Hợp nhất `dev` tại `2b6a222d612b6b4e8362e158ad74853061c8957c` vào nhánh PR. Giữ hạn mức ở route tạo khung truyện và giữ hành vi lưu bản đề xuất riêng với `proposal_only=true` cho cả JSON lẫn NDJSON.
+- Hai ca `test_plan_proposal_respects_quota_without_adopting` RED trên `dev` tại `2b6a222`. Route tiếp tục trả 200 sau khi dùng hết hạn mức thử; kỳ vọng 429 và `Retry-After`. Các ca dùng tài khoản, provider giả và SQLite tạm.
+- GREEN sau khi xử lý xung đột. Hai ca mới cùng kiểm tra hạn mức dùng chung và giới hạn hàng đợi đều đạt.
+- `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` đạt trên cây merge cách ly, gồm 34 suite frontend.
