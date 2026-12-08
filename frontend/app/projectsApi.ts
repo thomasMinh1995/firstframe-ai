@@ -66,11 +66,12 @@ export type ProgressEvent = {
   stage: string; status: "active" | "completed" | "failed";
 };
 export type PlanCheckpoint = {type: "checkpoint"; stage: "plan_checkpoint"; generation_id: string; project: Project};
+export class ProjectLanguageSelectionRequired extends Error {}
 
 export async function streamProjectOperation(
   project: Project, kind: "analyze" | "plan" | "review" | "scene-suggestions" | "scene-sketches" | "screenplay-sketches" | "screenplay-proposals" | "screenplay-reviews",
   onProgress: (event: ProgressEvent) => void, language: UiLanguage = "vi", input?: SceneWritingInput | SceneSuggestionInput | {request_id: string; scene_id: string; instructions: string},
-  onCheckpoint?: (event: PlanCheckpoint) => void,
+  onCheckpoint?: (event: PlanCheckpoint) => void, proposalOnly = false,
 ): Promise<Project> {
   const copy = progressCopy[language];
   // Backend heartbeats arrive every 15s. A silent connection must not lock the editor forever.
@@ -78,7 +79,10 @@ export async function streamProjectOperation(
   let timer = setTimeout(() => controller.abort(), 45_000);
   let checkpoint: PlanCheckpoint | undefined;
   try {
-    const response = await authenticatedFetch(`${baseUrl}/api/projects/${project.id}/${kind === "analyze" ? "clarify" : kind}/stream${kind === "plan" && onCheckpoint ? "?checkpoints=true" : ""}`, {
+    const query = new URLSearchParams();
+    if (kind === "plan" && onCheckpoint) query.set("checkpoints", "true");
+    if (kind === "plan" && proposalOnly) query.set("proposal_only", "true");
+    const response = await authenticatedFetch(`${baseUrl}/api/projects/${project.id}/${kind === "analyze" ? "clarify" : kind}/stream${query.size ? "?" + query : ""}`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ revision: project.revision, ...input }), signal: controller.signal,
     }).catch(() => { throw new Error(copy.connectionError); });
@@ -106,8 +110,8 @@ export async function streamProjectOperation(
             const generation = event.project.plan_generations?.find(item => item.id === event.generation_id);
             if (!generation || generation.source_revision !== project.revision || generation.critic_status !== "pending"
                 || generation.feedback !== null || generation.feedback_source !== null
-                || generation.applied_revision !== (project.draft ? null : event.project.revision)
-                || !sameJson(event.project.draft, project.draft ?? generation.draft)
+                || generation.applied_revision !== (project.draft || proposalOnly ? null : event.project.revision)
+                || !sameJson(event.project.draft, proposalOnly ? project.draft : project.draft ?? generation.draft)
                 || project.plan_generations?.some(item => item.id === generation.id)
                 || !checkpointSourceMatches(generation, project)) throw new Error(copy.invalid);
             const next = event as PlanCheckpoint;
@@ -115,7 +119,12 @@ export async function streamProjectOperation(
               if (!sameJson(checkpoint, next)) throw new Error(copy.invalid);
             } else { checkpoint = next; onCheckpoint(next); }
           }
-          if (event.type === "error") throw new Error(typeof event.detail === "string" ? event.detail : copy.invalid);
+          if (event.type === "error") {
+            if (event.code === "response_language_required" && typeof event.detail === "string") {
+              throw new ProjectLanguageSelectionRequired(event.detail);
+            }
+            throw new Error(typeof event.detail === "string" ? event.detail : copy.invalid);
+          }
           if (event.type === "progress") {
             if (typeof event.stage !== "string" || !event.stage || typeof event.status !== "string"
               || !["active", "completed", "failed"].includes(event.status)) {
