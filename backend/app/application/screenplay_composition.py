@@ -175,6 +175,7 @@ class RequiredRequest(NamedTuple):
     address: str
     words: str
     response_verb: str
+    ending: tuple[str, str] | None
 
 
 def required_request(proposal, source, speakers, addresses):
@@ -187,6 +188,8 @@ def required_request(proposal, source, speakers, addresses):
     if not origin.is_author_choice or len(speakers) != 2 or any(SILENCE.search(normalized(t)) for t in author_text):
         return None
     beats = sentences(source.action)
+    ending = re.fullmatch(r'cắt trước khi ([^.!?]+?) ((?:qua|rời|mở|chạm|đóng) [^.!?]+)\.',
+                          normalized(beats[-1])) if beats else None
     matches = []
     for speaker, listener in (speakers, speakers[::-1]):
         pattern = rf'{re.escape(speaker)} (?:lên tiếng )?(?:xin|nhờ) {re.escape(listener)} ([^,;.!?]+)\.'
@@ -199,7 +202,7 @@ def required_request(proposal, source, speakers, addresses):
                 if re.match(r'(?i)(?:cho|phép|để|đừng|không|tự)\b', turn[1]):
                     continue
                 matches.append(RequiredRequest(speaker, listener, addresses.get(speaker, listener),
-                                               turn[1], reaction[1]))
+                                               turn[1], reaction[1], (ending[1], ending[2]) if ending else None))
     return matches[0] if len(matches) == 1 else None
 
 
@@ -209,6 +212,14 @@ def validate_required_request(blocks, request):
     speech = re.compile(rf'(?:^|[.!?]\s*)(?:(?:{receiver})(?: ơi)?[, ]+)?'
                         rf'(?:có thể )?{words}\b[^.!?]*(?:\bkhông\s*\?|\bgiúp\b)')
     response = rf'(?:^|[.!?]\s*){re.escape(normalized(request.listener))}\b[^.!?]*\b{re.escape(normalized(request.response_verb))}\b'
+    if request.ending:
+        subject, event = map(re.escape, request.ending)
+        verb = re.escape(request.ending[1].split()[0])
+        # A short modifier may clarify the subject, but another action or clause cannot supply its negation.
+        modifier = rf'(?:(?!\b(?:đã|và|nhưng|{verb})\b)[^,.!?;]){{0,80}}'
+        endpoint = rf'\b{subject}\b{modifier}\bchưa {event}\b'
+        if blocks[-1].kind != 'action' or not re.search(endpoint, normalized(blocks[-1].text)):
+            raise ValueError('The final action must preserve the author’s cutoff.')
     said = False
     for block in blocks:
         text = normalized(block.text)

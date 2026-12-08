@@ -1,4 +1,5 @@
-Closes #96
+Closes #289
+Refs #96
 
 ## Phạm vi
 

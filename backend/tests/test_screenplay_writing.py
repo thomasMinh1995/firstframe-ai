@@ -409,6 +409,8 @@ def test_invalid_preview_rejected_without_breaking_project(writing,mutation):
 @pytest.mark.parametrize(("blocks", "status"), [
     ([("dialogue", "Luân", "Anh nhích chậu một chút được không?"),
       ("action", "", "Tín kéo chậu sát mép. Bánh trước vẫn chưa qua vạch.")], 200),
+    ([("dialogue", "Luân", "Anh nhích chậu được không?"),
+      ("action", "", "Tín kéo chậu sát mép. Bánh trước xe đạp của Luân vẫn chưa qua vạch gạch.")], 200),
     ([("dialogue", "Luân", "Anh em, bánh xe anh hơi kẹt. Em có thể nhích chậu một chút không?"),
       ("action", "", "Tín kéo chậu sát mép. Bánh trước vẫn chưa qua vạch.")], 502),
     ([("action", "", "Luân xin Tín nhích chậu. Tín kéo chậu sát mép.")], 502),
@@ -416,6 +418,8 @@ def test_invalid_preview_rejected_without_breaking_project(writing,mutation):
       ("dialogue", "Luân", "Anh nhích chậu một chút được không?")], 502),
     ([("dialogue", "Tín", "Anh nhích chậu một chút được không?"),
       ("action", "", "Tín kéo chậu sát mép.")], 502),
+    ([("dialogue", "Luân", "Anh nhích chậu được không?"),
+      ("action", "", "Tín kéo chậu sát mép. Bánh trước đã qua vạch, bánh sau vẫn chưa qua.")], 502),
 ])
 def test_author_request_turn_must_address_actor_before_the_action(writing, blocks, status):
     client, provider, project, _ = writing
@@ -425,7 +429,7 @@ def test_author_request_turn_must_address_actor_before_the_action(writing, block
         outline = raw["screenplay"]["source_outline"]
         source = outline["scenes"][0]
         source.update(characters="Tín, Luân",
-                      action="Luân xin Tín nhích chậu. Tín kéo chậu sát mép gạch. Bánh trước vẫn chưa qua vạch.")
+                      action="Luân xin Tín nhích chậu. Tín kéo chậu sát mép gạch. Cắt trước khi bánh trước qua vạch.")
         outline.setdefault("provenance", {})[f"m2:{source['id']}:action"] = {"origin": "author_input"}
         outline["source"]["context"]["constraints"] = [
             "Tín tự xưng anh, gọi Luân là em. Luân tự xưng em, gọi Tín là anh.",

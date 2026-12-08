@@ -21,7 +21,7 @@ from app.application.screenplay_composition import (
     speaker_voices, validate_required_request,
 )
 
-PROMPT_VERSION = "screenplay-scene-v33-grounded-request"
+PROMPT_VERSION = "screenplay-scene-v34-grounded-request-and-cut"
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/screenplay_scene_prompt.md"
 
 
@@ -54,10 +54,19 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
     if turn:
         cue = f"{turn.address.capitalize()} {turn.words} được không?"
         # Keep names and author-derived words in the story data.
+        request_beat = {"speaker": turn.speaker, "listener": turn.listener,
+                        "spoken_example": cue, "response_verb": turn.response_verb}
         instructions += (
             "\nThe required_request is a dialogue beat. Use its speaker and spoken example before "
             "the listener performs the response action. The speaker is asking the listener to act."
         )
+        if turn.ending:
+            subject, event = turn.ending
+            request_beat["final_state"] = f"{subject.capitalize()} chưa {event}."
+            instructions += (
+                " Include required_request.final_state as a sentence in the last action block. "
+                "Stop there. The event is still pending; never show or imply that it occurred."
+            )
     request = StructuredRequest(
         stage="screenplay_generation", instructions=instructions + (
             "\nRevise ONLY the selected block IDs. Return replacements with exact expected original kind/text/speaker and a replacement. "
@@ -84,8 +93,7 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
             "author_request": proposal.instructions,
             **({"speaker_self_references": voices} if voices else {}),
             **({"speaker_addresses": addresses} if addresses else {}),
-            **({"required_request": {"speaker": turn.speaker, "listener": turn.listener,
-                                     "spoken_example": cue, "response_verb": turn.response_verb}} if turn else {}),
+            **({"required_request": request_beat} if turn else {}),
             **({"unanswered_questions": unanswered} if unanswered else {}),
             **({"revision_scope": "blocks", "block_ids": proposal.block_ids,
                 "selected_blocks": [b.model_dump(mode="json") for b in target.blocks if b.id in proposal.block_ids]} if scoped else {}),
