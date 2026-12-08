@@ -33,7 +33,7 @@ import {PlanCheckpointReader, PlanSourceChoices, type PlanReading} from "./PlanC
 import { OnboardingTour, useOnboarding } from "./OnboardingTour";
 import type { TourStep } from "./onboardingState";
 import { applyProgress, progressCopy, progressLanguage, type OperationStep } from "./progressState";
-import { workspaceFallbackStage, workspaceStepLabels } from "./workspaceToolState";
+import { storyPlanActionLabel, workspaceFallbackStage, workspaceStepLabels } from "./workspaceToolState";
 import { feedbackGuidance, sectionLabels } from "./storyLabels";
 import { responseLanguageLabels, type ResponseLanguage } from "./language";
 import type { EvaluationFinding, RevisionNote } from "./apiClient";
@@ -124,6 +124,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     && saved?.feedback_source?.project_id === project.id
     && saved.feedback_source.artifact_id === project.feedback.artifact_id;
   const tourContext = { projectId: project?.id ?? null, hasAnalysis: !!project?.analysis,
+    hasPlanProposal: project?.plan_generations?.some(generation => generation.applied_revision === null
+      && generation.critic_status !== "pending" && project.applicable_plan_ids?.includes(generation.id)),
     hasDraft: !!project?.draft, hasOutline: !!project?.scene_outline, hasScreenplay: !!project?.screenplay, briefChanged };
   const tour = useOnboarding(tourContext, !!busy, error);
   useEffect(() => {
@@ -770,7 +772,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               summary={project.analysis.summary} questions={project.analysis.missing_information} answers={project.answers}
               thinking={!!busy && operationTiming?.kind === "analyze"} confirmationKey={decisionKey} idea={project.idea} constraints={project.constraints} hasDraft={!!project.draft}
               retained={saved?.author_context?.clarifications.filter(item => item.input_index === null) ?? []}
-              confirmLabel={project.draft ? "Tạo đề xuất khung truyện" : "Tạo khung truyện"}
+              confirmLabel={storyPlanActionLabel(!!project.draft)}
               onAskMore={() => action("analyze")} onConfirm={() => action("plan", decisionKey)}
               onChange={(index, value) => setProject(current => {
                 if (!current) return current;
@@ -789,7 +791,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               accept(adopted);setAdoptedScene(sceneAfterAdoption(adopted.screenplay,sceneId));
             })}}/>
           {!project.draft && !!project.plan_generations?.length && !visiblePlanReading && <section className="panel form-stack" data-workspace-stage="workspace-draft">
-            <h2 id="workspace-draft" tabIndex={-1}>Story plan</h2>
+            <h2 id="workspace-draft" data-tour="draft" tabIndex={-1}>Story plan</h2>
             {proposals}
           </section>}
           {project.draft && <section hidden={!!visiblePlanReading && visiblePlanReading.generation.applied_revision !== null
