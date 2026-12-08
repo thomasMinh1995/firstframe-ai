@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
-const { setup, fullProject } = require('./onboarding.browser.cjs');
+const { setup, draft, fullProject } = require('./onboarding.browser.cjs');
 
 const titles = ['Dự án mới', 'Chất liệu', 'Làm rõ', 'Story plan', 'Dàn cảnh', 'Viết & sửa', 'Lưu'];
 
@@ -68,9 +68,29 @@ async function checkClarificationPractice(browser, width) {
     assert.ok(await resume().isDisabled());
     assert.equal(planCalls().length, 0, 'practice and typing must not create a story plan');
 
+    const candidate = { ...draft(), title: 'Khung đầu tay' };
+    mock.planPatch = {
+      draft: null, applicable_plan_ids: ['tour-plan'],
+      plan_generations: [{ id: 'tour-plan', applied_revision: null, critic_status: 'reviewed',
+        draft: candidate, context: { idea: 'Một người thợ sửa xe gặp lại người bạn cũ.', constraints: [],
+          clarifications: [], pending_questions: [] } }],
+    };
     await button('Tạo khung truyện').click();
+    await page.getByText('Khung đầu tay · Bản đề xuất', {exact: false}).waitFor();
+    assert.equal(mock.projects[0].draft, null);
     await resume().click();
     await dialog.getByText('Bước 4/7', {exact: true}).waitFor();
+    assert.match(await dialog.innerText(), /Dùng khung này/);
+    await practice();
+    await page.waitForFunction(() => document.activeElement?.id === 'workspace-draft');
+    assert.ok(await resume().isDisabled(), 'the author must choose before continuing to scene outline');
+    assert.equal(mock.calls.filter(c => c.pathname.endsWith('/accept')).length, 0);
+    await page.locator('summary').filter({hasText: 'Khung đầu tay · Bản đề xuất'}).click();
+    await button('Dùng khung này').click();
+    await resume().click();
+    await dialog.getByText('Bước 5/7', {exact: true}).waitFor();
+    assert.deepEqual(mock.projects[0].draft, candidate);
+    assert.equal(mock.calls.filter(c => c.pathname.endsWith('/accept')).length, 1);
     assert.equal(planCalls().length, 1);
     assert.deepEqual(mock.projects[0].answers, ['Người thợ sửa xe và bạn cũ.', '']);
     console.log(`PASS seven-step clarification practice at ${width}px`);
@@ -82,7 +102,7 @@ async function checkClarificationPractice(browser, width) {
 (async () => {
   const browser = await chromium.launch({channel: 'chrome', headless: true});
   try {
-    for (const width of [1280, 390]) {
+    for (const width of [320, 390, 1280, 1440]) {
       await check(browser, width);
       await checkClarificationPractice(browser, width);
     }

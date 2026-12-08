@@ -22,3 +22,9 @@
 - Cùng suite Chrome qua ở 1280 px và 390 px sau bản sửa.
 - Typecheck, lint, 31 bộ test frontend, build production và `git diff --check` đều qua.
 - Các suite Chrome Bản đã lưu và Đọc góp ý cũng qua với fixture dùng chung.
+
+## Đồng bộ sau thay đổi quy trình nhận Story plan
+
+- Baseline `dev` là `7fd02fee3f088a4b32df43636d66f4eea7eb692b`. Tiếp tục PR #243 trên nhánh cũ. Dự toán 280–360 dòng thêm và xóa cho toàn PR.
+- Dùng chung nhãn nút trong Làm rõ. Sau khi AI lưu đề xuất đầu tiên, tour dẫn đến bước Story plan để đọc và tự chọn **Dùng khung này**. Chỉ tiếp tục qua Dàn cảnh sau khi tác giả chọn dùng. Việc mở, đọc và điều hướng tour không trực tiếp ghi dự án hay gọi AI.
+- RED trên dev bằng ca đi từ dự án mới qua Làm rõ với một câu còn mở, nhận một đề xuất chưa áp dụng và tiếp tục tour. GREEN với cùng kỳ vọng ở 320×900, 390×900 và 1440×900. Giữ các kiểm tra tour đã có. Kiểm thêm fixture thật và bộ mobile.
