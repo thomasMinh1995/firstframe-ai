@@ -2,13 +2,13 @@
 
 import json
 import os
-import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
 from typing import Any
 
 from app.application.dataset import get_dataset_store
+from app.application.sqlite_storage import connect_private_sqlite
 
 
 def dataset_directories() -> list[Path]:
@@ -25,7 +25,7 @@ def exported_values() -> Iterator[dict[str, Any]]:
     database = get_dataset_store().directory / "reviews.sqlite3"
     active = {}
     if database.exists():
-        with closing(sqlite3.connect(database, timeout=10)) as connection:
+        with closing(connect_private_sqlite(database)) as connection:
             if connection.execute(
                 "SELECT 1 FROM sqlite_master WHERE name='dataset_active_branches'"
             ).fetchone():
@@ -54,7 +54,7 @@ def exported_values() -> Iterator[dict[str, Any]]:
                 if isinstance(value, dict) and value.get("run_id") not in active:
                     yield value
     if database.exists():
-        with closing(sqlite3.connect(database, timeout=10)) as connection:
+        with closing(connect_private_sqlite(database)) as connection:
             if connection.execute(
                 "SELECT 1 FROM sqlite_master WHERE name='imported_samples'"
             ).fetchone():
