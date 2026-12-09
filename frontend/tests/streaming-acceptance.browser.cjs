@@ -2,6 +2,7 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
+const {openWorkspaceNavigation}=require('./workspace-browser-helpers.cjs');
 const api='http://127.0.0.1:8055',url='http://127.0.0.1:3055';
 const output=process.env.SI_SCREENSHOTS||'/private/tmp/si03-browser';
 const rows=[];let browser;
@@ -43,12 +44,21 @@ async function open(project,width=1280,heartbeat=false){
  await page.locator('.workspace-tools-at-hand select').waitFor();
  return {page,context,errors};
 }
-async function startPlan(page){await page.locator('.workspace-tools-at-hand select').selectOption('clarify');await page.getByRole('button',{name:'Mở Làm rõ',exact:true}).click();await page.locator('[data-tour-action="plan"]').click();}
+async function startPlan(page){
+ const navigation=await openWorkspaceNavigation(page);
+ await navigation.locator('button[aria-controls="workspace-choices"]').click();
+ await page.locator('[data-tour-action="plan"]').click();
+}
 async function plan(name,options){
  const p=await fresh(options),{page,context,errors}=await open(p,options.width,options.transport==='heartbeat');
  const row={name,project_id:p.id,width:options.width,options};rows.push(row);
  try{
-  if(options.transport==='legacy')await page.route('**/plan/stream?checkpoints=true',route=>route.continue({url:route.request().url().split('?')[0]}));
+  if(options.transport==='legacy')await page.route('**/plan/stream?*',route=>{
+   const legacy=new URL(route.request().url());
+   assert.equal(legacy.searchParams.get('proposal_only'),'true');
+   legacy.searchParams.delete('checkpoints');
+   return route.continue({url:legacy.toString()});
+  });
   await startPlan(page);const reader=page.locator('.plan-checkpoint-reader');
   if(options.fault?.startsWith('planner_')){
    await page.locator('.error').first().waitFor();assert.equal(await reader.count(),0);
@@ -57,18 +67,28 @@ async function plan(name,options){
   }
   if(options.transport==='legacy'){
    await until(()=>state(p.id),s=>s.waiting==='critic');assert.equal(await reader.count(),0);
-   await release(p.id,'critic');await page.locator('.working-draft').waitFor();
+   await release(p.id,'critic');
+   await until(()=>state(p.id),s=>s.project.plan_generations.at(-1).critic_status==='reviewed');
+   await page.locator('.project-fields:not([inert])').waitFor();
    const s=await state(p.id);assert.deepEqual(s.calls.map(c=>c.stage),['planning','evaluation']);
+   assert.deepEqual(s.project.draft,p.draft);assert.deepEqual(s.project.feedback_source,p.feedback_source);
+   const generation=s.project.plan_generations.at(-1);
+   assert.equal(generation.applied_revision,null);assert.equal(generation.source_revision,p.revision);
+   assert.deepEqual(generation.context,p.author_context);
    row.calls=s.calls;row.trace=await page.evaluate(()=>window.__si03);row.result='passed';return;
   }
   await reader.waitFor();await reader.getByRole('heading',{name:'Story plan SI-03',exact:true}).waitFor();
-  assert.equal((await state(p.id)).waiting,'critic');
+  const blocked=await until(()=>state(p.id),s=>s.waiting==='critic');
+  assert.equal(blocked.waiting,'critic');
+  const checkpoint=blocked.project.plan_generations.at(-1);
+  assert.equal(checkpoint.source_revision,p.revision);assert.equal(checkpoint.applied_revision,null);
+  assert.deepEqual(checkpoint.context,p.author_context);
   assert.equal(await reader.evaluate(el=>!!el.closest('[inert]')),false);
   if(options.transport==='heartbeat'){
    await until(()=>page.evaluate(()=>window.__si03.events.filter(e=>e.kind==='heartbeat').length),n=>n>=8);
    assert.match(await reader.getByRole('status').innerText(),/Đang góp ý/);
   }
-  const handle=await reader.elementHandle(),close=reader.getByRole('button');await close.focus();
+  const handle=await reader.elementHandle(),close=reader.getByRole('button',{name:'Đóng bản đọc sớm · Xem bản đang viết và đề xuất đã lưu',exact:true});await close.focus();
   if(name==='initial-success'){
    const before=await page.evaluate(()=>scrollY);await page.keyboard.press('PageDown');
    await until(()=>page.evaluate(()=>scrollY),y=>y>before);
@@ -93,7 +113,11 @@ async function plan(name,options){
   }
   const s=await state(p.id);assert.deepEqual(s.calls.map(c=>c.stage),['planning','evaluation']);
   assert.deepEqual(s.project.screenplay_selections,p.screenplay_selections,'preview never selects an export');
-  if(options.existing!==false){assert.deepEqual(s.project.draft,p.draft);assert.deepEqual(s.project.feedback_source,p.feedback_source);}
+  assert.deepEqual(s.project.draft,p.draft);assert.deepEqual(s.project.feedback_source,p.feedback_source);
+  const generation=s.project.plan_generations.at(-1);
+  assert.equal(generation.id,checkpoint.id);assert.equal(generation.applied_revision,null);
+  assert.equal(generation.source_revision,checkpoint.source_revision);assert.equal(generation.source_content,checkpoint.source_content);
+  assert.deepEqual(generation.context,checkpoint.context);assert.deepEqual(generation.draft,checkpoint.draft);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);assert.deepEqual(errors,[]);
   row.trace=row.trace_before_recovery??await page.evaluate(()=>window.__si03);row.server=s.events;row.calls=s.calls;row.result='passed';
   const events=row.trace.events,at=kind=>events.find(e=>e.kind===kind)?.ms;
@@ -114,6 +138,7 @@ async function concurrent(late=false){
   }else{
    const b=await open(p);
    try{
+    const navigation=await openWorkspaceNavigation(b.page);await navigation.locator('button[aria-controls="workspace-idea"]').click();
     await b.page.locator('#idea').fill(p.idea+' Chất liệu mới của tác giả ở tab B.');
     await until(()=>state(p.id),s=>s.project.idea!==p.idea);
     await release(p.id);await a.page.locator('.plan-checkpoint-reader [role="status"]').filter({hasText:'Chưa rõ kết quả góp ý'}).waitFor();
@@ -128,7 +153,8 @@ async function draft(count,fault=''){
  const p=await fresh({mode:'draft',scenes:count,fault}),{page,context,errors}=await open(p);
  const row={name:`draft-${count}${fault?'-'+fault:''}`,project_id:p.id,timings:[]};rows.push(row);
  try{
-  await page.locator('[data-workspace-stage="workspace-idea"]').getByRole('button',{name:'Tạo bản nháp',exact:true}).click();
+  await page.getByRole('button',{name:'Tiến độ bản nháp',exact:true}).click();
+  await page.locator('#draft-run').getByRole('button',{name:'Tạo bản nháp mới',exact:true}).click();
   await until(()=>state(p.id),s=>s.waiting==='critic');
   await page.locator('.draft-workflow-toggle input').check();
   await page.locator('[data-read-target="plan"]').click();
@@ -148,7 +174,9 @@ async function draft(count,fault=''){
    await page.locator(`[data-candidate-scene="${first.id}"]`).getByText('Cha đặt phong thư kín lên bàn rồi lùi lại.',{exact:true}).waitFor();
    const completedScene=s.candidate.project.screenplay.scenes[i];
    await page.locator(`[data-workflow-id="write:${completedScene.id}"] [data-read-target="scene:${completedScene.id}"]`).waitFor({state:'attached'});
-   await until(()=>page.locator('#draft-run > div').innerText(),text=>text.includes(`${i+1} cảnh đã lưu`)||text.includes(`Đã viết ${i+1}/${count}`));
+   const progress=page.locator('#draft-run progress[aria-label="Số cảnh đã lưu"]');
+   await until(()=>progress.getAttribute('value'),value=>Number(value)===i+1);
+   assert.equal(await progress.getAttribute('max'),String(count));
    const rendered=await page.evaluate(()=>performance.now());row.timings.push({scene:i+1,scene_id:completedScene.id,
     saved_result_revision:s.run.workflow_items.find(item=>item.id===`write:${completedScene.id}`)?.result?.candidate_revision,
     poll_commit_to_readable_bound_ms:[Math.max(0,rendered-confirmed),rendered-before]});
@@ -162,7 +190,7 @@ async function draft(count,fault=''){
   }else{
    await until(()=>state(p.id),s=>s.waiting==='review');await release(p.id,'review');
    s=await until(()=>state(p.id),s=>s.run.status==='ready');
-   await page.locator('#draft-run > div > p[role="status"]').filter({hasText:'Toàn bộ nháp sẵn sàng'}).waitFor();
+   await page.locator('#draft-run .draft-run-status [role="status"]').filter({hasText:'Toàn bộ nháp sẵn sàng'}).waitFor();
    const selected=s.candidate.project.screenplay.scenes[1].id;await picker.selectOption('scene:'+selected);
    await page.locator('.draft-candidate-reader').getByRole('button',{name:`Nhận toàn bộ nháp (${count} cảnh)`,exact:true}).click();
    await page.locator(`[data-script-scene="${selected}"][aria-pressed="true"]`).waitFor();
@@ -183,6 +211,7 @@ async function draft(count,fault=''){
    ['planner-timeout',{existing:false,width:1280,fault:'planner_timeout'}],['planner-json',{existing:false,width:390,fault:'planner_json'}],
    ['truncated-stream',{existing:true,width:1280,transport:'truncate'}],
    ['legacy-stream',{existing:false,width:1280,transport:'legacy'}],
+   ['initial-mobile-320',{existing:false,width:320}],['critic-mobile-390',{existing:false,width:390,fault:'critic_timeout'}],
   ]){if(selected(name)){await plan(name,options);console.log('PASS '+name);}}
   if(selected('two-tabs')){await concurrent();console.log('PASS two tabs preserve newer source');}
   if(selected('late-unmounted')){await concurrent(true);console.log('PASS late unmounted response');}
