@@ -31,12 +31,12 @@ def validate_png(data: bytes) -> bytes:
     if not data or len(data) > MAX_BYTES:
         raise ProviderRequestError("Sketch exceeds byte limit")
     try:
-        with Image.open(io.BytesIO(data)) as image:
+        with Image.open(io.BytesIO(data), formats=("PNG",)) as image:
             if image.format != "PNG" or image.size != (768, 432) or getattr(image, "n_frames", 1) != 1:
                 raise ValueError("Wrong sketch format or dimensions")
             image.verify()
         # Re-encode to remove metadata and ensure the pixels decode, not just the header.
-        with Image.open(io.BytesIO(data)) as image:
+        with Image.open(io.BytesIO(data), formats=("PNG",)) as image:
             clean = io.BytesIO()
             image.convert("RGB").save(clean, format="PNG")
         return clean.getvalue()
