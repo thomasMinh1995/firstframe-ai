@@ -94,3 +94,77 @@ def test_review_publishes_only_supported_feedback(project_client, monkeypatch, c
         if case.startswith("neutral"):
             assert reopened["feedback"]["passed"] is None
             assert not any(item["severity"] == "warning" for item in reopened["feedback"]["findings"])
+
+
+@pytest.mark.parametrize("conflict", [True, False])
+def test_qwen_checks_author_conflict_before_recommending_an_edit(conflict):
+    from app.application.ai_provider import ProviderMetadata, StructuredResult
+    from app.application.dataset_corrections import validate_corrections
+    from app.application.revision_review import review_context
+    from app.application.workflow import create_story_generation_service
+    from app.core.artifacts import PlanSection
+
+    scene = "Hà kéo rèm rồi buộc rèm lại."
+    author = {"idea": "Hai người chờ.", "clarifications": [],
+              "constraints": ["Phim dừng trước khi Hà kéo rèm."]}
+    if conflict:
+        author["constraints"].append("Phim kết thúc khi Hà đã kéo và buộc rèm.")
+    draft = {"title": "Chờ", "logline": "Hai người chờ.",
+             "sections": [{"title": "Ending", "purpose": "", "content": scene}]}
+    context = review_context(draft, None, author, True)
+    correction = "Bỏ hành động kéo rèm, giữ điểm cắt mà tác giả chọn."
+    data = {
+        "draft_checks": {
+            "idea": {"draft_comparison": "not_applicable", "card_ids": [],
+             "evidence_card_id": None, "draft_reason": "Chi tiết không ảnh hưởng tiền đề."},
+            "constraint-0": {"draft_comparison": "mismatch", "card_ids": ["section-0"],
+                             "evidence_card_id": "section-0", "draft_reason": "Hà đã kéo rèm, vượt điểm cắt đã nêu."},
+        },
+        "assessment": {
+            "anchor": "section-0", "decision_id": "constraint-0",
+            "comparison": "mismatch", "observation": "Hà đã kéo rèm sau điểm cắt đã chọn.",
+            "suggestion": correction,
+            "edit_checks": {
+                "idea": {"effect": "unaffected",
+                         "suggestion_reason": "Bỏ một động tác không đổi tiền đề."},
+                "constraint-0": {"effect": "preserves_choice",
+                                 "suggestion_reason": "Dừng trước hành động mà tác giả muốn để sau điểm cắt."},
+            },
+        },
+    }
+
+    class Qwen:
+        metadata = ProviderMetadata("ollama", "qwen2.5:7b")
+        requests = []
+
+        def request_structured(self, request):
+            self.requests.append(request)
+            assert not conflict, "Do not ask the critic to choose between opposite cut points."
+            with pytest.raises(ValueError):
+                request.response_model.model_validate({
+                    **data, "assessment": {**data["assessment"], "suggestion": ""},
+                })
+            with pytest.raises(ValueError):
+                request.response_model.model_validate({
+                    **data, "assessment": {**data["assessment"], "edit_checks": {}},
+                })
+            return StructuredResult(request.response_model.model_validate(data), "qwen2.5:7b")
+
+    provider = Qwen()
+    evaluation = create_story_generation_service(provider).review(
+        author["idea"], draft["title"], draft["logline"],
+        (PlanSection(section_id="section-0", **draft["sections"][0]),),
+        json.dumps(author), response_language="vi", review_context=context,
+    )
+    note, = evaluation.revision_notes
+    assert note.targets[0].quote == scene
+    if conflict:
+        assert evaluation.passed is None and not provider.requests
+        assert note.suggestion.endswith("?") and "Giới hạn 1" in note.observation and "Giới hạn 2" in note.observation
+        return
+    assert evaluation.passed is False and note.suggestion == correction
+    request, = provider.requests
+    step = dict(stage="evaluation", status="completed", output={},
+                request=dict(response_schema=request.response_model.model_json_schema(),
+                             input_text=request.input_text))
+    assert validate_corrections(dict(status="completed", steps=[step]), {"0": data}) == {"0": data}
