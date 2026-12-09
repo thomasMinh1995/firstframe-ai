@@ -213,6 +213,10 @@ configuration. Set `CORS_ORIGINS` to the trusted frontend origins when deployed.
 ownership applies to administrators as well. The `/health` route remains public.
 Follow the [Google Login release checklist](docs/setup/google-login-release.md) before opening a hosted beta.
 
+The API accepts request bodies up to 8 MiB by default. Set
+`API_MAX_REQUEST_BYTES` to change this limit. Dataset bundles keep their 25 MiB
+limit and allow an extra 512 KiB for conflict decisions during import.
+
 To use Ollama without an OpenAI key:
 
 ```bash
