@@ -277,9 +277,11 @@ Default URLs:
 
 ## Automatic Dataset Export
 
-AI actions automatically record the exact prompts, input context, output schema,
-raw and validated model output, provider (`openai` or `ollama`), requested and actual
-model identifiers, generation settings, and before/after project snapshots.
+Dataset recording defaults to off. Set `DATASET_RECORDING=on` in collection environments
+where authors have agreed to record their work. When enabled, AI actions record the
+exact prompts, input context, output schema, raw and validated model output, provider
+(`openai` or `ollama`), requested and actual model identifiers, generation settings,
+and before/after project snapshots.
 The normal UI and API responses stay the same; recording makes no additional model calls.
 
 Default local files (ignored by Git):

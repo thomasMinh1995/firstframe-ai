@@ -28,6 +28,7 @@ def test_prompt_profile_keeps_context_schema_and_recorded_effective_prompt(
     provider.metadata = ProviderMetadata(provider_name, model)
     brief = "Mẹ chờ trong bếp; không thoại, giữ kết mở."
     with capture_workflow("generate", {"idea": brief}) as recording:
+        assert recording is not None
         service = create_story_generation_service(provider)
         service.generate(brief, constraints=(Constraint(name="location", value="Một căn bếp"),))
         recording.complete({"idea": brief})

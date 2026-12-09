@@ -8,11 +8,12 @@ os.environ["PYTHON_DOTENV_DISABLED"] = "1"
 
 @pytest.fixture(autouse=True)
 def local_dataset_directory(tmp_path, monkeypatch):
-    """Tests must never put synthetic samples into the user's real dataset."""
+    """Record synthetic samples only in the test's isolated dataset."""
     directory = tmp_path / "datasets"
     monkeypatch.setenv("AUTH_MODE", "local")
     monkeypatch.delenv("CORS_ORIGINS", raising=False)
     monkeypatch.setenv("DATASET_DIR", str(directory))
+    monkeypatch.setenv("DATASET_RECORDING", "on")
     return directory
 
 

@@ -223,7 +223,8 @@ def propose_scene(project_id: str, request: SceneWritingRequest):
                 with progress_step("screenplay_proposal_save"):
                     project = ProjectResponse.model_validate(projects.get_project_store().update(project_id, keep_result))
                 stored = next(p for p in project.screenplay_proposals if p.id == proposal.id)
-                dataset.complete({"id": project.id, "proposal": stored.model_dump(mode="json")}, workflow_complete=False)
+                if dataset is not None:
+                    dataset.complete({"id": project.id, "proposal": stored.model_dump(mode="json")}, workflow_complete=False)
         except Exception as error:
             proposal.status, proposal.error = "failed", type(error).__name__
             projects.get_project_store().update(project_id, keep_result)
