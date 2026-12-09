@@ -10,6 +10,10 @@ export const workspaceStepLabels = {
   export: 'Đọc & xuất',
 } as const;
 
+export function storyPlanActionLabel(hasDraft: boolean) {
+  return hasDraft ? 'Tạo đề xuất khung truyện' : 'Tạo khung truyện';
+}
+
 export type WorkspaceTool = 'moment'|'clarify'|'limits'|'plan'|'outline'|'write'|'review'|'history'|'reader'|'selection'|'pdf';
 export type WorkspaceToolSelection = { tool: WorkspaceTool; opener: HTMLElement };
 export const toolOperations: Partial<Record<WorkspaceTool, OperationKind[]>> = {

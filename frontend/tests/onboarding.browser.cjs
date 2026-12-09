@@ -162,7 +162,7 @@ async function setup(browser, options = {}) {
       if (!generation || generation.applied_revision !== null || !p.applicable_plan_ids.includes(generation.id)) {
         return reply({ detail: 'Nguồn đã thay đổi; bản đang viết được giữ.' }, 409);
       }
-      p.versions.push({ id: `accept-${p.revision}`, created_at: p.updated_at, response_language: p.response_language,
+      if (p.draft) p.versions.push({ id: `accept-${p.revision}`, created_at: p.updated_at, response_language: p.response_language,
         idea: p.idea, constraints: clone(p.constraints), questions: p.analysis?.missing_information || [], answers: clone(p.answers),
         draft: clone(p.draft), feedback: clone(p.feedback), feedback_source: clone(p.feedback_source) });
       p.draft = clone(generation.draft); p.feedback = clone(generation.feedback); p.feedback_source = clone(generation.feedback_source);

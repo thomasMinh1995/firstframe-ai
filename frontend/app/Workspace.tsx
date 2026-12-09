@@ -1,7 +1,7 @@
 "use client";
 import {selectReadScreenplay,downloadScreenplayPdf} from "./screenplayExport";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {DraftRunPanel} from "./DraftRunPanel";
 import {confirmedAdoption} from "./draftWorkflowActions";
@@ -33,7 +33,7 @@ import {PlanCheckpointReader, PlanSourceChoices, type PlanReading} from "./PlanC
 import { OnboardingTour, useOnboarding } from "./OnboardingTour";
 import type { TourStep } from "./onboardingState";
 import { applyProgress, progressCopy, progressLanguage, type OperationStep } from "./progressState";
-import { workspaceFallbackStage, workspaceStepLabels } from "./workspaceToolState";
+import { storyPlanActionLabel, workspaceFallbackStage, workspaceStepLabels } from "./workspaceToolState";
 import { feedbackGuidance, sectionLabels } from "./storyLabels";
 import { responseLanguageLabels, type ResponseLanguage } from "./language";
 import type { EvaluationFinding, RevisionNote } from "./apiClient";
@@ -124,6 +124,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     && saved?.feedback_source?.project_id === project.id
     && saved.feedback_source.artifact_id === project.feedback.artifact_id;
   const tourContext = { projectId: project?.id ?? null, hasAnalysis: !!project?.analysis,
+    hasPlanProposal: project?.plan_generations?.some(generation => generation.applied_revision === null
+      && generation.critic_status !== "pending" && project.applicable_plan_ids?.includes(generation.id)),
     hasDraft: !!project?.draft, hasOutline: !!project?.scene_outline, hasScreenplay: !!project?.screenplay, briefChanged };
   const tour = useOnboarding(tourContext, !!busy, error);
   useEffect(() => {
@@ -151,24 +153,32 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     if (selectedCard && !document.querySelector(`[data-card-id="${selectedCard.id}"]`)) setSelectedCard(null);
   }, [selectedCard, saved?.revision, project?.id]);
 
-  useEffect(() => {
-    if (!pendingStage) return;
-    const frame = requestAnimationFrame(() => {
-      const target = document.getElementById(pendingStage);
+  useLayoutEffect(() => {
+    if (!pendingStage || busy) return;
+    function focusStage(id: string) {
+      const target = document.getElementById(id);
       if (target) {
         revealWorkspaceTarget(target);
-        const focus = pendingStage === "workspace-choices"
+        const focus = id === "workspace-choices"
           ? document.querySelector<HTMLElement>(".clarification-current textarea") ?? target : target;
-        focus.scrollIntoView({ block: ["workspace-draft", "draft-run"].includes(pendingStage) ? "start" : "center" }); focus.focus({ preventScroll: true });
+        focus.scrollIntoView({ block: ["workspace-draft", "draft-run"].includes(id) ? "start" : "center" });
+        focus.focus({ preventScroll: true });
       }
       setPendingStage(null);
-    });
+    }
+    if (pendingStage === "understanding-title" || pendingStage === "workspace-choices") {
+      focusStage(pendingStage);
+      return;
+    }
+    const frame = requestAnimationFrame(() => focusStage(pendingStage));
     return () => cancelAnimationFrame(frame);
-  }, [pendingStage]);
+  }, [busy, pendingStage]);
 
   useEffect(() => {
     if (!operationTiming || !["plan", "analyze"].includes(operationTiming.kind) || operationTiming.finishedAt !== null) return;
-    const frame = requestAnimationFrame(() => openWorkspaceTarget("workspace-operation"));
+    const frame = requestAnimationFrame(() => {
+      if (operation.current) openWorkspaceTarget("workspace-operation");
+    });
     return () => cancelAnimationFrame(frame);
   }, [operationTiming]);
 
@@ -366,7 +376,16 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           throw new Error("Kết quả đã được giữ trên máy chủ. Bản đang sửa đã thay đổi; hãy giữ hoặc tải bản sao trước khi mở lại dự án.");
         }
         questionDelta = (result.analysis?.missing_information.length ?? 0) - (next.analysis?.missing_information.length ?? 0);
-        accept(result);
+        if (kind === "analyze") {
+          // Publish the result and unlock its fields in the same commit as the focus handoff.
+          const finishedAt = performance.now();
+          flushSync(() => {
+            setOperationTiming(timing => timing ? { ...timing, finishedAt } : timing);
+            setBusy(null);
+            setPendingStage(next.analysis ? "workspace-choices" : "understanding-title");
+            accept(result);
+          });
+        } else accept(result);
         if (kind === "plan") {
           const generation = result.plan_generations?.at(-1);
           if (generation && generation.critic_status !== "reviewed") {
@@ -384,7 +403,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             return;
           }
         }
-        if (kind !== "review" && !receivedCheckpoint) setPendingStage(kind === "analyze" ? "workspace-choices" : "workspace-draft");
+        if (kind === "plan" && !receivedCheckpoint) setPendingStage("workspace-draft");
         tour.succeeded(tourRequest, result.id);
       } catch (caught) {
         if (streamEpoch.current !== epoch) return;
@@ -399,7 +418,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           if (document.activeElement?.id === "view-plan-progress") {
             document.getElementById("save-status")?.focus({ preventScroll: true });
           }
-          setOperationTiming((timing) => timing ? { ...timing, finishedAt } : timing);
+          setOperationTiming(timing => timing?.finishedAt === null ? { ...timing, finishedAt } : timing);
         }
       }
       setNotice(kind === "analyze" ? questionDelta > 0 ? `Có thêm ${questionDelta} câu hỏi. Các lựa chọn trước vẫn được giữ; chưa tạo bản phát triển.`
@@ -667,6 +686,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             });
           }}>Mở lại bản đã lưu</button>
           </div></details>
+          <details className="save-project-context" key={project.id}>
+            <summary title={project.title}>{project.title}</summary>
+            <p>{project.title}</p>
+          </details>
           {planning && <div className="save-plan-progress">
             <p role="status">Đang tạo Story plan</p>
             <button type="button" id="view-plan-progress" className="secondary" aria-controls="workspace-operation"
@@ -749,7 +772,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               summary={project.analysis.summary} questions={project.analysis.missing_information} answers={project.answers}
               thinking={!!busy && operationTiming?.kind === "analyze"} confirmationKey={decisionKey} idea={project.idea} constraints={project.constraints} hasDraft={!!project.draft}
               retained={saved?.author_context?.clarifications.filter(item => item.input_index === null) ?? []}
-              confirmLabel={project.draft ? "Tạo đề xuất khung truyện" : "Tạo khung truyện"}
+              confirmLabel={storyPlanActionLabel(!!project.draft)}
               onAskMore={() => action("analyze")} onConfirm={() => action("plan", decisionKey)}
               onChange={(index, value) => setProject(current => {
                 if (!current) return current;
@@ -768,7 +791,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               accept(adopted);setAdoptedScene(sceneAfterAdoption(adopted.screenplay,sceneId));
             })}}/>
           {!project.draft && !!project.plan_generations?.length && !visiblePlanReading && <section className="panel form-stack" data-workspace-stage="workspace-draft">
-            <h2 id="workspace-draft" tabIndex={-1}>Story plan</h2>
+            <h2 id="workspace-draft" data-tour="draft" tabIndex={-1}>Story plan</h2>
             {proposals}
           </section>}
           {project.draft && <section hidden={!!visiblePlanReading && visiblePlanReading.generation.applied_revision !== null

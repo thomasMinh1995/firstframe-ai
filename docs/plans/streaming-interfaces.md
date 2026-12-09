@@ -3,9 +3,9 @@
 - Ngày lập: 30/10/2026.
 - Cập nhật baseline: 02/11/2026, `867310f` sau PR #92 (SI-01/SI-02).
 - Cập nhật kế hoạch: 02/11/2026, bổ sung trải nghiệm đọc ổn định và phạm vi luồng tạo nháp chính.
-- Trạng thái: SI-01/SI-02 đã merge qua [PR #92](https://github.com/thomasMinh1995/firstframe-ai/pull/92). SI-03 đã kiểm chứng trong phạm vi fixture/provider giả trên nhánh `fix/streaming-interfaces-si03`. Xem [bằng chứng và giới hạn](../testing/streaming-interfaces.md).
+- Trạng thái cập nhật 09/12/2026: SI-01/SI-02 đã merge qua [PR #92](https://github.com/thomasMinh1995/firstframe-ai/pull/92), SI-03 đã merge qua [PR #93](https://github.com/thomasMinh1995/firstframe-ai/pull/93). SI-05 bảo trì driver theo [plan riêng](streaming-interfaces-si05/plan.md); xem [bằng chứng và giới hạn](../testing/streaming-interfaces.md).
 - Issue triển khai: [#91 — Streaming Interfaces: đọc nội dung đã lưu trước khi AI hoàn tất](https://github.com/thomasMinh1995/firstframe-ai/issues/91). Chưa tự đóng issue hoặc ghi nhận nghiệm thu model/live.
-- Phạm vi hiện tại: stage/commit và push test, fixture cùng tài liệu SI-03 theo yêu cầu; giữ dữ liệu, không gọi AI thật hoặc chạy lại QA workflow toàn bộ. Không thay runtime sản phẩm; chưa yêu cầu tạo PR hoặc merge SI-03.
+- Phạm vi SI-05 hiện tại: cập nhật driver trong repo, kiểm đủ ma trận và giữ vị trí đọc mobile; PR vào `dev`, tự review và chờ CI theo workflow. Không gọi AI thật hoặc merge. Lịch sử SI-03 đã giao được giữ riêng, không phải backlog để triển khai lại.
 - Mục tiêu: người dùng bắt đầu đọc nội dung AI đã kiểm tra và lưu trong khi các bước tiếp theo vẫn chạy; lỗi góp ý hoặc kết nối không làm mất nội dung đã có.
 - Phạm vi bản đầu: hiển thị story plan sau checkpoint, trước critic; kiểm chứng hiển thị từng cảnh trong luồng tạo bản nháp hiện có.
 - Liên quan: [workflow AI chủ động](ai-first-workflow.md), [phục hồi plan](../testing/plan-recovery.md), [stream tiến độ](../testing/workflow-progress.md), [draft runs](../testing/phase3-draft-runs-2026-10-29.md).

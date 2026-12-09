@@ -50,6 +50,11 @@ assert.equal(reduce(load(record('paused', 'script')), { type: 'open', resume: tr
 assert.equal(nextStep('idea', idea), null);
 assert.equal(nextStep('idea', analyzed), 'choices');
 assert.equal(previousStep('draft', changed), 'idea');
+const proposal = { ...analyzed, hasPlanProposal: true };
+assert.equal(nextStep('choices', proposal), 'draft');
+const readingProposal = practice(proposal, 'draft');
+assert.equal(continuation(readingProposal, proposal), null);
+assert.equal(continuation(readingProposal, draft), 'outline');
 
 // The first creation changes project ID; a PUT/save cannot release this wait.
 let s = practice(empty, 'new-project');

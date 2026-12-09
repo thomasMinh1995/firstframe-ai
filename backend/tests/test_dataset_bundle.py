@@ -79,6 +79,8 @@ def test_round_trip_approved_reviews_history_and_demo_without_providers(
     source_files = {
         path: path.read_bytes() for path in source.directory.rglob("*") if path.is_file()
     }
+    monkeypatch.setenv("API_MAX_REQUEST_BYTES", "512")
+    assert len(raw) > 512
     client, directory = receiver(tmp_path, monkeypatch)
     prohibit_live_work(monkeypatch)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
