@@ -124,7 +124,7 @@ export function WorkspaceTools({project,saved,dirty,busy,hasSaveError,run,steps,
     {id:'selection',label:'Chọn bản xuất',target:'workspace-export-choice',available:!!saved.screenplay},
     {id:'pdf',label:'Bản PDF đã giữ',target:'workspace-export-pdf',available:!!saved.screenplay_handoff},
   ]:[
-    {id:'plan',label:workspaceStepLabels.draft,target:'workspace-draft',available:!!project.draft},
+    {id:'plan',label:workspaceStepLabels.draft,target:'workspace-draft',available:!!project.draft||!!project.plan_generations?.length},
     {id:'outline',label:workspaceStepLabels.outline,target:'workspace-outline',available:!!project.draft||!!project.scene_outline},
     {id:'write',label:workspaceStepLabels.script,target:'workspace-script',available:!!project.scene_outline||!!project.screenplay},
     {id:'review',label:'Góp ý AI',target:project.screenplay?'workspace-script':'workspace-draft',available:!!project.draft||!!project.screenplay},

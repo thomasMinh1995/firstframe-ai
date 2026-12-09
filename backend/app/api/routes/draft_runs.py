@@ -2,9 +2,10 @@ from hashlib import sha256
 from contextlib import asynccontextmanager
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.api.ai_usage import AI_REQUEST_DEPENDENCIES, check_ai_usage
 from app.api.routes import projects, screenplays, screenplay_reviews
 from app.api.schemas.projects import ProjectResponse, StoryDraft
 from app.api.schemas.screenplays import ScreenplayEdit
@@ -96,7 +97,7 @@ def list_runs(project_id: str):
 
 
 @router.post("", response_model=DraftRunResponse)
-def start(project_id: str, request: Start):
+def start(project_id: str, request: Start, http_request: Request):
     with projects.project_errors():
         s = store()
         old = next((r for r in s.rows(project_id) if r["id"] == request.request_id), None)
@@ -113,6 +114,7 @@ def start(project_id: str, request: Start):
         if request.revision_instructions and len(p.constraints) >= 20:
             raise HTTPException(422, "Hãy gộp bớt giới hạn trước khi thêm yêu cầu cấu trúc mới.")
         resolve_response_language(p.idea, p.response_language)
+        check_ai_usage(http_request)
         selected = providers()
         try:
             run, created = s.create_run(project_id, request.request_id, request.revision,
@@ -199,7 +201,7 @@ def edit_candidate(project_id: str, run_id: SceneId, request: CandidateEdit):
         return candidate_response(r)
 
 
-@router.post("/{run_id}/continue", response_model=DraftRunResponse)
+@router.post("/{run_id}/continue", response_model=DraftRunResponse, dependencies=AI_REQUEST_DEPENDENCIES)
 def resume(project_id: str, run_id: SceneId, request: Continue):
     with projects.project_errors():
         selected = providers()

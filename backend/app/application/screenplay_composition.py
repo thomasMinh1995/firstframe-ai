@@ -2,7 +2,7 @@
 import json
 import re
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
@@ -121,7 +121,7 @@ def speaker_statements(proposal):
             if not QUOTED.search(text)
             for sentence in re.split(r'[.!?]', normalized(text))
             if not re.search(r'\b(có thể|nếu|hoặc|hay là|thử cho|ví dụ)\b', sentence)
-            for clause in re.split(r'[,;]', sentence)]
+            for clause in re.split(r';|,(?!\s*gọi\s+[\w ]+\s+là\b)', sentence)]
 
 
 def speaker_voices(proposal, speakers):
@@ -129,7 +129,7 @@ def speaker_voices(proposal, speakers):
     voices = {}
     for speaker in speakers:
         choices = {match.group(1) for clause in clauses
-                   if (match := re.search(rf'\b{re.escape(normalized(speaker))}\s+xưng\s+(\w+)\b(?=\s*(?:gọi\b|và\b|với\b|đừng\b|$))', clause))
+                   if (match := re.search(rf'\b{re.escape(normalized(speaker))}\s+(?:tự\s+)?xưng\s+(\w+)\b(?=\s*(?:,|gọi\b|và\b|với\b|đừng\b|$))', clause))
                    and not NEGATION.search(clause[:match.start()]) and not contains(clause[:match.start()], 'đừng')}
         if len(choices) == 1:
             voices[speaker] = choices.pop()
@@ -140,26 +140,96 @@ def speaker_addresses(proposal, speakers, voices, *, use_role_defaults=True):
     clauses = speaker_statements(proposal)
     addresses = {}
     for speaker in speakers:
+        peer = next((other for other in speakers if other != speaker), None) if len(speakers) == 2 else None
         choices = set()
         mentions_call = False
         for clause in clauses:
-            own = re.search(rf'\b{re.escape(normalized(speaker))}\s+xưng\s+\w+\b', clause)
+            own = re.search(rf'\b{re.escape(normalized(speaker))}\s+(?:tự\s+)?xưng\s+\w+\b', clause)
             if own:
                 suffix = clause[own.end():]
-                call = re.search(r'\bgọi(?:\s+.+?\s+là)?\s+(\w+)\b', suffix)
+                linked = suffix.lstrip().startswith(',')
+                if linked:
+                    mentions_call = True
+                    call = re.fullmatch(r'\s*,\s*gọi\s+([\w ]+?)\s+là\s+(\w+)\s*', suffix)
+                    if not call or peer is None or normalized(call[1]) != normalized(peer):
+                        continue
+                else:
+                    call = re.search(r'\bgọi(?:\s+.+?\s+là)?\s+(\w+)\b', suffix.split(',', 1)[0])
                 mentions_call |= call is not None
                 if call and not NEGATION.search(clause[:own.start()]+suffix[:call.start()]) and not contains(suffix[:call.start()], 'đừng'):
-                    choices.add(call.group(1))
+                    choices.add(call[2] if linked else call[1])
         if len(choices) == 1:
             addresses[speaker] = choices.pop()
-        elif use_role_defaults and not mentions_call and len(speakers) == 2:
-            peer = next(s for s in speakers if s != speaker)
+        elif use_role_defaults and not mentions_call and peer is not None:
             pair = {voices.get(speaker), voices.get(peer)}
             if pair in ({'mẹ','con'},{'cha','con'},{'bố','con'},{'chị','em'}):
                 addresses[speaker] = voices[peer]
             elif normalized(peer) in {'mẹ','cha','bố','con gái','con trai','chị','em'}:
                 addresses[speaker] = 'con' if normalized(peer).startswith('con ') else normalized(peer)
     return addresses
+
+
+class RequiredRequest(NamedTuple):
+    speaker: str
+    listener: str
+    address: str
+    words: str
+    response_verb: str
+    ending: tuple[str, str] | None
+
+
+def required_request(proposal, source, speakers, addresses):
+    """Bind an authored Vietnamese request beat followed by the named listener's action."""
+    outline = proposal.source_screenplay.source_outline
+    origin = outline.provenance.get(f'm2:{source.id}:action', TextProvenance())
+    context = outline.source.context
+    author_text = [context.idea, *context.constraints, *[a.answer for a in context.clarifications],
+                   proposal.instructions]
+    if not origin.is_author_choice or len(speakers) != 2 or any(SILENCE.search(normalized(t)) for t in author_text):
+        return None
+    beats = sentences(source.action)
+    ending = re.fullmatch(r'cắt trước khi ([^.!?]+?) ((?:qua|rời|mở|chạm|đóng) [^.!?]+)\.',
+                          normalized(beats[-1])) if beats else None
+    matches = []
+    for speaker, listener in (speakers, speakers[::-1]):
+        pattern = rf'{re.escape(speaker)} (?:lên tiếng )?(?:xin|nhờ) {re.escape(listener)} ([^,;.!?]+)\.'
+        response = rf'{re.escape(listener)} (\w+)\b'
+        for request, reply in zip(beats, beats[1:]):
+            turn = re.fullmatch(pattern, request, re.IGNORECASE)
+            reaction = re.match(response, reply, re.IGNORECASE)
+            if turn and reaction and not QUOTED.search(turn[1]):
+                # Permission or refusal leaves the actor unresolved in this form.
+                if re.match(r'(?i)(?:cho|phép|để|đừng|không|tự)\b', turn[1]):
+                    continue
+                matches.append(RequiredRequest(speaker, listener, addresses.get(speaker, listener),
+                                               turn[1], reaction[1], (ending[1], ending[2]) if ending else None))
+    return matches[0] if len(matches) == 1 else None
+
+
+def validate_required_request(blocks, request):
+    receiver = '|'.join(re.escape(normalized(s)) for s in (request.address, request.listener))
+    words = re.escape(normalized(request.words))
+    speech = re.compile(rf'(?:^|[.!?]\s*)(?:(?:{receiver})(?: ơi)?[, ]+)?'
+                        rf'(?:có thể )?{words}\b[^.!?]*(?:\bkhông\s*\?|\bgiúp\b)')
+    response = rf'(?:^|[.!?]\s*){re.escape(normalized(request.listener))}\b[^.!?]*\b{re.escape(normalized(request.response_verb))}\b'
+    if request.ending:
+        subject, event = map(re.escape, request.ending)
+        verb = re.escape(request.ending[1].split()[0])
+        # A short modifier may clarify the subject, but another action or clause cannot supply its negation.
+        modifier = rf'(?:(?!\b(?:đã|và|nhưng|{verb})\b)[^,.!?;]){{0,80}}'
+        endpoint = rf'\b{subject}\b{modifier}\bchưa {event}\b'
+        if blocks[-1].kind != 'action' or not re.search(endpoint, normalized(blocks[-1].text)):
+            raise ValueError('The final action must preserve the author’s cutoff.')
+    said = False
+    for block in blocks:
+        text = normalized(block.text)
+        if block.kind == 'dialogue' and normalized(block.speaker) == normalized(request.speaker):
+            said = said or speech.search(text) is not None
+        if block.kind == 'action' and re.search(response, text):
+            if said:
+                return
+            break
+    raise ValueError('The authored request must be spoken to the listener before their action.')
 
 
 def reaction_options(proposal, pair, language):
@@ -471,6 +541,17 @@ def dialogue_key(speaker, text):
     return body.strip() if separator and address.endswith(' ơi') else words
 
 
+def direct_address_problem(words: str, address: str | None) -> str | None:
+    if not address:
+        return None
+    text = normalized(words)
+    vocative = re.search(r',\s*(mẹ|cha|bố|con|chị|em)\s*(?:ạ|ơi)?[.!?]*$', text)
+    vocative = vocative or re.match(r'(mẹ|cha|bố|con|chị|em)\s+(?:ạ|ơi)\s*[,!?.]', text)
+    if vocative and vocative.group(1) != address:
+        return 'Spoken address contradicts the author voice.'
+    return None
+
+
 def dialogue_problem(turn, source, action_sentences, optional):
     text = normalized(turn['text'])
     if any(normalized(s) in action_sentences for s in sentences(turn['text'])):
@@ -479,12 +560,7 @@ def dialogue_problem(turn, source, action_sentences, optional):
     chosen_voice = voice and voice != 'tôi' if optional else voice in {'mẹ','cha','bố','con','chị','em'}
     if chosen_voice and re.search(r'(?:^|[,;.!?]\s*)tôi\b', text):
         return 'Spoken self-reference contradicts the author voice.'
-    address = source['speaker_addresses'].get(turn['speaker'])
-    vocative = re.search(r',\s*(mẹ|cha|bố|con|chị|em)\s*(?:ạ|ơi)?[.!?]*$', text)
-    vocative = vocative or re.match(r'(mẹ|cha|bố|con|chị|em)\s+(?:ạ|ơi)\s*[,!?.]', text)
-    if address and vocative and vocative.group(1) != address:
-        return 'Spoken address contradicts the author voice.'
-    return None
+    return direct_address_problem(turn['text'], source['speaker_addresses'].get(turn['speaker']))
 
 
 def render_composition(output, beats, language, source=None):
