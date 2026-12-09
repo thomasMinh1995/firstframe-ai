@@ -60,7 +60,7 @@ See the [Vietnam first-screenplay and MVP demo plan](docs/plans/vietnam-first-sc
 
 ## Current MVP
 
-- Six-step author-led onboarding (project, material, story development/scene outline, writing/revision, reading/export, saving), with practice breaks, skip/replay, preserved legacy progress and no AI/project writes from tour navigation
+- Seven-step author-led onboarding (project, material, clarification, story plan, scene outline, writing/revision, saving), with practice breaks, skip/replay, preserved legacy progress and no AI/project writes from tour navigation
 - Local SQLite project storage, debounced autosave with IME support, project selection, and optional manual save controls
 - Up to three clarification questions before story-plan generation, with an explicit option to defer a decision
 - Editable story plans and feedback tied to the exact reviewed content
@@ -211,6 +211,11 @@ Firebase Admin application default credentials, and the matching frontend Google
 configuration. Set `CORS_ORIGINS` to the trusted frontend origins when deployed.
 `ADMIN_UIDS` accepts a comma-separated allowlist for datasets and demos. Project
 ownership applies to administrators as well. The `/health` route remains public.
+Follow the [Google Login release checklist](docs/setup/google-login-release.md) before opening a hosted beta.
+
+The API accepts request bodies up to 8 MiB by default. Set
+`API_MAX_REQUEST_BYTES` to change this limit. Dataset bundles keep their 25 MiB
+limit and allow an extra 512 KiB for conflict decisions during import.
 
 To use Ollama without an OpenAI key:
 
@@ -276,9 +281,11 @@ Default URLs:
 
 ## Automatic Dataset Export
 
-AI actions automatically record the exact prompts, input context, output schema,
-raw and validated model output, provider (`openai` or `ollama`), requested and actual
-model identifiers, generation settings, and before/after project snapshots.
+Dataset recording defaults to off. Set `DATASET_RECORDING=on` in collection environments
+where authors have agreed to record their work. When enabled, AI actions record the
+exact prompts, input context, output schema, raw and validated model output, provider
+(`openai` or `ollama`), requested and actual model identifiers, generation settings,
+and before/after project snapshots.
 The normal UI and API responses stay the same; recording makes no additional model calls.
 
 Default local files (ignored by Git):
@@ -364,7 +371,7 @@ See [the workflow plan](docs/plans/author-led-screenplay-workflow.md).
 
 - One active domain: Short Film Story Development.
 - Story plans, scene outlines, scene-level screenplay editing and PDF export have technical delivery; user acceptance and creative quality still need separate evidence.
-- No account authentication or production deployment. Progress/content checkpoints are supported; token-by-token previews are not implemented.
+- Google sign-in and server-side project ownership require Firebase configuration. Progress/content checkpoints are supported. Token-by-token previews are pending.
 - Storage belongs to the local backend; there is no account-based cloud sync.
 - Domain registration is currently static in the application service.
 - Implemented providers are OpenAI and local Ollama; Gemini and Claude are not integrated.
@@ -431,7 +438,9 @@ it was not enabled because author-intent and issue/suggestion errors remained.
 
 `POST /api/projects/{id}/draft-runs` starts or recovers an idempotent `request_id` and project `revision`. GET list/status/candidate reads never invoke AI. Candidate PUT uses its own revision and optional save ID. Continue, cancel and adopt are explicit POST actions; adoption requires both project and candidate revisions.
 
-Runs use the project SQLite database and a local two-thread executor. Restart marks previous-process running jobs interrupted. A received model result can be replayed from storage; a sent request without a stored result blocks continuation. Cancel stops future calls and keeps late results. There is no multi-worker/host recovery guarantee. See `docs/testing/phase3-draft-runs-2026-10-29.md` for verification and limits.
+Runs use the project SQLite database and a local two-thread executor. At most four drafts may run or wait for a worker at once. Restart marks previous-process running jobs interrupted. A received model result can be replayed from storage; a sent request without a stored result blocks continuation. Cancel stops future calls and keeps late results. There is no multi-worker/host recovery guarantee. See `docs/testing/phase3-draft-runs-2026-10-29.md` for verification and limits.
+
+In Google sign-in mode, each verified account can start up to 12 AI requests per minute in the backend process. Set `AI_REQUESTS_PER_MINUTE` to change the limit. Sync endpoints and streams share the limit. The API sends `429` when an account reaches its limit and `503` when the draft queue is full, with `Retry-After` in both cases.
 
 Phase 6 local checks and the remaining release gates are recorded in [workflow acceptance](docs/testing/phase6-workflow-acceptance-2026-10-29.md). The initial 29 October local-model smoke produced an exportable screenplay but hit the then-existing context guard before screenplay review; this is retained as a limitation, not counted as a successful full AI-review round. Real-device/reader acceptance remains pending.
 

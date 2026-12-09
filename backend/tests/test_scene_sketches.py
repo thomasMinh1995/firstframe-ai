@@ -11,12 +11,33 @@ from test_scene_outline import begin, scene, update
 
 from app.api.routes import scene_sketches as routes
 from app.application.ai_provider import MissingProviderConfigurationError, ProviderTimeoutError, ProviderRequestError
-from app.infrastructure.scene_images import MfluxSceneProvider, SceneImageStore, PARAMETERS, MAX_BYTES, SKETCH_PROMPT_VERSION
+from app.infrastructure.scene_images import (
+    MAX_BYTES,
+    PARAMETERS,
+    SKETCH_PROMPT_VERSION,
+    MfluxSceneProvider,
+    SceneImageStore,
+    validate_png,
+)
 from app.main import create_app
 
 
 def png(size=(768,432), format="PNG"):
     output=io.BytesIO(); Image.new("RGB",size,"white").save(output,format=format); return output.getvalue()
+
+
+def test_validate_png_uses_png_decoder_only(monkeypatch):
+    formats_used = []
+    original_open = Image.open
+
+    def open_image(file, *, formats=None):
+        formats_used.append(formats)
+        return original_open(file, formats=formats)
+
+    monkeypatch.setattr(Image, "open", open_image)
+
+    assert validate_png(png()).startswith(b"\x89PNG")
+    assert formats_used == [("PNG",), ("PNG",)]
 
 
 class FakeImageProvider:

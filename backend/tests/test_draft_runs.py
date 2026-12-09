@@ -126,6 +126,63 @@ def test_recovery_and_active_run_claim(drafting,monkeypatch):
     assert client.get(url).json()['cancel_requested'] is True
 
 
+def test_full_draft_queue_preserves_admission_and_retry_state(drafting, monkeypatch):
+    client, _ = drafting
+    launches = []
+    monkeypatch.setattr(flow, "launch", lambda *args: launches.append(args))
+
+    def prepare():
+        project = start_project(client)
+        return f"/api/projects/{project['id']}/draft-runs", {
+            "revision": project["revision"], "request_id": str(uuid4()),
+        }
+
+    old_base, old_body = prepare()
+    old_url = f"{old_base}/{old_body['request_id']}"
+    assert client.post(old_base, json=old_body).status_code == 200
+    api.store().recover("previous-process")
+    interrupted = client.get(old_url).json()
+    assert interrupted["status"] == "interrupted"
+
+    active = [prepare() for _ in range(4)]
+    for base, body in active:
+        assert client.post(base, json=body).status_code == 200
+    base, body = prepare()
+    attempts = {"candidate_revision": interrupted["candidate_revision"]}
+    blocked_start = client.post(base, json=body)
+    assert blocked_start.status_code == 503
+    assert int(blocked_start.headers["Retry-After"]) > 0
+    assert client.get(base).json() == []
+    blocked_continue = client.post(f"{old_url}/continue", json=attempts)
+    assert blocked_continue.status_code == 503
+    assert client.get(old_url).json() == interrupted
+    assert client.post(active[0][0], json=active[0][1]).status_code == 200
+    assert len(launches) == 5
+
+    api.store().recover("previous-process")
+    assert client.post(f"{old_url}/continue", json=attempts).status_code == 200
+    assert client.post(base, json=body).status_code == 200
+
+
+def test_unavailable_draft_worker_keeps_the_run_resumable(project_client, monkeypatch):
+    client, provider = project_client
+    selected = [provider, SceneProvider(), WritingProvider(), ReviewProvider()]
+    monkeypatch.setattr(api, "providers", lambda: selected)
+    project = start_project(client)
+    base = f"/api/projects/{project['id']}/draft-runs"
+    body = {"revision": project["revision"], "request_id": str(uuid4())}
+
+    def unavailable(*args):
+        raise RuntimeError("Executor closed")
+
+    monkeypatch.setattr(flow.POOL, "submit", unavailable)
+    assert client.post(base, json=body).status_code == 503
+    run = client.get(f"{base}/{body['request_id']}").json()
+    assert run["status"] == "interrupted"
+    assert run["can_continue"]
+    assert provider.requests == []
+
+
 @pytest.mark.parametrize('status,cancelling', [
     ('running', False), ('running', True), ('needs_input', False),
     ('partial', False), ('failed', False), ('interrupted', False),

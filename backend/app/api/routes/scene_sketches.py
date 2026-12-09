@@ -5,6 +5,7 @@ from uuid import uuid4
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 
+from app.api.ai_usage import AI_REQUEST_DEPENDENCIES
 from app.api.routes import projects
 from app.api.schemas.projects import (
     ProjectResponse,
@@ -41,12 +42,12 @@ def get_image_store():
     return SceneImageStore(projects.get_project_store().path.parent / "scene-images")
 
 
-@router.post("/{project_id}/scene-sketches/stream")
+@router.post("/{project_id}/scene-sketches/stream", dependencies=AI_REQUEST_DEPENDENCIES)
 async def stream_sketch(project_id: str, request: SketchRequest):
     return projects.project_stream(lambda: create_sketch(project_id, request))
 
 
-@router.post("/{project_id}/scene-sketches", response_model=ProjectResponse)
+@router.post("/{project_id}/scene-sketches", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
 def create_sketch(project_id: str, request: SketchRequest):
     with projects.project_errors():
         project = projects.load_project(project_id)
@@ -178,7 +179,7 @@ def image_response(project_id: str, asset_id: SceneId | None):
         "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox"})
 
 
-@router.post("/{project_id}/screenplay-sketches/stream")
+@router.post("/{project_id}/screenplay-sketches/stream", dependencies=AI_REQUEST_DEPENDENCIES)
 async def stream_screenplay_sketch(project_id: str, request: SketchRequest):
     return projects.project_stream(lambda: create_screenplay_sketch(project_id, request))
 

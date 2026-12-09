@@ -1,0 +1,34 @@
+"""Open FirstFrame's local databases with owner-only file access on POSIX."""
+
+import errno
+import os
+import sqlite3
+import stat
+from contextlib import suppress
+from pathlib import Path
+from threading import Lock
+
+_creation_lock = Lock()
+
+
+def _restrict_file(path: Path) -> None:
+    mode = path.lstat().st_mode
+    if not stat.S_ISREG(mode):
+        raise OSError(errno.EINVAL, "SQLite storage requires regular files", path)
+    if mode & 0o077:
+        path.chmod(stat.S_IMODE(mode) & ~0o077)
+
+
+def connect_private_sqlite(path: Path) -> sqlite3.Connection:
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name == "posix":
+        # Only the creator opens a non-SQLite descriptor. Close it before
+        # other threads connect, since closing it could release SQLite locks.
+        with _creation_lock, suppress(FileExistsError):
+            descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            os.close(descriptor)
+        _restrict_file(path)
+        for suffix in ("-wal", "-shm", "-journal"):
+            with suppress(FileNotFoundError):
+                _restrict_file(path.with_name(path.name + suffix))
+    return sqlite3.connect(path, timeout=10)

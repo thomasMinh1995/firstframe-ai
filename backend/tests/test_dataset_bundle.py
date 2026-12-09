@@ -1,5 +1,6 @@
 import copy
 import json
+import os
 import sqlite3
 
 import pytest
@@ -78,6 +79,8 @@ def test_round_trip_approved_reviews_history_and_demo_without_providers(
     source_files = {
         path: path.read_bytes() for path in source.directory.rglob("*") if path.is_file()
     }
+    monkeypatch.setenv("API_MAX_REQUEST_BYTES", "512")
+    assert len(raw) > 512
     client, directory = receiver(tmp_path, monkeypatch)
     prohibit_live_work(monkeypatch)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
@@ -92,6 +95,8 @@ def test_round_trip_approved_reviews_history_and_demo_without_providers(
     assert imported.status_code == 200, imported.text
     assert imported.json()["conflicts"] == []
     assert [path.name for path in directory.iterdir()] == ["reviews.sqlite3"]
+    if os.name == "posix":
+        assert (directory / "reviews.sqlite3").stat().st_mode & 0o077 == 0
     assert len(client.get("/api/datasets/samples").json()) == 3
     (scenario,) = client.get("/api/demo/scenarios?curated=true").json()
     assert (

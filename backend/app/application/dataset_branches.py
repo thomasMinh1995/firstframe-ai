@@ -20,6 +20,7 @@ from app.application.dataset_review import (
     fingerprint,
 )
 from app.application.dataset_sources import exported_values
+from app.application.sqlite_storage import connect_private_sqlite
 
 
 class BranchReview(Review):
@@ -106,7 +107,7 @@ def local_states(run_id: str, connection: sqlite3.Connection | None = None) -> l
     }
     store = ReviewStore()
     if connection is None and store.path.exists():
-        with closing(sqlite3.connect(store.path, timeout=10)) as reader, reader:
+        with closing(connect_private_sqlite(store.path)) as reader, reader:
             reader.execute("BEGIN")
             return _states(records, reader)
     return _states(records, connection)
@@ -181,7 +182,7 @@ def saved_branches(run_id: str, connection: sqlite3.Connection | None = None) ->
     if connection is None:
         if not store.path.exists():
             return []
-        with closing(sqlite3.connect(store.path, timeout=10)) as reader:
+        with closing(connect_private_sqlite(store.path)) as reader:
             return saved_branches(run_id, reader)
     if not connection.execute(
         "SELECT 1 FROM sqlite_master WHERE name='dataset_branches'"
@@ -271,7 +272,7 @@ def restore_branch(run_id: str, branch_id: str, token: str):
     store = ReviewStore()
     if not store.path.exists():
         raise ValueError("Không tìm thấy nhánh đã lưu.")
-    with closing(sqlite3.connect(store.path, timeout=10)) as connection, connection:
+    with closing(connect_private_sqlite(store.path)) as connection, connection:
         connection.execute("BEGIN IMMEDIATE")
         current = local_states(run_id, connection)
         if local_token(current) != token:
