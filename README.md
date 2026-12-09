@@ -211,6 +211,7 @@ Firebase Admin application default credentials, and the matching frontend Google
 configuration. Set `CORS_ORIGINS` to the trusted frontend origins when deployed.
 `ADMIN_UIDS` accepts a comma-separated allowlist for datasets and demos. Project
 ownership applies to administrators as well. The `/health` route remains public.
+Follow the [Google Login release checklist](docs/setup/google-login-release.md) before opening a hosted beta.
 
 To use Ollama without an OpenAI key:
 
@@ -364,7 +365,7 @@ See [the workflow plan](docs/plans/author-led-screenplay-workflow.md).
 
 - One active domain: Short Film Story Development.
 - Story plans, scene outlines, scene-level screenplay editing and PDF export have technical delivery; user acceptance and creative quality still need separate evidence.
-- No account authentication or production deployment. Progress/content checkpoints are supported; token-by-token previews are not implemented.
+- Google sign-in and server-side project ownership require Firebase configuration. Progress/content checkpoints are supported. Token-by-token previews are pending.
 - Storage belongs to the local backend; there is no account-based cloud sync.
 - Domain registration is currently static in the application service.
 - Implemented providers are OpenAI and local Ollama; Gemini and Claude are not integrated.
