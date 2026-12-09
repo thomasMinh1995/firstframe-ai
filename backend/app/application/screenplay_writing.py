@@ -16,11 +16,12 @@ from app.application.screenplay_context import (
 from app.application.progress import progress_step
 from app.application.provenance import scene_fields
 from app.application.screenplay_composition import (
-    can_compose, cast_names, composition_request, preserve_continuation_actions, render_composition,
-    speaker_addresses, speaker_voices,
+    can_compose, cast_names, composition_request, direct_address_problem,
+    preserve_continuation_actions, render_composition, required_request, speaker_addresses,
+    speaker_voices, validate_required_request,
 )
 
-PROMPT_VERSION = "screenplay-scene-v28-vietnamese-dialogue"
+PROMPT_VERSION = "screenplay-scene-v34-grounded-request-and-cut"
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/screenplay_scene_prompt.md"
 
 
@@ -35,26 +36,48 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
     speakers = cast_names([source]) if language == "Vietnamese" else []
     voices = speaker_voices(proposal, speakers) if speakers else {}
     addresses = speaker_addresses(proposal, speakers, voices, use_role_defaults=False) if len(speakers) == 2 else {}
+    turn = required_request(proposal, source, speakers, addresses) if not scoped and speakers else None
     unanswered = context.context.unanswered_questions()
     instructions = PROMPT.read_text(encoding="utf-8")
     if voices or addresses:
         instructions += (
             "\nIf a character speaks, write from that named speaker's point of view and goal. "
             "speaker_self_references is their own pronoun; speaker_addresses is how they call the other person. "
-            "Follow these saved choices over generic examples. Omit a pronoun when natural."
+            + ("Follow these saved choices over generic examples." if scoped else
+               "Use speaker_addresses[speaker] to call the listener, even at line end.")
+            + " Omit a pronoun when natural."
         )
     if unanswered:
         instructions += UNANSWERED_QUESTIONS_RULE
     if proposal.dialogue_only:
         instructions += "\nRevise spoken text only. Preserve the kind and exact speaker of every selected dialogue block."
+    if turn:
+        cue = f"{turn.address.capitalize()} {turn.words} được không?"
+        # Keep names and author-derived words in the story data.
+        request_beat = {"speaker": turn.speaker, "listener": turn.listener,
+                        "spoken_example": cue, "response_verb": turn.response_verb}
+        instructions += (
+            "\nThe required_request is a dialogue beat. Use its speaker and spoken example before "
+            "the listener performs the response action. The speaker is asking the listener to act."
+        )
+        if turn.ending:
+            subject, event = turn.ending
+            request_beat["final_state"] = f"{subject.capitalize()} chưa {event}."
+            instructions += (
+                " Include required_request.final_state as a sentence in the last action block. "
+                "Stop there. The event is still pending; never show or imply that it occurred."
+            )
     request = StructuredRequest(
         stage="screenplay_generation", instructions=instructions + (
             "\nRevise ONLY the selected block IDs. Return replacements with exact expected original kind/text/speaker and a replacement. "
             "Return every selected ID once; never add, remove, reorder blocks or change the heading. Preserve silence and open endings. "
             "Response contract: return only the JSON object with replacements required by the schema; no scene wrapper." if scoped else
-            '\nResponse contract: return exactly {"scene":{"heading":"...","blocks":[{"kind":"action","text":"...","speaker":""}]}}. '
-            'The scene wrapper is required. A dialogue block is {"kind":"dialogue","text":"spoken words","speaker":"character name"}. '
-            'Do not return IDs, a bare scene, a scenes array, markdown or commentary.'),
+            "\nKeep required silence. Speech is optional unless required by author_intent or a compatible author_request. "
+            "Put required speech in a dialogue block for the named speaker before the action that depends on it; "
+            "for a request, ask the intended actor to perform that action. "
+            "Write the spoken words. Do not report the speech as action. "
+            "Show the author's cut-point state in the last action block, then stop. "
+            "The scene wrapper is required: scene.heading and scene.blocks. No IDs or commentary."),
         input_text=json.dumps({
             "response_language": language,
             "story_plan": context.draft.model_dump(mode="json"),
@@ -70,13 +93,14 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
             "author_request": proposal.instructions,
             **({"speaker_self_references": voices} if voices else {}),
             **({"speaker_addresses": addresses} if addresses else {}),
+            **({"required_request": request_beat} if turn else {}),
             **({"unanswered_questions": unanswered} if unanswered else {}),
             **({"revision_scope": "blocks", "block_ids": proposal.block_ids,
                 "selected_blocks": [b.model_dump(mode="json") for b in target.blocks if b.id in proposal.block_ids]} if scoped else {}),
             "author_intent": context.context.ai_context(),
         }, ensure_ascii=False, separators=(",", ":")), response_model=BlockRevisionResult if scoped else SceneWritingResult)
-    composed = provider.metadata.model == 'qwen2.5:7b' and can_compose(proposal, language)
-    preserve_actions = (not composed and preserve_continuation_actions(proposal, source, position, language)
+    composed = not turn and provider.metadata.model == 'qwen2.5:7b' and can_compose(proposal, language)
+    preserve_actions = (not turn and not composed and preserve_continuation_actions(proposal, source, position, language)
                         and can_compose(proposal, language, preserve_actions=True))
     composed = composed or preserve_actions
     if composed:
@@ -106,6 +130,14 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
                 return proposal.model_copy(update={"scene": scene, "status": "ready", "model": result.model})
             output = (render_composition(request.response_model.model_validate(result.output.model_dump()), beats, language, json.loads(request.input_text))
                       if composed else SceneWritingResult.model_validate(result.output.model_dump()).scene)
+            if turn:
+                validate_required_request(output.blocks, turn)
+            if not composed and addresses:
+                for block in output.blocks:
+                    if block.kind == "dialogue" and (
+                        problem := direct_address_problem(block.text, addresses.get(block.speaker))
+                    ):
+                        raise ValueError(problem)
             validate_writing_language(output.model_dump(), request.input_text)
         except (ValidationError, ValueError) as error:
             raise MalformedProviderResponseError("Invalid single-scene screenplay", raw_output=result.raw_output) from error

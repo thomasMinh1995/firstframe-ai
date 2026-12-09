@@ -266,6 +266,23 @@ def test_explicit_address_overrides_family_defaults():
     assert speaker_addresses(p,['Hạnh','Nam'],voices)=={'Hạnh':'em','Nam':'chị'}
 
 
+@pytest.mark.parametrize(("address", "expected"), [
+    ("Tín là anh", {"Tín": "em", "Luân": "anh"}),
+    ("Mai là anh", {"Tín": "em"}),
+    ("Tín là anh, gọi Tín là bạn", {"Tín": "em"}),
+])
+def test_author_self_reference_and_named_address_after_comma(address, expected):
+    p = proposal(CASES[0])
+    p.source_screenplay.source_outline.source.context.constraints = [
+        "Tín tự xưng anh, gọi Luân là em.",
+        f"Luân tự xưng em, gọi {address}.",
+    ]
+    speakers = ["Tín", "Luân"]
+    voices = speaker_voices(p, speakers)
+    assert voices == {"Tín": "anh", "Luân": "em"}
+    assert speaker_addresses(p, speakers, voices, use_role_defaults=False) == expected
+
+
 def test_negative_or_conflicting_address_is_not_promoted_to_a_binding():
     p=proposal(CASES[0]);ctx=p.source_screenplay.source_outline.source.context
     ctx.constraints=['Mẹ xưng mẹ đừng gọi con là mẹ. Con gái xưng con.']
