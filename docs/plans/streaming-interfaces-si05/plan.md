@@ -22,4 +22,4 @@
 
 ## Bằng chứng
 
-[Báo cáo local](../../testing/streaming-interfaces-si05-2026-12-09.md): RED driver race và RED layout 320px, GREEN cùng ca rồi 15/15 case không lọc; 158 pytest, 34 bộ frontend, typecheck/lint/build/diff check đạt. Raw evidence giữ ngoài diff dưới `artifacts/streaming-interfaces-si05-2026-12-09`. Chờ mở PR, tự review và kết quả CI.
+[Báo cáo local](../../testing/streaming-interfaces-si05-2026-12-09.md): RED driver race và RED layout 320px, GREEN cùng ca rồi 15/15 case không lọc; 158 pytest, 34 bộ frontend, typecheck/lint/build/diff check đạt. Raw evidence giữ ngoài diff dưới `artifacts/streaming-interfaces-si05-2026-12-09`. PR [#292](https://github.com/thomasMinh1995/firstframe-ai/pull/292) vào `dev`; đã tự review diff GitHub và không có nhận xét tồn đọng. Source đã kiểm ở `ed653c745bcd948f88f966bef8b2287c971c2434`; theo dõi toàn bộ CI trên head mới nhất tại [PR checks](https://github.com/thomasMinh1995/firstframe-ai/pull/292/checks). Không merge.

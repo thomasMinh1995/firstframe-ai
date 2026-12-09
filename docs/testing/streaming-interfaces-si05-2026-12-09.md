@@ -28,4 +28,4 @@ Raw evidence ngoài diff: `artifacts/streaming-interfaces-si05-2026-12-09`, gồ
 
 ## Bàn giao
 
-PR, head đã review và trạng thái CI được ghi trong plan khi có kết quả. Không gọi AI thật, đo chất lượng sáng tác, deploy, nghiệm thu pilot/VoiceOver/IME thật hoặc merge trong lượt này.
+PR [#292](https://github.com/thomasMinh1995/firstframe-ai/pull/292), base `dev`, source commit `ed653c7` đã tự review; [CI theo head PR](https://github.com/thomasMinh1995/firstframe-ai/pull/292/checks). Raw evidence ghi snapshot head/checks cuối khi bàn giao. Không gọi AI thật, đo chất lượng sáng tác, deploy, nghiệm thu pilot/VoiceOver/IME thật hoặc merge trong lượt này.
