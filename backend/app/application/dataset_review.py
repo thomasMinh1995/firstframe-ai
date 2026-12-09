@@ -14,6 +14,7 @@ from app.application.dataset import get_dataset_store
 from app.application.dataset_corrections import apply_demo_corrections
 from app.application.dataset_sources import exported_values
 from app.application.demo import _project_pair, _read_recordings, scenarios
+from app.application.sqlite_storage import connect_private_sqlite
 
 
 class ExportedSample(BaseModel):
@@ -106,7 +107,7 @@ class ReviewStore:
     def reviews(self) -> dict[tuple[str, str], Review]:
         if not self.path.exists():
             return {}
-        with closing(sqlite3.connect(self.path, timeout=10)) as connection, connection:
+        with closing(connect_private_sqlite(self.path)) as connection, connection:
             if not connection.execute(
                 "SELECT 1 FROM sqlite_master WHERE name='reviews'"
             ).fetchone():
@@ -139,7 +140,7 @@ class ReviewStore:
     def history(self, run_id: str, digest: str) -> list[OutputVersion]:
         if not self.path.exists():
             return [OutputVersion(version=0, created_at=None, action="original")]
-        with closing(sqlite3.connect(self.path, timeout=10)) as connection, connection:
+        with closing(connect_private_sqlite(self.path)) as connection, connection:
             has_reviews = connection.execute(
                 "SELECT 1 FROM sqlite_master WHERE name='reviews'"
             ).fetchone()
@@ -156,8 +157,7 @@ class ReviewStore:
     def save(
         self, run_id: str, update: ReviewUpdate | OutputUpdate, *, restored_from: int | None = None
     ) -> Review:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(sqlite3.connect(self.path, timeout=10)) as connection, connection:
+        with closing(connect_private_sqlite(self.path)) as connection, connection:
             connection.execute(
                 "CREATE TABLE IF NOT EXISTS reviews (run_id TEXT, fingerprint TEXT, "
                 "data TEXT NOT NULL, PRIMARY KEY (run_id, fingerprint))"

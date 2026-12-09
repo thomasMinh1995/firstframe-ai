@@ -1,8 +1,10 @@
 # Local workflow datasets
 
-Every AI action through the HTTP API records a separate operation. The export is
-automatic; no browser download or second model call is needed. Project persistence,
-context selection, API response shapes, and the user's save controls are unchanged.
+Dataset recording defaults to off. Set `DATASET_RECORDING=on` in the backend
+environment for collection with the author's consent. When enabled, each supported
+AI action exports a separate operation automatically. Use the dataset tools to
+review and export recordings already collected. The OpenAI adapter requests
+`store: false` for Responses API calls.
 
 ## Storage and recovery
 
@@ -16,6 +18,10 @@ Each JSON file is replaced atomically, so a reader never sees a partially writte
 document. A file-export error leaves the SQLite recording available. Storage and
 export errors are logged without changing the outcome of the story operation.
 If both storage destinations are unavailable, recording cannot be guaranteed.
+
+On POSIX, FirstFrame restricts its project and dataset databases and SQLite
+journal files to their owner as it opens them. Run the backend with the
+account that owns these files.
 
 Rebuild per-run JSON files from SQLite, optionally producing a combined JSONL file:
 

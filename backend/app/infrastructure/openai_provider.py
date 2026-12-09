@@ -87,6 +87,7 @@ class OpenAIProvider:
                 model=self._config.model,
                 instructions=strict_json_instructions(request),
                 input=request.input_text,
+                store=False,
                 temperature=self._config.temperature,
                 **({"timeout": min(self._config.timeout_seconds, request.timeout_seconds)} if request.timeout_seconds is not None else {}),
             )

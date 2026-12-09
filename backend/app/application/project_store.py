@@ -6,6 +6,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from app.application.sqlite_storage import connect_private_sqlite
+
 
 class ProjectNotFound(Exception):
     pass
@@ -23,8 +25,7 @@ class ProjectStore:
 
     @contextmanager
     def _connect(self):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(self.path, timeout=10)
+        connection = connect_private_sqlite(self.path)
         try:
             with connection:
                 connection.execute(

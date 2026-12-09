@@ -36,6 +36,73 @@ def adopt(p,proposal):
     body['screenplay']['scenes']=[replacement if s['id']==proposal['target_scene_id'] else s for s in body['screenplay']['scenes']]
     body['screenplay_proposal_id']=proposal['id'];return body
 
+def test_whole_scene_writer_carries_required_dialogue_as_speech(writing):
+    client, provider, project, _ = writing
+    instructions = "Cần một lượt thoại của Con gái trước khi Cha đặt phong thư."
+    response = client.post(f"/api/projects/{project['id']}/screenplay-proposals", json={
+        "revision": project["revision"],
+        "request_id": str(uuid4()),
+        "target_scene_id": project["screenplay"]["scenes"][1]["id"],
+        "instructions": instructions,
+    })
+    assert response.status_code == 200, response.text
+    request, = provider.requests
+    assert request.response_model is SceneWritingResult
+    assert json.loads(request.input_text)["author_request"] == instructions
+    assert "Put required speech in a dialogue block for the named speaker" in request.instructions
+    assert "before the action that depends on it" in request.instructions
+    assert "for a request, ask the intended actor to perform that action" in request.instructions
+    assert "Keep required silence" in request.instructions
+    assert "Show the author's cut-point state in the last action block" in request.instructions
+    assert "Dialogue is optional" not in request.instructions
+    assert response.json()["screenplay"] == project["screenplay"]
+
+
+@pytest.mark.parametrize(("words", "status"), [
+    ("Anh có thể nhích chậu ra một chút không, em?", 502),
+    ("Anh nhích chậu giúp em một chút được không?", 200),
+    ("Nhích chậu giúp một chút được không?", 200),
+])
+def test_whole_scene_checks_direct_address_against_author_choice(writing, words, status):
+    client, provider, project, _ = writing
+    url = f"/api/projects/{project['id']}"
+
+    def set_author_choice(raw):
+        outline = raw["screenplay"]["source_outline"]
+        outline["scenes"][0]["characters"] = "Tín, Luân"
+        outline["source"]["context"]["constraints"] = [
+            "Tín tự xưng anh, gọi Luân là em. Luân tự xưng em, gọi Tín là anh.",
+        ]
+
+    routes.projects.get_project_store().update(project["id"], set_author_choice)
+    before = client.get(url).json()
+    provider.output = SceneWritingResult(scene={"heading": "Cửa nhà", "blocks": [
+        {"kind": "dialogue", "speaker": "Luân", "text": words},
+        {"kind": "action", "text": "Tín nhích chậu. Bánh trước vẫn chưa qua vạch."},
+    ]})
+    response = client.post(url + "/screenplay-proposals", json={
+        "revision": before["revision"],
+        "request_id": str(uuid4()),
+        "target_scene_id": before["screenplay"]["scenes"][0]["id"],
+        "instructions": "Luân phải lên tiếng nhờ Tín nhích chậu.",
+    })
+    request, = provider.requests
+    data = json.loads(request.input_text)
+    assert data["speaker_self_references"]["Luân"] == "em"
+    assert data["speaker_addresses"]["Luân"] == "anh"
+    stored = client.get(url).json()
+    proposal, = stored["screenplay_proposals"]
+    assert stored["screenplay"] == before["screenplay"]
+    assert response.status_code == status, proposal
+    if status == 502:
+        assert proposal["status"] == "failed"
+        assert proposal["error"] == "MalformedProviderResponseError"
+        assert proposal["scene"] is None
+    else:
+        assert proposal["status"] == "ready"
+        assert proposal["scene"]["blocks"][0]["text"] == words
+
+
 def test_preview_edit_adopt_reload_legacy_and_scope(writing):
     client,provider,p,text=writing;url=f"/api/projects/{p['id']}";calls=len(text.requests)
     result,request=generate(client,p);assert result.status_code==200,result.text
@@ -211,6 +278,7 @@ def test_recorded_short_scene_revision_fits_without_losing_source(scope):
     assert sent['target_scene_id'] == proposal.target_scene_id
     if scope == 'blocks':
         assert sent['selected_blocks'] == [script.scenes[-1].blocks[0].model_dump(mode='json')]
+        assert "Put required speech in a dialogue block" not in request.instructions
     size = len(request.input_text.encode()) + len(strict_json_instructions(request).encode())
     assert size <= 11776
 
@@ -337,3 +405,44 @@ def test_invalid_preview_rejected_without_breaking_project(writing,mutation):
     else:preview['blocks']=[block(text='x'*10000) for _ in range(21)]
     r=client.put(url,json={**payload(p),'screenplay_proposal_previews':{proposal['id']:preview}})
     assert r.status_code==422 and client.get(url).json()==p
+
+@pytest.mark.parametrize(("blocks", "status"), [
+    ([("dialogue", "Luân", "Anh nhích chậu một chút được không?"),
+      ("action", "", "Tín kéo chậu sát mép. Bánh trước vẫn chưa qua vạch.")], 200),
+    ([("dialogue", "Luân", "Anh nhích chậu được không?"),
+      ("action", "", "Tín kéo chậu sát mép. Bánh trước xe đạp của Luân vẫn chưa qua vạch gạch.")], 200),
+    ([("dialogue", "Luân", "Anh em, bánh xe anh hơi kẹt. Em có thể nhích chậu một chút không?"),
+      ("action", "", "Tín kéo chậu sát mép. Bánh trước vẫn chưa qua vạch.")], 502),
+    ([("action", "", "Luân xin Tín nhích chậu. Tín kéo chậu sát mép.")], 502),
+    ([("action", "", "Tín kéo chậu sát mép."),
+      ("dialogue", "Luân", "Anh nhích chậu một chút được không?")], 502),
+    ([("dialogue", "Tín", "Anh nhích chậu một chút được không?"),
+      ("action", "", "Tín kéo chậu sát mép.")], 502),
+    ([("dialogue", "Luân", "Anh nhích chậu được không?"),
+      ("action", "", "Tín kéo chậu sát mép. Bánh trước đã qua vạch, bánh sau vẫn chưa qua.")], 502),
+])
+def test_author_request_turn_must_address_actor_before_the_action(writing, blocks, status):
+    client, provider, project, _ = writing
+    url = f"/api/projects/{project['id']}"
+
+    def confirmed_request(raw):
+        outline = raw["screenplay"]["source_outline"]
+        source = outline["scenes"][0]
+        source.update(characters="Tín, Luân",
+                      action="Luân xin Tín nhích chậu. Tín kéo chậu sát mép gạch. Cắt trước khi bánh trước qua vạch.")
+        outline.setdefault("provenance", {})[f"m2:{source['id']}:action"] = {"origin": "author_input"}
+        outline["source"]["context"]["constraints"] = [
+            "Tín tự xưng anh, gọi Luân là em. Luân tự xưng em, gọi Tín là anh.",
+        ]
+
+    routes.projects.get_project_store().update(project["id"], confirmed_request)
+    before = client.get(url).json()
+    provider.output = SceneWritingResult(scene={"heading": "NỘI. CỬA NHÀ — CHIỀU", "blocks": [
+        {"kind": kind, "speaker": speaker, "text": text} for kind, speaker, text in blocks
+    ]})
+    response, _ = generate(client, before)
+    after = client.get(url).json()
+    assert after["screenplay"] == before["screenplay"]
+    assert len(provider.requests) == 1
+    assert response.status_code == status, after["screenplay_proposals"]
+    assert after["screenplay_proposals"][0]["status"] == ("ready" if status == 200 else "failed")
