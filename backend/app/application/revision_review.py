@@ -2,6 +2,7 @@
 
 import re
 from bisect import bisect_right
+from collections.abc import Sequence
 from difflib import SequenceMatcher
 from typing import Literal
 
@@ -14,6 +15,7 @@ BROWSER_WHITESPACE = (
     "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006"
     "\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 )
+INLINE_QUOTE = re.compile(r'“([^”\n]+)”|"([^"\n]+)"|«([^»\n]+)»')
 
 
 class CardReview(BaseModel):
@@ -50,9 +52,8 @@ def review_card_ids(context: dict) -> list[str]:
         card["id"] for card in context["cards"]]
 
 
-def _quote_matches_cards(check: GroundedDecisionCheck, context: dict, target: str | None = None) -> bool:
-    cited = set(check.card_ids)
-    if any(check.draft_quote in c["text"] for c in context["cards"]
+def _quote_matches_cards(quote: str, cited: set[str], context: dict, target: str | None = None) -> bool:
+    if any(quote in c["text"] for c in context["cards"]
            if c["id"] in cited and (target is None or c["id"] == target)):
         return True
     # Preserve original separators when a quote spans adjacent cited cards.
@@ -69,7 +70,7 @@ def _quote_matches_cards(check: GroundedDecisionCheck, context: dict, target: st
             if end > start:
                 offset = spans[start][0]
                 text = passage["text"][offset:spans[end - 1][1]]
-                for match in re.finditer(re.escape(check.draft_quote), text):
+                for match in re.finditer(re.escape(quote), text):
                     if target is None or any(ids[i] == target and passage["text"][
                         max(offset + match.start(), spans[i][0]):min(offset + match.end(), spans[i][1])
                     ].strip(BROWSER_WHITESPACE) for i in range(start, end)):
@@ -92,14 +93,14 @@ def validate_decision_checks(reviews: list[CardReview], checks: list[DecisionChe
                 or not review.suggestion.strip() and check.suggestion_comparison != "not_applicable"):
             raise MalformedProviderResponseError("Decision check has invalid evidence or an unsafe suggestion.")
         if isinstance(check, GroundedDecisionCheck):
-            if (check.draft_quote and not _quote_matches_cards(check, context)
+            if (check.draft_quote and not _quote_matches_cards(check.draft_quote, set(check.card_ids), context)
                     or not check.draft_quote and check.draft_comparison in {"aligned", "mismatch"}):
                 raise MalformedProviderResponseError("Decision check does not quote its cited draft evidence.")
     selected = next((c for c in checks if c.decision_id == review.decision_id), None)
     if selected is None or selected.draft_comparison == "not_applicable":
         raise MalformedProviderResponseError("Card review cites an unchecked or unrelated decision.")
     if (require_target_quote and isinstance(selected, GroundedDecisionCheck) and selected.draft_quote
-            and not _quote_matches_cards(selected, context, review.card_id)):
+            and not _quote_matches_cards(selected.draft_quote, set(selected.card_ids), context, review.card_id)):
         raise MalformedProviderResponseError("Card review quote does not touch its main target.")
     mismatches = {c.decision_id for c in checks if c.draft_comparison == "mismatch"}
     cited_evidence = set(selected.card_ids).intersection((review.card_id, review.related_card_id))
@@ -108,6 +109,34 @@ def validate_decision_checks(reviews: list[CardReview], checks: list[DecisionChe
     if review.comparison == "aligned" and (not cited_evidence or selected.draft_comparison != "aligned"
             or any(c.draft_comparison == "uncertain" for c in checks)):
         raise MalformedProviderResponseError("Card review contradicts its decision checks.")
+
+
+def validate_feedback_for_publication(review: CardReview, checks: list[GroundedDecisionCheck], context: dict) -> None:
+    cited = {review.card_id}
+    if review.related_card_id:
+        cited.add(review.related_card_id)
+    # The server displays the author's decision separately. A quote in the observation comes from the draft.
+    for match in INLINE_QUOTE.finditer(review.observation):
+        quote = next(group for group in match.groups() if group is not None)
+        if not _quote_matches_cards(quote, cited, context):
+            raise MalformedProviderResponseError("Card review observation quotes text outside its cited draft.")
+
+    if review.comparison == "uncertain" and review.suggestion and not review.suggestion.endswith("?"):
+        raise MalformedProviderResponseError("Uncertain feedback may ask the author a question.")
+    if review.comparison != "mismatch":
+        return
+
+    selected = next(check for check in checks if check.decision_id == review.decision_id)
+    if selected.suggestion_comparison != "aligned":
+        raise MalformedProviderResponseError("Card review did not verify the suggestion against the cited violation.")
+    if selected.draft_comparison == "mismatch":
+        return
+
+    story_order = [card_id for passage in context.get("passages", []) for card_id in passage["card_ids"]]
+    if selected.draft_comparison != "aligned" or not any(
+        {left, right} == cited for left, right in zip(story_order, story_order[1:])
+    ):
+        raise MalformedProviderResponseError("A weakness needs a confirmed violation or an adjacent continuity pair.")
 
 
 def card_spans(text: str) -> list[tuple[int, int]]:
@@ -139,7 +168,8 @@ def card_spans(text: str) -> list[tuple[int, int]]:
     return spans or [(0, len(text))]
 
 
-def review_context(draft: dict, previous: dict | None, author: dict, vietnamese: bool) -> dict:
+def review_context(draft: dict, previous: dict | None, author: dict, vietnamese: bool,
+                   *, open_questions: Sequence[str] = ()) -> dict:
     sections = draft["sections"]
     narrative = [i for i, s in enumerate(sections) if s["title"] in {"Beginning", "Middle", "Ending"}]
     path = narrative or list(range(len(sections)))
@@ -189,7 +219,7 @@ def review_context(draft: dict, previous: dict | None, author: dict, vietnamese:
                               or card["id"].startswith(f"section-{i}-part-")]}
                 for i in path]
     return {"cards": cards, "decisions": decisions, "neighbor_checks": neighbors,
-            "passages": passages,
+            "passages": passages, "open_questions": list(open_questions),
             "focus_card_ids": [card["id"] for card in cards if card["changed"]]}
 
 

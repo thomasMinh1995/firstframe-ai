@@ -18,7 +18,7 @@ from app.application.language import ResponseLanguage, resolve_response_language
 from app.application.prompt_loader import PromptLoader
 from app.application.revision_review import (
     CardReview, DecisionCheck, GroundedDecisionCheck, feedback_messages, revision_notes, review_context,
-    review_card_ids, validate_decision_checks,
+    review_card_ids, validate_decision_checks, validate_feedback_for_publication,
 )
 from app.core.artifacts import (
     ArtifactKind,
@@ -368,6 +368,7 @@ class LLMPlanningLayer(PlanningLayer):
                      "sections": [{"title": s.title, "content": s.content} for s in sections]},
                     None, json.loads(reasoning.creator_context),
                     _is_vietnamese_language(_find_note(reasoning, "Target response language")),
+                    open_questions=reasoning.open_questions,
                 )
             return _LLMPlanningArtifact(
                 metadata=_metadata(reasoning.metadata.domain_id, "planning"),
@@ -413,13 +414,8 @@ class LLMEvaluationLayer(EvaluationLayer):
                 raise MalformedProviderResponseError("Card review is missing grounded decision checks.")
             review = _expect_output(result.output, _TargetedRevisionReviewOutput)
             output = revision_evaluation(review, review_context)
-            # Apply this check to fresh model output; dataset edits keep their recorded contract.
-            main_review = review.reviews[0]
-            if main_review.comparison == "mismatch" and not any(
-                check.decision_id == main_review.decision_id and check.suggestion_comparison == "aligned"
-                for check in review.decision_checks
-            ):
-                raise MalformedProviderResponseError("Card review did not verify the suggestion against the cited violation.")
+            # Apply publication checks to fresh model output. Dataset edits keep their recorded contract.
+            validate_feedback_for_publication(review.reviews[0], review.decision_checks, review_context)
         else:
             output = _expect_output(result.output, _EvaluationOutput)
         metadata = _metadata(planning.metadata.domain_id, "evaluation")
@@ -890,6 +886,7 @@ def _evaluation_input(planning: PlanningArtifact, rubric: object) -> str:
         context = {"passages": [passage for passage in review_context.get("passages", [])
                                 if card_ids.intersection(passage["card_ids"])],
                    "decisions": review_context["decisions"], "cards": cards,
+                   "open_questions": review_context.get("open_questions", []),
                    "neighbor_checks": review_context["neighbor_checks"],
                    "focus_card_ids": review_context["focus_card_ids"]}
         return (_feedback_language_header(target_language) + "Card review context (JSON data):\n"

@@ -688,7 +688,7 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
                     project.idea, project.creator_answers(), constraints_for(project),
                     response_language=project.response_language, on_planned=keep_plan,
                     structured_review=True,
-                    pending_questions=tuple(q for q, a in zip(questions, project.answers) if not a.strip()),
+                    pending_questions=tuple(project.author_context.unanswered_questions()),
                 )
                 generation = project.plan_generations[-1]
                 generation.feedback = _to_response(run).evaluation
@@ -775,6 +775,7 @@ def review_project(project_id: str, request: RevisionRequest):
                     previous_draft.model_dump() if previous_draft else None,
                     context.model_dump(),
                     resolve_response_language(project.idea, project.response_language) == "Vietnamese",
+                    open_questions=context.unanswered_questions(),
                 ),
             )
             project.feedback = EvaluationResponse(
