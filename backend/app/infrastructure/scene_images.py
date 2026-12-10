@@ -1,6 +1,7 @@
 """One local image process; model downloads and setup are explicit operator tasks."""
 import io
 import os
+import re
 import signal
 import subprocess
 import tempfile
@@ -11,17 +12,21 @@ from uuid import UUID
 from dotenv import load_dotenv
 from PIL import Image
 
+from app.api.schemas.projects import SceneOutline, Screenplay
+from app.api.schemas.scenes import Scene
 from app.api.schemas.screenplays import ScriptScene
 from app.application.ai_provider import (
     MissingProviderConfigurationError,
     ProviderRequestError,
     ProviderTimeoutError,
 )
+from app.application.review_opposition import contains, normalized
+from app.application.screenplay_composition import cast_names, sentences as action_sentences
 
 ROOT = Path(__file__).resolve().parents[2] / ".data"
 MODEL = "filipstrand/Z-Image-Turbo-mflux-4bit"
-SKETCH_PROMPT_VERSION = "scene-sketch-direct-v3"
-SCREENPLAY_SKETCH_PROMPT_VERSION = "screenplay-sketch-direct-v1"
+SKETCH_PROMPT_VERSION = "scene-sketch-direct-v5"
+SCREENPLAY_SKETCH_PROMPT_VERSION = "screenplay-sketch-direct-v2"
 PARAMETERS = {"width": 768, "height": 432, "steps": 9, "seed": 42, "quantize": 4,
               "low_ram": True, "mlx_cache_limit_gb": 2, "timeout_seconds": 180,
               "model_revision": "b3a8f31115a11f2f9e2fa0bfbc8d78dcc3e6568b", "mflux_version": "0.23.0", "mlx_version": "0.32.4"}
@@ -132,24 +137,68 @@ class MfluxSceneProvider:
 
 
 SKETCH_STYLE = (
-    "An unfinished HAND-DRAWN GRAPHITE PENCIL LINE DRAWING on plain white paper, not a photograph. "
+    "A single full-frame HAND-DRAWN GRAPHITE PENCIL LINE DRAWING, not a photograph. "
     "Use visible thin, slightly irregular pencil contours, a few light hatch marks and large untouched white areas. "
-    "Faces and surroundings are drawn with economical lines, without photographic skin/fabric textures, "
-    "smooth photographic shading or solid black photographic shadows. One horizontal frame, one moment."
+    "All people, clothing, props and scenery are part of the same monochrome line drawing. "
+    "The frame depicts the scene itself. No sheet of paper, pencil, drawing in progress or inset frame."
 )
+FILM_LIMIT = re.compile(r"^(?:không|chỉ|no|only|never|without|do not)\b", re.I)
 
 
-def sketch_prompt(scene, context, instructions: str) -> str:
-    values = [scene.action, scene.characters, scene.location, scene.time]
-    values.extend(scene.staging_choices[key] for key in (
+def _cast_for_frame(scene, outline, action, speakers=()):
+    names = cast_names([scene])
+    speaking = {normalized(speaker) for speaker in speakers}
+    visible = [name for name in names if contains(action, normalized(name))
+               or normalized(name) in speaking]
+    origin = outline.provenance.get(f"m2:{scene.id}:characters") if outline else None
+    alone = any(contains(action, sign) for sign in ("một mình", "alone"))
+    use_visible = bool(visible and (alone or (origin and not origin.is_author_choice and origin.origin == "ai_proposal"))
+                       and not any(char.isdigit() for char in scene.characters))
+    cast = ", ".join(visible) if use_visible and visible != names else scene.characters
+    allowed = {normalized(name) for name in (visible if use_visible else names)} | speaking
+    excluded = ({normalized(name) for name in cast_names(outline.scenes)} - allowed) if allowed and outline else set()
+    return cast or ", ".join(dict.fromkeys(speakers)), excluded
+
+
+def _same_set_choices(scene: Scene, outline: SceneOutline | None) -> dict[str, str]:
+    choices = dict(scene.staging_choices)
+    if outline is None or not scene.location.strip():
+        return choices
+    index = next(i for i, item in enumerate(outline.scenes) if item.id == scene.id)
+    cast = set(map(normalized, cast_names([scene])))
+    time = normalized(scene.time)
+    for previous in reversed(outline.scenes[:index]):
+        if normalized(previous.location) != normalized(scene.location):
+            break
+        for key in ("setting", "color", "costume"):
+            if key == "costume" and (
+                not set(map(normalized, cast_names([previous]))) <= cast
+                or (time != normalized(previous.time) and time not in {"liền sau đó", "ngay sau đó", "continuous"})
+            ):
+                continue
+            if not choices.get(key) and (detail := previous.staging_choices.get(key)):
+                choices[key] = detail
+    return choices
+
+
+def _frame_limits(values, excluded):
+    return [value for value in values if value.strip() and not any(contains(value, name) for name in excluded)]
+
+
+def _author_limits(constraints, excluded):
+    # General restrictions can constrain a frame. Plot and duration notes are not scene action.
+    return _frame_limits([part for text in constraints for part in action_sentences(text) if FILM_LIMIT.match(part)],
+                         excluded)
+
+
+def sketch_prompt(scene, context, instructions: str, *, outline: SceneOutline | None = None) -> str:
+    cast, excluded = _cast_for_frame(scene, outline, scene.action)
+    staging = _same_set_choices(scene, outline)
+    details = [staging[key] for key in (
         "blocking", "performance", "setting", "lighting", "color", "costume", "composition", "shot", "angle", "moment"
-    ) if key in scene.staging_choices)
-    values.extend([scene.goal, scene.purpose, scene.viewer_intent, context.idea])
-    for decision in context.clarifications:
-        if decision.answer.strip():
-            values.extend([decision.question, decision.answer])
-    # Put source limits after refinements, without discarding or rewriting either.
-    values.extend([instructions, scene.keep_or_avoid, *context.constraints])
+    ) if key in staging]
+    limits_from_author = _frame_limits([scene.keep_or_avoid], excluded) + _author_limits(context.constraints, excluded)
+    values = [instructions, scene.action, scene.location, scene.time, *_frame_limits(details, excluded), *limits_from_author]
     sentences = [value if value.rstrip().endswith((".", "!", "?")) else value + "."
                  for value in values if value.strip()]
     limits = []
@@ -157,16 +206,31 @@ def sketch_prompt(scene, context, instructions: str) -> str:
         limits.append("Scene constraints take priority over depiction refinements.")
     if scene.staging_choices.get("color", "").strip():
         limits.append("Render stated colors through graphite tonal differences, keeping the drawing monochrome.")
-    limits.append("Do not invent an event or resolve an open ending. Only pencil strokes on white paper: "
+    limits.append("Do not invent an event or resolve an open ending. Use monochrome graphite across the whole frame: "
                   "no photograph, text, labels, captions, speech bubbles or panel grid.")
-    return "\n\n".join([SKETCH_STYLE, " ".join(sentences), " ".join(limits)])
+    cast_sentence = [f"On-screen cast for this frame only: {cast.rstrip('.')}."] if cast.strip() else []
+    return "\n\n".join([SKETCH_STYLE, *cast_sentence, " ".join(sentences), " ".join(limits)])
 
 
-def screenplay_sketch_prompt(scene: ScriptScene, constraints: list[str], instructions: str) -> str:
+def screenplay_sketch_prompt(scene: ScriptScene, screenplay: Screenplay, instructions: str) -> str:
     action = "\n".join(block.text for block in scene.blocks if block.kind == "action" and block.text.strip())
-    sections = [SKETCH_STYLE, f"Saved screenplay scene\n{scene.heading}\n{action}"]
+    outline = screenplay.source_outline
+    source = next(item for item in outline.scenes if item.id == scene.source_scene_id)
+    speakers = [block.speaker for block in scene.blocks if block.kind == "dialogue"]
+    cast, excluded = _cast_for_frame(source, outline, action, speakers)
+    sections = [SKETCH_STYLE]
+    if cast.strip():
+        sections.append(f"On-screen cast for this frame only: {cast.rstrip('.')}.")
+    sections.append(f"Saved screenplay scene\n{scene.heading}\n{action}")
+    # An author may have changed the location in the saved screenplay heading.
+    if normalized(scene.heading) == normalized(source.title) or contains(scene.heading, normalized(source.location)):
+        staging = _same_set_choices(source, outline)
+        design = _frame_limits([staging.get(key, "") for key in ("setting", "costume", "color", "lighting")], excluded)
+        if design:
+            sections.append("Saved visual details, when consistent with the saved screenplay action\n" + "\n".join(design))
     if instructions.strip():
         sections.append(f"Depiction request\n{instructions}")
+    constraints = _frame_limits([source.keep_or_avoid], excluded) + _author_limits(outline.source.context.constraints, excluded)
     if constraints:
         sections.append("Author constraints\n" + "\n".join(constraints))
     sections.append(

@@ -67,7 +67,7 @@ def create_sketch(project_id: str, request: SketchRequest):
         sketch = SceneSketch(id=request.request_id, scene_id=scene.id, created_at=datetime.now(UTC).isoformat(),
             source_revision=project.revision, source_content=project.content_key(),
             source_outline=outline.model_copy(deep=True), instructions=request.instructions,
-            prompt=sketch_prompt(scene, outline.source.context, request.instructions),
+            prompt=sketch_prompt(scene, outline.source.context, request.instructions, outline=outline),
             prompt_version=SKETCH_PROMPT_VERSION,
             model=provider.model, parameters=dict(provider.parameters))
         project.scene_sketches.append(sketch)
@@ -200,11 +200,10 @@ def create_screenplay_sketch(project_id: str, request: SketchRequest) -> Project
         check_sketch_slots(project.screenplay_sketches)
         screenplay = source.source_screenplay
         scene = next(s for s in screenplay.scenes if s.id == source.target_scene_id)
-        constraints = screenplay.source_outline.source.context.constraints
         provider = get_image_provider()
         sketch = ScreenplaySketch(
             id=request.request_id, created_at=datetime.now(UTC).isoformat(), source=source,
-            instructions=request.instructions, prompt=screenplay_sketch_prompt(scene, constraints, request.instructions),
+            instructions=request.instructions, prompt=screenplay_sketch_prompt(scene, screenplay, request.instructions),
             prompt_version=SCREENPLAY_SKETCH_PROMPT_VERSION, model=provider.model, parameters=dict(provider.parameters),
         )
         project.screenplay_sketches.append(sketch)

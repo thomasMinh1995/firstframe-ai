@@ -268,7 +268,8 @@ def test_prompt_is_bound_to_selected_saved_scene_and_keeps_legacy_history(sketch
     result=generate(client,ready)[0];assert result.status_code==200,result.text
     latest=result.json();item=latest["scene_sketches"][-1];prompt=item["prompt"]
     assert item["prompt_version"]==SKETCH_PROMPT_VERSION and item["prompt"]==provider.requests[-1]
-    assert all(value in prompt for value in (scenes[0]["action"],scenes[0]["characters"],scenes[0]["keep_or_avoid"],saved_source["context"]["idea"]))
+    assert all(value in prompt for value in (scenes[0]["action"],scenes[0]["characters"],scenes[0]["keep_or_avoid"]))
+    assert saved_source["context"]["idea"] not in prompt
     assert "NEIGHBOR_ONLY_SECRET_ACTION" not in prompt
     assert "CURRENT_M1_IDEA_MUST_NOT_REPLACE_SOURCE" not in prompt
     assert latest["scene_sketches"][0]["prompt"]=="Legacy JSON prompt kept verbatim."
