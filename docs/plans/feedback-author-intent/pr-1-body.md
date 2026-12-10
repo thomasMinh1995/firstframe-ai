@@ -1,9 +1,6 @@
 Closes #290
 Refs #96
 
-- [Phạm vi](docs/plans/feedback-author-intent/plan.md) và thay đổi — ___
-- RED trên dev — ___
-- GREEN và kiểm hồi quy — ___
-- Đối chiếu với model cục bộ — ___
-- Môi trường kiểm thử — ___
-- Tổng số dòng thêm và xóa — ___
+- [Phạm vi](docs/plans/feedback-author-intent/plan.md), thay đổi và tổng số dòng thêm và xóa — ___
+- RED trên dev, GREEN và kiểm hồi quy — ___
+- Đối chiếu qua API và môi trường kiểm thử — ___

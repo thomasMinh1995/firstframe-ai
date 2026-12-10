@@ -1,7 +1,7 @@
-"""Source-first review output for the local Vietnamese Qwen 7B critic."""
+"""Source-first review output for the local Vietnamese Qwen critics."""
 
 import re
-from typing import Literal
+from typing import ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
@@ -32,7 +32,13 @@ class _EditCheck(_Strict):
     effect: Literal["preserves_choice", "breaks_choice", "cannot_tell", "unaffected"]
 
 
+class _SingleEdit(_Strict):
+    before: str = Field(min_length=1, description="Chép đúng một đoạn nguyên văn cần sửa trên card chính.")
+    after: str = Field(description="Nội dung duy nhất thay vào đoạn đó. Để rỗng nếu bỏ đoạn đó.")
+
+
 class OrderedStoryReview(_Strict):
+    bound_edit: ClassVar[bool] = False
     draft_checks: _Strict
     assessment: _Assessment
 
@@ -41,13 +47,28 @@ class OrderedStoryReview(_Strict):
         edits = fields.pop("edit_checks", {})
         suggestion = fields.pop("question", fields.pop("suggestion", ""))
         primary, _, neighbor = fields.pop("anchor").partition("/")
-        review = CardReview(**fields, card_id=primary, related_card_id=neighbor or None, suggestion=suggestion)
-        draft_checks = self.draft_checks.model_dump()
-        if review.comparison == "mismatch" and (
-            edits.keys() != draft_checks.keys()
-        ):
-            raise MalformedProviderResponseError("The proposed edit did not check each author choice.")
         cards = {card["id"]: card["text"] for card in context["cards"]}
+        draft_checks = self.draft_checks.model_dump()
+        if self.bound_edit and fields["comparison"] == "aligned":
+            if fields["decision_id"] == "idea":
+                supported = [key for key, check in draft_checks.items() if key != "idea"
+                             and check["draft_comparison"] == "aligned" and check["evidence_card_id"] == primary]
+                if len(supported) > 1:
+                    raise MalformedProviderResponseError("Choose a specific supported author decision.")
+                if supported:
+                    fields["decision_id"] = supported[0]
+            if fields["decision_id"] != "idea":
+                fields["observation"] = draft_checks[fields["decision_id"]]["draft_reason"]
+        if isinstance(suggestion, dict):
+            before, after = suggestion["before"], suggestion["after"]
+            text = cards[primary]
+            start = text.find(before)
+            if start < 0 or start != text.rfind(before) or before == after:
+                raise MalformedProviderResponseError("The proposed edit must change one exact source span.")
+            suggestion = f"Đổi “{before}” thành “{after}”." if after else f"Bỏ “{before}”."
+        review = CardReview(**fields, card_id=primary, related_card_id=neighbor or None, suggestion=suggestion)
+        if review.comparison == "mismatch" and edits.keys() != draft_checks.keys():
+            raise MalformedProviderResponseError("The proposed edit did not check each author choice.")
         effects = {"preserves_choice": "aligned", "breaks_choice": "mismatch",
                    "cannot_tell": "uncertain", "unaffected": "not_applicable"}
         checks = []
@@ -64,7 +85,7 @@ class OrderedStoryReview(_Strict):
         return review, checks
 
 
-def ordered_story_review_schema(context: dict) -> type[OrderedStoryReview]:
+def ordered_story_review_schema(context: dict, *, bound_edit: bool = False) -> type[OrderedStoryReview]:
     scope = review_card_ids(context)
     cards = Literal[tuple(scope)]
     decision_ids = sorted((item["id"] for item in context["decisions"]), key=lambda key: key == "idea")
@@ -89,11 +110,12 @@ def ordered_story_review_schema(context: dict) -> type[OrderedStoryReview]:
     uncertain = create_model("Uncertain", __base__=anchor, comparison=(Literal["uncertain"], ...),
                              question=(str, Field(pattern=r"^(.*\?)?$")))
     mismatch = create_model("Mismatch", __base__=anchor, comparison=(Literal["mismatch"], ...),
-                            suggestion=(str, Field(min_length=1)),
+                            suggestion=(_SingleEdit if bound_edit else str, ... if bound_edit else Field(min_length=1)),
                             edit_checks=(edit_checks, ...))
-    return create_model("OrderedStoryReview", __base__=OrderedStoryReview,
-                        draft_checks=(draft_checks, ...),
-                        assessment=(aligned | uncertain | mismatch, ...))
+    model = create_model("OrderedStoryReview", __base__=OrderedStoryReview, draft_checks=(draft_checks, ...),
+                         assessment=(aligned | uncertain | mismatch, ...))
+    model.bound_edit = bound_edit
+    return model
 
 
 def conflicting_cut_review(context: dict) -> CardReview | None:

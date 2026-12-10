@@ -61,7 +61,7 @@ def _recorded_review_model(schema: dict) -> type[_RevisionReviewOutput]:
 def _review_model(step: dict) -> type[BaseModel] | None:
     schema = step.get("request", {}).get("response_schema", {})
     if schema.get("title") == "OrderedStoryReview":
-        return ordered_story_review_schema(card_review_context(step))
+        return ordered_story_review_schema(card_review_context(step), bound_edit="_SingleEdit" in schema.get("$defs", {}))
     if "reviews" in schema.get("properties", {}):
         return _recorded_review_model(schema)
     return OUTPUT_MODELS.get(step.get("stage"))

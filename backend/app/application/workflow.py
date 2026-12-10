@@ -415,7 +415,7 @@ class LLMEvaluationLayer(EvaluationLayer):
                 output = revision_evaluation(review, review_context)
         else:
             if ordered:
-                schema = ordered_story_review_schema(review_context)
+                schema = ordered_story_review_schema(review_context, bound_edit=compact)
                 prompt_name = "card_review_compact_vi" if compact else "card_review_ordered_vi"
             else:
                 schema = _card_review_schema(review_context) if review_context is not None else _EvaluationOutput

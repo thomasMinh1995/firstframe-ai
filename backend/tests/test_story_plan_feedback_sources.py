@@ -101,12 +101,15 @@ def test_review_publishes_only_supported_feedback(project_client, monkeypatch, c
 def test_qwen_checks_author_conflict_before_recommending_an_edit(conflict, model, monkeypatch):
     from test_ollama_provider import install_response
     from app.application.dataset_corrections import validate_corrections
+    from app.application.ordered_story_review import ordered_story_review_schema
     from app.application.revision_review import review_context
     from app.application.workflow import create_story_generation_service
     from app.core.artifacts import PlanSection
     from app.infrastructure.ollama_provider import OllamaProvider, OllamaProviderConfig
 
+    bound = model == "qwen3.5:9b-q4_K_M"
     scene = "Hà kéo rèm rồi buộc rèm lại."
+    before, after = scene, "Hà đứng trước rèm."
     author = {"idea": "Hai người chờ.", "clarifications": [],
               "constraints": ["Phim dừng trước khi Hà kéo rèm."]}
     if conflict:
@@ -125,7 +128,7 @@ def test_qwen_checks_author_conflict_before_recommending_an_edit(conflict, model
         "assessment": {
             "anchor": "section-0", "decision_id": "constraint-0",
             "comparison": "mismatch", "observation": "Hà đã kéo rèm sau điểm cắt đã chọn.",
-            "suggestion": correction,
+            "suggestion": {"before": before, "after": after} if bound else correction,
             "edit_checks": {
                 "idea": {"effect": "unaffected",
                          "suggestion_reason": "Bỏ một động tác không đổi tiền đề."},
@@ -135,25 +138,8 @@ def test_qwen_checks_author_conflict_before_recommending_an_edit(conflict, model
         },
     }
 
-    class Qwen(OllamaProvider):
-        requests = []
-
-        def request_structured(self, request):
-            self.requests.append(request)
-            assert not conflict, "Do not ask the critic to choose between opposite cut points."
-            assert request.response_model.__name__ == "OrderedStoryReview"
-            with pytest.raises(ValueError):
-                request.response_model.model_validate({
-                    **data, "assessment": {**data["assessment"], "suggestion": ""},
-                })
-            with pytest.raises(ValueError):
-                request.response_model.model_validate({
-                    **data, "assessment": {**data["assessment"], "edit_checks": {}},
-                })
-            return super().request_structured(request)
-
     calls = install_response(monkeypatch, {"done": True, "message": {"content": json.dumps(data)}})
-    provider = Qwen(OllamaProviderConfig(model=model))
+    provider = OllamaProvider(OllamaProviderConfig(model=model))
     evaluation = create_story_generation_service(provider).review(
         author["idea"], draft["title"], draft["logline"],
         (PlanSection(section_id="section-0", **draft["sections"][0]),),
@@ -162,18 +148,24 @@ def test_qwen_checks_author_conflict_before_recommending_an_edit(conflict, model
     note, = evaluation.revision_notes
     assert note.targets[0].quote == scene
     if conflict:
-        assert evaluation.passed is None and not provider.requests and not calls
+        assert evaluation.passed is None and not calls
         assert note.suggestion.endswith("?") and "Giới hạn 1" in note.observation and "Giới hạn 2" in note.observation
         return
-    assert evaluation.passed is False and note.suggestion == correction
-    request, = provider.requests
+    assert evaluation.passed is False
+    assert note.suggestion == (f"Đổi “{before}” thành “{after}”." if bound else correction)
     (_, options), = calls
-    assert options["json"].get("think") is (False if model == "qwen3.5:9b-q4_K_M" else None)
-    schema = request.response_model.model_json_schema()
+    sent = options["json"]
+    assert sent.get("think") is (False if bound else None)
+    schema = sent["format"]
+    assert schema["title"] == "OrderedStoryReview"
     fields = schema["$defs"]
     assert list(fields["DraftChecks"]["properties"]) == ["constraint-0", "idea"]
     assert list(fields["EditChecks"]["properties"]) == ["constraint-0", "idea"]
     assert next(iter(fields["_EditCheck"]["properties"])) == "suggestion_reason"
+    model_type = ordered_story_review_schema(context, bound_edit=bound)
+    for invalid in ({"suggestion": ""}, {"edit_checks": {}}):
+        with pytest.raises(ValueError):
+            model_type.model_validate({**data, "assessment": {**data["assessment"], **invalid}})
     step = dict(stage="evaluation", status="completed", output={},
-                request=dict(response_schema=schema, input_text=request.input_text))
+                request=dict(response_schema=schema, input_text=sent["messages"][1]["content"]))
     assert validate_corrections(dict(status="completed", steps=[step]), {"0": data}) == {"0": data}
