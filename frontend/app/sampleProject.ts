@@ -15,3 +15,17 @@ export const sampleSceneBlocks: ScriptBlock[] = [
   { id: "sample-3", kind: "action", speaker: "", text: "Huy ngẩng lên. Mẹ vẫn cúi rửa rổ." },
   { id: "sample-4", kind: "action", speaker: "", text: "Cậu lấy chiếc nón treo ở cửa. Ngoài sân, chân chống xe đạp bật lên một tiếng khô." },
 ];
+
+// The README demo saves a different scene from the opening scene shown at /sample.
+const demoDialogue = "Ngồi xuống ăn với mẹ đi.";
+export const landingExample = {
+  idea: "Mẹ nhắc muốn ăn vải đầu mùa. Huy đạp xe đi mua. Hai túi vải kéo lệch ghi đông nên cậu dắt xe về. Mẹ kéo ghế cho Huy ngồi cạnh.",
+  question: "Bạn muốn người xem nhận ra Huy quan tâm đến mẹ qua hành động nào?",
+  before: "Mẹ cảm ơn con đã đi mua vải.",
+  after: demoDialogue,
+  sceneHeading: "1. NỘI. BẾP NHÀ HUY – TRƯA",
+  sceneBlocks: [
+    { id: "demo-action", kind: "action", speaker: "", text: "Huy đặt hai túi vải lên bàn. Quai túi hằn trên tay cậu. Mẹ kéo ghế bên cạnh mình." },
+    { id: "demo-dialogue", kind: "dialogue", speaker: "MẸ", text: demoDialogue },
+  ] satisfies ScriptBlock[],
+};
