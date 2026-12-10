@@ -96,13 +96,15 @@ def test_review_publishes_only_supported_feedback(project_client, monkeypatch, c
             assert not any(item["severity"] == "warning" for item in reopened["feedback"]["findings"])
 
 
+@pytest.mark.parametrize("model", ["qwen2.5:7b", "qwen3.5:9b-q4_K_M"])
 @pytest.mark.parametrize("conflict", [True, False])
-def test_qwen_checks_author_conflict_before_recommending_an_edit(conflict):
-    from app.application.ai_provider import ProviderMetadata, StructuredResult
+def test_qwen_checks_author_conflict_before_recommending_an_edit(conflict, model, monkeypatch):
+    from test_ollama_provider import install_response
     from app.application.dataset_corrections import validate_corrections
     from app.application.revision_review import review_context
     from app.application.workflow import create_story_generation_service
     from app.core.artifacts import PlanSection
+    from app.infrastructure.ollama_provider import OllamaProvider, OllamaProviderConfig
 
     scene = "Hà kéo rèm rồi buộc rèm lại."
     author = {"idea": "Hai người chờ.", "clarifications": [],
@@ -133,13 +135,13 @@ def test_qwen_checks_author_conflict_before_recommending_an_edit(conflict):
         },
     }
 
-    class Qwen:
-        metadata = ProviderMetadata("ollama", "qwen2.5:7b")
+    class Qwen(OllamaProvider):
         requests = []
 
         def request_structured(self, request):
             self.requests.append(request)
             assert not conflict, "Do not ask the critic to choose between opposite cut points."
+            assert request.response_model.__name__ == "OrderedStoryReview"
             with pytest.raises(ValueError):
                 request.response_model.model_validate({
                     **data, "assessment": {**data["assessment"], "suggestion": ""},
@@ -148,9 +150,10 @@ def test_qwen_checks_author_conflict_before_recommending_an_edit(conflict):
                 request.response_model.model_validate({
                     **data, "assessment": {**data["assessment"], "edit_checks": {}},
                 })
-            return StructuredResult(request.response_model.model_validate(data), "qwen2.5:7b")
+            return super().request_structured(request)
 
-    provider = Qwen()
+    calls = install_response(monkeypatch, {"done": True, "message": {"content": json.dumps(data)}})
+    provider = Qwen(OllamaProviderConfig(model=model))
     evaluation = create_story_generation_service(provider).review(
         author["idea"], draft["title"], draft["logline"],
         (PlanSection(section_id="section-0", **draft["sections"][0]),),
@@ -159,11 +162,13 @@ def test_qwen_checks_author_conflict_before_recommending_an_edit(conflict):
     note, = evaluation.revision_notes
     assert note.targets[0].quote == scene
     if conflict:
-        assert evaluation.passed is None and not provider.requests
+        assert evaluation.passed is None and not provider.requests and not calls
         assert note.suggestion.endswith("?") and "Giới hạn 1" in note.observation and "Giới hạn 2" in note.observation
         return
     assert evaluation.passed is False and note.suggestion == correction
     request, = provider.requests
+    (_, options), = calls
+    assert options["json"].get("think") is (False if model == "qwen3.5:9b-q4_K_M" else None)
     schema = request.response_model.model_json_schema()
     fields = schema["$defs"]
     assert list(fields["DraftChecks"]["properties"]) == ["constraint-0", "idea"]

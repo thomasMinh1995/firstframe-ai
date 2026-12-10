@@ -405,8 +405,9 @@ class LLMEvaluationLayer(EvaluationLayer):
         if review_context is not None:
             prompt_name = "card_review_vi" if _is_vietnamese_language(target_language) else "card_review"
         provider = self._provider.metadata
+        compact = provider.model == "qwen3.5:9b-q4_K_M"
         ordered = (review_context is not None and _is_vietnamese_language(target_language)
-                   and provider.provider == "ollama" and provider.model == "qwen2.5:7b")
+                   and provider.provider == "ollama" and (compact or provider.model == "qwen2.5:7b"))
         conflict = conflicting_cut_review(review_context) if ordered else None
         if conflict:
             with progress_step("evaluation"):
@@ -415,12 +416,13 @@ class LLMEvaluationLayer(EvaluationLayer):
         else:
             if ordered:
                 schema = ordered_story_review_schema(review_context)
-                prompt_name = "card_review_ordered_vi"
+                prompt_name = "card_review_compact_vi" if compact else "card_review_ordered_vi"
             else:
                 schema = _card_review_schema(review_context) if review_context is not None else _EvaluationOutput
             raw = self._provider.request_structured(StructuredRequest(
                 instructions=self._prompt_loader.load(prompt_name, domain),
                 input_text=_evaluation_input(planning, rubric), response_model=schema, stage="evaluation",
+                think=False if ordered and compact else None,
             )).output
             if ordered and isinstance(raw, OrderedStoryReview):
                 review, output = ordered_revision_evaluation(raw, review_context)

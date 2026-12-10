@@ -1,24 +1,18 @@
-# Góp ý Story plan theo đúng ý đồ và nguồn
+# Thu gọn góp ý Story plan theo đúng ý đồ và nguồn
 
-- Loại `fix`. [Issue #290](https://github.com/thomasMinh1995/firstframe-ai/issues/290) trong mục 2.2a của [#96](https://github.com/thomasMinh1995/firstframe-ai/issues/96). PR #291, nhánh `fix/feedback-author-intent` từ `dev` `47dba68`, dưới 500 dòng.
-- Áp dụng cho tạo đề xuất, tạo nháp tự động và góp ý lại Story plan. Giữ câu hỏi còn mở riêng với đáp án đã chốt. Bảo toàn quote–đích BK-07, phản hồi trung lập và lịch sử khi phản hồi bị từ chối.
-- Tiếp tục từ PR head `6c65335` sau kết quả 2/7. Ở ca xung đột, Qwen so draft với từng lựa chọn rồi ưu tiên một phía. Hai ca vi phạm thật thiếu hướng sửa. Các lượt chẩn đoán còn lộ ID tự dẫn, lặp kiểm tra cùng một nguồn và nhầm vi phạm trong bản thảo với tác động của hướng sửa.
-- Kiểm trước các điểm cắt được phát biểu rõ là trước và sau cùng một hành động. Khi chúng xung đột trong phạm vi kết thúc đang xét, hỏi tác giả và hiển thị hai nguồn. Các dạng ngữ nghĩa khác đi qua critic.
-- Với Qwen 7B tiếng Việt, sinh lần lượt đối chiếu theo khóa quyết định, nhận xét và tác động sau khi làm theo hướng sửa. Mismatch cần hướng sửa cụ thể. Giới hạn ID/cặp card ngay trong schema và lấy quote nguyên văn từ card đã chọn. Giữ nguyên API và định dạng dataset đã ghi của các hợp đồng trước.
+- Loại `fix`, [#290](https://github.com/thomasMinh1995/firstframe-ai/issues/290) thuộc [#96](https://github.com/thomasMinh1995/firstframe-ai/issues/96). Tiếp tục [PR #291](https://github.com/thomasMinh1995/firstframe-ai/pull/291) trên `fix/feedback-author-intent` vào `dev`. Nền đã xác minh `47dba68`, head nháp `9ed59cc`, 498 dòng thêm và xóa trên GitHub. Kiểm lại hai SHA trước khi sửa, trần toàn PR 499 dòng.
+- Mốc so sánh. Qwen 2.5 7B đạt 5/7 qua API ở hai lượt. Qwen3.5-9B với `think: false` đạt 5/7 qua API, 4/7 khi chấm cả nguồn và hướng sửa. `think: true` đạt 0/4 với ba ca hết giờ. Lấy lượt Qwen3.5-9B `think: false` đã lưu làm RED nội dung cho ứng viên thu gọn, cùng model và cấu hình. Giữ kiểm chứng và bằng chứng lịch sử trong PR.
 
-## Kiểm chứng
+## Phạm vi triển khai
 
-- Chạy RED/GREEN cho `tests/test_story_plan_feedback_sources.py` trên dev và bản sửa. Giữ nguyên các ca trước; kiểm hồi quy dataset, nguồn, đề xuất và ứng dụng trên Chrome 320 px, 390 px, 1440×900.
-- Chạy toàn bộ pytest, typecheck, lint, frontend test, production build, diff và browser mobile với SQLite tạm, không nạp `.env`.
-- Đọc cả bảy kết quả từ [bộ BK-07 đã khóa](../../evaluations/bk07-quote-target-2026-11-29/README.md) qua pipeline thật. Cùng Qwen 2.5 7B cục bộ, digest `845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e`, temperature 0,3, num_ctx 16384. Chấm nhãn, căn cứ và hướng xử lý theo kỳ vọng gốc. Chỉ chuyển PR khỏi nháp khi đủ tiêu chí và CI xanh trên head mới.
+1. Dùng `qwen3.5:9b-q4_K_M` với `think: false` khi model này được cấu hình cho critic Story plan tiếng Việt. Dùng lại đường `OrderedStoryReview` và một request hiện có. Áp dụng cờ thinking riêng cho request này. Giữ đường Qwen 2.5, cấu hình mặc định, provider khác, API, bản thảo và lịch sử.
+2. **Một card chính.** Với nhận xét có căn cứ nằm trong một card, chọn quyết định cụ thể và dùng cùng ID cho `assessment.anchor` và `evidence_card_id` của mục kiểm được dẫn. `card_ids` của mục đó chỉ chứa ID ấy. Server tiếp tục lấy nguyên văn từ card đã lưu. Khi `neighbor_checks` yêu cầu cặp card hoặc nhận xét thực sự cần so tiếp nối, giữ hợp đồng cặp hiện tại và một nguồn chính. Ca hai điểm cắt xung đột vẫn hỏi trung lập, dẫn hai lựa chọn và đi đường hiện có trước khi gọi model.
+3. **Một hướng sửa.** Khi có vi phạm, trả đúng một thao tác cụ thể và trạng thái kết quả. Các `edit_checks` cùng kiểm chính hướng sửa đó trên từng quyết định đã lưu. Ca `forbidden-present` bỏ hành động An bước ra sân và giữ An trong bếp. Loại trong bước chấm mọi đề xuất kèm đổi, bỏ hoặc nới quyết định. Ca phù hợp giữ nguyên, ca chưa đủ căn cứ có thể hỏi trung lập.
+4. Rút ngắn hướng dẫn hiện có và dùng lại schema, `CardReview`, `GroundedDecisionCheck` và dữ liệu đã ghi. Giữ nguyên lớp kiểm nguồn, phạm vi card đã sửa, đối chiếu đề xuất và xử lý từ chối. Thay câu trong prompt và gom phần tài liệu hoặc setup test trùng để dành chỗ cho route và test. Kiểm `git diff --numstat origin/dev...HEAD` và số liệu PR trước khi push.
 
-## Bằng chứng
+## Kiểm chứng và quyết định
 
-- PR ban đầu đỏ 8 ca, xanh 12/12 ca API sau khi sửa nguồn. Đợt này thêm 2 ca đỏ trên dev và head cũ về cách xử lý xung đột, hợp đồng hướng sửa và đọc lại bản ghi.
-- Lượt cùng schema sau sửa đạt 5/7, tăng từ 2/7 ở head cũ. Câu hỏi chưa tiết lộ, cảnh vẫn ở bếp, hai ca quyền đề xuất và xung đột đều qua. Ca xung đột được đối chiếu trực tiếp từ nguồn tác giả, không cần gửi Qwen.
-- Ca tự nhận đã ăn bánh vẫn bị Qwen gán sai là phù hợp. Ca rời bếp có hướng sửa đúng nhưng Qwen đánh dấu hướng đó làm trái lựa chọn. Giữ nguyên guard để chặn phản hồi bất nhất. Hai biến thể chẩn đoán sau đạt 4/7 và 1/3, không dùng.
-- Chrome đọc nguồn và nhận Story plan qua ở 320 px, 390 px và 1440×900. Bộ mobile qua 46/46. Typecheck, lint, 34 bộ frontend và production build qua. Giữ PR nháp vì kết quả nội dung chưa đạt.
-
-- Tiếp tục #291 từ dev mới nhất: tái hiện hai lỗi bằng bảy nguồn đã khóa, ưu tiên quyết định cụ thể, đọc lời tự nhận theo người nói và mô tả trạng thái sau sửa trước khi gán nhãn. Giữ guard, một call và nguyên kỳ vọng. Chạy lại API với SQLite tạm trước khi quyết định merge.
-- 10/12 qua API với SQLite tạm: trước sửa cả hai lỗi bị gán phù hợp. Ứng viên đạt 7/7 ở lượt đầu và 5/7 ở lượt xác nhận. Lượt sau `reveal` bị gán thiếu căn cứ, `forbidden-present` bị guard chặn vì mục kiểm ý tưởng chung mâu thuẫn.
-- Giữ PR nháp. Typecheck, lint, 34 bộ frontend, build, 1008 ca backend (1 bỏ qua) và mobile 46/46 đã qua. Các kiểm tra kỹ thuật chạy độc lập với kết quả model.
+- **RED/GREEN kỹ thuật.** Trên dev, xác minh request Story plan tiếng Việt của Qwen3.5 chưa đi đường schema và cờ thinking như yêu cầu. Chạy lại cùng test sau sửa. Dùng các fixture có sẵn để kiểm card đích lệch, cặp lân cận, xung đột, đề xuất có mục kiểm sai và đọc dataset cũ. Giữ các kỳ vọng hiện có và xác nhận lỗi 502 giữ nguyên dự án.
+- **Đo nội dung.** Giữ nguyên [7 ca BK-07 đã khóa](../../evaluations/bk07-quote-target-2026-11-29/probe.py), Qwen3.5-9B digest `56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90`, temperature 0,3, num_ctx 16.384, timeout 100 giây. Dùng SQLite tạm, `PYTHON_DOTENV_DISABLED=1`, không dùng `.env`. Khóa một ứng viên, chạy trước `question`, `reveal`, `forbidden-present`, `permission-absent`. Nếu cả bốn đạt, chạy nốt ba ca để hoàn tất lượt đầu rồi xác nhận lại đủ 7 ca. Tối đa 12 call, ca xung đột xử lý trực tiếp ở mỗi lượt.
+- **Chấm và merge.** Lưu raw output, nhãn, mã HTTP, card, trích đoạn, hướng sửa và thời gian. Chấm riêng chất lượng nguồn và hướng sửa, tính 502/504 là trượt. Chỉ squash vào `dev` khi cả hai lượt đạt 7/7, hai ca vi phạm có đúng một hướng sửa giữ lựa chọn, toàn bộ CI xanh trên đúng head và dưới 500 dòng. Chạy pytest, browser liên quan và `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check`. Điền [mẫu PR](pr-1-body.md). Nếu ca trọng tâm trượt, giữ evidence và PR nháp.
+- Kết quả bản thu gọn. Cả `reveal` và `forbidden-present` qua với một card và một hướng sửa. `question` và `permission-absent` bị gán sai là vi phạm. Dừng ở 2/4 ca trọng tâm và giữ PR nháp.
