@@ -43,6 +43,8 @@ class StructuredRequest:
     response_model: type[BaseModel]
     stage: str = ""
     timeout_seconds: float | None = None
+    prompt_name: str | None = None
+    prompt_variant: str | None = None
 
 
 @dataclass(frozen=True)

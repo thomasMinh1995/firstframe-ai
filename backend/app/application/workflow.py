@@ -16,6 +16,7 @@ from app.application.progress import progress_step
 from app.application.knowledge_loader import KnowledgeLoader
 from app.application.language import ResponseLanguage, resolve_response_language
 from app.application.prompt_loader import PromptLoader
+from app.application.workflow_tracing import TracedStoryProvider
 from app.application.revision_review import (
     CardReview, DecisionCheck, GroundedDecisionCheck, feedback_messages, revision_notes, review_context,
     review_card_ids, validate_decision_checks,
@@ -355,6 +356,8 @@ class LLMPlanningLayer(PlanningLayer):
                 input_text=input_text,
                 response_model=_PlanningOutput,
                 stage="planning",
+                prompt_name="story_planner",
+                prompt_variant=self._prompt_loader.variant,
             )
         )
         with progress_step("planning_structure"):
@@ -406,6 +409,8 @@ class LLMEvaluationLayer(EvaluationLayer):
                 input_text=_evaluation_input(planning, rubric),
                 response_model=_card_review_schema(review_context) if review_context is not None else _EvaluationOutput,
                 stage="evaluation",
+                prompt_name=prompt_name,
+                prompt_variant=self._prompt_loader.variant,
             )
         )
         if review_context is not None:
@@ -590,7 +595,7 @@ def create_story_generation_service(
     provider: StructuredProvider | None = None,
 ) -> StoryGenerationService:
     selected_provider = provider if provider is not None else create_provider()
-    selected_provider = recording_provider(selected_provider)
+    selected_provider = recording_provider(TracedStoryProvider(selected_provider))
     metadata = selected_provider.metadata
     qwen_profile = metadata.provider == "ollama" and metadata.model == "qwen2.5:3b"
     prompt_loader = PromptLoader(variant="ollama-qwen2.5-3b" if qwen_profile else None)

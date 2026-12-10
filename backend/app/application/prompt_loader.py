@@ -15,6 +15,10 @@ class PromptLoader:
         self._variant = variant
         self._cache: dict[tuple[str, str], str] = {}
 
+    @property
+    def variant(self) -> str:
+        return self._variant or "default"
+
     def load(self, logical_name: str, domain: DomainPlugin) -> str:
         domain_id = domain.metadata.domain_id
         cache_key = (domain_id, logical_name)

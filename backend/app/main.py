@@ -1,5 +1,8 @@
+import asyncio
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
-from app.api.routes.draft_runs import router as draft_runs_router, lifespan
+from app.api.routes.draft_runs import router as draft_runs_router, lifespan as draft_lifespan
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware import Middleware
 
@@ -16,6 +19,16 @@ from app.api.routes.projects import router as projects_router
 from app.api.routes.screenplay_reviews import router as screenplay_reviews_router
 from app.api.routes.screenplays import router as screenplays_router
 from app.api.routes.scene_sketches import router as scene_sketches_router
+from app.application.workflow_tracing import TRACE_ID_HEADER, flush_workflow_traces
+
+
+@asynccontextmanager
+async def lifespan(app):
+    try:
+        async with draft_lifespan(app):
+            yield
+    finally:
+        await asyncio.to_thread(flush_workflow_traces)
 
 
 def create_app() -> FastAPI:
@@ -34,7 +47,7 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
-        expose_headers=["Content-Disposition", "Retry-After"],
+        expose_headers=["Content-Disposition", "Retry-After", TRACE_ID_HEADER],
     )
     app.include_router(auth_router)
     app.include_router(draft_runs_router)
