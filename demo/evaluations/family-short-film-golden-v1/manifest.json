@@ -1,0 +1,37 @@
+{
+  "id": "family-short-film-golden",
+  "version": "v1",
+  "metric_version": "v1",
+  "target_duration_seconds": [
+    120,
+    180
+  ],
+  "case_count": 6,
+  "working_set": {
+    "file": "cases.json",
+    "sha256": "9c566eb23c909e2f37d7585d637fba009294aa0c8adad6fabc9572d0ac65c727",
+    "regression_ids": [
+      "chiec-khoa-keo",
+      "chiec-cuc-ao"
+    ],
+    "development_ids": [
+      "bat-canh-de-phan",
+      "chau-hung-qua-nguong-cua"
+    ]
+  },
+  "holdout": {
+    "file": "holdout.json",
+    "access": "explicit_qa_file",
+    "case_ids": [
+      "kiem-cuoi-a",
+      "kiem-cuoi-b"
+    ],
+    "sha256": "7597b806033aee759feeb1f3de531859a0fbeaffde1dcaff330e991e4193085c"
+  },
+  "evidence_by_stage": {
+    "story_plan": "Mở, thân, kết và mỗi điểm chuyển đã chốt ở mức khung truyện.",
+    "outline": "Mốc vào, thứ tự việc làm, điểm dừng và trạng thái người/vật của từng cảnh.",
+    "writer": "Khối hành động, người nói, nguyên văn câu khóa và vị trí nhịp cắt.",
+    "pdf": "Thứ tự và điểm dừng theo đúng snapshot Writer đã xuất."
+  }
+}
