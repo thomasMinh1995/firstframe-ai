@@ -14,10 +14,10 @@ class _Strict(BaseModel):
 
 
 class _DraftCheck(_Strict):
+    draft_reason: str = Field(min_length=1, description="Chi tiết đã xảy ra và liên hệ với quyết định này.")
     draft_comparison: Literal["aligned", "mismatch", "uncertain", "not_applicable"]
     card_ids: list[str]
     evidence_card_id: str | None
-    draft_reason: str = Field(min_length=1)
 
 
 class _Assessment(_Strict):
@@ -28,8 +28,8 @@ class _Assessment(_Strict):
 
 
 class _EditCheck(_Strict):
+    suggestion_reason: str = Field(min_length=1, description="Nêu điều còn xảy ra sau khi thực hiện đề xuất.")
     effect: Literal["preserves_choice", "breaks_choice", "cannot_tell", "unaffected"]
-    suggestion_reason: str = Field(min_length=1)
 
 
 class OrderedStoryReview(_Strict):
@@ -67,7 +67,7 @@ class OrderedStoryReview(_Strict):
 def ordered_story_review_schema(context: dict) -> type[OrderedStoryReview]:
     scope = review_card_ids(context)
     cards = Literal[tuple(scope)]
-    decision_ids = [item["id"] for item in context["decisions"]]
+    decision_ids = sorted((item["id"] for item in context["decisions"]), key=lambda key: key == "idea")
     decisions = Literal[tuple(decision_ids)]
     neighbors = context["neighbor_checks"]
     order = [key for passage in context.get("passages", []) for key in passage["card_ids"]]

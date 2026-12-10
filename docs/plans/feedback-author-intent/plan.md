@@ -1,6 +1,6 @@
 # Góp ý Story plan theo đúng ý đồ và nguồn
 
-- Loại `fix`. [Issue #290](https://github.com/thomasMinh1995/firstframe-ai/issues/290) trong mục 2.2a của [#96](https://github.com/thomasMinh1995/firstframe-ai/issues/96). PR #291, nhánh `fix/feedback-author-intent` từ `dev` `492ed01`, dưới 500 dòng.
+- Loại `fix`. [Issue #290](https://github.com/thomasMinh1995/firstframe-ai/issues/290) trong mục 2.2a của [#96](https://github.com/thomasMinh1995/firstframe-ai/issues/96). PR #291, nhánh `fix/feedback-author-intent` từ `dev` `47dba68`, dưới 500 dòng.
 - Áp dụng cho tạo đề xuất, tạo nháp tự động và góp ý lại Story plan. Giữ câu hỏi còn mở riêng với đáp án đã chốt. Bảo toàn quote–đích BK-07, phản hồi trung lập và lịch sử khi phản hồi bị từ chối.
 - Tiếp tục từ PR head `6c65335` sau kết quả 2/7. Ở ca xung đột, Qwen so draft với từng lựa chọn rồi ưu tiên một phía. Hai ca vi phạm thật thiếu hướng sửa. Các lượt chẩn đoán còn lộ ID tự dẫn, lặp kiểm tra cùng một nguồn và nhầm vi phạm trong bản thảo với tác động của hướng sửa.
 - Kiểm trước các điểm cắt được phát biểu rõ là trước và sau cùng một hành động. Khi chúng xung đột trong phạm vi kết thúc đang xét, hỏi tác giả và hiển thị hai nguồn. Các dạng ngữ nghĩa khác đi qua critic.
@@ -18,3 +18,5 @@
 - Lượt cùng schema sau sửa đạt 5/7, tăng từ 2/7 ở head cũ. Câu hỏi chưa tiết lộ, cảnh vẫn ở bếp, hai ca quyền đề xuất và xung đột đều qua. Ca xung đột được đối chiếu trực tiếp từ nguồn tác giả, không cần gửi Qwen.
 - Ca tự nhận đã ăn bánh vẫn bị Qwen gán sai là phù hợp. Ca rời bếp có hướng sửa đúng nhưng Qwen đánh dấu hướng đó làm trái lựa chọn. Giữ nguyên guard để chặn phản hồi bất nhất. Hai biến thể chẩn đoán sau đạt 4/7 và 1/3, không dùng.
 - Chrome đọc nguồn và nhận Story plan qua ở 320 px, 390 px và 1440×900. Bộ mobile qua 46/46. Typecheck, lint, 34 bộ frontend và production build qua. Giữ PR nháp vì kết quả nội dung chưa đạt.
+
+- Tiếp tục #291 từ dev mới nhất: tái hiện hai lỗi bằng bảy nguồn đã khóa, ưu tiên quyết định cụ thể, đọc lời tự nhận theo người nói và mô tả trạng thái sau sửa trước khi gán nhãn. Giữ guard, một call và nguyên kỳ vọng. Chạy lại API với SQLite tạm trước khi quyết định merge.

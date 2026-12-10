@@ -164,7 +164,11 @@ def test_qwen_checks_author_conflict_before_recommending_an_edit(conflict):
         return
     assert evaluation.passed is False and note.suggestion == correction
     request, = provider.requests
+    schema = request.response_model.model_json_schema()
+    fields = schema["$defs"]
+    assert list(fields["DraftChecks"]["properties"]) == ["constraint-0", "idea"]
+    assert list(fields["EditChecks"]["properties"]) == ["constraint-0", "idea"]
+    assert next(iter(fields["_EditCheck"]["properties"])) == "suggestion_reason"
     step = dict(stage="evaluation", status="completed", output={},
-                request=dict(response_schema=request.response_model.model_json_schema(),
-                             input_text=request.input_text))
+                request=dict(response_schema=schema, input_text=request.input_text))
     assert validate_corrections(dict(status="completed", steps=[step]), {"0": data}) == {"0": data}
