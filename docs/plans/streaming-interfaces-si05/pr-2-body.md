@@ -11,4 +11,4 @@ Validation:
 - Isolated baseline: dev `43b2efda8467299784f4070bd74169450fc790a6`, branch `docs/si05-merged-status`.
 - Scope: documentation only; the original workspace and runtime files are unchanged.
 
-Net PR size: 50 lines added + deleted; no runtime, test or lockfile changes.
+Net PR size: 52 lines added + deleted; no runtime, test or lockfile changes.

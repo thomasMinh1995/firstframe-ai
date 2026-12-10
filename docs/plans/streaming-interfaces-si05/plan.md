@@ -40,3 +40,5 @@
 - Sau khi mở PR: tự review diff, giữ tổng dòng dưới 500, đợi mọi CI áp dụng xanh trên head cuối rồi squash vào `dev` theo yêu cầu. Xác nhận commit squash là tổ tiên của `dev`; không reset/stash/checkout workspace chính.
 
 Kiểm local cho PR docs: typecheck/lint/34 bộ frontend/build/diff check và links/anchors đều đạt trong clone cách ly. RED/GREEN N/A. Snapshot status cùng hash 54 file đang sửa trong workspace gốc khớp trước/sau kiểm.
+
+Bằng chứng xuất bản: [PR docs #294](https://github.com/thomasMinh1995/firstframe-ai/pull/294), base `dev`; xem [CI theo head PR](https://github.com/thomasMinh1995/firstframe-ai/pull/294/checks) và commit squash trong PR. Chỉ gồm bốn file docs; không đổi source/test/lockfile.
