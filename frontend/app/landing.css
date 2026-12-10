@@ -1,0 +1,49 @@
+.landing .landing-inner {
+  width: min(100% - 2rem, 70rem);
+  margin-inline: auto;
+}
+
+.landing .landing-hero {
+  padding-block: clamp(3rem, 9vw, 8rem);
+}
+
+.landing .landing-split {
+  display: grid;
+  align-items: start;
+  gap: clamp(1.5rem, 5vw, 5rem);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.landing h1 {
+  margin-block: 0 1.25rem;
+  font-size: clamp(2.15rem, 5vw, 4.5rem);
+  line-height: 1.12;
+}
+
+.landing .landing-hero p,
+.landing .landing-section p {
+  line-height: 1.65;
+}
+
+.landing .landing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin-top: 1.5rem;
+}
+
+.landing .landing-section {
+  padding-block: clamp(2.5rem, 6vw, 5rem);
+}
+
+.landing .landing-script {
+  margin: 0;
+  padding: clamp(1rem, 4vw, 2.25rem);
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 761px) {
+  .landing .landing-split {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+}
