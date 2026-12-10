@@ -152,7 +152,7 @@ def _cast_for_frame(scene, outline, action, speakers=()):
                or normalized(name) in speaking]
     origin = outline.provenance.get(f"m2:{scene.id}:characters") if outline else None
     alone = any(contains(action, sign) for sign in ("một mình", "alone"))
-    use_visible = bool(visible and (alone or not (origin and origin.is_author_choice))
+    use_visible = bool(visible and (alone or (origin and not origin.is_author_choice and origin.origin == "ai_proposal"))
                        and not any(char.isdigit() for char in scene.characters))
     cast = ", ".join(visible) if use_visible and visible != names else scene.characters
     allowed = {normalized(name) for name in (visible if use_visible else names)} | speaking
@@ -229,7 +229,7 @@ def screenplay_sketch_prompt(scene: ScriptScene, screenplay: Screenplay, instruc
         staging = _same_set_choices(source, outline)
         design = _frame_limits([staging.get(key, "") for key in ("setting", "costume", "color", "lighting")], excluded)
         if design:
-            sections.append("Saved visual details\n" + "\n".join(design))
+            sections.append("Saved visual details, when consistent with the saved screenplay action\n" + "\n".join(design))
     if instructions.strip():
         sections.append(f"Depiction request\n{instructions}")
     constraints = _frame_limits([source.keep_or_avoid], excluded) + _author_limits(outline.source.context.constraints, excluded)

@@ -58,3 +58,23 @@ def test_image_prompt_uses_current_cast_and_keeps_same_set(sketches, screenplay)
     assert "Huy" in opening and "Bà Lan" in ending and "Huy" in ending
     assert all("Bàn gỗ có vân và chiếc áo sơ mi trắng." in prompt for prompt in (opening, ending))
     assert "chiếc cúc lỏng" not in ending
+
+
+def test_keeps_silent_author_cast_and_avoids_reusing_costume_next_day(sketches):
+    client, provider, project, _ = sketches
+    first, second = project["scene_outline"]["scenes"]
+    first.update(characters="Huy, Bà Lan", location="Bàn ăn", time="Tối",
+                 action="Huy nhấc chiếc áo lên.",
+                 staging_choices={"setting": "Bàn gỗ viền vuông.", "costume": "Huy mặc áo đỏ tối nay."})
+    second.update(characters="Huy, Bà Lan", location="Bàn ăn", time="Sáng hôm sau",
+                  action="Bà Lan đặt áo lên bàn.", staging_choices={})
+    url = f"/api/projects/{project['id']}"
+    project = client.put(url, json=update(project, [first, second])).json()
+    response = client.post(url + "/scene-sketches", json={
+        "revision": project["revision"], "request_id": str(uuid4()), "scene_id": second["id"], "instructions": "",
+    })
+    assert response.status_code == 200, response.text[:300]
+    prompt, = provider.requests
+    assert "Huy, Bà Lan" in prompt
+    assert "Bàn gỗ viền vuông." in prompt
+    assert "Huy mặc áo đỏ tối nay." not in prompt
