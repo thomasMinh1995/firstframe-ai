@@ -99,7 +99,8 @@ def plan_short_film_scene(proposal, source, target, position):
     seconds += position < remainder
     previous = script.scenes[position - 1].blocks if position else []
     response_model = create_model("ShortFilmSceneDetails", details=(
-        list[Annotated[str, Field(min_length=8, max_length=460)]],
+        list[Annotated[str, Field(min_length=8, max_length=460,
+                                 description="Chi tiết diễn xuất xảy ra ngay trước mốc, không kể lại mốc.")]],
         Field(min_length=len(actions), max_length=len(actions)),
     ))
     scene_limits = source.keep_or_avoid
@@ -110,13 +111,15 @@ def plan_short_film_scene(proposal, source, target, position):
     request = StructuredRequest(
         stage="screenplay_generation",
         instructions=(
-            "Write Vietnamese screenplay action for a real short film. Use only the supplied people, place and props. "
-            "For every approved beat, write one or two new visible micro-actions that occur immediately BEFORE "
-            "that beat. The application inserts the approved action after your detail. Do not retell any approved "
-            "action or perform later steps early. Develop the situation through real movements, effort or a change "
-            "of attention. Make a pause observable. Do not invent speech, answers, departures or additional events. "
-            "The application closes on the final approved action and adds reserved dialogue if specified. "
-            "Write details as finished Vietnamese sentences. Return only the ordered details array."
+            "Viết chi tiết diễn xuất ngắn bằng tiếng Việt cho từng mục trong approved_beats. "
+            "Mỗi chi tiết cho thấy tay, ánh nhìn, tư thế hoặc sức lực thay đổi thế nào ngay trước mốc đó. "
+            "Ứng dụng tự viết nguyên văn mốc sau chi tiết của bạn. Không kể lại mốc ở bất kỳ vị trí nào. "
+            "Ví dụ, nếu mốc là 'An đóng ngăn kéo', hãy viết 'An tì lòng bàn tay lên mép gỗ, vai hơi nhô ra trước.'. "
+            "Chỉ dùng người, vật và nơi trong dữ liệu, ví dụ không phải nội dung phim. "
+            "Mỗi mục dài một hoặc hai câu, viết một chuyển động nhỏ khác biệt để giữ nhịp diễn. "
+            "Giữ vật ở cùng chỗ và giữ đúng trạng thái trước mốc. Không cho ai bước vào, rời đi, "
+            "lặp thao tác, lên tiếng hoặc thực hiện hành động của mốc sau. "
+            "Dừng ở nhịp cuối đã lưu. Ứng dụng tự thêm câu kết nếu đã chốt. Trả mảng details đúng thứ tự."
         ),
         input_text=json.dumps({
             "allowed_cast": cast, "location": source.location, "time": source.time,
