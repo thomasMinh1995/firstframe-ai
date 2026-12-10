@@ -52,7 +52,7 @@ from app.application.progress import checkpoint_listener, progress_listener, rep
 from app.application.project_store import ProjectConflict, ProjectNotFound, ProjectStore
 from app.application.revision_review import review_context
 from app.application.workflow_tracing import (
-    TRACE_ID_HEADER, prepare_plan_trace, trace_plan_request, trace_step,
+    TRACE_ID_HEADER, PlanTrace, prepare_plan_trace, trace_plan_request, trace_saved_plan, trace_step, tracing_enabled,
 )
 from app.core.artifacts import Constraint, PlanSection, StoryPlanArtifact
 
@@ -70,7 +70,7 @@ async def stream_project_operation(
     checkpoints: bool = False, proposal_only: bool = False,
 ):
     if operation == "plan":
-        trace = prepare_plan_trace()
+        trace = await asyncio.to_thread(prepare_plan_trace) if tracing_enabled() else PlanTrace()
         return project_stream(
             lambda: plan_project(project_id, request, proposal_only, _trace=trace),
             checkpoints=checkpoints,
@@ -691,7 +691,7 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
                 generation.applied_revision = project.revision + 1
             project.plan_generations.append(generation)
             project = save_project(project, "plan_checkpoint")
-            trace_step("plan_checkpoint_saved", output=generation)
+            trace_saved_plan(generation, checkpoint=True)
             generation_id = generation.id
             listener = checkpoint_listener.get()
             if listener is not None:
@@ -721,6 +721,7 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
                     project.reviewed_content = reviewed.reviewed_content
                     add_version(project)
                 project = save_project(project, "plan_save")
+                trace_saved_plan(project.plan_generations[-1])
                 if dataset is not None:
                     dataset.complete(
                         {**dataset_snapshot(project), "plan_generation": generation.model_dump(mode="json")},
@@ -733,6 +734,7 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
             project.plan_generations[-1].critic_status = "failed"
             # Use only the checkpoint revision: a late critic must not overwrite a newer save.
             project = save_project(project, "plan_save")
+            trace_saved_plan(project.plan_generations[-1])
         return project
 
 

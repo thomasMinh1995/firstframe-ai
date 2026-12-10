@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 import sys
@@ -6,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 from test_plan_recovery import ready
-from test_projects import project_client  # noqa: F401
+from test_projects import payload, project_client  # noqa: F401
 
 from app.application.ai_provider import MalformedProviderResponseError, ProviderTimeoutError
 
@@ -35,6 +36,8 @@ def langfuse(monkeypatch):
     options = []
 
     def create_client(**settings):
+        with pytest.raises(RuntimeError):
+            asyncio.get_running_loop()
         options.append(settings)
         return client
 
@@ -61,11 +64,7 @@ def events_of(response):
     return [json.loads(line) for line in response.text.splitlines() if line.strip()]
 
 
-def test_plan_stream_exposes_the_trace_with_full_output_after_critic_error(
-    project_client,  # noqa: F811
-    monkeypatch,
-    langfuse,
-):
+def test_plan_stream_logs_critic_failure(project_client, monkeypatch, langfuse):  # noqa: F811
     client, provider = project_client
     project = ready(client)
     monkeypatch.setenv("DATASET_RECORDING", "off")
@@ -103,31 +102,40 @@ def test_plan_stream_exposes_the_trace_with_full_output_after_critic_error(
     assert steps["evaluation"]["output"]["raw_output"] == "invalid response"
 
 
-def test_plan_stream_exposes_trace_on_planner_error(project_client, monkeypatch, langfuse):  # noqa: F811
+@pytest.mark.parametrize("after_checkpoint", [False, True])
+def test_plan_stream_reports_checkpoint_state_on_error(
+    project_client, monkeypatch, langfuse, after_checkpoint,  # noqa: F811
+):
     client, provider = project_client
     project = ready(client)
+    original = provider.request_structured
+    url = f"/api/projects/{project['id']}"
 
-    def timeout(_request):
+    def respond(request):
+        if after_checkpoint and request.stage == "planning":
+            return original(request)
+        if after_checkpoint:
+            latest = payload(client.get(url).json())
+            latest["idea"] += " Edited in another tab."
+            assert client.put(url, json=latest).status_code == 200
         raise ProviderTimeoutError("planner timeout")
 
-    monkeypatch.setattr(provider, "request_structured", timeout)
+    monkeypatch.setattr(provider, "request_structured", respond)
     response = start_stream(client, project)
     events = events_of(response)
     assert events[-1]["type"] == "error"
-    assert not any(event["type"] == "checkpoint" for event in events)
+    assert any(event["type"] == "checkpoint" for event in events) is after_checkpoint
+    assert bool(client.get(url).json()["plan_generations"]) is after_checkpoint
     (root,) = langfuse[0].children
     assert root.data["trace_context"]["trace_id"] == response.headers["X-FirstFrame-Trace-Id"]
     assert root.data["output"]["status"] == "failed"
+    assert root.data["output"]["plan_saved"] is after_checkpoint
+    assert root.data["output"]["critic_status"] == ("pending" if after_checkpoint else None)
     assert next(span for span in root.children if span.data["name"] == "planning").ended
 
 
 @pytest.mark.parametrize("condition", ["disabled", "nonlocal", "proxy", "unavailable"])
-def test_tracing_unavailable_leaves_plan_usable(
-    project_client,  # noqa: F811
-    monkeypatch,
-    langfuse,
-    condition,
-):
+def test_tracing_unavailable_leaves_plan_usable(project_client, monkeypatch, langfuse, condition):  # noqa: F811
     client, _ = project_client
     project = ready(client)
     if condition == "disabled":
@@ -152,12 +160,7 @@ def test_tracing_unavailable_leaves_plan_usable(
     assert not langfuse[1]
 
 
-def test_exporter_write_errors_preserve_the_save_and_existing_stream_order(
-    project_client,  # noqa: F811
-    monkeypatch,
-    langfuse,
-    caplog,
-):
+def test_exporter_errors_preserve_save_and_event_order(project_client, monkeypatch, langfuse, caplog):  # noqa: F811
     client, provider = project_client
     project = ready(client)
     provider.requests.clear()

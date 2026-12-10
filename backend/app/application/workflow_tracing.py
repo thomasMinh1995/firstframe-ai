@@ -3,7 +3,6 @@
 import json
 import logging
 import os
-from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import wraps
@@ -13,8 +12,6 @@ from typing import Any
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from pydantic import BaseModel
-
 from app.application.ai_provider import strict_json_instructions
 
 TRACE_ID_HEADER = "X-FirstFrame-Trace-Id"
@@ -23,10 +20,12 @@ _current_trace = ContextVar("story_plan_trace", default=None)
 _client_to_flush = None
 
 
-@dataclass(frozen=True)
+@dataclass
 class PlanTrace:
     client: Any = None
     id: str | None = None
+    span: Any = None
+    critic_status: str | None = None
 
 
 def prepare_plan_trace() -> PlanTrace:
@@ -34,9 +33,11 @@ def prepare_plan_trace() -> PlanTrace:
     return PlanTrace(client, uuid4().hex) if client is not None else PlanTrace()
 
 
-def full_capture_enabled(base_url: str) -> bool:
-    if os.getenv("FIRSTFRAME_LANGFUSE_ENABLED", "").lower() != "true":
-        return False
+def tracing_enabled() -> bool:
+    return os.getenv("FIRSTFRAME_LANGFUSE_ENABLED", "").lower() == "true"
+
+
+def _is_local_endpoint(base_url: str) -> bool:
     try:
         endpoint = urlsplit(base_url)
     except ValueError:
@@ -51,7 +52,7 @@ def full_capture_enabled(base_url: str) -> bool:
 def local_client():
     global _client_to_flush
     base_url = os.getenv("LANGFUSE_BASE_URL", "")
-    if not full_capture_enabled(base_url) or not all(
+    if not tracing_enabled() or not _is_local_endpoint(base_url) or not all(
         os.getenv(key) for key in ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY")
     ):
         return None
@@ -127,29 +128,21 @@ def _error_details(error):
     }
 
 
-@contextmanager
-def workflow_trace(client, *, input, metadata, trace_id):
-    span = _start(client, name="story_plan", input=input, metadata=metadata, trace_context={"trace_id": trace_id})
-    token = _current_trace.set(span)
-    try:
-        yield span
-    except Exception as error:
-        update_trace(span, level="ERROR", output={"status": "failed", **_error_details(error)})
-        raise
-    finally:
-        _current_trace.reset(token)
-        _end(span)
-
-
 def trace_step(name, *, output=None, error=None):
-    parent = _current_trace.get()
-    if parent is None:
+    trace = _current_trace.get()
+    if trace is None:
         return
     if error is not None:
         output = _error_details(error)
-    elif isinstance(output, BaseModel):
-        output = output.model_dump(mode="json")
-    _end(_start(parent, name=name, output=output, level="ERROR" if error else "DEFAULT"))
+    _end(_start(trace.span, name=name, output=output, level="ERROR" if error else "DEFAULT"))
+
+
+def trace_saved_plan(generation, *, checkpoint=False):
+    trace = _current_trace.get()
+    if trace is not None:
+        trace.critic_status = generation.critic_status
+        if checkpoint:
+            trace_step("plan_checkpoint_saved", output=generation.model_dump(mode="json"))
 
 
 def trace_plan_request(plan):
@@ -158,27 +151,30 @@ def trace_plan_request(plan):
         trace = _trace if _trace is not None else prepare_plan_trace()
         if trace.client is None:
             return plan(project_id, request, *args, **kwargs)
-        with workflow_trace(
-            trace.client,
-            trace_id=trace.id,
+        trace.span = _start(
+            trace.client, name="story_plan", trace_context={"trace_id": trace.id},
             input={"request": request.model_dump(mode="json")},
             metadata={"project_id": project_id, "source": "api"},
-        ) as span:
+        )
+        if trace.span is None:
+            return plan(project_id, request, *args, **kwargs)
+        token = _current_trace.set(trace)
+        output: dict[str, Any] = {"status": "failed"}
+        level = "ERROR"
+        try:
             project = plan(project_id, request, *args, **kwargs)
-            if span is not None:
-                generation = next(reversed(project.plan_generations), None)
-                failed = generation is not None and generation.critic_status == "failed"
-                update_trace(
-                    span,
-                    level="WARNING" if failed else "DEFAULT",
-                    output={
-                        "status": "critic_failed" if failed else "completed",
-                        "plan_saved": generation is not None,
-                        "critic_status": generation.critic_status if generation else None,
-                        "project": project.model_dump(mode="json"),
-                    },
-                )
+            failed = trace.critic_status == "failed"
+            output = {"status": "critic_failed" if failed else "completed", "project": project.model_dump(mode="json")}
+            level = "WARNING" if failed else "DEFAULT"
             return project
+        except Exception as error:
+            output.update(_error_details(error.__cause__ or error))
+            raise
+        finally:
+            output.update(plan_saved=trace.critic_status is not None, critic_status=trace.critic_status)
+            _current_trace.reset(token)
+            update_trace(trace.span, level=level, output=output)
+            _end(trace.span)
 
     return traced
 
@@ -192,15 +188,15 @@ class TracedStoryProvider:
         return self.provider.metadata
 
     def request_structured(self, request):
-        parent = _current_trace.get()
-        if parent is None:
+        trace = _current_trace.get()
+        if trace is None:
             return self.provider.request_structured(request)
         instructions = strict_json_instructions(request)
         metadata = self.metadata
         schema = request.response_model.model_json_schema()
         schema_json = json.dumps(schema, ensure_ascii=False, sort_keys=True)
         span = _start(
-            parent,
+            trace.span,
             name=request.stage,
             as_type="generation",
             model=metadata.model,
