@@ -41,6 +41,7 @@ def langfuse(monkeypatch):
     monkeypatch.setitem(sys.modules, "langfuse", SimpleNamespace(Langfuse=create_client))
     monkeypatch.setenv("FIRSTFRAME_LANGFUSE_ENABLED", "true")
     monkeypatch.setenv("LANGFUSE_BASE_URL", "http://127.0.0.1:3210")
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
     monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-lf-offline")
     monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-lf-offline")
     monkeypatch.setenv("LANGFUSE_RELEASE", "test-build-sha")
@@ -120,7 +121,7 @@ def test_plan_stream_exposes_trace_on_planner_error(project_client, monkeypatch,
     assert next(span for span in root.children if span.data["name"] == "planning").ended
 
 
-@pytest.mark.parametrize("condition", ["disabled", "nonlocal", "unavailable"])
+@pytest.mark.parametrize("condition", ["disabled", "nonlocal", "proxy", "unavailable"])
 def test_tracing_unavailable_leaves_plan_usable(
     project_client,  # noqa: F811
     monkeypatch,
@@ -133,6 +134,9 @@ def test_tracing_unavailable_leaves_plan_usable(
         monkeypatch.setenv("FIRSTFRAME_LANGFUSE_ENABLED", "false")
     elif condition == "nonlocal":
         monkeypatch.setenv("LANGFUSE_BASE_URL", "https://example.com")
+    elif condition == "proxy":
+        monkeypatch.setenv("http_proxy", "http://192.0.2.1:8080")
+        monkeypatch.setenv("no_proxy", "example.invalid")
     else:
 
         def fail(**_settings):

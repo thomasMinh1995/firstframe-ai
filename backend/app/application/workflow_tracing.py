@@ -34,11 +34,11 @@ def prepare_plan_trace() -> PlanTrace:
     return PlanTrace(client, uuid4().hex) if client is not None else PlanTrace()
 
 
-def full_capture_enabled() -> bool:
+def full_capture_enabled(base_url: str) -> bool:
     if os.getenv("FIRSTFRAME_LANGFUSE_ENABLED", "").lower() != "true":
         return False
     try:
-        endpoint = urlsplit(os.getenv("LANGFUSE_BASE_URL", ""))
+        endpoint = urlsplit(base_url)
     except ValueError:
         return False
     return (
@@ -50,15 +50,20 @@ def full_capture_enabled() -> bool:
 
 def local_client():
     global _client_to_flush
-    if not full_capture_enabled() or not all(
+    base_url = os.getenv("LANGFUSE_BASE_URL", "")
+    if not full_capture_enabled(base_url) or not all(
         os.getenv(key) for key in ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY")
     ):
         return None
     try:
         from langfuse import Langfuse
+        from requests.utils import get_environ_proxies, select_proxy
 
+        if select_proxy(base_url, get_environ_proxies(base_url)):
+            logger.warning("Langfuse tracing requires a proxy bypass for the local endpoint")
+            return None
         client = Langfuse(
-            base_url=os.environ["LANGFUSE_BASE_URL"],
+            base_url=base_url,
             environment=os.getenv("LANGFUSE_TRACING_ENVIRONMENT", "firstframe-local"),
             release=os.getenv("LANGFUSE_RELEASE") or None,
             sample_rate=1.0,
@@ -123,14 +128,8 @@ def _error_details(error):
 
 
 @contextmanager
-def workflow_trace(client, name, *, input=None, metadata=None, trace_id=None):
-    if client is None:
-        yield None
-        return
-    data = {"input": input, "metadata": metadata}
-    if trace_id is not None:
-        data["trace_context"] = {"trace_id": trace_id}
-    span = _start(client, name=name, **data)
+def workflow_trace(client, *, input, metadata, trace_id):
+    span = _start(client, name="story_plan", input=input, metadata=metadata, trace_context={"trace_id": trace_id})
     token = _current_trace.set(span)
     try:
         yield span
@@ -161,7 +160,6 @@ def trace_plan_request(plan):
             return plan(project_id, request, *args, **kwargs)
         with workflow_trace(
             trace.client,
-            "story_plan",
             trace_id=trace.id,
             input={"request": request.model_dump(mode="json")},
             metadata={"project_id": project_id, "source": "api"},
@@ -170,12 +168,11 @@ def trace_plan_request(plan):
             if span is not None:
                 generation = next(reversed(project.plan_generations), None)
                 failed = generation is not None and generation.critic_status == "failed"
-                status = "critic_failed" if failed else "completed"
                 update_trace(
                     span,
-                    level="WARNING" if status == "critic_failed" else "DEFAULT",
+                    level="WARNING" if failed else "DEFAULT",
                     output={
-                        "status": status,
+                        "status": "critic_failed" if failed else "completed",
                         "plan_saved": generation is not None,
                         "critic_status": generation.critic_status if generation else None,
                         "project": project.model_dump(mode="json"),
