@@ -1,0 +1,2 @@
+# Optional SDK for backend Story plan tracing.
+langfuse==5.3.0

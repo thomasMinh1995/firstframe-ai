@@ -51,6 +51,9 @@ from app.application.language import LanguageSelectionRequired, resolve_response
 from app.application.progress import checkpoint_listener, progress_listener, report_progress, progress_step
 from app.application.project_store import ProjectConflict, ProjectNotFound, ProjectStore
 from app.application.revision_review import review_context
+from app.application.workflow_tracing import (
+    TRACE_ID_HEADER, PlanTrace, prepare_plan_trace, trace_plan_request, trace_saved_plan, trace_step, tracing_enabled,
+)
 from app.core.artifacts import Constraint, PlanSection, StoryPlanArtifact
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -67,12 +70,17 @@ async def stream_project_operation(
     checkpoints: bool = False, proposal_only: bool = False,
 ):
     if operation == "plan":
-        return project_stream(lambda: plan_project(project_id, request, proposal_only), checkpoints=checkpoints)
+        trace = await asyncio.to_thread(prepare_plan_trace) if tracing_enabled() else PlanTrace()
+        return project_stream(
+            lambda: plan_project(project_id, request, proposal_only, _trace=trace),
+            checkpoints=checkpoints,
+            trace_id=trace.id,
+        )
     handler = {"analyze": analyze_project, "clarify": clarify_project, "review": review_project}
     return project_stream(lambda: handler[operation](project_id, request))
 
 
-def project_stream(action, *, checkpoints: bool = False):
+def project_stream(action, *, checkpoints: bool = False, trace_id: str | None = None):
     events: asyncio.Queue = asyncio.Queue()
     loop = asyncio.get_running_loop()
 
@@ -113,9 +121,10 @@ def project_stream(action, *, checkpoints: bool = False):
             # The existing operation finishes saving even if the browser disconnects.
             await asyncio.shield(task)
 
-    return StreamingResponse(stream(), media_type="application/x-ndjson", headers={
-        "Cache-Control": "no-cache", "X-Accel-Buffering": "no",
-    })
+    headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+    if trace_id is not None:
+        headers[TRACE_ID_HEADER] = trace_id
+    return StreamingResponse(stream(), media_type="application/x-ndjson", headers=headers)
 
 
 def get_project_store() -> ProjectStore:
@@ -651,6 +660,7 @@ def _analyze_project(project_id: str, request: RevisionRequest, conversation: bo
 
 
 @router.post("/{project_id}/plan", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
+@trace_plan_request
 def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool = False):
     with project_errors():
         project = load_project(project_id, request.revision)
@@ -681,6 +691,7 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
                 generation.applied_revision = project.revision + 1
             project.plan_generations.append(generation)
             project = save_project(project, "plan_checkpoint")
+            trace_saved_plan(generation, checkpoint=True)
             generation_id = generation.id
             listener = checkpoint_listener.get()
             if listener is not None:
@@ -710,17 +721,20 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
                     project.reviewed_content = reviewed.reviewed_content
                     add_version(project)
                 project = save_project(project, "plan_save")
+                trace_saved_plan(project.plan_generations[-1])
                 if dataset is not None:
                     dataset.complete(
                         {**dataset_snapshot(project), "plan_generation": generation.model_dump(mode="json")},
                         workflow_complete=generation.applied_revision is not None,
                     )
-        except ProviderError:
+        except ProviderError as error:
             if generation_id is None:
                 raise
+            trace_step("plan_critic_failed", error=error)
             project.plan_generations[-1].critic_status = "failed"
             # Use only the checkpoint revision: a late critic must not overwrite a newer save.
             project = save_project(project, "plan_save")
+            trace_saved_plan(project.plan_generations[-1])
         return project
 
 
