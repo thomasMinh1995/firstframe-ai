@@ -26,6 +26,10 @@ Tái chạy: build frontend với `NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:805
 
 Raw evidence ngoài diff: `artifacts/streaming-interfaces-si05-2026-12-09`, gồm các lần RED, setup lỗi vì build bắt đầu khi dependency chưa cài xong, lần full matrix bắt lỗi 320px, diagnostic (kể cả lỗi locator trong diagnostic), GREEN cuối, screenshots, trace JSON, versions và checksum. Không xóa lần lỗi hoặc cộng chúng thành kết quả đạt; không kèm SQLite/private data/node_modules trong PR.
 
-## Bàn giao
+## Bàn giao trước merge — 09/12/2026
 
 PR [#292](https://github.com/thomasMinh1995/firstframe-ai/pull/292), base `dev`, source commit `ed653c7` đã tự review; [CI theo head PR](https://github.com/thomasMinh1995/firstframe-ai/pull/292/checks). Raw evidence ghi snapshot head/checks cuối khi bàn giao. Không gọi AI thật, đo chất lượng sáng tác, deploy, nghiệm thu pilot/VoiceOver/IME thật hoặc merge trong lượt này.
+
+## Xác nhận đã merge — 10/12/2026
+
+PR #292 đã squash vào `dev` tại `f9cce234243061bed78afb0491d42cf070a36796`, head cuối `3226a2c76089eaf3f7f0e37e78ae3687f76e4d84`. Toàn bộ 5 check thành công (bốn job CI và kiểm cấu hình Dependabot), không có review thread tồn đọng; diff vẫn 125 dòng, source SI-05 không đổi so với head đã chạy ma trận. Đã xác nhận squash một parent và là tổ tiên của `dev` `43b2efd` khi kiểm tra. Xem [plan và liên kết CI](../plans/streaming-interfaces-si05/plan.md#xác-nhận-squash-merge-ngày-10122026). Các số đo/test ở trên là lịch sử; PR docs chỉ xuất bản trạng thái, không chạy model hoặc chứng nhận nghiệm thu live mới.
