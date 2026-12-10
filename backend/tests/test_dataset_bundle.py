@@ -2,6 +2,8 @@ import copy
 import json
 import os
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,6 +12,7 @@ from test_dataset_history import restore
 from test_dataset_review import annotate
 from test_demo import add_review, prohibit_live_work
 
+from app.api.routes import dataset_transfer
 from app.application.dataset_bundle import checksum
 from app.application.dataset_review import ReviewStore, ReviewUpdate, fingerprint
 from app.main import create_app
@@ -65,6 +68,46 @@ def post(client, operation, data):
         content=data,
         headers={"Content-Type": "application/json"},
     )
+
+
+@pytest.mark.parametrize(
+    "operation, phase",
+    [
+        ("preview", "validate_bundle"),
+        ("preview", "inspect_bundle"),
+        ("compare", "compare_conflict"),
+        ("import", "import_bundle"),
+    ],
+)
+def test_bundle_worker_keeps_health_responsive(portable, monkeypatch, operation, phase):
+    raw, bundle, _, _ = portable
+    first_id = bundle["samples"][0]["recording"]["run_id"]
+    path = f"/api/datasets/bundle/{operation}"
+    processing = Event()
+    release = Event()
+    original = getattr(dataset_transfer, phase)
+
+    def held_worker(*args, **kwargs):
+        processing.set()
+        assert release.wait(10)
+        if phase == "validate_bundle":
+            return original(*args, **kwargs)
+        return {"done": True}
+
+    monkeypatch.setattr(dataset_transfer, phase, held_worker)
+    with TestClient(create_app()) as client, ThreadPoolExecutor(max_workers=2) as threads:
+        transfer = threads.submit(
+            client.post, path, content=raw, params={"run_id": first_id},
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            assert processing.wait(8)
+            health = threads.submit(client.get, "/health")
+            assert health.result(timeout=2).status_code == 200
+        finally:
+            release.set()
+        result = transfer.result(timeout=8)
+        assert result.status_code == 200, result.text
 
 
 def encoded(value):
