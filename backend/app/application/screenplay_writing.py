@@ -15,13 +15,14 @@ from app.application.screenplay_context import (
 )
 from app.application.progress import progress_step
 from app.application.provenance import scene_fields
+from app.application.short_film_beats import plan_short_film_scene
 from app.application.screenplay_composition import (
     can_compose, cast_names, composition_request, direct_address_problem,
     preserve_continuation_actions, render_composition, required_request, speaker_addresses,
     speaker_voices, validate_required_request,
 )
 
-PROMPT_VERSION = "screenplay-scene-v34-grounded-request-and-cut"
+PROMPT_VERSION = "screenplay-scene-v35-approved-action-beats"
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/screenplay_scene_prompt.md"
 
 
@@ -37,6 +38,7 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
     voices = speaker_voices(proposal, speakers) if speakers else {}
     addresses = speaker_addresses(proposal, speakers, voices, use_role_defaults=False) if len(speakers) == 2 else {}
     turn = required_request(proposal, source, speakers, addresses) if not scoped and speakers else None
+    paced = plan_short_film_scene(proposal, source, target, position) if not scoped and not turn and speakers else None
     unanswered = context.context.unanswered_questions()
     instructions = PROMPT.read_text(encoding="utf-8")
     if voices or addresses:
@@ -99,12 +101,14 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
                 "selected_blocks": [b.model_dump(mode="json") for b in target.blocks if b.id in proposal.block_ids]} if scoped else {}),
             "author_intent": context.context.ai_context(),
         }, ensure_ascii=False, separators=(",", ":")), response_model=BlockRevisionResult if scoped else SceneWritingResult)
-    composed = not turn and provider.metadata.model == 'qwen2.5:7b' and can_compose(proposal, language)
-    preserve_actions = (not turn and not composed and preserve_continuation_actions(proposal, source, position, language)
+    composed = not (turn or paced) and provider.metadata.model == 'qwen2.5:7b' and can_compose(proposal, language)
+    preserve_actions = (not (turn or paced) and not composed and preserve_continuation_actions(proposal, source, position, language)
                         and can_compose(proposal, language, preserve_actions=True))
     composed = composed or preserve_actions
     if composed:
         request, beats = composition_request(proposal, language, preserve_actions=preserve_actions)
+    elif paced:
+        request = paced.request
     check_context_budget(request, provider)
     result = provider.request_structured(request)
     with progress_step("screenplay_validation"):
@@ -128,8 +132,12 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
                 if proposal.dialogue_only:
                     validate_preview(proposal, scene)
                 return proposal.model_copy(update={"scene": scene, "status": "ready", "model": result.model})
-            output = (render_composition(request.response_model.model_validate(result.output.model_dump()), beats, language, json.loads(request.input_text))
-                      if composed else SceneWritingResult.model_validate(result.output.model_dump()).scene)
+            if paced:
+                output = paced.render(result.output.model_dump())
+            elif composed:
+                output = render_composition(request.response_model.model_validate(result.output.model_dump()), beats, language, json.loads(request.input_text))
+            else:
+                output = SceneWritingResult.model_validate(result.output.model_dump()).scene
             if turn:
                 validate_required_request(output.blocks, turn)
             if not composed and addresses:
@@ -144,6 +152,8 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
         scene = ScriptScene(id=target.id, source_scene_id=target.source_scene_id, heading=output.heading,
                             blocks=[{**b.model_dump(), "id": str(uuid4())} for b in output.blocks])
         parameters = proposal.parameters
+        if paced:
+            parameters = {**parameters, "target_scene_seconds": paced.seconds, "approved_action_count": len(paced.actions)}
         if composed:
             parameters = {**parameters, 'composition': 'source-preserving-v1',
                           'outline_reconciled': json.loads(request.input_text)['reconciled_ai_outline']}
