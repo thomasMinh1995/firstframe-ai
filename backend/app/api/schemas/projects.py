@@ -382,6 +382,9 @@ class SceneProposal(BaseModel):
     applied_revision: int | None = None
 
 
+SketchDiagnostic = Literal["runtime_unavailable", "timeout", "generation_failed"]
+
+
 class SketchAttempt(BaseModel):
     id: SceneId
     created_at: str
@@ -394,8 +397,15 @@ class SketchAttempt(BaseModel):
     status: Literal["pending", "ready", "failed", "discarded"] = "pending"
     asset_id: SceneId | None = None
     error: str | None = None
-    diagnostic: str | None = None
+    diagnostic: SketchDiagnostic | None = None
     duration_seconds: float | None = None
+
+    @field_validator("diagnostic", mode="before")
+    @classmethod
+    def normalize_legacy_diagnostic(cls, value: object) -> object:
+        if value is None or value in ("runtime_unavailable", "timeout", "generation_failed"):
+            return value
+        return "generation_failed"
 
 
 class SceneSketch(SketchAttempt):

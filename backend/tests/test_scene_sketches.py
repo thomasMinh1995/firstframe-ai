@@ -140,8 +140,12 @@ def test_invalid_file_rejected_no_binary_in_project_or_text_loss(sketches,data):
     assert latest["scene_outline"]==project["scene_outline"] and not latest["selected_scene_sketches"]
 
 
-@pytest.mark.parametrize("error,status",[(MissingProviderConfigurationError("missing"),503),(ProviderTimeoutError("timeout"),504),(OSError("disk full"),502)])
-def test_failure_keeps_previous_image_and_manual_work(sketches,error,status):
+@pytest.mark.parametrize("error,status,diagnostic", [
+    (MissingProviderConfigurationError("missing"), 503, "runtime_unavailable"),
+    (ProviderTimeoutError("Synthetic worker timeout details."), 504, "timeout"),
+    (OSError("disk full"), 502, "generation_failed"),
+])
+def test_failure_keeps_previous_image_and_manual_work(sketches,error,status,diagnostic):
     client,provider,project,_=sketches
     ready=generate(client,project)[0].json();first=ready["scene_sketches"][-1]
     kept=decide(client,ready,first["id"],"keep").json();provider.error=error
@@ -149,7 +153,24 @@ def test_failure_keeps_previous_image_and_manual_work(sketches,error,status):
     url=f"/api/projects/{project['id']}";latest=client.get(url).json()
     assert latest["selected_scene_sketches"]==kept["selected_scene_sketches"]
     assert latest["scene_sketches"][-1]["status"]=="failed"
+    assert latest["scene_sketches"][-1]["diagnostic"] == diagnostic
+    raw = routes.projects.get_project_store().get(project["id"])
+    assert raw["scene_sketches"][-1]["diagnostic"] == diagnostic
     assert client.put(url,json=update(latest,[scene("Tự viết sau lỗi ảnh")])).status_code==200
+
+
+def test_legacy_diagnostic_is_normalized_when_read(sketches):
+    client, provider, project, _ = sketches
+    provider.error = ProviderRequestError("Synthetic worker failure.")
+    assert generate(client, project)[0].status_code == 502
+    store = routes.projects.get_project_store()
+    raw = store.get(project["id"])
+    raw["scene_sketches"][-1]["diagnostic"] = "Legacy details from a synthetic worker."
+    store.save(raw, raw["revision"])
+
+    response = client.get(f"/api/projects/{project['id']}")
+    assert response.status_code == 200
+    assert response.json()["scene_sketches"][-1]["diagnostic"] == "generation_failed"
 
 
 def test_missing_or_corrupt_stored_file_and_conflict_preserve_selection(sketches):
@@ -166,12 +187,17 @@ def test_provider_offline_process_and_timeout(monkeypatch,tmp_path):
     (tmp_path/"image-runtime/bin").mkdir(parents=True);(tmp_path/"image-runtime/bin/python").touch()
     (tmp_path/"image-models/hub/models--filipstrand--Z-Image-Turbo-mflux-4bit/snapshots"/PARAMETERS["model_revision"]).mkdir(parents=True)
     monkeypatch.setenv("SCENE_IMAGE_PROVIDER","mflux")
+    monkeypatch.setenv("FIRSTFRAME_SYNTHETIC_SETTING", "for-parent-only")
     commands=[]
     class Process:
         pid=12345;returncode=0
         def __init__(self,command,**kwargs):
             commands.append((command,kwargs));
             assert kwargs["env"]["HF_HUB_OFFLINE"]=="1" and kwargs["env"]["TRANSFORMERS_OFFLINE"]=="1"
+            inherited_parent_setting = "FIRSTFRAME_SYNTHETIC_SETTING" in kwargs["env"]
+            assert not inherited_parent_setting
+            assert kwargs["env"]["HF_HOME"] == str(tmp_path / "image-models")
+            assert kwargs["stdout"] == kwargs["stderr"] == subprocess.DEVNULL
             assert command[0]==str(tmp_path/"image-runtime/bin/python")
             assert "--prompt-file" in command and "--seed" in command
             assert "--model" in command and "--base-model" in command and "--model-path" not in command
