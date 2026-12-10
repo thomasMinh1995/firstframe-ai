@@ -23,7 +23,7 @@ const fs = require('node:fs/promises'), path = require('node:path'), {randomUUID
   p = await req(url, 'PUT', {...payload(p), screenplay: {id: script.id, version: script.version, scenes: script.scenes}});
   const source = structuredClone(p.screenplay.source_outline), m2 = structuredClone(p.scene_outline), m1 = structuredClone(p.draft);
   const page = await context.newPage(), errors = []; page.on('pageerror', e => errors.push(e.message));
-  await page.goto('http://127.0.0.1:3034');
+  await page.goto('http://127.0.0.1:3034/workspace');
   const area = page.getByRole('region', {name: 'Kịch bản', exact: true}), nav = area.getByRole('navigation', {name: 'Các cảnh kịch bản'});
   const editor = area.getByLabel('Editor liền mạch', {exact: true}), comparison = area.getByRole('complementary', {name: 'Kịch bản đã lưu để đối chiếu'});
   const state = () => req('/__test/state'), writes = s => s.calls.filter(c => c.method !== 'GET').length;

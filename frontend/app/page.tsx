@@ -1,3 +1,10 @@
-import Workspace from "./Workspace";
+import LandingPage from "./LandingPage";
+import { LandingExample, LandingScreenplay } from "./LandingExample";
 
-export default function Page() { return <Workspace />; }
+export default function Page() {
+  return <LandingPage
+    opening={<LandingScreenplay excerpt />}
+    example={<LandingExample />}
+    screenplay={<LandingScreenplay />}
+  />;
+}

@@ -18,12 +18,13 @@ function isAccount(value: unknown, uid: string): value is Account {
 
 export default function AuthGate({ children }: { children: ReactNode }) {
   const path = usePathname();
+  if (path === "/") return children;
   return googleAuthEnabled() ? <GoogleGate path={path}>{children}</GoogleGate>
     : <>{children}<ToolsFooter path={path} /></>;
 }
 
 function ToolsFooter({ path }: { path: string }) {
-  return (path === "/" || path === "/library") && <nav className="tools-footer" aria-label="Công cụ phụ">
+  return (path === "/workspace" || path === "/library") && <nav className="tools-footer" aria-label="Công cụ phụ">
     <a href="/tools">Công cụ</a>
   </nav>;
 }
@@ -116,7 +117,7 @@ function GoogleGate({ children, path }: { children: ReactNode; path: string }) {
       {error && <p role="alert">{error}</p>}
     </aside>
     {["/datasets", "/demo", "/tools"].includes(path) && !account.is_admin
-      ? <main className="panel"><h1>Trang dành cho quản trị viên</h1><Link href="/">Về không gian viết</Link></main>
+      ? <main className="panel"><h1>Trang dành cho quản trị viên</h1><Link href="/workspace">Về không gian viết</Link></main>
       : <div key={account.uid}>{children}</div>}
     {account.is_admin && <ToolsFooter path={path} />}
   </>;

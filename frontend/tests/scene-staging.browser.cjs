@@ -9,7 +9,7 @@ const fs=require('node:fs/promises');const path=require('node:path');
  const errors=[];c.on('page',p=>p.on('pageerror',e=>errors.push(e.message)));
  const api='http://127.0.0.1:8034';const read=async()=>{const r=await c.request.get(`${api}/api/projects/${seed.id}`);assert.equal(r.status(),200);return r.json()};
  const controls=data=>c.request.post(api+'/__test/control',{data});
- const p=await c.newPage();await p.goto('http://127.0.0.1:3034');await p.locator('#workspace-outline').waitFor();
+ const p=await c.newPage();await p.goto('http://127.0.0.1:3034/workspace');await p.locator('#workspace-outline').waitFor();
  await p.getByRole('button',{name:'Bắt đầu dàn cảnh từ bản đã chọn',exact:true}).click();
  const area=p.locator('.scene-outline'),pop=p.locator('.scene-popover:popover-open');
  await area.getByRole('button',{name:'Tự thêm cảnh',exact:true}).click();await pop.getByLabel('Tên cảnh',{exact:true}).fill('Lá thư');

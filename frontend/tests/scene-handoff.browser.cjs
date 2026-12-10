@@ -15,7 +15,7 @@ const path=require('node:path');
  const read=async(route=`/api/projects/${seed.id}`)=>{const r=await context.request.get(api+route);assert.equal(r.status(),200);return r.json()};
  const errors=[];context.on('page',p=>p.on('pageerror',e=>errors.push(e.message)));
  const before=await read('/__test/state');
- const page=await context.newPage();await page.goto(base);await page.locator('#workspace-outline').waitFor();
+ const page=await context.newPage();await page.goto(new URL('/workspace', base).href);await page.locator('#workspace-outline').waitFor();
  // M2 help is optional. Opening it preserves the old M1 progress and makes no writes.
  await page.getByRole('button',{name:'Tiếp tục hướng dẫn',exact:true}).click();
  await page.getByRole('button',{name:'Khám phá dàn cảnh',exact:true}).click();

@@ -13,7 +13,7 @@ const path=require('node:path');
  const errors=[];context.on('page',p=>p.on('pageerror',e=>errors.push(e.message)));
  const api='http://127.0.0.1:8034',base='http://127.0.0.1:3034';
  const read=async()=>{const r=await context.request.get(`${api}/api/projects/${seed.id}`);assert.equal(r.status(),200);return r.json()};
- const page=await context.newPage();await page.goto(base);await page.locator('#workspace-outline').waitFor();
+ const page=await context.newPage();await page.goto(new URL('/workspace', base).href);await page.locator('#workspace-outline').waitFor();
  await page.getByRole('button',{name:'Bắt đầu dàn cảnh từ bản đã chọn',exact:true}).click();
  const area=page.locator('.scene-outline'),suggestions=page.locator('.scene-suggestions');
  const openSuggestions=target=>target.locator('.scene-suggestions > summary').click();
@@ -31,7 +31,7 @@ const path=require('node:path');
  assert.equal(await ready().getByLabel('Diễn tiến cảnh',{exact:true}).inputValue(),'  Bản do tác giả sửa.\n\nKết mở.  ');
  // Another window edits only the saved preview: inspect must not silently advance A's revision.
  await ready().getByLabel('Diễn tiến cảnh',{exact:true}).fill('Bản chưa lưu cửa sổ A');
- const other=await context.newPage();await other.goto(base);await openSuggestions(other);await other.locator('.scene-proposal-preview').first().waitFor();
+ const other=await context.newPage();await other.goto(new URL('/workspace', base).href);await openSuggestions(other);await other.locator('.scene-proposal-preview').first().waitFor();
  await other.locator('.scene-proposal-preview').first().getByLabel('Diễn tiến cảnh',{exact:true}).fill('Bản đã lưu cửa sổ B');
  await other.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();await other.getByText('Đã lưu thay đổi.',{exact:true}).waitFor();
  await suggestions.getByRole('button',{name:'Kiểm tra đề xuất đã lưu',exact:true}).click();

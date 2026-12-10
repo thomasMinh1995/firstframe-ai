@@ -20,10 +20,18 @@ project.applicable_screenplay_sketch_ids = [screenplayImageId];
 const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3XcAAAAASUVORK5CYII=', 'base64');
 const sdk = `
 const auth = {currentUser:null};
-const change = uid => auth.currentUser = uid ? {uid,getIdToken:async()=>uid} : null;
+const fixtureKey = 'firstframe:test-google-account';
+const change = uid => {
+  if (window.rememberLandingTestAccount) {
+    if (uid) sessionStorage.setItem(fixtureKey, uid);
+    else sessionStorage.removeItem(fixtureKey);
+  }
+  return auth.currentUser = uid ? {uid,getIdToken:async()=>uid} : null;
+};
+if (window.rememberLandingTestAccount) change(sessionStorage.getItem(fixtureKey));
 export const getAuth = () => auth;
 export class GoogleAuthProvider {setCustomParameters(){}}
-export const onIdTokenChanged = (_, listen) => {listen(null); window.changeTestAccount = uid=>listen(change(uid)); return ()=>{};};
+export const onIdTokenChanged = (_, listen) => {listen(auth.currentUser); window.changeTestAccount = uid=>listen(change(uid)); return ()=>{};};
 export const signInWithPopup = async () => ({user:change('alice')});
 export const signOut = async () => {change(null);};
 export const reauthenticateWithPopup = async user => {window.reauthenticated = user.uid; return {user};};`;
@@ -36,6 +44,76 @@ async function mockFirebase(page) {
     contentType: 'text/javascript', headers, body: route.request().url().endsWith('firebase-auth.js')
       ? sdk : 'export const getApps=()=>[]; export const initializeApp=()=>({});',
   }));
+}
+
+async function checkLandingEntry(browser) {
+  const page = await browser.newPage();
+  const origin = new URL(endpoint).origin;
+  const requestedProjects = [];
+  const foreignProject = randomUUID();
+  try {
+    await page.addInitScript(() => { window.rememberLandingTestAccount = true; });
+    await mockFirebase(page);
+    await page.route('**/api/**', route => {
+      const request = route.request();
+      if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      const uid = request.headers().authorization?.slice(7);
+      assert.equal(uid, 'alice');
+      const path = new URL(request.url()).pathname;
+      if (path === '/api/auth/me') return route.fulfill({ headers, json: { uid, name: 'Alice', is_admin: false } });
+      if (path === '/api/projects') return route.fulfill({ headers, json: [project] });
+      if (path.endsWith('/draft-runs')) return route.fulfill({ headers, json: [] });
+      requestedProjects.push(path);
+      if (path !== '/api/projects/' + project.id) return route.fulfill({ status: 404, headers, json: {} });
+      return route.fulfill({ headers, json: project });
+    });
+
+    const sdkRequests = [];
+    page.on('request', request => {
+      if (request.url().startsWith('https://www.gstatic.com/firebasejs/')) sdkRequests.push(request.url());
+    });
+    const start = page.getByRole('link', { name: 'Bắt đầu viết', exact: true });
+    const login = page.getByRole('button', { name: 'Tiếp tục với Google' });
+    const account = page.getByRole('complementary', { name: 'Tài khoản' });
+    const picker = () => page.waitForFunction(id => document.querySelector('#project-picker')?.value === id, project.id);
+
+    await page.goto(origin + '/');
+    await page.getByRole('heading', { level: 1, name: 'Từ một khoảnh khắc đời thường đến kịch bản phim ngắn đầu tiên' }).waitFor({ timeout: 5000 });
+    assert.equal(await start.count(), 2);
+    assert.equal(await login.count(), 0);
+    assert.equal(sdkRequests.length, 0);
+    await start.first().click();
+    await page.waitForURL('**/workspace');
+    await login.click();
+    await account.getByText('Alice').waitFor();
+    await picker();
+
+    await page.reload();
+    await account.getByText('Alice').waitFor();
+    await page.goto(origin + '/');
+    await start.last().click();
+    await page.waitForURL('**/workspace');
+    await account.getByText('Alice').waitFor();
+    assert.equal(await login.count(), 0);
+
+    await page.goto(origin + '/?project=' + project.id + '&qa=keep#project');
+    await page.waitForURL(url => url.pathname === '/workspace' && url.searchParams.get('project') === project.id
+      && url.searchParams.get('qa') === 'keep' && url.hash === '#project');
+    await picker();
+    await page.getByRole('link', { name: 'Bản đã lưu', exact: true }).click();
+    await page.waitForURL('**/library?project=' + project.id);
+    await page.getByRole('link', { name: /Quay lại viết/ }).click();
+    await page.waitForURL('**/workspace?project=' + project.id);
+
+    await page.goto(origin + '/?project=' + foreignProject);
+    await picker();
+    assert.ok(!requestedProjects.includes('/api/projects/' + foreignProject));
+    for (const path of ['/demo', '/datasets']) {
+      await page.goto(origin + path);
+      await page.getByRole('heading', { name: 'Trang dành cho quản trị viên' }).waitFor();
+    }
+    console.log('PASS public landing, both Google CTA paths, reload, legacy query, library and permissions');
+  } finally { await page.close(); }
 }
 
 async function checkProjectAccount(browser, width) {
@@ -93,7 +171,7 @@ async function checkProjectAccount(browser, width) {
     await page.evaluate(() => window.changeTestAccount('admin'));
     await page.getByRole('link', { name: 'Đánh giá chất lượng dataset' }).waitFor();
 
-    await page.goto(`${endpoint}/`);
+    await page.goto(new URL('/workspace', endpoint).href);
     await login();
     await page.locator('.project-switcher > summary').click();
     await projects.getByText('Dự án lưu theo tài khoản Google.', { exact: true }).waitFor();
@@ -127,6 +205,7 @@ async function checkProjectAccount(browser, width) {
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
+    await checkLandingEntry(browser);
     const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
     await mockFirebase(page);
     const requests = [];
@@ -189,7 +268,7 @@ async function checkProjectAccount(browser, width) {
 
     const failed = await browser.newPage();
     await failed.route('https://www.gstatic.com/firebasejs/**', route => route.abort());
-    await failed.goto(endpoint);
+    await failed.goto(new URL('/workspace', endpoint).href);
     await failed.getByRole('alert').filter({ hasText: 'Không tải được đăng nhập Google' }).waitFor();
     assert.equal(await failed.getByRole('button', { name: 'Tiếp tục với Google' }).isDisabled(), true);
     const projectAccountFailures = [];

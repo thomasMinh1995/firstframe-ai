@@ -15,7 +15,7 @@ const path = require('node:path');
  const read=async route=>{const r=await context.request.get(api+route);assert.equal(r.status(),200);return r.json()};
  assert.ok(Array.isArray((await read('/__test/state')).provider_stages));
  const before=await read('/__test/state');
- const page=await context.newPage();await page.goto(base);await page.locator('#workspace-outline').waitFor();
+ const page=await context.newPage();await page.goto(new URL('/workspace', base).href);await page.locator('#workspace-outline').waitFor();
  assert.equal(await page.locator('#project-picker').inputValue(),seed.id);
  await page.getByRole('button',{name:'Bắt đầu dàn cảnh từ bản đã chọn',exact:true}).click();
  const area=page.locator('.scene-outline');await area.getByRole('button',{name:'Tự thêm cảnh',exact:true}).waitFor();
@@ -52,7 +52,7 @@ const path = require('node:path');
  await area.getByRole('button',{name:'Xóa cảnh 1: Ở cửa',exact:true}).click();await area.locator('[data-select-scene]').first().click();await pop().getByLabel('Chuyện gì xảy ra trong cảnh này?',{exact:true}).fill('Bản mới sau khi bỏ cảnh.');await pop().getByRole('button',{name:'Đóng',exact:true}).click();
  await area.getByRole('button',{name:'Hoàn tác thao tác cảnh',exact:true}).click();assert.match(await area.innerText(),/Không tự ghi đè/);assert.equal(await area.locator('[data-scene-id]').count(),5);
  // Conflict: window B saves a title while A holds scene and project-title buffers.
- const other=await context.newPage();await other.goto(base);await other.locator('#workspace-outline').waitFor();
+ const other=await context.newPage();await other.goto(new URL('/workspace', base).href);await other.locator('#workspace-outline').waitFor();
  const title=page.locator('#project-title');await page.locator('[data-workspace-stage="workspace-idea"] > summary').click();await title.fill('Tên chưa lưu cửa sổ A');
  await other.locator('[data-workspace-stage="workspace-idea"] > summary').click();await other.locator('#project-title').fill('Tên cửa sổ B');await other.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();await other.getByText('Đã lưu thay đổi.',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();await page.locator('.error').filter({hasText:'cửa sổ khác'}).waitFor();assert.equal(await title.inputValue(),'Tên chưa lưu cửa sổ A');await area.locator('[data-select-scene]').first().click();assert.equal(await pop().getByLabel('Chuyện gì xảy ra trong cảnh này?',{exact:true}).inputValue(),'Bản mới sau khi bỏ cảnh.');await pop().getByRole('button',{name:'Đóng',exact:true}).click();
@@ -60,7 +60,7 @@ const path = require('node:path');
  await other.locator('.scene-outline [data-select-scene]').first().click();await other.locator('.scene-popover:popover-open').getByLabel('Chuyện gì xảy ra trong cảnh này?',{exact:true}).fill('Bản cửa sổ B được lưu trước khi mất response.');await other.locator('.scene-popover:popover-open').getByRole('button',{name:'Đóng',exact:true}).click();
  await context.request.post(api+'/__test/control',{data:{lose_response_suffix:`/api/projects/${seed.id}`}});await other.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();await other.locator('.error').filter({hasText:'phản hồi bị mất'}).waitFor();await other.locator('.scene-outline [data-select-scene]').first().click();assert.equal(await other.locator('.scene-popover:popover-open').getByLabel('Chuyện gì xảy ra trong cảnh này?',{exact:true}).inputValue(),'Bản cửa sổ B được lưu trước khi mất response.');await other.close();
  // Resume the real saved version in a fresh window, exercise empty/undo and handoff.
- const fresh=await context.newPage();await fresh.goto(base);const fa=fresh.locator('.scene-outline');await fa.locator('[data-scene-id]').first().waitFor();const count=await fa.locator('[data-scene-id]').count();while(await fa.locator('[data-scene-id]').count())await fa.getByRole('button',{name:/^Xóa cảnh/}).first().click();assert.equal(await fa.locator('[data-scene-id]').count(),0);await fa.getByRole('button',{name:'Hoàn tác thao tác cảnh',exact:true}).click();assert.equal(await fa.locator('[data-scene-id]').count(),1);assert.ok(count>=1);
+ const fresh=await context.newPage();await fresh.goto(new URL('/workspace', base).href);const fa=fresh.locator('.scene-outline');await fa.locator('[data-scene-id]').first().waitFor();const count=await fa.locator('[data-scene-id]').count();while(await fa.locator('[data-scene-id]').count())await fa.getByRole('button',{name:/^Xóa cảnh/}).first().click();assert.equal(await fa.locator('[data-scene-id]').count(),0);await fa.getByRole('button',{name:'Hoàn tác thao tác cảnh',exact:true}).click();assert.equal(await fa.locator('[data-scene-id]').count(),1);assert.ok(count>=1);
  await fa.getByRole('button',{name:'Lưu bản dàn cảnh để viết tiếp',exact:true}).click();
  await fresh.getByText(/Đã lưu bản dàn cảnh phiên bản/).waitFor();
  await fa.getByRole('button',{name:'Thông tin: Viết tiếp từ bản đã lưu',exact:true}).click();

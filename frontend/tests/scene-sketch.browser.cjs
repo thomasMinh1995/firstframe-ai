@@ -11,7 +11,7 @@ const fs=require('node:fs/promises');const path=require('node:path');
  const read=async()=>{const r=await context.request.get(`${api}/api/projects/${seed.id}`);assert.equal(r.status(),200);return r.json()};
  const controls=async data=>{const r=await context.request.post(api+'/__test/control',{data});assert.equal(r.status(),200)};
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto(base);await page.locator('#workspace-outline').waitFor();
+ await page.goto(new URL('/workspace', base).href);await page.locator('#workspace-outline').waitFor();
  await page.getByRole('button',{name:'Bắt đầu dàn cảnh từ bản đã chọn',exact:true}).click();
  const area=page.locator('.scene-outline'),pop=page.locator('.scene-popover:popover-open');
  for(const title of ['Lá thư','Cửa']){

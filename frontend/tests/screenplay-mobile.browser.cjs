@@ -119,7 +119,7 @@ async function checkTypography(locator, text = DIALOGUE, { input = false } = {})
     assert.equal(metrics.copy.white, 'pre-wrap');
 }
 async function openProject(page, id, { library = false } = {}) {
-  await page.goto(library ? APP_ORIGIN + '/library?project=' + id : APP_ORIGIN, { waitUntil: 'domcontentloaded' });
+  await page.goto(library ? APP_ORIGIN + '/library?project=' + id : APP_ORIGIN + '/workspace', { waitUntil: 'domcontentloaded' });
   const picker = page.locator('#project-picker');
   await page.waitForFunction(id => [...(document.querySelector('#project-picker')?.options ?? [])].some(o => o.value === id), id);
   if (await picker.inputValue() !== id)
@@ -312,7 +312,7 @@ const cases = [
   ['du-an-va-cong-cu', async ({ page, project, width }) => {
     const listUrl = API_ORIGIN + '/api/projects';
     await page.route(listUrl, route => route.fulfill({ json: [], headers: { 'access-control-allow-origin': APP_ORIGIN } }));
-    await page.goto(APP_ORIGIN);
+    await page.goto(APP_ORIGIN + '/workspace');
     const welcome = await wait(page.getByRole('heading', { name: 'Ghi lại khoảnh khắc của bạn' }));
     const localStorageNote = 'Dự án lưu trên máy đang chạy FirstFrame.';
     assert.match(await page.getByRole('navigation', { name: 'Dự án', exact: true }).innerText(), /Dự án lưu trên máy đang chạy FirstFrame/);

@@ -41,7 +41,7 @@ const editableKeys = ['answers', 'constraints', 'draft', 'idea', 'response_langu
       const origin = new URL(route.request().url()).origin;
       return [url, api].includes(origin) ? route.continue() : route.abort('blockedbyclient');
     });
-    await page.goto(url);
+    await page.goto(new URL('/workspace', url).href);
     await page.locator('.story-workspace').waitFor();
     assert.equal(await page.locator('.workspace-view-toggle').count(), 0);
     await click(page, 'Dự án mới');

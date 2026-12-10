@@ -60,7 +60,7 @@ const {setup, fullProject, reveal} = require('./onboarding.browser.cjs');
       mock.failSave=true;
       await page.getByRole('link',{name:'Bản đã lưu',exact:true}).click();
       await page.getByText('Xung đột phiên bản. Bản sửa vẫn được giữ.',{exact:true}).waitFor();
-      assert.equal(new URL(page.url()).pathname,'/');
+      assert.equal(new URL(page.url()).pathname,'/workspace');
       assert.equal(await page.locator('#project-title').inputValue(),'Tên mới chưa lưu');
       mock.failSave=false;
       // Navigating to the library saves pending edits and retains the chosen project.
@@ -79,7 +79,7 @@ const {setup, fullProject, reveal} = require('./onboarding.browser.cjs');
       assert.equal(mock.projects[0].draft.title,'Bản cũ');
       await page.screenshot({path:`/private/tmp/workspace-library-${viewport.width}.png`});
       await page.getByRole('link',{name:'← Quay lại viết',exact:true}).click();
-      await page.waitForURL('**/?project=p1');
+      await page.waitForURL('**/workspace?project=p1');
       await page.locator('.project-fields').waitFor();
       assert.equal(await page.locator('.workspace-library, .scene-history, .screenplay-history').count(),0);
       assert.equal(await page.locator('#project-picker').inputValue(),'p1');

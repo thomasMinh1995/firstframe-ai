@@ -626,9 +626,9 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         <p className="eyebrow">Câu chuyện của bạn. Kịch bản đầu tiên của bạn.</p>
         <h1 id="workspace-title" tabIndex={-1}>FirstFrame</h1>
         <p className="workspace-mode-label">{library ? "Bản đã lưu" : "Không gian viết"}</p>
-        <a className="workspace-page-link" href={library ? "/" : "/library"} onClick={event => {
+        <a className="workspace-page-link" href={library ? "/workspace" : "/library"} onClick={event => {
           event.preventDefault();
-          openWorkspacePage(library ? "/" : "/library");
+          openWorkspacePage(library ? "/workspace" : "/library");
         }}>{library ? "← Quay lại viết" : "Bản đã lưu"}</a>
         <p className="tagline">Một khoảnh khắc nhỏ cũng đủ để bắt đầu.</p>
         <p className="summary">Ghi lại điều bạn thấy, nghe hoặc nhớ. Cùng làm rõ điều muốn kể,

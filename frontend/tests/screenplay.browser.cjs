@@ -16,7 +16,7 @@ const fs=require('node:fs/promises');const path=require('node:path');const {rand
  p=await request(url,'PUT',{...payload(p),scene_outline:{id:p.scene_outline.id,version:p.scene_outline.version,scenes}});
  const before=await request('/__test/state');
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto(base);const area=page.getByRole('region',{name:'Kịch bản',exact:true});await area.waitFor();
+ await page.goto(new URL('/workspace', base).href);const area=page.getByRole('region',{name:'Kịch bản',exact:true});await area.waitFor();
  await page.getByRole('navigation',{name:'Hành trình câu chuyện'}).getByRole('button',{name:/Kịch bản/}).click();assert.equal(await page.evaluate(()=>document.activeElement.id),'workspace-script');
  const save=async()=>{await area.getByRole('button',{name:'Lưu kịch bản',exact:true}).click();await page.getByText('Đã lưu kịch bản và mọi sửa đang chờ.',{exact:true}).waitFor()};
  const nav=area.getByRole('navigation',{name:'Các cảnh kịch bản'});

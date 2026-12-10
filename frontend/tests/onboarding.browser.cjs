@@ -196,7 +196,7 @@ async function setup(browser, options = {}) {
       + JSON.stringify({ type: 'result', project: p }) + '\n', 200, 'application/x-ndjson');
   });
   const page = await context.newPage();
-  const entry = new URL(url);
+  const entry = new URL('/workspace', url);
   await page.goto(entry.href);
   const create = page.getByRole('button', { name: 'Dự án mới', exact: true, includeHidden: true });
   await create.waitFor({state: 'attached'}); await reveal(page, create);
@@ -394,7 +394,7 @@ if (require.main === module) (async () => {
     await openTour(page, 2); await click(page, 'Thực hành');
     await click(page, 'Cùng làm rõ ý tưởng');
     await page.waitForFunction(() => document.querySelector('[data-tour="new-project"]').disabled);
-    const second = await t.context.newPage(); await second.goto(url);
+    const second = await t.context.newPage(); await second.goto(new URL('/workspace', url).href);
     await second.evaluate(key => localStorage.setItem(key, JSON.stringify({ version: 2, status: 'dismissed', stepId: 'idea', projectId: 'p1' })), key);
     await page.getByRole('region', { name: 'Tiến độ hướng dẫn' }).waitFor({ state: 'detached' });
     release();
@@ -757,7 +757,7 @@ if (require.main === module) (async () => {
     await click(page, 'Nhận phản hồi trên bản hiện tại');
     await reviewStarted;
     await page.waitForFunction(() => document.querySelector('.project-fields').inert);
-    const peer = await t.context.newPage(); await peer.goto(url); await (await edit(peer, 'draft-logline')).waitFor();
+    const peer = await t.context.newPage(); await peer.goto(new URL('/workspace', url).href); await (await edit(peer, 'draft-logline')).waitFor();
     await (await edit(peer, 'draft-logline')).fill('Bản mới hơn từ cửa sổ hai.');
     await click(peer, 'Lưu thay đổi'); await peer.getByText('Đã lưu thay đổi.', { exact: true }).waitFor();
     releaseReview(); await page.locator('.error[role="alert"]').waitFor();
@@ -868,7 +868,7 @@ if (require.main === module) (async () => {
     // A late acceptance from a different window conflicts and never refreshes/retries itself.
     t = await setup(browser, { projects: [recoveredProject(true)] }); ({ page, mock } = t);
     await toggle(page, proposals(page).locator(':scope > details').first()); before = await buffer(page);
-    const other = await t.context.newPage(); await other.goto(url); await (await edit(other, 'draft-logline')).waitFor();
+    const other = await t.context.newPage(); await other.goto(new URL('/workspace', url).href); await (await edit(other, 'draft-logline')).waitFor();
     await (await edit(other, 'draft-logline')).fill('Bản mới từ cửa sổ khác.'); await click(other, 'Lưu thay đổi');
     await other.getByText('Đã lưu thay đổi.', { exact: true }).waitFor();
     const peerStored = clone(mock.projects);

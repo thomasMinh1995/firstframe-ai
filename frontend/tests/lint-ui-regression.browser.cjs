@@ -27,7 +27,7 @@ const {randomUUID: uuid} = require('node:crypto');
     p = await request('/screenplay', 'POST', {revision: p.revision, request_id: uuid()});
     const errors = [], page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto('http://127.0.0.1:3034');
+    await page.goto('http://127.0.0.1:3034/workspace');
     await page.getByRole('navigation', {name: 'Hành trình câu chuyện'}).getByRole('button', {name: /Viết & sửa/}).click();
     const area = page.locator('.screenplay');
     await area.locator('.screenplay-scene-list button').first().click();
