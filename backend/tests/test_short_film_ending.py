@@ -35,6 +35,11 @@ def test_writer_expands_saved_beats_and_preserves_the_cut(writing, monkeypatch, 
         outline["scenes"][0].update(characters="Mai", action=" ".join(OPENING))
         outline["scenes"][1].update(characters="Mai, Ông Phúc", action=" ".join(ENDING) +
                                     f' Ông Phúc hỏi: “{FINAL}”.')
+        if index:
+            raw["screenplay"]["scenes"][0]["blocks"] = [{
+                "id": str(uuid4()), "kind": "action", "speaker": "",
+                "text": "Mai hạ mắt về chỗ hai tay đang làm việc. Mai dừng tay.",
+            }]
 
     projects.get_project_store().update(project["id"], set_source)
     project = client.get(url).json()
@@ -44,7 +49,7 @@ def test_writer_expands_saved_beats_and_preserves_the_cut(writing, monkeypatch, 
         data = json.loads(request.input_text)
         if "approved_beats" not in data:
             return StructuredResult(output=provider.output, model="writer")
-        details = ["look", "look", "breath"] if not index else ["angle", "steady", "wrist", "effort", "breath"]
+        details = ["look", "look", "breath"] if not index else ["look", "steady", "wrist", "effort", "breath"]
         if bad_detail:
             details[0] = bad_detail
         return StructuredResult(output=request.response_model.model_construct(details=details), model="writer")
@@ -70,5 +75,6 @@ def test_writer_expands_saved_beats_and_preserves_the_cut(writing, monkeypatch, 
         assert "dồn lực từ cẳng tay" not in blocks[len(anchors) - 1]["text"]
         if index:
             assert (blocks[-1]["kind"], blocks[-1]["speaker"], blocks[-1]["text"]) == ("dialogue", "Ông Phúc", FINAL)
+            assert "hạ mắt về chỗ hai tay" not in blocks[0]["text"]
         else:
             assert blocks[-1]["text"].endswith("Mai dừng tay.")
