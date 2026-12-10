@@ -1,6 +1,9 @@
 import copy
 import json
+import os
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,6 +12,7 @@ from test_dataset_history import restore
 from test_dataset_review import annotate
 from test_demo import add_review, prohibit_live_work
 
+from app.api.routes import dataset_transfer
 from app.application.dataset_bundle import checksum
 from app.application.dataset_review import ReviewStore, ReviewUpdate, fingerprint
 from app.main import create_app
@@ -66,6 +70,46 @@ def post(client, operation, data):
     )
 
 
+@pytest.mark.parametrize(
+    "operation, phase",
+    [
+        ("preview", "validate_bundle"),
+        ("preview", "inspect_bundle"),
+        ("compare", "compare_conflict"),
+        ("import", "import_bundle"),
+    ],
+)
+def test_bundle_worker_keeps_health_responsive(portable, monkeypatch, operation, phase):
+    raw, bundle, _, _ = portable
+    first_id = bundle["samples"][0]["recording"]["run_id"]
+    path = f"/api/datasets/bundle/{operation}"
+    processing = Event()
+    release = Event()
+    original = getattr(dataset_transfer, phase)
+
+    def held_worker(*args, **kwargs):
+        processing.set()
+        assert release.wait(10)
+        if phase == "validate_bundle":
+            return original(*args, **kwargs)
+        return {"done": True}
+
+    monkeypatch.setattr(dataset_transfer, phase, held_worker)
+    with TestClient(create_app()) as client, ThreadPoolExecutor(max_workers=2) as threads:
+        transfer = threads.submit(
+            client.post, path, content=raw, params={"run_id": first_id},
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            assert processing.wait(8)
+            health = threads.submit(client.get, "/health")
+            assert health.result(timeout=2).status_code == 200
+        finally:
+            release.set()
+        result = transfer.result(timeout=8)
+        assert result.status_code == 200, result.text
+
+
 def encoded(value):
     value["sha256"] = checksum(value)
     return json.dumps(value, ensure_ascii=False).encode()
@@ -78,6 +122,8 @@ def test_round_trip_approved_reviews_history_and_demo_without_providers(
     source_files = {
         path: path.read_bytes() for path in source.directory.rglob("*") if path.is_file()
     }
+    monkeypatch.setenv("API_MAX_REQUEST_BYTES", "512")
+    assert len(raw) > 512
     client, directory = receiver(tmp_path, monkeypatch)
     prohibit_live_work(monkeypatch)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
@@ -92,6 +138,8 @@ def test_round_trip_approved_reviews_history_and_demo_without_providers(
     assert imported.status_code == 200, imported.text
     assert imported.json()["conflicts"] == []
     assert [path.name for path in directory.iterdir()] == ["reviews.sqlite3"]
+    if os.name == "posix":
+        assert (directory / "reviews.sqlite3").stat().st_mode & 0o077 == 0
     assert len(client.get("/api/datasets/samples").json()) == 3
     (scenario,) = client.get("/api/demo/scenarios?curated=true").json()
     assert (

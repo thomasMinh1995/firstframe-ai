@@ -211,6 +211,11 @@ Firebase Admin application default credentials, and the matching frontend Google
 configuration. Set `CORS_ORIGINS` to the trusted frontend origins when deployed.
 `ADMIN_UIDS` accepts a comma-separated allowlist for datasets and demos. Project
 ownership applies to administrators as well. The `/health` route remains public.
+Follow the [Google Login release checklist](docs/setup/google-login-release.md) before opening a hosted beta.
+
+The API accepts request bodies up to 8 MiB by default. Set
+`API_MAX_REQUEST_BYTES` to change this limit. Dataset bundles keep their 25 MiB
+limit and allow an extra 512 KiB for conflict decisions during import.
 
 To use Ollama without an OpenAI key:
 
@@ -276,9 +281,11 @@ Default URLs:
 
 ## Automatic Dataset Export
 
-AI actions automatically record the exact prompts, input context, output schema,
-raw and validated model output, provider (`openai` or `ollama`), requested and actual
-model identifiers, generation settings, and before/after project snapshots.
+Dataset recording defaults to off. Set `DATASET_RECORDING=on` in collection environments
+where authors have agreed to record their work. When enabled, AI actions record the
+exact prompts, input context, output schema, raw and validated model output, provider
+(`openai` or `ollama`), requested and actual model identifiers, generation settings,
+and before/after project snapshots.
 The normal UI and API responses stay the same; recording makes no additional model calls.
 
 Default local files (ignored by Git):
@@ -364,7 +371,7 @@ See [the workflow plan](docs/plans/author-led-screenplay-workflow.md).
 
 - One active domain: Short Film Story Development.
 - Story plans, scene outlines, scene-level screenplay editing and PDF export have technical delivery; user acceptance and creative quality still need separate evidence.
-- No account authentication or production deployment. Progress/content checkpoints are supported; token-by-token previews are not implemented.
+- Google sign-in and server-side project ownership require Firebase configuration. Progress/content checkpoints are supported. Token-by-token previews are pending.
 - Storage belongs to the local backend; there is no account-based cloud sync.
 - Domain registration is currently static in the application service.
 - Implemented providers are OpenAI and local Ollama; Gemini and Claude are not integrated.

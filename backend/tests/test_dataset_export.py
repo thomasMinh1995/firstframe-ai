@@ -32,6 +32,21 @@ def dataset_client(tmp_path, monkeypatch):
     return TestClient(create_app()), provider
 
 
+def test_generation_does_not_record_dataset_by_default(
+    dataset_client, monkeypatch, local_dataset_directory
+):
+    monkeypatch.delenv("DATASET_RECORDING", raising=False)
+    client, provider = dataset_client
+
+    response = client.post(
+        "/api/generate", json={"idea": "A writer waits by the window."}
+    )
+
+    assert response.status_code == 200, response.text
+    assert len(provider.requests) == 3
+    assert not local_dataset_directory.exists()
+
+
 def exported(store):
     return sorted(
         (json.loads(path.read_text()) for path in (store.directory / "runs").glob("*.json")),
@@ -308,6 +323,7 @@ def test_concurrent_runs_do_not_mix_context_or_outputs(local_dataset_directory):
     def worker(idea):
         provider = FakeProvider()
         with capture_workflow("analyze", {"idea": idea}) as run:
+            assert run is not None
             wrapped = recording_provider(provider)
             barrier.wait(timeout=10)
             # A small provider with the same contract makes interleaving observable.

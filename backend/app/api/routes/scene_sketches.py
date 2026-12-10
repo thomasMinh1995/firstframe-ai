@@ -102,7 +102,12 @@ def complete_sketch(project_id: str, sketch: SketchAttempt, provider, collection
                 sketch.asset_id, sketch.status = asset_id, "ready"
         except Exception as error:
             sketch.status, sketch.error = "failed", type(error).__name__
-            sketch.diagnostic = str(error)[:20000]
+            if isinstance(error, MissingProviderConfigurationError):
+                sketch.diagnostic = "runtime_unavailable"
+            elif isinstance(error, ProviderTimeoutError):
+                sketch.diagnostic = "timeout"
+            else:
+                sketch.diagnostic = "generation_failed"
             failure = error
         sketch.duration_seconds = round(time.monotonic() - started, 3)
         with progress_step("sketch_save"):

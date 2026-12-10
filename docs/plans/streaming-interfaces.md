@@ -1,11 +1,11 @@
 # Kế hoạch triển khai Streaming Interfaces cho FirstFrame
 
 - Ngày lập: 30/10/2026.
-- Cập nhật baseline: 02/11/2026, `867310f` sau PR #92 (SI-01/SI-02).
-- Cập nhật kế hoạch: 02/11/2026, bổ sung trải nghiệm đọc ổn định và phạm vi luồng tạo nháp chính.
-- Trạng thái: SI-01/SI-02 đã merge qua [PR #92](https://github.com/thomasMinh1995/firstframe-ai/pull/92). SI-03 đã kiểm chứng trong phạm vi fixture/provider giả trên nhánh `fix/streaming-interfaces-si03`. Xem [bằng chứng và giới hạn](../testing/streaming-interfaces.md).
+- Baseline triển khai lịch sử: 02/11/2026, `867310f` sau PR #92 (SI-01/SI-02).
+- Cập nhật kế hoạch: 10/12/2026, xác nhận SI-05 đã squash merge và xuất bản trạng thái.
+- Trạng thái: SI-01/SI-02 đã merge qua [PR #92](https://github.com/thomasMinh1995/firstframe-ai/pull/92), SI-03 qua [PR #93](https://github.com/thomasMinh1995/firstframe-ai/pull/93). **SI-05 hoàn tất, đã squash merge [PR #292](https://github.com/thomasMinh1995/firstframe-ai/pull/292) vào `dev` tại `f9cce234243061bed78afb0491d42cf070a36796`**; xem [plan SI-05 và CI head cuối](streaming-interfaces-si05/plan.md).
 - Issue triển khai: [#91 — Streaming Interfaces: đọc nội dung đã lưu trước khi AI hoàn tất](https://github.com/thomasMinh1995/firstframe-ai/issues/91). Chưa tự đóng issue hoặc ghi nhận nghiệm thu model/live.
-- Phạm vi hiện tại: stage/commit và push test, fixture cùng tài liệu SI-03 theo yêu cầu; giữ dữ liệu, không gọi AI thật hoặc chạy lại QA workflow toàn bộ. Không thay runtime sản phẩm; chưa yêu cầu tạo PR hoặc merge SI-03.
+- Phạm vi hiện tại: xuất bản trạng thái SI-05 bằng PR docs vào `dev`, tự review/CI và squash khi xanh; không đổi runtime hoặc gọi AI thật. Lịch sử các lần triển khai/kiểm chứng được giữ riêng.
 - Mục tiêu: người dùng bắt đầu đọc nội dung AI đã kiểm tra và lưu trong khi các bước tiếp theo vẫn chạy; lỗi góp ý hoặc kết nối không làm mất nội dung đã có.
 - Phạm vi bản đầu: hiển thị story plan sau checkpoint, trước critic; kiểm chứng hiển thị từng cảnh trong luồng tạo bản nháp hiện có.
 - Liên quan: [workflow AI chủ động](ai-first-workflow.md), [phục hồi plan](../testing/plan-recovery.md), [stream tiến độ](../testing/workflow-progress.md), [draft runs](../testing/phase3-draft-runs-2026-10-29.md).
@@ -109,6 +109,7 @@ Vùng đọc sớm phải nằm ngoài vùng `fieldset inert` đang khóa khi bu
 | SI-01 — Backend checkpoint opt-in — Đã merge #92 | SI-00 | Event phát sau commit lưu và trước critic; mặc định giữ giao thức cũ; test thứ tự, CAS, failure và disconnect đạt |
 | SI-02 — Parser và vùng đọc ổn định — Đã merge #92 | SI-01 | Đọc được plan trước terminal và khi busy; giữ cùng vùng đọc sau terminal, editor/autosave và nguồn riêng; draft run dùng lại reader/card; kiểm tra parser và HTTP/browser hẹp đạt |
 | SI-03 — Đã kiểm chứng fixture | SI-02 | 13 nhóm ca HTTP/browser, 42 test backend, 10 bộ frontend, TypeScript/build đạt; có trace/thời gian và lỗi lần thử. Chưa có số đo model thật hoặc nghiệm thu live/pilot |
+| SI-05 — Hoàn tất, đã squash merge #292 vào dev | SI-03 và lượt tái kiểm local 09/12 | Driver trong repo đạt 13 nhóm + 2 biến thể 320/390px; giữ dữ liệu/nguồn và ngưỡng scroll 3px. Head cuối `3226a2c` có 5/5 check xanh, không còn review tồn đọng; 125 dòng thêm/xóa; squash `f9cce234243061bed78afb0491d42cf070a36796` đã vào `dev`. Xem [plan SI-05](streaming-interfaces-si05/plan.md) |
 
 Đóng gói SI-01 và SI-02 thành một thay đổi chức năng hoàn chỉnh có test đi kèm. SI-03 xác nhận khả năng bàn giao; không coi backend-only hoặc parser-only là đã triển khai xong trải nghiệm. Các mã SI là checklist trong issue tổng, không yêu cầu tạo thêm issue/chat riêng. Chưa gán người hoặc lịch cố định.
 

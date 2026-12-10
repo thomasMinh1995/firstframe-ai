@@ -561,8 +561,12 @@ def scene_suggestions(project_id: str, request: SceneSuggestionRequest):
                 with progress_step("scene_proposal_save"):
                     project = ProjectResponse.model_validate(get_project_store().update(project_id, keep_result))
                 stored = next(p for p in getattr(project, pool_name) if p.id == proposal.id)
-                dataset.complete({"id": project.id, "revision": project.revision,
-                                  "proposal": stored.model_dump(mode="json")}, workflow_complete=False)
+                if dataset is not None:
+                    dataset.complete(
+                        {"id": project.id, "revision": project.revision,
+                         "proposal": stored.model_dump(mode="json")},
+                        workflow_complete=False,
+                    )
         except Exception as error:
             proposal.status = "failed"
             proposal.error = type(error).__name__
@@ -641,7 +645,8 @@ def _analyze_project(project_id: str, request: RevisionRequest, conversation: bo
                 previous_answers.get(question, "") for question in project.analysis.missing_information
             ]
             saved = save_project(project)
-            dataset.complete(dataset_snapshot(saved))
+            if dataset is not None:
+                dataset.complete(dataset_snapshot(saved))
             return saved
 
 
@@ -705,10 +710,11 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
                     project.reviewed_content = reviewed.reviewed_content
                     add_version(project)
                 project = save_project(project, "plan_save")
-                dataset.complete(
-                    {**dataset_snapshot(project), "plan_generation": generation.model_dump(mode="json")},
-                    workflow_complete=generation.applied_revision is not None,
-                )
+                if dataset is not None:
+                    dataset.complete(
+                        {**dataset_snapshot(project), "plan_generation": generation.model_dump(mode="json")},
+                        workflow_complete=generation.applied_revision is not None,
+                    )
         except ProviderError:
             if generation_id is None:
                 raise
@@ -792,5 +798,6 @@ def review_project(project_id: str, request: RevisionRequest):
             attach_feedback_source(project, context)
             add_version(project)
             saved = save_project(project)
-            dataset.complete(dataset_snapshot(saved))
+            if dataset is not None:
+                dataset.complete(dataset_snapshot(saved))
             return saved

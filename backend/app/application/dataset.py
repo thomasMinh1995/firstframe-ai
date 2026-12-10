@@ -25,8 +25,9 @@ from app.application.ai_provider import (
     StructuredResult,
     strict_json_instructions,
 )
-from app.application.progress import report_progress
+from app.application.progress import progress_listener, progress_step, report_progress
 from app.application.project_store import ProjectConflict
+from app.application.sqlite_storage import connect_private_sqlite
 
 logger = logging.getLogger(__name__)
 _active_run: ContextVar["DatasetRun | None"] = ContextVar("dataset_run", default=None)
@@ -68,8 +69,7 @@ class DatasetStore:
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
-        self.directory.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(self.database, timeout=10)
+        connection = connect_private_sqlite(self.database)
         try:
             with connection:
                 connection.execute(
@@ -209,7 +209,7 @@ class DatasetRun:
 
 
 class RecordingProvider:
-    def __init__(self, provider: StructuredProvider, run: DatasetRun) -> None:
+    def __init__(self, provider: StructuredProvider, run: DatasetRun | None) -> None:
         self.provider = provider
         self.run = run
 
@@ -218,6 +218,10 @@ class RecordingProvider:
         return self.provider.metadata
 
     def request_structured(self, request: StructuredRequest) -> StructuredResult:
+        if self.run is None:
+            with progress_step(request.stage):
+                return self.provider.request_structured(request)
+
         metadata = self.metadata
         schema = request.response_model.model_json_schema()
         effective_instructions = strict_json_instructions(request)
@@ -276,11 +280,18 @@ class RecordingProvider:
 
 def recording_provider(provider: StructuredProvider) -> StructuredProvider:
     run = _active_run.get()
-    return RecordingProvider(provider, run) if run is not None else provider
+    if run is not None or progress_listener.get() is not None:
+        return RecordingProvider(provider, run)
+    return provider
 
 
 @contextmanager
-def capture_workflow(operation: str, snapshot: dict[str, Any]) -> Iterator[DatasetRun]:
+def capture_workflow(operation: str, snapshot: dict[str, Any]) -> Iterator[DatasetRun | None]:
+    load_dotenv()
+    if os.getenv("DATASET_RECORDING", "").strip().lower() != "on":
+        yield None
+        return
+
     run = DatasetRun(get_dataset_store(), operation, snapshot)
     token = _active_run.set(run)
     try:
