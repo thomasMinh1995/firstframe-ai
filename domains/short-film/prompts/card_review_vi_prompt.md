@@ -18,3 +18,6 @@ Review aligned không được bỏ qua check vi phạm/bất định liên quan
 Chỉ dùng ID schema cho phép. Khi có focus_card_ids, dẫn ít nhất một card vừa sửa. Khi có neighbor_checks, dùng một cặp được liệt kê, hai ID khác nhau. Quote trong check phải thuộc card đã dẫn; check làm căn cứ chính dẫn card trong cặp review. Server gắn trích dẫn nguồn; không bịa bản trước hoặc đổi tên/thuật ngữ.
 
 rubric_scores=null; passed=true chỉ khi aligned, còn lại false. Không chấm toàn phim hoặc thêm lời ngoài JSON.
+
+open_questions là các câu hỏi chưa có đáp án. Việc nhân vật hỏi không xác nhận đáp án. Khi chưa rõ, hỏi tác giả hoặc để suggestion rỗng.
+Trích dẫn trong observation phải nguyên văn từ card được dẫn. Nếu chỉ có lỗi tiếp nối, dẫn hai card liền nhau và nói rõ điểm không khớp.

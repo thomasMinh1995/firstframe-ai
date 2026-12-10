@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from app.application.ai_provider import MalformedProviderResponseError
 from app.application.demo import DemoScenario
+from app.application.ordered_story_review import OrderedStoryReview, ordered_story_review_schema
 from app.application.workflow import (
     _evaluation_findings,
     _EvaluationOutput,
@@ -16,6 +17,7 @@ from app.application.workflow import (
     _CheckedRevisionReviewOutput,
     _GroundedRevisionReviewOutput,
     _TargetedRevisionReviewOutput,
+    ordered_revision_evaluation,
     revision_evaluation,
     _structured_plan_sections,
 )
@@ -56,6 +58,22 @@ def _recorded_review_model(schema: dict) -> type[_RevisionReviewOutput]:
             else _GroundedRevisionReviewOutput)
 
 
+def _review_model(step: dict) -> type[BaseModel] | None:
+    schema = step.get("request", {}).get("response_schema", {})
+    if schema.get("title") == "OrderedStoryReview":
+        return ordered_story_review_schema(card_review_context(step), bound_edit="_SingleEdit" in schema.get("$defs", {}))
+    if "reviews" in schema.get("properties", {}):
+        return _recorded_review_model(schema)
+    return OUTPUT_MODELS.get(step.get("stage"))
+
+
+def _review_evaluation(output: _RevisionReviewOutput | OrderedStoryReview, step: dict, raw: dict):
+    context = card_review_context(step)
+    if isinstance(output, OrderedStoryReview):
+        return ordered_revision_evaluation(output, context)[1]
+    _validate_recorded_card_shape(output, raw, step["request"]["response_schema"])
+    return revision_evaluation(output, context)
+
 def _validate_recorded_card_shape(output: _RevisionReviewOutput, raw: dict, schema: dict) -> None:
     # Recorded calls can allow three reviews or different card IDs; keep their original contract.
     properties = schema["properties"]
@@ -93,16 +111,13 @@ def validate_corrections(
         if not key.isdecimal() or str(int(key)) != key or int(key) >= len(sample["steps"]):
             raise ValueError("Bước output không tồn tại trong mẫu.")
         step = sample["steps"][int(key)]
-        model = OUTPUT_MODELS.get(step.get("stage"))
-        if step.get("stage") == "evaluation" and "reviews" in step.get("request", {}).get("response_schema", {}).get("properties", {}):
-            model = _recorded_review_model(step["request"]["response_schema"])
+        model = _review_model(step) if step.get("stage") == "evaluation" else OUTPUT_MODELS.get(step.get("stage"))
         if sample["status"] != "completed" or step.get("status") != "completed" or model is None:
             raise ValueError("Chỉ sửa output của bước đã hoàn tất và có cấu trúc được hỗ trợ.")
         parsed = model.model_validate(output, strict=True)
-        if isinstance(parsed, _RevisionReviewOutput):
-            _validate_recorded_card_shape(parsed, output, step["request"]["response_schema"])
+        if isinstance(parsed, (_RevisionReviewOutput, OrderedStoryReview)):
             try:
-                revision_evaluation(parsed, card_review_context(step))
+                _review_evaluation(parsed, step, output)
             except MalformedProviderResponseError as error:
                 raise ValueError("Card hoặc lựa chọn đối chiếu không hợp lệ.") from error
         validated = parsed.model_dump(mode="json")
@@ -156,13 +171,10 @@ def apply_demo_corrections(
                 )
             edited = True
         if step.feedback is not None and "evaluation" in edits:
-            if "reviews" in edits["evaluation"]:
+            if "reviews" in edits["evaluation"] or "draft_checks" in edits["evaluation"]:
                 source_step = next(item for item in samples[source]["steps"] if item["stage"] == "evaluation")
-                model = _recorded_review_model(source_step["request"]["response_schema"])
-                parsed = model.model_validate(edits["evaluation"])
-                _validate_recorded_card_shape(parsed, edits["evaluation"], source_step["request"]["response_schema"])
-                evaluation = revision_evaluation(parsed,
-                                                 card_review_context(source_step))
+                raw = edits["evaluation"]
+                evaluation = _review_evaluation(_review_model(source_step).model_validate(raw), source_step, raw)
             else:
                 evaluation = _EvaluationOutput.model_validate(edits["evaluation"])
             step.feedback = type(step.feedback).model_validate(

@@ -141,7 +141,7 @@ def execute(store, project_id, run_id, providers):
             try:
                 planned_run = service.plan(p.idea, p.creator_answers(), _constraints(p), p.response_language,
                     on_planned=planned, structured_review=True,
-                    pending_questions=tuple(q for q, a in zip(p.analysis.missing_information, p.answers) if not a.strip()))
+                    pending_questions=tuple(p.author_context.unanswered_questions()))
                 def save_plan_review(r):
                     r["plan_review_result"] = TypeAdapter(EvaluationArtifact).dump_python(
                         planned_run.evaluation, mode="json")

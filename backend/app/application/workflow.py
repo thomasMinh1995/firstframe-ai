@@ -15,10 +15,13 @@ from app.application.dataset import recording_provider
 from app.application.progress import progress_step
 from app.application.knowledge_loader import KnowledgeLoader
 from app.application.language import ResponseLanguage, resolve_response_language
+from app.application.ordered_story_review import (
+    OrderedStoryReview, conflicting_cut_review, ordered_story_review_schema,
+)
 from app.application.prompt_loader import PromptLoader
 from app.application.revision_review import (
     CardReview, DecisionCheck, GroundedDecisionCheck, feedback_messages, revision_notes, review_context,
-    review_card_ids, validate_decision_checks,
+    review_card_ids, validate_decision_checks, validate_feedback_for_publication,
 )
 from app.core.artifacts import (
     ArtifactKind,
@@ -368,6 +371,7 @@ class LLMPlanningLayer(PlanningLayer):
                      "sections": [{"title": s.title, "content": s.content} for s in sections]},
                     None, json.loads(reasoning.creator_context),
                     _is_vietnamese_language(_find_note(reasoning, "Target response language")),
+                    open_questions=reasoning.open_questions,
                 )
             return _LLMPlanningArtifact(
                 metadata=_metadata(reasoning.metadata.domain_id, "planning"),
@@ -400,28 +404,36 @@ class LLMEvaluationLayer(EvaluationLayer):
         review_context = getattr(planning, "review_context", None)
         if review_context is not None:
             prompt_name = "card_review_vi" if _is_vietnamese_language(target_language) else "card_review"
-        result = self._provider.request_structured(
-            StructuredRequest(
-                instructions=self._prompt_loader.load(prompt_name, domain),
-                input_text=_evaluation_input(planning, rubric),
-                response_model=_card_review_schema(review_context) if review_context is not None else _EvaluationOutput,
-                stage="evaluation",
-            )
-        )
-        if review_context is not None:
-            if not isinstance(result.output, _TargetedRevisionReviewOutput):
-                raise MalformedProviderResponseError("Card review is missing grounded decision checks.")
-            review = _expect_output(result.output, _TargetedRevisionReviewOutput)
-            output = revision_evaluation(review, review_context)
-            # Apply this check to fresh model output; dataset edits keep their recorded contract.
-            main_review = review.reviews[0]
-            if main_review.comparison == "mismatch" and not any(
-                check.decision_id == main_review.decision_id and check.suggestion_comparison == "aligned"
-                for check in review.decision_checks
-            ):
-                raise MalformedProviderResponseError("Card review did not verify the suggestion against the cited violation.")
+        provider = self._provider.metadata
+        compact = provider.model == "qwen3.5:9b-q4_K_M"
+        ordered = (review_context is not None and _is_vietnamese_language(target_language)
+                   and provider.provider == "ollama" and (compact or provider.model == "qwen2.5:7b"))
+        conflict = conflicting_cut_review(review_context) if ordered else None
+        if conflict:
+            with progress_step("evaluation"):
+                review = _RevisionReviewOutput(reviews=[conflict], passed=False)
+                output = revision_evaluation(review, review_context)
         else:
-            output = _expect_output(result.output, _EvaluationOutput)
+            if ordered:
+                schema = ordered_story_review_schema(review_context, bound_edit=compact)
+                prompt_name = "card_review_compact_vi" if compact else "card_review_ordered_vi"
+            else:
+                schema = _card_review_schema(review_context) if review_context is not None else _EvaluationOutput
+            raw = self._provider.request_structured(StructuredRequest(
+                instructions=self._prompt_loader.load(prompt_name, domain),
+                input_text=_evaluation_input(planning, rubric), response_model=schema, stage="evaluation",
+                think=False if ordered and compact else None,
+            )).output
+            if ordered and isinstance(raw, OrderedStoryReview):
+                review, output = ordered_revision_evaluation(raw, review_context)
+            elif review_context is None:
+                output = _expect_output(raw, _EvaluationOutput)
+            elif not ordered and isinstance(raw, _TargetedRevisionReviewOutput):
+                review = raw
+                output = revision_evaluation(review, review_context)
+                validate_feedback_for_publication(review.reviews[0], review.decision_checks, review_context)
+            else:
+                raise MalformedProviderResponseError("Card review is missing grounded decision checks.")
         metadata = _metadata(planning.metadata.domain_id, "evaluation")
         return EvaluationArtifact(
             metadata=metadata,
@@ -890,6 +902,7 @@ def _evaluation_input(planning: PlanningArtifact, rubric: object) -> str:
         context = {"passages": [passage for passage in review_context.get("passages", [])
                                 if card_ids.intersection(passage["card_ids"])],
                    "decisions": review_context["decisions"], "cards": cards,
+                   "open_questions": review_context.get("open_questions", []),
                    "neighbor_checks": review_context["neighbor_checks"],
                    "focus_card_ids": review_context["focus_card_ids"]}
         return (_feedback_language_header(target_language) + "Card review context (JSON data):\n"
@@ -910,6 +923,14 @@ def revision_evaluation(review: _RevisionReviewOutput, context: dict) -> Revisio
     passed = False if weaknesses else None if clarifications else True
     return RevisionEvaluation(passed=passed, strengths=strengths, weaknesses=weaknesses,
                               suggestions=suggestions, clarifications=clarifications)
+
+
+def ordered_revision_evaluation(raw: OrderedStoryReview, context: dict):
+    card, checks = raw.grounded(context)
+    review = _TargetedRevisionReviewOutput(reviews=[card], decision_checks=checks, passed=False)
+    output = revision_evaluation(review, context)
+    validate_feedback_for_publication(card, checks, context)
+    return review, output
 
 
 def _evaluation_findings(

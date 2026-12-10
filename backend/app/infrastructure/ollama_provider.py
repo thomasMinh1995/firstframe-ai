@@ -91,6 +91,7 @@ class OllamaProvider:
                         {"role": "user", "content": request.input_text},
                     ],
                     "stream": False,
+                    **({"think": request.think} if request.think is not None else {}),
                     "format": request.response_model.model_json_schema(),
                     "options": options,
                 },
