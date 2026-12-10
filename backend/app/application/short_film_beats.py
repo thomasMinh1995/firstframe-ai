@@ -27,6 +27,13 @@ CUES = {
     "angle": "nghiêng mặt để nhìn rõ điểm đang thao tác.",
     "breath": "thở ra chậm, giữ nguyên tư thế thêm một nhịp.",
     "wrist": "nhích cổ tay một chút để đặt lực cho vừa.",
+    "rest": "giữ im lặng trong một nhịp, vai hạ thấp.",
+    "ease": "để nhịp cử động chậm lại.",
+    "notice": "đưa mắt theo phần việc đang làm dở.",
+    "focus": "thu tầm mắt về điểm cần thao tác.",
+    "near": "cúi thấp hơn một chút để nhìn rõ.",
+    "approach": "hướng người về chỗ đang làm dở.",
+    "quiet": "giữ nhịp thở nhẹ trong lúc chuẩn bị.",
 }
 
 
@@ -37,15 +44,16 @@ class ShortFilmBeats:
     heading: str
     closing: WrittenDialogue | None
     cast: list[str]
+    used_cues: set[str]
     seconds: int
 
     def render(self, response):
         output = self.request.response_model.model_validate(response)
-        blocks, used = [], set()
-        actor = self.cast[0] if len(self.cast) == 1 else None
+        blocks, used = [], self.used_cues.copy()
         for cue, action in zip(output.details, self.actions, strict=True):
-            actor = _leading_actor(action, self.cast) or actor
-            selected = cue if cue not in used else next((name for name in CUES if name not in used), None)
+            actor = _leading_actor(action, self.cast)
+            options = [name for name in _cue_options(action) if name not in used]
+            selected = cue if cue in options else next(iter(options), None)
             detail = ""
             if actor and selected:
                 used.add(selected)
@@ -59,6 +67,19 @@ class ShortFilmBeats:
 def _leading_actor(text, cast):
     return next((name for name in sorted(cast, key=len, reverse=True)
                  if re.match(r"^" + re.escape(normalized(name)) + r"(?!\w)", normalized(text))), None)
+
+
+def _cue_options(action):
+    text = normalized(action.split(",", 1)[0])
+    if re.search(r"\b(?:dừng tay|thả tay|buông lực|ngẩng mặt|đặt mẩu nến|đặt chiếc áo đã khâu)\b", text):
+        return ("breath", "rest", "ease")
+    if re.search(r"\b(?:ngồi xuống|kéo ghế)\b", text):
+        return ("approach", "notice", "look")
+    if re.search(r"\b(?:xỏ|khâu|miết|gỡ|chà|luồn)\b", text):
+        return ("focus", "near", "wrist", "steady", "quiet")
+    if re.search(r"\b(?:ghì|kéo khóa|kéo thử|lấy lực|ép nắp)\b", text):
+        return ("weight", "steady", "effort", "shoulders")
+    return ("look", "notice", "angle", "shoulders", "quiet")
 
 
 def _split_closing(action, line, cast):
@@ -107,6 +128,8 @@ def plan_short_film_scene(proposal, source, target, position):
     seconds, remainder = divmod(150, len(script.scenes))
     seconds += position < remainder
     previous = script.scenes[position - 1].blocks if position else []
+    used = {name for scene in script.scenes[:position] for block in scene.blocks if block.kind == "action"
+            for name, cue in CUES.items() if cue in block.text}
     response_model = create_model("ShortFilmSceneDetails", details=(
         list[Literal[tuple(CUES)]],
         Field(min_length=len(actions), max_length=len(actions)),
@@ -129,7 +152,7 @@ def plan_short_film_scene(proposal, source, target, position):
             "entry_state": next((block.text for block in reversed(previous) if block.kind == "action"), ""),
             "approved_beats": [
                 {"phase": "end" if final and index == len(actions) - 1 else
-                 "opening" if index == 0 else "development", "action": action}
+                 "opening" if index == 0 else "development", "action": action, "cues": _cue_options(action)}
                 for index, action in enumerate(actions)
             ],
             "target_scene_seconds": seconds, "closing_dialogue_reserved": bool(closing),
@@ -138,4 +161,4 @@ def plan_short_film_scene(proposal, source, target, position):
         }, ensure_ascii=False),
         response_model=response_model,
     )
-    return ShortFilmBeats(request, actions, target.heading.strip() or source.title, closing, cast, seconds)
+    return ShortFilmBeats(request, actions, target.heading.strip() or source.title, closing, cast, used, seconds)

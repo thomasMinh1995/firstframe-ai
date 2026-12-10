@@ -65,8 +65,9 @@ def test_writer_expands_saved_beats_and_preserves_the_cut(writing, monkeypatch, 
     if not bad_detail:
         blocks = response.json()["screenplay_proposals"][-1]["scene"]["blocks"]
         assert len(blocks) == len(anchors) + index
-        assert all(block["text"].endswith(anchor) and block["text"] != anchor
-                   for block, anchor in zip(blocks, anchors))
+        assert all(block["text"].endswith(anchor) for block, anchor in zip(blocks, anchors))
+        assert sum(block["text"] != anchor for block, anchor in zip(blocks, anchors)) >= len(anchors) - 1
+        assert "dồn lực từ cẳng tay" not in blocks[len(anchors) - 1]["text"]
         if index:
             assert (blocks[-1]["kind"], blocks[-1]["speaker"], blocks[-1]["text"]) == ("dialogue", "Ông Phúc", FINAL)
         else:
