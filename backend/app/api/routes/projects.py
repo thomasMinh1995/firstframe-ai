@@ -11,6 +11,7 @@ from uuid import uuid4
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
+from app.api.ai_usage import AI_REQUEST_DEPENDENCIES
 from app.api.routes.generate import _to_response, get_story_generation_service
 from app.api.schemas.projects import (
     AuthorContext,
@@ -41,6 +42,7 @@ from app.application.ai_provider import (
     ProviderError,
 )
 from app.application.dataset import capture_workflow, recording_provider
+from app.application.draft_run_store import DraftUnavailable
 from app.application.scene_suggestions import PROMPT_VERSION, suggest_scenes
 from app.application.provenance import attribute_edits, scene_fields, draft_fields, ai_draft
 from app.infrastructure.provider_factory import create_provider
@@ -54,12 +56,12 @@ from app.core.artifacts import Constraint, PlanSection, StoryPlanArtifact
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
 
-@router.post("/{project_id}/scene-suggestions/stream")
+@router.post("/{project_id}/scene-suggestions/stream", dependencies=AI_REQUEST_DEPENDENCIES)
 async def stream_scene_suggestions(project_id: str, request: SceneSuggestionRequest):
     return project_stream(lambda: scene_suggestions(project_id, request))
 
 
-@router.post("/{project_id}/{operation}/stream")
+@router.post("/{project_id}/{operation}/stream", dependencies=AI_REQUEST_DEPENDENCIES)
 async def stream_project_operation(
     project_id: str, operation: Literal["analyze", "clarify", "plan", "review"], request: RevisionRequest,
     checkpoints: bool = False, proposal_only: bool = False,
@@ -131,6 +133,8 @@ def project_errors():
         raise HTTPException(422, str(error)) from error
     except SceneCountConflict as error:
         raise HTTPException(422, str(error)) from error
+    except DraftUnavailable as error:
+        raise HTTPException(503, str(error), headers={"Retry-After": "15"}) from error
     except ProjectConflict as error:
         raise HTTPException(
             409, "Dự án đã thay đổi ở cửa sổ khác. Hãy tải bản sao trước khi mở lại dự án."
@@ -499,7 +503,7 @@ def get_scene_provider():
     return create_provider()
 
 
-@router.post("/{project_id}/scene-suggestions", response_model=ProjectResponse)
+@router.post("/{project_id}/scene-suggestions", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
 def scene_suggestions(project_id: str, request: SceneSuggestionRequest):
     with project_errors():
         with progress_step("scene_source"):
@@ -557,8 +561,12 @@ def scene_suggestions(project_id: str, request: SceneSuggestionRequest):
                 with progress_step("scene_proposal_save"):
                     project = ProjectResponse.model_validate(get_project_store().update(project_id, keep_result))
                 stored = next(p for p in getattr(project, pool_name) if p.id == proposal.id)
-                dataset.complete({"id": project.id, "revision": project.revision,
-                                  "proposal": stored.model_dump(mode="json")}, workflow_complete=False)
+                if dataset is not None:
+                    dataset.complete(
+                        {"id": project.id, "revision": project.revision,
+                         "proposal": stored.model_dump(mode="json")},
+                        workflow_complete=False,
+                    )
         except Exception as error:
             proposal.status = "failed"
             proposal.error = type(error).__name__
@@ -593,12 +601,12 @@ def discard_staging_idea(project_id: str, proposal_id: str, idea_id: str, reques
         return save_project(project)
 
 
-@router.post("/{project_id}/analyze", response_model=ProjectResponse)
+@router.post("/{project_id}/analyze", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
 def analyze_project(project_id: str, request: RevisionRequest):
     return _analyze_project(project_id, request)
 
 
-@router.post("/{project_id}/clarify", response_model=ProjectResponse)
+@router.post("/{project_id}/clarify", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
 def clarify_project(project_id: str, request: RevisionRequest):
     return _analyze_project(project_id, request, conversation=True)
 
@@ -637,11 +645,12 @@ def _analyze_project(project_id: str, request: RevisionRequest, conversation: bo
                 previous_answers.get(question, "") for question in project.analysis.missing_information
             ]
             saved = save_project(project)
-            dataset.complete(dataset_snapshot(saved))
+            if dataset is not None:
+                dataset.complete(dataset_snapshot(saved))
             return saved
 
 
-@router.post("/{project_id}/plan", response_model=ProjectResponse)
+@router.post("/{project_id}/plan", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
 def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool = False):
     with project_errors():
         project = load_project(project_id, request.revision)
@@ -701,10 +710,11 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
                     project.reviewed_content = reviewed.reviewed_content
                     add_version(project)
                 project = save_project(project, "plan_save")
-                dataset.complete(
-                    {**dataset_snapshot(project), "plan_generation": generation.model_dump(mode="json")},
-                    workflow_complete=generation.applied_revision is not None,
-                )
+                if dataset is not None:
+                    dataset.complete(
+                        {**dataset_snapshot(project), "plan_generation": generation.model_dump(mode="json")},
+                        workflow_complete=generation.applied_revision is not None,
+                    )
         except ProviderError:
             if generation_id is None:
                 raise
@@ -737,7 +747,7 @@ def accept_plan(project_id: str, generation_id: str, request: RevisionRequest):
         return save_project(project)
 
 
-@router.post("/{project_id}/review", response_model=ProjectResponse)
+@router.post("/{project_id}/review", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
 def review_project(project_id: str, request: RevisionRequest):
     with project_errors():
         project = load_project(project_id, request.revision)
@@ -787,5 +797,6 @@ def review_project(project_id: str, request: RevisionRequest):
             attach_feedback_source(project, context)
             add_version(project)
             saved = save_project(project)
-            dataset.complete(dataset_snapshot(saved))
+            if dataset is not None:
+                dataset.complete(dataset_snapshot(saved))
             return saved

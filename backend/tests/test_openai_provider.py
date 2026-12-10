@@ -60,6 +60,7 @@ def test_provider_sends_structured_request_and_parses_valid_json_output() -> Non
     assert responses.calls[0]["model"] == "gpt-test"
     assert responses.calls[0]["input"] == "A seed idea."
     assert responses.calls[0]["temperature"] == 0.3
+    assert responses.calls[0].get("store") is False
     assert "Return strict JSON only" in str(responses.calls[0]["instructions"])
 
 

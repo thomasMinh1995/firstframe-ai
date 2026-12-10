@@ -4,6 +4,7 @@ import os
 import signal
 import subprocess
 import tempfile
+from contextlib import suppress
 from pathlib import Path
 from uuid import UUID
 
@@ -31,12 +32,12 @@ def validate_png(data: bytes) -> bytes:
     if not data or len(data) > MAX_BYTES:
         raise ProviderRequestError("Sketch exceeds byte limit")
     try:
-        with Image.open(io.BytesIO(data)) as image:
+        with Image.open(io.BytesIO(data), formats=("PNG",)) as image:
             if image.format != "PNG" or image.size != (768, 432) or getattr(image, "n_frames", 1) != 1:
                 raise ValueError("Wrong sketch format or dimensions")
             image.verify()
         # Re-encode to remove metadata and ensure the pixels decode, not just the header.
-        with Image.open(io.BytesIO(data)) as image:
+        with Image.open(io.BytesIO(data), formats=("PNG",)) as image:
             clean = io.BytesIO()
             image.convert("RGB").save(clean, format="PNG")
         return clean.getvalue()
@@ -102,21 +103,31 @@ class MfluxSceneProvider:
                 output = directory / "preview.png"
                 prompt_path.write_text(prompt, encoding="utf-8")
                 command = self.command(prompt_path, output)
-                env = {**os.environ, "HF_HOME": str(cache), "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1",
-                       "HF_HUB_DISABLE_TELEMETRY": "1", "DO_NOT_TRACK": "1"}
-                with (directory / "process.log").open("wb") as log:
-                    process = subprocess.Popen(command, env=env, stdout=log, stderr=log, start_new_session=True)
-                    try:
-                        process.wait(timeout=PARAMETERS["timeout_seconds"])
-                    except subprocess.TimeoutExpired as error:
+                env = {
+                    "PATH": os.defpath,
+                    "HOME": str(directory),
+                    "TMPDIR": str(directory),
+                    "PYTHONUTF8": "1",
+                    "HF_HOME": str(cache),
+                    "HF_HUB_OFFLINE": "1",
+                    "TRANSFORMERS_OFFLINE": "1",
+                    "HF_HUB_DISABLE_IMPLICIT_TOKEN": "1",
+                    "HF_HUB_DISABLE_TELEMETRY": "1",
+                    "DO_NOT_TRACK": "1",
+                }
+                process = subprocess.Popen(
+                    command, env=env, stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL, start_new_session=True,
+                )
+                try:
+                    process.wait(timeout=PARAMETERS["timeout_seconds"])
+                except subprocess.TimeoutExpired as error:
+                    with suppress(ProcessLookupError):
                         os.killpg(process.pid, signal.SIGKILL)
-                        process.wait()
-                        log.flush()
-                        detail = (directory / "process.log").read_bytes()[-16000:].decode("utf-8", errors="replace")
-                        raise ProviderTimeoutError("MFLUX exceeded 180 seconds\n" + detail) from error
+                    process.wait()
+                    raise ProviderTimeoutError("MFLUX exceeded 180 seconds") from error
                 if process.returncode or not output.is_file() or output.stat().st_size > MAX_BYTES:
-                    detail = (directory / "process.log").read_bytes()[-16000:].decode("utf-8", errors="replace")
-                    raise ProviderRequestError("MFLUX failed to produce a valid sketch\n" + detail)
+                    raise ProviderRequestError("MFLUX failed to produce a valid sketch")
                 return validate_png(output.read_bytes())
 
 

@@ -21,7 +21,7 @@ from app.application.scene_suggestions import suggest_scenes
 from app.application.screenplay_writing import PROMPT_VERSION as WRITING_PROMPT_VERSION, write_scene
 from app.application.screenplay_review import PROMPT_VERSION as REVIEW_PROMPT_VERSION, review_scene, review_sources
 from app.application.workflow import create_story_generation_service
-from app.application.draft_run_store import now
+from app.application.draft_run_store import DraftUnavailable, now
 
 OWNER = str(uuid4())
 POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="draft-run")
@@ -68,7 +68,15 @@ class RecordedProvider:
 
 
 def launch(store, project_id, run_id, providers):
-    return POOL.submit(execute, store, project_id, run_id, providers)
+    try:
+        return POOL.submit(execute, store, project_id, run_id, providers)
+    except RuntimeError as error:
+        def interrupt(run):
+            run["status"] = "interrupted"
+            progress.end_items(run, "interrupted", "restart")
+
+        store.change(project_id, run_id, interrupt)
+        raise DraftUnavailable("Chưa thể chạy lượt tạo bản nháp. Hãy thử tiếp tục sau.") from error
 
 
 def execute(store, project_id, run_id, providers):

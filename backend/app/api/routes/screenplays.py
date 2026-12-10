@@ -6,6 +6,7 @@ from pydantic import ValidationError
 
 from fastapi import APIRouter, HTTPException
 
+from app.api.ai_usage import AI_REQUEST_DEPENDENCIES
 from app.api.routes import projects, scene_sketches
 from app.api.schemas.projects import ProjectResponse, RevisionRequest, Screenplay, ScreenplayProposal, ScreenplaySelection
 from app.api.schemas.screenplays import ScriptScene, StartScreenplay, SceneWritingRequest, SelectScreenplay
@@ -168,12 +169,12 @@ def restore_screenplay(project_id: str, version_id: SceneId, request: RevisionRe
         return projects.save_project(project)
 
 
-@router.post("/{project_id}/screenplay-proposals/stream")
+@router.post("/{project_id}/screenplay-proposals/stream", dependencies=AI_REQUEST_DEPENDENCIES)
 async def stream_scene_writing(project_id: str, request: SceneWritingRequest):
     return projects.project_stream(lambda: propose_scene(project_id, request))
 
 
-@router.post("/{project_id}/screenplay-proposals", response_model=ProjectResponse)
+@router.post("/{project_id}/screenplay-proposals", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
 def propose_scene(project_id: str, request: SceneWritingRequest):
     with projects.project_errors():
         with progress_step("screenplay_source"):
@@ -222,7 +223,8 @@ def propose_scene(project_id: str, request: SceneWritingRequest):
                 with progress_step("screenplay_proposal_save"):
                     project = ProjectResponse.model_validate(projects.get_project_store().update(project_id, keep_result))
                 stored = next(p for p in project.screenplay_proposals if p.id == proposal.id)
-                dataset.complete({"id": project.id, "proposal": stored.model_dump(mode="json")}, workflow_complete=False)
+                if dataset is not None:
+                    dataset.complete({"id": project.id, "proposal": stored.model_dump(mode="json")}, workflow_complete=False)
         except Exception as error:
             proposal.status, proposal.error = "failed", type(error).__name__
             projects.get_project_store().update(project_id, keep_result)

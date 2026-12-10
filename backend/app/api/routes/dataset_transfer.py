@@ -9,6 +9,7 @@ from starlette.concurrency import run_in_threadpool
 from app.application.dataset_branches import ConflictChoice
 from app.application.dataset_bundle import (
     MAX_BUNDLE_BYTES,
+    MAX_RESOLUTION_BYTES,
     compare_conflict,
     export_bundle,
     import_bundle,
@@ -43,7 +44,7 @@ def download_bundle():
 async def read_bundle(request: Request, *, with_resolutions: bool = False):
     content = bytearray()
     async for chunk in request.stream():
-        if len(content) + len(chunk) > MAX_BUNDLE_BYTES + (512 * 1024 if with_resolutions else 0):
+        if len(content) + len(chunk) > MAX_BUNDLE_BYTES + (MAX_RESOLUTION_BYTES if with_resolutions else 0):
             raise HTTPException(413, "Gói vượt giới hạn 25 MiB.")
         content.extend(chunk)
     return await run_in_threadpool(parse_bundle, content, with_resolutions=with_resolutions)

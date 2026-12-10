@@ -5,6 +5,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from test_generate_workflow import FakeProvider
+from test_projects import payload
 from test_scene_outline import update
 from test_scene_sketches import FakeImageProvider, generate
 from test_screenplay_selection import select
@@ -106,6 +107,71 @@ def test_ownership_checked_before_every_project_handler_including_streams(signed
             assert response.status_code == 404, (method, path, response.text)
 
 
+def test_signed_in_ai_requests_share_a_per_user_quota(signed_in, monkeypatch):
+    monkeypatch.setenv("AI_REQUESTS_PER_MINUTE", "2")
+    provider = FakeProvider()
+    monkeypatch.setattr(workflow, "create_provider", lambda: provider)
+    client = TestClient(create_app())
+    alice, bob = bearer("alice"), bearer("bob")
+    idea = {"idea": "A writer waits by the window."}
+    project = client.post("/api/projects", headers=alice).json()
+    url = f"/api/projects/{project['id']}"
+    saved = client.put(url, headers=alice, json={**payload(project), **idea})
+    assert saved.status_code == 200, saved.text
+
+    assert client.post("/api/generate", headers=alice, json=idea).status_code == 200
+    stream = client.post(
+        f"{url}/analyze/stream", headers=alice, json={"revision": saved.json()["revision"]},
+    )
+    assert stream.status_code == 200
+    finished = json.loads(stream.text.splitlines()[-1])
+    assert finished["type"] == "result", finished
+    calls = len(provider.requests)
+
+    allowed_origin = {"Origin": "http://localhost:3000"}
+    blocked = client.post("/api/generate", headers={**alice, **allowed_origin}, json=idea)
+    assert blocked.status_code == 429
+    assert 1 <= int(blocked.headers["Retry-After"]) <= 60
+    assert "Retry-After" in blocked.headers["Access-Control-Expose-Headers"]
+    assert len(provider.requests) == calls
+    assert client.get(url, headers=alice).status_code == 200
+    assert client.put(url, headers=alice, json=payload(finished["project"])).status_code == 200
+    assert client.post("/api/generate", headers=bob, json=idea).status_code == 200
+
+
+@pytest.mark.parametrize("streamed", [False, True], ids=["sync", "stream"])
+def test_plan_proposal_respects_quota_without_adopting(signed_in, monkeypatch, streamed):
+    monkeypatch.setenv("AI_REQUESTS_PER_MINUTE", "2")
+    client = TestClient(create_app())
+    alice = bearer("alice")
+    project = client.post("/api/projects", headers=alice).json()
+    url = f"/api/projects/{project['id']}"
+    saved = client.put(url, headers=alice, json={
+        **payload(project), "idea": "A writer waits by the window.", "response_language": "en",
+    })
+    assert saved.status_code == 200, saved.text
+    analyzed = client.post(f"{url}/analyze", headers=alice, json={"revision": saved.json()["revision"]})
+    assert analyzed.status_code == 200, analyzed.text
+
+    path = f"{url}/plan" + ("/stream" if streamed else "")
+    params = {"proposal_only": "true"}
+    response = client.post(path, headers=alice, params=params, json={"revision": analyzed.json()["revision"]})
+    assert response.status_code == 200, response.text
+    if streamed:
+        finished = json.loads(response.text.splitlines()[-1])
+        assert finished["type"] == "result", finished
+        proposal = finished["project"]
+    else:
+        proposal = response.json()
+    assert proposal["draft"] is None
+    assert len(proposal["plan_generations"]) == 1
+    assert proposal["plan_generations"][0]["applied_revision"] is None
+
+    blocked = client.post(path, headers=alice, params=params, json={"revision": proposal["revision"]})
+    assert blocked.status_code == 429
+    assert 1 <= int(blocked.headers["Retry-After"]) <= 60
+
+
 def test_legacy_hidden_until_explicit_assignment_and_root_path_guard(signed_in):
     legacy = {"id": str(uuid4()), "revision": 1, "updated_at": "now", "title": "Để mở"}
     store = projects.get_project_store()
@@ -137,8 +203,10 @@ def test_owner_can_read_image_and_pdf_while_other_user_cannot(signed_in, monkeyp
     selected = select(client, project)[0].json()["screenplay_handoff"]
     for suffix, content_type in ((f"/scene-sketches/{image['id']}/image", "image/png"),
                                  (f"/screenplay-selections/{selected['id']}/pdf", "application/pdf")):
-        response = client.get(path + suffix)
+        response = client.get(path + suffix, headers={"Origin": "http://localhost:3000"})
         assert response.status_code == 200 and response.headers["content-type"] == content_type
+        if content_type == "application/pdf":
+            assert "Content-Disposition" in response.headers["Access-Control-Expose-Headers"]
         assert client.get(path + suffix, headers=bearer("bob")).status_code == 404
 
 
