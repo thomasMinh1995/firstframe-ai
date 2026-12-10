@@ -12,7 +12,7 @@ try{
   '--module', 'node16', '--moduleResolution', 'node16', '--target', 'es2020',
   '--lib', 'esnext,dom,dom.iterable', '--types', 'node', '--jsx', 'react-jsx',
   '--esModuleInterop', '--skipLibCheck', 'css.d.ts',
-  'app/Workspace.tsx', 'app/draftWorkflowState.ts', 'app/OnboardingTour.tsx',
+  'app/Workspace.tsx', 'app/LandingPage.tsx', 'app/draftWorkflowState.ts', 'app/OnboardingTour.tsx',
  ]);
  for(const file of fs.readdirSync(path.join(root,'app')).filter(file=>file.endsWith('.css')))fs.copyFileSync(path.join(root,'app',file),path.join(output,file));
  const suites=fs.readdirSync(path.join(root,'tests')).filter(file=>file.endsWith('.cjs')&&!file.endsWith('.browser.cjs')&&!file.endsWith('browser-helpers.cjs')).sort();
