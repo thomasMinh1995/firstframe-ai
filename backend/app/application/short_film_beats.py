@@ -2,13 +2,13 @@
 import json
 import re
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Literal
 
 from pydantic import Field, create_model
 
 from app.api.schemas.screenplays import SceneWritingResult, WrittenDialogue
 from app.application.ai_provider import StructuredRequest
-from app.application.review_opposition import contains, normalized
+from app.application.review_opposition import normalized
 from app.application.scene_count import NUMBER, WORDS
 from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
 
@@ -17,8 +17,17 @@ NUMBERED_STOP = re.compile(rf"\bcảnh ({NUMBER}) (?:dừng|kết thúc) (?:khi|
 FINAL_QUOTE = re.compile(r'[“"]([^”"\n]+)[”"][.!?]?\s+(?:phim )?cắt (?:ngay )?sau (?:câu|lời thoại)', re.I)
 HAND_STOPS = (re.compile(r"\b(?:dừng|ngừng) (?:tay|lại)\b", re.I),
               re.compile(r"\b(?:thả|buông|rời) tay\b", re.I))
-SPOKEN_DETAIL = re.compile(r'[“”"?]|\b(?:hỏi|đáp|trả lời|gật đầu|lắc đầu|nói rằng)\b', re.I)
 CUT_NOTE = re.compile(r"^(?:cắt\b|câu thoại cuối\b|điểm dừng\b|[^.!?]{1,40}\bchưa trả lời\b)", re.I)
+CUES = {
+    "look": "hạ mắt về chỗ hai tay đang làm việc.",
+    "weight": "dồn người về phía trước, giữ thân người cho vững.",
+    "shoulders": "hạ hai vai, mắt vẫn hướng về việc trước mặt.",
+    "steady": "giữ khuỷu tay sát người để thao tác được chắc hơn.",
+    "effort": "lấy một hơi ngắn, dồn lực từ cẳng tay.",
+    "angle": "nghiêng mặt để nhìn rõ điểm đang thao tác.",
+    "breath": "thở ra chậm, giữ nguyên tư thế thêm một nhịp.",
+    "wrist": "nhích cổ tay một chút để đặt lực cho vừa.",
+}
 
 
 @dataclass(frozen=True)
@@ -27,28 +36,29 @@ class ShortFilmBeats:
     actions: list[str]
     heading: str
     closing: WrittenDialogue | None
-    stop: re.Pattern | None
-    future_actions: list[str]
-    absent_cast: list[str]
+    cast: list[str]
     seconds: int
 
     def render(self, response):
         output = self.request.response_model.model_validate(response)
-        details = [detail.strip() for detail in output.details]
-        keys = {normalized(detail).rstrip(".") for detail in details}
-        anchors = [normalized(action).rstrip(".") for action in self.actions + self.future_actions]
-        if len(keys) != len(details) or any(len(key) < 8 for key in keys):
-            raise ValueError("Give each beat a distinct visible detail.")
-        for detail in details:
-            if (SPOKEN_DETAIL.search(detail) or (self.stop and self.stop.search(detail))
-                    or any(contains(detail, anchor) for anchor in anchors)
-                    or any(contains(detail, name) for name in self.absent_cast)):
-                raise ValueError("A detail crossed an approved action, cast or dialogue boundary.")
-        blocks = [{"kind": "action", "text": f"{detail} {action}"}
-                  for detail, action in zip(details, self.actions, strict=True)]
+        blocks, used = [], set()
+        actor = self.cast[0] if len(self.cast) == 1 else None
+        for cue, action in zip(output.details, self.actions, strict=True):
+            actor = _leading_actor(action, self.cast) or actor
+            selected = cue if cue not in used else next((name for name in CUES if name not in used), None)
+            detail = ""
+            if actor and selected:
+                used.add(selected)
+                detail = f"{actor[0].upper() + actor[1:]} {CUES[selected]} "
+            blocks.append({"kind": "action", "text": detail + action})
         if self.closing:
             blocks.append(self.closing.model_dump())
         return SceneWritingResult(scene={"heading": self.heading, "blocks": blocks}).scene
+
+
+def _leading_actor(text, cast):
+    return next((name for name in sorted(cast, key=len, reverse=True)
+                 if re.match(r"^" + re.escape(normalized(name)) + r"(?!\w)", normalized(text))), None)
 
 
 def _split_closing(action, line, cast):
@@ -60,8 +70,7 @@ def _split_closing(action, line, cast):
     speech = re.search(r"\b(?:hỏi|nói)\b", cue, re.I)
     lead = cue[:speech.start()].rstrip(" ,:") if speech else ""
     lead = re.sub(r"\b(?:rồi|và)$", "", lead, flags=re.I).rstrip(" ,:")
-    speaker = next((name for name in sorted(cast, key=len, reverse=True)
-                    if re.match(r"^" + re.escape(normalized(name)) + r"(?!\w)", normalized(lead))), None)
+    speaker = _leading_actor(lead, cast)
     if not speaker:
         raise SceneSourceConflict("Hãy ghi tên người nói trước câu kết để khớp với nhân vật của cảnh.")
     if normalized(lead) != normalized(speaker):
@@ -99,8 +108,7 @@ def plan_short_film_scene(proposal, source, target, position):
     seconds += position < remainder
     previous = script.scenes[position - 1].blocks if position else []
     response_model = create_model("ShortFilmSceneDetails", details=(
-        list[Annotated[str, Field(min_length=8, max_length=460,
-                                 description="Chi tiết diễn xuất xảy ra ngay trước mốc, không kể lại mốc.")]],
+        list[Literal[tuple(CUES)]],
         Field(min_length=len(actions), max_length=len(actions)),
     ))
     scene_limits = source.keep_or_avoid
@@ -111,15 +119,10 @@ def plan_short_film_scene(proposal, source, target, position):
     request = StructuredRequest(
         stage="screenplay_generation",
         instructions=(
-            "Viết chi tiết diễn xuất ngắn bằng tiếng Việt cho từng mục trong approved_beats. "
-            "Mỗi chi tiết cho thấy tay, ánh nhìn, tư thế hoặc sức lực thay đổi thế nào ngay trước mốc đó. "
-            "Ứng dụng tự viết nguyên văn mốc sau chi tiết của bạn. Không kể lại mốc ở bất kỳ vị trí nào. "
-            "Ví dụ, nếu mốc là 'An đóng ngăn kéo', hãy viết 'An tì lòng bàn tay lên mép gỗ, vai hơi nhô ra trước.'. "
-            "Chỉ dùng người, vật và nơi trong dữ liệu, ví dụ không phải nội dung phim. "
-            "Mỗi mục dài một hoặc hai câu, viết một chuyển động nhỏ khác biệt để giữ nhịp diễn. "
-            "Giữ vật ở cùng chỗ và giữ đúng trạng thái trước mốc. Không cho ai bước vào, rời đi, "
-            "lặp thao tác, lên tiếng hoặc thực hiện hành động của mốc sau. "
-            "Dừng ở nhịp cuối đã lưu. Ứng dụng tự thêm câu kết nếu đã chốt. Trả mảng details đúng thứ tự."
+            "Chọn mỗi mục trong approved_beats một chi tiết diễn xuất từ performance_cues. "
+            "Trả khóa của chi tiết trong mảng details, giữ đúng thứ tự. "
+            "Ưu tiên ánh nhìn ở nhịp mở, thay đổi sức lực ở nhịp thực hiện và tiết chế ở nhịp cuối. "
+            "Ứng dụng ghép chi tiết trước hành động đã duyệt, và đặt câu thoại đã chốt ở cuối."
         ),
         input_text=json.dumps({
             "allowed_cast": cast, "location": source.location, "time": source.time,
@@ -130,12 +133,9 @@ def plan_short_film_scene(proposal, source, target, position):
                 for index, action in enumerate(actions)
             ],
             "target_scene_seconds": seconds, "closing_dialogue_reserved": bool(closing),
+            "performance_cues": CUES,
             "author_request": instructions, "scene_limits": scene_limits,
         }, ensure_ascii=False),
         response_model=response_model,
     )
-    outsiders = [normalized(name) for name in cast_names(outline.scenes)
-                 if normalized(name) not in {normalized(person) for person in cast}]
-    future = [beat for scene in outline.scenes[position + 1:] for beat in sentences(scene.action)]
-    return ShortFilmBeats(request, actions, target.heading.strip() or source.title,
-                          closing, stop, future, outsiders, seconds)
+    return ShortFilmBeats(request, actions, target.heading.strip() or source.title, closing, cast, seconds)

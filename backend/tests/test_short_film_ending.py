@@ -44,13 +44,10 @@ def test_writer_expands_saved_beats_and_preserves_the_cut(writing, monkeypatch, 
         data = json.loads(request.input_text)
         if "approved_beats" not in data:
             return StructuredResult(output=provider.output, model="writer")
-        details = ["Cô nhìn sát con trượt.", "Tay cô siết quanh núm kéo.", "Cô thả lỏng vai."] if not index else [
-            "Ông dịch đầu gối qua một bên.", "Ông dùng móng tay nâng mép vải.",
-            "Ông áp mặt sáp vào khe răng.", "Mai tì lòng bàn tay lên nắp.", "Mai ngẩng mặt nhìn ba.",
-        ]
+        details = ["look", "look", "breath"] if not index else ["angle", "steady", "wrist", "effort", "breath"]
         if bad_detail:
             details[0] = bad_detail
-        return StructuredResult(output=request.response_model.model_validate({"details": details}), model="writer")
+        return StructuredResult(output=request.response_model.model_construct(details=details), model="writer")
 
     monkeypatch.setattr(provider, "request_structured", generate)
     response = client.post(url + "/screenplay-proposals", json={
