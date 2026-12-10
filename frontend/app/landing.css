@@ -16,7 +16,7 @@
 
 .landing h1 {
   margin-block: 0 1.25rem;
-  font-size: clamp(2.15rem, 5vw, 4.5rem);
+  font-size: clamp(2.15rem, 4vw, 4rem);
   line-height: 1.12;
 }
 
@@ -45,5 +45,136 @@
 @media (min-width: 761px) {
   .landing .landing-split {
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+}
+
+.landing {
+  --landing-charcoal: #202421;
+  --landing-light: #f7f3e8;
+  --landing-paper: #fffefa;
+  --landing-ink: #252b25;
+  --landing-action: #305e4b;
+  --landing-focus: var(--landing-action);
+  background: #f6f3ec;
+  color: var(--landing-ink);
+}
+
+.landing .landing-hero {
+  --landing-focus: var(--landing-light);
+  background: var(--landing-charcoal);
+  color: var(--landing-light);
+}
+
+.landing .landing-hero .landing-split {
+  align-items: center;
+}
+
+.landing .landing-brand {
+  margin: 0 0 clamp(1.5rem, 4vw, 3rem);
+  font-weight: 700;
+}
+
+.landing h1,
+.landing h2 {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 400;
+  text-wrap: balance;
+}
+
+.landing h2 {
+  font-size: clamp(2rem, 4vw, 3rem);
+  line-height: 1.2;
+}
+
+.landing .landing-primary,
+.landing .landing-secondary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: .5rem 1rem;
+  border: 1px solid transparent;
+  border-radius: .3rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.landing .landing-primary {
+  background: var(--landing-action);
+  color: var(--landing-paper);
+}
+
+.landing .landing-secondary {
+  border-color: currentColor;
+  color: var(--landing-light);
+}
+
+.landing :is(.landing-primary, .landing-secondary):hover {
+  text-decoration: underline;
+}
+
+.landing :is(.landing-primary, .landing-secondary):focus-visible {
+  outline: 3px solid var(--landing-focus);
+  outline-offset: 4px;
+}
+
+.landing .landing-script {
+  border: 1px solid #d8d3c7;
+  background: var(--landing-paper);
+  color: var(--landing-ink);
+}
+
+.landing .landing-script figcaption {
+  border-bottom: 1px solid #d8d3c7;
+  margin-bottom: 1rem;
+  padding-bottom: .75rem;
+}
+
+.landing .landing-script .script-heading,
+.landing .landing-script .script-text-block {
+  font: 1rem/1.65 "Courier New", monospace;
+  white-space: pre-wrap;
+}
+
+.landing .landing-script .script-heading {
+  font-weight: 700;
+}
+
+.landing .landing-script .script-text-block {
+  display: block;
+  margin-top: .85rem;
+}
+
+.landing .landing-script .script-speaker {
+  display: block;
+  text-align: center;
+}
+
+.landing .landing-process {
+  padding-inline-start: 1.5rem;
+  max-width: 47rem;
+}
+
+.landing .landing-process li {
+  border-top: 1px solid #d8d3c7;
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+}
+
+.landing .landing-comparison {
+  display: grid;
+  gap: 1rem;
+}
+
+.landing .landing-comparison dt {
+  font-weight: 700;
+}
+
+.landing .landing-comparison dd {
+  margin: .25rem 0 0;
+}
+
+@media (min-width: 761px) {
+  .landing .landing-comparison {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
