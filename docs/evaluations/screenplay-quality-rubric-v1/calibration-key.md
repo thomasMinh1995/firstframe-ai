@@ -18,13 +18,13 @@ Ba mẫu giữ cùng thứ tự hai lần kéo ở cảnh đầu rồi gỡ vả
 - **C.02** phối hợp lời và việc giữ nắp. Đọc thành tiếng để xem lời nói có thêm sắc thái chủ động hay lặp điều cử chỉ đã cho thấy.
 - **A.04** thay điều brief để mở bằng một câu trả lời. Kết quả đọc chất lượng và lỗi điểm dừng đều cần có dẫn chứng riêng.
 
-## Ghi kết quả hai người đọc
+## Kết quả kiểm chứng và lượt đọc bổ sung
 
-Hai người đọc điền [phiếu mẫu](calibration-cases.md#phiếu-đọc-độc-lập) riêng. Sau khi có cả hai phiếu, so nhãn và mã khối trước, rồi so cách họ giải thích chuyển biến và tác dụng của lời thoại.
+Đã đối chiếu ba mẫu với brief và nhãn kỳ vọng. Theo xác nhận ngày 10/12/2026, khóa v1 để triển khai với mức bằng chứng này. Hai lượt đọc độc lập sẽ bổ sung kiểm chứng về mức độ thống nhất khi có người đọc.
 
 | Lượt đọc độc lập | Ngày | Kết luận mốc A/B/C | Dẫn chứng và bất đồng |
 | --- | --- | --- | --- |
-| Người đọc 1 | Chờ phiếu | Chưa xác minh | |
-| Người đọc 2 | Chờ phiếu | Chưa xác minh | |
+| Người đọc 1 | Chưa có phiếu | Chưa xác minh | |
+| Người đọc 2 | Chưa có phiếu | Chưa xác minh | |
 
-Quy ước khi hiệu chỉnh. Nếu nhãn mốc khác nhau, đối chiếu lại đúng brief và khối được trích. Nếu hai mức chất lượng đều có dẫn chứng hợp lệ, ghi cả hai cách đọc. Nếu cùng một bằng chứng dẫn tới khác biệt vì mô tả mức còn mơ hồ, sửa mô tả và chấm lại cùng mẫu trước khi khóa phiếu.
+Khi có hai người đọc, dùng [phiếu mẫu](calibration-cases.md#phiếu-đọc-độc-lập) riêng. So nhãn và mã khối trước, rồi so cách giải thích chuyển biến và lời thoại. Nếu nhãn mốc khác nhau, đối chiếu lại đúng brief và khối được trích. Nếu hai mức chất lượng đều có dẫn chứng hợp lệ, ghi cả hai cách đọc. Nếu cùng một bằng chứng dẫn tới khác biệt vì mô tả mức còn mơ hồ, ghi phiên bản mới và chấm lại cùng mẫu.

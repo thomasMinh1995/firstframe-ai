@@ -1,6 +1,6 @@
 # Metric v1 cho kịch bản phim ngắn gia đình
 
-Mã phiếu `v1`, chờ hai lượt đọc độc lập trước khi khóa để đo bản chuẩn. Áp dụng cho bộ ca phim gia đình đời thường Việt Nam, mục tiêu 2–3 phút theo brief. Dùng cùng phiếu cho bản hiện tại và bản nới Writer. Xem [mẫu đọc](calibration-cases.md) và [đáp án hiệu chỉnh](calibration-key.md).
+Phiếu `v1` đã khóa để đo bản chuẩn. Áp dụng cho bộ ca phim gia đình đời thường Việt Nam, mục tiêu 2–3 phút theo brief. Dùng cùng phiếu cho bản hiện tại và bản nới Writer. Xem [mẫu đọc](calibration-cases.md) và [đáp án hiệu chỉnh](calibration-key.md).
 
 ## 1. Chấm điểm dừng từng cảnh trước
 
@@ -49,4 +49,4 @@ Ghi mức tự nhiên của lời thoại là **Không áp dụng** ở cảnh h
 - Mỗi tiêu chí nội dung · Mức và chi tiết làm căn cứ · Thời lượng ghi nhận hoặc lý do không áp dụng
 - Lượt chạy, snapshot và trace khi có · Bước có bằng chứng · Bước còn thiếu bản
 
-Với phép so sánh trước/sau, khóa phiếu và nhận xét của từng người trước khi mở nhãn phiên bản. Báo riêng mốc bắt buộc và nhận xét chất lượng theo ca. Việc hiệu chỉnh được ghi trong đáp án cùng các bất đồng còn mở.
+Với phép so sánh trước/sau, khóa phiếu và nhận xét của từng người trước khi mở nhãn phiên bản. Báo riêng mốc bắt buộc và nhận xét chất lượng theo ca. Mẫu kiểm và mức xác minh được ghi trong đáp án. Khi có phiếu đọc độc lập, bổ sung dẫn chứng và bất đồng ở đó. Nếu kết quả dẫn tới đổi cách chấm, ghi phiên bản mới và chấm lại cả cặp bằng cùng phiên bản.

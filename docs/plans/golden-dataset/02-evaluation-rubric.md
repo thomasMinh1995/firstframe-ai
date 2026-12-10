@@ -10,10 +10,10 @@ Bàn giao [phiếu metric v1](../../evaluations/screenplay-quality-rubric-v1/REA
 
 1. Viết quy tắc chấm mốc có căn cứ từ brief hoặc lựa chọn được tác giả duyệt. Ghi riêng cảnh, hành vi kết hoặc câu kết, người nói, trạng thái cần giữ và hành động nào thuộc cảnh kế tiếp.
 2. Soạn ba bản cảnh từ cùng brief *Chiếc khóa kéo*. Dùng một điểm nối cảnh chung để đọc được xuyên cảnh. So sánh câu thoại trước điểm cắt, phần kéo dài sau điểm cắt và cách kể bằng cử chỉ.
-3. Tách mẫu đọc khỏi đáp án để hai người điền phiếu độc lập. So mức chấm và chi tiết họ viện dẫn, ghi cách xử lý bất đồng vào hồ sơ hiệu chỉnh. Khóa cùng phiên bản phiếu cho bản chuẩn và bản nới Writer trước lượt đo thực tế.
+3. Đối chiếu ba mẫu với brief và đáp án rồi khóa phiếu v1 cho cả bản chuẩn và bản nới Writer. Giữ mẫu đọc riêng để có thể bổ sung hai phiếu độc lập và ghi cách xử lý bất đồng khi có người đọc.
 
 ## Kiểm và nghiệm thu
 
 - RED/GREEN N/A vì phạm vi là tài liệu. Kiểm đúng nguồn brief, nhãn kỳ vọng của ba mẫu, thứ tự các khối, liên kết và tính đầy đủ của phiếu.
 - Chạy `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` từ frontend checkout cách ly. Kiểm diff từ `origin/dev`, mục tiêu dưới 260 dòng và giới hạn 499 dòng. PR dùng [mẫu thân PR](pr-2-body.md).
-- Hai người đọc xác nhận được mốc của từng cảnh và nêu dẫn chứng cho mức chất lượng. Bất đồng còn mở được ghi cùng lý do và quyết định hiệu chỉnh trước khi dùng metric v1 để chạy baseline.
+- Ba mẫu khớp các nhãn mốc đã chốt và có dẫn chứng nội dung để đọc lại. Theo xác nhận ngày 10/12/2026, dùng kết quả này để khóa v1 và triển khai. Hai phiếu độc lập là kiểm chứng bổ sung, được ghi rõ là chưa có trong hồ sơ.
