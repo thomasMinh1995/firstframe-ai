@@ -27,7 +27,7 @@ const {checkWorkspaceDesktopIdea}=require('./workspace-desktop-idea.browser.cjs'
  const frozen=structuredClone(p.screenplay.source_outline),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  const area=page.locator('.screenplay'),nav=area.locator('.screenplay-scene-list'),editor=area.getByLabel('Editor liền mạch',{exact:true}),sourcePanel=area.locator('.screenplay-source');
  const openScript=()=>page.locator('.workspace-stage-nav button[aria-controls="workspace-script"]').click();
- await page.goto('http://127.0.0.1:3034');await openScript();await nav.getByRole('button').first().waitFor();
+ await page.goto('http://127.0.0.1:3034/workspace');await openScript();await nav.getByRole('button').first().waitFor();
  assert.equal(await nav.locator('img').count(),1);assert.ok((await nav.locator('img').getAttribute('src')).includes(sketchId));
  const before=await state();
  // Hold the navigation frame so fast typing precedes its delayed heading focus.

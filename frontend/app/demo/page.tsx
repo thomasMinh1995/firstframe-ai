@@ -58,7 +58,7 @@ export default function DemoPage() {
       <h1>Một ý tưởng, từng bước thành câu chuyện.</h1>
       <p className="summary">Chọn một kịch bản có sẵn rồi đi qua những lựa chọn và bản sửa đã ghi.
         Demo phát lại dữ liệu trên máy, không gọi OpenAI hay Ollama.</p>
-      <Link className="demo-entry secondary" href="/">Về không gian viết</Link>
+      <Link className="demo-entry secondary" href="/workspace">Về không gian viết</Link>
     </header>
 
     <section className="panel form-stack" aria-label="Chọn kịch bản demo">

@@ -12,7 +12,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  let p=await req(url+'/scene-outline','POST',{revision:seed.revision,source_version_id:'current'});
  p=await req(url,'PUT',{...payload(p),scene_outline:{id:p.scene_outline.id,version:p.scene_outline.version,scenes:[0,1].map(()=>({id:uuid(),title:'Cảnh trùng tên',action:'Cha đặt thư. Con gái chưa mở.'}))}});
  p=await req(url+'/screenplay','POST',{revision:p.revision,request_id:uuid()});
- const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:3034');
+ const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:3034/workspace');
  const area=page.locator('.screenplay'),main=area.locator('.screenplay-author-fields'),panel=area.locator('.screenplay-proposals'),latest=()=>panel.locator(':scope > .screenplay-proposal').first();
  const save=async()=>{await area.getByRole('button',{name:'Lưu kịch bản',exact:true}).click();await page.getByText('Đã lưu kịch bản và mọi sửa đang chờ.',{exact:true}).waitFor()};
  const generate=async()=>{await panel.getByRole('button',{name:'Nhờ FirstFrame viết thử cảnh này',exact:true}).click();await latest().getByRole('button',{name:'Chỉnh phương án',exact:true}).waitFor()};

@@ -167,7 +167,7 @@ async function checkResumeScreenplayScene() {
           return select?.value === id && !select.disabled;
         }, second.id);
         await page.getByRole('link', { name: /Quay lại viết/ }).click();
-        await page.waitForURL(app + '/?project=' + second.id);
+        await page.waitForURL(app + '/workspace?project=' + second.id);
         await loaded(second.id);
         await checkScene(other);
         await switchProject(first.id);

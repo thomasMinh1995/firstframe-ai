@@ -7,7 +7,7 @@ import "../screenplay.css";
 export default function SamplePage() {
   return <main className="page-shell story-workspace sample-project">
     <article className="workspace utility-content">
-      <Link href="/">Về không gian viết</Link>
+      <Link href="/workspace">Về không gian viết</Link>
       <h1>Vải đầu mùa</h1>
       <p>Một dự án mẫu từ ý tưởng đến kịch bản.</p>
       <section>

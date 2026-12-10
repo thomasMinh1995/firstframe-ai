@@ -253,7 +253,7 @@ async function noOverflow(page) {
         assert.deepEqual(writes(mock).map(c => [c.method, c.body.revision]), [['PUT', 0], ['PUT', 1]]);
       }, { mock: { recordVersions: true } });
       await run('two-tab-buffer', viewport, async ({ page, context, mock }) => {
-        const other = await context.newPage(); await other.goto(url);
+        const other = await context.newPage(); await other.goto(new URL('/workspace', url).href);
         await other.locator('.story-field-title').waitFor(); await open(page); await input(page).fill('Tab A cần giữ.');
         await open(other); await input(other).fill('Tab B thắng.'); await click(other, 'Lưu thay đổi'); await saved(other);
         await click(page, 'Lưu thay đổi'); await failed(page);
@@ -267,7 +267,7 @@ async function noOverflow(page) {
         await click(page, 'Mở lại bản đã lưu'); await reopened(page); assert.match(await overview(page).innerText(), /Tab B thắng/);
       });
       for (const operation of ['accept', 'restore']) await run(`two-tab-late-${operation}`, viewport, async ({ page, context, mock }) => {
-        const other = await context.newPage(); await other.goto(url); await other.locator('.story-field-title').waitFor();
+        const other = await context.newPage(); await other.goto(new URL('/workspace', url).href); await other.locator('.story-field-title').waitFor();
         let release; const pending = new Promise(resolve => { release = resolve; });
         if (operation === 'accept') {
           mock.hold = pending; await proposals(page).locator(':scope > details > summary').click(); await click(page, 'Dùng bản đề xuất này');

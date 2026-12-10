@@ -16,7 +16,7 @@ const {randomUUID:uuid}=require('node:crypto');
  const script=structuredClone(p.screenplay);script.scenes[0].blocks=[{id:uuid(),kind:'action',speaker:'',text:'Bản lưu ban đầu: thư còn kín.'}];
  p=await req(url,'PUT',{...payload(p),screenplay:{id:script.id,version:script.version,scenes:script.scenes}});
  const savedOutline=structuredClone(p.scene_outline);
- const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:3034');
+ const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:3034/workspace');
  const area=page.locator('.screenplay'),main=area.locator('.screenplay-author-fields'),reader=area.locator('.screenplay-reading');
  const full=reader.locator(':scope > .screenplay-full-text'),nav=area.getByRole('navigation',{name:'Các cảnh kịch bản'});
  const action=()=>main.getByLabel('Nội dung hành động',{exact:true}),choose=()=>reader.getByRole('button',{name:'Chọn bản đã đọc để xuất',exact:true});

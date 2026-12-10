@@ -15,7 +15,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  p=await req(url+'/screenplay','POST',{revision:p.revision,request_id:uuid()});
  const heading=p.screenplay.scenes[0].heading,source=structuredClone(p.screenplay.source_outline),page=await context.newPage(),puts=[];
  page.on('request',r=>{if(r.method()==='PUT'&&r.url()===api+url)puts.push(r.postDataJSON())});
- await page.goto('http://127.0.0.1:3034');const area=page.locator('.screenplay'),editor=area.getByLabel('Editor liền mạch',{exact:true});
+ await page.goto('http://127.0.0.1:3034/workspace');const area=page.locator('.screenplay'),editor=area.getByLabel('Editor liền mạch',{exact:true});
  await area.locator('.screenplay-scene-list button').waitFor();
  await page.evaluate(()=>{window.qaRaf=requestAnimationFrame;window.qaCancel=cancelAnimationFrame;window.qaFrames=new Map();let id=0;
   window.requestAnimationFrame=fn=>{window.qaFrames.set(--id,fn);return id};window.cancelAnimationFrame=id=>id<0?window.qaFrames.delete(id):window.qaCancel(id)});

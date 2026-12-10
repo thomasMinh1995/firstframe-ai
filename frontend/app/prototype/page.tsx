@@ -139,7 +139,7 @@ export default function Prototype() {
 
   return <div className={styles.app}>
     <header className={styles.header}>
-      <Link className={styles.brand} href="/" aria-label="Firstframe — về ứng dụng chính"><span className={styles.brandMark}>f<span>f</span></span>firstframe<span className={styles.brandDot}>.</span></Link>
+      <Link className={styles.brand} href="/workspace" aria-label="Firstframe — về ứng dụng chính"><span className={styles.brandMark}>f<span>f</span></span>firstframe<span className={styles.brandDot}>.</span></Link>
       <div className={styles.headerProject}><span className={styles.projectDot} /> {stage === 0 ? "Câu chuyện mới" : "Vải đầu mùa"} <span className={styles.separator}>/</span><span>Phim ngắn</span></div>
       <span className={styles.prototypeBadge}>PROTOTYPE <span>· Dữ liệu mẫu</span></span>
     </header>

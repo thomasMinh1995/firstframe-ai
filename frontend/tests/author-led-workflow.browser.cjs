@@ -29,7 +29,7 @@ const {reveal}=require('./onboarding.browser.cjs');
  const save=async()=>{const button=page.locator('[data-tour-action="save"]');await reveal(page,button);if(await button.isEnabled())await button.click();await page.getByText('Đã lưu',{exact:true}).waitFor()};
  try{
   assert.ok(Array.isArray((await state()).provider_stages));
-  await page.goto('http://127.0.0.1:3034');
+  await page.goto('http://127.0.0.1:3034/workspace');
   await page.waitForFunction(()=>document.querySelector('#project-picker')?.value);
   await newProject();
   await page.locator('#idea').waitFor();await page.locator('#idea').fill('Mẹ để phần cơm trên bàn. Con về muộn, nghe tiếng quạt quay.');
