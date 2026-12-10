@@ -25,7 +25,7 @@ from app.application.screenplay_composition import cast_names, sentences as acti
 
 ROOT = Path(__file__).resolve().parents[2] / ".data"
 MODEL = "filipstrand/Z-Image-Turbo-mflux-4bit"
-SKETCH_PROMPT_VERSION = "scene-sketch-direct-v4"
+SKETCH_PROMPT_VERSION = "scene-sketch-direct-v5"
 SCREENPLAY_SKETCH_PROMPT_VERSION = "screenplay-sketch-direct-v2"
 PARAMETERS = {"width": 768, "height": 432, "steps": 9, "seed": 42, "quantize": 4,
               "low_ram": True, "mlx_cache_limit_gb": 2, "timeout_seconds": 180,
@@ -197,10 +197,8 @@ def sketch_prompt(scene, context, instructions: str, *, outline: SceneOutline | 
     details = [staging[key] for key in (
         "blocking", "performance", "setting", "lighting", "color", "costume", "composition", "shot", "angle", "moment"
     ) if key in staging]
-    details.extend([scene.goal, scene.purpose, scene.viewer_intent])
-    details.extend(decision.answer for decision in context.clarifications)
     limits_from_author = _frame_limits([scene.keep_or_avoid], excluded) + _author_limits(context.constraints, excluded)
-    values = [scene.action, scene.location, scene.time, *_frame_limits(details, excluded), instructions, *limits_from_author]
+    values = [instructions, scene.action, scene.location, scene.time, *_frame_limits(details, excluded), *limits_from_author]
     sentences = [value if value.rstrip().endswith((".", "!", "?")) else value + "."
                  for value in values if value.strip()]
     limits = []
@@ -208,7 +206,7 @@ def sketch_prompt(scene, context, instructions: str, *, outline: SceneOutline | 
         limits.append("Scene constraints take priority over depiction refinements.")
     if scene.staging_choices.get("color", "").strip():
         limits.append("Render stated colors through graphite tonal differences, keeping the drawing monochrome.")
-    limits.append("Do not invent an event or resolve an open ending. Only pencil strokes on white paper: "
+    limits.append("Do not invent an event or resolve an open ending. Use monochrome graphite across the whole frame: "
                   "no photograph, text, labels, captions, speech bubbles or panel grid.")
     cast_sentence = [f"On-screen cast for this frame only: {cast.rstrip('.')}."] if cast.strip() else []
     return "\n\n".join([SKETCH_STYLE, *cast_sentence, " ".join(sentences), " ".join(limits)])

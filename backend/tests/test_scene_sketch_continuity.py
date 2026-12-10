@@ -16,6 +16,7 @@ def test_image_prompt_uses_current_cast_and_keeps_same_set(sketches, screenplay)
     first, second = project["scene_outline"]["scenes"]
     first.update(characters="Huy, Bà Lan", title="Cúc lỏng", location="Bàn ăn", time="Tối",
                  action="Huy ngồi một mình. Huy nhìn chiếc cúc lỏng trên áo.",
+                 goal="Huy muốn đem áo ra ngoài đường.",
                  staging_choices={"setting": "Bàn gỗ có vân và chiếc áo sơ mi trắng."})
     second.update(characters="Huy, Bà Lan", title="Khâu cúc", location="Bàn ăn", time="Liền sau đó",
                   action="Bà Lan khâu chiếc cúc. Huy giữ áo trên mặt bàn.", staging_choices={})
@@ -54,6 +55,7 @@ def test_image_prompt_uses_current_cast_and_keeps_same_set(sketches, screenplay)
 
     opening, ending = provider.requests
     assert "FUTURE_STREET_EVENT" not in opening
+    assert "Huy muốn đem áo ra ngoài đường." not in opening
     assert "Bà Lan" not in opening
     assert "Huy" in opening and "Bà Lan" in ending and "Huy" in ending
     assert all("Bàn gỗ có vân và chiếc áo sơ mi trắng." in prompt for prompt in (opening, ending))
