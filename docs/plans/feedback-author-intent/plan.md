@@ -20,3 +20,5 @@
 - Chrome đọc nguồn và nhận Story plan qua ở 320 px, 390 px và 1440×900. Bộ mobile qua 46/46. Typecheck, lint, 34 bộ frontend và production build qua. Giữ PR nháp vì kết quả nội dung chưa đạt.
 
 - Tiếp tục #291 từ dev mới nhất: tái hiện hai lỗi bằng bảy nguồn đã khóa, ưu tiên quyết định cụ thể, đọc lời tự nhận theo người nói và mô tả trạng thái sau sửa trước khi gán nhãn. Giữ guard, một call và nguyên kỳ vọng. Chạy lại API với SQLite tạm trước khi quyết định merge.
+- 10/12 qua API với SQLite tạm: trước sửa cả hai lỗi bị gán phù hợp. Ứng viên đạt 7/7 ở lượt đầu và 5/7 ở lượt xác nhận. Lượt sau `reveal` bị gán thiếu căn cứ, `forbidden-present` bị guard chặn vì mục kiểm ý tưởng chung mâu thuẫn.
+- Giữ PR nháp. Typecheck, lint, 34 bộ frontend, build, 1008 ca backend (1 bỏ qua) và mobile 46/46 đã qua. Các kiểm tra kỹ thuật chạy độc lập với kết quả model.
