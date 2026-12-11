@@ -17,6 +17,10 @@ def author_texts(context):
     return [context.idea, *context.constraints, *(answer.answer for answer in context.clarifications)]
 
 
+def closing_quotes(context):
+    return {quote for text in author_texts(context) for quote in FINAL_QUOTE.findall(text)}
+
+
 def cut_instructions(context):
     locked = {}
     for text in author_texts(context):
@@ -39,7 +43,7 @@ def outline_cut_problem(context, scenes, *, target=None):
     if target is None and not low <= len(scenes) <= high:
         return f"Dàn cảnh có {len(scenes)} cảnh. Brief yêu cầu {low}–{high} cảnh."
     texts = author_texts(context)
-    quotes = {quote for text in texts for quote in FINAL_QUOTE.findall(text)}
+    quotes = closing_quotes(context)
     if len(quotes) > 1:
         return "Brief có nhiều câu kết được khóa. Hãy chốt một câu kết trước khi sang Writer."
     for index, scene in enumerate(scenes, 1):

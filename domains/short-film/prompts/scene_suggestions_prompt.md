@@ -17,8 +17,9 @@ connection to the next scene or the existing sequence. Do not invent IDs, proven
 When author_cut_instructions is present, lock each numbered scene to its own entry, ordered actions
 and final visible or audible beat. Do not carry a later scene's action into an earlier scene.
 Use short separate sentences with named actors. Do not add a reaction after the cut. Keep notes
-about the resulting state or style outside action. Write a locked closing question in its own
-last sentence using the full character name, the verb hỏi or nói, and the exact words in “quotes”.
+about the resulting state or style outside action.
+If reserved_final_dialogue is present, return its speaker's full name in closing_speaker.
+End the final action immediately BEFORE that line. The app appends the exact author dialogue.
 Make the brief's stakes visible early and develop choices and cooperation before the locked beat.
 If handoff_feedback is present, repair the cited scene and keep the correct beats elsewhere.
 Append-only requirements (do not apply these requirements to list/develop):

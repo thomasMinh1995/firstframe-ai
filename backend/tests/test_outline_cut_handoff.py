@@ -55,7 +55,7 @@ def test_model_retries_conflicting_generated_outline_with_cut_feedback(project_c
             final_action = "Bà Lan hỏi: “Mai con đi à?”."
             if len(calls) == 1:
                 final_action += " Hà quay đi."
-            return StructuredResult(request.response_model(scenes=[
+            return StructuredResult(request.response_model(closing_speaker="Bà Lan", scenes=[
                 {"title": "Trong bếp", "characters": "Hà", "action": "Hà buông tay khỏi chén."},
                 {"title": "Câu hỏi", "characters": "Hà, Bà Lan", "action": final_action},
             ]), "scenes")
@@ -87,3 +87,29 @@ def test_generated_story_plan_cannot_replace_author_scene_count(project_client, 
     assert "Đúng 2 cảnh" in notes
     assert "một cảnh duy nhất" not in notes
     assert "Dùng ánh đèn bàn" in notes
+
+
+def test_generated_outline_reserves_exact_author_dialogue(project_client, monkeypatch):
+    client, _ = project_client
+    url, project = brief(client)
+    outline = client.post(url + "/scene-outline", json={"revision": project["revision"]}).json()
+
+    class Provider:
+        metadata = ProviderMetadata("fake", "scenes", {})
+
+        def request_structured(self, request):
+            if request.stage == "outline_cut_review":
+                return StructuredResult(request.response_model(problem=""), "scenes")
+            return StructuredResult(request.response_model(
+                **({"closing_speaker": "Bà Lan"} if "closing_speaker" in request.response_model.model_fields else {}), scenes=[
+                {"title": "Trong bếp", "characters": "Hà", "action": "Hà buông tay khỏi chén."},
+                {"title": "Câu hỏi", "characters": "Hà, Bà Lan", "action": "Bà Lan ngồi cạnh Hà."},
+            ]), "scenes")
+
+    monkeypatch.setattr(routes, "get_scene_provider", Provider)
+    result = client.post(url + "/scene-suggestions", json={
+        "revision": outline["revision"], "request_id": str(uuid4()), "mode": "list",
+    })
+    assert result.status_code == 200, result.text
+    action = result.json()["scene_proposals"][-1]["scenes"][-1]["action"]
+    assert action == "Bà Lan ngồi cạnh Hà. Bà Lan hỏi: “Mai con đi à?”."

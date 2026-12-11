@@ -6,7 +6,7 @@ Base ban đầu là `origin/dev` tại `8b019811cb8d800a737baad4c8b4bd5f1be188fe
 | PR | Loại và nhánh | Issue | Dự toán thêm + xóa | Phụ thuộc |
 | --- | --- | --- | ---: | --- |
 | 1 | Fix · `fix/outline-cut-handoff` | #297 | 380 | dev gốc |
-| 2 | Fix · `fix/writer-scene-context` | #323 | 240 | Sau PR 1 |
+| 2 | Fix · `fix/writer-scene-context` | #323 | 240 | Dev gốc, code độc lập với PR 1 |
 | 3 | Feature · `feat/brief-screenplay-duration` | #324 | 440 | Sau PR 1 và 2 |
 
 1. Kiểm Story Plan với giới hạn số cảnh đã chốt. Dàn cảnh sinh theo mốc của từng cảnh và xác minh trước Writer. Giữ hở những gì brief để mở. RED/GREEN dùng test handoff cho sai số cảnh, sai chủ thể hoặc vượt điểm dừng và đề xuất có thể sửa trước khi bàn giao.
@@ -20,3 +20,5 @@ Kiểm bằng SQLite tạm, dotenv tắt, pytest, chuỗi kiểm frontend và br
 
 RED trên dev gốc với `PYTHON_DOTENV_DISABLED=1 AUTH_MODE=local python -m pytest -q tests/test_outline_cut_handoff.py`.
 Bốn lượt tạo Writer trả 200 khi cần từ chối, lượt sinh lại không có phản hồi về mốc, và Story Plan giữ ghi chú một cảnh. GREEN yêu cầu chặn trước Writer, sinh lại theo góp ý và giữ đúng số cảnh trong ghi chú.
+
+Pilot Chiếc khóa kéo tại head c81b422 xác nhận 422 trước Writer khi hai lần sinh đều bỏ câu kết. Cập nhật PR để ghép nguyên văn câu đã khóa từ brief sau phần hành động, kiểm tên người nói trong cảnh. Hồi quy bổ sung đỏ rồi xanh.
