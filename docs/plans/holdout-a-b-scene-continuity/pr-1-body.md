@@ -5,7 +5,7 @@
 
 ## Đỏ và xanh
 
-Trên `52a9b4c`, sửa riêng cảnh lỗi vẫn trả 422 và Writer chưa dùng nhịp đã duyệt cho kết bằng âm thanh trên dàn cảnh AI. Hai hồi quy qua trên ứng viên sau sửa. Chạy 54 kiểm thử handoff, dàn cảnh, kết phim ngắn và ngân sách ngữ cảnh.
+Trên `52a9b4c`, sửa riêng cảnh lỗi vẫn trả 422 và Writer chưa dùng nhịp đã duyệt cho kết bằng âm thanh trên dàn cảnh AI. Hai hồi quy qua trên ứng viên sau sửa. Chạy 83 kiểm thử handoff, dàn cảnh, kết phim ngắn, luồng tạo nháp và ngân sách ngữ cảnh. Hai hồi quy bổ sung kiểm góp ý diễn đạt lại mốc và reviewer trích chính điểm cắt đã khớp.
 
 ## Kiểm tra
 
@@ -13,6 +13,6 @@ Trên `52a9b4c`, sửa riêng cảnh lỗi vẫn trả 422 và Writer chưa dùn
 
 ## Phạm vi diff
 
-225 dòng thêm và xóa, gồm code, kiểm thử và plan.
+248 dòng thêm và xóa, gồm code, kiểm thử và plan.
 
 Closes #330

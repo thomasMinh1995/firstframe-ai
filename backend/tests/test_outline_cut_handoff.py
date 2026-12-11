@@ -186,6 +186,20 @@ def test_cut_review_recognizes_quotes_and_two_people_releasing():
     assert review.grounded_problem(scenes, {"final": [requirement]}) == "Cảnh 1. Chỉ Hà buông tay."
 
 
+def test_cut_review_requires_evidence_other_than_the_exact_valid_terminal_action():
+    from types import SimpleNamespace
+    from app.application.scene_suggestions import OutlineCutReview
+
+    requirement = "Cắt lúc tiếng chuông đầu tiên vang lên."
+    ending = "Tiếng chuông đầu tiên vang lên."
+    scene = SimpleNamespace(action="Lan đặt tay lên nút chuông. " + ending, characters="Lan", goal="")
+    review = OutlineCutReview(problem="Thiếu mốc cắt.", scene=1, requirement=requirement, evidence=ending)
+    assert review.grounded_problem([scene], {"final": [requirement]}) is None
+    scene.action += " Lan quay lại."
+    review.evidence = "Lan quay lại."
+    assert review.grounded_problem([scene], {"final": [requirement]}) == "Cảnh 1. Thiếu mốc cắt."
+
+
 def test_numbered_section_keeps_its_own_action_cut():
     from types import SimpleNamespace
     from app.application.outline_cuts import action_cuts, cut_instructions
@@ -237,6 +251,7 @@ def test_repairs_only_the_scene_with_an_incorrect_action_cut(project_client, mon
     monkeypatch.setattr(routes, "get_scene_provider", Provider)
     result = client.post(url + "/scene-suggestions", json={
         "revision": outline["revision"], "request_id": str(uuid4()), "mode": "list",
+        "instructions": "Cảnh hai, chỉ cho cha mở thư. Cắt ở tiếng giấy xé bắt đầu.",
     })
     assert result.status_code == 200, result.text
     assert [data.get("focus_scene") for data in calls] == [None, 2]

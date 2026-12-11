@@ -40,6 +40,11 @@ class OutlineCutReview(BaseModel):
         requirement = normalized(self.requirement.strip().strip("\"'“”‘’«»"))
         evidence = normalized(self.evidence.strip().strip("\"'“”‘’«»"))
         if requirement and evidence and any(requirement in normalized(text) for text in requirements):
+            stops = action_cuts({"current": [self.requirement]}).get("current", [])
+            actual_end = sentences(scene.action)[-1:]
+            if (actual_end and normalized(actual_end[0]).rstrip(".!? ") == evidence.rstrip(".!? ")
+                    and evidence.rstrip(".!? ") in {normalized(stop) for stop in stops}):
+                return None
             if (COLLECTIVE_RELEASE.search(requirement) and COLLECTIVE_RELEASE.search(evidence)
                     and normalized(self.problem).startswith("chỉ ")):
                 return None
@@ -214,7 +219,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             if attempt == 0 and cuts:
                 repair_action_cuts(candidates, transitions, cuts, source.source.context, input_data, provider,
                                    reserved_dialogue=quote)
-            problem = problem or outline_cut_problem(count_context, candidates)
+            problem = problem or outline_cut_problem(source.source.context, candidates)
             if not problem and locks:
                 review = provider.request_structured(StructuredRequest(
                     instructions="Check only the explicit requirement assigned to each scene under cut_instructions. "
