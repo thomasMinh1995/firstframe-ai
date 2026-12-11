@@ -9,6 +9,7 @@ import unicodedata
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
+from app.application.film_duration import film_duration
 from reportlab.platypus import Flowable, SimpleDocTemplate, CondPageBreak, Image
 
 
@@ -94,6 +95,10 @@ def render_pdf(selection, *, illustrations: dict[str, bytes | None] | None = Non
     story = []
     if title.strip():
         story.append(ScriptText(title, bold=True, size=16, heading=True))
+    source = selection.screenplay.source_outline.source
+    if duration := film_duration(source.context.idea, source.context.constraints):
+        label = "Target duration" if source.response_language == "en" else "Thời lượng mục tiêu"
+        story.append(ScriptText(printable(f"{label} · {duration.label}"), size=9))
     for scene in selection.screenplay.scenes:
         heading = ScriptText(printable(scene.heading), bold=True, heading=True)
         blocks = [ScriptText(printable(b.text), speaker=printable(b.speaker) if b.kind == "dialogue" else "") for b in scene.blocks]

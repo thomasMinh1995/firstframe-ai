@@ -9,6 +9,7 @@ from pydantic import Field, create_model
 from app.api.schemas.provenance import TextProvenance
 from app.api.schemas.screenplays import SceneWritingResult, WrittenDialogue
 from app.application.ai_provider import StructuredRequest
+from app.application.film_duration import film_duration
 from app.application.review_opposition import contains, normalized
 from app.application.scene_count import NUMBER, WORDS
 from app.application.screenplay_composition import (
@@ -200,7 +201,8 @@ def plan_short_film_scene(proposal, source, target, position):
     outline = script.source_outline
     context = outline.source.context
     texts = [context.idea, *context.constraints, *(item.answer for item in context.clarifications)]
-    if not any(SHORT.search(text) for text in texts):
+    duration = film_duration(context.idea, context.constraints)
+    if duration is None and not any(SHORT.search(text) for text in texts):
         return None
     quotes = {quote for text in texts for quote in FINAL_QUOTE.findall(text)}
     final = position == len(script.scenes) - 1
@@ -224,8 +226,8 @@ def plan_short_film_scene(proposal, source, target, position):
     if not actions or any('“' in action or '"' in action or any(quote in action for quote in quotes) for action in actions):
         raise SceneSourceConflict("Hãy tách hành động của cảnh và giữ câu kết ở đúng cảnh đã chốt.")
 
-    seconds, remainder = divmod(150, len(script.scenes))
-    seconds += position < remainder
+    seconds = (duration.scene_seconds(position, len(script.scenes)) if duration else
+               (150 // len(script.scenes)) + (position < 150 % len(script.scenes)))
     previous = script.scenes[position - 1].blocks if position else []
     used = {name for scene in script.scenes[:position] for block in scene.blocks if block.kind == "action"
             for name, cue in CUES.items() if cue in block.text}

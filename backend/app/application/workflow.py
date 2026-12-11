@@ -347,6 +347,12 @@ class LLMPlanningLayer(PlanningLayer):
                     ],
                 }
             input_text = _reasoning_input(reasoning, knowledge)
+            if duration := _planning_duration(reasoning):
+                input_text += (
+                    f"\n\nAuthor duration in seconds: {duration.minimum}–{duration.maximum}. "
+                    f"Plan for {duration.target} seconds. Use the time before each cut for a visible "
+                    "setup, a change in how characters respond, and a prepared ending."
+                )
         result = self._provider.request_structured(
             StructuredRequest(
                 instructions=self._prompt_loader.load("story_planner", domain) + (
@@ -716,6 +722,16 @@ def _idea_input(idea: IdeaArtifact) -> str:
         f"Creator brief (JSON data):\n"
         f"{_creator_input(idea.text, idea.constraints, idea.clarifications)}"
     )
+
+
+def _planning_duration(reasoning):
+    from app.application.film_duration import film_duration
+
+    author = getattr(reasoning, "creator_context", "")
+    if not author:
+        return None
+    intent = json.loads(author)
+    return film_duration(intent["idea"], intent["constraints"])
 
 
 def _reasoning_input(

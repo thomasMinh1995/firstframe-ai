@@ -14,6 +14,7 @@ from app.application.language import resolve_response_language
 from app.application.screenplay_context import (
     UNANSWERED_QUESTIONS_RULE, ScreenplayContextTooLarge, check_context_budget, request_context_size,
 )
+from app.application.film_duration import film_duration
 from app.application.progress import progress_step
 from app.application.provenance import scene_fields
 from app.application.short_film_beats import plan_short_film_scene
@@ -67,6 +68,8 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
     scoped = proposal.scope == "blocks"
     language = resolve_response_language(context.context.idea, context.response_language)
     position = next(i for i, s in enumerate(script.scenes) if s.id == target.id)
+    duration = film_duration(context.context.idea, context.context.constraints)
+    scene_seconds = duration.scene_seconds(position, len(script.scenes)) if duration else None
     speakers = cast_names([source]) if language == "Vietnamese" else []
     voices = speaker_voices(proposal, speakers) if speakers else {}
     addresses = speaker_addresses(proposal, speakers, voices, use_role_defaults=False) if len(speakers) == 2 else {}
@@ -125,6 +128,7 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
                 for key, value in scene_fields([source]).items() if value.strip()
                 for origin in [script.source_outline.provenance.get(key, TextProvenance())]},
             "screenplay_context": [s.model_dump(mode="json") for s in script.scenes],
+            **({"target_scene_seconds": scene_seconds} if scene_seconds is not None else {}),
             "author_request": proposal.instructions,
             **({"speaker_self_references": voices} if voices else {}),
             **({"speaker_addresses": addresses} if addresses else {}),
@@ -142,6 +146,10 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
         request, beats = composition_request(proposal, language, preserve_actions=preserve_actions)
     elif paced:
         request = paced.request
+    if composed and scene_seconds is not None:
+        data = json.loads(request.input_text)
+        data["target_scene_seconds"] = scene_seconds
+        request = replace(request, input_text=json.dumps(data, ensure_ascii=False, separators=(",", ":")))
     compacted = False
     size, budget = request_context_size(request, provider)
     if size > budget and not (paced or composed):
@@ -151,6 +159,8 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
     check_context_budget(request, provider)
     parameters = {**proposal.parameters, "request_bytes": size, "request_budget_bytes": budget,
                   "context_compacted": compacted}
+    if scene_seconds is not None:
+        parameters["target_scene_seconds"] = scene_seconds
     result = provider.request_structured(request)
     with progress_step("screenplay_validation"):
         try:

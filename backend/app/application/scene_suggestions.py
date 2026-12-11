@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, ValidationError, create_model
 from app.api.schemas.projects import SceneProposal
 from app.api.schemas.scenes import Scene, SuggestedScene, SceneSuggestionResult, SingleSceneSuggestionResult
 from app.application.ai_provider import MalformedProviderResponseError, StructuredProvider, StructuredRequest
+from app.application.film_duration import film_duration
 from app.application.language import resolve_response_language
 from app.application.progress import progress_step
 from app.application.outline_cuts import closing_quotes, cut_instructions, outline_cut_problem
@@ -67,6 +68,12 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             "after_scene_id": source.scenes[after].id if after >= 0 else None,
             "before_scene_id": source.scenes[after + 1].id if after + 1 < len(source.scenes) else None,
         }
+    if duration := film_duration(source.source.context.idea, source.source.context.constraints):
+        input_data["target_film_seconds"] = duration.target
+        if bounds and bounds[0] == bounds[1]:
+            input_data["target_scene_seconds"] = [
+                duration.scene_seconds(index, bounds[0]) for index in range(bounds[0])
+            ]
     locks = cut_instructions(source.source.context)
     if locks:
         input_data["author_cut_instructions"] = locks

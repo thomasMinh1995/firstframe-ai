@@ -23,3 +23,9 @@ Bốn lượt tạo Writer trả 200 khi cần từ chối, lượt sinh lại k
 
 Pilot Chiếc khóa kéo tại head c81b422 xác nhận 422 trước Writer khi hai lần sinh đều bỏ câu kết. Cập nhật PR để ghép nguyên văn câu đã khóa từ brief sau phần hành động, kiểm tên người nói trong cảnh. Hồi quy bổ sung đỏ rồi xanh.
 Pilot tiếp theo xác nhận nội dung câu khóa đã được gắn từ brief. Checker AI từng gán nhầm yêu cầu của cảnh cuối vào cảnh một và báo hành động sau điểm cắt dù không có trong diễn tiến. Chỉ dùng góp ý có trích yêu cầu đúng cảnh và trích đoạn đối chiếu có thật.
+
+## Mốc tích hợp trước phần thời lượng
+
+- #325 head `9e51912`, 4/4 CI, squash `7224349`. Pilot mới sinh có câu kết nguyên văn và chuyển được dàn cảnh. Đối tượng bị kéo ở cảnh một vẫn cần đánh giá metric.
+- #326 head `f9e6417`, 4/4 CI, squash `d8a1079`. Phát lại riêng Writer cảnh ba ca A đã gửi yêu cầu 7.079/11.776 byte và tạo được đề xuất.
+- PR 3 lấy dev `7224349cb0c358990313774be682d5cdd7406a1d`. RED/GREEN bằng `pytest -q tests/test_screenplay_duration.py`, kiểm mốc 120, 180, 135 giây và một khoảng 120–180 giây. PDF đã chọn giữ thời lượng ở bản nguồn.
