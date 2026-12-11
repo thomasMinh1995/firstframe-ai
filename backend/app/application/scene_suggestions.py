@@ -83,7 +83,7 @@ def cut_sentence(actions, stop, *, allow_partial=False):
                  )), None)
 
 
-def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *, reserved_dialogue):
+def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *, reserved_dialogue, target=None):
     total = len(candidates)
     final_requirements = data["author_cut_instructions"].get("final", [])
     global_requirements = [text for text in author_texts(context)[1:]
@@ -91,8 +91,9 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
     focused_calls = 0
     for index, current in enumerate(candidates, 1):
         stops = scene_action_cuts(cuts, index, total)
-        if len(stops) != 1 or (index == total and reserved_dialogue):
+        if target not in (None, index) or len(stops) != 1 or (index == total and reserved_dialogue):
             continue
+        transitions[current.id] = ""
         actions = sentences(current.action)
         if not action_cut_problems(candidates, cuts, index) and not has_cut_direction(actions):
             continue
@@ -144,7 +145,6 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
         else:
             actions = before_cut(actions, match, stop)
         candidates[index - 1].action = " ".join([*actions, terminal])
-        transitions[current.id] = ""
 
 
 def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max_scenes: int = 60) -> SceneProposal:
@@ -265,6 +265,10 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
         elif proposal.mode == "develop" and locks:
             updated = [scenes.get(s.id, s) for s in source.scenes]
             position = next(i for i, s in enumerate(updated, 1) if s.id == proposal.target_scene_id)
+            if attempt == 0 and cuts:
+                repair_action_cuts(updated, transitions, cuts, source.source.context, input_data, provider,
+                                   reserved_dialogue=quote, target=position)
+                candidates = [updated[position - 1]]
             problem = problem or outline_cut_problem(source.source.context, updated, target=position)
         if not problem:
             return proposal.model_copy(update={"scenes": candidates, "transitions": transitions,

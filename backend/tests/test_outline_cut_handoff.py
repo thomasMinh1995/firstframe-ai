@@ -287,7 +287,8 @@ def test_numbered_section_keeps_its_own_action_cut():
     }
 
 
-def test_repairs_only_the_scene_with_an_incorrect_action_cut(project_client, monkeypatch):
+@pytest.mark.parametrize("mode", ["list", "develop"])
+def test_repairs_only_the_scene_with_an_incorrect_action_cut(project_client, monkeypatch, mode):
     client, _ = project_client
     project = start_project(client)
     url = f"/api/projects/{project['id']}"
@@ -299,6 +300,10 @@ def test_repairs_only_the_scene_with_an_incorrect_action_cut(project_client, mon
                         f"Cảnh hai, cha tự mở thư. Cắt ở {second}."]}).json()
     project = develop_project(client, project)
     outline = client.post(url + "/scene-outline", json={"revision": project["revision"]}).json()
+    saved_first = {"title": "Đặt thư", "characters": "Lan", "action": f"Lan ngồi bên bàn. {first}."}
+    if mode == "develop":
+        outline = client.put(url, json=update(outline, [{**scene("Đặt thư"), **saved_first}, scene("Mở thư")])).json()
+    target = outline["scene_outline"]["scenes"][1]["id"] if mode == "develop" else None
     calls = []
 
     class Provider:
@@ -316,18 +321,19 @@ def test_repairs_only_the_scene_with_an_incorrect_action_cut(project_client, mon
                     "title": "Mở thư", "characters": "Lan, Cha",
                     "action": f"{first}. Cha lần ngón tay dưới mép thư. Tiếng giấy bật lên. Cha mỉm cười.",
                 }]), "scenes")
-            return StructuredResult(request.response_model(scenes=[
-                {"title": "Đặt thư", "characters": "Lan", "action": f"Lan ngồi bên bàn. {first}."},
-                {"title": "Mở thư", "characters": "Lan, Cha", "action": "Lan xé phong thư. Cha mỉm cười."},
-            ]), "scenes")
+            generated = {"title": "Mở thư", "characters": "Lan, Cha", "action": "Lan xé phong thư. Cha mỉm cười."}
+            return StructuredResult(request.response_model(scenes=[saved_first, generated] if mode == "list" else [generated]), "scenes")
 
     monkeypatch.setattr(routes, "get_scene_provider", Provider)
     result = client.post(url + "/scene-suggestions", json={
-        "revision": outline["revision"], "request_id": str(uuid4()), "mode": "list",
+        "revision": outline["revision"], "request_id": str(uuid4()), "mode": mode,
+        "target_scene_id": target,
         "instructions": "Cảnh hai, chỉ cho cha mở thư. Cắt ở tiếng giấy xé bắt đầu.",
     })
     assert result.status_code == 200, result.text
     assert [data.get("focus_scene") for data in calls] == [None, 2]
     scenes = result.json()["scene_proposals"][-1]["scenes"]
-    assert scenes[0]["action"] == f"Lan ngồi bên bàn. {first}."
-    assert scenes[1]["action"] == "Cha lần ngón tay dưới mép thư. Tiếng giấy bật lên."
+    assert result.json()["scene_outline"] == outline["scene_outline"]
+    if mode == "list":
+        assert scenes[0]["action"] == saved_first["action"]
+    assert scenes[-1]["action"] == "Cha lần ngón tay dưới mép thư. Tiếng giấy bật lên."

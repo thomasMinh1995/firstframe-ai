@@ -24,7 +24,7 @@ COLLECTIVE_RELEASE = re.compile(
 )
 OUTLINE_DIRECTION = re.compile(
     r"\b(?:chạm vào|ở đúng|gắn vào|đặt vào|chèn vào|viết) (?:câu|khối|dòng) cuối\b"
-    r"|\b(?:mốc|điểm) (?:cắt|dừng)\b|\b(?:chỉ dẫn|ghi chú) (?:cho |của )?writer\b", re.I,
+    r"|\b(?:mốc (?:cắt|dừng)|điểm cắt|điểm dừng của cảnh)\b|\b(?:chỉ dẫn|ghi chú) (?:cho |của )?writer\b", re.I,
 )
 STOP_BUTTON = re.compile(r"\b(?:bấm|nhấn|ấn) (?:vào )?(?:nút )?(?:dừng|ngừng)\b")
 FIRST_SOUND = re.compile(r"\b(?:tiếng|âm thanh)(.{0,48}?) (?:đầu tiên\b.*?\b|bắt đầu )(?:vang|phát|cất)\b")

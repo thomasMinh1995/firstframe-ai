@@ -9,5 +9,5 @@ Tiếp tục PR #333 trên `fix/holdout-a-b-scene-continuity`, từ head `12e29e
 
 ## Hồi quy
 
-- Trên `52a9b4c` Writer chưa giữ điểm cắt âm thanh từ dàn cảnh AI. Trên `12e29e4` Story Plan vượt mốc và Writer nhận dàn cảnh chứa lần chạm lặp hoặc chỉ dẫn. Trên `b7e2749` bộ kiểm còn lọt lần đặt đạo cụ vào đúng chỗ và chưa nhận cách diễn đạt âm bắt đầu vang. Trên `43e0ddc` nhịp ghép bấm phát rồi âm vang bị cắt mất thao tác bấm. Trên `14b3e47` còn lọt lần đặt cùng đạo cụ với trạng thái khác và lần dừng rút gọn. Các hồi quy đều đã tái hiện.
+- Trên `52a9b4c` Writer chưa giữ điểm cắt âm thanh từ dàn cảnh AI. Trên `12e29e4` Story Plan vượt mốc và Writer nhận dàn cảnh chứa lần chạm lặp hoặc chỉ dẫn. Trên `b7e2749` bộ kiểm còn lọt lần đặt đạo cụ vào đúng chỗ và chưa nhận cách diễn đạt âm bắt đầu vang. Trên `43e0ddc` nhịp ghép bấm phát rồi âm vang bị cắt mất thao tác bấm. Trên `14b3e47` còn lọt lần đặt cùng đạo cụ với trạng thái khác và lần dừng rút gọn. Tái hiện việc sinh lại riêng cảnh từ chối một lần chạm có thể chuẩn hóa.
 - Sau sửa, cổng nhận đúng bằng chứng ở đúng cảnh và giữ thao tác chuẩn bị ngay cả khi cùng câu với mốc. Góp ý dùng lời khác không tạo khóa mới. Prompt nền Story Plan giữ fingerprint của bộ kiểm đã công bố. Frontend qua 37 suite và browser 48/48 ở 320/390 px.
