@@ -2,6 +2,7 @@
 
 import re
 
+from app.application.film_duration import film_duration
 from app.application.review_opposition import contains, normalized
 from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
 from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
@@ -29,7 +30,7 @@ STOP_BUTTON = re.compile(r"\b(?:bấm|nhấn|ấn) (?:vào )?(?:nút )?(?:dừng
 FIRST_SOUND = re.compile(r"\b(?:tiếng|âm thanh)(.{0,48}?) (?:đầu tiên\b.*?\b|bắt đầu )(?:vang|phát|cất)\b")
 CONTACT = re.compile(r"^(.+?) (?:vừa )?chạm (?:vào )?(.+)$")
 PLACEMENT = re.compile(r"\bđặt (.+?) (?:lên|xuống) ([^,.!?;]+)", re.I)
-UNTIL_CUT = re.compile(r"[, ]+(?:cho )?(?:đến|tới) khi ", re.I)
+CUT_JOIN = re.compile(r"[, ]+(?:(?:cho )?(?:đến|tới) khi|và|rồi) ", re.I)
 
 
 def author_texts(context):
@@ -132,7 +133,7 @@ def repeats_cut(action, stop):
     """Match literal and narrowly recognizable Vietnamese variants of a performed cut."""
     text = normalized(action).rstrip(".!? ")
     beat = normalized(stop)
-    parts = UNTIL_CUT.split(text, maxsplit=1)
+    parts = CUT_JOIN.split(text, maxsplit=1)
     if len(parts) == 2 and parts[1] == beat:
         return not re.search(r"\b(?:định|muốn|sẽ)\b", parts[0])
     modifiers = r"\b(?:vừa|nhanh chóng|lập tức) "
@@ -180,6 +181,7 @@ def outline_cut_problem(context, scenes, *, target=None):
         return f"Dàn cảnh có {len(scenes)} cảnh. Brief yêu cầu {low}–{high} cảnh."
     texts = author_texts(context)
     quotes = closing_quotes(context)
+    cuts = action_cuts(cut_instructions(context))
     if len(quotes) > 1:
         return "Brief có nhiều câu kết được khóa. Hãy chốt một câu kết trước khi sang Writer."
     for index, scene in enumerate(scenes, 1):
@@ -202,6 +204,9 @@ def outline_cut_problem(context, scenes, *, target=None):
                     return f"Cảnh {index}. {error}"
         if has_cut_direction(actions):
             return f"Cảnh {index}. Hãy bỏ chỉ dẫn viết hoặc điểm cắt khỏi phần diễn tiến."
+        if (scene_action_cuts(cuts, index, len(scenes)) and film_duration(context.idea, context.constraints)
+                and any('“' in action or '"' in action for action in actions)):
+            return f"Cảnh {index}. Hãy mô tả ý lời nói trong dàn cảnh để Writer viết câu thoại."
         stops = [beat for text in texts for number, beat in NUMBERED_STOP.findall(text)
                  if (int(number) if number.isdecimal() else WORDS[number.casefold()]) == index]
         for cue in HAND_STOPS:
@@ -209,7 +214,7 @@ def outline_cut_problem(context, scenes, *, target=None):
                 matches = [i for i, action in enumerate(actions) if cue.search(action)]
                 if matches != [len(actions) - 1]:
                     return f"Cảnh {index}. Hãy kết cảnh ngay khi {next(stop for stop in stops if cue.search(stop))}."
-    problems = action_cut_problems(scenes, action_cuts(cut_instructions(context)), target)
+    problems = action_cut_problems(scenes, cuts, target)
     return " ".join(problems) if problems else None
 
 

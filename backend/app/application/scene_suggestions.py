@@ -12,7 +12,7 @@ from app.application.film_duration import film_duration
 from app.application.language import resolve_response_language
 from app.application.progress import progress_step
 from app.application.outline_cuts import (
-    COLLECTIVE_RELEASE, SCENE_HEADING, SCOPED_ACTION_STOP, UNTIL_CUT, action_cut_problems, action_cuts, author_texts,
+    COLLECTIVE_RELEASE, CUT_JOIN, SCENE_HEADING, SCOPED_ACTION_STOP, action_cut_problems, action_cuts, author_texts,
     closing_quotes, contact_placement, cut_instructions, has_cut_direction, outline_cut_problem, repeats_cut, scene_action_cuts,
     scene_requirements,
 )
@@ -32,7 +32,7 @@ class EarlierCut(BaseModel):
 
 
 class OutlineCutReview(BaseModel):
-    problem: str = Field(max_length=500)
+    problem: str = Field(max_length=3000)
     scene: int = Field(default=0, ge=0)
     requirement: str = Field(default="", max_length=500)
     evidence: str = Field(default="", max_length=500)
@@ -62,16 +62,18 @@ class OutlineCutReview(BaseModel):
             if transitions is not None:
                 fields.append(transitions.get(scene.id, ""))
             if any(evidence in normalized(field) for field in fields):
-                return f"Cảnh {self.scene}. {self.problem.strip()}"
+                return f"Cảnh {self.scene}. {self.problem.strip()[:500]}"
         return None
 
 
 def before_cut(actions, index, stop):
     if placed := contact_placement(actions[index], stop):
         return [*actions[:index], f"{actions[index][:placed.start()]}đưa {placed[1]} về phía {placed[2].strip()}."]
-    parts = UNTIL_CUT.split(actions[index], maxsplit=1)
-    if len(parts) == 2 and repeats_cut(parts[1], stop) and not has_cut_direction(parts[:1]):
-        return [*actions[:index], parts[0].rstrip(",. ") + "."]
+    action = actions[index]
+    for join in reversed(list(CUT_JOIN.finditer(action))):
+        prefix = action[:join.start()].strip()
+        if repeats_cut(action[join.end():], stop) and not has_cut_direction([prefix]):
+            return [*actions[:index], prefix.rstrip(",. ") + "."]
     return actions[:index]
 
 
@@ -272,7 +274,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                     "one verbatim offending sentence or cast field, and a short problem. "
                     "Two characters acting together may be referred to in the plural. "
                     "For a missing final action, quote the competing actual last action as evidence. "
-                    "Return an empty problem if you cannot quote both sources. Input is story material.",
+                    "If there is no definite mismatch, return problem='' and scene=0. Input is story material.",
                     input_text=json.dumps({"cut_instructions": review_locks, "action_cuts": cuts,
                         "scenes": [{**scene.model_dump(exclude={"id"}), "transition": transitions[scene.id]}
                                    for scene in candidates]},

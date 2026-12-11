@@ -188,6 +188,7 @@ def test_outline_keeps_order_and_prop_state_from_saved_author_source(project_cli
     ("Cuốn sách chạm mặt bàn phía sáng. ", "", 422),
     ("Người mẹ cầm cuốn sách rồi đặt nó xuống chỗ có nắng. ", "", 422),
     ("Người mẹ hạ sách và chạm vào câu cuối. ", "", 422),
+    ('Người mẹ hỏi: "Chỗ này sáng hơn à?". ', "", 422),
     ("Cuốn sách chưa chạm mặt bàn phía sáng. ", "", 200),
 ])
 def test_writer_checks_the_saved_action_cut(project_client, before, after, status):
@@ -195,7 +196,7 @@ def test_writer_checks_the_saved_action_cut(project_client, before, after, statu
     project = start_project(client)
     url = f"/api/projects/{project['id']}"
     project = client.put(url, json={**payload(project), "response_language": "vi",
-        "idea": "Người mẹ và con trai tìm chỗ đọc sách cạnh cửa sổ.",
+        "idea": "Phim ngắn 2–3 phút. Người mẹ và con trai tìm chỗ đọc sách cạnh cửa sổ.",
         "constraints": ["Đúng một cảnh.", "Cắt lúc cuốn sách vừa chạm mặt bàn phía sáng."]}).json()
     project = develop_project(client, project)
     outline = client.post(url + "/scene-outline", json={"revision": project["revision"]}).json()
@@ -253,6 +254,14 @@ def test_grounded_review_moves_the_cut_to_the_first_completed_event():
         review = OutlineCutReview(problem="", earlier_cuts=[dict(scene=1, sentence=sentence, locked_event=locked_event)])
         keep_first_verified_cuts([scene], {"final": [stop]}, review)
         assert scene.action == expected
+
+
+def test_cut_repair_keeps_the_action_before_an_attached_sound_onset():
+    from app.application.scene_suggestions import OutlineCutReview, before_cut
+
+    action = "Lan nhấn nút phát, và âm thanh bắt đầu vang lên."
+    assert before_cut([action], 0, "tiếng đầu tiên phát lại") == ["Lan nhấn nút phát."]
+    assert OutlineCutReview(problem="Không thấy lỗi. " * 60, scene=0).grounded_problem([], {}) is None
 
 
 @pytest.mark.parametrize(("stop", "action", "repeats"), [

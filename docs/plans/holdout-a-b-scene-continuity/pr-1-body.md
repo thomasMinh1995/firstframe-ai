@@ -1,18 +1,9 @@
-## Thay đổi
+Giữ các mốc đã chốt từ Story Plan đến PDF. Dàn cảnh sửa đúng cảnh lỗi, nhận diện lần đầu thực hiện mốc dù cách diễn đạt khác, giữ hành động chuẩn bị và chặn chỉ dẫn hoặc lời thoại lẫn vào phần hành động trước Writer.
 
-- Giữ diễn tiến đã khóa theo cảnh trong Story Plan trước checkpoint và critic. Dàn cảnh dùng yêu cầu đúng cảnh để sửa phần thiếu hoặc vượt mốc.
-- Kiểm mốc bị diễn lại và chỉ dẫn lẫn trong hành động trước Writer. Chỉ thu ngắn đề xuất AI khi tìm được lần diễn ra đầu với dẫn chứng gắn đúng câu và mốc. Writer giữ các hành động đã duyệt, đưa diễn xuất và thoại vào trước điểm cắt.
+Hồi quy đỏ trên `12e29e4` cho Story Plan vượt mốc, hành động lặp và chỉ dẫn lọt. Hồi quy tiếp theo kiểm lần đầu vang, lần chạm và thao tác nằm trong cùng câu với điểm dừng. Các kiểm thử qua sau sửa.
 
-## Đỏ và xanh
+Kiểm bằng pytest, `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` và 48/48 lượt browser 320/390 px với SQLite tạm. A/B theo metric v1, đối chiếu Langfuse, Dataset và PDF. Chỉ squash khi đạt 5/5 và CI xanh.
 
-Trên `12e29e4`, Story Plan nhận kết trái brief và endpoint Writer nhận 200 khi còn nhịp chạm lặp hoặc chỉ dẫn. Các hồi quy chuyển xanh. Kiểm cả cách diễn đạt lại lần đầu phát âm và lần đặt đạo cụ đúng chỗ trước câu chạm. Qua 98 kiểm thử liên quan.
-
-## Kiểm tra
-
-Chạy pytest backend. `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check`. Browser 320/390 px đạt 48/48 qua SQLite tạm. A/B chạy từ brief gốc đến PDF, đối chiếu checkpoint Langfuse và Dataset. Bằng chứng ca kiểm cuối nằm ngoài Git. Điều kiện squash là 5/5 mốc theo metric v1 và toàn bộ CI xanh.
-
-## Phạm vi diff
-
-497 dòng thêm và xóa, gồm code, kiểm thử và plan.
+Toàn PR có 499 dòng thêm và xóa.
 
 Closes #330
