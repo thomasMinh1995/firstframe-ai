@@ -278,3 +278,39 @@ def test_writer_realizes_approved_coordination_before_moving_the_prop(writing, m
         assert [b["speaker"] for b in blocks[1:3]] == ["Hà", "Ông Bình"]
         assert [b["text"].endswith(expected) for b, expected in zip(
             [blocks[0], blocks[3], blocks[4]], [actions[0], actions[2], actions[3]], strict=True)] == [True] * 3
+
+
+def test_writer_preserves_the_approved_audible_cut_from_an_ai_outline(writing, monkeypatch):
+    client, provider, project, _ = writing
+    url = f"/api/projects/{project['id']}"
+    cut = "Tiếng nhạc đầu tiên vang lên."
+    beats = ["Mai đặt máy phát trước mặt ông Phúc.", "Ông Phúc bấm phát.", cut]
+
+    def set_source(raw):
+        outline = raw["screenplay"]["source_outline"]
+        outline["source"]["context"]["constraints"] = ["Phim 2–3 phút.", "Cắt khi tiếng nhạc đầu tiên vang lên."]
+        scene = outline["scenes"][-1]
+        scene.update(characters="Mai, Ông Phúc", action=" ".join(beats))
+        outline["provenance"] = {f"m2:{scene['id']}:action": {"origin": "ai_proposal"}}
+
+    projects.get_project_store().update(project["id"], set_source)
+    project = client.get(url).json()
+
+    def generate(request):
+        provider.requests.append(request)
+        if "approved_beats" not in json.loads(request.input_text):
+            return StructuredResult(output=provider.output, model="writer")
+        return StructuredResult(output=request.response_model(details=["look", "steady", "ease"]), model="writer")
+
+    monkeypatch.setattr(provider, "request_structured", generate)
+    response = client.post(url + "/screenplay-proposals", json={
+        "revision": project["revision"], "request_id": str(uuid4()),
+        "target_scene_id": project["screenplay"]["scenes"][-1]["id"],
+    })
+    assert response.status_code == 200
+    data = json.loads(provider.requests[0].input_text)
+    assert [beat["action"] for beat in data["approved_beats"]] == beats
+    assert "story_plan" not in data
+    output = response.json()["screenplay_proposals"][-1]["scene"]["blocks"]
+    assert [block["kind"] for block in output] == ["action"] * len(beats)
+    assert output[-1]["text"] == cut

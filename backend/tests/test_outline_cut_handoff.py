@@ -198,3 +198,48 @@ def test_numbered_section_keeps_its_own_action_cut():
     assert action_cuts(cut_instructions(context)) == {
         "1": ["nút dừng bật lên"], "2": ["tiếng đầu tiên phát ra"],
     }
+
+
+def test_repairs_only_the_scene_with_an_incorrect_action_cut(project_client, monkeypatch):
+    client, _ = project_client
+    project = start_project(client)
+    url = f"/api/projects/{project['id']}"
+    first = "Lan đặt phong thư xuống, vẫn để nguyên niêm phong"
+    second = "tiếng giấy bật lên"
+    project = client.put(url, json={**payload(project), "response_language": "vi",
+        "idea": "Lan mang cho cha một phong thư.",
+        "constraints": ["Đúng hai cảnh.", f"Cảnh một kết khi {first}.",
+                        f"Cảnh hai, cha tự mở thư. Cắt ở {second}."]}).json()
+    project = develop_project(client, project)
+    outline = client.post(url + "/scene-outline", json={"revision": project["revision"]}).json()
+    calls = []
+
+    class Provider:
+        metadata = ProviderMetadata("fake", "scenes", {})
+
+        def request_structured(self, request):
+            if request.stage == "outline_cut_review":
+                return StructuredResult(request.response_model(problem=""), "scenes")
+            data = json.loads(request.input_text)
+            calls.append(data)
+            if data.get("focus_scene") == 2:
+                assert data["opening_state"] == first
+                assert data["closing_beat"] == second
+                return StructuredResult(request.response_model(scenes=[{
+                    "title": "Mở thư", "characters": "Lan, Cha",
+                    "action": f"{first}. Cha lần ngón tay dưới mép thư. Tiếng giấy bật lên. Cha mỉm cười.",
+                }]), "scenes")
+            return StructuredResult(request.response_model(scenes=[
+                {"title": "Đặt thư", "characters": "Lan", "action": f"Lan ngồi bên bàn. {first}."},
+                {"title": "Mở thư", "characters": "Lan, Cha", "action": "Lan xé phong thư. Cha mỉm cười."},
+            ]), "scenes")
+
+    monkeypatch.setattr(routes, "get_scene_provider", Provider)
+    result = client.post(url + "/scene-suggestions", json={
+        "revision": outline["revision"], "request_id": str(uuid4()), "mode": "list",
+    })
+    assert result.status_code == 200, result.text
+    assert [data.get("focus_scene") for data in calls] == [None, 2]
+    scenes = result.json()["scene_proposals"][-1]["scenes"]
+    assert scenes[0]["action"] == f"Lan ngồi bên bàn. {first}."
+    assert scenes[1]["action"] == "Cha lần ngón tay dưới mép thư. Tiếng giấy bật lên."

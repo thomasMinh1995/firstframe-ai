@@ -196,7 +196,7 @@ def _split_closing(action, line, cast):
     return before, WrittenDialogue(kind="dialogue", speaker=speaker, text=line)
 
 
-def plan_short_film_scene(proposal, source, target, position):
+def plan_short_film_scene(proposal, source, target, position, *, verified_cut=False):
     script = proposal.source_screenplay
     outline = script.source_outline
     context = outline.source.context
@@ -213,7 +213,7 @@ def plan_short_film_scene(proposal, source, target, position):
         stops = {match[1] for text in context.constraints if (match := FINAL_ACTION_STOP.match(text))}
     if len(quotes) > 1 or len(stops) > 1:
         raise SceneSourceConflict("Brief có nhiều điểm cắt khác nhau. Hãy chốt điểm dừng cho cảnh trước khi viết.")
-    if not quotes and not stops and not (authored and APPROVED_CUT.search(source.keep_or_avoid)):
+    if not quotes and not stops and not verified_cut and not (authored and APPROVED_CUT.search(source.keep_or_avoid)):
         return None
 
     cast = cast_names([source])

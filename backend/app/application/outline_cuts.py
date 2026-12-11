@@ -73,21 +73,21 @@ def action_cuts(locks):
     return cuts
 
 
+def scene_action_cuts(cuts, index, total):
+    stops = cuts.get(str(index), [])
+    return list(dict.fromkeys([*stops, *cuts.get("final", [])])) if index == total else stops
+
+
 def action_cut_problems(scenes, cuts, target):
     if not cuts:
         return []
     problems = []
     actions_by_scene = [[normalized(action).rstrip(".!? ") for action in sentences(scene.action)] for scene in scenes]
-    expected = [set(map(normalized, cuts.get(str(index), ()))) for index in range(1, len(scenes) + 1)]
-    if expected:
-        expected[-1].update(map(normalized, cuts.get("final", ())))
+    expected = [set(map(normalized, scene_action_cuts(cuts, index, len(scenes)))) for index in range(1, len(scenes) + 1)]
     for index, actions in enumerate(actions_by_scene, 1):
         if target is not None and target != index:
             continue
-        stops = cuts.get(str(index), [])
-        if index == len(scenes):
-            stops = [*stops, *cuts.get("final", [])]
-        for stop in stops:
+        for stop in scene_action_cuts(cuts, index, len(scenes)):
             beat = normalized(stop)
             if actions[-1:] != [beat] or actions.count(beat) != 1:
                 problems.append(f"Cảnh {index}. Hãy dùng đúng mốc kết ‘{stop}’ một lần, ở cuối diễn tiến.")
