@@ -1,0 +1,96 @@
+"""Check explicit author cut instructions at the handoff into writing."""
+
+import re
+
+from app.application.review_opposition import normalized
+from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
+from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
+from app.application.short_film_beats import FINAL_ACTION_STOP, FINAL_QUOTE, HAND_STOPS, NUMBERED_STOP, _split_closing
+
+
+NUMBERED_SCENE = re.compile(rf"\bcảnh\s+({NUMBER})\b", re.I)
+CUT = re.compile(r"\b(?:cắt|dừng|kết(?: thúc)?) (?:ngay )?(?:khi|lúc|ở|tại|sau)\b", re.I)
+ONLY_CAST = re.compile(rf"\bcảnh\s+({NUMBER}) chỉ có (.+?)(?: và (?:dừng|kết)|[.!?;\n]|$)", re.I)
+
+
+def author_texts(context):
+    return [context.idea, *context.constraints, *(answer.answer for answer in context.clarifications)]
+
+
+def cut_instructions(context):
+    locked = {}
+    for text in author_texts(context):
+        matches = list(NUMBERED_SCENE.finditer(text))
+        for index, match in enumerate(matches):
+            limit = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+            clause = text[match.start():limit].strip()
+            if CUT.search(clause) or ONLY_CAST.search(clause):
+                number = match[1].casefold()
+                key = number if number.isdecimal() else str(WORDS[number])
+                if clause not in locked.setdefault(key, []):
+                    locked[key].append(clause)
+        if not matches and (FINAL_QUOTE.search(text) or FINAL_ACTION_STOP.match(text)):
+            locked.setdefault("final", []).append(text)
+    return locked
+
+
+def outline_cut_problem(context, scenes, *, target=None):
+    low, high = scene_count_bounds(context)
+    if target is None and not low <= len(scenes) <= high:
+        return f"Dàn cảnh có {len(scenes)} cảnh. Brief yêu cầu {low}–{high} cảnh."
+    texts = author_texts(context)
+    quotes = {quote for text in texts for quote in FINAL_QUOTE.findall(text)}
+    if len(quotes) > 1:
+        return "Brief có nhiều câu kết được khóa. Hãy chốt một câu kết trước khi sang Writer."
+    for index, scene in enumerate(scenes, 1):
+        if target is not None and target != index:
+            continue
+        for text in texts:
+            for number, who in ONLY_CAST.findall(text):
+                if (int(number) if number.isdecimal() else WORDS[number.casefold()]) == index:
+                    if [normalized(name) for name in cast_names([scene])] != [normalized(who)]:
+                        return f"Cảnh {index} chỉ có {who.strip()} theo brief. Hãy kiểm tra nhân vật của cảnh."
+        actions = sentences(scene.action)
+        if quotes:
+            quote = next(iter(quotes))
+            if index < len(scenes) and quote in scene.action:
+                return f"Cảnh {index} dùng câu khóa của cảnh cuối. Hãy giữ câu đó ở đúng cảnh."
+            if index == len(scenes):
+                try:
+                    actions, _ = _split_closing(scene.action, quote, cast_names([scene]))
+                except SceneSourceConflict as error:
+                    return f"Cảnh {index}. {error}"
+        stops = [beat for text in texts for number, beat in NUMBERED_STOP.findall(text)
+                 if (int(number) if number.isdecimal() else WORDS[number.casefold()]) == index]
+        for cue in HAND_STOPS:
+            if any(cue.search(stop) for stop in stops):
+                matches = [i for i, action in enumerate(actions) if cue.search(action)]
+                if matches != [len(actions) - 1]:
+                    return f"Cảnh {index}. Hãy kết cảnh ngay khi {next(stop for stop in stops if cue.search(stop))}."
+    return None
+
+
+def align_production_scene_count(draft, context, language):
+    low, high = scene_count_bounds(context)
+    if (low, high) == (1, 60):
+        return draft
+    empty = context.model_copy(update={"constraints": [], "clarifications": []})
+    for section in draft.sections:
+        if section.title != "Production Notes":
+            continue
+        lines = re.split(r"(?<=[.!?])\s+|\n+", section.content)
+        compatible = []
+        for line in lines:
+            try:
+                notes_low, notes_high = scene_count_bounds(empty.model_copy(update={"idea": line}))
+            except SceneCountConflict:
+                continue
+            if max(low, notes_low) <= min(high, notes_high):
+                compatible.append(line)
+        if len(compatible) != len(lines):
+            if language == "Vietnamese":
+                specification = f"Đúng {low} cảnh." if low == high else f"Từ {low} đến {high} cảnh."
+            else:
+                specification = f"Exactly {low} scenes." if low == high else f"{low}–{high} scenes."
+            section.content = " ".join([specification, *compatible]).strip()
+    return draft

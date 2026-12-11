@@ -43,6 +43,7 @@ from app.application.ai_provider import (
 )
 from app.application.dataset import capture_workflow, recording_provider
 from app.application.draft_run_store import DraftUnavailable
+from app.application.outline_cuts import align_production_scene_count
 from app.application.scene_suggestions import PROMPT_VERSION, suggest_scenes
 from app.application.provenance import attribute_edits, scene_fields, draft_fields, ai_draft
 from app.infrastructure.provider_factory import create_provider
@@ -678,11 +679,11 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
                 id=plan.metadata.artifact_id, created_at=datetime.now(UTC).isoformat(),
                 source_revision=project.revision, source_content=project.content_key(),
                 context=project.author_context,
-                draft=StoryDraft(
+                draft=align_production_scene_count(StoryDraft(
                     title=plan.title or "Phim ngắn chưa đặt tên", logline=plan.logline or "",
                     sections=[{"title": section.title, "purpose": section.purpose,
                                "content": section.content} for section in plan.sections],
-                ),
+                ), project.author_context, resolve_response_language(project.idea, project.response_language)),
             )
             if project.draft is None and not proposal_only:
                 project.draft = generation.draft.model_copy(deep=True)

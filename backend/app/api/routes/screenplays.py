@@ -17,6 +17,7 @@ from app.application.ai_provider import ProviderRequestError
 from app.application.dataset import capture_workflow, recording_provider
 from app.application.progress import progress_step
 from app.application.screenplay_writing import PROMPT_VERSION, ScreenplayContextTooLarge, write_scene
+from app.application.outline_cuts import outline_cut_problem
 from app.application.screenplay_composition import SceneSourceConflict
 from app.application.screenplay_revisions import validate_request
 from app.application.screenplay_image_source import screenplay_image_source_matches
@@ -143,6 +144,9 @@ def start_screenplay(project_id: str, request: StartScreenplay):
             raise projects.ProjectConflict
         if not project.scene_handoff:
             raise HTTPException(422, "Cần lưu tên và diễn tiến của mọi cảnh trong dàn cảnh trước khi bắt đầu viết kịch bản.")
+        outline = project.scene_outline
+        if problem := outline_cut_problem(outline.source.context, outline.scenes):
+            raise HTTPException(422, problem)
         projects.archive_screenplay(project)
         project.screenplay = Screenplay(
             id=request.request_id, version=1, source_revision=project.revision,

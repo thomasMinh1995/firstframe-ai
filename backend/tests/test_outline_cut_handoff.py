@@ -1,0 +1,89 @@
+import json
+from uuid import uuid4
+
+import pytest
+
+from app.api.routes import projects as routes
+from app.application.ai_provider import ProviderMetadata, StructuredResult
+from test_projects import develop_project, payload, project_client, start_project  # noqa: F401
+from test_scene_outline import scene, update
+
+
+def brief(client):
+    project = start_project(client)
+    url = f"/api/projects/{project['id']}"
+    project = client.put(url, json={**payload(project),
+        "idea": "Phim ngắn trong bếp. Cảnh một dừng khi Hà buông tay khỏi chén. "
+                "Cảnh hai, mẹ hỏi “Mai con đi à?”. Cắt ngay sau câu này.",
+        "constraints": ["Đúng hai cảnh.", "Cảnh một chỉ có Hà."]}).json()
+    return url, develop_project(client, project)
+
+
+@pytest.mark.parametrize(("first", "second", "message"), [
+    ("Hà buông tay khỏi chén. Hà quay đi.", "Bà Lan hỏi: “Mai con đi à?”.", "Cảnh 1"),
+    ("Hà buông tay khỏi chén.", "Bà Lan hỏi: “Mai con đi à?”. Hà quay đi.", "Cảnh 2"),
+    ("Hà buông tay khỏi chén.", "Bà Lan ngồi xuống.", "Cảnh 2"),
+    ("Hà buông tay khỏi chén.", "Bà Lan ngồi xuống. Bà hỏi: “Mai con đi à?”.", "Cảnh 2"),
+])
+def test_handoff_rejects_lost_cut_before_creating_writer(project_client, first, second, message):
+    client, _ = project_client
+    url, project = brief(client)
+    outline = client.post(url + "/scene-outline", json={"revision": project["revision"]}).json()
+    scenes = [
+        {**scene("Cảnh một"), "characters": "Hà", "action": first},
+        {**scene("Cảnh hai"), "characters": "Hà, Bà Lan", "action": second},
+    ]
+    saved = client.put(url, json=update(outline, scenes)).json()
+    result = client.post(url + "/screenplay", json={"revision": saved["revision"], "request_id": str(uuid4())})
+    assert result.status_code == 422 and message in result.json()["detail"]
+    assert client.get(url).json()["scene_outline"]["scenes"] == saved["scene_outline"]["scenes"]
+
+
+def test_model_retries_conflicting_generated_outline_with_cut_feedback(project_client, monkeypatch):
+    client, _ = project_client
+    url, project = brief(client)
+    outline = client.post(url + "/scene-outline", json={"revision": project["revision"]}).json()
+    calls = []
+
+    class Provider:
+        metadata = ProviderMetadata("fake", "scenes", {})
+
+        def request_structured(self, request):
+            if request.stage == "outline_cut_review":
+                return StructuredResult(request.response_model(problem=""), "scenes")
+            calls.append(json.loads(request.input_text))
+            final_action = "Bà Lan hỏi: “Mai con đi à?”."
+            if len(calls) == 1:
+                final_action += " Hà quay đi."
+            return StructuredResult(request.response_model(scenes=[
+                {"title": "Trong bếp", "characters": "Hà", "action": "Hà buông tay khỏi chén."},
+                {"title": "Câu hỏi", "characters": "Hà, Bà Lan", "action": final_action},
+            ]), "scenes")
+
+    monkeypatch.setattr(routes, "get_scene_provider", Provider)
+    result = client.post(url + "/scene-suggestions", json={
+        "revision": outline["revision"], "request_id": str(uuid4()), "mode": "list",
+    })
+    assert result.status_code == 200, result.text
+    assert len(calls) == 2
+    assert "Cảnh 2" in calls[-1]["handoff_feedback"]
+    assert result.json()["scene_proposals"][-1]["scenes"][-1]["action"].endswith("đi à?”.")
+
+
+def test_generated_story_plan_cannot_replace_author_scene_count(project_client, monkeypatch):
+    client, provider = project_client
+    original = provider.request_structured
+
+    def contradict(request):
+        response = original(request)
+        if request.stage == "planning":
+            response.output.story_plan.production_notes.notes = "Sử dụng một cảnh duy nhất. Dùng ánh đèn bàn."
+        return response
+
+    monkeypatch.setattr(provider, "request_structured", contradict)
+    _, project = brief(client)
+    notes = next(section["content"] for section in project["draft"]["sections"]
+                 if section["title"] == "Production Notes")
+    assert "Đúng 2 cảnh" in notes
+    assert "một cảnh duy nhất" not in notes
+    assert "Dùng ánh đèn bàn" in notes
