@@ -9,6 +9,9 @@ from app.application.short_film_beats import FINAL_ACTION_STOP, FINAL_QUOTE, HAN
 
 
 NUMBERED_SCENE = re.compile(rf"\bcảnh\s+({NUMBER})\b", re.I)
+SCENE_HEADING = re.compile(
+    rf"(?:^|(?<=[.!?;\n]))[ \t]*(?:(?:ở|trong|sang)\s+)?cảnh\s+({NUMBER})\b", re.I,
+)
 CUT = re.compile(r"\b(?:cắt|dừng|kết(?: thúc)?) (?:ngay )?(?:khi|lúc|ở|tại|sau)\b", re.I)
 ONLY_CAST = re.compile(rf"\bcảnh\s+({NUMBER}) chỉ có (.+?)(?: và (?:dừng|kết)|[.!?;\n]|$)", re.I)
 
@@ -19,6 +22,20 @@ def author_texts(context):
 
 def closing_quotes(context):
     return {quote for text in author_texts(context) for quote in FINAL_QUOTE.findall(text)}
+
+
+def scene_requirements(context) -> dict[str, list[str]]:
+    requirements: dict[str, list[str]] = {}
+    for text in author_texts(context):
+        headings = list(SCENE_HEADING.finditer(text))
+        for index, heading in enumerate(headings):
+            end = headings[index + 1].start() if index + 1 < len(headings) else len(text)
+            clause = text[heading.start():end].strip()
+            number = heading[1].casefold()
+            key = str(int(number) if number.isdecimal() else WORDS[number])
+            if clause not in requirements.setdefault(key, []):
+                requirements[key].append(clause)
+    return requirements
 
 
 def cut_instructions(context):

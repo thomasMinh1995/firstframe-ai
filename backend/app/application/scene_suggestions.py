@@ -11,7 +11,7 @@ from app.application.ai_provider import MalformedProviderResponseError, Structur
 from app.application.film_duration import film_duration
 from app.application.language import resolve_response_language
 from app.application.progress import progress_step
-from app.application.outline_cuts import closing_quotes, cut_instructions, outline_cut_problem
+from app.application.outline_cuts import closing_quotes, cut_instructions, outline_cut_problem, scene_requirements
 from app.application.review_opposition import normalized
 from app.application.screenplay_composition import cast_names
 from app.application.scene_count import SceneCountConflict, scene_count_bounds
@@ -74,6 +74,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             input_data["target_scene_seconds"] = [
                 duration.scene_seconds(index, bounds[0]) for index in range(bounds[0])
             ]
+    if requirements := scene_requirements(source.source.context):
+        input_data["author_scene_requirements"] = requirements
     locks = cut_instructions(source.source.context)
     if locks:
         input_data["author_cut_instructions"] = locks

@@ -116,3 +116,37 @@ def test_generated_outline_reserves_exact_author_dialogue(project_client, monkey
     assert result.status_code == 200, result.text
     action = result.json()["scene_proposals"][-1]["scenes"][-1]["action"]
     assert action == "Bà Lan ngồi cạnh Hà. Bà Lan hỏi: “Mai con đi à?”."
+
+
+def test_outline_keeps_order_and_prop_state_from_saved_author_source(project_client, monkeypatch):
+    client, _ = project_client
+    project = start_project(client)
+    url = f"/api/projects/{project['id']}"
+    first = "Cảnh một dừng khi Mai dừng tay vì con trượt mắc vào vải."
+    second = "Cảnh hai, ba gỡ mép vải rồi chà nến trước khi Mai kéo thử."
+    state = "Ở cảnh hai, va-li vẫn nằm phía trong ngưỡng cửa."
+    project = client.put(url, json={**payload(project),
+        "idea": "Mai thu xếp va-li ở lối vào nhà.", "response_language": "vi",
+        "constraints": ["Đúng hai cảnh.", first, second, state]}).json()
+    project = develop_project(client, project)
+    outline = client.post(url + "/scene-outline", json={"revision": project["revision"]}).json()
+    calls = []
+
+    class Provider:
+        metadata = ProviderMetadata("fake", "scenes", {})
+
+        def request_structured(self, request):
+            if request.stage == "outline_cut_review":
+                return StructuredResult(request.response_model(problem=""), "scenes")
+            calls.append(json.loads(request.input_text))
+            return StructuredResult(request.response_model(scenes=[
+                {"title": "Khóa mắc", "characters": "Mai", "action": "Mai dừng tay."},
+                {"title": "Ba giúp", "characters": "Mai, Ba", "action": "Ba gỡ mép vải rồi chà nến. Mai kéo thử."},
+            ]), "scenes")
+
+    monkeypatch.setattr(routes, "get_scene_provider", Provider)
+    result = client.post(url + "/scene-suggestions", json={
+        "revision": outline["revision"], "request_id": str(uuid4()), "mode": "list",
+    })
+    assert result.status_code == 200, result.text
+    assert calls[0]["author_scene_requirements"] == {"1": [first], "2": [second, state]}
