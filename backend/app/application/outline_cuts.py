@@ -2,7 +2,8 @@
 
 import re
 
-from app.application.review_opposition import normalized
+from app.application.film_duration import film_duration
+from app.application.review_opposition import contains, normalized
 from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
 from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
 from app.application.short_film_beats import FINAL_QUOTE, HAND_STOPS, NUMBERED_STOP, _split_closing
@@ -21,6 +22,16 @@ COLLECTIVE_RELEASE = re.compile(
     r"\b(?:cả hai|hai người|hai bố con|hai cha con|hai mẹ con|họ)\s+"
     r"(?:(?:cùng|đồng thời) )?(?:buông|thả|rời) tay\b", re.I,
 )
+OUTLINE_DIRECTION = re.compile(
+    r"\b(?:chạm vào|ở đúng|gắn vào|đặt vào|chèn vào|viết) (?:câu|khối|dòng) cuối\b"
+    r"|\b(?:mốc (?:cắt|dừng)|điểm cắt|điểm dừng của cảnh)\b|\b(?:chỉ dẫn|ghi chú) (?:cho |của )?writer\b", re.I,
+)
+STOP_BUTTON = re.compile(r"\b(?:bấm|nhấn|ấn) (?:vào )?(?:nút )?(?:dừng|ngừng)\b")
+FIRST_SOUND = re.compile(r"\b(?:tiếng|âm thanh)(.{0,48}?) (?:đầu tiên\b.*?\b|bắt đầu )(?:vang|phát|cất)\b")
+CONTACT = re.compile(r"^(.+?) (?:vừa )?chạm (?:vào )?(.+)$")
+PLACEMENT = re.compile(r"\b(?:đặt|hạ) (.+?) (?:lên|xuống) ([^,.!?;]+)", re.I)
+OBJECT_CLASSIFIER = re.compile(r"\b(?:chiếc|cái|cuốn|quyển|tờ) ")
+CUT_JOIN = re.compile(r"[, ]+(?:(?:cho )?(?:đến|tới) khi|và|rồi) ", re.I)
 
 
 def author_texts(context):
@@ -73,23 +84,107 @@ def action_cuts(locks):
     return cuts
 
 
+def scene_action_cuts(cuts, index, total):
+    stops = cuts.get(str(index), [])
+    return list(dict.fromkeys([*stops, *cuts.get("final", [])])) if index == total else stops
+
+
+def authored_plan_sections(context):
+    requirements = scene_requirements(context)
+    locks = cut_instructions(context)
+    cuts = action_cuts(locks)
+    if not cuts:
+        return {}
+    low, high = scene_count_bounds(context)
+    scope = [requirements.get(str(index), []) for index in range(1, low + 1)]
+    if low != high or low < 2 or not all(scope) or any(
+        len(scene_action_cuts(cuts, index, low)) != 1 for index in range(1, low + 1)
+    ):
+        return {}
+    ending = [*scope[-1], *locks.get("final", [])]
+    middle = [text for group in scope[1:-1] for text in group]
+    if low == 2:
+        middle, ending = [], [*locks.get("final", [])]
+        for text in scope[-1]:
+            marker = NUMBERED_STOP.search(text) or SCOPED_ACTION_STOP.search(text)
+            middle.append(text[:marker.start()].strip() if marker else text)
+            if marker:
+                ending.insert(0, text[marker.start():].strip())
+        if locks.get("final") and (parts := sentences(middle[-1])) and len(parts) > 1:
+            if contact_placement(parts[-1], scene_action_cuts(cuts, low, low)[0]):
+                middle[-1] = " ".join(parts[:-1])
+                ending.insert(0, parts[-1])
+    return {name: content for name, parts in zip(("Beginning", "Middle", "Ending"), (scope[0], middle, ending))
+            if 0 < len(content := " ".join(filter(None, parts))) <= 10000}
+
+
+def contact_placement(action, stop):
+    cut, placed = CONTACT.fullmatch(normalized(stop)), PLACEMENT.search(action)
+    if not cut or not placed or not contains(action, cut[1]):
+        return None
+    if re.search(r"\b(?:chưa|không|sắp|sẽ|định|chuẩn bị)\b", normalized(action[:placed.start()])):
+        return None
+    surface, destination = (re.sub(r"\b(?:chỗ|vùng) có nắng\b", "phía sáng", normalized(value))
+                            .replace(" ở phía ", " phía ").removeprefix("vùng mặt ").removeprefix("mặt ")
+                            for value in (cut[2], placed[2]))
+    same_area = destination.startswith(("phía ", "vùng ", "chỗ ")) and surface.endswith(f" {destination}")
+    return placed if surface == destination or same_area else None
+
+
+def repeats_placement(action, stop):
+    placed, expected = PLACEMENT.search(action), PLACEMENT.search(stop)
+    if not placed or not expected or normalized(action[:placed.start()]) != normalized(stop[:expected.start()]):
+        return False
+    objects = [OBJECT_CLASSIFIER.sub("", re.split(r" (?:đã|đang) ", normalized(event[1]), maxsplit=1)[0])
+               for event in (placed, expected)]
+    destination, surface = (normalized(event[2]).removeprefix("mặt ") for event in (placed, expected))
+    return objects[0] == objects[1] and (destination + " ").startswith(surface + " ")
+
+
+def repeats_cut(action, stop):
+    """Match literal and narrowly recognizable Vietnamese variants of a performed cut."""
+    text = normalized(action).rstrip(".!? ")
+    beat = normalized(stop)
+    parts = CUT_JOIN.split(text, maxsplit=1)
+    if len(parts) == 2 and parts[1] == beat:
+        return not re.search(r"\b(?:định|muốn|sẽ)\b", parts[0])
+    modifiers = r"\b(?:vừa|nhanh chóng|lập tức) |(?<=dừng )(?:nỗ lực|việc) "
+    plain_text, plain_beat = (re.sub(modifiers, "", value) for value in (text, beat))
+    if plain_text == plain_beat or contact_placement(action, stop):
+        return True
+    principal, *state = re.split(r" và (?=giữ\b|vẫn\b|còn\b|chưa\b)", plain_beat, maxsplit=1)
+    if state and OBJECT_CLASSIFIER.sub("", plain_text) == OBJECT_CLASSIFIER.sub("", principal):
+        return True
+    before = STOP_BUTTON.search(plain_beat)
+    after = STOP_BUTTON.search(plain_text)
+    if before and after:
+        target = re.split(r"[,;]|\b(?:theo|rồi|và|trên|ở|khi|lúc|sau|để)\b",
+                          plain_beat[before.end():], maxsplit=1)[0].strip()
+        return (plain_beat[:before.start()] == plain_text[:after.start()]
+                and (not target or plain_text[after.end():].lstrip().startswith(target)))
+    expected = FIRST_SOUND.search(beat)
+    actual = FIRST_SOUND.search(text)
+    return bool(expected and actual and expected[1].strip() in ("", actual[1].strip())
+                and not re.search(r"\b(?:chưa|không|sắp|sẽ)\b", text[:actual.end()]))
+
+
+def has_cut_direction(actions):
+    return any(OUTLINE_DIRECTION.search(action) or SCOPED_ACTION_STOP.match(action) for action in actions)
+
+
 def action_cut_problems(scenes, cuts, target):
     if not cuts:
         return []
     problems = []
     actions_by_scene = [[normalized(action).rstrip(".!? ") for action in sentences(scene.action)] for scene in scenes]
-    expected = [set(map(normalized, cuts.get(str(index), ()))) for index in range(1, len(scenes) + 1)]
-    if expected:
-        expected[-1].update(map(normalized, cuts.get("final", ())))
+    expected = [set(map(normalized, scene_action_cuts(cuts, index, len(scenes)))) for index in range(1, len(scenes) + 1)]
     for index, actions in enumerate(actions_by_scene, 1):
         if target is not None and target != index:
             continue
-        stops = cuts.get(str(index), [])
-        if index == len(scenes):
-            stops = [*stops, *cuts.get("final", [])]
-        for stop in stops:
+        for stop in scene_action_cuts(cuts, index, len(scenes)):
             beat = normalized(stop)
-            if actions[-1:] != [beat] or actions.count(beat) != 1:
+            if actions[-1:] != [beat] or any(repeats_cut(action, stop) or repeats_placement(action, stop)
+                                             for action in actions[:-1]):
                 problems.append(f"Cảnh {index}. Hãy dùng đúng mốc kết ‘{stop}’ một lần, ở cuối diễn tiến.")
             elif any(beat in other and beat not in assigned for other, assigned in zip(actions_by_scene, expected)):
                 problems.append(f"Cảnh {index}. Hãy bỏ mốc kết ‘{stop}’ khỏi cảnh khác.")
@@ -102,6 +197,7 @@ def outline_cut_problem(context, scenes, *, target=None):
         return f"Dàn cảnh có {len(scenes)} cảnh. Brief yêu cầu {low}–{high} cảnh."
     texts = author_texts(context)
     quotes = closing_quotes(context)
+    cuts = action_cuts(cut_instructions(context))
     if len(quotes) > 1:
         return "Brief có nhiều câu kết được khóa. Hãy chốt một câu kết trước khi sang Writer."
     for index, scene in enumerate(scenes, 1):
@@ -122,6 +218,11 @@ def outline_cut_problem(context, scenes, *, target=None):
                     actions, _ = _split_closing(scene.action, quote, cast_names([scene]))
                 except SceneSourceConflict as error:
                     return f"Cảnh {index}. {error}"
+        if has_cut_direction(actions):
+            return f"Cảnh {index}. Hãy bỏ chỉ dẫn viết hoặc điểm cắt khỏi phần diễn tiến."
+        if (scene_action_cuts(cuts, index, len(scenes)) and film_duration(context.idea, context.constraints)
+                and any('“' in action or '"' in action for action in actions)):
+            return f"Cảnh {index}. Hãy mô tả ý lời nói trong dàn cảnh để Writer viết câu thoại."
         stops = [beat for text in texts for number, beat in NUMBERED_STOP.findall(text)
                  if (int(number) if number.isdecimal() else WORDS[number.casefold()]) == index]
         for cue in HAND_STOPS:
@@ -129,7 +230,7 @@ def outline_cut_problem(context, scenes, *, target=None):
                 matches = [i for i, action in enumerate(actions) if cue.search(action)]
                 if matches != [len(actions) - 1]:
                     return f"Cảnh {index}. Hãy kết cảnh ngay khi {next(stop for stop in stops if cue.search(stop))}."
-    problems = action_cut_problems(scenes, action_cuts(cut_instructions(context)), target)
+    problems = action_cut_problems(scenes, cuts, target)
     return " ".join(problems) if problems else None
 
 

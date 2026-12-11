@@ -18,6 +18,7 @@ from app.application.film_duration import film_duration
 from app.application.progress import progress_step
 from app.application.provenance import scene_fields
 from app.application.short_film_beats import plan_short_film_scene
+from app.application.outline_cuts import action_cut_problems, action_cuts, cut_instructions, scene_action_cuts
 from app.application.screenplay_composition import (
     can_compose, cast_names, composition_request, direct_address_problem,
     preserve_continuation_actions, render_composition, required_request, speaker_addresses,
@@ -74,7 +75,12 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
     voices = speaker_voices(proposal, speakers) if speakers else {}
     addresses = speaker_addresses(proposal, speakers, voices, use_role_defaults=False) if len(speakers) == 2 else {}
     turn = required_request(proposal, source, speakers, addresses) if not scoped and speakers else None
-    paced = plan_short_film_scene(proposal, source, target, position) if not scoped and not turn and speakers else None
+    paced = None
+    if not scoped and not turn and speakers:
+        cuts = action_cuts(cut_instructions(context.context))
+        locks = scene_action_cuts(cuts, position + 1, len(script.scenes))
+        verified_cut = len(locks) == 1 and not action_cut_problems(script.source_outline.scenes, cuts, position + 1)
+        paced = plan_short_film_scene(proposal, source, target, position, verified_cut=verified_cut)
     unanswered = context.context.unanswered_questions()
     instructions = PROMPT.read_text(encoding="utf-8")
     if voices or addresses:

@@ -21,6 +21,9 @@ and final visible or audible beat. Do not carry a later scene's action into an e
 author_action_cuts gives the exact final visible or audible event for each listed scene number
 (or final scene). In the specified scene, end action with that wording once, as an unquoted
 sentence. Develop the beats before it. Leave transition empty there and show no later event.
+This final sentence replaces any paraphrase of the same event. Before it, show only preparation
+for that event. Do not complete the same movement, play the sound, or repeat the prop placement early.
+Write visible or audible events in action. Phrases about the last sentence, the cut, or Writer are instructions, not action.
 Use short separate sentences with named actors. Do not add a reaction after the cut. Keep notes
 about the resulting state or style outside action.
 If reserved_final_dialogue is present, return its speaker's full name in closing_speaker.
