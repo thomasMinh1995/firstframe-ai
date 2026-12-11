@@ -22,7 +22,7 @@ from app.application.screenplay_composition import (
     speaker_voices, validate_required_request,
 )
 
-PROMPT_VERSION = "screenplay-scene-v35-approved-action-beats"
+PROMPT_VERSION = "screenplay-scene-v36-pre-cut-dialogue"
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/screenplay_scene_prompt.md"
 
 

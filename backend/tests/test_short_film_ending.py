@@ -78,3 +78,146 @@ def test_writer_expands_saved_beats_and_preserves_the_cut(writing, monkeypatch, 
             assert "hạ mắt về chỗ hai tay" not in blocks[0]["text"]
         else:
             assert blocks[-1]["text"].endswith("Mai dừng tay.")
+
+
+@pytest.mark.parametrize("mode", ["exchange", "silence", "invalid_position"])
+def test_writer_adds_contextual_dialogue_only_between_saved_beats(writing, monkeypatch, mode):
+    client, provider, project, _ = writing
+    url = f"/api/projects/{project['id']}"
+
+    def set_source(raw):
+        outline = raw["screenplay"]["source_outline"]
+        outline["source"]["context"]["constraints"] = [
+            "Phim 2–3 phút. Cảnh một dừng khi Mai dừng tay.",
+            f'Câu cuối “{FINAL}”. Cắt ngay sau câu này. Mai chưa trả lời.',
+        ]
+        if mode == "silence":
+            outline["scenes"][1]["keep_or_avoid"] = "Không có lời thoại ngoài câu đã chốt."
+        outline["scenes"][1].update(characters="Mai, Ông Phúc", action=" ".join(ENDING) +
+                                    f' Ông Phúc hỏi: “{FINAL}”.')
+
+    projects.get_project_store().update(project["id"], set_source)
+    project = client.get(url).json()
+
+    def generate(request):
+        provider.requests.append(request)
+        dialogue = [
+            {"speaker": "Mai", "after_action": 3, "text": "Con giữ đầu này nhé, ba."},
+            {"speaker": "Ông Phúc", "after_action": 3, "text": "Ừ, thấp xuống chút."},
+        ]
+        if mode == "silence":
+            dialogue = []
+        if mode == "invalid_position":
+            dialogue[0]["after_action"] = len(ENDING)
+        return StructuredResult(
+            output=request.response_model.model_construct(
+                details=["approach", "steady", "wrist", "effort", "breath"], dialogue=dialogue),
+            model="writer",
+        )
+
+    monkeypatch.setattr(provider, "request_structured", generate)
+    response = client.post(url + "/screenplay-proposals", json={
+        "revision": project["revision"], "request_id": str(uuid4()),
+        "target_scene_id": project["screenplay"]["scenes"][1]["id"],
+    })
+    assert client.get(url).json()["screenplay"] == project["screenplay"]
+    assert response.status_code == (502 if mode == "invalid_position" else 200), response.text[:400]
+    if mode == "invalid_position":
+        return
+    blocks = response.json()["screenplay_proposals"][-1]["scene"]["blocks"]
+    assert all(block["text"].endswith(anchor) for block, anchor in
+               zip([b for b in blocks if b["kind"] == "action"], ENDING, strict=True))
+    assert (blocks[-1]["kind"], blocks[-1]["speaker"], blocks[-1]["text"]) == ("dialogue", "Ông Phúc", FINAL)
+    expected = [] if mode == "silence" else [("Mai", "Con giữ đầu này nhé, ba."), ("Ông Phúc", "Ừ, thấp xuống chút.")]
+    assert [(b["speaker"], b["text"]) for b in blocks[:-1] if b["kind"] == "dialogue"] == expected
+    if mode == "exchange":
+        assert blocks[2]["text"].endswith(ENDING[2])
+        assert blocks[5]["text"].endswith(ENDING[3])
+
+
+@pytest.mark.parametrize("index", [0, 1])
+def test_writer_keeps_timed_action_stops_when_brief_has_no_locked_quote(writing, monkeypatch, index):
+    client, provider, project, _ = writing
+    url = f"/api/projects/{project['id']}"
+    actions = [
+        ["Vy nhấc lồng bàn.", "Vy thấy hai bát.", "Vy đặt lồng bàn xuống cạnh mâm."],
+        ["Bà Thu đẩy bát canh về Vy.", "Vy chia canh vào hai bát.", "Vy buông tay khỏi bát đặt trước mẹ."],
+    ]
+
+    def set_source(raw):
+        outline = raw["screenplay"]["source_outline"]
+        outline["source"]["context"]["constraints"] = [
+            "Phim 2–3 phút. Cảnh một chỉ có Vy và dừng khi Vy đặt lồng bàn cạnh mâm.",
+            "Dừng khi Vy buông tay khỏi bát canh đã đặt trước mẹ.",
+            "Không có lời thoại.",
+        ]
+        for scene, cast, beats in zip(outline["scenes"], ["Vy", "Vy, Bà Thu"], actions, strict=True):
+            scene.update(characters=cast, action=" ".join(beats))
+            outline["provenance"][f"m2:{scene['id']}:action"] = {"origin": "author_input"}
+
+    projects.get_project_store().update(project["id"], set_source)
+    project = client.get(url).json()
+
+    def generate(request):
+        provider.requests.append(request)
+        return StructuredResult(output=request.response_model.model_construct(details=["look", "wrist", "breath"]),
+                                model="writer")
+
+    monkeypatch.setattr(provider, "request_structured", generate)
+    response = client.post(url + "/screenplay-proposals", json={
+        "revision": project["revision"], "request_id": str(uuid4()),
+        "target_scene_id": project["screenplay"]["scenes"][index]["id"],
+    })
+    assert "approved_beats" in json.loads(provider.requests[0].input_text)
+    assert response.status_code == 200, response.text[:400]
+    blocks = response.json()["screenplay_proposals"][-1]["scene"]["blocks"]
+    assert all(block["kind"] == "action" and block["text"].endswith(beat)
+               for block, beat in zip(blocks, actions[index], strict=True))
+
+
+@pytest.mark.parametrize("exchange", ["valid", "missing", "wrong_voice"])
+def test_writer_realizes_approved_coordination_before_moving_the_prop(writing, monkeypatch, exchange):
+    client, provider, project, _ = writing
+    url = f"/api/projects/{project['id']}"
+    actions = [
+        "Ông Bình ngồi xuống cạnh Hà.",
+        "Hai người thống nhất bằng lời cách nhấc chậu.",
+        "Hà và ông Bình nhấc chậu vào hiên.",
+        "Hai người buông tay.",
+    ]
+
+    def set_source(raw):
+        outline = raw["screenplay"]["source_outline"]
+        outline["source"]["context"]["constraints"] = [
+            "Phim 2–3 phút.", "Dừng khi hai người buông tay.", "Hà gọi ông Bình là bố.",
+        ]
+        source = outline["scenes"][1]
+        source.update(characters="Hà, Ông Bình", action=" ".join(actions))
+        outline["provenance"][f"m2:{source['id']}:action"] = {"origin": "author_input"}
+
+    projects.get_project_store().update(project["id"], set_source)
+    project = client.get(url).json()
+
+    def generate(request):
+        provider.requests.append(request)
+        dialogue = [
+            {"speaker": "Hà", "after_action": 1, "text": "Bố, đợi con đếm rồi nhấc nhé."},
+            {"speaker": "Ông Bình", "after_action": 1, "text": "Ừ, bố chờ con."},
+        ] if exchange != "missing" else []
+        if exchange == "wrong_voice":
+            dialogue[0]["text"] = "Bố, em đếm rồi mình nhấc nhé."
+        return StructuredResult(output=request.response_model.model_construct(
+            details=["approach", "look", "steady", "rest"], dialogue=dialogue), model="writer")
+
+    monkeypatch.setattr(provider, "request_structured", generate)
+    response = client.post(url + "/screenplay-proposals", json={
+        "revision": project["revision"], "request_id": str(uuid4()),
+        "target_scene_id": project["screenplay"]["scenes"][1]["id"],
+    })
+    assert response.status_code == (200 if exchange == "valid" else 502), response.text[:400]
+    if exchange == "valid":
+        blocks = response.json()["screenplay_proposals"][-1]["scene"]["blocks"]
+        assert [b["kind"] for b in blocks] == ["action", "dialogue", "dialogue", "action", "action"]
+        assert [b["speaker"] for b in blocks[1:3]] == ["Hà", "Ông Bình"]
+        assert [b["text"].endswith(expected) for b, expected in zip(
+            [blocks[0], blocks[3], blocks[4]], [actions[0], actions[2], actions[3]], strict=True)] == [True] * 3
