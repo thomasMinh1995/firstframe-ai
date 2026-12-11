@@ -80,7 +80,7 @@ def test_writer_expands_saved_beats_and_preserves_the_cut(writing, monkeypatch, 
             assert blocks[-1]["text"].endswith("Mai dừng tay.")
 
 
-@pytest.mark.parametrize("mode", ["exchange", "silence", "invalid_position", "rewind", "vague"])
+@pytest.mark.parametrize("mode", ["exchange", "silence", "invalid_position", "rewind", "vague", "noisy"])
 def test_writer_adds_contextual_dialogue_only_between_saved_beats(writing, monkeypatch, mode):
     client, provider, project, _ = writing
     url = f"/api/projects/{project['id']}"
@@ -114,6 +114,9 @@ def test_writer_adds_contextual_dialogue_only_between_saved_beats(writing, monke
             dialogue.append({"speaker": "Ông Phúc", "after_action": 3, "text": "Để ba gỡ nếp vải trước."})
         if mode == "vague":
             dialogue = [{"speaker": "Ông Phúc", "after_action": 3, "text": "Con ơi, ba giúp."}]
+        if mode == "noisy":
+            dialogue.extend({"speaker": "Ông Phúc", "after_action": 3, "text": text}
+                            for text in ("Để con kéo.", "Con yên lặng nhé.", "Để con đặt."))
         return StructuredResult(
             output=request.response_model.model_construct(
                 details=["approach", "steady", "wrist", "effort", "breath"], dialogue=dialogue),

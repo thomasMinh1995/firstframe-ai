@@ -22,7 +22,7 @@ from app.application.screenplay_composition import (
     speaker_voices, validate_required_request,
 )
 
-PROMPT_VERSION = "screenplay-scene-v38-cut-and-action-order"
+PROMPT_VERSION = "screenplay-scene-v39-cut-and-action-order"
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/screenplay_scene_prompt.md"
 
 

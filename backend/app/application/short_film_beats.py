@@ -31,6 +31,9 @@ FIRST_PERSON = re.compile(r"^(?:(?:ba|bố|cha|mẹ|con)(?: ơi)?[,!]\s*)?(anh|e
 PERMISSION = re.compile(r"^(?:đề nghị|xin) (ba|bố|cha|mẹ) cho (.+)\.$", re.I)
 WORK_PHRASE = re.compile(r"\b(?:xỏ|luồn|khâu|gỡ|chà|ghì|giữ|đặt|bấm|mở|đóng|dời|kéo|nhấc|bật|tắt) \w+")
 CONTRIBUTION = re.compile(r"^(giữ|ghì|đỡ|nhấc|kéo|đẩy|cầm)\s+(.+)$", re.I)
+ACKNOWLEDGEMENT = re.compile(
+    r"^(?:ừ|được|dạ|vâng)(?:, (?:con|ba|bố|cha|mẹ|giữ (?:vậy|thế)(?: nhé)?|(?:cao|thấp) (?:lên|xuống) chút))?[.!]?$"
+)
 CUES = {
     "look": "hạ mắt về chỗ hai tay đang làm việc.",
     "weight": "dồn người về phía trước, giữ thân người cho vững.",
@@ -85,10 +88,8 @@ class ShortFilmBeats:
                 seen.add(key)
                 dialogue.setdefault(line.after_action, []).append({"kind": "dialogue", **turn})
         for slot, lines in dialogue.items():
-            lead = source["cooperation"].get(str(slot))
-            if lead and not any(line["speaker"] == lead["speaker"] and contains(line["text"], lead["verb"])
-                                for line in lines):
-                dialogue[slot] = [{"kind": "dialogue", "speaker": lead["speaker"], "text": lead["line"]}]
+            if lead := source["cooperation"].get(str(slot)):
+                dialogue[slot] = _cooperation_exchange(lines, lead)
         for beat in self.spoken_beats:
             if {line["speaker"] for line in dialogue.get(beat, [])} != set(self.cast):
                 raise ValueError("Both characters must speak in the approved coordination beat.")
@@ -132,6 +133,21 @@ def _authored_speech(actions, cast, voices):
             continue
         lines[index] = WrittenDialogue(kind="dialogue", speaker=speaker, text=text)
     return lines
+
+
+def _cooperation_exchange(lines, lead):
+    actor, verb, prop = lead["speaker"], lead["verb"], lead["prop"]
+    references = {f"{verb} {word}" for word in (prop, "đầu", "bên", "chỗ")}
+    opening = next((line for line in lines if line["speaker"] == actor
+                    and (work := set(WORK_PHRASE.findall(normalized(line["text"]))))
+                    and work <= references and len(sentences(line["text"])) == 1), None)
+    if opening is None:
+        if not lead["line"]:
+            return []
+        opening = {"kind": "dialogue", "speaker": actor, "text": lead["line"]}
+    reply = next((line for line in lines if line["speaker"] != actor
+                  and ACKNOWLEDGEMENT.fullmatch(normalized(line["text"]))), None)
+    return [opening, reply] if reply else [opening]
 
 
 def _speech_roles(proposal, cast, brief):
@@ -244,11 +260,13 @@ def plan_short_film_scene(proposal, source, target, position):
             )):
                 positions.append(index)
                 actor = _leading_actor(next_action, cast)
-                if actor in voices and (part := CONTRIBUTION.fullmatch(
+                if actor and (part := CONTRIBUTION.fullmatch(
                         next_action[len(actor):].strip().split(" để ", 1)[0])):
                     verb = "giữ" if part[1].casefold() == "ghì" else part[1].casefold()
                     cooperation[str(index)] = {"speaker": actor, "verb": verb,
-                                               "line": f"{voices[actor].capitalize()} {verb} {part[2]} nhé."}
+                                               "prop": normalized(part[2]).split()[0],
+                                               "line": f"{voices[actor].capitalize()} {verb} {part[2]} nhé."
+                                               if actor in voices else ""}
     if spoken_beats:
         if not spoken_beats.issubset(positions):
             return None
@@ -274,7 +292,7 @@ def plan_short_film_scene(proposal, source, target, position):
             "có việc cần nói ngay và người kia có thể đáp lại. after_action là số nhịp đã qua, "
             "chỉ ghi lời sẽ nói. Giữ đúng đại từ trong speaker_self_references và speaker_addresses. "
             "Chỉ viết lời giúp hai người phối hợp ở hành động kế tiếp, theo đúng thứ tự. "
-            "Ở vị trí có cooperation, để đúng người đó chủ động nói rõ phần họ sẽ làm. "
+            "Ở vị trí có cooperation, để đúng người đó chủ động nói rõ phần việc, có thể thêm một lời xác nhận ngắn. "
             "Một câu cụ thể cũng đủ; để trống khi hình ảnh đủ kể. Tránh nhắc lại hoặc hẹn làm lại "
             "động tác đã qua, lời dặn ngày đi và lời giải thích tình cảm. "
             "Ở required_coordination_after_action, cả hai nói ngắn để chốt cách cầm hoặc "

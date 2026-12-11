@@ -53,3 +53,5 @@ Tiếp tục issue #319 trên PR #322, nhánh `feat/expand-writer-dialogue-befor
 RED có ba ca trượt trên cả base và head cũ qua `pytest -q tests/test_short_film_ending.py -k 'saved_cut_and_spoken_beats or rewind'`. GREEN bước đầu qua 153 test backend liên quan.
 
 Lượt đầu cho thấy vài câu xin giúp còn chung chung. Lượt tiếp theo dùng chính phần việc người nói sắp làm trong nhịp phối hợp đã duyệt. Thêm một kiểm RED trên bản sửa đầu, rồi chạy GREEN tổng 154 test backend liên quan.
+
+Lượt chạy mới phát hiện thoại chen của Chiếc cúc áo làm sai người khâu dù mốc cuối còn đúng. Kiểm hồi quy mới xác nhận lỗi này. Bản tiếp theo giữ lời người chủ động theo phần việc đã duyệt, kèm một lời đáp nếu phù hợp với nhịp đó. Suite backend liên quan qua 155 test. Kiểm lại Writer và PDF trên các checkpoint dàn cảnh của lượt mới.
