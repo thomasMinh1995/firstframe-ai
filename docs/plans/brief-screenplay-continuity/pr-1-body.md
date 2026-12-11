@@ -8,6 +8,6 @@
 - GREEN · 84 test liên quan xanh. Suite backend 1031 đạt, 1 bỏ qua trước khi bổ sung chỉnh câu thông báo. Frontend typecheck, lint, 37 suite, build và diff xanh.
 - Browser mobile QA · 46/46 tại 320 và 390 px bằng SQLite tạm và dotenv tắt.
 - Pilot và hồi quy bổ sung · Đề xuất thiếu câu khóa trả 422 trên head đầu. Bản sửa lấy câu từ brief, 46 test liên quan xanh.
-- Số dòng thêm + xóa · 384
+- Số dòng thêm + xóa · 407
 
 Closes #297

@@ -99,7 +99,10 @@ def test_generated_outline_reserves_exact_author_dialogue(project_client, monkey
 
         def request_structured(self, request):
             if request.stage == "outline_cut_review":
-                return StructuredResult(request.response_model(problem=""), "scenes")
+                return StructuredResult(request.response_model(
+                    problem="Bà Lan rời bếp sau khi nói.", scene=2,
+                    requirement="Cắt ngay sau câu này.", evidence="Bà Lan rời bếp."
+                ), "scenes")
             return StructuredResult(request.response_model(
                 **({"closing_speaker": "Bà Lan"} if "closing_speaker" in request.response_model.model_fields else {}), scenes=[
                 {"title": "Trong bếp", "characters": "Hà", "action": "Hà buông tay khỏi chén."},

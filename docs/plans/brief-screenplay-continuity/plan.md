@@ -22,3 +22,4 @@ RED trên dev gốc với `PYTHON_DOTENV_DISABLED=1 AUTH_MODE=local python -m py
 Bốn lượt tạo Writer trả 200 khi cần từ chối, lượt sinh lại không có phản hồi về mốc, và Story Plan giữ ghi chú một cảnh. GREEN yêu cầu chặn trước Writer, sinh lại theo góp ý và giữ đúng số cảnh trong ghi chú.
 
 Pilot Chiếc khóa kéo tại head c81b422 xác nhận 422 trước Writer khi hai lần sinh đều bỏ câu kết. Cập nhật PR để ghép nguyên văn câu đã khóa từ brief sau phần hành động, kiểm tên người nói trong cảnh. Hồi quy bổ sung đỏ rồi xanh.
+Pilot tiếp theo xác nhận nội dung câu khóa đã được gắn từ brief. Checker AI từng gán nhầm yêu cầu của cảnh cuối vào cảnh một và báo hành động sau điểm cắt dù không có trong diễn tiến. Chỉ dùng góp ý có trích yêu cầu đúng cảnh và trích đoạn đối chiếu có thật.
