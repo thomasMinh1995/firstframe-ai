@@ -148,7 +148,7 @@ def repeats_cut(action, stop):
     parts = CUT_JOIN.split(text, maxsplit=1)
     if len(parts) == 2 and parts[1] == beat:
         return not re.search(r"\b(?:định|muốn|sẽ)\b", parts[0])
-    modifiers = r"\b(?:vừa|nhanh chóng|lập tức) "
+    modifiers = r"\b(?:vừa|nhanh chóng|lập tức) |(?<=dừng )(?:nỗ lực|việc) "
     plain_text, plain_beat = (re.sub(modifiers, "", value) for value in (text, beat))
     if plain_text == plain_beat or contact_placement(action, stop):
         return True

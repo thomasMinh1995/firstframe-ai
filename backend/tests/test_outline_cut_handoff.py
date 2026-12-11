@@ -264,6 +264,7 @@ def test_same_placement_before_the_required_prop_state_cannot_reach_writer():
     ("tiếng đàn đầu tiên phát lại", "Tiếng chuông đầu tiên của đồng hồ vang lên.", False),
     ("tiếng đầu tiên phát lại", "Âm thanh bắt đầu vang lên từ loa.", True),
     ("Lan dừng dịch cuốn sổ và giữ ngón tay đánh dấu trang", "Lan dừng dịch sổ.", True),
+    ("Lan dừng dịch cuốn sổ và giữ ngón tay đánh dấu trang", "Lan dừng nỗ lực dịch sổ.", True),
     ("chiếc cốc chạm mặt bàn phía cửa", "Lan hạ chiếc cốc xuống mặt bàn ở phía cửa.", True),
     ("chiếc cốc chạm mặt bàn phía cửa", "Lan hạ chiếc cốc đến gần mặt bàn ở phía cửa.", False),
 ])
