@@ -186,6 +186,7 @@ def test_outline_keeps_order_and_prop_state_from_saved_author_source(project_cli
     ("", "", 200),
     ("", " Người mẹ nhìn con.", 422),
     ("Cuốn sách chạm mặt bàn phía sáng. ", "", 422),
+    ("Người mẹ cầm cuốn sách rồi đặt nó xuống chỗ có nắng. ", "", 422),
     ("Người mẹ hạ sách và chạm vào câu cuối. ", "", 422),
     ("Cuốn sách chưa chạm mặt bàn phía sáng. ", "", 200),
 ])
@@ -247,7 +248,7 @@ def test_grounded_review_moves_the_cut_to_the_first_completed_event():
     action = f"{setup} {repeated} Lan mỉm cười. Chiếc cốc chạm bàn."
     scene = SimpleNamespace(action=action)
     cases = [("chỗ khác", repeated, action), (stop, "Lan đặt lên bàn.", action),
-             (stop, repeated, f"{setup} Chiếc cốc chạm bàn.")]
+             (stop, repeated, f"{setup} Lan đưa chiếc cốc về phía bàn. Chiếc cốc chạm bàn.")]
     for locked_event, sentence, expected in cases:
         review = OutlineCutReview(problem="", earlier_cuts=[dict(scene=1, sentence=sentence, locked_event=locked_event)])
         keep_first_verified_cuts([scene], {"final": [stop]}, review)
@@ -259,6 +260,7 @@ def test_grounded_review_moves_the_cut_to_the_first_completed_event():
     ("Lan bấm dừng máy chiếu", "Lan nhấn nút dừng đồng hồ.", False),
     ("tiếng đàn đầu tiên phát lại", "Tiếng đàn đầu tiên của bản thu vang lên.", True),
     ("tiếng đàn đầu tiên phát lại", "Tiếng chuông đầu tiên của đồng hồ vang lên.", False),
+    ("tiếng đầu tiên phát lại", "Âm thanh bắt đầu vang lên từ loa.", True),
 ])
 def test_cut_repetition_distinguishes_the_event_from_neighbors(stop, action, repeats):
     from app.application.outline_cuts import repeats_cut

@@ -13,7 +13,7 @@ from app.application.language import resolve_response_language
 from app.application.progress import progress_step
 from app.application.outline_cuts import (
     COLLECTIVE_RELEASE, SCENE_HEADING, SCOPED_ACTION_STOP, UNTIL_CUT, action_cut_problems, action_cuts, author_texts,
-    closing_quotes, cut_instructions, has_cut_direction, outline_cut_problem, repeats_cut, scene_action_cuts,
+    closing_quotes, contact_placement, cut_instructions, has_cut_direction, outline_cut_problem, repeats_cut, scene_action_cuts,
     scene_requirements,
 )
 from app.application.review_opposition import normalized
@@ -67,6 +67,8 @@ class OutlineCutReview(BaseModel):
 
 
 def before_cut(actions, index, stop):
+    if placed := contact_placement(actions[index], stop):
+        return [*actions[:index], f"{actions[index][:placed.start()]}đưa {placed[1]} về phía {placed[2].strip()}."]
     parts = UNTIL_CUT.split(actions[index], maxsplit=1)
     if len(parts) == 2 and repeats_cut(parts[1], stop) and not has_cut_direction(parts[:1]):
         return [*actions[:index], parts[0].rstrip(",. ") + "."]
@@ -127,7 +129,7 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
                     "author_scene_requirements are the required events of this scene, in their declared order. "
                     "Include each required setup, actor, object, permission and audible action that happens here. "
                     "opening_state already happened in the previous scene. Do not show that event here. "
-                    "Invent nothing from the other scenes. If the opening state is empty, prepare the first cut only. "
+                    "Leave every event and decision in next_scene_requirements to that later scene. "
                     "Use the synopsis to establish the character's need in the opening. Show any prerequisite or signal before the cut. "
                     "In action, use short separate sentences with named actors and visible or audible beats, without quoted speech. "
                     "Use scene_seconds for the development before the cut. Show how each person responds and changes the next action. "
@@ -138,6 +140,7 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
                 ), input_text=json.dumps({
                     "response_language": data["response_language"], "focus_scene": index, "total_scenes": total,
                     "author_scene_requirements": locked_scene,
+                    "next_scene_requirements": data.get("author_scene_requirements", {}).get(str(index + 1), []),
                     "final_requirements": final_requirements if index == total else [],
                     "global_requirements": global_requirements, "author_request": data["author_request"],
                     "opening_state": previous[0] if len(previous) == 1 else "",

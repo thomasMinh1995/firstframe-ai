@@ -2,7 +2,7 @@
 
 import re
 
-from app.application.review_opposition import normalized
+from app.application.review_opposition import contains, normalized
 from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
 from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
 from app.application.short_film_beats import FINAL_QUOTE, HAND_STOPS, NUMBERED_STOP, _split_closing
@@ -26,7 +26,9 @@ OUTLINE_DIRECTION = re.compile(
     r"|\b(?:mốc|điểm) (?:cắt|dừng)\b|\b(?:chỉ dẫn|ghi chú) (?:cho |của )?writer\b", re.I,
 )
 STOP_BUTTON = re.compile(r"\b(?:bấm|nhấn|ấn) (?:vào )?(?:nút )?(?:dừng|ngừng)\b")
-FIRST_SOUND = re.compile(r"\b(?:tiếng|âm thanh)(.{0,48}?) đầu tiên\b.*?\b(?:vang|phát|cất)\b")
+FIRST_SOUND = re.compile(r"\b(?:tiếng|âm thanh)(.{0,48}?) (?:đầu tiên\b.*?\b|bắt đầu )(?:vang|phát|cất)\b")
+CONTACT = re.compile(r"^(.+?) (?:vừa )?chạm (?:vào )?(.+)$")
+PLACEMENT = re.compile(r"\bđặt (.+?) (?:lên|xuống) ([^,.!?;]+)", re.I)
 UNTIL_CUT = re.compile(r"[, ]+(?:cho )?(?:đến|tới) khi ", re.I)
 
 
@@ -106,8 +108,24 @@ def authored_plan_sections(context):
             middle.append(text[:marker.start()].strip() if marker else text)
             if marker:
                 ending.insert(0, text[marker.start():].strip())
+        if locks.get("final") and (parts := sentences(middle[-1])) and len(parts) > 1:
+            if contact_placement(parts[-1], scene_action_cuts(cuts, low, low)[0]):
+                middle[-1] = " ".join(parts[:-1])
+                ending.insert(0, parts[-1])
     return {name: content for name, parts in zip(("Beginning", "Middle", "Ending"), (scope[0], middle, ending))
             if 0 < len(content := " ".join(filter(None, parts))) <= 10000}
+
+
+def contact_placement(action, stop):
+    cut, placed = CONTACT.fullmatch(normalized(stop)), PLACEMENT.search(action)
+    if not cut or not placed or not contains(action, cut[1]):
+        return None
+    if re.search(r"\b(?:chưa|không|sắp|sẽ|định|chuẩn bị)\b", normalized(action[:placed.start()])):
+        return None
+    surface, destination = (re.sub(r"\b(?:chỗ|vùng) có nắng\b", "phía sáng", normalized(value))
+                            for value in (cut[2], placed[2]))
+    same_area = destination.startswith(("phía ", "vùng ", "chỗ ")) and surface.endswith(f" {destination}")
+    return placed if surface == destination or same_area else None
 
 
 def repeats_cut(action, stop):
@@ -119,7 +137,7 @@ def repeats_cut(action, stop):
         return not re.search(r"\b(?:định|muốn|sẽ)\b", parts[0])
     modifiers = r"\b(?:vừa|nhanh chóng|lập tức) "
     plain_text, plain_beat = (re.sub(modifiers, "", value) for value in (text, beat))
-    if plain_text == plain_beat:
+    if plain_text == plain_beat or contact_placement(action, stop):
         return True
     before = STOP_BUTTON.search(plain_beat)
     after = STOP_BUTTON.search(plain_text)
