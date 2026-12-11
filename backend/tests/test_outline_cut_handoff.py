@@ -150,3 +150,51 @@ def test_outline_keeps_order_and_prop_state_from_saved_author_source(project_cli
     })
     assert result.status_code == 200, result.text
     assert calls[0]["author_scene_requirements"] == {"1": [first], "2": [second, state]}
+
+
+@pytest.mark.parametrize("after", ["", " Người mẹ nhìn con."])
+def test_writer_checks_the_saved_action_cut(project_client, after):
+    client, _ = project_client
+    project = start_project(client)
+    url = f"/api/projects/{project['id']}"
+    project = client.put(url, json={**payload(project), "response_language": "vi",
+        "idea": "Người mẹ và con trai tìm chỗ đọc sách cạnh cửa sổ.",
+        "constraints": ["Đúng một cảnh.", "Cắt lúc cuốn sách vừa chạm mặt bàn phía sáng."]}).json()
+    project = develop_project(client, project)
+    outline = client.post(url + "/scene-outline", json={"revision": project["revision"]}).json()
+    saved = client.put(url, json=update(outline, [
+        {**scene("Chỗ đọc mới"), "action": "Cuốn sách vừa chạm mặt bàn phía sáng." + after},
+    ])).json()
+    response = client.post(url + "/screenplay", json={"revision": saved["revision"], "request_id": str(uuid4())})
+    assert response.status_code == (422 if after else 200)
+    if after:
+        assert "Cảnh 1" in response.json()["detail"]
+
+
+def test_cut_review_recognizes_quotes_and_two_people_releasing():
+    from types import SimpleNamespace
+    from app.application.scene_suggestions import OutlineCutReview
+
+    requirement = "Dừng khi chậu đã đứng vững phía trong hiên và hai người buông tay."
+    action = "Hai bố con đặt chậu vững phía trong hiên. Họ buông tay."
+    scenes = [SimpleNamespace(action=action, characters="Hà, Ông Bình", goal="", transition="")]
+    review = OutlineCutReview(problem="Chỉ Hà buông tay.", scene=1, requirement=requirement,
+                             evidence=action)
+    assert review.grounded_problem(scenes, {"final": [requirement]}) is None
+    scenes[0].action = "Hà buông tay."
+    review.evidence = "'Hà buông tay.'"
+    assert review.grounded_problem(scenes, {"final": [requirement]}) == "Cảnh 1. Chỉ Hà buông tay."
+
+
+def test_numbered_section_keeps_its_own_action_cut():
+    from types import SimpleNamespace
+    from app.application.outline_cuts import action_cuts, cut_instructions
+
+    context = SimpleNamespace(
+        idea="Một người cha cùng con nghe băng cũ.", clarifications=[],
+        constraints=["Cảnh một, cha lắp băng. Cảnh kết khi nút dừng bật lên. "
+                     "Cảnh hai, con ấn nút nghe. Cắt ở tiếng đầu tiên phát ra."],
+    )
+    assert action_cuts(cut_instructions(context)) == {
+        "1": ["nút dừng bật lên"], "2": ["tiếng đầu tiên phát ra"],
+    }

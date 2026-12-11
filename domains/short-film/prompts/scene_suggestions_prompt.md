@@ -18,6 +18,9 @@ Use author_scene_requirements as the author's verbatim decisions for the numbere
 Where the story_plan disagrees, retain the author's actors, action order and prop state at the cut.
 When author_cut_instructions is present, lock each numbered scene to its own entry, ordered actions
 and final visible or audible beat. Do not carry a later scene's action into an earlier scene.
+author_action_cuts gives the exact final visible or audible event for each listed scene number
+(or final scene). In the specified scene, end action with that wording once, as an unquoted
+sentence. Develop the beats before it. Leave transition empty there and show no later event.
 Use short separate sentences with named actors. Do not add a reaction after the cut. Keep notes
 about the resulting state or style outside action.
 If reserved_final_dialogue is present, return its speaker's full name in closing_speaker.

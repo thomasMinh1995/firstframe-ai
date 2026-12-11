@@ -5,7 +5,7 @@ import re
 from app.application.review_opposition import normalized
 from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
 from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
-from app.application.short_film_beats import FINAL_ACTION_STOP, FINAL_QUOTE, HAND_STOPS, NUMBERED_STOP, _split_closing
+from app.application.short_film_beats import FINAL_QUOTE, HAND_STOPS, NUMBERED_STOP, _split_closing
 
 
 NUMBERED_SCENE = re.compile(rf"\bcảnh\s+({NUMBER})\b", re.I)
@@ -14,6 +14,13 @@ SCENE_HEADING = re.compile(
 )
 CUT = re.compile(r"\b(?:cắt|dừng|kết(?: thúc)?) (?:ngay )?(?:khi|lúc|ở|tại|sau)\b", re.I)
 ONLY_CAST = re.compile(rf"\bcảnh\s+({NUMBER}) chỉ có (.+?)(?: và (?:dừng|kết)|[.!?;\n]|$)", re.I)
+SCOPED_ACTION_STOP = re.compile(
+    r"(?:^|(?<=[.!?;\n]))\s*(?:cảnh )?(?:cắt|dừng|kết(?: thúc)?)(?: ngay)? (?:khi|lúc|ở|tại) ([^.!?;\n]+)", re.I,
+)
+COLLECTIVE_RELEASE = re.compile(
+    r"\b(?:cả hai|hai người|hai bố con|hai cha con|hai mẹ con|họ)\s+"
+    r"(?:(?:cùng|đồng thời) )?(?:buông|thả|rời) tay\b", re.I,
+)
 
 
 def author_texts(context):
@@ -50,9 +57,43 @@ def cut_instructions(context):
                 key = number if number.isdecimal() else str(WORDS[number])
                 if clause not in locked.setdefault(key, []):
                     locked[key].append(clause)
-        if not matches and (FINAL_QUOTE.search(text) or FINAL_ACTION_STOP.match(text)):
+        if not matches and (FINAL_QUOTE.search(text) or SCOPED_ACTION_STOP.search(text)):
             locked.setdefault("final", []).append(text)
     return locked
+
+
+def action_cuts(locks):
+    cuts = {}
+    for key, clauses in locks.items():
+        beats = [beat for clause in clauses for beat in (
+            [stop for _, stop in NUMBERED_STOP.findall(clause)] + SCOPED_ACTION_STOP.findall(clause)
+        ) if not any(cue.search(beat) for cue in HAND_STOPS)]
+        if beats:
+            cuts[key] = list(dict.fromkeys(beats))
+    return cuts
+
+
+def action_cut_problems(scenes, cuts, target):
+    if not cuts:
+        return []
+    problems = []
+    actions_by_scene = [[normalized(action).rstrip(".!? ") for action in sentences(scene.action)] for scene in scenes]
+    expected = [set(map(normalized, cuts.get(str(index), ()))) for index in range(1, len(scenes) + 1)]
+    if expected:
+        expected[-1].update(map(normalized, cuts.get("final", ())))
+    for index, actions in enumerate(actions_by_scene, 1):
+        if target is not None and target != index:
+            continue
+        stops = cuts.get(str(index), [])
+        if index == len(scenes):
+            stops = [*stops, *cuts.get("final", [])]
+        for stop in stops:
+            beat = normalized(stop)
+            if actions[-1:] != [beat] or actions.count(beat) != 1:
+                problems.append(f"Cảnh {index}. Hãy dùng đúng mốc kết ‘{stop}’ một lần, ở cuối diễn tiến.")
+            elif any(beat in other and beat not in assigned for other, assigned in zip(actions_by_scene, expected)):
+                problems.append(f"Cảnh {index}. Hãy bỏ mốc kết ‘{stop}’ khỏi cảnh khác.")
+    return problems
 
 
 def outline_cut_problem(context, scenes, *, target=None):
@@ -88,7 +129,8 @@ def outline_cut_problem(context, scenes, *, target=None):
                 matches = [i for i, action in enumerate(actions) if cue.search(action)]
                 if matches != [len(actions) - 1]:
                     return f"Cảnh {index}. Hãy kết cảnh ngay khi {next(stop for stop in stops if cue.search(stop))}."
-    return None
+    problems = action_cut_problems(scenes, action_cuts(cut_instructions(context)), target)
+    return " ".join(problems) if problems else None
 
 
 def align_production_scene_count(draft, context, language):

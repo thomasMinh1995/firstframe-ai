@@ -45,7 +45,7 @@ def brief(run):
     result.update(can_continue=reason is None, continue_block_reason=reason,
                   continue_block_message=progress.CONTINUE_MESSAGES.get(reason))
     # Provider errors can contain prompts or raw model output. Keep them private.
-    if result["error"]:
+    if result["error"] and not run.get("source_conflict"):
         result["error"] = "Lượt tạo gặp lỗi. Phần đã lưu vẫn được giữ; hãy kiểm tra trạng thái trước khi tiếp tục."
     if result["review_error"]:
         result["review_error"] = (

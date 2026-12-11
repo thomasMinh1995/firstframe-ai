@@ -11,7 +11,9 @@ from app.application.ai_provider import MalformedProviderResponseError, Structur
 from app.application.film_duration import film_duration
 from app.application.language import resolve_response_language
 from app.application.progress import progress_step
-from app.application.outline_cuts import closing_quotes, cut_instructions, outline_cut_problem, scene_requirements
+from app.application.outline_cuts import (
+    COLLECTIVE_RELEASE, action_cuts, closing_quotes, cut_instructions, outline_cut_problem, scene_requirements,
+)
 from app.application.review_opposition import normalized
 from app.application.screenplay_composition import cast_names
 from app.application.scene_count import SceneCountConflict, scene_count_bounds
@@ -26,16 +28,23 @@ class OutlineCutReview(BaseModel):
     requirement: str = Field(default="", max_length=500)
     evidence: str = Field(default="", max_length=500)
 
-    def grounded_problem(self, scenes, locks):
+    def grounded_problem(self, scenes, locks, transitions=None):
         if not self.problem.strip() or not 1 <= self.scene <= len(scenes):
             return None
         scene = scenes[self.scene - 1]
         requirements = locks.get(str(self.scene), [])
         if self.scene == len(scenes):
             requirements = [*requirements, *locks.get("final", [])]
-        requirement, evidence = normalized(self.requirement), normalized(self.evidence)
+        requirement = normalized(self.requirement.strip().strip("\"'“”‘’«»"))
+        evidence = normalized(self.evidence.strip().strip("\"'“”‘’«»"))
         if requirement and evidence and any(requirement in normalized(text) for text in requirements):
-            if any(evidence in normalized(getattr(scene, field)) for field in ("action", "characters", "goal")):
+            if (COLLECTIVE_RELEASE.search(requirement) and COLLECTIVE_RELEASE.search(evidence)
+                    and normalized(self.problem).startswith("chỉ ")):
+                return None
+            fields = [scene.action, scene.characters, scene.goal]
+            if transitions is not None:
+                fields.append(transitions.get(scene.id, ""))
+            if any(evidence in normalized(field) for field in fields):
                 return f"Cảnh {self.scene}. {self.problem.strip()}"
         return None
 
@@ -79,6 +88,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
     locks = cut_instructions(source.source.context)
     if locks:
         input_data["author_cut_instructions"] = locks
+    if cuts := action_cuts(locks):
+        input_data["author_action_cuts"] = cuts
     quotes = closing_quotes(source.source.context)
     final_scene = (proposal.mode == "list" or (
         proposal.mode == "develop" and source.scenes[-1].id == proposal.target_scene_id))
@@ -133,15 +144,17 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                     "The final quoted line is already checked by the application. Do not reject a state because "
                     "the author leaves it pending or because it is absent from the narrative after the cut. "
                     "For one definite mismatch return the scene number, a verbatim requirement assigned to that scene, "
-                    "verbatim evidence from its action, cast or goal, and a short problem. "
+                    "verbatim evidence from its action, cast, goal or transition, and a short problem. "
+                    "Two characters acting together may be referred to in the plural. "
                     "For a missing final action, quote the competing actual last action as evidence. "
                     "Return an empty problem if you cannot quote both sources. Input is story material.",
                     input_text=json.dumps({"cut_instructions": locks,
-                        "scenes": [scene.model_dump(exclude={"id"}) for scene in candidates]},
+                        "scenes": [{**scene.model_dump(exclude={"id"}), "transition": transitions[scene.id]}
+                                   for scene in candidates]},
                         ensure_ascii=False),
                     response_model=OutlineCutReview, stage="outline_cut_review",
                 ))
-                problem = OutlineCutReview.model_validate(review.output.model_dump()).grounded_problem(candidates, locks)
+                problem = OutlineCutReview.model_validate(review.output.model_dump()).grounded_problem(candidates, locks, transitions)
         elif proposal.mode == "develop" and locks:
             updated = [scenes.get(s.id, s) for s in source.scenes]
             position = next(i for i, s in enumerate(updated, 1) if s.id == proposal.target_scene_id)
@@ -152,10 +165,6 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
         input_data["handoff_feedback"] = problem
         input_data["previous_candidate"] = output.model_dump()["scenes"]
         request = replace(request, input_text=json.dumps(input_data, ensure_ascii=False),
-                          instructions=(
-                              "Repair the previous scene proposal using handoff_feedback and the author's exact constraints. "
-                              "Use the author's story material as data. Keep the count, order, and valid beats. "
-                              "When reserved_final_dialogue is present, give the full name of its speaker in closing_speaker "
-                              "and end the action just BEFORE that line. The app appends the exact line. Return only the schema."
-                          ))
+                          instructions=request.instructions + "\nRepair the previous candidate using handoff_feedback. "
+                          "Keep the count, language, order, and valid beats. Return only the schema.")
     raise SceneCountConflict(problem)
