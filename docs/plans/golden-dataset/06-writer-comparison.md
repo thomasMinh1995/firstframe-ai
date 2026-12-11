@@ -39,3 +39,15 @@ Một phép so sánh trước và sau có thể kiểm lại, hai lượt hồi 
 - PR bản chuẩn #321 đã squash vào dev `47e1631` từ head `4e1e00c` sau 4/4 check.
 - Trên dev, 5 ca test mới đỏ vì thiếu thoại theo vị trí, bỏ khóa điểm cắt hành động hoặc thiếu lượt phối hợp. Hai kiểm tra cũ còn đúng trong nhóm thử. Sau thay đổi, suite backend liên quan qua **146** test và browser mobile qua **46/46** ở 320/390 px. Chuỗi frontend qua typecheck, lint, 37 suite, build và git diff --check.
 - Kết quả ghép cặp diễn tiến cho thấy phần thân hai ca hồi quy vẫn chưa đạt qua thoại mới. Ca kiểm cuối A chạm giới hạn ngữ cảnh ở cảnh ba trên cả hai bản. Lưu ứng viên ở PR draft để giữ nguyên dev đã đo. [Báo cáo Writer](../../evaluations/family-short-film-writer-trial-v1.md)
+
+## Sửa tiếp sau lượt nghiệm thu đầu
+
+Tiếp tục issue #319 trên PR #322, nhánh `feat/expand-writer-dialogue-before-scene-cut`, base `dev` tại `47e163170f8e38a7c4a544edb42e0cbab60f280a`. Head ban đầu `8ff20fc962604a34eb90038c9e40527bf4d69f48`. Giữ toàn PR dưới 500 dòng.
+
+1. Dùng điểm cắt do tác giả duyệt để chọn Writer khóa nhịp cho cả cảnh kết bằng hành động và âm thanh. Mỗi yêu cầu chỉ dùng diễn tiến của cảnh mục tiêu và trạng thái kết trước đó. Kiểm cảnh sau chạy đủ hành động riêng và cảnh cuối qua ngân sách ngữ cảnh.
+2. Gắn thoại vào việc người nói hoặc người nghe sắp làm. Bỏ lượt thoại chuẩn bị lại một việc đã xong. Hiện lời xin phép và nhịp đồng ý ở đúng vị trí tác giả ghi. Giữ nguyên câu cuối khóa, thứ tự động tác và khả năng chọn im lặng.
+3. Thêm kiểm hồi quy ở luồng tạo proposal và chạy RED trên dev cùng head PR ban đầu. Sau sửa chạy GREEN, suite Writer/PDF, chuỗi frontend và browser 320/390 px.
+4. Chạy lại sáu ca bằng metric v1 và cùng nguồn duyệt đã lưu để so trước/sau, lưu kết quả Writer và PDF. Hai ca kiểm cuối đã dùng để chẩn đoán đợt sửa này, chấm như hồi quy và giữ nội dung riêng. Kiểm lại trace và đầu ra trung gian từ các lượt nguồn. Ghi phạm vi của lượt sinh mới.
+5. Chỉ squash khi sáu ca có đủ cảnh và điểm cắt, diễn tiến và thoại đúng thứ tự, phần thân và câu kết đạt phiếu, thời lượng theo brief có căn cứ, PDF khớp bản chấm, diff được review và cả bốn check xanh trên đúng head.
+
+RED có ba ca trượt trên cả base và head cũ qua `pytest -q tests/test_short_film_ending.py -k 'saved_cut_and_spoken_beats or rewind'`. GREEN bước đầu qua 153 test backend liên quan.

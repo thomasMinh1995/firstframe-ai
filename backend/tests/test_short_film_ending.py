@@ -80,7 +80,7 @@ def test_writer_expands_saved_beats_and_preserves_the_cut(writing, monkeypatch, 
             assert blocks[-1]["text"].endswith("Mai dừng tay.")
 
 
-@pytest.mark.parametrize("mode", ["exchange", "silence", "invalid_position"])
+@pytest.mark.parametrize("mode", ["exchange", "silence", "invalid_position", "rewind"])
 def test_writer_adds_contextual_dialogue_only_between_saved_beats(writing, monkeypatch, mode):
     client, provider, project, _ = writing
     url = f"/api/projects/{project['id']}"
@@ -109,6 +109,8 @@ def test_writer_adds_contextual_dialogue_only_between_saved_beats(writing, monke
             dialogue = []
         if mode == "invalid_position":
             dialogue[0]["after_action"] = len(ENDING)
+        if mode == "rewind":
+            dialogue.append({"speaker": "Ông Phúc", "after_action": 3, "text": "Để ba gỡ nếp vải trước."})
         return StructuredResult(
             output=request.response_model.model_construct(
                 details=["approach", "steady", "wrist", "effort", "breath"], dialogue=dialogue),
@@ -133,6 +135,52 @@ def test_writer_adds_contextual_dialogue_only_between_saved_beats(writing, monke
     if mode == "exchange":
         assert blocks[2]["text"].endswith(ENDING[2])
         assert blocks[5]["text"].endswith(ENDING[3])
+
+
+@pytest.mark.parametrize("index", [0, 1])
+def test_writer_respects_a_saved_cut_and_spoken_beats_with_large_previous_scene(writing, monkeypatch, index):
+    client, provider, project, _ = writing
+    url = f"/api/projects/{project['id']}"
+    cuts = ["Bình đặt máy xuống bàn.", "Âm thanh đầu tiên vang lên."]
+
+    def set_source(raw):
+        script = raw["screenplay"]
+        outline = script["source_outline"]
+        outline["source"]["context"]["constraints"] = [
+            "Phim 2–3 phút. Bình gọi bà Sáu là mẹ.",
+            "Cảnh một kết khi Bình đặt máy xuống bàn.",
+            "Cắt ở tiếng đầu tiên.",
+        ]
+        for scene, beats in zip(outline["scenes"], [
+            f"Bình đem máy vào phòng. Bình đề nghị mẹ cho nghe bản nhạc. {cuts[0]}",
+            f"Bà Sáu đồng ý. Bình bấm phát. {cuts[1]}",
+        ], strict=True):
+            scene.update(characters="Bình, Bà Sáu", action=beats)
+            outline["provenance"][f"m2:{scene['id']}:action"] = {"origin": "author_input"}
+        if index:
+            script["scenes"][0]["blocks"] = [
+                {"id": str(uuid4()), "kind": "action", "text": "Nhịp trước. " * 500},
+                {"id": str(uuid4()), "kind": "action", "text": "Bình đặt máy xuống bàn."},
+            ]
+
+    projects.get_project_store().update(project["id"], set_source)
+    project = client.get(url).json()
+
+    def generate(request):
+        assert "approved_beats" in json.loads(request.input_text)
+        assert "Nhịp trước." not in request.input_text
+        return StructuredResult(output=request.response_model.model_construct(details=["look"] * 3), model="writer")
+
+    monkeypatch.setattr(provider, "request_structured", generate)
+    response = client.post(url + "/screenplay-proposals", json={
+        "revision": project["revision"], "request_id": str(uuid4()),
+        "target_scene_id": project["screenplay"]["scenes"][index]["id"],
+    })
+    assert response.status_code == 200, response.text[:400]
+    blocks = response.json()["screenplay_proposals"][-1]["scene"]["blocks"]
+    spoken = blocks[0 if index else 1]
+    assert (spoken["kind"], spoken["speaker"]) == ("dialogue", "Bà Sáu" if index else "Bình")
+    assert blocks[-1]["kind"] == "action" and blocks[-1]["text"].endswith(cuts[index])
 
 
 @pytest.mark.parametrize("index", [0, 1])
