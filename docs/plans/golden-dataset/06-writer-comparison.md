@@ -33,3 +33,9 @@ Một phép so sánh trước và sau có thể kiểm lại, hai lượt hồi 
 - Bản chuẩn *Bát canh để phần* lộ lỗi nhận diện mốc nếu cùng câu có một quy định về nhân vật hoặc nếu mốc hành động cuối không kèm số cảnh. Bổ sung nhận diện cho dàn cảnh có hành động do tác giả chốt, giữ phương án im lặng.
 - Kiểm RED/GREEN qua API proposals: lời trước mốc hợp lệ, khóa im lặng và từ chối vị trí sau nhịp cuối. Cảnh cắt bằng động tác vẫn giữ các khối hành động. Chạy suite Writer, PDF, ảnh và mobile 320/390 cùng chuỗi frontend trước PR.
 - Đánh giá theo cặp Writer với cả bốn ca phát triển. Gán mã A/B và đổi thứ tự giữa ca. Lưu lựa chọn cùng bằng chứng sau đối chiếu. Chỉ mở kết quả giữ riêng khi đã đóng băng ứng viên. Nếu đủ cổng chất lượng, hợp nhất rồi chạy hồi quy có ảnh trên dev.
+
+## Kết quả thử
+
+- PR bản chuẩn #321 đã squash vào dev `47e1631` từ head `4e1e00c` sau 4/4 check.
+- Trên dev, 5 ca test mới đỏ vì thiếu thoại theo vị trí, bỏ khóa điểm cắt hành động hoặc thiếu lượt phối hợp. Hai kiểm tra cũ còn đúng trong nhóm thử. Sau thay đổi, suite backend liên quan qua **146** test và browser mobile qua **46/46** ở 320/390 px. Chuỗi frontend qua typecheck, lint, 37 suite, build và git diff --check.
+- Kết quả ghép cặp diễn tiến cho thấy phần thân hai ca hồi quy vẫn chưa đạt qua thoại mới. Ca kiểm cuối A chạm giới hạn ngữ cảnh ở cảnh ba trên cả hai bản. Lưu ứng viên ở PR draft để giữ nguyên dev đã đo. [Báo cáo Writer](../../evaluations/family-short-film-writer-trial-v1.md)
