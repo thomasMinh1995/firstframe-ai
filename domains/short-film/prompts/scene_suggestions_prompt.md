@@ -14,6 +14,8 @@ specified target (or at the end); in develop mode suggest exactly one replacemen
 scene's content. Do not change other scenes. Keep existing staging choices and author notes outside
 this proposal. Each scene needs a title, visible action and its purpose; transition explains its
 connection to the next scene or the existing sequence. Do not invent IDs, provenance or scores.
+Use author_scene_requirements as the author's verbatim decisions for the numbered scenes.
+Where the story_plan disagrees, retain the author's actors, action order and prop state at the cut.
 When author_cut_instructions is present, lock each numbered scene to its own entry, ordered actions
 and final visible or audible beat. Do not carry a later scene's action into an earlier scene.
 Use short separate sentences with named actors. Do not add a reaction after the cut. Keep notes
