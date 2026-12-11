@@ -16,7 +16,9 @@ from app.api.schemas.story import AnalysisResponse
 from app.api.schemas.screenplays import ScriptScene
 from app.api.schemas.provenance import TextProvenance
 from app.application.ai_provider import StructuredResult
+from app.application.outline_cuts import outline_cut_problem
 from app.application.provenance import ai_draft, scene_fields
+from app.application.screenplay_composition import SceneSourceConflict
 from app.application.scene_suggestions import suggest_scenes
 from app.application.screenplay_writing import PROMPT_VERSION as WRITING_PROMPT_VERSION, write_scene
 from app.application.screenplay_review import PROMPT_VERSION as REVIEW_PROMPT_VERSION, review_scene, review_sources
@@ -185,6 +187,8 @@ def execute(store, project_id, run_id, providers):
             p.scene_outline.scenes = proposal.scenes
             p.scene_outline.provenance = {k: TextProvenance(origin="ai_proposal") for k in scene_fields(proposal.scenes)}
         if p.screenplay is None:
+            if problem := outline_cut_problem(p.scene_outline.source.context, p.scene_outline.scenes):
+                raise SceneSourceConflict(problem)
             p.screenplay = Screenplay(id=str(uuid4()), version=1, source_revision=p.revision,
                 source_outline=p.scene_outline.model_copy(deep=True),
                 scenes=[ScriptScene(id=str(uuid4()), source_scene_id=s.id, heading=s.title) for s in p.scene_outline.scenes])
@@ -248,7 +252,7 @@ def execute(store, project_id, run_id, providers):
         def failed(r):
             uncertain = any("output" not in c for c in r["calls"])
             r.update(status="cancelled" if r["cancel_requested"] else "interrupted" if uncertain else "partial" if p.draft else "failed",
-                error=str(error), sending=uncertain)
+                error=str(error), source_conflict=isinstance(error, SceneSourceConflict), sending=uncertain)
             progress.end_items(r, "cancelled" if r["cancel_requested"] else "interrupted" if uncertain else "failed",
                                "cancelled" if r["cancel_requested"] else "unknown_result" if uncertain else "provider_error")
         store.change(project_id, run_id, failed)

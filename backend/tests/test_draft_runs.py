@@ -3,6 +3,7 @@ from uuid import uuid4
 import pytest
 
 from test_projects import project_client, start_project, payload
+from test_scene_outline import scene, update
 from test_scene_suggestions import SceneProvider
 from test_screenplay_writing import WritingProvider
 from test_screenplay_review import ReviewProvider
@@ -41,6 +42,36 @@ def complete(client, url):
     r = client.get(url).json()
     assert r['status'] == 'ready', r
     return r, client.get(url+'/candidate').json()
+
+
+def test_resumed_automatic_writer_stops_at_invalid_outline(drafting, monkeypatch):
+    from test_projects import develop_project
+
+    client, providers = drafting
+    project = start_project(client)
+    url = f"/api/projects/{project['id']}"
+    project = client.put(url, json={**payload(project), "response_language": "vi",
+        "idea": "Cha cùng con nghe lại băng cũ.",
+        "constraints": ["Đúng một cảnh.", "Cắt ở tiếng đầu tiên phát ra."]}).json()
+    project = develop_project(client, project)
+    outline = client.post(url + "/scene-outline", json={"revision": project["revision"]}).json()
+    saved = client.put(url, json=update(outline, [
+        {**scene("Nghe băng"), "action": "Tiếng đầu tiên phát ra. Cha mỉm cười."},
+    ])).json()
+
+    def resume_with_checkpoint(store, project_id, run_id, providers):
+        store.change(project_id, run_id, lambda run: run.update(candidate=saved, step="outline"))
+        flow.execute(store, project_id, run_id, providers)
+
+    monkeypatch.setattr(flow, "launch", resume_with_checkpoint)
+    run_id = str(uuid4())
+    res = client.post(url + "/draft-runs", json={"revision": saved["revision"], "request_id": run_id})
+    assert res.status_code == 200, res.text
+    run_url = url + "/draft-runs/" + run_id
+    report = client.get(run_url).json()
+    assert report["status"] == "partial" and "Cảnh 1" in report["error"]
+    assert client.get(run_url + "/candidate").json()["project"]["screenplay"] is None
+    assert providers[2].requests == []
 
 
 def test_pipeline_checkpoints_provenance_and_atomic_adoption(drafting):
