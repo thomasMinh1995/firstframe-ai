@@ -1,5 +1,6 @@
 import json
 import unicodedata
+from dataclasses import replace
 from pathlib import Path
 from uuid import uuid4
 
@@ -11,7 +12,7 @@ from app.api.schemas.provenance import TextProvenance
 from app.application.ai_provider import MalformedProviderResponseError, StructuredProvider, StructuredRequest
 from app.application.language import resolve_response_language
 from app.application.screenplay_context import (
-    UNANSWERED_QUESTIONS_RULE, ScreenplayContextTooLarge, check_context_budget,
+    UNANSWERED_QUESTIONS_RULE, ScreenplayContextTooLarge, check_context_budget, request_context_size,
 )
 from app.application.progress import progress_step
 from app.application.provenance import scene_fields
@@ -22,8 +23,40 @@ from app.application.screenplay_composition import (
     speaker_voices, validate_required_request,
 )
 
-PROMPT_VERSION = "screenplay-scene-v40-cut-and-action-order"
+PROMPT_VERSION = "screenplay-scene-v41-bounded-target-context"
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/screenplay_scene_prompt.md"
+
+
+def compact_scene_request(request, script, position):
+    data = json.loads(request.input_text)
+    source = script.source_outline
+    draft = data["story_plan"]
+    draft["sections"] = [
+        section for index, section in enumerate(draft["sections"])
+        if any(source.source.draft_provenance.get(f"section:{index}:{key}", TextProvenance()).is_author_choice
+               for key in section)
+    ]
+    data["source_scenes"] = [
+        {key: value for key, value in scene.items() if key in {"id", "title"}
+         or (scene["id"] != data["source_scene"]["id"] and source.provenance.get(
+             f"m2:{scene['id']}:{key}", TextProvenance()).is_author_choice)}
+        for scene in data["source_scenes"]
+    ]
+    for index, scene in enumerate(data["screenplay_context"]):
+        if index == position:
+            continue
+        blocks = scene["blocks"]
+        boundary = set()
+        if index == position - 1 and blocks:
+            boundary.add(blocks[-1]["id"])
+            if action := next((block for block in reversed(blocks) if block["kind"] == "action"), None):
+                boundary.add(action["id"])
+        scene["blocks"] = [
+            block for block in blocks if block["id"] in boundary
+            or any(script.provenance.get(f"block:{block['id']}:{key}", TextProvenance()).is_author_choice
+                   for key in ("text", "speaker", "kind"))
+        ]
+    return replace(request, input_text=json.dumps(data, ensure_ascii=False, separators=(",", ":")))
 
 
 def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> ScreenplayProposal:
@@ -109,7 +142,15 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
         request, beats = composition_request(proposal, language, preserve_actions=preserve_actions)
     elif paced:
         request = paced.request
+    compacted = False
+    size, budget = request_context_size(request, provider)
+    if size > budget and not (paced or composed):
+        request = compact_scene_request(request, script, position)
+        compacted = True
+        size, budget = request_context_size(request, provider)
     check_context_budget(request, provider)
+    parameters = {**proposal.parameters, "request_bytes": size, "request_budget_bytes": budget,
+                  "context_compacted": compacted}
     result = provider.request_structured(request)
     with progress_step("screenplay_validation"):
         try:
@@ -131,7 +172,8 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
                 ScriptScene.model_validate(scene.model_dump())
                 if proposal.dialogue_only:
                     validate_preview(proposal, scene)
-                return proposal.model_copy(update={"scene": scene, "status": "ready", "model": result.model})
+                return proposal.model_copy(update={"scene": scene, "status": "ready", "model": result.model,
+                    "parameters": parameters})
             if paced:
                 output = paced.render(result.output.model_dump())
             elif composed:
@@ -151,7 +193,6 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
             raise MalformedProviderResponseError("Invalid single-scene screenplay", raw_output=result.raw_output) from error
         scene = ScriptScene(id=target.id, source_scene_id=target.source_scene_id, heading=output.heading,
                             blocks=[{**b.model_dump(), "id": str(uuid4())} for b in output.blocks])
-        parameters = proposal.parameters
         if paced:
             parameters = {**parameters, "target_scene_seconds": paced.seconds, "approved_action_count": len(paced.actions)}
         if composed:
