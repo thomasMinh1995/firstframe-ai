@@ -1,4 +1,5 @@
 "use client";
+import { BriefDuration } from "./BriefDuration";
 import {selectReadScreenplay,downloadScreenplayPdf} from "./screenplayExport";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -729,7 +730,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               value={project.constraints.join("\n")}
               placeholder="Mỗi dòng một ý, ví dụ: giữ sự lặng lẽ; chưa cần kết thúc rõ; chỉ hai nhân vật."
               onChange={(event) => setProject({ ...project, constraints: event.target.value.split("\n") })} />
-            <details className="idea-settings"><summary>Tên dự án và ngôn ngữ (tùy chọn)</summary>
+            <details className="idea-settings"><summary>Tên dự án, ngôn ngữ và thời lượng (tùy chọn)</summary>
             <div className="workspace-form-fields">
             <div className="workspace-form-field">
             <label htmlFor="project-title">Tên dự án</label>
@@ -744,6 +745,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                 <option key={value} value={value}>{label}</option>)}
             </select>
             </div>
+            <BriefDuration constraints={project.constraints}
+              onChange={constraints => setProject({ ...project, constraints })} />
             <details className="workspace-form-note">
               <summary>Về ngôn ngữ đầu ra</summary>
               <p className="storage-note">Hỗ trợ tiếng Việt và tiếng Anh. Với ý tưởng quá ngắn,

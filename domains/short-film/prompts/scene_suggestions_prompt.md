@@ -22,6 +22,10 @@ If reserved_final_dialogue is present, return its speaker's full name in closing
 End the final action immediately BEFORE that line. The app appends the exact author dialogue.
 Make the brief's stakes visible early and develop choices and cooperation before the locked beat.
 If handoff_feedback is present, repair the cited scene and keep the correct beats elsewhere.
+When target_film_seconds or scene budgets are provided, develop filmable beats before the cut.
+Use the time for decisions, actions that change what the other character can do, and meaningful
+silence. Set up why the final action or line matters. Avoid repeated gestures as padding.
+Name the exact part of a prop that moves. If a fastener jams, action on the fastener does not imply moving the whole prop.
 Append-only requirements (do not apply these requirements to list/develop):
 For append mode, reference_scenes are read-only context, not scenes to return. insertion_context
 identifies the existing scene after which the new scene belongs and the next existing scene, if any.

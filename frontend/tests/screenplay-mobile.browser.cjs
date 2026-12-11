@@ -641,6 +641,25 @@ const cases = [
     await checkFit(page, width, ['.story-draft-overview', '.story-draft-path', '.workspace-tool-process']);
     await sameWrites(before);
   }],
+  ['luu-thoi-luong-brief', async ({ page, width, project, projectPath }) => {
+    await openProject(page, project.id);
+    const nav = await openWorkspaceNavigation(page);
+    await nav.locator('button[aria-controls="workspace-idea"]').click();
+    await page.locator('.idea-settings > summary').click();
+    const duration = field(page, 'Thời lượng mục tiêu (giây)');
+    await duration.fill('135');
+    await duration.blur();
+    await eventual(async () => {
+      assert.ok((await apiRequest(projectPath)).constraints.includes('Thời lượng mục tiêu: 135 giây.'));
+    });
+    await checkFit(page, width, ['#brief-duration']);
+    await page.reload();
+    await openProject(page, project.id);
+    const reopened = await openWorkspaceNavigation(page);
+    await reopened.locator('button[aria-controls="workspace-idea"]').click();
+    await page.locator('.idea-settings > summary').click();
+    assert.equal(await duration.inputValue(), '135');
+  }],
   ['lam-ro-va-khung-truyen', async ({ page, width }) => {
     const blank = await apiRequest('/api/projects', 'POST', undefined, 201);
     const projectPath = '/api/projects/' + blank.id;
