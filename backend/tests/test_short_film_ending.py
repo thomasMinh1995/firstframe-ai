@@ -115,6 +115,7 @@ def test_writer_adds_contextual_dialogue_only_between_saved_beats(writing, monke
         if mode == "vague":
             dialogue = [{"speaker": "Ông Phúc", "after_action": 3, "text": "Con ơi, ba giúp."}]
         if mode == "noisy":
+            assert request.response_model.model_json_schema()["properties"]["dialogue"]["maxItems"] == 5
             dialogue.extend({"speaker": "Ông Phúc", "after_action": 3, "text": text}
                             for text in ("Để con kéo.", "Con yên lặng nhé.", "Để con đặt."))
         return StructuredResult(

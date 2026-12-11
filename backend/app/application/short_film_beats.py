@@ -280,7 +280,8 @@ def plan_short_film_scene(proposal, source, target, position):
     if positions:
         line = create_model("PreCutDialogueLine", __base__=DialogueTurn, speaker=(Literal[tuple(cast)], ...),
                             after_action=(Literal[tuple(positions)], ...), text=(str, Field(min_length=1, max_length=240)))
-        fields["dialogue"] = (list[line], Field(default_factory=list, max_length=max(0, 200 - len(actions) - bool(closing))))
+        available = max(0, 200 - len(actions) - bool(closing))
+        fields["dialogue"] = (list[line], Field(default_factory=list, max_length=min(5 * len(positions), available)))
         speech_context = {
             "dialogue_after_action": positions, "required_coordination_after_action": sorted(spoken_beats),
             "speaker_self_references": voices, "speaker_addresses": addresses,
