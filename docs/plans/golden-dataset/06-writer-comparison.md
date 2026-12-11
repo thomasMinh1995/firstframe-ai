@@ -51,3 +51,5 @@ Tiếp tục issue #319 trên PR #322, nhánh `feat/expand-writer-dialogue-befor
 5. Chỉ squash khi sáu ca có đủ cảnh và điểm cắt, diễn tiến và thoại đúng thứ tự, phần thân và câu kết đạt phiếu, thời lượng theo brief có căn cứ, PDF khớp bản chấm, diff được review và cả bốn check xanh trên đúng head.
 
 RED có ba ca trượt trên cả base và head cũ qua `pytest -q tests/test_short_film_ending.py -k 'saved_cut_and_spoken_beats or rewind'`. GREEN bước đầu qua 153 test backend liên quan.
+
+Lượt đầu cho thấy vài câu xin giúp còn chung chung. Lượt tiếp theo dùng chính phần việc người nói sắp làm trong nhịp phối hợp đã duyệt. Thêm một kiểm RED trên bản sửa đầu, rồi chạy GREEN tổng 154 test backend liên quan.

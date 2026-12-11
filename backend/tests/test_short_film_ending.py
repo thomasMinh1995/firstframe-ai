@@ -80,7 +80,7 @@ def test_writer_expands_saved_beats_and_preserves_the_cut(writing, monkeypatch, 
             assert blocks[-1]["text"].endswith("Mai dừng tay.")
 
 
-@pytest.mark.parametrize("mode", ["exchange", "silence", "invalid_position", "rewind"])
+@pytest.mark.parametrize("mode", ["exchange", "silence", "invalid_position", "rewind", "vague"])
 def test_writer_adds_contextual_dialogue_only_between_saved_beats(writing, monkeypatch, mode):
     client, provider, project, _ = writing
     url = f"/api/projects/{project['id']}"
@@ -90,6 +90,7 @@ def test_writer_adds_contextual_dialogue_only_between_saved_beats(writing, monke
         outline["source"]["context"]["constraints"] = [
             "Phim 2–3 phút. Cảnh một dừng khi Mai dừng tay.",
             f'Câu cuối “{FINAL}”. Cắt ngay sau câu này. Mai chưa trả lời.',
+            "Mai gọi ông Phúc là ba.",
         ]
         if mode == "silence":
             outline["scenes"][1]["keep_or_avoid"] = "Không có lời thoại ngoài câu đã chốt."
@@ -111,6 +112,8 @@ def test_writer_adds_contextual_dialogue_only_between_saved_beats(writing, monke
             dialogue[0]["after_action"] = len(ENDING)
         if mode == "rewind":
             dialogue.append({"speaker": "Ông Phúc", "after_action": 3, "text": "Để ba gỡ nếp vải trước."})
+        if mode == "vague":
+            dialogue = [{"speaker": "Ông Phúc", "after_action": 3, "text": "Con ơi, ba giúp."}]
         return StructuredResult(
             output=request.response_model.model_construct(
                 details=["approach", "steady", "wrist", "effort", "breath"], dialogue=dialogue),
@@ -131,6 +134,8 @@ def test_writer_adds_contextual_dialogue_only_between_saved_beats(writing, monke
                zip([b for b in blocks if b["kind"] == "action"], ENDING, strict=True))
     assert (blocks[-1]["kind"], blocks[-1]["speaker"], blocks[-1]["text"]) == ("dialogue", "Ông Phúc", FINAL)
     expected = [] if mode == "silence" else [("Mai", "Con giữ đầu này nhé, ba."), ("Ông Phúc", "Ừ, thấp xuống chút.")]
+    if mode == "vague":
+        expected = [("Mai", "Con giữ nắp nhé.")]
     assert [(b["speaker"], b["text"]) for b in blocks[:-1] if b["kind"] == "dialogue"] == expected
     if mode == "exchange":
         assert blocks[2]["text"].endswith(ENDING[2])
