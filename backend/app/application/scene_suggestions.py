@@ -13,7 +13,8 @@ from app.application.language import resolve_response_language
 from app.application.progress import progress_step
 from app.application.outline_cuts import (
     COLLECTIVE_RELEASE, CUT_JOIN, SCENE_HEADING, SCOPED_ACTION_STOP, action_cut_problems, action_cuts, author_texts,
-    closing_quotes, contact_placement, cut_instructions, has_cut_direction, outline_cut_problem, repeats_cut, scene_action_cuts,
+    closing_quotes, contact_placement, cut_instructions, has_cut_direction, outline_cut_problem, repeats_cut,
+    repeats_placement, scene_action_cuts,
     scene_requirements,
 )
 from app.application.review_opposition import normalized
@@ -25,18 +26,11 @@ PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/scene
 MAX_FOCUSED_CUT_REPAIRS = 3
 
 
-class EarlierCut(BaseModel):
-    scene: int = Field(ge=1)
-    sentence: str = Field(min_length=1, max_length=500)
-    locked_event: str = Field(min_length=1, max_length=500)
-
-
 class OutlineCutReview(BaseModel):
     problem: str = Field(max_length=3000)
     scene: int = Field(default=0, ge=0)
     requirement: str = Field(default="", max_length=500)
     evidence: str = Field(default="", max_length=500)
-    earlier_cuts: list[EarlierCut] = Field(default_factory=list, max_length=60)
 
     def grounded_problem(self, scenes, locks, transitions=None):
         if not self.problem.strip() or not 1 <= self.scene <= len(scenes):
@@ -77,20 +71,6 @@ def before_cut(actions, index, stop):
     return actions[:index]
 
 
-def keep_first_verified_cuts(scenes, cuts, review):
-    for hit in review.earlier_cuts:
-        stops = scene_action_cuts(cuts, hit.scene, len(scenes))
-        if hit.scene > len(scenes) or list(map(normalized, stops)) != [normalized(hit.locked_event)]:
-            continue
-        scene = scenes[hit.scene - 1]
-        actions = sentences(scene.action)
-        evidence = normalized(hit.sentence.strip().strip('"“”'))
-        for index, action in enumerate(actions[:-1]):
-            if evidence == normalized(action):
-                scene.action = " ".join([*before_cut(actions, index, stops[0]), actions[-1]])
-                break
-
-
 def cut_sentence(actions, stop, *, allow_partial=False):
     forms = {normalized(stop)}
     if allow_partial:
@@ -119,7 +99,8 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
         stop = stops[0]
         terminal = f"{stop[0].upper()}{stop[1:]}."
         match = cut_sentence(actions, stop)
-        if match is None or has_cut_direction(actions[:match]):
+        if (match is None or has_cut_direction(actions[:match])
+                or any(repeats_placement(action, stop) for action in actions[:match])):
             if focused_calls >= MAX_FOCUSED_CUT_REPAIRS:
                 continue
             focused_calls += 1
@@ -263,9 +244,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                     for key, required in requirements.items() if scene_action_cuts(cuts, int(key), len(candidates))}}
                 review = provider.request_structured(StructuredRequest(
                     instructions="Check only the explicit requirement assigned to each scene under cut_instructions. "
-                    "For each action or sound cut, put the FIRST earlier sentence that already performs the same event "
-                    "in earlier_cuts, with its scene number, exact locked_event from action_cuts and the entire sentence verbatim. "
-                    "Example: setting a prop down on the target surface already performs a cut at first contact. "
+                    "A sentence that performs the same locked action early is a mismatch. "
                     "Approaching with the prop still in hand, a pending event, and dialogue about it are not completed events. "
                     "Report other definite conflicts as problem with evidence. "
                     "The final quoted line is already checked by the application. Do not reject a state because "
@@ -282,8 +261,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                     response_model=OutlineCutReview, stage="outline_cut_review",
                 ))
                 checked = OutlineCutReview.model_validate(review.output.model_dump())
-                keep_first_verified_cuts(candidates, cuts, checked)
-                problem = outline_cut_problem(source.source.context, candidates) or checked.grounded_problem(candidates, review_locks, transitions)
+                problem = checked.grounded_problem(candidates, review_locks, transitions)
         elif proposal.mode == "develop" and locks:
             updated = [scenes.get(s.id, s) for s in source.scenes]
             position = next(i for i, s in enumerate(updated, 1) if s.id == proposal.target_scene_id)

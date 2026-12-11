@@ -29,7 +29,8 @@ OUTLINE_DIRECTION = re.compile(
 STOP_BUTTON = re.compile(r"\b(?:bấm|nhấn|ấn) (?:vào )?(?:nút )?(?:dừng|ngừng)\b")
 FIRST_SOUND = re.compile(r"\b(?:tiếng|âm thanh)(.{0,48}?) (?:đầu tiên\b.*?\b|bắt đầu )(?:vang|phát|cất)\b")
 CONTACT = re.compile(r"^(.+?) (?:vừa )?chạm (?:vào )?(.+)$")
-PLACEMENT = re.compile(r"\bđặt (.+?) (?:lên|xuống) ([^,.!?;]+)", re.I)
+PLACEMENT = re.compile(r"\b(?:đặt|hạ) (.+?) (?:lên|xuống) ([^,.!?;]+)", re.I)
+OBJECT_CLASSIFIER = re.compile(r"\b(?:chiếc|cái|cuốn|quyển|tờ) ")
 CUT_JOIN = re.compile(r"[, ]+(?:(?:cho )?(?:đến|tới) khi|và|rồi) ", re.I)
 
 
@@ -124,9 +125,20 @@ def contact_placement(action, stop):
     if re.search(r"\b(?:chưa|không|sắp|sẽ|định|chuẩn bị)\b", normalized(action[:placed.start()])):
         return None
     surface, destination = (re.sub(r"\b(?:chỗ|vùng) có nắng\b", "phía sáng", normalized(value))
+                            .replace(" ở phía ", " phía ").removeprefix("vùng mặt ").removeprefix("mặt ")
                             for value in (cut[2], placed[2]))
     same_area = destination.startswith(("phía ", "vùng ", "chỗ ")) and surface.endswith(f" {destination}")
     return placed if surface == destination or same_area else None
+
+
+def repeats_placement(action, stop):
+    placed, expected = PLACEMENT.search(action), PLACEMENT.search(stop)
+    if not placed or not expected or normalized(action[:placed.start()]) != normalized(stop[:expected.start()]):
+        return False
+    objects = [OBJECT_CLASSIFIER.sub("", re.split(r" (?:đã|đang) ", normalized(event[1]), maxsplit=1)[0])
+               for event in (placed, expected)]
+    destination, surface = (normalized(event[2]).removeprefix("mặt ") for event in (placed, expected))
+    return objects[0] == objects[1] and (destination + " ").startswith(surface + " ")
 
 
 def repeats_cut(action, stop):
@@ -139,6 +151,9 @@ def repeats_cut(action, stop):
     modifiers = r"\b(?:vừa|nhanh chóng|lập tức) "
     plain_text, plain_beat = (re.sub(modifiers, "", value) for value in (text, beat))
     if plain_text == plain_beat or contact_placement(action, stop):
+        return True
+    principal, *state = re.split(r" và (?=giữ\b|vẫn\b|còn\b|chưa\b)", plain_beat, maxsplit=1)
+    if state and OBJECT_CLASSIFIER.sub("", plain_text) == OBJECT_CLASSIFIER.sub("", principal):
         return True
     before = STOP_BUTTON.search(plain_beat)
     after = STOP_BUTTON.search(plain_text)
@@ -168,7 +183,8 @@ def action_cut_problems(scenes, cuts, target):
             continue
         for stop in scene_action_cuts(cuts, index, len(scenes)):
             beat = normalized(stop)
-            if actions[-1:] != [beat] or any(repeats_cut(action, stop) for action in actions[:-1]):
+            if actions[-1:] != [beat] or any(repeats_cut(action, stop) or repeats_placement(action, stop)
+                                             for action in actions[:-1]):
                 problems.append(f"Cảnh {index}. Hãy dùng đúng mốc kết ‘{stop}’ một lần, ở cuối diễn tiến.")
             elif any(beat in other and beat not in assigned for other, assigned in zip(actions_by_scene, expected)):
                 problems.append(f"Cảnh {index}. Hãy bỏ mốc kết ‘{stop}’ khỏi cảnh khác.")

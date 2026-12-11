@@ -240,28 +240,21 @@ def test_cut_review_requires_evidence_other_than_the_exact_valid_terminal_action
     assert review.grounded_problem([scene], {"final": [requirement]}) == "Cảnh 1. Thiếu mốc cắt."
 
 
-def test_grounded_review_moves_the_cut_to_the_first_completed_event():
-    from app.application.scene_suggestions import OutlineCutReview, keep_first_verified_cuts
-
-    stop = "chiếc cốc chạm bàn"
-    setup = "Lan nâng chiếc cốc trong tay."
-    repeated = "Lan đặt chiếc cốc lên bàn."
-    action = f"{setup} {repeated} Lan mỉm cười. Chiếc cốc chạm bàn."
-    scene = SimpleNamespace(action=action)
-    cases = [("chỗ khác", repeated, action), (stop, "Lan đặt lên bàn.", action),
-             (stop, repeated, f"{setup} Lan đưa chiếc cốc về phía bàn. Chiếc cốc chạm bàn.")]
-    for locked_event, sentence, expected in cases:
-        review = OutlineCutReview(problem="", earlier_cuts=[dict(scene=1, sentence=sentence, locked_event=locked_event)])
-        keep_first_verified_cuts([scene], {"final": [stop]}, review)
-        assert scene.action == expected
-
-
 def test_cut_repair_keeps_the_action_before_an_attached_sound_onset():
     from app.application.scene_suggestions import OutlineCutReview, before_cut
 
     action = "Lan nhấn nút phát, và âm thanh bắt đầu vang lên."
     assert before_cut([action], 0, "tiếng đầu tiên phát lại") == ["Lan nhấn nút phát."]
+    assert before_cut(["Lan đặt chiếc cốc lên bàn."], 0, "chiếc cốc chạm bàn") == ["Lan đưa chiếc cốc về phía bàn."]
     assert OutlineCutReview(problem="Không thấy lỗi. " * 60, scene=0).grounded_problem([], {}) is None
+
+
+def test_same_placement_before_the_required_prop_state_cannot_reach_writer():
+    from app.application.outline_cuts import action_cut_problems
+
+    cut = "Lan đặt chiếc hộp đã cài nắp xuống bàn"
+    scene = SimpleNamespace(action=f"Lan đặt hộp lên mặt bàn gỗ rồi cài nắp. {cut}.")
+    assert action_cut_problems([scene], {"final": [cut]}, None)
 
 
 @pytest.mark.parametrize(("stop", "action", "repeats"), [
@@ -270,6 +263,9 @@ def test_cut_repair_keeps_the_action_before_an_attached_sound_onset():
     ("tiếng đàn đầu tiên phát lại", "Tiếng đàn đầu tiên của bản thu vang lên.", True),
     ("tiếng đàn đầu tiên phát lại", "Tiếng chuông đầu tiên của đồng hồ vang lên.", False),
     ("tiếng đầu tiên phát lại", "Âm thanh bắt đầu vang lên từ loa.", True),
+    ("Lan dừng dịch cuốn sổ và giữ ngón tay đánh dấu trang", "Lan dừng dịch sổ.", True),
+    ("chiếc cốc chạm mặt bàn phía cửa", "Lan hạ chiếc cốc xuống mặt bàn ở phía cửa.", True),
+    ("chiếc cốc chạm mặt bàn phía cửa", "Lan hạ chiếc cốc đến gần mặt bàn ở phía cửa.", False),
 ])
 def test_cut_repetition_distinguishes_the_event_from_neighbors(stop, action, repeats):
     from app.application.outline_cuts import repeats_cut
