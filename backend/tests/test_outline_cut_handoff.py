@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -89,6 +90,35 @@ def test_generated_story_plan_cannot_replace_author_scene_count(project_client, 
     assert "Dùng ánh đèn bàn" in notes
 
 
+def test_story_plan_and_critic_keep_the_authored_scene_ending(project_client, monkeypatch):
+    client, provider = project_client
+    original = provider.request_structured
+    critic_inputs = []
+
+    def contradict(request):
+        response = original(request)
+        if request.stage == "planning":
+            response.output.story_plan.ending.final_image = "Lan đọc thư rồi chạy ra ngõ."
+        elif request.stage == "evaluation":
+            critic_inputs.append(request.input_text)
+        return response
+
+    monkeypatch.setattr(provider, "request_structured", contradict)
+    project = start_project(client)
+    url = f"/api/projects/{project['id']}"
+    project = client.put(url, json={**payload(project), "response_language": "vi",
+        "idea": "Lan mang một lá thư về nhà.", "constraints": ["Đúng hai cảnh.",
+        "Cảnh một kết khi Lan đặt phong thư còn niêm phong xuống bàn.",
+        "Cảnh hai, cha tự mở thư. Cắt ở tiếng giấy bật lên. Lan chưa đọc thư."]}).json()
+    project = develop_project(client, project)
+    parts = {section["title"]: section["content"] for section in project["draft"]["sections"]}
+    assert "phong thư còn niêm phong" in parts["Beginning"]
+    assert "cha tự mở thư" in parts["Middle"]
+    assert "tiếng giấy bật lên" in parts["Ending"] and "Lan chưa đọc thư" in parts["Ending"]
+    assert "chạy ra ngõ" not in parts["Ending"]
+    assert critic_inputs and all("chạy ra ngõ" not in evidence for evidence in critic_inputs)
+
+
 def test_generated_outline_reserves_exact_author_dialogue(project_client, monkeypatch):
     client, _ = project_client
     url, project = brief(client)
@@ -152,8 +182,14 @@ def test_outline_keeps_order_and_prop_state_from_saved_author_source(project_cli
     assert calls[0]["author_scene_requirements"] == {"1": [first], "2": [second, state]}
 
 
-@pytest.mark.parametrize("after", ["", " Người mẹ nhìn con."])
-def test_writer_checks_the_saved_action_cut(project_client, after):
+@pytest.mark.parametrize(("before", "after", "status"), [
+    ("", "", 200),
+    ("", " Người mẹ nhìn con.", 422),
+    ("Cuốn sách chạm mặt bàn phía sáng. ", "", 422),
+    ("Người mẹ hạ sách và chạm vào câu cuối. ", "", 422),
+    ("Cuốn sách chưa chạm mặt bàn phía sáng. ", "", 200),
+])
+def test_writer_checks_the_saved_action_cut(project_client, before, after, status):
     client, _ = project_client
     project = start_project(client)
     url = f"/api/projects/{project['id']}"
@@ -163,11 +199,11 @@ def test_writer_checks_the_saved_action_cut(project_client, after):
     project = develop_project(client, project)
     outline = client.post(url + "/scene-outline", json={"revision": project["revision"]}).json()
     saved = client.put(url, json=update(outline, [
-        {**scene("Chỗ đọc mới"), "action": "Cuốn sách vừa chạm mặt bàn phía sáng." + after},
+        {**scene("Chỗ đọc mới"), "action": before + "Cuốn sách vừa chạm mặt bàn phía sáng." + after},
     ])).json()
     response = client.post(url + "/screenplay", json={"revision": saved["revision"], "request_id": str(uuid4())})
-    assert response.status_code == (422 if after else 200)
-    if after:
+    assert response.status_code == status
+    if status == 422:
         assert "Cảnh 1" in response.json()["detail"]
 
 
@@ -195,9 +231,39 @@ def test_cut_review_requires_evidence_other_than_the_exact_valid_terminal_action
     scene = SimpleNamespace(action="Lan đặt tay lên nút chuông. " + ending, characters="Lan", goal="")
     review = OutlineCutReview(problem="Thiếu mốc cắt.", scene=1, requirement=requirement, evidence=ending)
     assert review.grounded_problem([scene], {"final": [requirement]}) is None
+    review.evidence = scene.action
+    assert review.grounded_problem([scene], {"final": [requirement]}) is None
     scene.action += " Lan quay lại."
     review.evidence = "Lan quay lại."
     assert review.grounded_problem([scene], {"final": [requirement]}) == "Cảnh 1. Thiếu mốc cắt."
+
+
+def test_grounded_review_moves_the_cut_to_the_first_completed_event():
+    from app.application.scene_suggestions import OutlineCutReview, keep_first_verified_cuts
+
+    stop = "chiếc cốc chạm bàn"
+    setup = "Lan nâng chiếc cốc trong tay."
+    repeated = "Lan đặt chiếc cốc lên bàn."
+    action = f"{setup} {repeated} Lan mỉm cười. Chiếc cốc chạm bàn."
+    scene = SimpleNamespace(action=action)
+    cases = [("chỗ khác", repeated, action), (stop, "Lan đặt lên bàn.", action),
+             (stop, repeated, f"{setup} Chiếc cốc chạm bàn.")]
+    for locked_event, sentence, expected in cases:
+        review = OutlineCutReview(problem="", earlier_cuts=[dict(scene=1, sentence=sentence, locked_event=locked_event)])
+        keep_first_verified_cuts([scene], {"final": [stop]}, review)
+        assert scene.action == expected
+
+
+@pytest.mark.parametrize(("stop", "action", "repeats"), [
+    ("Lan bấm dừng theo hiệu tay", "Lan nhanh chóng nhấn nút dừng trên máy.", True),
+    ("Lan bấm dừng máy chiếu", "Lan nhấn nút dừng đồng hồ.", False),
+    ("tiếng đàn đầu tiên phát lại", "Tiếng đàn đầu tiên của bản thu vang lên.", True),
+    ("tiếng đàn đầu tiên phát lại", "Tiếng chuông đầu tiên của đồng hồ vang lên.", False),
+])
+def test_cut_repetition_distinguishes_the_event_from_neighbors(stop, action, repeats):
+    from app.application.outline_cuts import repeats_cut
+
+    assert repeats_cut(action, stop) is repeats
 
 
 def test_numbered_section_keeps_its_own_action_cut():

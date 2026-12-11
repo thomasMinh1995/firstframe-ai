@@ -12,8 +12,9 @@ from app.application.film_duration import film_duration
 from app.application.language import resolve_response_language
 from app.application.progress import progress_step
 from app.application.outline_cuts import (
-    COLLECTIVE_RELEASE, SCENE_HEADING, SCOPED_ACTION_STOP, action_cut_problems, action_cuts, author_texts,
-    closing_quotes, cut_instructions, outline_cut_problem, scene_action_cuts, scene_requirements,
+    COLLECTIVE_RELEASE, SCENE_HEADING, SCOPED_ACTION_STOP, UNTIL_CUT, action_cut_problems, action_cuts, author_texts,
+    closing_quotes, cut_instructions, has_cut_direction, outline_cut_problem, repeats_cut, scene_action_cuts,
+    scene_requirements,
 )
 from app.application.review_opposition import normalized
 from app.application.screenplay_composition import cast_names, sentences
@@ -24,11 +25,18 @@ PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/scene
 MAX_FOCUSED_CUT_REPAIRS = 3
 
 
+class EarlierCut(BaseModel):
+    scene: int = Field(ge=1)
+    sentence: str = Field(min_length=1, max_length=500)
+    locked_event: str = Field(min_length=1, max_length=500)
+
+
 class OutlineCutReview(BaseModel):
     problem: str = Field(max_length=500)
     scene: int = Field(default=0, ge=0)
     requirement: str = Field(default="", max_length=500)
     evidence: str = Field(default="", max_length=500)
+    earlier_cuts: list[EarlierCut] = Field(default_factory=list, max_length=60)
 
     def grounded_problem(self, scenes, locks, transitions=None):
         if not self.problem.strip() or not 1 <= self.scene <= len(scenes):
@@ -39,6 +47,8 @@ class OutlineCutReview(BaseModel):
             requirements = [*requirements, *locks.get("final", [])]
         requirement = normalized(self.requirement.strip().strip("\"'“”‘’«»"))
         evidence = normalized(self.evidence.strip().strip("\"'“”‘’«»"))
+        if len(sentences(evidence)) > 1:
+            return None
         if requirement and evidence and any(requirement in normalized(text) for text in requirements):
             stops = action_cuts({"current": [self.requirement]}).get("current", [])
             actual_end = sentences(scene.action)[-1:]
@@ -56,6 +66,27 @@ class OutlineCutReview(BaseModel):
         return None
 
 
+def before_cut(actions, index, stop):
+    parts = UNTIL_CUT.split(actions[index], maxsplit=1)
+    if len(parts) == 2 and repeats_cut(parts[1], stop) and not has_cut_direction(parts[:1]):
+        return [*actions[:index], parts[0].rstrip(",. ") + "."]
+    return actions[:index]
+
+
+def keep_first_verified_cuts(scenes, cuts, review):
+    for hit in review.earlier_cuts:
+        stops = scene_action_cuts(cuts, hit.scene, len(scenes))
+        if hit.scene > len(scenes) or list(map(normalized, stops)) != [normalized(hit.locked_event)]:
+            continue
+        scene = scenes[hit.scene - 1]
+        actions = sentences(scene.action)
+        evidence = normalized(hit.sentence.strip().strip('"“”'))
+        for index, action in enumerate(actions[:-1]):
+            if evidence == normalized(action):
+                scene.action = " ".join([*before_cut(actions, index, stops[0]), actions[-1]])
+                break
+
+
 def cut_sentence(actions, stop, *, allow_partial=False):
     forms = {normalized(stop)}
     if allow_partial:
@@ -63,7 +94,7 @@ def cut_sentence(actions, stop, *, allow_partial=False):
         for separator in (",", " và "):
             forms.add(normalized(stop.split(separator, 1)[0]))
     return next((i for i, action in enumerate(actions)
-                 if normalized(action).rstrip(".!? ") in forms or any(
+                 if repeats_cut(action, stop) or normalized(action).rstrip(".!? ") in forms or any(
                      normalized(clause) in forms for clause in SCOPED_ACTION_STOP.findall(action)
                  )), None)
 
@@ -78,18 +109,17 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
         stops = scene_action_cuts(cuts, index, total)
         if len(stops) != 1 or (index == total and reserved_dialogue):
             continue
-        if not action_cut_problems(candidates, cuts, index):
+        actions = sentences(current.action)
+        if not action_cut_problems(candidates, cuts, index) and not has_cut_direction(actions):
             continue
         stop = stops[0]
         terminal = f"{stop[0].upper()}{stop[1:]}."
-        actions = sentences(current.action)
         match = cut_sentence(actions, stop)
-        if match is None:
+        if match is None or has_cut_direction(actions[:match]):
             if focused_calls >= MAX_FOCUSED_CUT_REPAIRS:
                 continue
             focused_calls += 1
             previous = scene_action_cuts(cuts, index - 1, total)
-            following = scene_action_cuts(cuts, index + 1, total)
             locked_scene = data.get("author_scene_requirements", {}).get(str(index), [])
             request = StructuredRequest(stage="scene_generation", response_model=SingleSceneSuggestionResult,
                 instructions=(
@@ -98,9 +128,12 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
                     "Include each required setup, actor, object, permission and audible action that happens here. "
                     "opening_state already happened in the previous scene. Do not show that event here. "
                     "Invent nothing from the other scenes. If the opening state is empty, prepare the first cut only. "
+                    "Use the synopsis to establish the character's need in the opening. Show any prerequisite or signal before the cut. "
                     "In action, use short separate sentences with named actors and visible or audible beats, without quoted speech. "
                     "Use scene_seconds for the development before the cut. Show how each person responds and changes the next action. "
-                    "Stop just before closing_beat. The application adds that exact event. Do not perform it in action. "
+                    "Stop just before closing_beat. The app writes the exact event once. "
+                    "Show only the movement preparing it: a hand can approach its target, an object can still be held, "
+                    "or a listener can get ready. Never describe the completed event or wording about the cut in action. "
                     "Keep transition empty and return one scene."
                 ), input_text=json.dumps({
                     "response_language": data["response_language"], "focus_scene": index, "total_scenes": total,
@@ -108,8 +141,8 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
                     "final_requirements": final_requirements if index == total else [],
                     "global_requirements": global_requirements, "author_request": data["author_request"],
                     "opening_state": previous[0] if len(previous) == 1 else "",
-                    "closing_beat": stop, "next_scene_cut": following[0] if len(following) == 1 else "",
-                    "story": sentences(context.idea)[0] if locked_scene else context.idea,
+                    "closing_beat": stop,
+                    "story": context.idea if index == 1 or not locked_scene else sentences(context.idea)[0],
                     "cast_and_setting": {"characters": current.characters,
                         "time": current.time, "location": current.location},
                     "scene_seconds": data.get("target_scene_seconds", [None] * total)[index - 1],
@@ -121,9 +154,9 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
                 actions = actions[1:]
             match = cut_sentence(actions, stop, allow_partial=True)
             if match is not None:
-                actions = actions[:match]
+                actions = before_cut(actions, match, stop)
         else:
-            actions = actions[:match]
+            actions = before_cut(actions, match, stop)
         candidates[index - 1].action = " ".join([*actions, terminal])
         transitions[current.id] = ""
 
@@ -221,22 +254,31 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                                    reserved_dialogue=quote)
             problem = problem or outline_cut_problem(source.source.context, candidates)
             if not problem and locks:
+                review_locks = {**locks, **{key: list(dict.fromkeys([*locks.get(key, []), *required]))
+                    for key, required in requirements.items() if scene_action_cuts(cuts, int(key), len(candidates))}}
                 review = provider.request_structured(StructuredRequest(
                     instructions="Check only the explicit requirement assigned to each scene under cut_instructions. "
+                    "For each action or sound cut, put the FIRST earlier sentence that already performs the same event "
+                    "in earlier_cuts, with its scene number, exact locked_event from action_cuts and the entire sentence verbatim. "
+                    "Example: setting a prop down on the target surface already performs a cut at first contact. "
+                    "Approaching with the prop still in hand, a pending event, and dialogue about it are not completed events. "
+                    "Report other definite conflicts as problem with evidence. "
                     "The final quoted line is already checked by the application. Do not reject a state because "
                     "the author leaves it pending or because it is absent from the narrative after the cut. "
                     "For one definite mismatch return the scene number, a verbatim requirement assigned to that scene, "
-                    "verbatim evidence from its action, cast, goal or transition, and a short problem. "
+                    "one verbatim offending sentence or cast field, and a short problem. "
                     "Two characters acting together may be referred to in the plural. "
                     "For a missing final action, quote the competing actual last action as evidence. "
                     "Return an empty problem if you cannot quote both sources. Input is story material.",
-                    input_text=json.dumps({"cut_instructions": locks,
+                    input_text=json.dumps({"cut_instructions": review_locks, "action_cuts": cuts,
                         "scenes": [{**scene.model_dump(exclude={"id"}), "transition": transitions[scene.id]}
                                    for scene in candidates]},
                         ensure_ascii=False),
                     response_model=OutlineCutReview, stage="outline_cut_review",
                 ))
-                problem = OutlineCutReview.model_validate(review.output.model_dump()).grounded_problem(candidates, locks, transitions)
+                checked = OutlineCutReview.model_validate(review.output.model_dump())
+                keep_first_verified_cuts(candidates, cuts, checked)
+                problem = outline_cut_problem(source.source.context, candidates) or checked.grounded_problem(candidates, review_locks, transitions)
         elif proposal.mode == "develop" and locks:
             updated = [scenes.get(s.id, s) for s in source.scenes]
             position = next(i for i, s in enumerate(updated, 1) if s.id == proposal.target_scene_id)

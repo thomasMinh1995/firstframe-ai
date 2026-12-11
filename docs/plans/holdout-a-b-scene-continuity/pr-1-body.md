@@ -1,18 +1,18 @@
 ## Thay đổi
 
-- Nếu một cảnh sinh mới hụt điểm cắt, dùng yêu cầu đúng cảnh và trạng thái vào để sửa riêng. Giữ bản đạt, giới hạn số lượt gọi sửa riêng và kiểm lại dàn cảnh theo brief.
-- Gắn hành động hoặc âm thanh cuối đúng một lần. Với cảnh có mốc đã qua kiểm tra, Writer giữ diễn tiến đã áp dụng và thêm diễn xuất hoặc thoại trước điểm cắt.
+- Giữ diễn tiến đã khóa theo cảnh trong Story Plan trước checkpoint và critic. Dàn cảnh dùng yêu cầu đúng cảnh để sửa phần thiếu hoặc vượt mốc.
+- Kiểm mốc bị diễn lại và chỉ dẫn lẫn trong hành động trước Writer. Chỉ thu ngắn đề xuất AI khi tìm được lần diễn ra đầu với dẫn chứng gắn đúng câu và mốc. Writer giữ các hành động đã duyệt, đưa diễn xuất và thoại vào trước điểm cắt.
 
 ## Đỏ và xanh
 
-Trên `52a9b4c`, sửa riêng cảnh lỗi vẫn trả 422 và Writer chưa dùng nhịp đã duyệt cho kết bằng âm thanh trên dàn cảnh AI. Hai hồi quy qua trên ứng viên sau sửa. Chạy 83 kiểm thử handoff, dàn cảnh, kết phim ngắn, luồng tạo nháp và ngân sách ngữ cảnh. Hai hồi quy bổ sung kiểm góp ý diễn đạt lại mốc và reviewer trích chính điểm cắt đã khớp.
+Trên `12e29e4`, Story Plan nhận kết trái brief và endpoint Writer nhận 200 khi còn nhịp chạm lặp hoặc chỉ dẫn. Các hồi quy chuyển xanh. Giữ kiểm thử cùng nguồn, khác âm thanh/đạo cụ, hậu tố đồng thời, thiếu mốc và sửa đúng cảnh.
 
 ## Kiểm tra
 
-`pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check`. Browser 320/390 px, 48/48 trên SQLite tạm. A/B chấm riêng theo metric v1 và so bản đã lưu với Langfuse. Bằng chứng ca kiểm cuối giữ ngoài Git.
+Chạy pytest backend. `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check`. Browser 320/390 px đạt 48/48 qua SQLite tạm. A/B chạy từ brief gốc đến PDF, đối chiếu checkpoint Langfuse và Dataset. Bằng chứng ca kiểm cuối nằm ngoài Git. Điều kiện squash là 5/5 mốc theo metric v1 và toàn bộ CI xanh.
 
 ## Phạm vi diff
 
-248 dòng thêm và xóa, gồm code, kiểm thử và plan.
+471 dòng thêm và xóa, gồm code, kiểm thử và plan.
 
 Closes #330

@@ -21,6 +21,13 @@ COLLECTIVE_RELEASE = re.compile(
     r"\b(?:cả hai|hai người|hai bố con|hai cha con|hai mẹ con|họ)\s+"
     r"(?:(?:cùng|đồng thời) )?(?:buông|thả|rời) tay\b", re.I,
 )
+OUTLINE_DIRECTION = re.compile(
+    r"\b(?:chạm vào|ở đúng|gắn vào|đặt vào|chèn vào|viết) (?:câu|khối|dòng) cuối\b"
+    r"|\b(?:mốc|điểm) (?:cắt|dừng)\b|\b(?:chỉ dẫn|ghi chú) (?:cho |của )?writer\b", re.I,
+)
+STOP_BUTTON = re.compile(r"\b(?:bấm|nhấn|ấn) (?:vào )?(?:nút )?(?:dừng|ngừng)\b")
+FIRST_SOUND = re.compile(r"\b(?:tiếng|âm thanh)(.{0,48}?) đầu tiên\b.*?\b(?:vang|phát|cất)\b")
+UNTIL_CUT = re.compile(r"[, ]+(?:cho )?(?:đến|tới) khi ", re.I)
 
 
 def author_texts(context):
@@ -78,6 +85,59 @@ def scene_action_cuts(cuts, index, total):
     return list(dict.fromkeys([*stops, *cuts.get("final", [])])) if index == total else stops
 
 
+def authored_plan_sections(context):
+    requirements = scene_requirements(context)
+    locks = cut_instructions(context)
+    cuts = action_cuts(locks)
+    if not cuts:
+        return {}
+    low, high = scene_count_bounds(context)
+    scope = [requirements.get(str(index), []) for index in range(1, low + 1)]
+    if low != high or low < 2 or not all(scope) or any(
+        len(scene_action_cuts(cuts, index, low)) != 1 for index in range(1, low + 1)
+    ):
+        return {}
+    ending = [*scope[-1], *locks.get("final", [])]
+    middle = [text for group in scope[1:-1] for text in group]
+    if low == 2:
+        middle, ending = [], [*locks.get("final", [])]
+        for text in scope[-1]:
+            marker = NUMBERED_STOP.search(text) or SCOPED_ACTION_STOP.search(text)
+            middle.append(text[:marker.start()].strip() if marker else text)
+            if marker:
+                ending.insert(0, text[marker.start():].strip())
+    return {name: content for name, parts in zip(("Beginning", "Middle", "Ending"), (scope[0], middle, ending))
+            if 0 < len(content := " ".join(filter(None, parts))) <= 10000}
+
+
+def repeats_cut(action, stop):
+    """Match literal and narrowly recognizable Vietnamese variants of a performed cut."""
+    text = normalized(action).rstrip(".!? ")
+    beat = normalized(stop)
+    parts = UNTIL_CUT.split(text, maxsplit=1)
+    if len(parts) == 2 and parts[1] == beat:
+        return not re.search(r"\b(?:định|muốn|sẽ)\b", parts[0])
+    modifiers = r"\b(?:vừa|nhanh chóng|lập tức) "
+    plain_text, plain_beat = (re.sub(modifiers, "", value) for value in (text, beat))
+    if plain_text == plain_beat:
+        return True
+    before = STOP_BUTTON.search(plain_beat)
+    after = STOP_BUTTON.search(plain_text)
+    if before and after:
+        target = re.split(r"[,;]|\b(?:theo|rồi|và|trên|ở|khi|lúc|sau|để)\b",
+                          plain_beat[before.end():], maxsplit=1)[0].strip()
+        return (plain_beat[:before.start()] == plain_text[:after.start()]
+                and (not target or plain_text[after.end():].lstrip().startswith(target)))
+    expected = FIRST_SOUND.search(beat)
+    actual = FIRST_SOUND.search(text)
+    return bool(expected and actual and expected[1].strip() in ("", actual[1].strip())
+                and not re.search(r"\b(?:chưa|không|sắp|sẽ)\b", text[:actual.end()]))
+
+
+def has_cut_direction(actions):
+    return any(OUTLINE_DIRECTION.search(action) or SCOPED_ACTION_STOP.match(action) for action in actions)
+
+
 def action_cut_problems(scenes, cuts, target):
     if not cuts:
         return []
@@ -89,7 +149,7 @@ def action_cut_problems(scenes, cuts, target):
             continue
         for stop in scene_action_cuts(cuts, index, len(scenes)):
             beat = normalized(stop)
-            if actions[-1:] != [beat] or actions.count(beat) != 1:
+            if actions[-1:] != [beat] or any(repeats_cut(action, stop) for action in actions[:-1]):
                 problems.append(f"Cảnh {index}. Hãy dùng đúng mốc kết ‘{stop}’ một lần, ở cuối diễn tiến.")
             elif any(beat in other and beat not in assigned for other, assigned in zip(actions_by_scene, expected)):
                 problems.append(f"Cảnh {index}. Hãy bỏ mốc kết ‘{stop}’ khỏi cảnh khác.")
@@ -122,6 +182,8 @@ def outline_cut_problem(context, scenes, *, target=None):
                     actions, _ = _split_closing(scene.action, quote, cast_names([scene]))
                 except SceneSourceConflict as error:
                     return f"Cảnh {index}. {error}"
+        if has_cut_direction(actions):
+            return f"Cảnh {index}. Hãy bỏ chỉ dẫn viết hoặc điểm cắt khỏi phần diễn tiến."
         stops = [beat for text in texts for number, beat in NUMBERED_STOP.findall(text)
                  if (int(number) if number.isdecimal() else WORDS[number.casefold()]) == index]
         for cue in HAND_STOPS:
