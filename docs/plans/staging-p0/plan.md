@@ -112,6 +112,16 @@ Kết quả trước khi mở PR trên checkout cách ly, dùng SQLite tạm và
 - Backend đạt 1.078, bỏ qua 1. Frontend, browser mobile 48/48 và Compose smoke HTTPS đạt. Cập nhật tài liệu kế hoạch có RED/GREEN N/A. Kiểm liên kết, nhánh và phụ thuộc với GitHub.
 - [PR #369](https://github.com/thomasMinh1995/firstframe-ai/pull/369) đã qua tự review và 5/5 kiểm tra áp dụng trên `24fb99ae43282e220b855b5ec3b17808baed0fdf`. Squash vào dev tại `0a4d84a1de8ce01ff0ce681ab5b8ffa0b0241825` ngày 12/12/2026. Tổng 467 dòng. [Deploy staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/48950527157) đạt, đã kiểm hai image cùng SHA.
 
+## #349 · Chốt bản chuẩn Gemini trước khi sửa bộ kiểm
+
+Nhánh `evaluation/compare-gemini-outline-review` → dev tại `69ff9df735a77fd8ac15422c8d9a95ebc0b9aad6` sau [#379](https://github.com/thomasMinh1995/firstframe-ai/pull/379) và #348. Dự toán 220 dòng. PR đo và ghi nhận kết quả. RED/GREEN cho thay đổi hành vi ứng dụng không áp dụng. Dùng lại `scripts.outline_replay` và bộ kiểm tại SHA gốc.
+
+- Đóng băng ba request A/B trước khi đo, giữ đúng chín mã băm đầu vào, prompt và schema, timeout 180 giây. Chỉ gửi dữ liệu của bước kiểm dàn cảnh. Đáp án, phiếu đọc và đối chứng nằm riêng trên máy QA. Chặn nếu billing bật hoặc sai phiên bản, project hay cấu hình. Không tự gửi lại.
+- Chạy ba yêu cầu bằng Gemini trong tiến trình riêng, mỗi mẫu có một trace. Đọc lại metadata, đối chiếu SHA, mã băm, môi trường, model và số token. Ghi lỗi và bằng chứng thiếu. Không thay đổi provider của ứng dụng.
+- Chấm ngoại tuyến với metric v1 cho từng phản hồi, đối chiếu năm model khi có đủ bằng chứng. Kiểm checksum, liên kết, hồi quy, frontend và mobile. Không đưa nội dung kiểm cuối, khóa hoặc đầu ra thô vào Git.
+
+Đã chạy một lượt mỗi mẫu trên staging sau khi xử lý lỗi ổ chứa image đầy và triển khai lại đúng 69ff9df. JSON và schema 3/3, bắt đúng 0/3, bỏ sót 3/3. Khớp 15/15 mã băm và 9/9 trường token trên 3 trace. Dùng [#380](https://github.com/thomasMinh1995/firstframe-ai/pull/380) tại `53ca7f6` so lại 18 kết quả ngoại tuyến. Cả 15 cặp khác môi trường hay cấu hình, giữ riêng số liệu. Backend 1.251 đạt và 1 bỏ qua, nhóm liên quan 65/65, frontend 37 bộ, mobile 48/48. Đã kiểm từng liên kết trace. Xem [báo cáo](../../testing/gemini-outline-review-v1.md). Bộ kiểm giữ nguyên đến khi có quyết định về #350.
+
 ## #348 · Cấp cấu hình Gemini cho backend staging
 
 Base dev `fe12c711c0eb0a235c76b5dc0467f1e912c9cefb` sau #339, #345 và #347. [#373](https://github.com/thomasMinh1995/firstframe-ai/pull/373) đạt 5/5 ở `b8fbece742e7c060231d0a6e84b927510345f33b`, squash `34e979db11d1b16d0e63f74a735e9932d84dadeb`. [#374](https://github.com/thomasMinh1995/firstframe-ai/pull/374) đạt 4/4 ở `6715daf296148ff329ae6ec95a5d0f4ab365d081`, squash vào base trên.
