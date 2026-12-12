@@ -29,6 +29,7 @@ export FIRSTFRAME_LANGFUSE_ENABLED=true LANGFUSE_BASE_URL=https://trace.example.
 export LANGFUSE_PUBLIC_KEY=offline-public LANGFUSE_SECRET_KEY=offline-secret
 "${compose[@]}" config --quiet
 "${compose[@]}" up --build --wait --wait-timeout 60
+"${compose[@]}" exec -T backend python -m scripts.workflow_readback --help >/dev/null
 "${compose[@]}" exec -T backend python -c '
 import os
 import langfuse

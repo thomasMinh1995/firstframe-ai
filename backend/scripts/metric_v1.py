@@ -178,16 +178,19 @@ def score_run(directory, capture, case, sheet):
     if not scenes or [s["number"] for s in scenes] != list(range(1, len(scenes) + 1)):
         raise ValueError("Expected numbered reference scenes")
     stages = evidence["stages"]
-    snapshots = {s: read_snapshot(root, entry.get("snapshot")) for s, entry in stages.items()}
-    for stage, entry in stages.items():
-        if entry.get("complete", True) is not True:
+    snapshots = {s: read_snapshot(root, e.get("snapshot")) if e.get("complete", True) is True else None
+                 for s, e in stages.items()}
+    if not ((snapshots["story_plan"] or {}).get("draft") or {}).get("sections"):
+        snapshots["story_plan"] = None
+    for stage in ("outline_approved", "writer"):
+        output = (snapshots[stage] or {}).get("scenes")
+        if not output or stage == "writer" and not all(s.get("blocks") for s in output):
             snapshots[stage] = None
     brief = snapshots["brief"]
     if brief and any(brief.get(k) != case[k] for k in ("idea", "constraints")):
         raise ValueError("Case and saved brief differ")
     missing = [s for s in STAGES if not snapshots[s]]
-    errors = [s for s in STAGES if stages[s]["trace_status"] == "mismatch"]
-    errors.extend(f["stage"] for f in evidence["findings"])
+    errors = [f["stage"] for f in evidence["findings"]]
     pages = {}
     pdf = stages["pdf"]
     linked = pdf_status(root, pdf, snapshots["writer"], snapshots["pdf"])
@@ -211,9 +214,7 @@ def score_run(directory, capture, case, sheet):
     result["failure_stage"] = capture.get("last_step") if capture.get("failure") else None
     result["unverified_stages"] = evidence.get("unverified_stages", list(STAGES))
     result["technical_drift"] = evidence["first_drift"]
-    first = None
-    by_stage = {}
-    gap = not brief
+    first, by_stage, gap = None, {}, not brief
     for stage in STAGES[1:]:
         scored = score_stage(stage, case, sheet, snapshots[stage], pages if stage == "pdf" else None)
         by_stage[stage] = {**stages[stage], "snapshot_status": stages[stage]["status"], **scored}

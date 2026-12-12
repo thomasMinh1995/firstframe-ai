@@ -188,6 +188,7 @@ def test_no_false_pdf_failure_if_reader_cannot_find_a_following_block(tmp_path):
     assert result["stages"]["writer"]["status"] == "fail"
     assert result["stages"]["pdf"]["marks"]["1/stop"]["label"] == "unverified"
 
+
 @pytest.mark.parametrize("file,stage", [("raw.json", "outline_proposed"), ("accepted.json", "outline_approved")])
 def test_reversed_outline_action_overrules_pass(tmp_path, file, stage):
     data = sample(tmp_path)
@@ -202,3 +203,13 @@ def test_empty_reference_is_not_grounded(tmp_path):
     capture, case, sheet = sample(tmp_path)
     sheet["ratings"]["writer/1/stop"]["evidence"] = [None]
     assert assess(tmp_path, capture, case, sheet)["continuity"] == "unverified"
+
+
+@pytest.mark.parametrize("file,partial", [("plan", {"draft": {}}), ("accepted", {"id": "o1"}),
+                                          ("writer", {"id": "w1"}), ("writer", {"scenes": [{"id": "s1"}]})])
+def test_partial_snapshot_is_not_a_verdict(tmp_path, file, partial):
+    data = sample(tmp_path)
+    write(tmp_path, file + ".json", partial)
+    result = assess(tmp_path, *data)
+    assert result["technical"] == "fail" and result["continuity"] == "unverified"
+    assert result["stages"]["outline_proposed"]["status"] == "pass"

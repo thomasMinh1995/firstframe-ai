@@ -1,6 +1,6 @@
 # Phiếu QA kịch bản gia đình theo metric v1
 
-Dùng [hồ sơ từng bước](golden-run-evidence.md), một ca đã duyệt từ [golden v1](../../demo/evaluations/family-short-film-golden-v1/README.md) và phiếu riêng của từng người đọc hoặc công cụ. Chỉ chạy trong thư mục QA, đã cài requirements-dev. Không đưa phiếu hoặc đáp án kiểm cuối vào Git.
+Dùng [hồ sơ từng bước](golden-run-evidence.md), một ca đã duyệt từ [golden v1](../../demo/evaluations/family-short-film-golden-v1/README.md) và phiếu riêng của từng người đọc hoặc công cụ. Trong container backend staging chỉ chạy `python -m scripts.workflow_readback` theo hướng dẫn đọc trace. Chuyển tệp metadata về thư mục riêng của lượt QA. Chạy lệnh chấm dưới đây từ `backend/` trong checkout cùng SHA, đã cài requirements-dev. Không đưa phiếu hoặc đáp án kiểm cuối vào Git.
 
 ```sh
 umask 077
@@ -19,13 +19,8 @@ python -m scripts.metric_v1 "$RUN/capture.json" "$RUN/case.json" "$RUN/sheet.jso
 Ví dụ trích một dòng của `ratings` trong ca hư cấu
 
 ```json
-{
-  "pdf/1/stop": {
-    "label": "pass",
-    "note": "Con hạ bút. Cảnh cắt ngay tại đó.",
-    "evidence": [{"block": "b2", "quote": "Con đặt bút xuống.", "page": 1}]
-  }
-}
+{"pdf/1/stop": {"label": "pass", "note": "Cắt khi con hạ bút.",
+                "evidence": [{"block": "b2", "quote": "Con đặt bút xuống.", "page": 1}]}}
 ```
 
 ## Đọc kết quả
