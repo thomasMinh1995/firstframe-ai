@@ -74,6 +74,8 @@ Thử đúng một yêu cầu hư cấu kiểu `OutlineCutReview` với Gemini s
 - Chạy `python -m pytest -q tests/test_gemini_provider.py` trước sửa. Dự kiến factory từ chối Gemini. Sau sửa, so request HTTP với instructions, input, schema, model và timeout từng bước. Xác thực bằng model Pydantic gốc. Chặn kết quả rỗng, sai, bị chặn hoặc bị cắt. Kiểm không gửi lại khi timeout, 402 hoặc 429.
 - Đối chiếu provider, phiên bản model, ID phản hồi và số token với trace giả. Kiểm checkpoint Story Plan bằng SQLite tạm, tiếp tục sau lượt gọi chưa rõ kết quả, hồi quy OpenAI, Ollama và bộ kiểm giao diện. Ghép thử với #339 trong checkout QA riêng. Không cấp secret vào VM trước #348.
 
+Kết quả ban đầu trên dev có 26/27 trượt. Auto vẫn chọn Ollama khi thiếu khóa OpenAI. Sau sửa 27/27 đạt. Kiểm bổ sung phát hiện prompt hoặc ứng viên báo bị chặn dù JSON hợp lệ. Đã xử lý và đạt 34/34 ca riêng, 182/182 với hồi quy và 1.123 kiểm thử backend. Ca ghép với #339 trượt khi mất hậu tố phiên bản model, đã sửa trên nhánh #339. Kiểm lại cho thấy đủ số token, SHA, ID, phiên bản, không có dữ liệu riêng và vẫn còn checkpoint sau lỗi 429 mô phỏng.
+
 ## PR 1 · #337
 
 Chuẩn hóa lựa chọn cấu hình tại backend và Compose, giữ mặc định local. Staging cho phép tắt AI, giữ Google Login.
