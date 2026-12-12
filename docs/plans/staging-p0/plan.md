@@ -6,7 +6,9 @@ Mỗi dòng là một PR dự kiến. Tách nhỏ và bổ sung mẫu trước k
 
 ### #338 · QA trên dev `0a4d84a1de8ce01ff0ce681ab5b8ffa0b0241825`
 
-Thử công cụ QA gửi đúng một trace hư cấu đến project Hobby Tokyo, đọc lại đúng ID và nhãn. So với lịch sử local trước và sau. Test `test_langfuse_setup.py` kiểm hành vi thiếu cấu hình, đích sai, dữ liệu đọc lại không đúng. Không sửa backend của #339. Hai test đỏ vì chưa có công cụ `scripts.langfuse_setup`. Sau sửa 2/2 đạt. Chưa cấp cặp khóa riêng và chưa đọc lại trace thật. Chưa đủ điều kiện bắt đầu #339.
+Thử công cụ QA gửi đúng một trace hư cấu đến project Hobby Tokyo, đọc lại đúng ID và nhãn. So với lịch sử local trước và sau. Test `test_langfuse_setup.py` kiểm hành vi thiếu cấu hình, đích sai, dữ liệu đọc lại không đúng. Không sửa backend của #339. Hai test đỏ vì chưa có công cụ `scripts.langfuse_setup`. Sau sửa 2/2 đạt.
+
+[PR #370](https://github.com/thomasMinh1995/firstframe-ai/pull/370) đạt 4/4 kiểm tra trên `676ae6b6e7341a1927f2b27148e3d2b411bc642a`. Đã gửi và đọc lại một trace hư cấu cùng ID, môi trường `staging` và hai nhãn `benchmark`, `qa-338`. Lịch sử local vẫn có 105 trace và 1.898 sự kiện, dấu kiểm không đổi. Cập nhật bằng chứng chỉ đổi tài liệu. Kiểm lại CI trước squash vào dev để mở #339.
 
 ## Thứ tự triển khai
 
