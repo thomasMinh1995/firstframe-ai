@@ -6,7 +6,16 @@ mountpoint -q "$root/data" || { echo "Mount the staging Persistent Disk at $root
 test -d "$root/data/backend"
 mkdir -p "$root/releases"
 release=$(mktemp -d "$root/releases/release.XXXXXX")
-tar -xf "$1" -C "$release"
+tar --no-same-owner --no-overwrite-dir -xf "$1" -C "$release"
+# These variables arrive over SSH stdin after the build. Keep them with this release for rollback.
+if [[ -n "${lf_url:-}" ]]; then
+  chmod 600 "$release/staging.env"
+  {
+    printf 'FIRSTFRAME_LANGFUSE_ENABLED=true\nLANGFUSE_BASE_URL=%s\n' "$lf_url"
+    printf 'LANGFUSE_PUBLIC_KEY=%s\nLANGFUSE_SECRET_KEY=%s\n' "$lf_public" "$lf_secret"
+  } >> "$release/staging.env"
+  unset lf_url lf_public lf_secret
+fi
 docker image load --input "$release/images.tar.gz"
 rm "$release/images.tar.gz"
 previous=$(readlink "$root/current" || true)

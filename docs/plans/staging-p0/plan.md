@@ -10,13 +10,21 @@ Thử công cụ QA gửi đúng một trace hư cấu đến project Hobby Toky
 
 [PR #370](https://github.com/thomasMinh1995/firstframe-ai/pull/370) đạt 4/4 kiểm tra trên `676ae6b6e7341a1927f2b27148e3d2b411bc642a`. Đã gửi và đọc lại một trace hư cấu cùng ID, môi trường `staging` và hai nhãn `benchmark`, `qa-338`. Lịch sử local vẫn có 105 trace và 1.898 sự kiện, dấu kiểm không đổi. Cập nhật bằng chứng chỉ đổi tài liệu. Kiểm lại CI trước squash vào dev để mở #339.
 
+[PR #370](https://github.com/thomasMinh1995/firstframe-ai/pull/370) đã squash vào dev ở `14cd07f3c8fabd3d6566877e12587aedc7441ca5` sau 4/4 kiểm tra trên `aae307a6c55abc943e514a7edb4cb4437478c541`. [PR #371](https://github.com/thomasMinh1995/firstframe-ai/pull/371) đã squash ở `9a1e0abaef00a9bef2ec5152615eac8e5d08409f` sau 4/4 kiểm tra trên `e031e18af3f95ed54558f00866aa1fa1bef22156`.
+
+### #339 · Kết nối backend từ dev `9a1e0abaef00a9bef2ec5152615eac8e5d08409f`
+
+- Nhánh `feat/connect-staging-backend-to-langfuse` → dev sau #337 và #338. Dự toán 475 dòng. Chỉ cấu hình SDK và lọc trên đường trace Story Plan đang có. Chưa mở dữ liệu toàn văn, đổi provider hoặc thêm bước sinh.
+- Chạy `python -m pytest -q tests/test_langfuse_export.py` với DB tạm trước sửa. Dự kiến staging bỏ qua HTTPS và nhận nhầm loopback. Sau sửa kiểm origin, ID, SHA, phản hồi thô, lỗi, mã đánh dấu, tắt trace và mất kết nối mà vẫn có checkpoint.
+- Chạy `bash deploy/staging/smoke.sh` với khóa giả và thử một trace hư cấu từ image qua HTTPS. Chỉ xác nhận khi đọc được đúng dữ liệu. Backend nhận khóa tại runtime, tách khỏi image, frontend và gói phát hành. Có thể đổi máy chủ qua cấu hình.
+
 ## Thứ tự triển khai
 
 | PR | Issue | Nhánh → dev | Chờ | Dòng | Kiểm trước sửa → nghiệm thu |
 | --- | --- | --- | --- | ---: | --- |
 | 1 | #337 | `chore/define-local-staging-benchmark-config` | — | 420 | `runtime_profiles` · Staging tự chọn Ollama → từ chối cấu hình ngầm, giữ login và lưu dự án |
 | 2 | #338 | `infra/provision-staging-langfuse` | #337 | 140 | `langfuse_setup` · Chưa có project riêng → dùng Langfuse Cloud Hobby, gửi và đọc lại trace QA qua HTTPS, giữ lịch sử local |
-| 3 | #339 | `feat/connect-staging-backend-to-langfuse` | #337, #338 | 325 | `langfuse_export` · SDK thiếu trong image → xác nhận HTTPS, lọc dữ liệu, đúng ID và SHA, chịu được lỗi exporter |
+| 3 | #339 | `feat/connect-staging-backend-to-langfuse` | #337, #338 | 475 | `langfuse_export` · SDK thiếu trong image → xác nhận HTTPS, lọc dữ liệu, đúng ID và SHA, chịu được lỗi exporter |
 | 4 | #340 | `feat/trace-brief-to-pdf-workflow` | #339 | 445 | `workflow_trace` · Thiếu liên kết ngoài Plan → theo dõi cả luồng tự động và từng bước, gồm các lần thử lại |
 | 5 | #341 | `qa/verify-trace-and-checkpoint-consistency` | #340 | 280 | `golden_run_evidence` · Đổi checkpoint hoặc PDF → phát hiện đúng sai lệch và ảnh thiếu |
 | 6 | #342 | `evaluation/score-scene-continuity-metric-v1` | #341 | 390 | `metric_v1` · Thiếu dẫn chứng → chưa xác minh, mốc trượt không bị điểm nội dung che lấp |

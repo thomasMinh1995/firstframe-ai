@@ -1,6 +1,9 @@
 **
 !backend/
 !backend/requirements.txt
+!backend/requirements-langfuse.txt
+!backend/scripts/
+!backend/scripts/langfuse_smoke.py
 !backend/app/
 !backend/app/**
 !domains/

@@ -2,7 +2,7 @@ Closes #339
 
 Cài SDK Langfuse trong image backend triển khai từ `dev`. Cấu hình kết nối qua Docker Compose để có thể đổi máy chủ mà không sửa luồng tạo kịch bản.
 
-- Nhánh `feat/connect-staging-backend-to-langfuse` → `dev`. Dự toán 325 dòng. Chờ #337, #338.
+- Nhánh `feat/connect-staging-backend-to-langfuse` → `dev`. Base `9a1e0abaef00a9bef2ec5152615eac8e5d08409f` sau #337, #338. Dự toán 475 dòng.
 - Kiểm `langfuse_export` · SDK thiếu trong image → xác nhận HTTPS, lọc dữ liệu, đúng ID và SHA, chịu được lỗi exporter.
 - SHA, RED/GREEN, bằng chứng, kiểm giao diện và tổng dòng thực tế sẽ được cập nhật trước khi mở PR.
 
