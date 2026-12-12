@@ -73,6 +73,10 @@ def export_fields(data):
                 safe["metadata"][key] = meta[key]
         if data.get("model") and data["model"] == os.getenv(options[provider]):
             safe["model"] = data["model"]
+    configured = os.getenv("GEMINI_MODEL", "").strip()
+    model = data.get("model", "")
+    if configured and re.fullmatch(re.escape(configured) + r"-(?:\d{3}|\d{4}-\d{2}-\d{2})", model):
+        safe["model"] = model
     usage = data.get("usage_details")
     if isinstance(usage, dict):
         counts = {k: usage[k] for k in ("input", "output", "reasoning", "total")

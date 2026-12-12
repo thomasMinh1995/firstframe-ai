@@ -168,3 +168,12 @@ def test_only_numeric_token_counts_reach_langfuse(staging):
     assert tracing.export_fields(
         {"usage_details": {"input": -1, "output": False, "total": MARKERS[2]}}
     ) == {}
+
+
+def test_pin_gemini_version_to_configured_model(monkeypatch, staging):
+    model = "gemini-3.5-flash-lite"
+    monkeypatch.setenv("GEMINI_MODEL", model)
+    version = {"model": model + "-001"}
+    assert tracing.export_fields(version) == version
+    for unsafe in (model + "-" + MARKERS[0], "different-001", MARKERS[1]):
+        assert tracing.export_fields({"model": unsafe}) == {}
