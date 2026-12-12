@@ -1,0 +1,55 @@
+services:
+  frontend:
+    image: firstframe-staging-frontend:${FIRSTFRAME_SHA:?Set the release SHA}
+    build:
+      context: .
+      dockerfile: deploy/staging/frontend.Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: https://${STAGING_HOST:?Set the HTTPS hostname}
+        NEXT_PUBLIC_FIREBASE_API_KEY: ${FIREBASE_API_KEY:?Set the Firebase web API key}
+        NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${FIREBASE_AUTH_DOMAIN:?Set the Firebase auth domain}
+        NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:?Set the Firebase project ID}
+        NEXT_PUBLIC_FIREBASE_APP_ID: ${FIREBASE_APP_ID:?Set the Firebase web app ID}
+      labels:
+        org.opencontainers.image.revision: ${FIRSTFRAME_SHA}
+    restart: unless-stopped
+
+  backend:
+    image: firstframe-staging-backend:${FIRSTFRAME_SHA}
+    build:
+      context: .
+      dockerfile: deploy/staging/backend.Dockerfile
+      labels:
+        org.opencontainers.image.revision: ${FIRSTFRAME_SHA}
+    environment:
+      AUTH_MODE: google
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}
+      CORS_ORIGINS: https://${STAGING_HOST}
+      DATASET_RECORDING: "off"
+    volumes:
+      - type: bind
+        source: ${STAGING_DATA_DIR:?Set the directory on the staging disk}
+        target: /app/backend/.data
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=3).close()"]
+      interval: 3s
+      timeout: 4s
+      retries: 10
+    restart: unless-stopped
+
+  proxy:
+    image: caddy:2-alpine
+    environment:
+      STAGING_HOST: ${STAGING_HOST}
+    ports:
+      - ${STAGING_HTTP_BIND:-80:80}
+      - ${STAGING_HTTPS_BIND:-443:443}
+    volumes:
+      - ./deploy/staging/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    restart: unless-stopped
+
+volumes:
+  caddy-data:
