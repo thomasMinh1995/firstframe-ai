@@ -79,11 +79,16 @@ jobs:
           service_account: ${{ vars.GCE_DEPLOY_SERVICE_ACCOUNT }}
       - uses: google-github-actions/setup-gcloud@v3
       - name: Deploy and check HTTPS
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GCE_PROJECT: ${{ vars.GCE_PROJECT }}
           GCE_ZONE: ${{ vars.GCE_ZONE }}
           GCE_VM: ${{ vars.GCE_VM }}
+          LF_ENABLED: ${{ vars.FIRSTFRAME_LANGFUSE_ENABLED }}
+          LF_URL: ${{ vars.LANGFUSE_BASE_URL }}
+          LF_PUBLIC: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
+          LF_SECRET: ${{ secrets.LANGFUSE_SECRET_KEY }}
         run: |
           current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev" --jq .object.sha)
           if [[ "$current" != "$GITHUB_SHA" ]]; then
@@ -93,5 +98,12 @@ jobs:
           remote=".firstframe-staging-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tar"
           flags=(--quiet --project "$GCE_PROJECT" --zone "$GCE_ZONE" --tunnel-through-iap)
           gcloud compute scp "${flags[@]}" "$RUNNER_TEMP/staging.tar" "$GCE_VM:$remote"
-          gcloud compute ssh "${flags[@]}" "$GCE_VM" --command="sudo -n bash -s -- \"\$HOME/$remote\"" < deploy/staging/install.sh
+          {
+            if [[ "$LF_ENABLED" == true ]]; then
+              [[ "$LF_URL" =~ ^https://[[:alnum:].-]+(:[0-9]+)?/?$ ]] || exit 1
+              [[ "$LF_PUBLIC" =~ ^[[:alnum:]_.-]+$ && "$LF_SECRET" =~ ^[[:alnum:]_.-]+$ ]] || exit 1
+              printf 'lf_url=%q\nlf_public=%q\nlf_secret=%q\n' "$LF_URL" "$LF_PUBLIC" "$LF_SECRET"
+            fi
+            cat deploy/staging/install.sh
+          } | gcloud compute ssh "${flags[@]}" "$GCE_VM" --command="sudo -n bash -s -- \"\$HOME/$remote\""
           gcloud compute ssh "${flags[@]}" "$GCE_VM" --command="rm -- '$remote'"

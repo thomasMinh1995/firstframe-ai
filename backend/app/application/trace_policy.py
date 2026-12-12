@@ -1,0 +1,91 @@
+"""Outbound policy for Story Plan observations, before handing anything to the SDK."""
+
+import os
+import re
+from urllib.parse import urlsplit
+
+from app.runtime import profile
+
+
+def allowed_endpoint(url, local):
+    if not url or re.search(r"[\x00-\x20\\?#@]", url):
+        return False
+    try:
+        endpoint = urlsplit(url)
+        host = endpoint.hostname or ""
+        if endpoint.path not in ("", "/") or endpoint.port == 0 or endpoint.netloc.endswith(":"):
+            return False
+    except ValueError:
+        return False
+    if local:
+        return endpoint.scheme in {"http", "https"} and host in {"127.0.0.1", "::1", "localhost"}
+    return (
+        endpoint.scheme == "https"
+        and not host.endswith(".localhost")
+        and bool(re.fullmatch(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", host))
+    )
+
+
+def exporter(url):
+    from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+    from requests import Session
+
+    # A 307/308 must never forward the body to another origin.
+    session = Session()
+    session.max_redirects = 0
+    session.trust_env = False
+    session.auth = (os.environ["LANGFUSE_PUBLIC_KEY"], os.environ["LANGFUSE_SECRET_KEY"])
+    return OTLPSpanExporter(
+        endpoint=f"{url.rstrip('/')}/api/public/otel/v1/traces",
+        headers={"x-langfuse-ingestion-version": "4"},
+        timeout=2,
+        session=session,
+    )
+
+
+def export_fields(data):
+    if profile() == "local":
+        return data
+    safe = {}
+    name = data.get("name", "")
+    if name in {"story_plan", "planning", "evaluation", "plan_checkpoint_saved", "plan_critic_failed"} or re.fullmatch(
+        r"progress\.(planning|evaluation|plan_choices|planning_context|planning_structure|plan_checkpoint|plan_save)"
+        r"\.(active|completed|failed)", name
+    ):
+        safe["name"] = name
+    elif "name" in data:
+        safe["name"] = "step"
+    if data.get("level") in ("DEFAULT", "WARNING", "ERROR"):
+        safe["level"] = data["level"]
+    if data.get("as_type") == "generation":
+        safe["as_type"] = "generation"
+    trace_id = data.get("trace_context", {}).get("trace_id", "")
+    if re.fullmatch("[a-f0-9]{32}", trace_id):
+        safe["trace_context"] = {"trace_id": trace_id}
+
+    meta = data.get("metadata", {})
+    options = {"gemini": "GEMINI_MODEL", "ollama": "OLLAMA_MODEL", "openai": "MODEL"}
+    provider = meta.get("provider")
+    if provider in options:
+        safe["metadata"] = {"provider": provider}
+        for key in ("prompt_sha256", "schema_sha256"):
+            if re.fullmatch("[a-f0-9]{64}", meta.get(key, "")):
+                safe["metadata"][key] = meta[key]
+        if data.get("model") and data["model"] == os.getenv(options[provider]):
+            safe["model"] = data["model"]
+    configured = os.getenv("GEMINI_MODEL", "").strip()
+    model = data.get("model", "")
+    if configured and re.fullmatch(re.escape(configured) + r"-(?:\d{3}|\d{4}-\d{2}-\d{2})", model):
+        safe["model"] = model
+    usage = data.get("usage_details")
+    if isinstance(usage, dict):
+        counts = {k: usage[k] for k in ("input", "output", "reasoning", "total")
+                  if type(usage.get(k)) is int and usage[k] >= 0}
+        if counts:
+            safe["usage_details"] = counts
+    out = data.get("output")
+    if (isinstance(out, dict) and isinstance(out.get("plan_saved"), bool)
+            and out.get("status") in ("completed", "failed", "critic_failed")
+            and out.get("critic_status") in (None, "pending", "reviewed", "failed")):
+        safe["output"] = {k: out.get(k) for k in ("status", "plan_saved", "critic_status")}
+    return safe

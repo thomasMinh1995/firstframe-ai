@@ -1,4 +1,4 @@
-"""Optional full-payload tracing for Story plan on a local Langfuse instance."""
+"""Optional Story Plan tracing. Only local loopback receives full payloads."""
 
 import json
 import logging
@@ -9,10 +9,11 @@ from functools import wraps
 from hashlib import sha256
 from threading import Thread
 from typing import Any
-from urllib.parse import urlsplit
 from uuid import uuid4
 
 from app.application.ai_provider import strict_json_instructions
+from app.application.trace_policy import allowed_endpoint, export_fields, exporter
+from app.runtime import profile, release
 
 TRACE_ID_HEADER = "X-FirstFrame-Trace-Id"
 logger = logging.getLogger(__name__)
@@ -29,7 +30,7 @@ class PlanTrace:
 
 
 def prepare_plan_trace() -> PlanTrace:
-    client = local_client()
+    client = workflow_client()
     return PlanTrace(client, uuid4().hex) if client is not None else PlanTrace()
 
 
@@ -37,36 +38,30 @@ def tracing_enabled() -> bool:
     return os.getenv("FIRSTFRAME_LANGFUSE_ENABLED", "").lower() == "true"
 
 
-def _is_local_endpoint(base_url: str) -> bool:
-    try:
-        endpoint = urlsplit(base_url)
-    except ValueError:
-        return False
-    return (
-        endpoint.scheme in {"http", "https"}
-        and endpoint.hostname in {"127.0.0.1", "::1", "localhost"}
-        and endpoint.username is None
-    )
-
-
-def local_client():
+def workflow_client():
     global _client_to_flush
     base_url = os.getenv("LANGFUSE_BASE_URL", "")
-    if not tracing_enabled() or not _is_local_endpoint(base_url) or not all(
-        os.getenv(key) for key in ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY")
+    if not tracing_enabled() or not all(
+        os.getenv(key, "").strip() for key in ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY")
     ):
         return None
     try:
+        env = profile()
+        local = env == "local"
+        if not allowed_endpoint(base_url, local):
+            logger.warning("Langfuse endpoint rejected for %s", env)
+            return None
         from langfuse import Langfuse
         from requests.utils import get_environ_proxies, select_proxy
 
-        if select_proxy(base_url, get_environ_proxies(base_url)):
+        if local and select_proxy(base_url, get_environ_proxies(base_url)):
             logger.warning("Langfuse tracing requires a proxy bypass for the local endpoint")
             return None
         client = Langfuse(
             base_url=base_url,
-            environment=os.getenv("LANGFUSE_TRACING_ENVIRONMENT", "firstframe-local"),
-            release=os.getenv("LANGFUSE_RELEASE") or None,
+            environment=os.getenv("LANGFUSE_TRACING_ENVIRONMENT", "firstframe-local") if local else env,
+            release=(os.getenv("LANGFUSE_RELEASE") or None) if local else release(),
+            span_exporter=exporter(base_url),
             sample_rate=1.0,
             timeout=2,
             tracing_enabled=True,
@@ -98,7 +93,7 @@ def flush_workflow_traces():
 
 def _start(parent, **data):
     try:
-        return parent.start_observation(**data)
+        return parent.start_observation(**export_fields(data))
     except Exception as error:  # noqa: BLE001
         logger.warning("Langfuse span creation failed: %s", type(error).__name__)
         return None
@@ -107,7 +102,7 @@ def _start(parent, **data):
 def update_trace(span, **data):
     if span is not None:
         try:
-            span.update(**data)
+            span.update(**export_fields(data))
         except Exception as error:  # noqa: BLE001
             logger.warning("Langfuse span update failed: %s", type(error).__name__)
 

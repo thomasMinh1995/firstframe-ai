@@ -23,10 +23,16 @@ FIREBASE_AUTH_DOMAIN=fixture-project.firebaseapp.com
 FIREBASE_APP_ID=fixture-app
 CONFIG
 
+export FIRSTFRAME_LANGFUSE_ENABLED=true LANGFUSE_BASE_URL=https://trace.example.invalid
+export LANGFUSE_PUBLIC_KEY=offline-public LANGFUSE_SECRET_KEY=offline-secret
 "${compose[@]}" config --quiet
 "${compose[@]}" up --build --wait --wait-timeout 60
 "${compose[@]}" exec -T backend python -c '
 import os
+import langfuse
+from app.application.workflow_tracing import prepare_plan_trace
+assert os.environ["LANGFUSE_SECRET_KEY"] == "offline-secret"
+assert prepare_plan_trace().client is not None
 from app.application.ai_provider import MissingProviderConfigurationError
 from app.infrastructure.provider_factory import create_provider
 assert os.environ["FIRSTFRAME_ENV"] == "staging"
@@ -38,6 +44,9 @@ except MissingProviderConfigurationError as exc:
 else:
     raise AssertionError("Unexpected AI provider in the staging smoke test")
 '
+for service in proxy frontend; do
+  "${compose[@]}" exec -T "$service" sh -c 'test -z "${LANGFUSE_SECRET_KEY:-}${LANGFUSE_PUBLIC_KEY:-}"'
+done
 tls_mapping=$("${compose[@]}" port proxy 443)
 url="https://localhost:${tls_mapping##*:}"
 for attempt in {1..10}; do

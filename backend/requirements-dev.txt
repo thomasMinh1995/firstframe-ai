@@ -1,4 +1,5 @@
 -r requirements.txt
+-r requirements-langfuse.txt
 
 # Testing
 pytest~=9.2
