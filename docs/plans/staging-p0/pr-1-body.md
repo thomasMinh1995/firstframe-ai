@@ -2,9 +2,9 @@ Closes #337
 
 ## Phạm vi
 
-- `chore/define-local-staging-benchmark-config` → `dev` tại `f447f79e089362a3f1bd0c4dfd3a6565de1d529c`. Tổng thay đổi 418 dòng.
+- `chore/define-local-staging-benchmark-config` → `dev` tại `f447f79e089362a3f1bd0c4dfd3a6565de1d529c`. Tổng thay đổi 467 dòng.
 - Chỉ local tìm dotenv và tự chọn provider. Staging tắt AI trong Compose, kiểm SHA và giữ luồng lưu dữ liệu. Benchmark yêu cầu phiên bản bộ dữ liệu, metric, model và SHA.
-- Kèm kế hoạch P0, ví dụ runtime và cách cấp khóa riêng. Chưa cấu hình dịch vụ Langfuse hoặc Gemini.
+- Kèm kế hoạch P0 đã đồng bộ #338, #339, #346, #349, #353, ví dụ runtime và cách cấp khóa riêng. Chưa cấu hình dịch vụ Langfuse hoặc Gemini.
 
 ## Kiểm chứng
 
