@@ -1,7 +1,14 @@
 Closes #345
 
-Bổ sung kiểm thử hai tài khoản và diễn tập khôi phục sau lượt Google Login đã nghiệm thu với một tài khoản.
+Đã kiểm hai revision trên VM, HTTPS, dự án QA-152 và bản phục hồi SQLite trong thư mục tạm. Thêm test kết hợp phân quyền, PDF và checkpoint sau restore.
 
-- Nhánh `qa/verify-staging-access-and-recovery` → `dev`. Dự toán 245 dòng.
-- Kiểm `staging_recovery` · Kiểm hai tài khoản cách ly và phục hồi SQLite trong thư mục khác, không thay dữ liệu thật.
-- SHA, RED/GREEN, bằng chứng, kiểm giao diện và tổng dòng thực tế sẽ được cập nhật trước khi mở PR.
+- Nhánh `qa/verify-staging-access-and-recovery` → `dev`. Base `0a4d84a1de8ce01ff0ce681ab5b8ffa0b0241825`. Tổng 111 dòng.
+- Checkout sạch, tắt dotenv, SQLite tạm, dữ liệu hư cấu. Không đưa khóa hoặc dữ liệu tài khoản vào Git.
+- Backend chạy `python -m pytest -q tests/test_staging_recovery.py`. Test mới đã đạt trên dev với UID hư cấu. Không sửa runtime. Tổng 30/30 khi chạy thêm `tests/test_authentication.py tests/test_project_ownership.py tests/test_sqlite_recovery.py`. Ruff đạt trên các tệp Python mới.
+- Frontend chạy `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` thành công.
+- Đối chiếu `git diff --check origin/dev...HEAD` và `git diff --numstat origin/dev...HEAD`.
+- [Hướng dẫn và bằng chứng](https://github.com/thomasMinh1995/firstframe-ai/blob/qa/verify-staging-access-and-recovery/docs/testing/staging-recovery.md).
+
+## Còn chờ nghiệm thu
+
+Cần kiểm hai tài khoản Google thật, PDF và checkpoint trên VM. SQLite staging hiện có 0 lượt nháp.

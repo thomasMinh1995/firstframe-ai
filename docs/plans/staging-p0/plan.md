@@ -36,6 +36,10 @@ Mỗi dòng là một PR dự kiến. Tách nhỏ và bổ sung mẫu trước k
 - #353 giữ brief gốc, kiểm checksum, sinh mới Story Plan và dàn cảnh, không góp ý thủ công. Ghi lượt đầu và thử lại riêng. Kiểm đối chiếu PDF, trace, bản chọn, lỗi, độ trễ, token và chi phí. Tìm điểm lệch đầu tiên, kiểm 5/5 mốc ở dàn cảnh, Writer và PDF.
 - Chấm riêng mở–thân–kết, chuyển biến quan hệ, thoại hoặc khoảng lặng, câu kết, nhịp và thời lượng diễn thử. Báo rõ phần trượt hoặc chưa xác minh. A/B đã dùng tinh chỉnh chỉ tính hồi quy, giữ kín ngoài Git. Hai ca độc lập mới thuộc #367.
 
+### #345 · QA trên dev `0a4d84a1de8ce01ff0ce681ab5b8ffa0b0241825`
+
+Kiểm hai tài khoản với SQLite tạm và PDF đã chọn sau restore. Test `test_staging_recovery.py` bổ sung tình huống ngoài các suite hiện có. Đối chiếu staging thật riêng, kiểm rollback và không thay dữ liệu thật. Test mới đã đạt trên dev với UID hư cấu. Không sửa runtime. Tổng 30/30 khi chạy thêm `tests/test_authentication.py tests/test_project_ownership.py tests/test_sqlite_recovery.py`. Cần kiểm hai tài khoản Google thật, PDF và checkpoint trên VM. SQLite staging hiện có 0 lượt nháp.
+
 ## Kiểm chứng
 
 - Với code, chạy `python -m pytest -q -k <tên kiểm trong bảng>` trong backend sau khi viết test. Chứng minh lỗi trước sửa trên SHA thực tế và chạy lại cùng test. Nếu chỉ nghiệm thu, lưu kết quả đo thực tế. Với tài liệu thuần, RED/GREEN không áp dụng.
