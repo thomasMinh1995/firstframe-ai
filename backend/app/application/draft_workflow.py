@@ -68,9 +68,9 @@ class RecordedProvider:
                 raise InterruptedError("Đã hủy trước khi gửi AI.")
             # All draft steps share the durable log, including calls made before a restart.
             limit = self.metadata.parameters.get("max_calls")
-            if self.metadata.provider == "gemini" and isinstance(limit, int):
-                if len(r["calls"]) >= limit or any("output" not in call for call in r["calls"]):
-                    raise ProviderRequestError("Gemini run stopped or call limit reached.")
+            if (self.metadata.provider == "gemini" and isinstance(limit, int)
+                    and (len(r["calls"]) >= limit or any("output" not in call for call in r["calls"]))):
+                raise ProviderRequestError("Gemini run stopped or call limit reached.")
             r["sending"] = True
             r["calls"].append({"key": key, "stage": request.stage, "sent_at": now()})
         self.store.change(self.project_id, self.run_id, begin)
