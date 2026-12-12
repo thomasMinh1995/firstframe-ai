@@ -1,0 +1,128 @@
+"""Gemini generateContent adapter for FirstFrame's structured requests."""
+
+import math
+import re
+
+import httpx
+
+from app.application.ai_provider import (
+    MalformedProviderResponseError,
+    MissingProviderConfigurationError,
+    ProviderMetadata,
+    ProviderRequestError,
+    ProviderTimeoutError,
+    StructuredRequest,
+    StructuredResult,
+    strict_json_instructions,
+)
+from app.application.screenplay_context import SCREENPLAY_OUTPUT_TOKENS
+from app.runtime import load_dotenv, required
+
+TIMEOUT = 180.0
+MODEL_ID = re.compile(r"gemini-[a-zA-Z0-9][a-zA-Z0-9._-]{0,126}")
+TOKEN_FIELDS = {
+    "promptTokenCount": "input",
+    "candidatesTokenCount": "output",
+    "thoughtsTokenCount": "reasoning",
+    "totalTokenCount": "total",
+}
+
+
+def _blocked(item) -> bool:
+    return any(rating.get("blocked") for rating in item.get("safetyRatings", []))
+
+
+def _usage(data) -> dict[str, int] | None:
+    if not isinstance(data, dict):
+        return None
+    return {
+        label: data[key] for key, label in TOKEN_FIELDS.items()
+        if type(data.get(key)) is int and data[key] >= 0
+    } or None
+
+
+class GeminiProvider:
+    def __init__(self, model: str, api_key: str):
+        if not MODEL_ID.fullmatch(model):
+            raise MissingProviderConfigurationError("Invalid GEMINI_MODEL.")
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", api_key):
+            raise MissingProviderConfigurationError("Invalid GEMINI_API_KEY.")
+        self._model = model
+        self._api_key = api_key
+
+    @classmethod
+    def from_env(cls) -> "GeminiProvider":
+        load_dotenv()
+        return cls(required("GEMINI_MODEL"), required("GEMINI_API_KEY"))
+
+    @property
+    def metadata(self) -> ProviderMetadata:
+        return ProviderMetadata("gemini", self._model, {"timeout_seconds": TIMEOUT})
+
+    def request_structured(self, request: StructuredRequest) -> StructuredResult:
+        timeout = TIMEOUT
+        if request.timeout_seconds is not None:
+            if not math.isfinite(request.timeout_seconds) or request.timeout_seconds <= 0:
+                raise ProviderTimeoutError("Gemini request deadline elapsed.")
+            timeout = min(timeout, request.timeout_seconds)
+        config: dict[str, object] = {
+            "responseMimeType": "application/json",
+            "responseJsonSchema": request.response_model.model_json_schema(),
+        }
+        if request.stage in {"screenplay_generation", "screenplay_review"}:
+            config["maxOutputTokens"] = SCREENPLAY_OUTPUT_TOKENS
+        body = {
+            "systemInstruction": {"parts": [{"text": strict_json_instructions(request)}]},
+            "contents": [{"role": "user", "parts": [{"text": request.input_text}]}],
+            "generationConfig": config,
+        }
+        try:
+            response = httpx.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{self._model}:generateContent",
+                headers={"x-goog-api-key": self._api_key},
+                json=body,
+                timeout=timeout,
+                follow_redirects=False,
+                trust_env=False,
+            )
+        except httpx.TimeoutException:
+            raise ProviderTimeoutError("Gemini timed out.") from None
+        except httpx.RequestError:
+            raise ProviderRequestError("Gemini could not be reached.") from None
+        if response.status_code != 200:
+            raise ProviderRequestError(f"Gemini HTTP {response.status_code}.")
+        return self._parse(response, request)
+
+    def _parse(self, response: httpx.Response, request: StructuredRequest) -> StructuredResult:
+        text = None
+        try:
+            data = response.json()
+            if data.get("error"):
+                raise ValueError
+            feedback = data.get("promptFeedback", {})
+            if feedback.get("blockReason") or _blocked(feedback):
+                raise ProviderRequestError("Gemini blocked the prompt.")
+            (candidate,) = data["candidates"]
+            reason = candidate.get("finishReason")
+            if _blocked(candidate) or reason in (
+                "SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "RECITATION", "SPII",
+            ):
+                raise ProviderRequestError("Gemini blocked the response.")
+            if reason != "STOP":
+                raise ValueError
+            parts = candidate["content"]["parts"]
+            text = "".join(p["text"] for p in parts if not p.get("thought"))
+            output = request.response_model.model_validate_json(text)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            raise MalformedProviderResponseError(
+                "Gemini returned an invalid structured response.", raw_output=text
+            ) from None
+        version = data.get("modelVersion")
+        response_id = data.get("responseId")
+        return StructuredResult(
+            output=output,
+            model=version if isinstance(version, str) and MODEL_ID.fullmatch(version) else self._model,
+            response_id=response_id if isinstance(response_id, str) else None,
+            raw_output=text,
+            usage_details=_usage(data.get("usageMetadata")),
+        )

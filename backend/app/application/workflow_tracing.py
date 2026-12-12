@@ -221,6 +221,7 @@ class TracedStoryProvider:
                 update_trace(
                     span,
                     model=result.model,
+                    **({"usage_details": result.usage_details} if result.usage_details else {}),
                     output={
                         "parsed_output": result.output.model_dump(mode="json"),
                         "raw_output": result.raw_output,

@@ -53,6 +53,7 @@ class StructuredResult:
     model: str
     response_id: str | None = None
     raw_output: str | None = None
+    usage_details: dict[str, int] | None = None
 
 
 class StructuredProvider(Protocol):
