@@ -1,27 +1,33 @@
 # QA-02 — Đăng nhập Google thật trên staging
 
-Nền `dev` tại `5b086a4bd65c577b491f1931eaee19bf99dc2cbb`.
-Nhánh `codex/ff-sb-16a-google-staging`. Xem
-[kết quả QA-02 kỹ thuật qua PR #151](qa02-technical-rehearsal-2026-11-29.md).
+## Chuẩn bị ngày 12/12/2026
 
-**Bị chặn ở bước chuẩn bị staging.** GitHub trả danh sách rỗng cho
-environments và deployments. Cần URL frontend/API staging, SHA của
-hai deploy, xác nhận Firebase staging và volume SQLite riêng, cùng
-một tài khoản Google thử thường. Chưa có request tới staging.
+**Đang chờ deploy qua HTTPS.** Phiên bản cần triển khai từ `dev` là
+[`58ac8c9`](https://github.com/thomasMinh1995/firstframe-ai/commit/58ac8c977a3af6c0d07ce8f53141b66726061109).
+[Checks](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/48932041130)
+và [kiểm thử mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/48932041149)
+đã đạt. Trong [workflow Staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/48932041082),
+job `compose` đạt và job `deploy` được bỏ qua.
+
+- GitHub Environment `staging` chỉ cho phép nhánh `dev`. Đã kiểm ba biến
+  Compute Engine và đối chiếu bốn biến Firebase Web với cùng ứng dụng.
+- Google provider đã bật. Cần thêm hostname HTTPS vào Authorized domains.
+- VM chạy với Persistent Disk riêng. Serial log xác nhận ext4 được mount
+  tại `/srv/firstframe-staging/data`, thư mục `backend` có UID/GID
+  `10001:10001` và mode `750`. Cần kiểm file SQLite sau khi chạy ứng dụng.
+
+## Nghiệm thu cùng một bản triển khai và một tài khoản thử thường
 
 | Bước kiểm trên staging | Kết quả |
 | --- | --- |
-| SHA deploy, Firebase staging, ADC và SQLite riêng | Chưa xác minh |
-| GET không có `Authorization` tới `/api/auth/me` trả 401 | Chưa chạy |
-| Popup Google thật và request từ UI trả 200 đúng tài khoản thử | Chưa chạy |
+| URL HTTPS, SHA frontend và API, ADC và SQLite trên đĩa riêng | Chờ deploy |
+| `/health` trả 200 và `/api/auth/me` trả 401 khi chưa đăng nhập | Chưa chạy |
+| Popup Google thật và request từ giao diện trả 200 đúng tài khoản | Chưa chạy |
 | Lưu rồi mở lại dự án hư cấu | Chưa chạy |
-| Đăng xuất rồi reload về màn đăng nhập | Chưa chạy |
+| Đăng xuất rồi tải lại trang về màn đăng nhập | Chưa chạy |
 
-Checkout QA tạo mới từ `dev`, không có DB dự án sẵn và không có
-file `.env` có thể tự nạp. Các test backend dùng SQLite tạm của
-fixture và `PYTHON_DOTENV_DISABLED=1`. Backend có 960 test đạt, 1
-skip. Frontend qua typecheck, lint, 30 bộ test và build.
+## Diễn tập trước đó
 
-Khi staging được xác nhận, chạy các bước trên cùng một deploy và
-một tài khoản. Chỉ ghi trạng thái, SHA, origin và bằng chứng đã
-lược thông tin định danh hoặc thông tin xác thực.
+Lượt kiểm cục bộ ngày 29/11 dùng SQLite tạm. Backend có 960 test đạt,
+1 skip. Frontend qua typecheck, lint, 30 bộ test và build.
+Xem [báo cáo kỹ thuật qua PR #151](qa02-technical-rehearsal-2026-11-29.md).
