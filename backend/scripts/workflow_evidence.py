@@ -35,6 +35,8 @@ def checkpoints(stage, snapshot, pdf):
 
 
 def source_problem(stage, snapshot, snapshots, binding, trace_id):
+    if snapshot is None:
+        return None
     if stage in ("story_plan", "outline_approved", "writer"):
         version = "version_id" if stage == "story_plan" else "version"
         if [snapshot["id"], snapshot[version]] != binding[stage]:
@@ -87,15 +89,13 @@ def match_event(rows, name, expected, trace_id, release, previous):
     return ("unverified" if missing else "mismatch"), None
 
 
-def check_stage(report, snapshots, stage, binding, rows, trace_id, previous, ids):
+def check_stage(report, snapshots, stage, rows, trace_id, previous, ids):
     snapshot = snapshots[stage]
     if snapshot is None:
         return "unverified", "snapshot", previous
     if stage == "pdf" and report["pdf_status"] != "linked":
         status = "mismatch" if report["pdf_status"] == "mismatch" else "unverified"
         return status, "export", previous
-    if problem := source_problem(stage, snapshot, snapshots, binding, trace_id):
-        return "mismatch", problem, previous
     events = checkpoints(stage, snapshot, report["stages"]["pdf"])
     if not events:
         return "unverified", "empty", previous
@@ -122,23 +122,35 @@ def check_stage(report, snapshots, stage, binding, rows, trace_id, previous, ids
 
 def verify_workflow(report, snapshots, binding, readback, trace_id, identity_keys):
     rows = readback.get("observations") if isinstance(readback, dict) else None
-    previous = None
+    previous, used = None, set()
     report.update(workflow_trace_id=trace_id, unverified_stages=[])
     for stage, entry in report["stages"].items():
         ids = []
+        row_data = isinstance(rows, list) and bool(rows)
         if not trace_id:
             status, reason = "missing", "trace_id"
-        elif (not isinstance(binding, dict) or not isinstance(rows, list) or not rows
-              or not all(binding.get(k) for k in (*identity_keys, "workflow_trace_id"))):
-            status, reason = "unverified", "binding_or_readback"
-        elif (not re.fullmatch("[a-f0-9]{32}", str(trace_id)) or readback.get("trace_id") != trace_id
-              or not re.fullmatch("[a-f0-9]{40}", str(report["git_sha"]))
+        elif not isinstance(binding, dict) or not all(binding.get(k) for k in (*identity_keys, "workflow_trace_id")):
+            status, reason = "unverified", "binding"
+        elif (not re.fullmatch("[a-f0-9]{32}", str(trace_id)) or not re.fullmatch("[a-f0-9]{40}", str(report["git_sha"]))
               or entry.get("trace_id", trace_id) != trace_id or binding["workflow_trace_id"] != trace_id
               or any(binding[k] != report[k] for k in identity_keys)):
             status, reason = "mismatch", "run_binding"
         else:
             try:
-                status, reason, previous = check_stage(report, snapshots, stage, binding, rows, trace_id, previous, ids)
+                problem = source_problem(stage, snapshots[stage], snapshots, binding, trace_id)
+                if not row_data:
+                    status, reason = "unverified", "readback"
+                    if problem:
+                        report["findings"].append({"stage": stage, "requirement": "checkpoint", "observed": problem})
+                elif readback.get("trace_id") != trace_id or problem:
+                    status, reason = "mismatch", problem or "trace_id"
+                else:
+                    status, reason, last = check_stage(report, snapshots, stage, rows, trace_id, previous, ids)
+                    if used.intersection(ids):
+                        status, reason = "unverified", "duplicate_observation"
+                    else:
+                        used.update(ids)
+                        previous = last
             except (KeyError, AttributeError, TypeError, ValueError):
                 status, reason = "unverified", "incomplete_evidence"
         entry.update(trace_status=status, observation_ids=ids)
