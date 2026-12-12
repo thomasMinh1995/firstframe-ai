@@ -10,7 +10,7 @@ IDENTITY = ("qa_run_id", "case_id", "project_id", "brief_version", "metric_versi
 
 
 def resolve_file(root, name):
-    if not name:
+    if not isinstance(name, str) or not name:
         return None
     path = (root / name).resolve()
     if not path.is_relative_to(root) or not path.is_file():
@@ -60,6 +60,8 @@ def build_report(directory, capture):
     for key in ("provider", "parameters", "dataset_version", "dataset_sha256"):
         if key in capture:
             report[key] = capture[key]
+    workflow = (capture.get("environment") == "staging"
+                or any(k in capture for k in ("workflow_trace_id", "run_binding", "trace_readback")))
     stages = {}
     snapshots = {}
     entries = capture["stages"]
@@ -70,7 +72,7 @@ def build_report(directory, capture):
         stages[stage] = {
             **entry,
             "status": "linked" if snapshots[stage] is not None else "missing",
-            "trace_status": trace_status(root, entry),
+            "trace_status": "missing" if workflow else trace_status(root, entry),
         }
     report["stages"] = stages
     report["pdf_status"] = pdf_status(root, entries.get("pdf", {}), snapshots["writer"], snapshots["pdf"])
@@ -80,14 +82,24 @@ def build_report(directory, capture):
     if report["pdf_status"] == "mismatch":
         findings.append({"stage": "pdf", "requirement": "exported_version", "observed": "PDF, kịch bản hoặc ảnh chọn khác hồ sơ đã lưu."})
     report["findings"] = findings
+    if workflow:
+        from scripts.workflow_evidence import verify_workflow
+
+        verify_workflow(report, snapshots, read_snapshot(root, capture.get("run_binding")),
+                        read_snapshot(root, capture.get("trace_readback")), capture.get("workflow_trace_id"), IDENTITY)
+        if stages["pdf"]["trace_status"] in ("unverified", "missing") and report["pdf_status"] == "linked":
+            report["pdf_status"] = "unverified"
+        if stages["pdf"]["trace_status"] == "mismatch":
+            report["pdf_status"] = "mismatch"
     supported = [item for item in findings if statuses.get(item["stage"]) in ("linked", "mismatch")]
     first = min(supported, key=lambda item: STAGES.index(item["stage"]), default=None)
     if first is not None:
         prefix = STAGES[:STAGES.index(first["stage"])]
+        complete = all(statuses[name] == "linked" and name not in report.get("unverified_stages", []) for name in prefix)
         first = {
             **first,
             "snapshot": entries[first["stage"]].get("snapshot"),
-            "qualification": "first" if all(statuses[name] == "linked" for name in prefix) else "earliest_observed",
+            "qualification": "first" if complete else "earliest_observed",
         }
     report["first_drift"] = first
     return report
