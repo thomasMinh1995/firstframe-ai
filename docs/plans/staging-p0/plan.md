@@ -144,3 +144,13 @@ Kiểm thêm trường hợp mất cả ID lẫn tệp trace trên `1c7250b1942d
 - Nhánh `evaluation/score-scene-continuity-metric-v1` → dev tại SHA trên. Điều chỉnh dự toán lên 499 dòng để kiểm cả trang PDF và thời lượng.
 - Trước sửa chạy `python -m pytest -q tests/test_metric_v1.py` trong backend cách ly. Dự kiến thiếu công cụ chấm. Sau sửa, kiểm nguồn, thứ tự, người nói và khối vượt điểm dừng. Chỉ ghi đạt khi có dẫn chứng đúng bản. Chấm riêng kỹ thuật, liền mạch, bốn tiêu chí chất lượng và thời lượng đọc diễn thử.
 - [#378](https://github.com/thomasMinh1995/firstframe-ai/pull/378) tại `ce6a590945a4c7f49c4c137cedd516b5f6482662` đã xử lý việc đảo thứ tự ở dàn cảnh và dẫn chứng trống. Tự review phát hiện thêm bốn ca thiếu mục hoặc khối khiến công cụ dừng. Đánh dấu bước đó chưa xác minh, giữ nhận xét ở các bước đủ dữ liệu. Kiểm thêm `bash deploy/staging/smoke.sh` với `scripts.workflow_readback --help`. Image cần có công cụ đọc trace để cấp dữ liệu cho phiếu. Chỉ chấm trên máy QA.
+
+## #343 · Đánh giá lại riêng bước kiểm dàn cảnh
+
+[PR #378](https://github.com/thomasMinh1995/firstframe-ai/pull/378) cho #342 đã qua tự review và 5/5 kiểm tra áp dụng ở `5a9073bf8f2d671bd356daa34a18ffdada88ab91`, squash vào dev tại `a0e0471db4c876a013ea5661e52a3c55f1446823`. Khớp cây tệp trước và sau squash. Lệnh đọc trace đã nằm trong image staging. Công cụ chấm và phiếu đọc ở máy QA.
+
+- Nhánh `qa/replay-outline-review-benchmark` từ dev tại SHA trên. Dự toán điều chỉnh lên 480 dòng để tách kiểm nguồn, kiểm dẫn chứng, người chấm độc lập và mẫu đối chứng.
+- Chạy `python -m pytest -q tests/test_outline_replay.py` trước khi thêm module. Dự kiến lỗi import. Khi có công cụ, kiểm chín mã băm gốc, thời hạn 180 giây, đúng cảnh và lỗi, trượt schema, báo sai và bộ kiểm dẫn chứng. Chặn trước khi gửi nếu một trong bốn mẫu sai.
+- Chấm lại 15 phản hồi đã lưu ở máy QA, cấm kết nối mạng trong lượt phát lại. Thêm đối chứng hư cấu riêng với phản hồi mô phỏng. Không thay đổi yêu cầu đã lưu, quy tắc duyệt hay prompt. Giữ ba request A/B và đáp án thật ngoài Git. Chạy backend, chuỗi frontend và mobile trước khi mở PR.
+
+Đã kiểm từ dev có 28 ca trượt do thiếu module. Bản thử đầu lọt trường QA nếu gói gốc chứa sẵn đáp án và đối chứng thiếu một số trường cảnh. Sau sửa, 28/28 ca riêng, 93/93 với metric và trace, 1.251 ca backend, 37 bộ frontend và 48/48 ca mobile đạt. Hai CLI với dữ liệu mẫu và bốn tình huống HTTP giả đều đạt. Phát lại ngoại tuyến khớp 15/15 kết quả đã lưu, 12 đúng schema và 0 cảnh báo vừa đúng lỗi vừa qua bộ kiểm. Chưa có kết quả model thật cho đối chứng.
