@@ -122,3 +122,17 @@ Base dev `fe12c711c0eb0a235c76b5dc0467f1e912c9cefb` sau #339, #345 và #347. [#3
 - Chạy suite hồi quy backend, chuỗi frontend và `bash deploy/staging/smoke.sh` với khóa giả. Kiểm HTTPS, trace đúng release với dữ liệu hư cấu, quyền tệp và dấu thử trong image, log và gói phát hành. Không gửi thêm yêu cầu thật ngoài ngân sách được duyệt.
 
 - Kết quả kiểm cục bộ trên mã ứng viên. 10 lỗi đúng dự kiến trên base. Ca triển khai bắt thêm lỗi Bash 3.2 chấp nhận cấu hình sai, đã yêu cầu thoát rõ ràng ở từng điều kiện. Sau sửa đạt 13/13, backend 1.156 đạt và 1 bỏ qua, frontend đạt, mobile 48/48. HTTPS Compose và kiểm image, log, gói cài đặt đạt. SDK với TLS cục bộ ghi 19 quan sát cùng trace, giữ checkpoint khi hết lượt. VM chạy dev ghi 4/4 quan sát mô phỏng, không gọi Gemini. Chưa bật provider thật trên VM.
+
+## #341 · Kiểm từng checkpoint sau #340
+
+Base dev `7ff03fe5c7da55fdb7d08f1d2e78cc79dd4d3d4f`, nhánh `qa/verify-trace-and-checkpoint-consistency` sau khi [#376](https://github.com/thomasMinh1995/firstframe-ai/pull/376) đã squash. Điều chỉnh dự toán lên 470 dòng để kiểm cả hai dạng lượt, đọc lại trace và giữ tương thích hồ sơ cũ.
+
+- Chạy `python -m pytest -q tests/test_golden_run_evidence.py` trong backend cách ly. Trước sửa, cùng trace ID nhưng sai release, sai bước hoặc khác cảnh vẫn có thể được xem là đã xác minh.
+- Kiểm ID lượt, ca, project và SHA cùng các mã băm của brief, plan, dàn cảnh, từng cảnh Writer, selection, ảnh và PDF. Báo riêng phần thiếu và sai lệch quan sát được sớm nhất. Thử khớp, sai phiên bản và thiếu trace. Không nạp đáp án riêng.
+- Đối chiếu API trên SQLite tạm với SDK Langfuse và bộ nhận OTLP cách ly, gồm thao tác thủ công và nháp tiếp tục. Kiểm frontend, hồi quy backend và tổng dòng trước PR.
+
+Kết quả #341 trên checkout riêng. Base có 3 ca cũ đạt và 25 ca hồi quy mới trượt, gồm việc chấp nhận nhầm release. Sau sửa đạt 28/28. Backend 1.186 đạt, một ca lịch sử bỏ qua. Frontend 37 bộ kiểm đạt và mobile 48/48. Kiểm SDK thật với bộ nhận OTLP cách ly và giả lập đọc hai trang. Hai luồng thủ công và tự động đều khớp 6/6 bước. Sai phiên bản được phát hiện ở Writer, thiếu trace để lại sáu bước chưa xác minh. Xem [hướng dẫn](../../testing/golden-run-evidence.md).
+
+Tự review [#377](https://github.com/thomasMinh1995/firstframe-ai/pull/377) ở `1a16cc237fb1374f4c7e8dff71dc55d8a483eeb3` phát hiện hai vấn đề. Thiếu trace che mất sai phiên bản đã thấy tại chỗ và một ID quan sát có thể ghép vào hai bước. Hai kiểm thử mới đều đỏ trên bản đầu. Sau sửa đạt 30/30, hai luồng SDK vẫn khớp 6/6 và toàn bộ backend có 1.188 ca đạt, một ca lịch sử bỏ qua.
+
+Kiểm thêm trường hợp mất cả ID lẫn tệp trace trên `1c7250b1942dc5b965ce38699359e7b5804f68d5`. Ca này thất bại trước sửa, sau sửa bộ riêng đạt 31/31 và backend đạt 1.189 ca. Sổ QA còn đủ nguồn giúp ghi nhận sai phiên bản ngay cả khi không thể xác minh trên Langfuse.
