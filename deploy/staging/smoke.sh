@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+scratch=$(mktemp -d)
+compose=(docker compose -p "ff-staging-smoke-$$" -f compose.staging.yaml --env-file "$scratch/staging.env")
+cleanup() {
+  "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
+  rm -rf "$scratch"
+}
+trap cleanup EXIT
+
+mkdir -m 0777 "$scratch/data"
+cat > "$scratch/staging.env" <<CONFIG
+STAGING_HOST=localhost
+STAGING_HTTP_BIND=127.0.0.1::80
+STAGING_HTTPS_BIND=127.0.0.1::443
+STAGING_DATA_DIR=$scratch/data
+FIRSTFRAME_SHA=smoke-$$
+FIREBASE_PROJECT_ID=fixture-project
+FIREBASE_API_KEY=fixture-key
+FIREBASE_AUTH_DOMAIN=fixture-project.firebaseapp.com
+FIREBASE_APP_ID=fixture-app
+CONFIG
+
+"${compose[@]}" config --quiet
+"${compose[@]}" up --build --wait --wait-timeout 60
+tls_mapping=$("${compose[@]}" port proxy 443)
+url="https://localhost:${tls_mapping##*:}"
+for attempt in {1..10}; do
+  if "${compose[@]}" cp proxy:/data/caddy/pki/authorities/local/root.crt "$scratch/ca.crt"; then break; fi
+  sleep 1
+done
+test -s "$scratch/ca.crt"
+curl -4 --fail --silent --show-error --retry 8 --retry-all-errors --cacert "$scratch/ca.crt" "$url/" >/dev/null
+curl -4 --fail --silent --show-error --retry 8 --retry-all-errors --cacert "$scratch/ca.crt" "$url/health"
+test "$(curl -4 --silent --show-error --retry 8 --retry-all-errors --cacert "$scratch/ca.crt" --output /dev/null --write-out '%{http_code}' "$url/api/auth/me")" = 401
+"${compose[@]}" exec -T backend python -c 'from app.api.routes.projects import get_project_store; get_project_store().create({"id": "staging-smoke", "revision": 0})'
+"${compose[@]}" up --wait --wait-timeout 30 --force-recreate --no-deps backend
+"${compose[@]}" exec -T backend python -c 'from app.api.routes.projects import get_project_store; assert get_project_store().get("staging-smoke")["id"] == "staging-smoke"'

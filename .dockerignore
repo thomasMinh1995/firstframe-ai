@@ -1,0 +1,15 @@
+**
+!backend/
+!backend/requirements.txt
+!backend/app/
+!backend/app/**
+!domains/
+!domains/short-film/
+!domains/short-film/**
+!frontend/
+!frontend/**
+**/.env*
+**/__pycache__/
+frontend/.next/
+frontend/node_modules/
+frontend/*.tsbuildinfo

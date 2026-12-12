@@ -1,0 +1,49 @@
+# Staging trên Compute Engine
+
+Workflow `Staging` kiểm Compose bằng TLS và SQLite cách ly. Job deploy chạy cho SHA trên `dev` khi `Checks` và `Screenplay mobile browser tests` đã xanh trên SHA đó. Image frontend chứa cấu hình Firebase Web của staging từ lúc build.
+
+## Chuẩn bị VM và đĩa
+
+- Dùng project GCP riêng có billing và một VM Ubuntu x86-64. Có thể bắt đầu bằng e2-small tại Singapore. Cài [Docker Engine và Compose](https://docs.docker.com/engine/install/ubuntu/).
+- Trỏ hostname staging về IP công cộng của VM. Cho phép TCP 80/443 để Caddy cấp và phục vụ HTTPS. Dùng [IAP TCP forwarding](https://docs.cloud.google.com/iap/docs/using-tcp-forwarding) và OS Login cho SSH.
+- Gắn Persistent Disk vào `/srv/firstframe-staging/data` và cấu hình tự mount khi boot. Dùng UUID của đĩa staging trong `/etc/fstab`. Tạo thư mục dữ liệu bên trong đĩa với UID/GID của backend.
+
+```sh
+mountpoint -q /srv/firstframe-staging/data &&
+  sudo install -d -o 10001 -g 10001 -m 0750 /srv/firstframe-staging/data/backend
+```
+
+- Dùng service account của VM làm [Application Default Credentials](https://firebase.google.com/docs/admin/setup) và cấp quyền đọc Firebase Authentication trên project Auth của staging. Cấu hình access scopes theo hướng dẫn Firebase Admin cho Compute Engine. Backend dùng quyền này để kiểm tra Firebase ID token và trạng thái thu hồi.
+- Bật Google provider và thêm hostname vào Authorized domains trong Firebase project dùng cho staging. Lấy cấu hình Web App của cùng project cho frontend. [Checklist Google Login](../../docs/setup/google-login-release.md)
+
+## Bật deploy từ dev
+
+Tạo GitHub Environment `staging` cho nhánh `dev`. Thiết lập [Workload Identity Federation](https://github.com/google-github-actions/auth#workload-identity-federation-through-a-service-account) cho repo này, với điều kiện repository `thomasMinh1995/firstframe-ai`, ref `refs/heads/dev` và subject `repo:thomasMinh1995/firstframe-ai:environment:staging`. Tài khoản deploy cần tra cứu VM, kết nối IAP và OS Login admin để cài bản Compose qua `sudo`. Cấp các quyền trong project staging theo phạm vi VM và dùng tài khoản riêng cho ADC của ứng dụng.
+
+| Variables của Environment `staging` | Giá trị |
+| --- | --- |
+| `GCE_PROJECT`, `GCE_ZONE`, `GCE_VM` | Project ID, zone và tên VM staging |
+| `GCE_WIF_PROVIDER`, `GCE_DEPLOY_SERVICE_ACCOUNT` | Tên resource của provider và email tài khoản deploy |
+| `STAGING_HOST` | Hostname DNS đã trỏ tới VM, dạng `staging.example.com` |
+| `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_APP_ID` | Cấu hình công khai Firebase Web của staging |
+
+Đặt repository variable `FIRSTFRAME_STAGING_ENABLED=true` sau khi VM, IAP, đĩa và DNS sẵn sàng. Chạy lại workflow `Staging` của lần push vào `dev` gần nhất nếu nó đã chạy qua. Ghi SHA từ bước deploy và kiểm `https://<hostname>/health` từ ngoài VM.
+
+## QA Google Login và SQLite
+
+- Dùng hai tài khoản Google thường và brief hư cấu. Gọi `/api/auth/me` trước đăng nhập để xác nhận 401. Sau popup Google, xác nhận UI lấy được phiên 200. Lưu và mở lại dự án, rồi đăng xuất và tải lại trang. Tài khoản thứ hai bị chặn khi gọi API đọc/sửa/tải PDF của tài khoản thứ nhất.
+- Kiểm `findmnt --target /srv/firstframe-staging/data/backend` trên VM và đối chiếu đúng Persistent Disk. Thay backend container rồi đăng nhập lại để xác nhận dự án còn. Lưu URL, SHA và kết quả đã ẩn danh vào [PR #152](https://github.com/thomasMinh1995/firstframe-ai/pull/152).
+- Tạo bản sao SQLite nhất quán bằng `sqlite3` với lệnh `.backup` hoặc API `sqlite3.Connection.backup`. Giữ bản sao ngoài VM và thử phục hồi vào thư mục dữ liệu riêng.
+
+## Rollback
+
+Bản phát hành thành công trước đó nằm ở `/srv/firstframe-staging/previous`. Khi cần quay lại image của lần trước với schema tương thích, chạy:
+
+```sh
+mountpoint -q /srv/firstframe-staging/data
+cd /srv/firstframe-staging/previous
+sudo docker compose -p firstframe-staging --env-file staging.env -f compose.staging.yaml up --wait --no-build --pull never
+sudo ln -sfn "$(pwd -P)" /srv/firstframe-staging/current
+```
+
+Với thay đổi schema, phục hồi SQLite từ bản sao tương ứng. Sau rollback, đối chiếu `/health`, Google Login và việc mở lại dữ liệu. Giữ image và thư mục release đang dùng cùng bản rollback.
