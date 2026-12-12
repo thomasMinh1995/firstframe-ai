@@ -159,3 +159,12 @@ def test_unknown_fields_and_labels_do_not_leak(staging):
     assert safe["metadata"]["schema_sha256"] == "a" * 64
     for marker in MARKERS:
         assert marker not in json.dumps(safe)
+
+
+def test_only_numeric_token_counts_reach_langfuse(staging):
+    counts = {"input": 52, "output": 59, "total": 111, "reasoning": 0}
+    fields = tracing.export_fields({"usage_details": {**counts, MARKERS[0]: 1, "raw": MARKERS[1]}})
+    assert fields == {"usage_details": counts}
+    assert tracing.export_fields(
+        {"usage_details": {"input": -1, "output": False, "total": MARKERS[2]}}
+    ) == {}

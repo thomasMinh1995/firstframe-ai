@@ -20,6 +20,8 @@ Thử công cụ QA gửi đúng một trace hư cấu đến project Hobby Toky
 
 Ngày 12/12, trên dev có 5 lỗi và 10 ca đạt. Bổ sung ca kiểm dữ liệu đọc lại, 307 và nhãn chứa dấu thử. Sau sửa 18/18 đạt. Image `bf48703f5b90c97e76d2205097f7765e70b7c2f2` gửi một trace hư cấu tới Langfuse Tokyo, HTTP 200. Cả 4 bản ghi khớp ID, môi trường và release. Ba dấu thử đều vắng mặt ở dữ liệu gửi và dữ liệu đọc lại. Đã thu hồi khóa QA tạm. Xem [cách kiểm](../../../deploy/staging/README.md#trace-story-plan-từ-compose-339).
 
+Rà [PR #373](https://github.com/thomasMinh1995/firstframe-ai/pull/373) ở `6384ee8b1688ddfe358cb6b017cb260bfe730be0`, 5/5 kiểm tra áp dụng đạt. Khi ghép với #347, kiểm thêm bộ lọc đếm token. Dự kiến có số đếm hợp lệ nhưng bị bỏ khi lọc. Giữ các số nguyên không âm đã biết, chặn chuỗi tùy ý và các khóa khác. Dự toán điều chỉnh 490 dòng. Trước sửa mất cả bốn số đếm. Sau sửa 19/19 đạt, 42/42 với các suite liên quan.
+
 ## Thứ tự triển khai
 
 | PR | Issue | Nhánh → dev | Chờ | Dòng | Kiểm trước sửa → nghiệm thu |

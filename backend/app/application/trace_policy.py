@@ -73,6 +73,12 @@ def export_fields(data):
                 safe["metadata"][key] = meta[key]
         if data.get("model") and data["model"] == os.getenv(options[provider]):
             safe["model"] = data["model"]
+    usage = data.get("usage_details")
+    if isinstance(usage, dict):
+        counts = {k: usage[k] for k in ("input", "output", "reasoning", "total")
+                  if type(usage.get(k)) is int and usage[k] >= 0}
+        if counts:
+            safe["usage_details"] = counts
     out = data.get("output")
     if (isinstance(out, dict) and isinstance(out.get("plan_saved"), bool)
             and out.get("status") in ("completed", "failed", "critic_failed")
