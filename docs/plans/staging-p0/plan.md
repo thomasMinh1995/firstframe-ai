@@ -136,3 +136,11 @@ Kết quả #341 trên checkout riêng. Base có 3 ca cũ đạt và 25 ca hồi
 Tự review [#377](https://github.com/thomasMinh1995/firstframe-ai/pull/377) ở `1a16cc237fb1374f4c7e8dff71dc55d8a483eeb3` phát hiện hai vấn đề. Thiếu trace che mất sai phiên bản đã thấy tại chỗ và một ID quan sát có thể ghép vào hai bước. Hai kiểm thử mới đều đỏ trên bản đầu. Sau sửa đạt 30/30, hai luồng SDK vẫn khớp 6/6 và toàn bộ backend có 1.188 ca đạt, một ca lịch sử bỏ qua.
 
 Kiểm thêm trường hợp mất cả ID lẫn tệp trace trên `1c7250b1942dc5b965ce38699359e7b5804f68d5`. Ca này thất bại trước sửa, sau sửa bộ riêng đạt 31/31 và backend đạt 1.189 ca. Sổ QA còn đủ nguồn giúp ghi nhận sai phiên bản ngay cả khi không thể xác minh trên Langfuse.
+
+## #342 · Chấm từng mốc theo metric v1
+
+[PR #377](https://github.com/thomasMinh1995/firstframe-ai/pull/377) đạt 4/4 kiểm tra ở `27cabb2cbdd9f843e659ec791da9e70d58932b2a`, squash vào dev tại `ae71d45c6a9ff0368b5b2169ace3bfdbe007eba1`. Cây tệp sau merge trùng bản được kiểm.
+
+- Nhánh `evaluation/score-scene-continuity-metric-v1` → dev tại SHA trên. Điều chỉnh dự toán lên 499 dòng để kiểm cả trang PDF và thời lượng.
+- Trước sửa chạy `python -m pytest -q tests/test_metric_v1.py` trong backend cách ly. Dự kiến thiếu công cụ chấm. Sau sửa, kiểm nguồn, thứ tự, người nói và khối vượt điểm dừng. Chỉ ghi đạt khi có dẫn chứng đúng bản. Chấm riêng kỹ thuật, liền mạch, bốn tiêu chí chất lượng và thời lượng đọc diễn thử.
+- [#378](https://github.com/thomasMinh1995/firstframe-ai/pull/378) tại `ce6a590945a4c7f49c4c137cedd516b5f6482662` đã xử lý việc đảo thứ tự ở dàn cảnh và dẫn chứng trống. Tự review phát hiện thêm bốn ca thiếu mục hoặc khối khiến công cụ dừng. Đánh dấu bước đó chưa xác minh, giữ nhận xét ở các bước đủ dữ liệu. Kiểm thêm `bash deploy/staging/smoke.sh` với `scripts.workflow_readback --help`. Image cần có công cụ đọc trace để cấp dữ liệu cho phiếu. Chỉ chấm trên máy QA.
