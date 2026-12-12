@@ -10,6 +10,7 @@ from pydantic import TypeAdapter
 from app.runtime import profile, release, required
 from app.core.artifacts import EvaluationArtifact
 from app.application import draft_progress as progress
+from app.application.workflow_tracing import action, draft_trace_id, milestone, TracedStoryProvider, workflow_enabled
 
 from app.api.schemas.projects import (ProjectResponse, StoryDraft, ScenePlanSource, SceneOutline,
     Screenplay, SceneProposal, ScreenplayProposal, ScreenplayReview)
@@ -60,6 +61,7 @@ class RecordedProvider:
         if old:
             if "output" not in old:
                 raise RuntimeError("Lần gọi AI chưa rõ kết quả; không gửi lại tự động.")
+            milestone("provider_replay", status="replay", value=old["output"])
             return StructuredResult(output=request.response_model.model_validate(old["output"]), model=old["model"])
         if run["cancel_requested"]:
             raise InterruptedError("Đã hủy trước khi gửi AI.")
@@ -90,9 +92,17 @@ def launch(store, project_id, run_id, providers):
 
 
 def execute(store, project_id, run_id, providers):
+    with action("draft_run", draft_trace_id(project_id, run_id)) as trace:
+        _execute(store, project_id, run_id, providers, trace)
+
+
+def _execute(store, project_id, run_id, providers, trace):
+    final = None
     wrapped = [RecordedProvider(p, store, project_id, run_id) for p in providers]
     run = store.get_run(project_id, run_id)
     p = ProjectResponse.model_validate(run["candidate"])
+    p.workflow_trace_id = draft_trace_id(project_id, run_id) if workflow_enabled() else None
+    milestone("resume" if run["candidate_revision"] else "brief", value=[p.idea, p.constraints, p.answers])
 
     def checkpoint(step, *, completed=None, active=(), **updates):
         def keep(r):
@@ -132,7 +142,7 @@ def execute(store, project_id, run_id, providers):
                 def wait_for_author(r):
                     r["status"] = "needs_input"
                     progress.update_item(r, "intent", "needs_input")
-                store.change(project_id, run_id, wait_for_author)
+                final = store.change(project_id, run_id, wait_for_author)
                 return
         if cancelled():
             return
@@ -148,6 +158,7 @@ def execute(store, project_id, run_id, providers):
                     sections=[dict(title=s.title, purpose=s.purpose, content=s.content) for s in plan.sections])
                 p.draft_provenance = ai_draft(p.draft)
                 checkpoint("plan_review", completed={"plan": None}, active=("plan_review",))
+                milestone("plan_applied", status="applied", value=p.draft)
             try:
                 planned_run = service.plan(p.idea, p.creator_answers(), _constraints(p), p.response_language,
                     on_planned=planned, structured_review=True,
@@ -180,6 +191,7 @@ def execute(store, project_id, run_id, providers):
             return
         if p.scene_outline is None:
             p.scene_outline = SceneOutline(id=str(uuid4()), version=1, scenes=[], source=ScenePlanSource(
+                workflow_trace_id=p.workflow_trace_id,
                 id=str(uuid4()), project_revision=run["source_revision"], version_id="current",
                 draft=p.draft, draft_provenance=p.draft_provenance, context=p.author_context,
                 response_language=p.response_language))
@@ -189,32 +201,38 @@ def execute(store, project_id, run_id, providers):
             proposal = suggest_scenes(SceneProposal(id=str(uuid4()), created_at=now(),
                 source_revision=p.revision, source_content=p.content_key(), source_outline=p.scene_outline,
                 mode="list", instructions="Create concise scenes within the author's scene count; do not impose a minimum of two."),
-                wrapped[1], max_scenes=MAX_AUTO_SCENES)
+                TracedStoryProvider(wrapped[1]), max_scenes=MAX_AUTO_SCENES)
             if len(proposal.scenes) > MAX_AUTO_SCENES:
                 raise ValueError("Tạo tự động hỗ trợ tối đa 6 cảnh; không cắt bỏ cảnh. Hãy giữ story plan và tạo lượt mới ngắn hơn; bạn cũng có thể tiếp tục tự viết.")
             p.scene_outline.scenes = proposal.scenes
             p.scene_outline.provenance = {k: TextProvenance(origin="ai_proposal") for k in scene_fields(proposal.scenes)}
         if p.screenplay is None:
-            if problem := outline_cut_problem(p.scene_outline.source.context, p.scene_outline.scenes):
+            problem = outline_cut_problem(p.scene_outline.source.context, p.scene_outline.scenes)
+            milestone("cut_check", value=p.scene_outline.scenes, status="blocked" if problem else "completed")
+            if problem:
                 raise SceneSourceConflict(problem)
             p.screenplay = Screenplay(id=str(uuid4()), version=1, source_revision=p.revision,
                 source_outline=p.scene_outline.model_copy(deep=True),
                 scenes=[ScriptScene(id=str(uuid4()), source_scene_id=s.id, heading=s.title) for s in p.scene_outline.scenes])
             checkpoint("write", completed={"outline": p.scene_outline.id},
                        total_scenes=len(p.scene_outline.scenes))
+            milestone("outline_applied", value=p.scene_outline.scenes, status="applied")
         for index, scene in enumerate(p.screenplay.scenes):
             if scene.blocks:
                 continue
             if cancelled():
                 return
             checkpoint("write", active=(f"write:{scene.id}",))
-            result = write_scene(ScreenplayProposal(id=str(uuid4()), created_at=now(),
-                source_revision=p.revision, source_content=p.content_key(), source_screenplay=p.screenplay.model_copy(deep=True),
-                source_outline=p.scene_outline, target_scene_id=scene.id, prompt_version=WRITING_PROMPT_VERSION), wrapped[2])
+            with action("writer", scene=scene.id):
+                result = write_scene(ScreenplayProposal(id=str(uuid4()), created_at=now(),
+                    source_revision=p.revision, source_content=p.content_key(), source_screenplay=p.screenplay.model_copy(deep=True),
+                    source_outline=p.scene_outline, target_scene_id=scene.id, prompt_version=WRITING_PROMPT_VERSION),
+                    TracedStoryProvider(wrapped[2], scene.id))
             p.screenplay.scenes[index] = result.scene
             p.screenplay.provenance.update({k: TextProvenance(origin="ai_proposal") for k in scene_fields([result.scene], True)})
             checkpoint("write", completed={f"write:{scene.id}": scene.id},
                        completed_scenes=sum(progress.valid_scene(s) for s in p.screenplay.scenes))
+            milestone("scene_applied", value=result.scene, status="applied", scene=scene.id)
         # Text is durable and readable before optional reviews begin.
         checkpoint("review", completed={"draft": p.screenplay.id})
         if not cancelled():
@@ -232,7 +250,8 @@ def execute(store, project_id, run_id, providers):
                         source_content=p.content_key(), source_screenplay=p.screenplay.model_copy(deep=True),
                         source_outline=p.scene_outline, target_scene_id=scene.id, prompt_version=REVIEW_PROMPT_VERSION)
                     review.sources = review_sources(review)
-                    p.screenplay_reviews.append(review_scene(review, wrapped[3]))
+                    with action("feedback", scene=scene.id):
+                        p.screenplay_reviews.append(review_scene(review, TracedStoryProvider(wrapped[3], scene.id)))
                     checkpoint("review", completed={f"review_scene:{scene.id}": review.id})
                 except Exception as error:
                     def failed_review(r):
@@ -255,7 +274,7 @@ def execute(store, project_id, run_id, providers):
                 progress.complete_item(r, "review", p.screenplay.id)
             if r["cancel_requested"]:
                 progress.end_items(r, "cancelled", "cancelled")
-        store.change(project_id, run_id, finish)
+        final = store.change(project_id, run_id, finish)
     except Exception as error:
         def failed(r):
             uncertain = any("output" not in c for c in r["calls"])
@@ -263,13 +282,16 @@ def execute(store, project_id, run_id, providers):
                 error=str(error), source_conflict=isinstance(error, SceneSourceConflict), sending=uncertain)
             progress.end_items(r, "cancelled" if r["cancel_requested"] else "interrupted" if uncertain else "failed",
                                "cancelled" if r["cancel_requested"] else "unknown_result" if uncertain else "provider_error")
-        store.change(project_id, run_id, failed)
+        final = store.change(project_id, run_id, failed)
     finally:
         if cancelled():
             def finish_cancel(r):
                 r["status"] = "cancelled"
                 progress.end_items(r, "cancelled", "cancelled")
-            store.change(project_id, run_id, finish_cancel)
+            final = store.change(project_id, run_id, finish_cancel)
+        if final:
+            trace.result = final["status"]
+            milestone("draft_result", status=final["status"], value=final["candidate_revision"])
 
 
 def _constraints(p):

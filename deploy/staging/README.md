@@ -65,6 +65,15 @@ sudo docker exec firstframe-staging-backend-1 python -m scripts.langfuse_smoke -
 
 Ngày 12/12/2026, image QA `bf48703f5b90c97e76d2205097f7765e70b7c2f2` trên máy kiểm gửi một trace hư cấu tới project staging Tokyo. Đã kiểm payload OTLP trước khi gửi và đọc lại qua API. HTTP 200, 4/4 bản ghi đúng ID, staging và SHA, không có 3 dấu thử. Khóa QA tạm đã được thu hồi. Đây là phép thử image độc lập. Sau khi merge vào dev, đối chiếu SHA squash trên VM trước khi đo workflow.
 
+## Theo dõi từ brief đến PDF (#340)
+
+Compose staging đặt `FIRSTFRAME_WORKFLOW_TRACING` theo `FIRSTFRAME_LANGFUSE_ENABLED`. Ngoài Compose cần đặt cả hai cờ thành `true` để theo dõi toàn luồng. Chế độ này chỉ xuất metadata đã lọc, kể cả khi dùng loopback. Thiếu khóa hoặc SDK không làm mất bản đang viết.
+
+1. Chạy với dữ liệu QA hư cấu. Đối chiếu `workflow_trace_id` của bản nháp hoặc dự án với `X-FirstFrame-Trace-Id` của luồng Story Plan và PDF. Khi đọc lại bản cũ, dùng mã lưu trong `screenplay.source_outline.source` của bản chọn. Đổi brief hoặc tạo lượt nháp khác sẽ có mã riêng. Bản cũ chưa từng lưu mã có thể thiếu liên kết.
+2. Lọc đúng project, môi trường, mã và release trong Langfuse. Xem theo thời gian bắt đầu. Đối chiếu `outline_raw`, `outline_repaired` nếu có, `outline_retry`, `outline_ready`, `outline_applied` và `cut_check`. Khi kiểm cuối báo `blocked`, không được có lần gọi Writer tiếp theo cho dàn cảnh đó.
+3. Theo `scene_sha256` để nối Writer và góp ý. Kiểm model, hash của prompt, schema, đầu vào và kết quả, thời gian và token khi có. `provider_replay` dùng bản lưu, không cộng token lần nữa. Kiểm `selection_sha256`, `images_sha256` của bộ ảnh đã xuất và đối chiếu `pdf_sha256` bằng `shasum -a 256 <tệp.pdf>`.
+4. Nếu chỉ thấy header, cần xác minh bên nhận. Nếu PDF thiếu ảnh, so bộ ảnh chọn và bộ ảnh thực có. Dùng bản trung gian cục bộ để chấm nội dung. Không suy ra kịch bản đạt metric từ một trace đầy đủ.
+
 ## Cấu hình runtime
 
 Chọn `FIRSTFRAME_ENV` qua môi trường của tiến trình trước khi khởi động. Chỉ local tìm dotenv và biến tiến trình có ưu tiên cao hơn. Không dùng tệp môi trường có sẵn của repo để kiểm thử. Dùng checkout sạch, dữ liệu hư cấu và SQLite riêng.

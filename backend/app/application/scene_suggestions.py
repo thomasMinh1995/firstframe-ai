@@ -11,6 +11,7 @@ from app.application.ai_provider import MalformedProviderResponseError, Structur
 from app.application.film_duration import film_duration
 from app.application.language import resolve_response_language
 from app.application.progress import progress_step
+from app.application.workflow_tracing import fingerprints, milestone, workflow_enabled
 from app.application.outline_cuts import (
     COLLECTIVE_RELEASE, CUT_JOIN, SCENE_HEADING, SCOPED_ACTION_STOP, action_cut_problems, action_cuts, author_texts,
     closing_quotes, contact_placement, cut_instructions, has_cut_direction, outline_cut_problem, repeats_cut,
@@ -147,6 +148,11 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
         candidates[index - 1].action = " ".join([*actions, terminal])
 
 
+def _record_repair(before, candidates, attempt):
+    if before and before != fingerprints(value=candidates):
+        milestone("outline_repaired", attempt=attempt + 1, value=candidates)
+
+
 def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max_scenes: int = 60) -> SceneProposal:
     source = proposal.source_outline
     language = resolve_response_language(source.source.context.idea, source.source.response_language)
@@ -201,6 +207,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
         input_text=json.dumps(input_data, ensure_ascii=False), response_model=response_model,
     )
     for attempt in range(2):
+        if attempt:
+            milestone("outline_retry", status="retry", attempt=attempt + 1)
         result = provider.request_structured(request)
         with progress_step("scene_validation"):
             try:
@@ -221,6 +229,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 scene = Scene(id=str(uuid4()), **data)
             scenes[scene.id], transitions[scene.id] = scene, item.transition
         candidates = list(scenes.values())
+        before = fingerprints(value=candidates) if workflow_enabled() else None
+        milestone("outline_raw", attempt=attempt + 1, value=candidates)
         problem = None
         if quote:
             final = candidates[-1]
@@ -238,6 +248,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             if attempt == 0 and cuts:
                 repair_action_cuts(candidates, transitions, cuts, source.source.context, input_data, provider,
                                    reserved_dialogue=quote)
+            _record_repair(before, candidates, attempt)
             problem = problem or outline_cut_problem(source.source.context, candidates)
             if not problem and locks:
                 review_locks = {**locks, **{key: list(dict.fromkeys([*locks.get(key, []), *required]))
@@ -269,10 +280,13 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 repair_action_cuts(updated, transitions, cuts, source.source.context, input_data, provider,
                                    reserved_dialogue=quote, target=position)
                 candidates = [updated[position - 1]]
+            _record_repair(before, candidates, attempt)
             problem = problem or outline_cut_problem(source.source.context, updated, target=position)
         if not problem:
+            milestone("outline_ready", attempt=attempt + 1, value=candidates)
             return proposal.model_copy(update={"scenes": candidates, "transitions": transitions,
                 "status": "ready", "model": result.model, "prompt_version": PROMPT_VERSION})
+        milestone("cut_check", attempt=attempt + 1, status="blocked", value=candidates)
         input_data["handoff_feedback"] = problem
         input_data["previous_candidate"] = [{**scene.model_dump(exclude={"id"}), "transition": transitions[scene.id]}
                                             for scene in candidates]

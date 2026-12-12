@@ -24,6 +24,17 @@ Rà [PR #373](https://github.com/thomasMinh1995/firstframe-ai/pull/373) ở `638
 
 Ghép thử #339 ở `42ca364` với #347 ở `3c09a5c`. Dữ liệu lọc giữ đúng token và checkpoint nhưng mất hậu tố phiên bản model Gemini trong trace. Bổ sung kiểm số phiên bản so với model cấu hình và chặn chuỗi tùy ý trước khi cập nhật PR. Đồng bộ dev `5233e19fc6a28f9234ef4f664292e63c2c6bef58`. Trước sửa mất hậu tố số, sau sửa ca ghép và 20/20 kiểm riêng đạt. 43/43 với hồi quy. Bản cuối đạt 1.109 kiểm thử backend.
 
+## #340 · Theo dõi từ brief tới PDF
+
+Base dev `fe12c711c0eb0a235c76b5dc0467f1e912c9cefb`. [#373](https://github.com/thomasMinh1995/firstframe-ai/pull/373) cho #339 đã qua 5/5 trên `b8fbece742e7c060231d0a6e84b927510345f33b`, squash vào dev `34e979db11d1b16d0e63f74a735e9932d84dadeb`. Cùng base với #348 và không phụ thuộc Gemini.
+
+- Nhánh `feat/trace-brief-to-pdf-workflow` → dev. Dự toán điều chỉnh từ 445 lên 495 dòng, gồm kiểm luồng thủ công, tự động và liên kết khi tiếp tục. Dùng SDK và chính sách lọc hiện có. Không thay đổi prompt, luật kiểm điểm dừng hoặc nội dung người dùng.
+- Trước sửa chạy `python -m pytest -q tests/test_workflow_trace.py` trên dev. Dự kiến thiếu liên kết ngoài Story Plan. Kiểm mỗi lượt có mã riêng, giữ mã qua phản hồi nối tiếp, tác vụ nền, chọn bản và PDF. Không gom các lần tạo nháp khác nhau vào cùng một lượt.
+- Kiểm làm rõ, plan, dàn cảnh, đầu ra trước và sau sửa, thử lại, kiểm điểm dừng, Writer và review từng cảnh, ảnh, bản áp dụng, ID chọn và SHA-256 PDF. Tách lỗi, chặn và kết quả đọc lại. Dùng hash thay nội dung trên staging, không gửi thông tin đăng nhập.
+- Dùng fixture ứng dụng và SQLite tạm. Đối chiếu SDK, header và checkpoint khi tắt hoặc mất trace. Chạy backend, frontend, browser mobile 320/390 và rà thay đổi với GitHub. Đo chất lượng kịch bản và đối chiếu cả hồ sơ thuộc các bước sau #340.
+
+- Kết quả cục bộ. Hai lỗi đúng dự kiến, sau sửa đạt 5/5. Đã khôi phục tương thích cho smoke #339. Backend 1.148 đạt và 1 bỏ qua, frontend và Compose đạt, mobile 48/48. Cả hai lượt qua SDK với OTLP cô lập có mã và hash khớp PDF. Sau khi loại thông báo tiến độ trùng, số quan sát lần lượt từ 93 xuống 31 và 60 xuống 30. Kiểm lại bên nhận trên bản staging sau khi triển khai.
+
 ## Thứ tự triển khai
 
 | PR | Issue | Nhánh → dev | Chờ | Dòng | Kiểm trước sửa → nghiệm thu |

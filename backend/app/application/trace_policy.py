@@ -1,4 +1,4 @@
-"""Outbound policy for Story Plan observations, before handing anything to the SDK."""
+"""Filter workflow observations before handing them to the SDK."""
 
 import os
 import re
@@ -43,12 +43,26 @@ def exporter(url):
     )
 
 
+WORKFLOW_STEPS = {
+    "brief", "clarification", "reasoning", "plan_applied", "plan_review", "draft_run", "resume",
+    "outline_proposal", "scene_generation", "staging_generation", "outline_cut_review", "cut_check",
+    "outline_raw", "outline_repaired", "outline_retry", "outline_ready", "outline_applied",
+    "writer", "screenplay_generation", "scene_ready", "scene_applied", "feedback", "screenplay_review",
+    "image", "selection", "pdf", "adopt", "provider_replay", "draft_result",
+}
+
+
+def workflow_enabled():
+    return all(os.getenv(key, "").lower() == "true" for key in (
+        "FIRSTFRAME_LANGFUSE_ENABLED", "FIRSTFRAME_WORKFLOW_TRACING"))
+
+
 def export_fields(data):
-    if profile() == "local":
+    if profile() == "local" and not workflow_enabled():
         return data
     safe = {}
     name = data.get("name", "")
-    if name in {"story_plan", "planning", "evaluation", "plan_checkpoint_saved", "plan_critic_failed"} or re.fullmatch(
+    if (workflow_enabled() and name in WORKFLOW_STEPS) or name in {"story_plan", "planning", "evaluation", "plan_checkpoint_saved", "plan_critic_failed"} or re.fullmatch(
         r"progress\.(planning|evaluation|plan_choices|planning_context|planning_structure|plan_checkpoint|plan_save)"
         r"\.(active|completed|failed)", name
     ):
@@ -88,4 +102,19 @@ def export_fields(data):
             and out.get("status") in ("completed", "failed", "critic_failed")
             and out.get("critic_status") in (None, "pending", "reviewed", "failed")):
         safe["output"] = {k: out.get(k) for k in ("status", "plan_saved", "critic_status")}
+    if workflow_enabled():
+        extra = {}
+        for key in ("raw", "parsed", "value", "scene", "pdf", "selection", "images", "prompt", "schema", "input"):
+            field = f"{key}_sha256"
+            if isinstance(meta.get(field), str) and re.fullmatch("[a-f0-9]{64}", meta[field]):
+                extra[field] = meta[field]
+        if meta.get("status") in ("completed", "failed", "blocked", "retry", "replay", "applied",
+                                  "ready", "partial", "interrupted", "cancelled", "needs_input"):
+            extra["status"] = meta["status"]
+        if type(meta.get("attempt")) is int and meta["attempt"] > 0:
+            extra["attempt"] = meta["attempt"]
+        if extra:
+            safe.setdefault("metadata", {}).update(extra)
+        if data.get("model") == "filipstrand/Z-Image-Turbo-mflux-4bit":
+            safe["model"] = data["model"]
     return safe

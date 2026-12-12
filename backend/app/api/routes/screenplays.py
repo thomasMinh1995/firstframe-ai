@@ -14,6 +14,7 @@ from app.api.schemas.scenes import SceneId
 from app.api.schemas.provenance import TextProvenance
 
 from app.application.ai_provider import ProviderRequestError
+from app.application.workflow_tracing import TRACE_ID_HEADER, action, milestone, TracedStoryProvider
 from app.application.dataset import capture_workflow, recording_provider
 from app.application.progress import progress_step
 from app.application.screenplay_writing import PROMPT_VERSION, ScreenplayContextTooLarge, write_scene
@@ -84,7 +85,10 @@ def select_screenplay(project_id: str, request: SelectScreenplay):
             created_at=datetime.now(UTC).isoformat(), source_revision=project.revision,
             source_version_id=request.source_version_id, screenplay=script.model_copy(deep=True),
             screenplay_sketch_ids=kept_illustrations(project, script)))
-        return projects.save_project(project)
+        saved = projects.save_project(project)
+        milestone("selection", script.source_outline.source.workflow_trace_id, selection=request.request_id,
+                  value=script.scenes, images=saved.screenplay_selections[-1].screenplay_sketch_ids)
+        return saved
 
 
 def selected_pdf_images(project: ProjectResponse, selection: ScreenplaySelection) -> dict[str, bytes | None]:
@@ -118,7 +122,12 @@ def export_screenplay_pdf(project_id: str, selection_id: SceneId, include_images
             raise HTTPException(404, "Không tìm thấy bản kịch bản đã chọn trong dự án.")
         illustrated = include_images and bool(selection.screenplay_sketch_ids)
         try:
-            data = render_pdf(selection, illustrations=selected_pdf_images(project, selection)) if illustrated else render_pdf(selection)
+            with action("pdf", selection.screenplay.source_outline.source.workflow_trace_id,
+                        selection=selection_id) as trace:
+                images = selected_pdf_images(project, selection) if illustrated else {}
+                data = render_pdf(selection, illustrations=images) if illustrated else render_pdf(selection)
+                included = {k: selection.screenplay_sketch_ids[k] for k, v in images.items() if v}
+                trace.evidence.update(pdf=data, images=included)
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
         except (OSError, TTFError) as error:
@@ -126,7 +135,8 @@ def export_screenplay_pdf(project_id: str, selection_id: SceneId, include_images
         return Response(data, media_type="application/pdf", headers={
             "Content-Disposition": f'attachment; filename="{filename(selection, illustrated=illustrated)}"',
             "Cache-Control": "no-store",
-            "Access-Control-Expose-Headers": "Content-Disposition",
+            **({TRACE_ID_HEADER: trace.id} if trace.id else {}),
+            "Access-Control-Expose-Headers": "Content-Disposition" + (f", {TRACE_ID_HEADER}" if trace.id else ""),
         })
 
 
@@ -145,7 +155,10 @@ def start_screenplay(project_id: str, request: StartScreenplay):
         if not project.scene_handoff:
             raise HTTPException(422, "Cần lưu tên và diễn tiến của mọi cảnh trong dàn cảnh trước khi bắt đầu viết kịch bản.")
         outline = project.scene_outline
-        if problem := outline_cut_problem(outline.source.context, outline.scenes):
+        problem = outline_cut_problem(outline.source.context, outline.scenes)
+        milestone("cut_check", outline.source.workflow_trace_id, value=outline.scenes,
+                  status="blocked" if problem else "completed")
+        if problem:
             raise HTTPException(422, problem)
         projects.archive_screenplay(project)
         project.screenplay = Screenplay(
@@ -216,8 +229,9 @@ def propose_scene(project_id: str, request: SceneWritingRequest):
                     break
 
         try:
-            with capture_workflow("screenplay_writing", {"id": project.id, "proposal": proposal.model_dump(mode="json")}) as dataset:
-                provider = recording_provider(get_screenplay_provider())
+            with action("writer", script.source_outline.source.workflow_trace_id, scene=request.target_scene_id), \
+                    capture_workflow("screenplay_writing", {"id": project.id, "proposal": proposal.model_dump(mode="json")}) as dataset:
+                provider = TracedStoryProvider(recording_provider(get_screenplay_provider()), request.target_scene_id)
                 metadata = provider.metadata
                 proposal.provider, proposal.model, proposal.parameters = metadata.provider, metadata.model, metadata.parameters
                 projects.get_project_store().update(project_id, keep_result)
@@ -227,6 +241,7 @@ def propose_scene(project_id: str, request: SceneWritingRequest):
                 with progress_step("screenplay_proposal_save"):
                     project = ProjectResponse.model_validate(projects.get_project_store().update(project_id, keep_result))
                 stored = next(p for p in project.screenplay_proposals if p.id == proposal.id)
+                milestone("scene_ready", scene=stored.target_scene_id, value=stored.scene)
                 if dataset is not None:
                     dataset.complete({"id": project.id, "proposal": stored.model_dump(mode="json")}, workflow_complete=False)
         except Exception as error:
