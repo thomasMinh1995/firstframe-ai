@@ -16,6 +16,12 @@ Từ backend chạy `PYTHON_DOTENV_DISABLED=1 python -m pytest -q tests/test_sta
 
 Dùng hai UID hư cấu và bộ xác minh Firebase giả. Khôi phục sang thư mục mới. Người thứ hai nhận 404 khi đọc, sửa, tải PDF và đọc checkpoint theo ID của chủ dự án. Chủ dự án đọc, sửa được và tải đúng PDF. Checkpoint được giữ, lượt chạy cũ chuyển sang interrupted khi mở bản phục hồi. Revision và trạng thái nguồn vẫn nguyên vẹn.
 
+## Hai phiên Google thật
+
+Trên release `0a4d84a`, tài khoản A thấy dự án QA-152. Sau đăng xuất, B đăng nhập qua Google, mở đúng URL thư viện chứa mã dự án A và tải lại. B chỉ thấy thư viện trống. Đăng nhập lại bằng A, dự án vẫn hiện. Không lưu tên, email, mã dự án hoặc phiên trong báo cáo.
+
+Log của B xác nhận xác thực và tải danh sách thành công. Giao diện không gọi API chi tiết cho dự án không có trong danh sách. Vì vậy không thể suy ra mã HTTP của thao tác ghi hoặc tải PDF qua URL trực tiếp từ phép thử này. QA-152 chỉ có brief.
+
 ## Phần còn phải kiểm trên staging
 
 Dùng hai tài khoản Google thường. Tạo riêng dự án hư cấu có bản kịch bản được chọn. Ghi kết quả đọc, sửa, tải PDF của chủ dự án. Xác nhận tài khoản kia không thấy dự án và bị chặn khi truy cập trực tiếp. Đối chiếu revision sau thử. Lặp lại phục hồi với checkpoint đã lưu. Chỉ lưu ảnh đã che thông tin đăng nhập. Không dùng kết quả của fixture thay cho bước này.

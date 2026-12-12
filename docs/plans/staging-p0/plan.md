@@ -38,7 +38,7 @@ Mỗi dòng là một PR dự kiến. Tách nhỏ và bổ sung mẫu trước k
 
 ### #345 · QA trên dev `0a4d84a1de8ce01ff0ce681ab5b8ffa0b0241825`
 
-Kiểm hai tài khoản với SQLite tạm và PDF đã chọn sau restore. Test `test_staging_recovery.py` bổ sung tình huống ngoài các suite hiện có. Đối chiếu staging thật riêng, kiểm rollback và không thay dữ liệu thật. Test mới đã đạt trên dev với UID hư cấu. Không sửa runtime. Tổng 30/30 khi chạy thêm `tests/test_authentication.py tests/test_project_ownership.py tests/test_sqlite_recovery.py`. Cần kiểm hai tài khoản Google thật, PDF và checkpoint trên VM. SQLite staging hiện có 0 lượt nháp.
+Kiểm hai tài khoản với SQLite tạm và PDF đã chọn sau restore. Test `test_staging_recovery.py` bổ sung tình huống ngoài các suite hiện có. Đối chiếu staging thật riêng, kiểm rollback và không thay dữ liệu thật. Test mới đã đạt trên dev với UID hư cấu. Không sửa runtime. Tổng 30/30 khi chạy thêm `tests/test_authentication.py tests/test_project_ownership.py tests/test_sqlite_recovery.py`. Với cùng URL thư viện, B không thấy dự án của A. Cần xác minh quyền sửa và tải PDF trực tiếp bằng hai tài khoản thật, cùng khôi phục checkpoint trên VM. SQLite staging hiện có 0 lượt nháp.
 
 ## Kiểm chứng
 
