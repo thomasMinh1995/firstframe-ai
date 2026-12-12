@@ -4,6 +4,12 @@ Base `dev` tại `f447f79e089362a3f1bd0c4dfd3a6565de1d529c` khi lập kế hoạ
 Ghi lại SHA thực tế trước mỗi PR. Chỉ tách nhánh phụ thuộc sau khi các PR tiền đề đã squash vào dev.
 Mỗi dòng là một PR dự kiến. Tách nhỏ và bổ sung mẫu trước khi tổng dòng thêm và xóa vượt 499.
 
+### #338 · QA trên dev `0a4d84a1de8ce01ff0ce681ab5b8ffa0b0241825`
+
+Thử công cụ QA gửi đúng một trace hư cấu đến project Hobby Tokyo, đọc lại đúng ID và nhãn. So với lịch sử local trước và sau. Test `test_langfuse_setup.py` kiểm hành vi thiếu cấu hình, đích sai, dữ liệu đọc lại không đúng. Không sửa backend của #339. Hai test đỏ vì chưa có công cụ `scripts.langfuse_setup`. Sau sửa 2/2 đạt.
+
+[PR #370](https://github.com/thomasMinh1995/firstframe-ai/pull/370) đạt 4/4 kiểm tra trên `676ae6b6e7341a1927f2b27148e3d2b411bc642a`. Đã gửi và đọc lại một trace hư cấu cùng ID, môi trường `staging` và hai nhãn `benchmark`, `qa-338`. Lịch sử local vẫn có 105 trace và 1.898 sự kiện, dấu kiểm không đổi. Cập nhật bằng chứng chỉ đổi tài liệu. Kiểm lại CI trước squash vào dev để mở #339.
+
 ## Thứ tự triển khai
 
 | PR | Issue | Nhánh → dev | Chờ | Dòng | Kiểm trước sửa → nghiệm thu |
@@ -36,6 +42,16 @@ Mỗi dòng là một PR dự kiến. Tách nhỏ và bổ sung mẫu trước k
 - #353 giữ brief gốc, kiểm checksum, sinh mới Story Plan và dàn cảnh, không góp ý thủ công. Ghi lượt đầu và thử lại riêng. Kiểm đối chiếu PDF, trace, bản chọn, lỗi, độ trễ, token và chi phí. Tìm điểm lệch đầu tiên, kiểm 5/5 mốc ở dàn cảnh, Writer và PDF.
 - Chấm riêng mở–thân–kết, chuyển biến quan hệ, thoại hoặc khoảng lặng, câu kết, nhịp và thời lượng diễn thử. Báo rõ phần trượt hoặc chưa xác minh. A/B đã dùng tinh chỉnh chỉ tính hồi quy, giữ kín ngoài Git. Hai ca độc lập mới thuộc #367.
 
+### #345 · QA trên dev `0a4d84a1de8ce01ff0ce681ab5b8ffa0b0241825`
+
+Kiểm hai tài khoản với SQLite tạm và PDF đã chọn sau restore. Test `test_staging_recovery.py` bổ sung tình huống ngoài các suite hiện có. Đối chiếu staging thật riêng, kiểm rollback và không thay dữ liệu thật. Test mới đã đạt trên dev với UID hư cấu. Không sửa runtime. Tổng 30/30 khi chạy thêm `tests/test_authentication.py tests/test_project_ownership.py tests/test_sqlite_recovery.py`. Lần đầu chỉ kiểm được thư viện vì QA-152 chưa có kịch bản.
+
+Kế hoạch kiểm bổ sung ngày 12/12. Dùng giao diện QA tạm trên localhost đã được Firebase cho phép và các hàm đăng nhập FirstFrame gốc. Gọi HTTPS của staging cho duy nhất dự án mới QA-345. A lưu Story Plan thủ công, dàn cảnh, kịch bản, checkpoint và PDF. B thử đọc, ghi và lấy cùng PDF. A mở lại để so revision. Kiểm bản phục hồi trên VM bằng SQLite chỉ đọc ở nguồn. Không đổi cấu hình máy chủ, không đưa giao diện QA vào sản phẩm và không dùng kết quả này để chấm chất lượng sinh tự động.
+
+Dự toán mới 325 dòng cho #345, gồm công cụ diễn tập chỉ đọc bằng thư viện chuẩn. Test đỏ dự kiến khi thiếu `scripts.staging_recovery`. Kiểm cả mẫu thiếu checkpoint, revision không khớp, nguồn không tồn tại và bản phục hồi thật. Chỉ nhận mẫu có tên bắt đầu bằng QA-345.
+
+[PR #371](https://github.com/thomasMinh1995/firstframe-ai/pull/371) ở `3f898df359357226af5ba46e8d69dcd808d334f9` đã đạt 4/4 kiểm tra. Trên dev, hai kiểm thử mới trượt vì thiếu `scripts.staging_recovery`, một kiểm thử cũ đạt. Sau sửa 3/3 đạt, tổng 32/32 với ba suite liên quan. Đã kiểm A → B → A trên API staging. A tải PDF 37.493 byte. B nhận 404 khi đọc, sửa và tải cùng bản. A giữ revision 7, bản chọn và SHA-256 PDF. Bản phục hồi SQLite trên VM khớp dữ liệu gốc cùng hai mốc lưu thủ công. Đã kiểm cấu hình và image rollback, không đổi release. Đối chiếu checkpoint của lượt tự động với mock trong kiểm thử cách ly và với dữ liệu thật khi chạy #352.
+
 ## Kiểm chứng
 
 - Với code, chạy `python -m pytest -q -k <tên kiểm trong bảng>` trong backend sau khi viết test. Chứng minh lỗi trước sửa trên SHA thực tế và chạy lại cùng test. Nếu chỉ nghiệm thu, lưu kết quả đo thực tế. Với tài liệu thuần, RED/GREEN không áp dụng.
@@ -59,4 +75,4 @@ Kết quả trước khi mở PR trên checkout cách ly, dùng SQLite tạm và
 
 - `python -m pytest -q tests/test_runtime_profiles.py` lỗi 11/13 trên dev vì tự tìm dotenv, fallback provider và thiếu kiểm phiên bản. Sau sửa đạt 13/13.
 - Backend đạt 1.078, bỏ qua 1. Frontend, browser mobile 48/48 và Compose smoke HTTPS đạt. Cập nhật tài liệu kế hoạch có RED/GREEN N/A. Kiểm liên kết, nhánh và phụ thuộc với GitHub.
-- Tổng thực tế 467 dòng. Cập nhật SHA head và kết quả CI trong nhật ký QA sau khi push.
+- [PR #369](https://github.com/thomasMinh1995/firstframe-ai/pull/369) đã qua tự review và 5/5 kiểm tra áp dụng trên `24fb99ae43282e220b855b5ec3b17808baed0fdf`. Squash vào dev tại `0a4d84a1de8ce01ff0ce681ab5b8ffa0b0241825` ngày 12/12/2026. Tổng 467 dòng. [Deploy staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/48950527157) đạt, đã kiểm hai image cùng SHA.
