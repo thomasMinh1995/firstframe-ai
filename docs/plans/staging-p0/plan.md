@@ -18,6 +18,8 @@ Thử công cụ QA gửi đúng một trace hư cấu đến project Hobby Toky
 - Chạy `python -m pytest -q tests/test_langfuse_export.py` với DB tạm trước sửa. Dự kiến staging bỏ qua HTTPS và nhận nhầm loopback. Sau sửa kiểm origin, ID, SHA, phản hồi thô, lỗi, mã đánh dấu, tắt trace và mất kết nối mà vẫn có checkpoint.
 - Chạy `bash deploy/staging/smoke.sh` với khóa giả và thử một trace hư cấu từ image qua HTTPS. Chỉ xác nhận khi đọc được đúng dữ liệu. Backend nhận khóa tại runtime, tách khỏi image, frontend và gói phát hành. Có thể đổi máy chủ qua cấu hình.
 
+Ngày 12/12, trên dev có 5 lỗi và 10 ca đạt. Bổ sung ca kiểm dữ liệu đọc lại, 307 và nhãn chứa dấu thử. Sau sửa 18/18 đạt. Image `bf48703f5b90c97e76d2205097f7765e70b7c2f2` gửi một trace hư cấu tới Langfuse Tokyo, HTTP 200. Cả 4 bản ghi khớp ID, môi trường và release. Ba dấu thử đều vắng mặt ở dữ liệu gửi và dữ liệu đọc lại. Đã thu hồi khóa QA tạm. Xem [cách kiểm](../../../deploy/staging/README.md#trace-story-plan-từ-compose-339).
+
 ## Thứ tự triển khai
 
 | PR | Issue | Nhánh → dev | Chờ | Dòng | Kiểm trước sửa → nghiệm thu |

@@ -41,12 +41,29 @@ Bản phát hành thành công trước đó nằm ở `/srv/firstframe-staging/
 
 ```sh
 mountpoint -q /srv/firstframe-staging/data
+sudo sh -ec '
 cd /srv/firstframe-staging/previous
-sudo docker compose -p firstframe-staging --env-file staging.env -f compose.staging.yaml up --wait --no-build --pull never
-sudo ln -sfn "$(pwd -P)" /srv/firstframe-staging/current
+docker compose -p firstframe-staging --env-file staging.env -f compose.staging.yaml up --wait --no-build --pull never
+ln -sfn "$(pwd -P)" /srv/firstframe-staging/current
+'
 ```
 
 Với thay đổi schema, phục hồi SQLite từ bản sao tương ứng. Sau rollback, đối chiếu `/health`, Google Login và việc mở lại dữ liệu. Giữ image và thư mục release đang dùng cùng bản rollback.
+
+## Trace Story Plan từ Compose (#339)
+
+1. Trong GitHub Environment `staging` chỉ cho nhánh `dev`, đặt biến `FIRSTFRAME_LANGFUSE_ENABLED=true` và `LANGFUSE_BASE_URL=https://jp.cloud.langfuse.com`. Đổi đích bằng origin HTTPS có tên miền và cổng nếu cần. Không dùng đường dẫn, tài khoản, query hoặc chuyển hướng. Local chỉ cho phép loopback.
+2. Cấp `LANGFUSE_PUBLIC_KEY` và `LANGFUSE_SECRET_KEY` của project staging dưới dạng Environment secrets. Workflow chỉ dùng sau khi build. Cặp khóa đi qua stdin SSH, vào `staging.env` riêng của bản phát hành với quyền 0600 của root. Backend là dịch vụ duy nhất nhận khóa. Với máy chủ khác, cấp bốn biến trên lúc chạy Compose. Không in `env`, `docker inspect` toàn bộ hoặc `compose config` có giá trị.
+3. Chạy `bash deploy/staging/smoke.sh` trong checkout sạch với Docker. Bài kiểm dùng thông tin giả và không gửi trace. Khi đã cho phép gửi một trace QA, chạy lệnh dưới đây với khóa có quyền đọc project và observations. Với Compose trên máy QA, thay phần `sudo docker exec` bằng `docker compose --env-file <tệp-riêng> -f compose.staging.yaml run --rm --no-deps backend` và bỏ tên container.
+
+```sh
+sudo docker exec firstframe-staging-backend-1 python -m scripts.langfuse_smoke --project firstframe-staging
+```
+
+4. Kiểm đúng ID, môi trường, SHA, 4 bản ghi và `markers=0`. `critic_failed` là lỗi giả chủ động, `plan_saved=true` là trạng thái mô phỏng. Lệnh không gọi model, ghi SQLite hoặc gửi brief. Nếu chưa thấy trace, thêm `--trace-id <id>` vào lệnh để chỉ đọc lại. Header của API chỉ xác nhận ID dự kiến, không xác nhận giao nhận.
+5. Khi mất trace, vẫn kiểm checkpoint trong API. Đánh dấu thiếu bằng chứng cho lượt đo. Đặt cờ bằng `false` và triển khai lại để tắt. Xoay hoặc thu hồi khóa khi cần, kiểm cả release rollback vì mỗi bản giữ cấu hình riêng. Không đưa thư mục release vào bản sao dữ liệu QA.
+
+Ngày 12/12/2026, image QA `bf48703f5b90c97e76d2205097f7765e70b7c2f2` trên máy kiểm gửi một trace hư cấu tới project staging Tokyo. Đã kiểm payload OTLP trước khi gửi và đọc lại qua API. HTTP 200, 4/4 bản ghi đúng ID, staging và SHA, không có 3 dấu thử. Khóa QA tạm đã được thu hồi. Đây là phép thử image độc lập. Sau khi merge vào dev, đối chiếu SHA squash trên VM trước khi đo workflow.
 
 ## Cấu hình runtime
 
