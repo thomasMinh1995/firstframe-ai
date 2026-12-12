@@ -45,3 +45,19 @@ def test_gemini_probe_one_call_and_no_sensitive_output(mode, monkeypatch):
             probe("gemini-test", post)
         assert "test-only" not in str(exc.value)
     assert len(calls) == 1
+
+
+def test_gemini_probe_flags_prepaid_billing_without_retry(monkeypatch):
+    from scripts.gemini_probe import probe
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-only")
+    calls = []
+
+    def payment_required(*args, **kwargs):
+        calls.append(True)
+        return httpx.Response(402, text="private response")
+
+    with pytest.raises(RuntimeError, match=r"HTTP 402.*billing.*No retry") as failure:
+        probe("gemini-test", payment_required)
+    assert "private response" not in str(failure.value)
+    assert len(calls) == 1

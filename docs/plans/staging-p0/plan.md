@@ -46,7 +46,9 @@ Mỗi dòng là một PR dự kiến. Tách nhỏ và bổ sung mẫu trước k
 
 ### #346 · QA trên dev `0a4d84a1de8ce01ff0ce681ab5b8ffa0b0241825`
 
-Thử đúng một yêu cầu hư cấu kiểu `OutlineCutReview` với Gemini sau khi xác minh quyền và ngân sách. Test `test_gemini_probe.py` không gọi mạng, kiểm từ chối cấu hình thiếu, kết quả sai schema và lỗi 429. Không tích hợp provider của #347. Năm test đỏ vì chưa có `scripts.gemini_probe`. Sau sửa 5/5 đạt với phản hồi giả, gồm HTTP 429, sai schema và thiếu nội dung. Gemini API chưa bật trên project staging. Chưa xác minh quota theo model và chưa gọi dịch vụ thật.
+Thử đúng một yêu cầu hư cấu kiểu `OutlineCutReview` với Gemini sau khi xác minh quyền và ngân sách. Test `test_gemini_probe.py` không gọi mạng, kiểm từ chối cấu hình thiếu, kết quả sai schema và lỗi 429. Không tích hợp provider của #347. Năm test đỏ vì chưa có `scripts.gemini_probe`. Sau sửa 5/5 đạt với phản hồi giả, gồm HTTP 429, sai schema và thiếu nội dung. Trên `firstframe-staging`, trang hạn mức hiển thị Free level nhưng mục Projects báo Prepayment required. Không dùng tín dụng VM. Bổ sung kiểm thử cho HTTP 402 để hướng dẫn dừng, kiểm tra billing và không tự gửi lại. Kiểm trên mã của PR ở `6f2ecba8bfe4eaa3567e3dee71c8b7abc49a696f` vì công cụ chưa có trên dev.
+
+[PR #372](https://github.com/thomasMinh1995/firstframe-ai/pull/372) đạt 4/4 kiểm tra trên phiên bản trước. Test mới trượt vì chỉ báo mã 402, thiếu chỉ dẫn dừng. Sau sửa 6/6 đạt khi không gọi mạng. AI Studio báo `Prepayment required` cho `firstframe-staging` dù trang hạn mức hiển thị Free level. Chưa bật Gemini API, chưa tạo khóa và chưa gửi yêu cầu thật. Không đổi billing của VM. Chờ xác minh project không gắn billing trước khi thử schema và mở #347.
 
 ## PR 1 · #337
 

@@ -43,6 +43,8 @@ def probe(model, post=httpx.post):
         json=request,
         timeout=180,
     )
+    if response.status_code == 402:
+        raise RuntimeError("Gemini HTTP 402. Stop and check project billing and free tier. No retry.")
     if response.status_code != 200:
         raise RuntimeError(f"Gemini HTTP {response.status_code}")
     try:
