@@ -22,6 +22,9 @@ services:
       labels:
         org.opencontainers.image.revision: ${FIRSTFRAME_SHA}
     environment:
+      FIRSTFRAME_ENV: staging
+      FIRSTFRAME_RELEASE: ${FIRSTFRAME_SHA}
+      AI_PROVIDER: disabled
       AUTH_MODE: google
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}
       CORS_ORIGINS: https://${STAGING_HOST}

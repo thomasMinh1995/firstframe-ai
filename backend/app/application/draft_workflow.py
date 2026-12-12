@@ -7,6 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from pydantic import TypeAdapter
+from app.runtime import profile, release, required
 from app.core.artifacts import EvaluationArtifact
 from app.application import draft_progress as progress
 
@@ -32,10 +33,17 @@ MAX_AUTO_SCENES = 6
 
 def configuration(providers):
     prompts = Path(__file__).resolve().parents[3] / "domains/short-film/prompts"
-    return {"providers": [asdict(p.metadata) for p in providers],
+    config = {"providers": [asdict(p.metadata) for p in providers],
         "prompts": {str(p.relative_to(prompts)): sha256(p.read_bytes()).hexdigest()
                     for p in sorted(prompts.rglob("*.md"))},
         "writer_prompt_version": WRITING_PROMPT_VERSION, "max_scenes": MAX_AUTO_SCENES}
+    if profile() == "benchmark":
+        config["benchmark"] = {
+            "release": release(),
+            "metric_version": required("METRIC_VERSION"),
+            "dataset_version": required("GOLDEN_DATASET_VERSION"),
+        }
+    return config
 
 
 class RecordedProvider:

@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from dotenv import load_dotenv
+from app.runtime import load_dotenv
 
 from app.application.ai_provider import (
     ProviderMetadata,

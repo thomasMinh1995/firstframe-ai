@@ -4,7 +4,7 @@ import os
 from dataclasses import dataclass
 from json import JSONDecodeError
 
-from dotenv import load_dotenv
+from app.runtime import load_dotenv
 from openai import APIConnectionError, APIError, APITimeoutError, OpenAI, OpenAIError
 from pydantic import ValidationError
 
