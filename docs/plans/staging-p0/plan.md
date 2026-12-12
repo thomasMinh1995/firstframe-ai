@@ -72,6 +72,12 @@ Dự toán mới 325 dòng cho #345, gồm công cụ diễn tập chỉ đọc 
 - Chạy thử hạ tầng đo bằng fixture trước khi có Gemini. Kiểm lại bằng model thật tại #352 và #353. Mỗi ca lưu riêng snapshot trước/sau sửa, trace đọc lại, kết quả metric v1, thời lượng diễn thử và PDF. Thiếu bằng chứng phải ghi rõ.
 - Kiểm tra lại các thông số tương thích khi triển khai #338 và #346. Không mở dịch vụ trả phí nếu chưa có ngân sách được phê duyệt.
 
+### #346 · QA trên dev `0a4d84a1de8ce01ff0ce681ab5b8ffa0b0241825`
+
+Thử đúng một yêu cầu hư cấu kiểu `OutlineCutReview` với Gemini sau khi xác minh quyền và ngân sách. Test `test_gemini_probe.py` không gọi mạng, kiểm từ chối cấu hình thiếu, kết quả sai schema và lỗi 429. Không tích hợp provider của #347. Năm test đỏ vì chưa có `scripts.gemini_probe`. Sau sửa 5/5 đạt với phản hồi giả, gồm HTTP 429, sai schema và thiếu nội dung. Trên `firstframe-staging`, trang hạn mức hiển thị Free level nhưng mục Projects báo Prepayment required. Không dùng tín dụng VM. Bổ sung kiểm thử cho HTTP 402 để hướng dẫn dừng, kiểm tra billing và không tự gửi lại. Kiểm trên mã của PR ở `6f2ecba8bfe4eaa3567e3dee71c8b7abc49a696f` vì công cụ chưa có trên dev.
+
+[PR #372](https://github.com/thomasMinh1995/firstframe-ai/pull/372) đạt 4/4 kiểm tra trên phiên bản trước. Test mới trượt vì chỉ báo mã 402, thiếu chỉ dẫn dừng. Sau sửa 6/6 đạt khi không gọi mạng. Cập nhật base lên `9a1e0abaef00a9bef2ec5152615eac8e5d08409f` sau #370 và #371, giữ nguyên công cụ. Ngày 12/12/2026, `firstframe-gemini-staging` có Gemini API, `billingEnabled=False` và Free level với 15 RPM, 250.000 TPM, 500 RPD cho `gemini-3.5-flash-lite`. Đã gửi đúng một yêu cầu hư cấu qua `probe` trên `64dd7d3a2965709aa04f4ee2f053d6303870884f`. HTTP 200, model trả về đúng ID, 1.298 ms, 52 token đầu vào và 59 đầu ra, tổng 111. Qua `OutlineCutReview`, trả cảnh 1, bắt đúng hành động “Mẹ mở cửa.” sau mốc đặt bút và qua `grounded_problem`. Chưa đo A/B, không gọi lại và giữ provider VM ở `disabled`.
+
 ## PR 1 · #337
 
 Chuẩn hóa lựa chọn cấu hình tại backend và Compose, giữ mặc định local. Staging cho phép tắt AI, giữ Google Login.
