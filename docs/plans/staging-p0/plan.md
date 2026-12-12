@@ -111,3 +111,14 @@ Kết quả trước khi mở PR trên checkout cách ly, dùng SQLite tạm và
 - `python -m pytest -q tests/test_runtime_profiles.py` lỗi 11/13 trên dev vì tự tìm dotenv, fallback provider và thiếu kiểm phiên bản. Sau sửa đạt 13/13.
 - Backend đạt 1.078, bỏ qua 1. Frontend, browser mobile 48/48 và Compose smoke HTTPS đạt. Cập nhật tài liệu kế hoạch có RED/GREEN N/A. Kiểm liên kết, nhánh và phụ thuộc với GitHub.
 - [PR #369](https://github.com/thomasMinh1995/firstframe-ai/pull/369) đã qua tự review và 5/5 kiểm tra áp dụng trên `24fb99ae43282e220b855b5ec3b17808baed0fdf`. Squash vào dev tại `0a4d84a1de8ce01ff0ce681ab5b8ffa0b0241825` ngày 12/12/2026. Tổng 467 dòng. [Deploy staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/48950527157) đạt, đã kiểm hai image cùng SHA.
+
+## #348 · Cấp cấu hình Gemini cho backend staging
+
+Base dev `fe12c711c0eb0a235c76b5dc0467f1e912c9cefb` sau #339, #345 và #347. [#373](https://github.com/thomasMinh1995/firstframe-ai/pull/373) đạt 5/5 ở `b8fbece742e7c060231d0a6e84b927510345f33b`, squash `34e979db11d1b16d0e63f74a735e9932d84dadeb`. [#374](https://github.com/thomasMinh1995/firstframe-ai/pull/374) đạt 4/4 ở `6715daf296148ff329ae6ec95a5d0f4ab365d081`, squash vào base trên.
+
+- Nhánh `infra/configure-gemini-on-staging` → dev. Dự toán điều chỉnh từ 295 lên 430 dòng để kiểm cả tiếp tục bản nháp, quyền đọc cấu hình và nhánh tắt. Giữ mặc định tắt. Project Gemini riêng, không gắn billing. Chỉ backend nhận khóa ở runtime sau khi build.
+- Trước sửa chạy `python -m pytest -q tests/test_staging_gemini.py`. Dự kiến thiếu kiểm cấu hình riêng, timeout và giới hạn lượt. Giữ nguyên kiểm tra provider, Google Login, health và lưu checkpoint.
+- Giới hạn số lần gửi, kể cả lần lỗi, và ngân sách token đầu ra theo lượt. Khi tiếp tục, dùng lại lịch sử gửi trong SQLite. Chặn trước khi đánh dấu đang gửi, không trừ thêm cho bản đã có. Kiểm 429, timeout, khóa thiếu và thao tác tắt.
+- Chạy suite hồi quy backend, chuỗi frontend và `bash deploy/staging/smoke.sh` với khóa giả. Kiểm HTTPS, trace đúng release với dữ liệu hư cấu, quyền tệp và dấu thử trong image, log và gói phát hành. Không gửi thêm yêu cầu thật ngoài ngân sách được duyệt.
+
+- Kết quả kiểm cục bộ trên mã ứng viên. 10 lỗi đúng dự kiến trên base. Ca triển khai bắt thêm lỗi Bash 3.2 chấp nhận cấu hình sai, đã yêu cầu thoát rõ ràng ở từng điều kiện. Sau sửa đạt 13/13, backend 1.156 đạt và 1 bỏ qua, frontend đạt, mobile 48/48. HTTPS Compose và kiểm image, log, gói cài đặt đạt. SDK với TLS cục bộ ghi 19 quan sát cùng trace, giữ checkpoint khi hết lượt. VM chạy dev ghi 4/4 quan sát mô phỏng, không gọi Gemini. Chưa bật provider thật trên VM.

@@ -1,6 +1,7 @@
 """Gemini generateContent adapter for FirstFrame's structured requests."""
 
 import math
+import os
 import re
 
 import httpx
@@ -16,7 +17,7 @@ from app.application.ai_provider import (
     strict_json_instructions,
 )
 from app.application.screenplay_context import SCREENPLAY_OUTPUT_TOKENS
-from app.runtime import load_dotenv, required
+from app.runtime import load_dotenv, profile, required
 
 TIMEOUT = 180.0
 MODEL_ID = re.compile(r"gemini-[a-zA-Z0-9][a-zA-Z0-9._-]{0,126}")
@@ -41,6 +42,13 @@ def _usage(data) -> dict[str, int] | None:
     } or None
 
 
+def _limit(name: str, default: int, maximum: int) -> int:
+    value = os.getenv(name, str(default))
+    if not re.fullmatch(r"[1-9][0-9]{0,5}", value) or not 1 <= int(value) <= maximum:
+        raise MissingProviderConfigurationError(f"Invalid {name}.")
+    return int(value)
+
+
 class GeminiProvider:
     def __init__(self, model: str, api_key: str):
         if not MODEL_ID.fullmatch(model):
@@ -49,6 +57,26 @@ class GeminiProvider:
             raise MissingProviderConfigurationError("Invalid GEMINI_API_KEY.")
         self._model = model
         self._api_key = api_key
+        self._timeout = TIMEOUT
+        self._limits: dict[str, int] = {}
+        self._sent = 0
+        self._stopped = False
+        if profile() == "staging":
+            self._timeout = _limit("GEMINI_TIMEOUT_SECONDS", 180, 180)
+            calls = _limit("GEMINI_MAX_CALLS", 1, 32)
+            tokens = _limit(
+                "GEMINI_RUN_OUTPUT_TOKENS", SCREENPLAY_OUTPUT_TOKENS, 32 * SCREENPLAY_OUTPUT_TOKENS
+            )
+            if tokens < calls:
+                raise MissingProviderConfigurationError(
+                    "GEMINI_RUN_OUTPUT_TOKENS must cover every call."
+                )
+            # Reserve a fixed share even when usage is absent, interrupted or replayed.
+            self._limits = {
+                "max_calls": calls,
+                "run_output_tokens": tokens,
+                "max_output_tokens": min(tokens // calls, SCREENPLAY_OUTPUT_TOKENS),
+            }
 
     @classmethod
     def from_env(cls) -> "GeminiProvider":
@@ -57,10 +85,10 @@ class GeminiProvider:
 
     @property
     def metadata(self) -> ProviderMetadata:
-        return ProviderMetadata("gemini", self._model, {"timeout_seconds": TIMEOUT})
+        return ProviderMetadata("gemini", self._model, {"timeout_seconds": self._timeout, **self._limits})
 
     def request_structured(self, request: StructuredRequest) -> StructuredResult:
-        timeout = TIMEOUT
+        timeout = self._timeout
         if request.timeout_seconds is not None:
             if not math.isfinite(request.timeout_seconds) or request.timeout_seconds <= 0:
                 raise ProviderTimeoutError("Gemini request deadline elapsed.")
@@ -69,13 +97,20 @@ class GeminiProvider:
             "responseMimeType": "application/json",
             "responseJsonSchema": request.response_model.model_json_schema(),
         }
-        if request.stage in {"screenplay_generation", "screenplay_review"}:
+        if self._limits:
+            if self._stopped or self._sent >= self._limits["max_calls"]:
+                raise ProviderRequestError("Gemini run stopped or call limit reached.")
+            config["maxOutputTokens"] = self._limits["max_output_tokens"]
+        elif request.stage in {"screenplay_generation", "screenplay_review"}:
             config["maxOutputTokens"] = SCREENPLAY_OUTPUT_TOKENS
         body = {
             "systemInstruction": {"parts": [{"text": strict_json_instructions(request)}]},
             "contents": [{"role": "user", "parts": [{"text": request.input_text}]}],
             "generationConfig": config,
         }
+        if self._limits:
+            self._sent += 1
+            self._stopped = True
         try:
             response = httpx.post(
                 f"https://generativelanguage.googleapis.com/v1beta/models/{self._model}:generateContent",
@@ -91,7 +126,9 @@ class GeminiProvider:
             raise ProviderRequestError("Gemini could not be reached.") from None
         if response.status_code != 200:
             raise ProviderRequestError(f"Gemini HTTP {response.status_code}.")
-        return self._parse(response, request)
+        result = self._parse(response, request)
+        self._stopped = False
+        return result
 
     def _parse(self, response: httpx.Response, request: StructuredRequest) -> StructuredResult:
         text = None

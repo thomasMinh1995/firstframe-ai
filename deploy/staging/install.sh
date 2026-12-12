@@ -8,8 +8,16 @@ mkdir -p "$root/releases"
 release=$(mktemp -d "$root/releases/release.XXXXXX")
 tar --no-same-owner --no-overwrite-dir -xf "$1" -C "$release"
 # These variables arrive over SSH stdin after the build. Keep them with this release for rollback.
+chmod 600 "$release/staging.env"
+if [[ -n "${gemini_key:-}" ]]; then
+  {
+    printf 'STAGING_AI_PROVIDER=gemini\nSTAGING_GEMINI_API_KEY=%s\nGEMINI_MODEL=%s\n' "$gemini_key" "$gemini_model"
+    printf 'GEMINI_TIMEOUT_SECONDS=%s\nGEMINI_MAX_CALLS=%s\nGEMINI_RUN_OUTPUT_TOKENS=%s\n' \
+      "$gemini_timeout" "$gemini_calls" "$gemini_tokens"
+  } >> "$release/staging.env"
+  unset gemini_key
+fi
 if [[ -n "${lf_url:-}" ]]; then
-  chmod 600 "$release/staging.env"
   {
     printf 'FIRSTFRAME_LANGFUSE_ENABLED=true\nLANGFUSE_BASE_URL=%s\n' "$lf_url"
     printf 'LANGFUSE_PUBLIC_KEY=%s\nLANGFUSE_SECRET_KEY=%s\n' "$lf_public" "$lf_secret"
@@ -35,7 +43,11 @@ probe() {
   host=$(sed -n 's/^STAGING_HOST=//p' "$release/staging.env")
   base="https://$host"
   local tls=(--silent --show-error --resolve "$host:443:127.0.0.1" --connect-timeout 5 --max-time 10)
-  curl "${tls[@]}" --fail --retry 10 --retry-delay 4 --retry-all-errors "$base/health" &&
+  local expected=disabled
+  if grep -qx STAGING_AI_PROVIDER=gemini "$release/staging.env"; then expected=configured; fi
+  compose "$release" exec -T backend python -c \
+    'import sys; from app.api.routes.health import ai_status; sys.exit(ai_status()["status"] != sys.argv[1])' "$expected" &&
+    curl "${tls[@]}" --fail --retry 10 --retry-delay 4 --retry-all-errors "$base/health" &&
     curl "${tls[@]}" --fail --output /dev/null "$base/" &&
     test "$(curl "${tls[@]}" --output /dev/null --write-out '%{http_code}' "$base/api/auth/me")" = 401
 }

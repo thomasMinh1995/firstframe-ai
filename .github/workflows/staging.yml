@@ -89,6 +89,12 @@ jobs:
           LF_URL: ${{ vars.LANGFUSE_BASE_URL }}
           LF_PUBLIC: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
           LF_SECRET: ${{ secrets.LANGFUSE_SECRET_KEY }}
+          STAGING_AI_PROVIDER: ${{ vars.STAGING_AI_PROVIDER }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          GEMINI_TIMEOUT_SECONDS: ${{ vars.GEMINI_TIMEOUT_SECONDS }}
+          GEMINI_MAX_CALLS: ${{ vars.GEMINI_MAX_CALLS }}
+          GEMINI_RUN_OUTPUT_TOKENS: ${{ vars.GEMINI_RUN_OUTPUT_TOKENS }}
+          GEMINI_API_KEY: ${{ vars.STAGING_AI_PROVIDER == 'gemini' && secrets.GEMINI_API_KEY || '' }}
         run: |
           current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev" --jq .object.sha)
           if [[ "$current" != "$GITHUB_SHA" ]]; then
@@ -99,6 +105,7 @@ jobs:
           flags=(--quiet --project "$GCE_PROJECT" --zone "$GCE_ZONE" --tunnel-through-iap)
           gcloud compute scp "${flags[@]}" "$RUNNER_TEMP/staging.tar" "$GCE_VM:$remote"
           {
+            bash deploy/staging/runtime.sh || exit 1
             if [[ "$LF_ENABLED" == true ]]; then
               [[ "$LF_URL" =~ ^https://[[:alnum:].-]+(:[0-9]+)?/?$ ]] || exit 1
               [[ "$LF_PUBLIC" =~ ^[[:alnum:]_.-]+$ && "$LF_SECRET" =~ ^[[:alnum:]_.-]+$ ]] || exit 1
