@@ -183,7 +183,7 @@ The Harness provides the technical foundation for story development. Product pro
 ## Repository Structure
 
 ```text
-backend/              FastAPI API, Harness runtime, core contracts, OpenAI/Ollama adapters
+backend/              FastAPI API, Harness runtime, core contracts, OpenAI, Ollama and Gemini adapters
 frontend/             Next.js App Router demo UI
 domains/short-film/   Short-film prompts, knowledge, rubric, examples, output schema
 docs/                 Architecture, workflow, kernel, decisions, roadmap
@@ -204,6 +204,14 @@ AUTH_MODE=local uvicorn app.main:app --host 127.0.0.1 --no-proxy-headers --reloa
 Create `backend/.env` from `backend/.env.example`. With `AI_PROVIDER=auto` (the default),
 a non-empty `OPENAI_API_KEY` selects OpenAI; a missing or blank key selects Ollama.
 `MODEL` still configures the OpenAI model; `OLLAMA_MODEL` configures the local model.
+
+To use Gemini, explicitly select `AI_PROVIDER=gemini` and provide `GEMINI_MODEL`
+and `GEMINI_API_KEY` to the backend at runtime. Auto selection stays unchanged.
+Check the [project quota and data policy](docs/testing/gemini-probe.md) before using an external model.
+For an offline check, run `python -m pytest -q tests/test_gemini_provider.py` in `backend/`.
+The adapter uses [generateContent](https://aistudio.google.com/api-reference/generate-content)
+with JSON Schema, validates the original Pydantic model and caps each HTTP timeout at 180 seconds.
+When a request fails or the outcome is uncertain, check the saved checkpoint before resuming.
 
 `AUTH_MODE=local` is for direct loopback development. Keep Google mode for hosted
 instances. Google mode is the backend default and needs `FIREBASE_PROJECT_ID`,

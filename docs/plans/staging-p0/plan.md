@@ -38,7 +38,7 @@ Ghép thử #339 ở `42ca364` với #347 ở `3c09a5c`. Dữ liệu lọc giữ
 | 8 | #344 | `feat/compare-benchmark-runs-by-stage` | #341, #342, #343 | 350 | `benchmark_diff` · So nhầm cấu hình → phân tách mốc, lỗi, thời gian, token và chi phí theo ca |
 | 9 | #345 | `qa/verify-staging-access-and-recovery` | #337 | 245 | `staging_recovery` · Kiểm hai tài khoản cách ly và phục hồi SQLite trong thư mục khác, không thay dữ liệu thật |
 | 10 | #346 | `qa/check-gemini-quota-and-schema` | #337 | 150 | `gemini_probe` · Chưa rõ quota → kiểm riêng Gemini bằng một yêu cầu hư cấu có schema trong ngân sách |
-| 11 | #347 | `feat/add-gemini-structured-provider` | #346 | 365 | `gemini_provider` · Chưa hỗ trợ Gemini → giữ hợp đồng, lỗi schema, timeout và 429 |
+| 11 | #347 | `feat/add-gemini-structured-provider` | #346 | 445 | `gemini_provider` · Chưa hỗ trợ Gemini → giữ hợp đồng, lỗi schema, timeout và 429 |
 | 12 | #348 | `infra/configure-gemini-on-staging` | #339, #345, #347 | 295 | `staging_gemini` · Chưa cấp cấu hình → thử khả dụng riêng, bảo vệ khóa, hạn mức và tắt được |
 | 13 | #349 | `evaluation/compare-gemini-outline-review` | #343, #348 | 220 | `outline_replay` · Chưa có bản chuẩn Gemini → đo ba request trước #350, timeout 180 giây, đối chiếu cũ khi đủ bằng chứng |
 | 14 | #350 | `fix/validate-scene-order-and-cut-evidence` | #349 | 440 | `outline_cut` · Báo nhầm hoặc bỏ sót → đúng cảnh, thứ tự, điểm dừng và trạng thái chưa xác minh |
@@ -79,6 +79,16 @@ Dự toán mới 325 dòng cho #345, gồm công cụ diễn tập chỉ đọc 
 Thử đúng một yêu cầu hư cấu kiểu `OutlineCutReview` với Gemini sau khi xác minh quyền và ngân sách. Test `test_gemini_probe.py` không gọi mạng, kiểm từ chối cấu hình thiếu, kết quả sai schema và lỗi 429. Không tích hợp provider của #347. Năm test đỏ vì chưa có `scripts.gemini_probe`. Sau sửa 5/5 đạt với phản hồi giả, gồm HTTP 429, sai schema và thiếu nội dung. Trên `firstframe-staging`, trang hạn mức hiển thị Free level nhưng mục Projects báo Prepayment required. Không dùng tín dụng VM. Bổ sung kiểm thử cho HTTP 402 để hướng dẫn dừng, kiểm tra billing và không tự gửi lại. Kiểm trên mã của PR ở `6f2ecba8bfe4eaa3567e3dee71c8b7abc49a696f` vì công cụ chưa có trên dev.
 
 [PR #372](https://github.com/thomasMinh1995/firstframe-ai/pull/372) đạt 4/4 kiểm tra trên phiên bản trước. Test mới trượt vì chỉ báo mã 402, thiếu chỉ dẫn dừng. Sau sửa 6/6 đạt khi không gọi mạng. Cập nhật base lên `9a1e0abaef00a9bef2ec5152615eac8e5d08409f` sau #370 và #371, giữ nguyên công cụ. Ngày 12/12/2026, `firstframe-gemini-staging` có Gemini API, `billingEnabled=False` và Free level với 15 RPM, 250.000 TPM, 500 RPD cho `gemini-3.5-flash-lite`. Đã gửi đúng một yêu cầu hư cấu qua `probe` trên `64dd7d3a2965709aa04f4ee2f053d6303870884f`. HTTP 200, model trả về đúng ID, 1.298 ms, 52 token đầu vào và 59 đầu ra, tổng 111. Qua `OutlineCutReview`, trả cảnh 1, bắt đúng hành động “Mẹ mở cửa.” sau mốc đặt bút và qua `grounded_problem`. Chưa đo A/B, không gọi lại và giữ provider VM ở `disabled`.
+
+### #347 · Adapter Gemini từ dev `5233e19fc6a28f9234ef4f664292e63c2c6bef58`
+
+[PR #372](https://github.com/thomasMinh1995/firstframe-ai/pull/372) đã qua 4/4 kiểm tra ở `065919a57601b1521386c28eb97542c7b5ebfeaf`, squash vào dev ở `5233e19fc6a28f9234ef4f664292e63c2c6bef58`. #346 dùng hết ngân sách thử 1/1. Không có lượt gọi Gemini thật trong PR #347.
+
+- Nhánh `feat/add-gemini-structured-provider` → dev sau #346. Dự toán 445 dòng. Chỉ chọn khi đặt `AI_PROVIDER=gemini`, bắt buộc model và khóa riêng. Giữ nguyên auto, disabled, cấu hình VM và giới hạn ngữ cảnh hiện có.
+- Chạy `python -m pytest -q tests/test_gemini_provider.py` trước sửa. Dự kiến factory từ chối Gemini. Sau sửa, so request HTTP với instructions, input, schema, model và timeout từng bước. Xác thực bằng model Pydantic gốc. Chặn kết quả rỗng, sai, bị chặn hoặc bị cắt. Kiểm không gửi lại khi timeout, 402 hoặc 429.
+- Đối chiếu provider, phiên bản model, ID phản hồi và số token với trace giả. Kiểm checkpoint Story Plan bằng SQLite tạm, tiếp tục sau lượt gọi chưa rõ kết quả, hồi quy OpenAI, Ollama và bộ kiểm giao diện. Ghép thử với #339 trong checkout QA riêng. Không cấp secret vào VM trước #348.
+
+Kết quả ban đầu trên dev có 26/27 trượt. Auto vẫn chọn Ollama khi thiếu khóa OpenAI. Sau sửa 27/27 đạt. Kiểm bổ sung phát hiện prompt hoặc ứng viên báo bị chặn dù JSON hợp lệ. Đã xử lý và đạt 34/34 ca riêng, 182/182 với hồi quy và 1.123 kiểm thử backend. Ca ghép với #339 trượt khi mất hậu tố phiên bản model, đã sửa trên nhánh #339. Kiểm lại cho thấy đủ số token, SHA, ID, phiên bản, không có dữ liệu riêng và vẫn còn checkpoint sau lỗi 429 mô phỏng.
 
 ## PR 1 · #337
 
