@@ -5,7 +5,7 @@ pydantic~=2.13
 
 # AI provider client
 openai~=3.63
-httpx~=0.28
+httpx~=0.29
 
 # Configuration
 python-dotenv~=1.2
