@@ -5,6 +5,7 @@ from uuid import uuid4
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 
+from app.application.workflow_tracing import action, update_trace
 from app.api.ai_usage import AI_REQUEST_DEPENDENCIES
 from app.api.routes import projects
 from app.api.schemas.projects import (
@@ -83,7 +84,14 @@ def check_sketch_slots(sketches):
 
 
 def complete_sketch(project_id: str, sketch: SketchAttempt, provider, collection: str) -> ProjectResponse:
-    with projects.project_errors():
+    if isinstance(sketch, SceneSketch):
+        outline, scene = sketch.source_outline, sketch.scene_id
+    else:
+        outline, scene = sketch.source.source_screenplay.source_outline, sketch.source.target_scene_id
+    with projects.project_errors(), action("image", outline.source.workflow_trace_id,
+                                           prompt=sketch.prompt, scene=scene) as trace:
+        update_trace(trace.span, model=sketch.model)
+
         def keep_result(raw):
             for index, item in enumerate(raw.get(collection, [])):
                 if item["id"] == sketch.id:
@@ -100,6 +108,7 @@ def complete_sketch(project_id: str, sketch: SketchAttempt, provider, collection
                 asset_id = str(uuid4())
                 get_image_store().save(project_id, asset_id, image)
                 sketch.asset_id, sketch.status = asset_id, "ready"
+                trace.evidence.update(images=sketch.id, value=asset_id)
         except Exception as error:
             sketch.status, sketch.error = "failed", type(error).__name__
             if isinstance(error, MissingProviderConfigurationError):

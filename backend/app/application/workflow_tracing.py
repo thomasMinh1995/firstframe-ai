@@ -1,18 +1,21 @@
-"""Optional Story Plan tracing. Only local loopback receives full payloads."""
+"""Optional trace spans. Full workflows emit only filtered metadata, including on loopback."""
 
 import json
 import logging
 import os
+from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import wraps
 from hashlib import sha256
 from threading import Thread
 from typing import Any
 from uuid import uuid4
 
+from pydantic_core import to_json
+
 from app.application.ai_provider import strict_json_instructions
-from app.application.trace_policy import allowed_endpoint, export_fields, exporter
+from app.application.trace_policy import allowed_endpoint, export_fields, exporter, workflow_enabled
 from app.runtime import profile, release
 
 TRACE_ID_HEADER = "X-FirstFrame-Trace-Id"
@@ -27,6 +30,9 @@ class PlanTrace:
     id: str | None = None
     span: Any = None
     critic_status: str | None = None
+    replays: int = 0
+    result: str | None = None
+    evidence: dict = field(default_factory=dict)
 
 
 def prepare_plan_trace() -> PlanTrace:
@@ -123,9 +129,61 @@ def _error_details(error):
     }
 
 
+def draft_trace_id(project_id, run_id):
+    return sha256(f"{project_id}/{run_id}".encode()).hexdigest()[:32]
+
+
+def fingerprints(**values):
+    try:
+        return {f"{k}_sha256": sha256(v if isinstance(v, bytes) else v.encode() if isinstance(v, str)
+                else to_json(v)).hexdigest() for k, v in values.items() if v is not None}
+    except Exception:  # noqa: BLE001
+        return {}  # Telemetry must not invalidate a saved checkpoint.
+
+
+@contextmanager
+def action(name, trace_id=None, *, status="completed", attempt=None, **values):
+    parent = _current_trace.get()
+    if not workflow_enabled() or not (trace_id or parent):
+        yield PlanTrace()
+        return
+    client = parent.client if parent else workflow_client()
+    if client is None:
+        yield PlanTrace()
+        return
+    trace = PlanTrace(client, trace_id or parent.id)
+    options = {} if parent else {"trace_context": {"trace_id": trace.id}}
+    trace.span = _start(parent.span if parent else client, name=name, **options)
+    if trace.span is None:
+        yield PlanTrace()
+        return
+    token = _current_trace.set(trace)
+    try:
+        yield trace
+    except Exception as error:
+        status = "blocked" if type(error).__name__ in {
+            "SceneSourceConflict", "SceneCountConflict", "ScreenplayContextTooLarge"
+        } or getattr(error, "status_code", None) in (409, 422) else "failed"
+        raise
+    finally:
+        _current_trace.reset(token)
+        status = trace.result or status
+        metadata = {"status": status, "attempt": attempt, **fingerprints(**{**values, **trace.evidence})}
+        failed = status in ("blocked", "failed", "interrupted", "partial")
+        update_trace(trace.span, metadata=metadata, level="ERROR" if failed else "DEFAULT")
+        _end(trace.span)
+
+
+def milestone(name, trace_id=None, **fields):
+    if name == "provider_replay" and (trace := _current_trace.get()):
+        trace.replays += 1
+    with action(name, trace_id, **fields):
+        pass
+
+
 def trace_step(name, *, output=None, error=None):
     trace = _current_trace.get()
-    if trace is None:
+    if trace is None or (workflow_enabled() and name.startswith("progress.")):
         return
     if error is not None:
         output = _error_details(error)
@@ -137,13 +195,16 @@ def trace_saved_plan(generation, *, checkpoint=False):
     if trace is not None:
         trace.critic_status = generation.critic_status
         if checkpoint:
-            trace_step("plan_checkpoint_saved", output=generation.model_dump(mode="json"))
+            if workflow_enabled():
+                milestone("plan_checkpoint_saved", value=getattr(generation, "draft", generation))
+            else:
+                trace_step("plan_checkpoint_saved", output=generation.model_dump(mode="json"))
 
 
-def trace_plan_request(plan):
+def trace_plan_request(plan, *, prepare=None):
     @wraps(plan)
     def traced(project_id, request, *args, _trace=None, **kwargs):
-        trace = _trace if _trace is not None else prepare_plan_trace()
+        trace = _trace or (prepare(project_id) if prepare else prepare_plan_trace())
         if trace.client is None:
             return plan(project_id, request, *args, **kwargs)
         trace.span = _start(
@@ -175,8 +236,9 @@ def trace_plan_request(plan):
 
 
 class TracedStoryProvider:
-    def __init__(self, provider):
+    def __init__(self, provider, scene=None):
         self.provider = provider
+        self.scene = scene
 
     @property
     def metadata(self):
@@ -189,7 +251,10 @@ class TracedStoryProvider:
         instructions = strict_json_instructions(request)
         metadata = self.metadata
         schema = request.response_model.model_json_schema()
+        previous = trace.replays
         schema_json = json.dumps(schema, ensure_ascii=False, sort_keys=True)
+        linked = workflow_enabled()
+        keys = fingerprints(input=request.input_text, scene=self.scene, prompt=instructions, schema=schema_json) if linked else {}
         span = _start(
             trace.span,
             name=request.stage,
@@ -205,6 +270,7 @@ class TracedStoryProvider:
                 "parameters": metadata.parameters,
                 "request_timeout_seconds": request.timeout_seconds,
                 "prompt_name": request.prompt_name,
+                **keys,
                 "prompt_variant": request.prompt_variant,
                 "prompt_sha256": sha256(instructions.encode()).hexdigest(),
                 "schema_sha256": sha256(schema_json.encode()).hexdigest(),
@@ -216,6 +282,9 @@ class TracedStoryProvider:
                 update_trace(
                     span,
                     model=result.model,
+                    **({"metadata": {"provider": metadata.provider, **keys,
+                        "status": "replay" if previous != trace.replays else "completed",
+                        **fingerprints(raw=result.raw_output, parsed=result.output)}} if linked else {}),
                     **({"usage_details": result.usage_details} if result.usage_details else {}),
                     output={
                         "parsed_output": result.output.model_dump(mode="json"),
@@ -225,7 +294,9 @@ class TracedStoryProvider:
                 )
             return result
         except Exception as error:
-            update_trace(span, level="ERROR", output=_error_details(error))
+            update_trace(span, level="ERROR", output=_error_details(error),
+                         **({"metadata": {**keys, "status": "failed", "provider": metadata.provider,
+                             **fingerprints(raw=getattr(error, "raw_output", None))}} if linked else {}))
             raise
         finally:
             _end(span)

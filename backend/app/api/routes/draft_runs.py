@@ -12,6 +12,7 @@ from app.api.schemas.screenplays import ScreenplayEdit
 from app.api.schemas.scenes import SceneId
 from app.api.schemas.draft_runs import DraftRunResponse
 from app.application import draft_workflow as workflow
+from app.application.workflow_tracing import draft_trace_id, milestone
 from app.application import draft_progress as progress
 from app.application.draft_run_store import DraftRunStore, active_run
 from app.application.language import resolve_response_language
@@ -241,4 +242,6 @@ def cancel(project_id: str, run_id: SceneId):
 @router.post("/{run_id}/adopt", response_model=ProjectResponse)
 def adopt(project_id: str, run_id: SceneId, request: Adopt):
     with projects.project_errors():
-        return store().adopt(project_id, run_id, request.revision, request.candidate_revision)
+        saved = store().adopt(project_id, run_id, request.revision, request.candidate_revision)
+        milestone("adopt", draft_trace_id(project_id, run_id), status="applied", value=request.candidate_revision)
+        return saved

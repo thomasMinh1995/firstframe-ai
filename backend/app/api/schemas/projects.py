@@ -180,6 +180,7 @@ class ClarificationVersion(BaseModel):
 
 
 class DraftVersion(ClarificationVersion):
+    workflow_trace_id: str | None = Field(default=None, pattern="^[0-9a-f]{32}$", exclude_if=lambda v: v is None)
     draft: StoryDraft
     draft_provenance: dict[str, TextProvenance] = Field(default_factory=dict)
     feedback: EvaluationResponse | None = None
@@ -222,6 +223,7 @@ class PlanGeneration(BaseModel):
 
 
 class ScenePlanSource(BaseModel):
+    workflow_trace_id: str | None = Field(default=None, pattern="^[0-9a-f]{32}$", exclude_if=lambda v: v is None)
     id: str
     project_revision: int
     version_id: str
@@ -420,6 +422,7 @@ class ScreenplaySketch(SketchAttempt):
 
 
 class ProjectResponse(BaseModel):
+    workflow_trace_id: str | None = Field(default=None, pattern="^[0-9a-f]{32}$", exclude_if=lambda v: v is None)
     last_save_id: SceneId | None = None
     last_save_revision: int | None = None
     last_save_fingerprint: str | None = None

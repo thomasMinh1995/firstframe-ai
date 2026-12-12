@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+from functools import partial
 from hashlib import sha256
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -53,6 +54,7 @@ from app.application.progress import checkpoint_listener, progress_listener, rep
 from app.application.project_store import ProjectConflict, ProjectNotFound, ProjectStore
 from app.application.revision_review import review_context
 from app.application.workflow_tracing import (
+    action, milestone, workflow_enabled, TracedStoryProvider,
     TRACE_ID_HEADER, PlanTrace, prepare_plan_trace, trace_plan_request, trace_saved_plan, trace_step, tracing_enabled,
 )
 from app.core.artifacts import Constraint, PlanSection, StoryPlanArtifact
@@ -71,7 +73,7 @@ async def stream_project_operation(
     checkpoints: bool = False, proposal_only: bool = False,
 ):
     if operation == "plan":
-        trace = await asyncio.to_thread(prepare_plan_trace) if tracing_enabled() else PlanTrace()
+        trace = await asyncio.to_thread(prepare_project_trace, project_id) if tracing_enabled() else PlanTrace()
         return project_stream(
             lambda: plan_project(project_id, request, proposal_only, _trace=trace),
             checkpoints=checkpoints,
@@ -128,6 +130,16 @@ def project_stream(action, *, checkpoints: bool = False, trace_id: str | None = 
     return StreamingResponse(stream(), media_type="application/x-ndjson", headers=headers)
 
 
+def prepare_project_trace(project_id):
+    trace = prepare_plan_trace()
+    if trace.id and workflow_enabled():
+        try:
+            trace.id = load_project(project_id).workflow_trace_id or trace.id
+        except Exception:  # noqa: BLE001
+            return PlanTrace()  # The handler performs the authoritative read and reports errors.
+    return trace
+
+
 def get_project_store() -> ProjectStore:
     return ProjectStore(Path(__file__).resolve().parents[3] / ".data" / "projects.sqlite3")
 
@@ -163,6 +175,9 @@ def project_errors():
 
 def load_project(project_id: str, revision: int | None = None) -> ProjectResponse:
     project = ProjectResponse.model_validate(get_project_store().get(project_id))
+    if workflow_enabled() and not project.workflow_trace_id:
+        # Pre-tracing projects have no stored run until the first successful save.
+        project.workflow_trace_id = sha256(f"manual/{project_id}".encode()).hexdigest()[:32]
     if revision is not None and project.revision != revision:
         raise ProjectConflict
     return project
@@ -210,6 +225,7 @@ def attach_feedback_source(project: ProjectResponse, context: AuthorContext) -> 
 def add_version(project: ProjectResponse) -> None:
     if project.draft is not None:
         version = DraftVersion(
+            workflow_trace_id=project.workflow_trace_id,
             response_language=project.response_language,
             id=str(uuid4()),
             created_at=datetime.now(UTC).isoformat(),
@@ -437,6 +453,7 @@ def update_project(project_id: str, request: ProjectUpdate):
         if "response_language" in request.model_fields_set:
             project.response_language = request.response_language
         if brief_changed:
+            project.workflow_trace_id = uuid4().hex if workflow_enabled() else None
             project.analysis = None
             project.answers = []
             project.clarifications = {}
@@ -445,7 +462,18 @@ def update_project(project_id: str, request: ProjectUpdate):
         project.last_save_id = request.save_id
         project.last_save_revision = project.revision + 1 if request.save_id else None
         project.last_save_fingerprint = fingerprint if request.save_id else None
-        return save_project(project, "autosaving" if request.save_mode == "autosave" and not boundary else "saving")
+        saved = save_project(project, "autosaving" if request.save_mode == "autosave" and not boundary else "saving")
+        if brief_changed:
+            milestone("brief", saved.workflow_trace_id, value=[saved.idea, saved.constraints])
+        edited = (request.scene_outline and saved.scene_outline
+                  and request.scene_outline.version < saved.scene_outline.version)
+        if request.scene_proposal_id or request.staging_use or edited:
+            milestone("outline_applied", saved.scene_outline.source.workflow_trace_id,
+                      status="applied", value=saved.scene_outline.scenes)
+        if request.screenplay_proposal_id:
+            milestone("scene_applied", saved.screenplay.source_outline.source.workflow_trace_id,
+                      status="applied", scene=replacement.id, value=replacement)
+        return saved
 
 
 def archive_screenplay(project: ProjectResponse) -> None:
@@ -485,6 +513,7 @@ def start_scene_outline(project_id: str, request: StartSceneOutline):
         project.scene_outline = SceneOutline(
             id=str(uuid4()), version=1, scenes=[], source=ScenePlanSource(
                 id=str(uuid4()), project_revision=project.revision,
+                workflow_trace_id=(project if request.source_version_id == "current" else version).workflow_trace_id,
                 version_id=request.source_version_id, draft=draft.model_copy(deep=True),
                 context=context.model_copy(deep=True), response_language=language,
                 draft_provenance=(project.draft_provenance.copy() if request.source_version_id == "current"
@@ -561,9 +590,9 @@ def scene_suggestions(project_id: str, request: SceneSuggestionRequest):
                     break
 
         try:
-            with capture_workflow("scene_suggestions", {"id": project.id, "revision": project.revision,
+            with action("outline_proposal", outline.source.workflow_trace_id), capture_workflow("scene_suggestions", {"id": project.id, "revision": project.revision,
                                                        "proposal": proposal.model_dump(mode="json")}) as dataset:
-                provider = recording_provider(get_scene_provider())
+                provider = TracedStoryProvider(recording_provider(get_scene_provider()), request.target_scene_id)
                 metadata = provider.metadata
                 proposal.provider, proposal.model, proposal.parameters = metadata.provider, metadata.model, metadata.parameters
                 proposal = (suggest_staging(proposal, provider) if request.mode == "staging"
@@ -629,7 +658,7 @@ def _analyze_project(project_id: str, request: RevisionRequest, conversation: bo
         existing = list(project.analysis.missing_information) if conversation and project.analysis else []
         if len(existing) >= MAX_CHOICES:
             raise HTTPException(422, "Đã có đủ 20 lượt làm rõ. Bạn có thể sửa các lựa chọn trước khi xác nhận.")
-        with capture_workflow("analyze", dataset_snapshot(project)) as dataset:
+        with action("clarification", project.workflow_trace_id), capture_workflow("analyze", dataset_snapshot(project)) as dataset:
             known_answers = project.creator_answers()
             reasoning = get_story_generation_service().analyze(
                 project.idea, constraints_for(project), answers=known_answers,
@@ -661,7 +690,7 @@ def _analyze_project(project_id: str, request: RevisionRequest, conversation: bo
 
 
 @router.post("/{project_id}/plan", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
-@trace_plan_request
+@partial(trace_plan_request, prepare=prepare_project_trace)
 def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool = False):
     with project_errors():
         project = load_project(project_id, request.revision)
@@ -693,6 +722,8 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
             project.plan_generations.append(generation)
             project = save_project(project, "plan_checkpoint")
             trace_saved_plan(generation, checkpoint=True)
+            if generation.applied_revision:
+                milestone("plan_applied", status="applied", value=generation.draft)
             generation_id = generation.id
             listener = checkpoint_listener.get()
             if listener is not None:
@@ -759,7 +790,9 @@ def accept_plan(project_id: str, generation_id: str, request: RevisionRequest):
         project.reviewed_content = source.content_key if source is not None else None
         generation.applied_revision = project.revision + 1
         add_version(project)
-        return save_project(project)
+        saved = save_project(project)
+        milestone("plan_applied", saved.workflow_trace_id, status="applied", value=saved.draft)
+        return saved
 
 
 @router.post("/{project_id}/review", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
@@ -770,7 +803,7 @@ def review_project(project_id: str, request: RevisionRequest):
             raise HTTPException(422, "Chưa có bản phát triển để nhận phản hồi.")
         if not any(section.content.strip() for section in project.draft.sections):
             raise HTTPException(422, "Hãy viết ít nhất một phần trước khi nhận phản hồi.")
-        with capture_workflow("review", dataset_snapshot(project)) as dataset:
+        with action("plan_review", project.workflow_trace_id), capture_workflow("review", dataset_snapshot(project)) as dataset:
             context = project.author_context
             previous_draft = project.feedback_source.draft if project.feedback_source else None
             if previous_draft == project.draft:

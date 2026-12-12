@@ -7,6 +7,7 @@ from app.api.routes import projects
 from app.api.schemas.projects import ProjectResponse, RevisionRequest, ScreenplayReview
 from app.api.schemas.screenplays import ReviewAssessment, SceneWritingRequest
 from app.api.schemas.scenes import SceneId
+from app.application.workflow_tracing import action, TracedStoryProvider
 from app.application.dataset import capture_workflow, recording_provider
 from app.application.progress import progress_step
 from app.application.screenplay_context import ScreenplayContextTooLarge
@@ -61,8 +62,9 @@ def create_review(project_id: str, request: SceneWritingRequest):
                     raw["screenplay_reviews"][i] = stored.model_dump(mode="json")
                     break
         try:
-            with capture_workflow("screenplay_review", {"id": project.id, "review": review.model_dump(mode="json")}) as dataset:
-                provider = recording_provider(get_review_provider())
+            with action("feedback", script.source_outline.source.workflow_trace_id, scene=request.target_scene_id), \
+                    capture_workflow("screenplay_review", {"id": project.id, "review": review.model_dump(mode="json")}) as dataset:
+                provider = TracedStoryProvider(recording_provider(get_review_provider()), request.target_scene_id)
                 metadata = provider.metadata
                 review.provider, review.model, review.parameters = metadata.provider, metadata.model, metadata.parameters
                 projects.get_project_store().update(project_id, keep_result)

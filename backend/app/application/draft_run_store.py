@@ -171,6 +171,7 @@ class DraftRunStore(ProjectStore):
             archive_screenplay(p)
             for key in ("constraints", "analysis", "answers", "clarifications", "draft", "draft_provenance", "scene_outline", "screenplay"):
                 setattr(p, key, getattr(draft, key))
+            p.workflow_trace_id = draft.workflow_trace_id
             p.screenplay_reviews.extend(draft.screenplay_reviews)
             p.feedback = p.feedback_source = p.reviewed_content = None
             p.edit_sessions = {}
