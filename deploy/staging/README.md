@@ -84,3 +84,22 @@ env PYTHON_DOTENV_DISABLED=1 FIRSTFRAME_ENV=benchmark FIRSTFRAME_RELEASE="$(git 
   GOLDEN_DATASET_VERSION=v1 METRIC_VERSION=v1 AI_PROVIDER=ollama OLLAMA_MODEL=qwen2.5:7b \
   python -c 'from app.infrastructure.provider_factory import create_provider; print(create_provider().metadata.model)'
 ```
+
+## #348 · Gemini trên staging
+
+Giữ project Gemini riêng ở gói miễn phí và **không liên kết billing**. Chỉ dùng brief hư cấu được phép gửi cho dịch vụ. Xem [điều khoản](https://aistudio.google.com/docs/terms#unpaid-services) và [hạn mức](https://aistudio.google.com/docs/rate-limits) trước một đợt kiểm mới.
+
+1. Trong GitHub Environment `staging` chỉ dành cho `dev`, đặt secret `GEMINI_API_KEY`. Đặt các variable dưới đây. Mặc định AI tắt. Khi cần thử có kiểm soát, đổi `STAGING_AI_PROVIDER` thành `gemini` cho đúng đợt được duyệt rồi triển khai lại bản `dev` hiện tại.
+2. Job deploy cấp khóa sau khi build qua stdin của SSH. Tệp `staging.env` của mỗi release chỉ root đọc được, mode 0600. Tránh in `docker inspect` của container, `compose config`, biến môi trường hoặc lưu cả thư mục release làm bằng chứng.
+3. Kiểm HTTPS `/health` trả 200. `/api/ai/status` cần đăng nhập, trả 401 nếu thiếu phiên. `configured` chỉ xác nhận cấu hình và SHA, không đo quota. So sánh mã trace với release, model thực và token sau yêu cầu được phép. Dừng khi gặp 402, 429, timeout hoặc phản hồi sai schema.
+4. Để tắt, đặt `STAGING_AI_PROVIDER=disabled`, triển khai lại và xác nhận `disabled`. Nếu cần dừng ngay, vô hiệu hóa khóa tại nguồn. Rollback có thể khôi phục cấu hình của bản trước, cần kiểm lại trạng thái sau rollback.
+
+| Variable | Giá trị thử | Giới hạn |
+| --- | --- | --- |
+| `STAGING_AI_PROVIDER` | `disabled` | `disabled` hoặc `gemini` |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Tên model đã kiểm |
+| `GEMINI_TIMEOUT_SECONDS` | 180 | 1–180, tôn trọng thời hạn ngắn hơn của bước |
+| `GEMINI_MAX_CALLS` | 1 | 1–32 lần gửi, gồm lần lỗi |
+| `GEMINI_RUN_OUTPUT_TOKENS` | 1024 | Từ số lần gọi tới 131072 |
+
+Một lần chạy nháp tự động chia sẻ lịch sử gọi giữa các bước và khi tiếp tục. Chạy từng bước tính theo một yêu cầu thao tác, gồm lần thử lại trong thao tác đó. Mỗi lần gửi lấy phần nguyên ngân sách đầu ra chia số lần gọi, tối đa 4096 token. Không chuyển phần dư sang lần sau. Đọc lại kết quả đã lưu không tốn lượt. Giới hạn này không bao gồm token đầu vào hay các yêu cầu riêng của người khác. Cấu hình một lần gửi chỉ dành cho phép thử, chưa đủ chạy trọn phim.
