@@ -4,6 +4,12 @@ Base `dev` tại `f447f79e089362a3f1bd0c4dfd3a6565de1d529c` khi lập kế hoạ
 Ghi lại SHA thực tế trước mỗi PR. Chỉ tách nhánh phụ thuộc sau khi các PR tiền đề đã squash vào dev.
 Mỗi dòng là một PR dự kiến. Tách nhỏ và bổ sung mẫu trước khi tổng dòng thêm và xóa vượt 499.
 
+### #338 · QA trên dev `0a4d84a1de8ce01ff0ce681ab5b8ffa0b0241825`
+
+Thử công cụ QA gửi đúng một trace hư cấu đến project Hobby Tokyo, đọc lại đúng ID và nhãn. So với lịch sử local trước và sau. Test `test_langfuse_setup.py` kiểm hành vi thiếu cấu hình, đích sai, dữ liệu đọc lại không đúng. Không sửa backend của #339. Hai test đỏ vì chưa có công cụ `scripts.langfuse_setup`. Sau sửa 2/2 đạt.
+
+[PR #370](https://github.com/thomasMinh1995/firstframe-ai/pull/370) đạt 4/4 kiểm tra trên `676ae6b6e7341a1927f2b27148e3d2b411bc642a`. Đã gửi và đọc lại một trace hư cấu cùng ID, môi trường `staging` và hai nhãn `benchmark`, `qa-338`. Lịch sử local vẫn có 105 trace và 1.898 sự kiện, dấu kiểm không đổi. Cập nhật bằng chứng chỉ đổi tài liệu. Kiểm lại CI trước squash vào dev để mở #339.
+
 ## Thứ tự triển khai
 
 | PR | Issue | Nhánh → dev | Chờ | Dòng | Kiểm trước sửa → nghiệm thu |
@@ -53,4 +59,4 @@ Kết quả trước khi mở PR trên checkout cách ly, dùng SQLite tạm và
 
 - `python -m pytest -q tests/test_runtime_profiles.py` lỗi 11/13 trên dev vì tự tìm dotenv, fallback provider và thiếu kiểm phiên bản. Sau sửa đạt 13/13.
 - Backend đạt 1.078, bỏ qua 1. Frontend, browser mobile 48/48 và Compose smoke HTTPS đạt. Cập nhật tài liệu kế hoạch có RED/GREEN N/A. Kiểm liên kết, nhánh và phụ thuộc với GitHub.
-- Tổng thực tế 467 dòng. Cập nhật SHA head và kết quả CI trong nhật ký QA sau khi push.
+- [PR #369](https://github.com/thomasMinh1995/firstframe-ai/pull/369) đã qua tự review và 5/5 kiểm tra áp dụng trên `24fb99ae43282e220b855b5ec3b17808baed0fdf`. Squash vào dev tại `0a4d84a1de8ce01ff0ce681ab5b8ffa0b0241825` ngày 12/12/2026. Tổng 467 dòng. [Deploy staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/48950527157) đạt, đã kiểm hai image cùng SHA.
