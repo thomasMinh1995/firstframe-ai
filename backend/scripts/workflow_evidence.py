@@ -123,23 +123,22 @@ def check_stage(report, snapshots, stage, rows, trace_id, previous, ids):
 def verify_workflow(report, snapshots, binding, readback, trace_id, identity_keys):
     rows = readback.get("observations") if isinstance(readback, dict) else None
     previous, used = None, set()
+    bound_id = binding.get("workflow_trace_id") if isinstance(binding, dict) else None
     report.update(workflow_trace_id=trace_id, unverified_stages=[])
     for stage, entry in report["stages"].items():
         ids = []
         row_data = isinstance(rows, list) and bool(rows)
-        if not trace_id:
-            status, reason = "missing", "trace_id"
-        elif not isinstance(binding, dict) or not all(binding.get(k) for k in (*identity_keys, "workflow_trace_id")):
-            status, reason = "unverified", "binding"
-        elif (not re.fullmatch("[a-f0-9]{32}", str(trace_id)) or not re.fullmatch("[a-f0-9]{40}", str(report["git_sha"]))
-              or entry.get("trace_id", trace_id) != trace_id or binding["workflow_trace_id"] != trace_id
+        if not bound_id or not all(binding.get(k) for k in identity_keys):
+            status, reason = ("unverified", "binding") if trace_id else ("missing", "trace_id")
+        elif (not re.fullmatch("[a-f0-9]{32}", str(bound_id)) or not re.fullmatch("[a-f0-9]{40}", str(report["git_sha"]))
+              or (trace_id and (entry.get("trace_id", trace_id) != trace_id or bound_id != trace_id))
               or any(binding[k] != report[k] for k in identity_keys)):
             status, reason = "mismatch", "run_binding"
         else:
             try:
-                problem = source_problem(stage, snapshots[stage], snapshots, binding, trace_id)
-                if not row_data:
-                    status, reason = "unverified", "readback"
+                problem = source_problem(stage, snapshots[stage], snapshots, binding, bound_id)
+                if not trace_id or not row_data:
+                    status, reason = ("unverified", "readback") if trace_id else ("missing", "trace_id")
                     if problem:
                         report["findings"].append({"stage": stage, "requirement": "checkpoint", "observed": problem})
                 elif readback.get("trace_id") != trace_id or problem:

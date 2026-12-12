@@ -182,8 +182,11 @@ def test_included_image_ids_are_separate_from_selected_ids(tmp_path):
     assert report(tmp_path, data, rows)["pdf_status"] == "linked"
 
 
-def test_local_version_drift_remains_visible_if_trace_unavailable(tmp_path):
+@pytest.mark.parametrize("has_id", [True, False])
+def test_local_version_drift_remains_visible_if_trace_unavailable(tmp_path, has_id):
     data, _ = run(tmp_path)
+    if not has_id:
+        del data["workflow_trace_id"]
     binding = json.loads((tmp_path / "binding.json").read_text())
     binding["writer"][1] += 1
     write(tmp_path, "binding.json", binding)
