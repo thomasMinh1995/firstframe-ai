@@ -1,12 +1,14 @@
 Closes #338
 
-Ưu tiên Langfuse Cloud gói Hobby cho staging. Giữ Langfuse local để phát triển và xem lại lịch sử. Chưa triển khai VM riêng cho Langfuse.
+Đã khởi tạo project Hobby tại Tokyo, tắt tùy chọn AI và giữ nguyên lịch sử local. Thêm công cụ QA gửi một span, đọc lại ID và nhãn.
 
-- Nhánh `infra/provision-staging-langfuse` → `dev`. Dự toán 140 dòng. Chờ #337.
-- Kiểm `langfuse_setup` · Chưa có project riêng → dùng Langfuse Cloud Hobby, gửi và đọc lại trace QA qua HTTPS, giữ lịch sử local.
-- SHA, RED/GREEN, bằng chứng, kiểm giao diện và tổng dòng thực tế sẽ được cập nhật trước khi mở PR.
+- Nhánh `infra/provision-staging-langfuse` → `dev`. Base `0a4d84a1de8ce01ff0ce681ab5b8ffa0b0241825`. Tổng 150 dòng.
+- Checkout sạch, tắt dotenv, SQLite tạm, dữ liệu hư cấu. Không đưa khóa hoặc dữ liệu tài khoản vào Git.
+- Backend chạy `python -m pytest -q tests/test_langfuse_setup.py`. Hai test đỏ vì chưa có công cụ `scripts.langfuse_setup`. Sau sửa 2/2 đạt. Ruff đạt trên các tệp Python mới.
+- Frontend chạy `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` thành công.
+- Đối chiếu `git diff --check origin/dev...HEAD` và `git diff --numstat origin/dev...HEAD`.
+- [Hướng dẫn và bằng chứng](https://github.com/thomasMinh1995/firstframe-ai/blob/infra/provision-staging-langfuse/docs/testing/langfuse-setup.md).
 
-## Tiêu chí nghiệm thu
-- [ ] Xác nhận vùng lưu dữ liệu và hạn mức gói miễn phí theo [bảng giá Langfuse](https://langfuse.com/pricing). Ghi quyền truy cập, thời gian xem lịch sử, chính sách lưu và xóa dữ liệu, cách thu hồi khóa. Không tự nâng gói khi hết hạn mức.
-- [ ] Dùng project và bộ khóa riêng cho staging. Phân biệt lượt benchmark với lượt sử dụng thông thường bằng nhãn trên trace.
-- [ ] Gửi một trace hư cấu qua HTTPS, đọc lại đúng ID và nhãn trong project staging. Xác nhận lịch sử local vẫn còn và phép thử không chứa dữ liệu người dùng thật.
+## Còn chờ nghiệm thu
+
+Chưa cấp cặp khóa riêng và chưa đọc lại trace thật. Chưa đủ điều kiện bắt đầu #339.
