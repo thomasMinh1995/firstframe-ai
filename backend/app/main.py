@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -6,6 +7,7 @@ from app.api.routes.draft_runs import router as draft_runs_router, lifespan as d
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware import Middleware
 
+from app.runtime import profile, release, validate_profile
 from app.api.ai_usage import AIRequestQuota
 from app.api.auth import AuthenticationMiddleware, allowed_origins, router as auth_router
 from app.api.request_body import RequestBodyLimit, api_max_request_bytes
@@ -24,6 +26,10 @@ from app.application.workflow_tracing import TRACE_ID_HEADER, flush_workflow_tra
 
 @asynccontextmanager
 async def lifespan(app):
+    if profile() != "local":
+        logging.getLogger("uvicorn.error").info(
+            "FirstFrame environment=%s release=%s", profile(), release()
+        )
     try:
         async with draft_lifespan(app):
             yield
@@ -32,6 +38,7 @@ async def lifespan(app):
 
 
 def create_app() -> FastAPI:
+    validate_profile()
     app = FastAPI(
         lifespan=lifespan,
         middleware=[Middleware(RequestBodyLimit, max_bytes=api_max_request_bytes())],

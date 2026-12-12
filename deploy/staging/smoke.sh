@@ -16,7 +16,7 @@ STAGING_HOST=localhost
 STAGING_HTTP_BIND=127.0.0.1::80
 STAGING_HTTPS_BIND=127.0.0.1::443
 STAGING_DATA_DIR=$scratch/data
-FIRSTFRAME_SHA=smoke-$$
+FIRSTFRAME_SHA=$(printf "%040x" "$$")
 FIREBASE_PROJECT_ID=fixture-project
 FIREBASE_API_KEY=fixture-key
 FIREBASE_AUTH_DOMAIN=fixture-project.firebaseapp.com
@@ -25,6 +25,19 @@ CONFIG
 
 "${compose[@]}" config --quiet
 "${compose[@]}" up --build --wait --wait-timeout 60
+"${compose[@]}" exec -T backend python -c '
+import os
+from app.application.ai_provider import MissingProviderConfigurationError
+from app.infrastructure.provider_factory import create_provider
+assert os.environ["FIRSTFRAME_ENV"] == "staging"
+assert os.environ["AI_PROVIDER"] == "disabled"
+try:
+    create_provider()
+except MissingProviderConfigurationError as exc:
+    assert "disabled" in str(exc)
+else:
+    raise AssertionError("Unexpected AI provider in the staging smoke test")
+'
 tls_mapping=$("${compose[@]}" port proxy 443)
 url="https://localhost:${tls_mapping##*:}"
 for attempt in {1..10}; do

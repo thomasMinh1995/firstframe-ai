@@ -4,7 +4,7 @@ import os
 from dataclasses import dataclass
 
 import httpx
-from dotenv import load_dotenv
+from app.runtime import load_dotenv
 
 from app.application.ai_provider import (
     MalformedProviderResponseError,

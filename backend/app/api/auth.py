@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass
 from threading import Lock
 
 import firebase_admin
-from dotenv import load_dotenv
+from app.runtime import load_dotenv
 from fastapi import APIRouter, HTTPException, Request
 from firebase_admin import auth as firebase_auth
 from firebase_admin.exceptions import FirebaseError

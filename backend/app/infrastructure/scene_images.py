@@ -9,7 +9,7 @@ from contextlib import suppress
 from pathlib import Path
 from uuid import UUID
 
-from dotenv import load_dotenv
+from app.runtime import load_dotenv
 from PIL import Image
 
 from app.api.schemas.projects import SceneOutline, Screenplay

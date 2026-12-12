@@ -47,3 +47,23 @@ sudo ln -sfn "$(pwd -P)" /srv/firstframe-staging/current
 ```
 
 Với thay đổi schema, phục hồi SQLite từ bản sao tương ứng. Sau rollback, đối chiếu `/health`, Google Login và việc mở lại dữ liệu. Giữ image và thư mục release đang dùng cùng bản rollback.
+
+## Cấu hình runtime
+
+Chọn `FIRSTFRAME_ENV` qua môi trường của tiến trình trước khi khởi động. Chỉ local tìm dotenv và biến tiến trình có ưu tiên cao hơn. Không dùng tệp môi trường có sẵn của repo để kiểm thử. Dùng checkout sạch, dữ liệu hư cấu và SQLite riêng.
+
+| Chế độ | Cấu hình ví dụ | Khi thiếu thông tin |
+| --- | --- | --- |
+| Local | `FIRSTFRAME_ENV=local AI_PROVIDER=auto` | Mặc định local. Auto dùng OpenAI khi có khóa, còn lại dùng Ollama. |
+| Staging | `FIRSTFRAME_ENV=staging AI_PROVIDER=disabled` | Compose lấy `FIRSTFRAME_RELEASE` từ `FIRSTFRAME_SHA`. AI tắt, Google Login và lưu dự án vẫn hoạt động. |
+| Benchmark | `FIRSTFRAME_ENV=benchmark AI_PROVIDER=ollama OLLAMA_MODEL=qwen2.5:7b GOLDEN_DATASET_VERSION=v1 METRIC_VERSION=v1` | Bắt buộc SHA và cả hai phiên bản. Ghi lại trong cấu hình lượt tạo nháp để kiểm khi tiếp tục. |
+
+Ngoài local, đặt `FIRSTFRAME_RELEASE` bằng SHA Git đầy đủ 40 ký tự của bản được đo. Log khởi động Uvicorn ghi môi trường và SHA. Profile sai hoặc thiếu SHA hợp lệ khiến backend dừng lúc khởi động. Khi gọi AI, phải chọn rõ provider và model. Staging chặn Ollama và auto. Với OpenAI, cấp `MODEL` và `OPENAI_API_KEY` ở runtime backend. Không lưu khóa trong Git, image, biến frontend hoặc báo cáo QA.
+
+Ví dụ kiểm cấu hình benchmark từ thư mục backend trong checkout cô lập, không gọi model.
+
+```sh
+env PYTHON_DOTENV_DISABLED=1 FIRSTFRAME_ENV=benchmark FIRSTFRAME_RELEASE="$(git rev-parse HEAD)" \
+  GOLDEN_DATASET_VERSION=v1 METRIC_VERSION=v1 AI_PROVIDER=ollama OLLAMA_MODEL=qwen2.5:7b \
+  python -c 'from app.infrastructure.provider_factory import create_provider; print(create_provider().metadata.model)'
+```
