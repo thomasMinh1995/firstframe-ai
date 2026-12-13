@@ -2,20 +2,18 @@ Closes #353
 
 ## Báo cáo nháp · Chưa đủ điều kiện nghiệm thu
 
-- `evaluation/benchmark-family-films-on-staging` → `dev` ở `a9b0148e5b3e50bae71145ae366fbd8da5283960`. [Báo cáo và ảnh chụp](https://github.com/thomasMinh1995/firstframe-ai/blob/evaluation/benchmark-family-films-on-staging/docs/evaluations/staging-family-films-2026-12-13.md) · [Deploy](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49069151327/job/150938723207).
-- 209 dòng thêm và xóa, dự toán 335. RED/GREEN N/A vì chỉ bổ sung biên bản và bằng chứng. Không thay đổi prompt, model, kiểm tra hoặc cấu hình dịch vụ. Giữ nguyên billing tắt.
-- Đã kiểm hai checksum, dùng sáu dự án có SQLite riêng trong backend staging, không góp ý thủ công. Tách lượt UI ở [#384](https://github.com/thomasMinh1995/firstframe-ai/pull/384) và các lượt bổ sung. A/B dùng để hồi quy, theo dõi bộ kiểm độc lập ở #367.
+- `evaluation/benchmark-family-films-on-staging` → `dev` ở `7b1e6f72f321e9f93b70603dd10c83ddf0604928`. [Biên bản và bằng chứng](https://github.com/thomasMinh1995/firstframe-ai/blob/evaluation/benchmark-family-films-on-staging/docs/evaluations/staging-family-films-2026-12-13.md) · [Triển khai #404](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49129204005) · [Plan](https://github.com/thomasMinh1995/firstframe-ai/blob/evaluation/benchmark-family-films-on-staging/docs/plans/staging-screenplay-reliability/plan.md).
+- Dự toán 476 dòng, thực tế 466 dòng thêm và xóa. RED/GREEN N/A do chỉ cập nhật tài liệu. Tách đợt đầu và ba lần bổ sung khỏi 40 lượt trên bảy bản sửa, gồm 36 lượt đủ sáu đợt và 4 lượt của đợt vừa dừng. Giữ A/B làm hồi quy. Dữ liệu nhận diện, đáp án và tệp riêng không đưa vào Git.
+- Dùng hai checksum v1, backend staging với SQLite riêng, không góp ý thủ công. Gemini 3.5 Flash-Lite không gắn billing. Không thay thiết lập web, model hoặc main. Chạy giao diện ở #352 là đợt riêng.
 
-## Kết quả lượt chuẩn
+## Ba kết luận cho phiên bản mới nhất
 
-- Khớp 34/34 yêu cầu, 28/28 phản hồi có dữ liệu và 10/10 bản trung gian dàn cảnh với 84 quan sát Langfuse. Ghi riêng độ trễ, token, giá tham khảo và các bước chưa xác minh. Cả sáu trace có HTTP 503. Không ghi nhận 400, ca từng bị 400 dừng trước Writer cảnh 2 trong lượt chuẩn.
-- 1/6 PDF, 13/13 khối khớp. A/B đạt 5/5 điểm dừng ở Story Plan và xác minh được 2/5 tại từng bước dàn cảnh áp dụng, Writer và PDF. Ba điểm còn lại chưa có bản để chấm. B giữ hai điểm cắt nhưng sai hướng và thứ tự từ dàn cảnh. Cả sáu ca chưa xác nhận được ca nào đúng mọi mốc.
-- Phiếu metric v1 tách các phần dở dang. Chỉ B có toàn bản, thời lượng ước tính 37–60 giây so với 120–180 giây. Dữ liệu gốc và đáp án A/B được giữ ngoài Git.
+- Kỹ thuật đạt 3/4 phim đã bắt đầu trên `7b1e6f7`. Khớp 46 khối trong ba PDF. 73/73 lần gửi đúng bốn trace và 137 quan sát. Hai lỗi 503 tiếp tục được. Ca 4 bị 429 khi sinh dàn cảnh, hết 500 lượt miễn phí trong ngày nên không gửi A/B. Lần đủ sáu ca trên `03b988b` có hai PDF.
+- Liền mạch đạt 2/4. Chiếc cúc áo thiếu việc giữ vạt áo từ Story Plan, điều kiện chỉ ghi ở đáp án. Chậu húng chưa đủ dữ liệu. Đạt sáu mốc đến PDF và hai chưa kiểm. Ở `03b988b`, A/B đủ 5/5 trên đề xuất nhưng sai thứ tự nên chưa có bản áp dụng, Writer và PDF. Không cộng kết quả phát lại vào lần mới.
+- Chất lượng có thể đọc được mở, thân và kết ở ba phim. Lần lượt 52–90, 66–107 và 51–84 giây, đều chưa đủ 120–180 giây. 9/14 câu thoại tự chọn còn nguyên văn, cộng hai câu khóa. Đã kiểm riêng việc bỏ câu đáp của Mai sau một cử chỉ.
 
-## Thử lại và kiểm tra
+## Kiểm lại
 
-- Giữ riêng 5 + 5 + 4 lượt bổ sung. Hai lượt có đủ PDF và liên kết phiên bản. Một PDF khác khớp toàn bộ khối nhưng thiếu bằng chứng phiên bản sau khi tiếp tục từ bước làm rõ. Đã kiểm lại bộ thu ngoại tuyến, không sửa dữ liệu thiếu.
-- Writer cảnh 2 của *Bát canh để phần* đã trả HTTP 200. A có đủ 6 phản hồi HTTP 200 nhưng bị chặn hai lần ở dàn cảnh. Bản tự sửa còn thiếu hành động ở cảnh 1, cách diễn đạt tương đương ở cảnh 2 bị chặn, cảnh 3 được bảo toàn. Chưa có Writer cảnh 3.
-- Tính cả lượt chuẩn, đối chiếu 101/101 yêu cầu với 249 quan sát. Phát lại ngoại tuyến và kiểm lại 20 phiếu qua CLI v1. Không dùng lượt sau để bù lượt trước. Chưa có thời lượng bấm giờ của diễn viên.
-- Backend 1315 đạt, 1 bỏ qua theo hợp đồng lịch sử. Frontend 37 bộ, mobile 48/48. Kiểm kiểu, lint, build, liên kết, ảnh và `git diff --check` đạt.
-- **Giữ nháp.** Chưa có 6/6 PDF khớp và 5/5 điểm cắt A/B ở các bước bắt buộc. Còn thiếu toàn bản của *Chiếc cúc áo* và A để chấm nội dung. Không merge hoặc đóng #353 khi các điều kiện này chưa đạt.
+- #356 kiểm BK-07 riêng bằng Qwen 3.5 9B. Hai lượt đạt 7/7 nhãn và nội dung. Trong bốn phép thử mở rộng còn một nhãn chưa rõ.
+- Trên bản đồng bộ dev, không nạp dotenv, bật `PYTHON_DOTENV_DISABLED=1` với SQLite và fixture QA riêng. `python -m pytest -p no:cacheprovider -q -rs` đạt 2.545 ca, bỏ qua một ca lịch sử và có bảy cảnh báo. `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` đạt 37 bộ frontend. Đạt 48/48 kiểm tra 320 và 390 px. Đối chiếu tệp, liên kết, từng khung ảnh, dữ liệu nhạy cảm, `git diff --check origin/dev...HEAD` và `git diff --numstat origin/dev...HEAD`.
+- Giữ nháp và để mở #353 cho đến khi đủ 6/6 PDF khớp, A/B 5/5 ở dàn cảnh đã áp dụng, Writer và PDF và đủ căn cứ đánh giá ba phần theo metric v1.

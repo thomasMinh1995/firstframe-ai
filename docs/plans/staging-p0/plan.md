@@ -226,7 +226,7 @@ Sau đợt bổ sung 2 có thêm hai PDF. *Chậu húng qua ngưỡng cửa* cho
 
 ### #353 · Đo lại sau khi xử lý #356 và #357
 
-Tiếp tục [#385](https://github.com/thomasMinh1995/firstframe-ai/pull/385) trên `evaluation/benchmark-family-films-on-staging` → `dev`. Bản nháp đầu `462958ecee97d5a1c771eef46b78d71b4effbe5b`. Đo riêng sáu đợt sau khi sửa ở `e920c03147eadfe8d9793490ce2e5e1e38e05455`, `34706294dd72610efe033ea3934c7d36a35b45e6`, `c10ace5d043fff44257c3da766f49ba75e8e48cb`, `201cfd2485f3b7602f51862bf3625351df16b102`, `b19b170087b08abab319d9a2cf28b9ef6523b754` và `03b988b0d74db555b6a3a431be62f67e95a814f8`. Dự toán cập nhật cho cả PR 476 dòng. RED/GREEN N/A vì chỉ cập nhật tài liệu và bằng chứng.
+Tiếp tục [#385](https://github.com/thomasMinh1995/firstframe-ai/pull/385) trên `evaluation/benchmark-family-films-on-staging` → `dev`. Bản nháp đầu `462958ecee97d5a1c771eef46b78d71b4effbe5b`. Đo riêng bảy đợt sau khi sửa ở `e920c03147eadfe8d9793490ce2e5e1e38e05455`, `34706294dd72610efe033ea3934c7d36a35b45e6`, `c10ace5d043fff44257c3da766f49ba75e8e48cb`, `201cfd2485f3b7602f51862bf3625351df16b102`, `b19b170087b08abab319d9a2cf28b9ef6523b754`, `03b988b0d74db555b6a3a431be62f67e95a814f8` và `7b1e6f72f321e9f93b70603dd10c83ddf0604928`. Dự toán cập nhật cho cả PR 476 dòng. RED/GREEN N/A vì chỉ cập nhật tài liệu và bằng chứng.
 
 - Theo [kế hoạch sửa lỗi P0](../staging-screenplay-reliability/plan.md). Giữ nguyên kết quả lượt đầu và tất cả lượt bổ sung. Tách lần chạy lại theo SHA. Không dùng kết quả mới để điền vào phiếu cũ.
 - Dùng sáu brief của v1, mô hình và giới hạn cũ. Không góp ý hay chọn lại kết quả thủ công. Cho phép tiếp tục từ bản đã lưu khi Gemini xác nhận 503. Kiểm mã băm trước và sau, số lần gọi, lỗi và phần dùng lại. Dừng nếu gặp 429 hoặc chưa xác định được lần gọi có thành công.
@@ -241,3 +241,10 @@ Tiếp tục [#385](https://github.com/thomasMinh1995/firstframe-ai/pull/385) tr
 
 - Sau [#403](https://github.com/thomasMinh1995/firstframe-ai/pull/403) tại `03b988b0d74db555b6a3a431be62f67e95a814f8`, đối chiếu SHA được triển khai và tên dự án trước khi đo. Giữ nguyên model, hạn mức và tập ca. Rà lại 36 dự án trên sáu bản, không dùng phát lại ngoại tuyến để chấm. Không chỉnh tay đầu ra. Công bố số liệu tổng hợp, giữ tệp lần chạy có định danh, bản chọn, âm thanh và trace trong hồ sơ QA.
 - Kiểm lại liên kết cũ tại đúng SHA của lượt chuẩn. Các tham chiếu đến bước bị lệch đầu tiên dùng thứ tự mục, câu và khối trên bản gốc. Không tính thiếu tệp như đạt hoặc trượt một mốc chưa quan sát được.
+
+#### Kiểm sau khi thống nhất cách so dấu tiếng Việt
+
+- Dự kiến đo thêm sáu ca mới trên [#404](https://github.com/thomasMinh1995/firstframe-ai/pull/404) tại `7b1e6f72f321e9f93b70603dd10c83ddf0604928`. Trước khi gửi, đối chiếu bản triển khai, mã băm, tài khoản dự án, tình trạng billing và cùng giới hạn miễn phí. Dùng lại cách kiểm ở trên.
+- Đọc lại 40 phiếu trên bảy bản sau sửa và giữ từng đợt tách biệt. Xác nhận kết quả cổng kiểm cũ và mới bằng cùng dữ liệu khi cần tìm nguyên nhân. Đánh giá lượt mới trên đúng đầu ra staging. Không bù điểm giữa các lượt.
+- Kết quả có 36 lượt trên sáu bản đủ bộ và bốn lượt trên `7b1e6f7`. HTTP 429 dừng ở bước sinh dàn cảnh ca 4, A/B chưa bắt đầu. Không tự gửi lại hoặc đổi provider. Tiếp tục theo [biên bản](../../evaluations/staging-family-films-2026-12-13.md#đợt-bảy-trên-7b1e6f7) khi còn hạn mức.
+- Trên checkout báo cáo đã đồng bộ dev, backend đạt 2.545, bỏ qua một kiểm thử lịch sử, bảy cảnh báo. Frontend đạt kiểm kiểu, lint, 37 bộ và build. Trình duyệt ở 320 và 390 px đạt 48/48. Giữ [#385](https://github.com/thomasMinh1995/firstframe-ai/pull/385) nháp, chưa nghiệm thu.
