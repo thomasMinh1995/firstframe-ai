@@ -1,6 +1,7 @@
 """Expand a timed Vietnamese scene around its saved actions and authored cut."""
 import json
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Literal
 
@@ -31,6 +32,8 @@ HAND_STOPS = (re.compile(r"\b(?:(?:dừng|ngừng) (?:tay|lại)|khựng tay l�
               re.compile(r"\b(?:(?:thả|buông|rời) (?:nhẹ )?tay|bàn tay (?:của )?(?:\w+ ){1,3}(?:thả|buông|rời))\b", re.I))
 
 def performed_hand_stop(cue, action):
+    # Use a single representation for both the match offsets and the negation prefix.
+    action = normalized(action)
     match = cue.search(action)
     if not match:
         return False
@@ -413,10 +416,12 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
     quotes = {quote for text in texts for quote in FINAL_QUOTE.findall(text)}
     final = position == len(script.scenes) - 1
     authored = outline.provenance.get(f"m2:{source.id}:action", TextProvenance()).is_author_choice
-    stops = {beat for text in texts for number, beat in NUMBERED_STOP.findall(text)
+    rules = [unicodedata.normalize("NFC", text) for text in texts]
+    stops = {beat for text in rules for number, beat in NUMBERED_STOP.findall(text)
              if (int(number) if number.isdecimal() else WORDS[number.casefold()]) == position + 1}
     if final and (authored or verified_cut) and not stops and not quotes:
-        stops = {match[1] for text in context.constraints if (match := FINAL_ACTION_STOP.match(text))}
+        stops = {match[1] for text in context.constraints
+                 if (match := FINAL_ACTION_STOP.match(unicodedata.normalize("NFC", text)))}
     if len(quotes) > 1 or len(stops) > 1:
         raise SceneSourceConflict("Brief có nhiều điểm cắt khác nhau. Hãy chốt điểm dừng cho cảnh trước khi viết.")
     if not quotes and not stops and not verified_cut and not (authored and APPROVED_CUT.search(source.keep_or_avoid)):
