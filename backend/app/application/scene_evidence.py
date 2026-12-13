@@ -18,7 +18,7 @@ PAIR = re.compile(
 STOP = re.compile(rf"(?:kết|cắt|dừng) (?:ngay )?khi {ACTOR} dừng {MOVE} {OBJECT}(\w+)\b")
 AFTER = re.compile(r"^chỉ ([\w ]+?) sau khi ([\w ]+)")
 PENDING = re.compile(r"\b(?:chưa|không|sắp|sẽ|định|chuẩn bị|muốn|nói|hỏi|chờ|dừng|để)\b")
-ADVERB = r"(?:(?:chậm rãi|nhẹ nhàng|bắt đầu|vừa|liền|đã|lại|thử|dùng (?:hai )?tay|nhẹ|mạnh) )*"
+ADVERB = r"(?:(?:chậm rãi|nhẹ nhàng|khẽ|bắt đầu|vừa|liền|đã|lại|thử|dùng (?:hai )?tay|nhẹ|mạnh) )*"
 
 # A request in the opening and the following scene's explicit consent belong to different beats.
 ASK = re.compile(r"^([\w ]+?)(?:, \d+ tuổi,)? (?:nhờ|đề nghị|xin(?: phép)?) (ba|bố|mẹ|cha) cho (\w+)\b")
@@ -35,6 +35,61 @@ def opening_request(idea, requirements):
     if len(asks) == 1 and not any(re.search(r"\b(?:nhờ|đề nghị|xin phép)\b", normalized(s))
                                   for group in requirements.values() for s in group):
         return asks[0]
+
+
+def asks_first(scene, ask):
+    actor, recipient, verb = ask.groups()
+    task = r"(?:thu|ghi)(?: âm)?" if verb == "thu" else re.escape(verb)
+    cue = r"(?:(?:khẽ )?cất (?:lời|tiếng) )?(?:nhờ|đề nghị|xin(?: phép)?|hỏi)"
+    job = rf"(?:cho (?:phép )?)?(?:con )?{task}"
+    if next(events(scene.action, rf"{cue} {recipient} {job}", actor), None) is not None:
+        return True
+    # A pronoun is usable only after the named subject, looking at the one named parent.
+    names = {normalized(n) for n in cast_names([scene])}
+    title = "bà" if recipient == "mẹ" else "ông"
+    other = next((n for n in names if n.startswith(title + " ")), "")
+    if not other or names != {actor, other}:
+        return False
+    indirect = rf"(?:cô|anh|cậu) nhìn {re.escape(other)} (?:và|rồi) {cue} (?:{title}|{recipient}) {job}\b"
+    lines = sentences(normalized(scene.action))
+    return any(a.startswith(actor + " ") and re.match(indirect, b) for a, b in zip(lines, lines[1:]))
+
+
+def performed_by(scene, actor, pattern):
+    """Require the named subject or a unique title matching that same cast member."""
+    names = [normalized(n) for n in cast_names([scene])]
+    title = actor.split()[0]
+    subjects = [actor]
+    if actor in names and title in ("ông", "bà") and sum(n.split()[0] == title for n in names if n) == 1:
+        subjects.append(title)
+    return sorted({at for name in subjects for at in events(scene.action, pattern, name)})
+
+
+def recording_cue(body, actor):
+    # Only bind a one-time performance explicitly assigned to this person.
+    who = rf"(?:{re.escape(actor)}|{re.escape(actor.split()[0])})"
+    if rule := re.search(rf"\. {who} ([\w ]+?) (?:một|1) lần\b", body):
+        return rf"(?:cất (?:tiếng|giọng) )?{re.escape(rule[1])}"
+
+
+def recording_problem(scene, actor, body, start, finding):
+    if not (pattern := recording_cue(body, actor)):
+        return None
+    acts = performed_by(scene, actor, pattern)
+    if not acts:
+        return finding(f"Thiếu phần trình bày của {actor} trong khi thu.")
+    if acts[0] <= start:
+        return finding("Phải bắt đầu thu trước khi phát ra âm thanh.", position=acts[0][0])
+    text = normalized(sentences(scene.action)[acts[0][0]])[acts[0][1]:]
+    multiple = re.search(r"\b(?:(?:[2-9]|[1-9]\d+|hai|ba|bốn|nhiều) lần|lần nữa|lặp lại)\b", text)
+    if len(acts) != 1 or multiple:
+        return finding("Lặp phần trình bày trong cùng lượt thu.", position=acts[-1][0])
+    if "theo dấu tay" in body:
+        gesture = r"(?:(?:giơ|nâng|đưa|nhấc) (?:bàn )?tay\b[^.!?]*?(?:ra (?:dấu|hiệu)|làm hiệu)|ra (?:dấu|hiệu) (?:dừng )?bằng tay)"
+        signals = performed_by(scene, actor, gesture)
+        if not signals or signals[0] <= acts[0]:
+            return finding(f"Thể hiện dấu tay của {actor} sau âm thanh, trước khi dừng.")
+    return None
 
 
 def direction_problem(rule, action, offset):
@@ -259,11 +314,8 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
                 return f"Cảnh {at}, {field} ‘{quote}’. {reason} Yêu cầu cảnh {number} ‘{requirement}’."
 
             if number == 1 and target in (None, number) and (ask := ASK.match(rule)):
-                actor, recipient, verb = ask.groups()
-                task = r"(?:thu|ghi)(?: âm)?" if verb == "thu" else verb
-                request = rf"(?:nhờ|đề nghị|xin(?: phép)?|hỏi) {recipient} (?:cho (?:phép )?)?(?:con )?{task}"
-                if next(events(scene.action, request, actor), None) is None:
-                    return finding(f"Thiếu lời đề nghị của {actor} với {recipient} trước khi chờ đồng ý.")
+                if not asks_first(scene, ask):
+                    return finding(f"Thiếu lời đề nghị của {ask[1]} với {ask[2]} trước khi chờ đồng ý.")
             pair = PAIR.match(body)
             if pair:
                 actor, first, obj, second, other = pair.groups()
@@ -306,8 +358,16 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
                 once = action.endswith(" một lần")
                 action = action.removesuffix(" một lần")
                 pattern = RECORD if action in {"bắt đầu thu", "bắt đầu ghi", "bắt đầu ghi âm"} else action
+                consent_scene = None
+                if actor and pattern == RECORD:
+                    consent = rf"{re.escape(actor)} {prerequisite}\b"
+                    consent_scene = next((n for n in range(1, number) if any(
+                        re.match(consent, SCENE_PREFIX.sub("", normalized(r))) for r in requirements.get(str(n), [])
+                    )), None)
                 for earlier, previous in enumerate(scenes[:number - 1], 1):
-                    if target not in (None, earlier, number):
+                    # Local preservation checks judge only the offending scene. The assembled
+                    # list is checked across every scene before handing it to the writer.
+                    if target not in (None, earlier):
                         continue
                     early = next(events(previous.action, pattern), None)
                     if early:
@@ -315,17 +375,38 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
                     link = transitions.get(previous.id, "") if transitions else ""
                     if next(events(link, pattern), None):
                         return finding("Nhịp nối thực hiện sớm hành động.", earlier, transition=link)
+                    if actor and pattern == RECORD:
+                        # Keep explicit earlier consent in the brief. Otherwise the setup cannot
+                        # already perform the permission or sound assigned to this recording.
+                        if earlier == consent_scene:
+                            if not performed_by(previous, actor, prerequisite):
+                                return finding(f"Thiếu sự đồng ý của {actor} trong cảnh đã chỉ định.", earlier)
+                        else:
+                            if ready := performed_by(previous, actor, prerequisite):
+                                return finding("Đồng ý quá sớm. Để lời đáp trong cảnh bắt đầu thu.", earlier, ready[0][0])
+                            if next(events(link, prerequisite, actor), None):
+                                return finding("Nhịp nối cho đồng ý quá sớm.", earlier, transition=link)
+                        if cue := recording_cue(body, actor):
+                            if sound := performed_by(previous, actor, cue):
+                                return finding("Âm thanh diễn ra trước cảnh bắt đầu thu.", earlier, sound[0][0])
+                            if next(events(link, cue, actor), None):
+                                return finding("Nhịp nối phát âm thanh quá sớm.", earlier, transition=link)
                 if target not in (None, number):
                     continue
                 starts = list(events(scene.action, pattern))
-                if once and len(starts) > 1:
+                if (once or pattern == RECORD) and len(starts) > 1:
                     return finding("Hành động lặp.", number, starts[1][0])
                 start = starts[0] if starts else None
                 ready = next(events(scene.action, prerequisite, actor), None)
                 if not start:
                     return finding(f"Thiếu hành động ‘{action}’.")
-                if not ready or ready >= start:
+                if actor and pattern == RECORD:
+                    ready = next(iter(performed_by(scene, actor, prerequisite)), None)
+                if consent_scene is None and (not ready or ready >= start):
                     return finding("Chưa có tiền đề trước hành động.", number, start[0])
+                if actor and pattern == RECORD:
+                    if issue := recording_problem(scene, actor, body, start, finding):
+                        return issue
             if target in (None, number) and (stop := STOP.search(rule)):
                 actor, noun = stop.groups()
                 setup = " ".join(lines[:-1])
