@@ -12,7 +12,7 @@ from app.application.ai_provider import StructuredRequest
 from app.application.film_duration import film_duration
 from app.application.review_opposition import contains, normalized
 from app.application.scene_count import NUMBER, WORDS
-from app.application.scene_development import DIRECTION, performance_details, timed_beats
+from app.application.scene_development import DIRECTION, performance_details, scene_pacing, timed_beats
 from app.application.scene_dialogue import (
     agreement_before_moving, agreement_words, applies, in_sequence, quiet_scene, recording_windows, wrong_voice,
 )
@@ -343,13 +343,11 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
     previous = script.scenes[position - 1].blocks if position else []
     used = {name for scene in script.scenes[:position] for block in scene.blocks if block.kind == "action"
             for name, cue in CUES.items() if cue in block.text}
-    fields = {"details": (
-        list[Literal[tuple(CUES)]],
-        Field(min_length=len(actions), max_length=len(actions)),
-    )}
-    fields["lead_ins"] = (list[str], Field(default_factory=list, json_schema_extra={
-        "minItems": len(actions), "maxItems": len(actions),
-    }))
+    fields = {"lead_ins": (list[str], Field(
+        default_factory=list, description="Diễn xuất mới trước từng action, giữ thứ tự và dùng tên trong before_cast.",
+        json_schema_extra={"minItems": len(actions), "maxItems": len(actions)},
+    ))}
+    fields["details"] = (list[Literal[tuple(CUES)]], Field(min_length=len(actions), max_length=len(actions)))
     entry = next((b.text for b in reversed(previous) if b.kind == "action"), "")
     seen = {name for name in cast if contains(entry, normalized(name))}
     if position and re.search(r"\b(?:cô|anh|cậu|ông|bà)\b", normalized(entry)):
@@ -363,6 +361,7 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
     spoken_beats = {index for index, action in enumerate(actions[:-1]) if SPOKEN_COORDINATION.fullmatch(action)}
     for index in spoken_beats:
         beats[index]["reaction_slots"] = 0  # The two spoken turns occupy this beat.
+        beats[index].pop("responder", None)
     positions = []
     authored_speech = {}
     cooperation = {}
@@ -419,8 +418,9 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
         }
         prompt += (
             " Trong dialogue, chọn một nhịp đáng nói ở dialogue_after_action. after_action là số hành động "
-            "đã xong. Đặt lời ngay trước hành động cần phối hợp. Cho một người chủ động hỏi hoặc đề nghị "
+            "đã xong, đánh số từ 1. Đặt lời ngay trước hành động cần phối hợp. Cho một người chủ động hỏi hoặc đề nghị "
             "cụ thể, người kia đáp lại theo tình huống rồi cho thấy kết quả bằng hành động đã duyệt. "
+            "Đừng rải một câu sau mỗi thao tác. Đặt hai câu cùng after_action nếu là một lượt hỏi đáp. "
             "Có thể để dialogue trống nếu ánh mắt hoặc khoảng lặng đã đủ. Không kể hành động, đoán kết quả, "
             "hứa làm lại việc đã qua, giải thích tình cảm hay nói hộ đoạn kết. "
             "Xưng theo speaker_self_references, gọi người kia theo speaker_addresses. "
@@ -428,13 +428,17 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
             "Ở mỗi required_coordination_after_action, bắt buộc cả hai nói để chốt cách cầm hoặc tín hiệu. "
             "Người đề nghị nói trước, người kia xác nhận sau."
         )
+    purpose = (source.purpose or source.goal).strip()
+    if len(purpose) > 360 or any(normalized(quote).rstrip(".?!") in normalized(purpose) for quote in quotes):
+        purpose = ""
     response_model = create_model("ShortFilmSceneDetails", **fields)
     request = StructuredRequest(
         stage="screenplay_generation",
         instructions=prompt,
         input_text=json.dumps({
             "allowed_cast": cast, "location": source.location, "time": source.time,
-            "entry_state": entry, "approved_beats": beats,
+            "entry_state": entry, "scene_pacing": scene_pacing(seconds), "scene_purpose": purpose,
+            "approved_beats": beats,
             "target_scene_seconds": seconds, "closing_dialogue_reserved": bool(closing),
             "performance_cues": list(CUES),
             "author_request": instructions, "scene_limits": scene_limits,

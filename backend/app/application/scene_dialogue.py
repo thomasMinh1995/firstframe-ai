@@ -7,7 +7,7 @@ from app.application.screenplay_composition import SILENCE, dialogue_key, senten
 
 
 SCOPE = re.compile(rf"\bcảnh ({NUMBER})\b")
-QUIET = re.compile(r"\b(?:không thêm (?:lời )?thoại|chỉ (?:dùng )?hành động|giữ im lặng)\b")
+QUIET = re.compile(r"\b(?:không thêm (?:lời )?thoại|chỉ (?:(?:có|dùng) )?(?:hành động|âm thanh|khoảng lặng)|giữ im lặng)\b")
 FAMILY = {"mẹ", "ba", "bố", "cha", "con"}
 PARENT = re.compile(r"\b(?:ba|bố|cha|mẹ)\b")
 SELF = re.compile(r"\b(?:để|phần|tới lượt) (ba|bố|cha|mẹ|con)\b")
@@ -98,6 +98,23 @@ def agreement_words(words, offer, next_action):
                 and (COORDINATION.search(words) or re.search(r"\b(?:giúp|phụ)\b", words)))
 
 
+def narrates(words, voice, next_action):
+    for move in re.findall(r"\b(?:ngồi xuống|bước vào|bước ra|sẽ vào|sẽ ra)\b", words):
+        if not contains(next_action, move.removeprefix("sẽ ")):
+            return True
+    if re.search(r"\b(?:để chuẩn bị|làm vậy là vì|vì (?:thương|yêu)|bước tiếp theo)\b", words):
+        return True
+    if words.endswith("?") or re.search(r"\b(?:nhé|nha|giùm|được không)\b", words):
+        return False
+    if not voice or not words.startswith(voice + " ") or not tasks(words):
+        return False
+    job = words[len(voice) + 1:].strip(".! ")
+    if re.match(r"(?:sẽ|vừa|đang) ", job):
+        return True
+    # A short offer, question or request can precede the work. Repeating its wording adds no turn.
+    return len(job.split()) >= 3 and contains(next_action, job)
+
+
 def in_sequence(turn, slot, previous, source, reserved):
     speaker, text = turn["speaker"], turn["text"]
     words = normalized(text)
@@ -118,6 +135,8 @@ def in_sequence(turn, slot, previous, source, reserved):
     work = tasks(words)
     required = slot in source["required_coordination_after_action"]
     if required and not agreement_words(words, normalized(previous[0]['text']) if previous else None, next_action):
+        return False
+    if not required and narrates(words, voice, next_action):
         return False
     if work and not required and not work <= tasks(next_action):
         return False
