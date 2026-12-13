@@ -1,0 +1,125 @@
+"""Bound optional dialogue to people and work already present in a Vietnamese scene."""
+import re
+
+from app.application.review_opposition import contains, normalized
+from app.application.scene_count import NUMBER, WORDS
+from app.application.screenplay_composition import SILENCE, dialogue_key, sentences
+
+
+SCOPE = re.compile(rf"\bcảnh ({NUMBER})\b")
+QUIET = re.compile(r"\b(?:không thêm (?:lời )?thoại|chỉ (?:dùng )?hành động|giữ im lặng)\b")
+FAMILY = {"mẹ", "ba", "bố", "cha", "con"}
+PARENT = re.compile(r"\b(?:ba|bố|cha|mẹ)\b")
+SELF = re.compile(r"\b(?:để|phần|tới lượt) (ba|bố|cha|mẹ|con)\b")
+REPLY = re.compile(r"^(?:ừ|ừm|ờ|vâng|được|dạ|đúng rồi|nhất trí)(?:[,.!… ]|$)")
+WORK = re.compile(
+    r"\b(?:nhấc|nâng|ghì|giữ|kéo|gỡ|chà|mở|đóng|xỏ|luồn|khâu|chia|múc|đẩy|đặt|thả|buông|"
+    r"bật|tắt|bấm|ấn|thu|ghi|trao|chuyển|dịch|dời|gập|bưng|rao|phát|nghe lại|dừng)\b"
+)
+ASIDE = re.compile(
+    r'[:“”"()]|\b(?:điểm cắt|cắt|cảnh|máy quay|thời lượng|giây|trả lời|độc thoại|đứng dậy|'
+    r'ra khỏi|bỏ đi|gọi về|lên đường|ngày mai|biết ơn|yêu thương|hy sinh)\b'
+)
+
+
+def applies(line, start, position):
+    scope = list(SCOPE.finditer(line[:start]))
+    if not scope:
+        return True
+    number = scope[-1][1]
+    return (number.lstrip("0") == str(position + 1) if number.isdecimal() else WORDS[number] == position + 1)
+
+
+def quiet_scene(texts, position, only_dialogue):
+    for text in texts:
+        for line in sentences(normalized(text)):
+            rule = SILENCE.search(line) or QUIET.search(line) or only_dialogue.search(line)
+            if (rule and applies(line, rule.start(), position)
+                    and not re.search(r"\b(?:có thể|không cần|không bắt buộc) $", line[:rule.start()])):
+                return True
+    return False
+
+
+def recording_windows(actions):
+    recording = False
+    for i, action in enumerate(actions, 1):
+        text = normalized(action)
+        if re.search(r"\b(?:bấm|nhấn|ấn) (?:nút )?dừng\b", text):
+            recording = False
+        elif re.search(r"\b(?<!chưa )(?<!không )(?:bắt đầu|bấm nút|nhấn nút) (?:thu|ghi)\b", text):
+            recording = True
+        if recording:
+            yield i
+
+
+def agreement_before_moving(texts, position, actions, available):
+    for text in texts:
+        for line in sentences(normalized(text)):
+            match = re.search(r"\b(?:nói|bằng lời|trao đổi) .*?thống nhất .+? trước khi\b", line)
+            if not match or not applies(line, match.start(), position):
+                continue
+            for i, action in enumerate(actions):
+                if re.search(r"\b(?:nhấc|nâng|bưng|đếm nhịp|đưa .+? qua|di chuyển)\b", normalized(action)):
+                    return {max((p for p in available if p <= i), default=-1)}
+    return set()
+
+
+def wrong_voice(text, voice, address):
+    if voice not in FAMILY or address not in FAMILY:
+        return False
+    words = normalized(text)
+    if any(w not in (voice, address) for w in PARENT.findall(words.replace("đến ba", "").replace("đếm ba", ""))):
+        return True
+    if re.search(r"\b(?:em|anh|tôi|mình tôi|tao|tớ|cháu)\b", words):
+        return True
+    if (who := SELF.search(words)) and who[1] != voice:
+        return True
+    call = re.search(r"(?:^|,\s*)(mẹ|ba|cha|bố|con)(?: ơi| ạ)?(?=[,!.?]|$)", words)
+    return bool(call and call[1] != address)
+
+
+def tasks(text):
+    return set(WORK.findall(re.sub(r"\b(?:khóa kéo|dây kéo|đầu kéo|máy ghi âm)\b", "", normalized(text))))
+
+
+def in_sequence(turn, slot, previous, source, reserved):
+    speaker, text = turn["speaker"], turn["text"]
+    words = normalized(text)
+    voice = source["speaker_self_references"].get(speaker)
+    address = source["speaker_addresses"].get(speaker)
+    if wrong_voice(text, voice, address) or ASIDE.search(words):
+        return False
+    if any(contains(words, dialogue_key("", line)) for line in reserved):
+        return False
+    if any(contains(words, normalized(name)) for name in source["allowed_cast"] if " " in name or normalized(name) not in FAMILY):
+        return False
+    if (not previous and REPLY.match(words)) or (previous and previous[-1]["speaker"] == speaker):
+        return False
+    if len(previous) >= 2:
+        return False
+    beats = source["approved_beats"]
+    next_action = normalized(beats[slot]["action"])
+    work = tasks(words)
+    required = slot in source["required_coordination_after_action"]
+    if required and not previous and not re.search(r"\b(?:giữ|cầm|đỡ|đếm|nhịp|nhấc|cùng|bên|phía)\b", words):
+        return False
+    if required:
+        if previous and re.search(r"\b(?:chưa|không|thôi|đừng (?:làm|nhấc|nâng|chuyển|giữ))\b", words):
+            return False
+        if previous and not (REPLY.match(words) or re.search(r"\b(?:sẵn sàng|đồng ý|nhất trí|chờ|đợi|cùng|theo nhịp)\b", words)):
+            return False
+        if not work <= tasks(next_action) | {"nhấc", "nâng", "bưng", "giữ"}:
+            return False
+    if work and not required and not work <= tasks(next_action):
+        return False
+    if work and re.search(r"\b(?:đã|xong|rồi đấy)\b", words):
+        return False
+    if work and not required:
+        if SELF.search(words) and not next_action.startswith(normalized(speaker) + " "):
+            return False
+        if re.match(r"^(?:mẹ|ba|cha|bố|con) ", words):
+            other = next((v for v in source["allowed_cast"] if v != speaker), "")
+            actor = speaker if words.split()[0] == voice else other
+            if not contains(next_action, normalized(actor)) and not re.search(r"\b(?:hai|cùng)\b", next_action):
+                return False
+    return True
