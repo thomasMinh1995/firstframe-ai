@@ -92,15 +92,20 @@ def upcoming(action):
 
 
 def addressed_request(words, speaker, voice, address, cast, action):
-    request = re.search(r"\b(mẹ|ba|bố|cha|con) (?:cứ )?(ngồi|cầm (?:lấy|lên))\b", words)
-    if not request or (words.endswith("?") and not re.search(r"\b(?:đi|nhé|giúp)\b", words)):
+    request = re.search(
+        r"\b(mẹ|ba|bố|cha|con) (?:cứ )?(?:(?:vào|sang|lại|đến|qua) (?:đây )?)?(ngồi|cầm (?:lấy|lên))\b",
+        words,
+    )
+    if not request or (words.endswith("?") and not re.search(r"\b(?:đi|nhé|giúp|được không)\b", words)):
         return True
     if request[1] not in {voice, address}:
         return False
     actor = speaker if request[1] == voice else next((n for n in cast if n != speaker), "")
     verb = request[2].split()[0]
+    # The invited person may first approach the seat within the same action.
+    approach = r"(?:(?:bước |đi )?(?:vào|tới|đến|lại|sang|qua) (?:và |rồi )?)?" if verb == "ngồi" else ""
     return bool(actor and re.match(
-        rf"{re.escape(normalized(actor))} (?:(?:khẽ|từ từ|chậm rãi|đưa tay|cúi xuống) )?{verb}\b", action))
+        rf"{re.escape(normalized(actor))} (?:(?:khẽ|từ từ|chậm rãi|đưa tay|cúi xuống) )?{approach}{verb}\b", action))
 
 
 def directs_lift(words, action, nod, address):
