@@ -169,13 +169,16 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
     compacted = False
     size, budget = request_context_size(request, provider)
     original_bytes = size
-    if (size > budget and paced and "dialogue" in request.response_model.model_fields
-            and not json.loads(request.input_text)["required_coordination_after_action"]):
-        # Optional speech must not crowd out a complete approved scene.
-        paced = plan_short_film_scene(proposal, source, target, position, verified_cut=verified_cut, optional=False)
-        request = paced.request
-        compacted = True
-        size, budget = request_context_size(request, provider)
+    if size > budget and paced:
+        # Optional context and optional speech must not crowd out the approved scene.
+        source_data = json.loads(request.input_text)
+        optional_speech = ("dialogue" in request.response_model.model_fields
+                           and not source_data["required_coordination_after_action"])
+        if optional_speech or "opening_context" in source_data:
+            paced = plan_short_film_scene(proposal, source, target, position, verified_cut=verified_cut, optional=False)
+            request = paced.request
+            compacted = True
+            size, budget = request_context_size(request, provider)
     if size > budget and not (paced or composed):
         request = compact_scene_request(request, script, position)
         compacted = True
