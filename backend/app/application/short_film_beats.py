@@ -23,12 +23,16 @@ FINAL_ACTION_STOP = re.compile(r"^\s*(?:dừng|cắt)(?: ngay)? (?:khi|lúc|ở|
 APPROVED_CUT = re.compile(r"\b(?:cắt|dừng|kết thúc) (?:đúng |ngay )?(?:ở |tại )?(?:nhịp|mốc|hành động) cuối (?:của )?cảnh\b", re.I)
 FINAL_QUOTE = re.compile(r'[“"]([^”"\n]+)[”"][.!?]?\s+(?:phim )?cắt (?:ngay )?sau (?:câu|lời thoại)', re.I)
 HAND_STOPS = (re.compile(r"\b(?:(?:dừng|ngừng) (?:tay|lại)|khựng tay lại)\b", re.I),
-              re.compile(r"\b(?:thả|buông|rời) tay\b", re.I))
+              re.compile(r"\b(?:(?:thả|buông|rời) (?:nhẹ )?tay|bàn tay (?:của )?(?:\w+ ){1,3}(?:thả|buông|rời))\b", re.I))
 
 def performed_hand_stop(cue, action):
     match = cue.search(action)
-    return bool(match and not re.search(
-        r"\b(?:chưa|không|sắp|sẽ|định|chuẩn bị)\s*$", action[:match.start()], re.I))
+    if not match:
+        return False
+    prefix = action[:match.start()]
+    if match[0].lower().startswith("bàn tay "):
+        prefix = action[:match.end()].rsplit(" ", 1)[0]
+    return not re.search(r"\b(?:chưa|không|sắp|sẽ|định|muốn|chuẩn bị)(?: hề| vội)?\s*$", prefix, re.I)
 
 
 CUT_NOTE = re.compile(r"^(?:cắt\b|câu thoại cuối\b|điểm dừng\b|[^.!?]{1,40}\bchưa trả lời\b)", re.I)

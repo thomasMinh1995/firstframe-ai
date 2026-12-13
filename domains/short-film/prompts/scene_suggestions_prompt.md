@@ -15,6 +15,10 @@ scene's content. Do not change other scenes. Keep existing staging choices and a
 this proposal. Each scene needs a title, visible action and its purpose; transition explains its
 connection to the next scene or the existing sequence. Do not invent IDs, provenance or scores.
 Use author_scene_requirements as the author's verbatim decisions for the numbered scenes.
+Retain any opening request, discovery and obstacle from author_intent in their original order.
+Show the request separately from later consent. Describe a performed action with its actor,
+object and destination. A first attempt counts even when it fails. Preserve the exact total.
+For a final hand release, show who lets go and the object's resting place. End there.
 Where the story_plan disagrees, retain the author's actors, action order and prop state at the cut.
 When author_cut_instructions is present, lock each numbered scene to its own entry, ordered actions
 and final visible or audible beat. Do not carry a later scene's action into an earlier scene.

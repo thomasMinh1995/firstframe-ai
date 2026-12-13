@@ -20,3 +20,7 @@ Giới hạn 499 dòng mỗi PR. Nếu cần chia, cập nhật kế hoạch và
 - Giữ Gemini không gắn billing, cùng model Flash-Lite, giới hạn 24 yêu cầu mỗi dự án, 180 giây, 4.096 token đầu ra mỗi lần. Web để AI tắt. Chỉ tiến trình QA trong backend staging có khóa. Dừng ở 429, lỗi quyền hoặc kết quả chưa rõ. Ghi riêng lần tiếp tục sau 503 và không xóa lịch sử lần thất bại.
 - Đối chiếu lỗi #353 trên dữ liệu đã ghi và trên staging. Sau #357 đo cả sáu ca với brief gốc, sinh mới Story Plan và dàn cảnh. Không góp ý thủ công, không dùng lại kịch bản. Kiểm checksum v1, ghép đúng trace Langfuse, bản trung gian, lựa chọn và PDF. Tách lượt đầu, tiếp tục và dự án mới.
 - [Metric v1](../../evaluations/screenplay-quality-rubric-v1/README.md) cần 6/6 PDF khớp, A/B 5/5 mốc tại dàn cảnh áp dụng, Writer và PDF. Chấm từng hành động, chủ thể, thứ tự, trạng thái nối, kết cảnh. Đánh giá mở, thân, kết, quan hệ, lời thoại hoặc khoảng lặng, nhịp kết và thời lượng theo brief. Báo rõ bước lệch đầu tiên và dữ liệu còn thiếu. Không bù điểm giữa các lượt. Chưa đạt thì giữ #385 ở dạng nháp.
+
+## Tiến độ trên dev
+
+- [#386](https://github.com/thomasMinh1995/firstframe-ai/pull/386) · #353 · 293 dòng. Đã so toàn bộ diff, kiểm phản hồi và CI tại `93a8dc515dee1985d9f8aa48c3e535364f77ab63`. Đã squash và [deploy staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49079123853) trên `dbe03c0d1ffc8080241d457150d7e01b647858c1`, nền PR tiếp theo. Bốn job PR và ba workflow trên dev đều đạt. HTTPS trả 200 cho trang chủ và health, 401 cho API AI chưa đăng nhập.
