@@ -63,6 +63,16 @@ class StructuredProvider(Protocol):
     def request_structured(self, request: StructuredRequest) -> StructuredResult: ...
 
 
+def response_schema(request: StructuredRequest, provider: str) -> dict:
+    schema = request.response_model.model_json_schema()
+    if provider == "gemini" and request.stage == "screenplay_generation":
+        # Gemini expands the action/dialogue union up to maxItems and rejects
+        # this constraint. Keep the original prompt and local Pydantic limit.
+        blocks = schema.get("$defs", {}).get("WrittenScene", {}).get("properties", {}).get("blocks", {})
+        blocks.pop("maxItems", None)
+    return schema
+
+
 def strict_json_instructions(request: StructuredRequest) -> str:
     return (
         f"{request.instructions}\n\n"

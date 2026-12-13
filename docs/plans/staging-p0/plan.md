@@ -181,3 +181,16 @@ Sau #349, nền f1acb7c679a607dbeb3c7c6cb95a7fc1c49b3df9. Ngân sách 470 dòng.
 2. Kiểm yêu cầu theo số cảnh trước Writer trên đề xuất, chỉnh sửa và tự động. Giữ bản duyệt.
 3. Replay A/B và đối chứng, tách điểm reviewer khỏi kiểm bằng quy tắc, so hash Langfuse.
 4. Chạy hồi quy backend, frontend, mobile và rà diff trước PR.
+
+### P0 · 13/12 · sau #382
+#382 đã qua CI 4/4 tại 7baa7cf, squash thành 177e3a991d8ec9966187d452c7510df1c9d9848c trên dev. Lượt QA tách biệt đạt 1/6 PDF. Không dùng kết quả này thay nghiệm thu mới.
+
+1. Fix #351 · fix/preserve-writer-context-and-duration → dev · nền 177e3a991d8ec9966187d452c7510df1c9d9848c · 465 dòng. Khôi phục yêu cầu HTTP 400 từ checkpoint, kiểm hash với trace và tách lỗi schema khỏi giới hạn ngữ cảnh. RED với pytest tests/test_staging_writer_handoff.py, kiểm yêu cầu Gemini, kích thước trước/sau, giữ cảnh đạt khi sửa, đúng thứ tự và mỗi mốc chỉ một lần. GREEN cùng tests/test_writer_scene_budget.py tests/test_screenplay_duration.py và kiểm hồi quy. Kiểm 120/150/180 giây, giữ trạng thái vào cảnh ba và mốc tác giả.
+2. QA #352 · qa/verify-staging-brief-to-pdf → dev · sau squash #351 và deploy SHA đã kiểm · 300 dòng. Dùng Google thường, Chiếc khóa kéo mới, không cứu bằng góp ý. So trace, bản chọn, PDF và bước lệch đầu. Ghi SHA nền mới khi bắt đầu. RED/GREEN N/A cho tài liệu nghiệm thu.
+3. Đánh giá #353 · evaluation/benchmark-family-films-on-staging → dev · sau squash #352 · 335 dòng. Kiểm checksum, giữ A/B riêng như hồi quy. Sáu brief mới từ đầu với cùng cấu hình, không nhập gợi ý, lưu từng lần sửa. Báo riêng 6/6 PDF khớp, 5/5 mốc A/B ở từng bước, chất lượng metric v1 và ước lượng diễn thử khác thời lượng mục tiêu. Kiểm trace, lỗi, độ trễ, token và chi phí. RED/GREEN N/A cho báo cáo.
+
+#### Bằng chứng #351
+- RED trên 177e3a9 với 6 lỗi đầu của tests/test_staging_writer_handoff.py. Thêm hồi quy chủ thể, số lần, tiếng Việt, phản hồi nhiều lỗi. GREEN 121 kiểm tra tập trung và 1.315 backend, 1 bỏ qua. Frontend 37 bộ và mobile 48/48.
+- Phục dựng đúng hash input, prompt, schema của yêu cầu Writer cảnh 2 bị HTTP 400. Gemini báo quá nhiều trạng thái. Chỉ bỏ maxItems của blocks trong responseJsonSchema cho HTTP 200, hợp lệ với Pydantic gốc. Khi tính thêm schema API, yêu cầu 12.704 byte giảm còn 7.514 sau thu gọn.
+- Thử riêng A3 với dàn cảnh hồi quy và trạng thái nối dựng từ hành động kết trước đó. Request 3.412 byte, 50 giây mục tiêu, giữ âm đầu, Gemini trả HTTP 200 và đủ 5 mã diễn xuất. Đây là phép thử riêng, không thay lượt staging mới của #353. Không công bố brief hoặc mã trace riêng.
+- Kiểm nhãn 120/150/180 giây qua PDF. Thời lượng diễn thử chỉ chấm khi có toàn bản theo #352 và #353.

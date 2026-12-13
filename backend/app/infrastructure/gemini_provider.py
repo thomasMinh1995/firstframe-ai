@@ -14,6 +14,7 @@ from app.application.ai_provider import (
     ProviderTimeoutError,
     StructuredRequest,
     StructuredResult,
+    response_schema,
     strict_json_instructions,
 )
 from app.application.screenplay_context import SCREENPLAY_OUTPUT_TOKENS
@@ -95,7 +96,7 @@ class GeminiProvider:
             timeout = min(timeout, request.timeout_seconds)
         config: dict[str, object] = {
             "responseMimeType": "application/json",
-            "responseJsonSchema": request.response_model.model_json_schema(),
+            "responseJsonSchema": response_schema(request, "gemini"),
         }
         if self._limits:
             if self._stopped or self._sent >= self._limits["max_calls"]:

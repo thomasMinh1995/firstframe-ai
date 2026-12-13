@@ -95,10 +95,10 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
         stops = scene_action_cuts(cuts, index, total)
         if target not in (None, index) or len(stops) != 1 or (index == total and reserved_dialogue):
             continue
-        transitions[current.id] = ""
         actions = sentences(current.action)
         if not action_cut_problems(candidates, cuts, index) and not has_cut_direction(actions):
             continue
+        transitions[current.id] = ""
         stop = stops[0]
         terminal = f"{stop[0].upper()}{stop[1:]}."
         match = cut_sentence(actions, stop)
@@ -207,6 +207,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
         instructions=PROMPT.read_text(encoding="utf-8"), stage="scene_generation",
         input_text=json.dumps(input_data, ensure_ascii=False), response_model=response_model,
     )
+    preserved = {}
     for attempt in range(2):
         if attempt:
             milestone("outline_retry", status="retry", attempt=attempt + 1)
@@ -232,8 +233,13 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
         candidates = list(scenes.values())
         before = fingerprints(value=candidates) if workflow_enabled() else None
         milestone("outline_raw", attempt=attempt + 1, value=candidates)
+        if preserved:
+            for position, (saved, link) in preserved.items():
+                transitions.pop(candidates[position].id)
+                candidates[position] = saved
+                transitions[saved.id] = link
         problem = None
-        if quote:
+        if quote and len(candidates) - 1 not in preserved:
             final = candidates[-1]
             speaker = next((name for name in cast_names([final])
                             if normalized(name) == normalized(output.closing_speaker)), None)
@@ -245,6 +251,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                     action += "."
                 verb = "hỏi" if quote.endswith("?") else "nói"
                 final.action = f"{action} {speaker} {verb}: “{quote}”."
+        reviewer_scene = None
+        speaker_error = bool(problem)
         if proposal.mode == "list":
             if attempt == 0 and cuts:
                 repair_action_cuts(candidates, transitions, cuts, source.source.context, input_data, provider,
@@ -275,6 +283,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 checked = OutlineCutReview.model_validate(review.output.model_dump())
                 problem = checked.grounded_problem(candidates, review_locks, transitions)
                 if problem:
+                    reviewer_scene = checked.scene
                     problem += f" Yêu cầu ‘{checked.requirement}’. Dẫn chứng ‘{checked.evidence}’."
                 elif checked.problem.strip():
                     milestone("cut_check", attempt=attempt + 1, status="unverified", value=candidates)
@@ -296,10 +305,26 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             return proposal.model_copy(update={"scenes": candidates, "transitions": transitions,
                 "status": "ready", "model": result.model, "prompt_version": PROMPT_VERSION})
         milestone("cut_check", attempt=attempt + 1, status="blocked", value=candidates)
+        if not attempt and proposal.mode == "list" and bounds[0] <= len(candidates) <= bounds[1]:
+            # Only merge retries at fixed positions. Recheck the whole result above.
+            for number, candidate in enumerate(candidates, 1):
+                if number == reviewer_scene or (speaker_error and number == len(candidates)):
+                    continue
+                issue = outline_cut_problem(source.source.context, candidates, target=number, transitions=transitions)
+                if not issue:
+                    preserved[number - 1] = candidate, transitions[candidate.id]
+                elif issue not in problem:
+                    problem += " " + issue
+            if preserved:
+                input_data["preserve_scenes"] = [i + 1 for i in preserved]
+                response_model = create_model("SameCountRetry", __base__=response_model,
+                    scenes=(list[SuggestedScene], Field(min_length=len(candidates), max_length=len(candidates))))
+                request = replace(request, response_model=response_model)
         input_data["handoff_feedback"] = problem
         input_data["previous_candidate"] = [{**scene.model_dump(exclude={"id"}), "transition": transitions[scene.id]}
                                             for scene in candidates]
         request = replace(request, input_text=json.dumps(input_data, ensure_ascii=False),
                           instructions=request.instructions + "\nRepair the previous candidate using handoff_feedback. "
-                          "Keep the count, language, order, and valid beats. Return only the schema.")
+                          "Keep preserve_scenes unchanged, including transitions. Keep order and diacritics. "
+                          "Include the required start before a stop. Count the first attempt. Use full cast names. Return only the schema.")
     raise SceneCountConflict(problem)
