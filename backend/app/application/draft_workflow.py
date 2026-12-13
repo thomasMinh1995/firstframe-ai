@@ -18,6 +18,7 @@ from app.api.schemas.story import AnalysisResponse
 from app.api.schemas.screenplays import ScriptScene
 from app.api.schemas.provenance import TextProvenance
 from app.application.ai_provider import ProviderRequestError, ProviderUnavailableError, StructuredResult
+from app.application.film_duration import film_duration
 from app.application.outline_cuts import outline_cut_problem
 from app.application.provenance import ai_draft, scene_fields
 from app.application.screenplay_composition import SceneSourceConflict
@@ -30,6 +31,17 @@ from app.application.draft_run_store import DraftUnavailable, now
 OWNER = str(uuid4())
 POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="draft-run")
 MAX_AUTO_SCENES = 6
+
+
+def scene_request(context):
+    count = "within the author's scene count; do not impose a minimum of two."
+    if not film_duration(context.idea, context.constraints):
+        return "Create concise scenes " + count
+    return (
+        f"Develop visible actions across target_film_seconds {count} Follow scene_pacing when supplied. "
+        "Spend the middle on how an effort changes the next choice. Keep the original setting, "
+        "people, objects and cuts."
+    )
 
 
 def configuration(providers):
@@ -224,7 +236,7 @@ def _execute(store, project_id, run_id, providers, trace):
             checkpoint("outline", active=("outline",))
             proposal = suggest_scenes(SceneProposal(id=str(uuid4()), created_at=now(),
                 source_revision=p.revision, source_content=p.content_key(), source_outline=p.scene_outline,
-                mode="list", instructions="Create concise scenes within the author's scene count; do not impose a minimum of two."),
+                mode="list", instructions=scene_request(p.scene_outline.source.context)),
                 TracedStoryProvider(wrapped[1]), max_scenes=MAX_AUTO_SCENES)
             if len(proposal.scenes) > MAX_AUTO_SCENES:
                 raise ValueError("Tạo tự động hỗ trợ tối đa 6 cảnh; không cắt bỏ cảnh. Hãy giữ story plan và tạo lượt mới ngắn hơn; bạn cũng có thể tiếp tục tự viết.")
