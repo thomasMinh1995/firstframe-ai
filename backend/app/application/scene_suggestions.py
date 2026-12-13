@@ -64,13 +64,14 @@ class OutlineCutReview(BaseModel):
         return None
 
 
-def before_cut(actions, index, stop):
+def before_cut(actions, index, stop, scene=None):
     if placed := contact_placement(actions[index], stop):
         return [*actions[:index], f"{actions[index][:placed.start()]}đưa {placed[1]} về phía {placed[2].strip()}."]
     action = actions[index]
     for join in reversed(list(CUT_JOIN.finditer(action))):
         prefix = action[:join.start()].strip()
-        if repeats_cut(action[join.end():], stop) and not has_cut_direction([prefix]):
+        tail = placement_actor(action[join.end():], scene)
+        if repeats_cut(tail, placement_actor(stop, scene)) and not has_cut_direction([prefix]):
             return [*actions[:index], prefix.rstrip(",. ") + "."]
     return actions[:index]
 
@@ -82,11 +83,17 @@ def cut_sentence(actions, stop, *, allow_partial=False, scene=None):
         # A cut can pair one visible action with a simultaneous state in a single brief sentence.
         for separator in (",", " và "):
             forms.add(normalized(stop.split(separator, 1)[0]))
-    resolved = (placement_actor(action, scene) for action in actions)
-    return next((i for i, action in enumerate(resolved)
-                 if repeats_cut(action, stop) or normalized(action).rstrip(".!? ") in forms or any(
-                     normalized(clause) in forms for clause in SCOPED_ACTION_STOP.findall(action)
-                 )), None)
+    for i, raw in enumerate(actions):
+        action = placement_actor(raw, scene)
+        if normalized(action).rstrip(".!? ") in forms or any(
+                normalized(clause) in forms for clause in SCOPED_ACTION_STOP.findall(action)):
+            return i
+        if (re.match(r"^(?:cô|anh|cậu|ông|bà) (?:đặt|hạ) ", stop, re.I) and CUT_JOIN.search(action)
+                and getattr(scene, "characters", "") and len(cast_names([scene])) > 1):
+            continue
+        if repeats_cut(action, stop):
+            return i
+    return None
 
 
 def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *, reserved_dialogue, target=None):
@@ -147,14 +154,32 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
                 actions = actions[1:]
             match = cut_sentence(actions, stop, allow_partial=True, scene=candidates[index - 1])
             if match is not None:
-                actions = before_cut(actions, match, stop)
+                actions = before_cut(actions, match, stop, candidates[index - 1])
         else:
-            actions = before_cut(actions, match, stop)
+            actions = before_cut(actions, match, stop, candidates[index - 1])
         candidates[index - 1].action = " ".join([*actions, terminal])
     if total == 2 and target is None and not reserved_dialogue:
         rules = data.get("author_scene_requirements", {})
         if rules.get("1") and rules.get("2"):
             restore_observation(candidates[1], rules["2"], rules["1"])
+
+
+def prepare_retry_contact(candidates, cuts, preserved):
+    # Only rewrite the preparation immediately adjacent to the exact final contact.
+    # Never remove a tail or rewrite a scene carried over from the first attempt.
+    for i, scene in enumerate(candidates):
+        stops = scene_action_cuts(cuts, i + 1, len(candidates))
+        if i in preserved or len(stops) != 1:
+            continue
+        lines = sentences(scene.action)
+        if len(lines) < 2 or normalized(lines[-1]).rstrip(".!? ") != normalized(stops[0]):
+            continue
+        placed = contact_placement(lines[-2], stops[0])
+        if placed and not lines[-2][placed.end():].strip(". "):
+            lead = before_cut(lines, len(lines) - 2, stops[0])
+            result = " ".join([*lead, lines[-1]])
+            if len(result) <= 10000:
+                scene.action = result
 
 
 def _record_repair(before, candidates, attempt):
@@ -284,6 +309,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             if attempt == 0 and cuts:
                 repair_action_cuts(candidates, transitions, cuts, source.source.context, input_data, provider,
                                    reserved_dialogue=quote)
+            elif attempt and cuts:
+                prepare_retry_contact(candidates, cuts, preserved)
             _record_repair(before, candidates, attempt)
             problem = problem or outline_cut_problem(source.source.context, candidates, transitions=transitions)
             if not problem and locks:
