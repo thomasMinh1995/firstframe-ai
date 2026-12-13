@@ -2,9 +2,10 @@
 
 import re
 
-from app.application.review_opposition import normalized
+from app.application.review_opposition import contains, normalized
 from app.application.scene_count import WORDS
-from app.application.screenplay_composition import sentences
+from app.application.screenplay_composition import cast_names, sentences
+from app.application.short_film_beats import _family_roles
 
 
 MOVE = r"(?:di chuyển|dịch chuyển|chuyển|dời|dịch|xê|đẩy|kéo|đưa)"
@@ -80,10 +81,45 @@ def movement(verb, noun):
     action = MOVE if verb in ("chuyển", "di chuyển", "dời", "dịch") else verb
     if action == MOVE:
         action = rf"(?:{MOVE}|nhấc(?= {OBJECT}{noun}(?: \w+){{0,2}} (?:ra )?khỏi\b))"
-    return rf"{action} {OBJECT}{noun}"
+    direct = rf"{action} {OBJECT}{noun}"
+    if verb not in ("chuyển", "di chuyển", "dời", "dịch", "kéo", "đẩy"):
+        return direct
+    # The grip alone does not move anything. An omitted object after the verb
+    # is only clear immediately before a direction, with the same explicit actor.
+    grip = rf"(?:cầm|nắm) (?:(?:quai|mép|chân|đáy|cạnh) )?{OBJECT}{noun}"
+    direction = r"(?= (?:ra|khỏi|về|tới|sang|qua|lên|xuống|đến)\b)"
+    return rf"(?:{direct}|{grip} {ADVERB}{action}(?: {OBJECT}{noun}|{direction}))"
 
 
 OBSTRUCTION = r"(?:chắn|che|vướng|cản|phủ|đổ bóng)"
+
+
+def solo_to_joint(idea, actor, first, second):
+    """Carry over adjacent author sentences only when both people and the shared prop match."""
+    name = normalized(actor)
+    if not re.fullmatch(r"\w+(?: \w+){0,2}", name) or contains(name, "và"):
+        return
+    solo = re.escape(name)
+    approach = re.compile(
+        rf"^{ACTOR}(?:, (?:mẹ|ba|bố|cha|con) {solo},)? "
+        rf"(?:nhìn )?thấy (?:{solo}|con) (?:đang|vẫn|còn) (?:giữ|đỡ|nâng) {OBJECT}(\w+) "
+        r"(?:và|rồi|liền) (?:bước |đi )?(?:đến|tới|sang|lại gần) (?:giúp|đỡ)\.$"
+    )
+    lines = sentences(idea)
+    found = [(i, m) for i, line in enumerate(lines) if (m := approach.fullmatch(normalized(line)))]
+    if len(found) != 1 or not found[0][0]:
+        return
+    index, match = found[0]
+    other, prop = match.groups()
+    held = rf"\b(?:vẫn|còn|đang) (?:giữ|đỡ|nâng) {OBJECT}{re.escape(prop)}\b"
+    if (contains(other, name) or PENDING.search(other) or not contains(" ".join(second), other)
+            or not any(re.search(held, normalized(rule)) and not re.search(
+                r"\b(?:chưa|không|buông|thả|rời)\b", normalized(rule)) for rule in first)):
+        return
+    obstacle = lines[index - 1]
+    failed = rf"^{OBJECT}{re.escape(prop)} {OBSTRUCTION} [\w ]{{1,48}} khi (?:{solo}|cô|anh) {MOVE} một mình\.$"
+    if re.fullmatch(failed, normalized(obstacle)) and not PENDING.search(normalized(obstacle)):
+        return obstacle, lines[index]
 
 
 def attempted_movement(idea, rule):
@@ -96,12 +132,95 @@ def attempted_movement(idea, rule):
             return start + " " + obstacle
 
 
+NOTICE = re.compile(
+    rf"^{ACTOR} (?:thấy|nhìn thấy|để ý|nhận ra) {ACTOR} (?:vẫn|còn|đang) "
+    r"giữ (?:ngón |bàn )?tay (?:ở|trên) (\w+)(?: đang \w+)?\.?$"
+)
+SCENE_PREFIX = re.compile(r"^(?:(?:ở|trong|sang) )?cảnh \w+[:,]? ")
+FATHER_TERMS = {"ba", "bố", "cha"}
+OBSERVE = r"(?:nhìn|thấy|để ý|nhận ra|liếc|dõi|ngó|hướng mắt)"
+
+
+def author_observation(idea, first, second, texts):
+    """Keep a visible reason immediately preceding the same ordered pair in the brief."""
+    pairs = [p.groups() for s in second if (p := PAIR.match(SCENE_PREFIX.sub("", normalized(s))))]
+    if len(pairs) != 1:
+        return
+    actor = pairs[0][0]
+    found = []
+    for line in sentences(idea):
+        lead, _, rest = line.partition(",")
+        notice = NOTICE.fullmatch(normalized(lead))
+        if not notice or notice[1] != actor or PENDING.search(notice[2]):
+            continue
+        match = PAIR.match(actor + " " + normalized(rest))
+        if not match or match.groups() != pairs[0] or PENDING.search(match[0]):
+            continue
+        # Check the hand and the named object against the state at the preceding cut.
+        for rule in map(normalized, first):
+            end = STOP.search(rule)
+            if not end or end[1] == actor:
+                continue
+            _, addresses = _family_roles([actor, end[1]], texts, {}, {})
+            role = addresses.get(actor)
+            if notice[2] not in (end[1], role) and not {notice[2], role} <= FATHER_TERMS:
+                continue
+            state = rule[end.end():].split(".")[0]
+            if contains(state, notice[3]) and re.search(r"\bgiữ (?:bàn |ngón )?tay\b", state) and not PENDING.search(state):
+                found.append(lead.strip() + ".")
+                break
+    if len(found) == 1 and not any(contains(line, normalized(found[0]).rstrip(".")) for line in second):
+        return found[0]
+
+
+def shared_cast(scene, notice, previous):
+    held = {end[1] for rule in previous if (end := STOP.search(normalized(rule)))}
+    cast = {normalized(name) for name in cast_names([scene])}
+    return len(held) == 1 and held <= cast and notice[1] in cast
+
+
+def noticed_before(lines, notice, move, previous, scene):
+    if not shared_cast(scene, notice, previous):
+        return False
+    who, whom, obj = notice.groups()
+    names = {whom, *(match[1] for s in previous if (match := STOP.search(normalized(s))))}
+    if whom in FATHER_TERMS:
+        names.update(FATHER_TERMS)
+    observe = rf"^{re.escape(who)} {ADVERB}{OBSERVE}\b"
+    for i, line in enumerate(lines[:move[0] + 1]):
+        text = normalized(line)
+        if i == move[0]:
+            text = text[:move[1]]
+        if not re.match(observe, text):
+            continue
+        if re.search(r"\b(?:buông|thả|rời|không|chưa|nhờ|bảo|nhưng|tay mình|tay " + re.escape(who) + r")\b", text):
+            continue
+        if (contains(text, obj) or contains(text, "tay")) and any(contains(text, person) for person in names):
+            return True
+    return False
+
+
+def restore_observation(scene, requirements, previous):
+    """Only complete a freshly generated outline starting directly on the confirmed movement."""
+    lead, *rest = requirements
+    notice = NOTICE.fullmatch(normalized(lead))
+    if not notice or not shared_cast(scene, notice, previous):
+        return
+    pairs = [p for s in rest if (p := PAIR.match(SCENE_PREFIX.sub("", normalized(s))))]
+    if len(pairs) != 1 or pairs[0][1] != notice[1] or re.search(rf"\b{OBSERVE}\b", normalized(scene.action)):
+        return
+    actor, verb, obj, _, _ = pairs[0].groups()
+    if (len(lead) + 1 + len(scene.action) <= 10000
+            and re.match(rf"{re.escape(actor)} {ADVERB}{movement(verb, obj)}\b", normalized(scene.action))):
+        scene.action = lead + " " + scene.action
+
+
 def dependency_problem(scenes, requirements, target=None, transitions=None):
     for number, scene in enumerate(scenes, 1):
         lines = sentences(scene.action)
         for requirement in requirements.get(str(number), []):
             rule = normalized(requirement)
-            body = re.sub(r"^(?:(?:ở|trong|sang) )?cảnh \w+[:,]? ", "", rule)
+            body = SCENE_PREFIX.sub("", rule)
 
             def finding(reason, at=None, position=-1, transition=None):
                 at = at or number
@@ -136,6 +255,10 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
                     a, b = [list(events(scene.action, p, actor)) for p in patterns]
                     if not a or not b:
                         return finding(f"Thiếu hành động của {actor}: {first + ' ' + obj if not a else second + ' ' + other}.")
+                    for lead in requirements[str(number)]:
+                        if ((notice := NOTICE.fullmatch(normalized(lead))) and notice[1] == actor
+                                and not noticed_before(lines, notice, a[0], requirements.get(str(number - 1), []), scene)):
+                            return finding(f"Thiếu nhịp nhận ra trước hành động. Yêu cầu ‘{lead}’.", number, a[0][0])
                     if a[0] >= b[0]:
                         return finding("Sai thứ tự hành động.", number, b[0][0])
                     if direction_problem(body[pair.start(4):].split(".")[0], lines[b[0][0]], b[0][1]):

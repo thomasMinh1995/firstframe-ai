@@ -1,4 +1,5 @@
 import json
+import re
 from dataclasses import replace
 from pathlib import Path
 from uuid import uuid4
@@ -19,6 +20,7 @@ from app.application.outline_cuts import (
     scene_requirements,
 )
 from app.application.review_opposition import normalized
+from app.application.scene_evidence import restore_observation
 from app.application.screenplay_composition import cast_names, sentences
 from app.application.scene_count import SceneCountConflict, scene_count_bounds
 
@@ -149,11 +151,32 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
         else:
             actions = before_cut(actions, match, stop)
         candidates[index - 1].action = " ".join([*actions, terminal])
+    if total == 2 and target is None and not reserved_dialogue:
+        rules = data.get("author_scene_requirements", {})
+        if rules.get("1") and rules.get("2"):
+            restore_observation(candidates[1], rules["2"], rules["1"])
 
 
 def _record_repair(before, candidates, attempt):
     if before and before != fingerprints(value=candidates):
         milestone("outline_repaired", attempt=attempt + 1, value=candidates)
+
+
+def _complete_cue(action, speaker, quote):
+    """A missing line may follow a gesture by its speaker, never another person's cue."""
+    action = action.rstrip()
+    verb = "hỏi" if quote.endswith("?") else "nói"
+    tail = sentences(action)[-1].rstrip(" .:")
+    if re.search(r"\b(?:hỏi|nói)$", tail, re.I):
+        gesture = (r"(?:nhìn|quay|ngước|cúi|hướng) "
+                   r"(?:(?!(?:và|rồi|nhưng|khi|để)\b)\w+ ){0,12}\w+(?:,|,? (?:và|rồi)) ")
+        cue = rf"{re.escape(speaker)} (?:{gesture})?{verb}"
+        if not re.fullmatch(cue, tail, re.I) or len(re.findall(r"\b(?:hỏi|nói)\b", tail, re.I)) != 1:
+            return None
+        action = action.rstrip(" .:")
+    else:
+        action += ("" if action[-1] in ".!?" else ".") + f" {speaker} {verb}"
+    return f"{action}: “{quote}”."
 
 
 def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max_scenes: int = 60) -> SceneProposal:
@@ -248,11 +271,13 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             if speaker is None:
                 problem = "Ghi tên nhân vật nói câu cuối trong closing_speaker và danh sách nhân vật cảnh cuối."
             elif quote not in final.action:
-                action = final.action.rstrip()
-                if action[-1] not in ".!?":
-                    action += "."
-                verb = "hỏi" if quote.endswith("?") else "nói"
-                final.action = f"{action} {speaker} {verb}: “{quote}”."
+                completed = _complete_cue(final.action, speaker, quote)
+                if not completed:
+                    problem = f"Giữ đúng người dẫn câu cuối là {speaker}, không gắn câu vào lời của người khác."
+                elif len(completed) > 10000:
+                    problem = "Rút gọn phần hành động trước câu cuối để cả cảnh không vượt quá 10000 ký tự."
+                else:
+                    final.action = completed
         reviewer_scene = None
         speaker_error = bool(problem)
         if proposal.mode == "list":
