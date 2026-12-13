@@ -296,7 +296,7 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None):
                 return f"Cảnh {index} dùng câu khóa của cảnh cuối. Hãy giữ câu đó ở đúng cảnh."
             if index == len(scenes):
                 try:
-                    actions, _ = _split_closing(scene.action, quote, cast_names([scene]))
+                    actions, _ = _split_closing(scene.action, quote, cast_names([scene]), texts)
                 except SceneSourceConflict as error:
                     return f"Cảnh {index}. {error}"
         if scene_action_cuts(cuts, index, len(scenes)) and any(

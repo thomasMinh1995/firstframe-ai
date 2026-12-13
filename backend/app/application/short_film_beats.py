@@ -13,8 +13,11 @@ from app.application.film_duration import film_duration
 from app.application.review_opposition import contains, normalized
 from app.application.scene_count import NUMBER, WORDS
 from app.application.scene_development import DIRECTION, performance_details, timed_beats
+from app.application.scene_dialogue import (
+    agreement_before_moving, in_sequence, quiet_scene, recording_windows, wrong_voice,
+)
 from app.application.screenplay_composition import (
-    SILENCE, DialogueTurn, SceneSourceConflict, cast_names, dialogue_key, dialogue_problem,
+    DialogueTurn, SceneSourceConflict, cast_names, dialogue_key, dialogue_problem,
     sentences, speaker_addresses, speaker_voices, spoken_text,
 )
 
@@ -40,8 +43,7 @@ CUT_NOTE = re.compile(r"^(?:cắt\b|câu thoại cuối\b|điểm dừng\b|[^.!?
 ONLY_DIALOGUE = re.compile(r"\b(?:không (?:thêm )?(?:có )?(?:lời )?thoại ngoài|chỉ (?:có )?(?:một|1) câu|chỉ (?:có )?(?:câu|lời thoại) cuối)\b")
 SPOKEN_COORDINATION = re.compile(r"^[^.!?]{1,65} thống nhất bằng lời (?:cách|thời điểm|khi nào) [^.!?]+[.!?]$", re.I)
 FAMILY_CALL = re.compile(r"\bgọi [^.!?;,]{1,50}? là [“\"']?(ba|bố|cha|mẹ)\b")
-FIRST_PERSON = re.compile(r"^(?:(?:ba|bố|cha|mẹ|con)(?: ơi)?[,!]\s*)?(anh|em|cháu|tôi|tao|tớ)\b")
-PERMISSION = re.compile(r"^(?:đề nghị|xin) (ba|bố|cha|mẹ) cho (.+)\.$", re.I)
+PERMISSION = re.compile(r"^(?:đề nghị|nhờ|xin(?: phép)?) (ba|bố|cha|mẹ) cho (?:phép )?(?:con )?(.+)\.$", re.I)
 WORK_PHRASE = re.compile(r"\b(?:xỏ|luồn|khâu|gỡ|chà|ghì|giữ|đặt|bấm|mở|đóng|dời|kéo|nhấc|bật|tắt) \w+")
 CONTRIBUTION = re.compile(r"^(giữ|ghì|đỡ|nhấc|kéo|đẩy|cầm)\s+(.+)$", re.I)
 ACKNOWLEDGEMENT = re.compile(
@@ -87,17 +89,13 @@ class ShortFilmBeats:
         actions = {normalized(action) for action in self.actions}
         seen = {dialogue_key("", line) for line in self.reserved_lines}
         seen.update(dialogue_key(line.speaker, line.text) for _, line in self.reported.values())
-        work = [set(WORK_PHRASE.findall(normalized(action))) for action in self.actions]
+        seen.update(dialogue_key(line.speaker, line.text) for line in self.authored_speech.values())
         for line in getattr(output, "dialogue", ()):
             text = spoken_text(line.speaker, line.text).strip()
             key = dialogue_key(line.speaker, text)
             turn = {"speaker": line.speaker, "text": text}
             slot = line.after_action
-            earlier = set().union(*work[:slot]) - work[slot]
-            # shortcut: detect prospective repetition of named work, extend if paraphrases escape live QA.
-            if re.search(r"\b(?:để|sẽ|trước)\b", normalized(text)) and earlier.intersection(WORK_PHRASE.findall(normalized(text))):
-                continue
-            if source["speaker_self_references"].get(line.speaker) in {"ba", "bố", "cha", "mẹ", "con"} and FIRST_PERSON.match(normalized(text)):
+            if not in_sequence(turn, slot, dialogue.get(slot, []), source, self.reserved_lines):
                 continue
             if key and key not in seen and not dialogue_problem(turn, source, actions, optional=True):
                 seen.add(key)
@@ -105,7 +103,7 @@ class ShortFilmBeats:
         for slot, lines in dialogue.items():
             if lead := source["cooperation"].get(str(slot)):
                 dialogue[slot] = _cooperation_exchange(lines, lead)
-        for beat in self.spoken_beats:
+        for beat in source.get("required_coordination_after_action", []):
             if {line["speaker"] for line in dialogue.get(beat, [])} != set(self.cast):
                 raise ValueError("Both characters must speak in the approved coordination beat.")
         details = performance_details(source, output.lead_ins, self.reserved_lines)
@@ -199,9 +197,15 @@ def _cooperation_exchange(lines, lead):
 def _speech_roles(proposal, cast, brief):
     voices = speaker_voices(proposal, cast)
     addresses = speaker_addresses(proposal, cast, voices)
+    return _family_roles(cast, brief, voices, addresses)
+
+
+def _family_roles(cast, brief, voices, addresses):
     for child, parent in (cast, cast[::-1]):
         pattern = re.compile(r"\b" + re.escape(normalized(child)) + r"\s+" + FAMILY_CALL.pattern)
         terms = {match[1] for text in brief for match in pattern.finditer(normalized(text))}
+        relationship = rf"\b{re.escape(normalized(parent))},? (?:là )?(ba|bố|mẹ|cha) (?:của )?{re.escape(normalized(child))}\b"
+        terms.update(m[1] for text in brief if (m := re.search(relationship, normalized(text))))
         if len(terms) == 1:
             term = terms.pop()
             voices.setdefault(child, "con")
@@ -224,7 +228,7 @@ def _cue_options(action):
     return ("look", "notice", "angle", "shoulders", "quiet")
 
 
-def _split_closing(action, line, cast):
+def _split_closing(action, line, cast, texts=()):
     quoted = re.search(r'[“"]' + re.escape(line) + r'[”"]', action)
     if not quoted or any(not CUT_NOTE.search(beat) for beat in sentences(action[quoted.end():].lstrip(" ."))):
         raise SceneSourceConflict("Hãy ghi câu kết nguyên văn ở cuối diễn tiến cảnh, đúng điểm cắt đã chốt.")
@@ -236,12 +240,20 @@ def _split_closing(action, line, cast):
     speaker = _leading_actor(lead, cast)
     if not speaker:
         raise SceneSourceConflict("Hãy ghi tên người nói trước câu kết để khớp với nhân vật của cảnh.")
+    if len(cast) == 2:
+        voices, _ = _family_roles(cast, texts, {}, {})
+        for text in texts:
+            if line not in text:
+                continue
+            match = re.search(r"\b(?:câu thoại|câu) cuối do (.+?) (?:nói|hỏi)\b", normalized(text))
+            if match and any(person != speaker and match[1] in (normalized(person), voices.get(person)) for person in cast):
+                raise SceneSourceConflict("Hãy giữ đúng người nói câu kết đã chốt trong brief.")
     if normalized(lead) != normalized(speaker):
         before.append(lead + ".")
     return before, WrittenDialogue(kind="dialogue", speaker=speaker, text=line)
 
 
-def plan_short_film_scene(proposal, source, target, position, *, verified_cut=False):
+def plan_short_film_scene(proposal, source, target, position, *, verified_cut=False, optional=True):
     script = proposal.source_screenplay
     outline = script.source_outline
     context = outline.source.context
@@ -263,7 +275,7 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
 
     cast = cast_names([source])
     closing_line = next(iter(quotes), None) if final else None
-    actions, closing = (_split_closing(source.action, closing_line, cast)
+    actions, closing = (_split_closing(source.action, closing_line, cast, texts)
                         if closing_line else (sentences(source.action), None))
     stop = next((cue for cue in HAND_STOPS if cue.search(next(iter(stops), ""))), None)
     if stop and [i for i, action in enumerate(actions) if performed_hand_stop(stop, action)] != [len(actions) - 1]:
@@ -288,40 +300,49 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
     scene_limits = source.keep_or_avoid
     instructions = proposal.instructions
     prompt = DIRECTION
-    spoken_beats = {index for index, action in enumerate(actions) if authored and SPOKEN_COORDINATION.fullmatch(action)}
+    spoken_beats = {index for index, action in enumerate(actions[:-1]) if SPOKEN_COORDINATION.fullmatch(action)}
     positions = []
-    seen = set()
+    seen = {name for name in cast if contains(entry, normalized(name))}
+    if position and re.search(r"\b(?:cô|anh|cậu|ông|bà)\b", normalized(entry)):
+        prior = cast_names([outline.scenes[position - 1]])
+        if len(prior) == 1 and not re.search(r"\b(?:rời|đi khỏi|bước ra)\b", normalized(entry)):
+            seen.update(name for name in cast if normalized(name) == normalized(prior[0]))
     authored_speech = {}
     cooperation = {}
     reported = _reported_lines(actions, cast)
-    silent = any(SILENCE.search(normalized(text)) or ONLY_DIALOGUE.search(normalized(text))
-                 for text in [*texts, scene_limits, instructions])
+    silent = quiet_scene([*texts, scene_limits, instructions], position, ONLY_DIALOGUE)
     if reported and silent:
         raise SceneSourceConflict("Dàn cảnh có lời thoại tại nhịp yêu cầu im lặng. Hãy kiểm tra lại.")
     if len(cast) == 2 and not silent:
         voices, addresses = _speech_roles(proposal, cast, texts)
-        if authored:
-            authored_speech = _authored_speech(actions, cast, voices)
+        for _, line in reported.values():
+            if wrong_voice(line.text, voices.get(line.speaker), addresses.get(line.speaker)):
+                raise SceneSourceConflict("Lời thoại trong dàn cảnh trái cách xưng hô đã chốt.")
+        authored_speech = _authored_speech(actions, cast, voices)
+        recording = set(recording_windows(actions))
         for index, action in enumerate(actions[:-1], 1):
             seen.update(name for name in cast if contains(action, normalized(name)))
             next_action = actions[index]
             if len(seen) == len(cast) and (index in spoken_beats or (
-                index not in authored_speech and " để " in normalized(next_action)
-                and all(contains(next_action, normalized(name)) for name in cast)
+                optional and not authored_speech and not reported and index not in recording
             )):
                 positions.append(index)
                 actor = _leading_actor(next_action, cast)
-                if actor and (part := CONTRIBUTION.fullmatch(
+                if actor and " để " in normalized(next_action) and (part := CONTRIBUTION.fullmatch(
                         next_action[len(actor):].strip().split(" để ", 1)[0])):
                     verb = "giữ" if part[1].casefold() == "ghì" else part[1].casefold()
                     cooperation[str(index)] = {"speaker": actor, "verb": verb,
                                                "prop": normalized(part[2]).split()[0],
                                                "line": f"{voices[actor].capitalize()} {verb} {part[2]} nhé."
                                                if actor in voices else ""}
-    if spoken_beats:
-        if not spoken_beats.issubset(positions):
-            return None
-        positions = sorted(spoken_beats)
+    required = spoken_beats.copy()
+    if not required and not reported and len(cast) == 2:
+        required = agreement_before_moving(texts, position, actions, positions)
+    if required:
+        if not required.issubset(positions):
+            raise SceneSourceConflict("Thiếu vị trí cho hai người thỏa thuận trước khi phối hợp.")
+        positions = sorted(required)
+        cooperation = {}
     speech_context = {}
     brief = texts
     for quote in quotes:
@@ -332,24 +353,23 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
         line = create_model("PreCutDialogueLine", __base__=DialogueTurn, speaker=(Literal[tuple(cast)], ...),
                             after_action=(Literal[tuple(positions)], ...), text=(str, Field(min_length=1, max_length=240)))
         available = max(0, 200 - len(actions) - bool(closing) - sum(bool(prefix) for prefix, _ in reported.values()))
-        fields["dialogue"] = (list[line], Field(default_factory=list, max_length=min(5 * len(positions), available)))
+        fields["dialogue"] = (list[line], Field(default_factory=list, max_length=min(5 * max(1, len(required)), available)))
         speech_context = {
-            "dialogue_after_action": positions, "required_coordination_after_action": sorted(spoken_beats),
+            "dialogue_after_action": positions, "required_coordination_after_action": sorted(required),
             "speaker_self_references": voices, "speaker_addresses": addresses,
             "cooperation": cooperation,
             "brief": brief,
         }
         prompt += (
-            " Thoại trước điểm cắt chỉ dùng các vị trí dialogue_after_action, khi người trong cảnh "
-            "có việc cần nói ngay và người kia có thể đáp lại. after_action là số nhịp đã qua, "
-            "chỉ ghi lời sẽ nói. Giữ đúng đại từ trong speaker_self_references và speaker_addresses. "
-            "Chỉ viết lời giúp hai người phối hợp ở hành động kế tiếp, theo đúng thứ tự. "
-            "Ở vị trí có cooperation, để đúng người đó chủ động nói rõ phần việc, có thể thêm một lời xác nhận ngắn. "
-            "Một câu cụ thể cũng đủ; để trống khi hình ảnh đủ kể. Tránh nhắc lại hoặc hẹn làm lại "
-            "động tác đã qua, lời dặn ngày đi và lời giải thích tình cảm. "
-            "Ở required_coordination_after_action, cả hai nói ngắn để chốt cách cầm hoặc "
-            "tín hiệu thao tác đúng diễn tiến. Một người đề nghị cụ thể và người kia xác nhận "
-            "trước khi họ thực hiện. Lượt thoại này thể hiện nhịp thống nhất đã duyệt."
+            " Trong dialogue, chọn một nhịp đáng nói ở dialogue_after_action. after_action là số hành động "
+            "đã xong. Đặt lời ngay trước hành động cần phối hợp. Cho một người chủ động hỏi hoặc đề nghị "
+            "cụ thể, người kia đáp lại theo tình huống rồi cho thấy kết quả bằng hành động đã duyệt. "
+            "Có thể để dialogue trống nếu ánh mắt hoặc khoảng lặng đã đủ. Không kể hành động, đoán kết quả, "
+            "hứa làm lại việc đã qua, giải thích tình cảm hay nói hộ đoạn kết. "
+            "Xưng theo speaker_self_references, gọi người kia theo speaker_addresses. "
+            "Ở vị trí có cooperation, người đó chủ động nói rõ phần việc của mình trước. "
+            "Ở mỗi required_coordination_after_action, bắt buộc cả hai nói để chốt cách cầm hoặc tín hiệu. "
+            "Người đề nghị nói trước, người kia xác nhận sau."
         )
     response_model = create_model("ShortFilmSceneDetails", **fields)
     request = StructuredRequest(
