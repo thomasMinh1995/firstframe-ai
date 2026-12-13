@@ -49,6 +49,7 @@ class StructuredRequest:
     timeout_seconds: float | None = None
     prompt_name: str | None = None
     prompt_variant: str | None = None
+    think: bool | None = None
 
 
 @dataclass(frozen=True)
