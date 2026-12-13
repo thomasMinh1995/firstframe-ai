@@ -301,10 +301,12 @@ def restore_observation(scene, requirements, previous):
 
 # Infer a total only when the author explicitly allocates existing containers.
 AMOUNT = r"(?:[1-9]\d?|một|hai|ba|bốn|năm|sáu)"
-INVENTORY = re.compile(rf"\b(?:bằng|với|dùng) ({AMOUNT}) (\w+) có sẵn\b")
+CLASSIFIER = r"(?:(?:chiếc|cái) )?"
+INVENTORY = re.compile(rf"\b(?:bằng|với|dùng) ({AMOUNT}) {CLASSIFIER}(\w+) có sẵn\b")
 TRANSFER = re.compile(
     rf"\b(?:san|rót|chia|đổ|múc|chuyển)\b[^,.;:!?]{{0,60}}?\btừ (?:một |1 )?"
-    rf"(?P<unit>\w+) (?:\w+ ){{0,3}}sang (?P<count>{AMOUNT}) (?P=unit)\b"
+    rf"{CLASSIFIER}(?P<unit>\w+) (?:\w+ ){{0,3}}(?:sang|vào|ra|qua) "
+    rf"(?P<count>{AMOUNT}) {CLASSIFIER}(?P=unit)\b"
 )
 
 
