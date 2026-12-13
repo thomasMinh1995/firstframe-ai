@@ -299,6 +299,34 @@ def restore_observation(scene, requirements, previous):
         scene.action = lead + " " + scene.action
 
 
+# Infer a total only when the author explicitly allocates existing containers.
+AMOUNT = r"(?:[1-9]\d?|một|hai|ba|bốn|năm|sáu)"
+INVENTORY = re.compile(rf"\b(?:bằng|với|dùng) ({AMOUNT}) (\w+) có sẵn\b")
+TRANSFER = re.compile(
+    rf"\b(?:san|rót|chia|đổ|múc|chuyển)\b[^,.;:!?]{{0,60}}?\btừ (?:một |1 )?"
+    rf"(?P<unit>\w+) (?:\w+ ){{0,3}}sang (?P<count>{AMOUNT}) (?P=unit)\b"
+)
+
+
+def extra_container(rule, lines):
+    """A pour from one container into N others needs at least N + 1 containers."""
+    def amount(word):
+        return int(word) if word.isdecimal() else WORDS[word]
+
+    for stock in INVENTORY.finditer(rule):
+        if re.search(r"\b(?:không|chưa|đừng|tránh) $", rule[:stock.start()]):
+            continue
+        total, unit = stock.groups()
+        for i, line in enumerate(lines):
+            action = normalized(line)
+            for motion in TRANSFER.finditer(action):
+                if unit != motion["unit"] or PENDING.search(action[:motion.start()]):
+                    continue
+                if amount(motion["count"]) >= amount(total):
+                    return i, f"Chỉ có {total} {unit}. Hãy tính cả {unit} nguồn và giữ đúng số vật có sẵn."
+    return None
+
+
 def dependency_problem(scenes, requirements, target=None, transitions=None):
     for number, scene in enumerate(scenes, 1):
         lines = sentences(scene.action)
@@ -313,6 +341,8 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
                 field = "nhịp nối" if transition else f"câu {position + 1 if position >= 0 else len(evidence)}"
                 return f"Cảnh {at}, {field} ‘{quote}’. {reason} Yêu cầu cảnh {number} ‘{requirement}’."
 
+            if target in (None, number) and (extra := extra_container(rule, lines)):
+                return finding(extra[1], number, extra[0])
             if number == 1 and target in (None, number) and (ask := ASK.match(rule)):
                 if not asks_first(scene, ask):
                     return finding(f"Thiếu lời đề nghị của {ask[1]} với {ask[2]} trước khi chờ đồng ý.")

@@ -15,7 +15,15 @@ scene's content. Do not change other scenes. Keep existing staging choices and a
 this proposal. Each scene needs a title, visible action and its purpose; transition explains its
 connection to the next scene or the existing sequence. Do not invent IDs, provenance or scores.
 Use author_scene_requirements as the author's verbatim decisions for the numbered scenes.
-Retain any opening request, discovery and obstacle from author_intent in their original order.
+Before drafting each scene, check what remains unfinished, which event belongs here, and what
+must still be waiting for the next scene. Follow the order within each author_scene_requirements
+entry. When a character tries a task and encounters resistance, show the first effort before its
+consequence. Use the author's active verb for a request. Keep everyone waiting for a later answer
+until its assigned scene. A gesture that answers the question also counts as an answer.
+Use the exact supplied character names throughout. Never expand a name or invent a surname.
+Respect the physical limits of the setting. Keep the same objects and their quantities, including
+the source container when someone shares its contents. Do not stage an approach from outside
+a space that the author requires for the entire scene.
 Place each request and its answer in the scenes assigned by the author. Name each speaker.
 If consent belongs to a later scene, wait there for the answer or nod before starting the task.
 When recording, show the actual start before the performance, then the specified signal before stopping.
@@ -35,11 +43,14 @@ for that event. Do not complete the same movement, play the sound, or repeat the
 Write visible or audible events in action. Phrases about the last sentence, the cut, or Writer are instructions, not action.
 Use short separate sentences with named actors. Do not add a reaction after the cut. Keep notes
 about the resulting state or style outside action.
-If reserved_final_dialogue is present, return its speaker's full name in closing_speaker.
+If reserved_final_dialogue is present, return its speaker's exact supplied name in closing_speaker.
 End the final action immediately BEFORE that line. The app appends the exact author dialogue.
 Make the brief's stakes visible early and develop choices and cooperation before the locked beat.
 If handoff_feedback is present, repair the cited scene and keep the correct beats elsewhere.
 For a timed outline use scene_pacing per scene. Its suggested_beats is a guide, never a quota.
+Plan enough distinct, playable moments to cover target_scene_seconds. Allow time for a real
+response to the other person. If an action takes only an instant, prepare it through a concrete
+choice or hesitation instead of treating that instant as the whole scene.
 Use setup_seconds to show the need or the unfinished action from the previous scene.
 Spend development_seconds on a cause and its effect. Give an effort, a sign it is not working,
 a pause or adjustment and a choice that makes the ending possible. When both people are present,
