@@ -223,3 +223,13 @@ Sau đợt bổ sung 2 có thêm hai PDF. *Chậu húng qua ngưỡng cửa* cho
 - Ba lần bổ sung tách riêng 5, 5 và 4 dự án. Đã qua Writer cảnh 2 của *Bát canh để phần* với HTTP 200 ở lần bổ sung cuối. A bị chặn hai lần tại dàn cảnh dù cả sáu yêu cầu trả 200. Phát lại ngoại tuyến xác định cảnh thiếu hành động và cảnh bị bắt sai vì cách diễn đạt. Cảnh 3 được giữ nguyên, chưa tới Writer. Không dùng điểm lần sau để bù lần trước.
 - Tổng cộng 20 lượt, so 101 yêu cầu với 249 quan sát Langfuse, chấm lại bằng CLI v1 và phát lại ngoại tuyến từng lượt. Cả bốn kịch bản đủ bản đọc ước tính dưới 2 phút. *Chiếc cúc áo* và A chưa đủ bản đọc. Xác nhận lại Gemini không gắn billing, web tắt AI, không có khóa Gemini và Langfuse hoạt động. Dữ liệu QA có định danh giữ ngoài Git.
 - Kiểm cục bộ trên checkout cách ly đạt 1.315 backend, bỏ qua một hợp đồng lịch sử. Frontend đạt 37 bộ, 48/48 kiểm tra mobile, kiểm kiểu, lint, build và so liên kết tài liệu. Giữ PR nháp, chưa đạt nghiệm thu kỹ thuật hoặc liền mạch, chưa thể chấm đủ chất lượng của sáu ca.
+
+### #353 · Đo lại sau khi xử lý #356 và #357
+
+Tiếp tục [#385](https://github.com/thomasMinh1995/firstframe-ai/pull/385) trên `evaluation/benchmark-family-films-on-staging` → `dev`. Bản nháp đầu `462958ecee97d5a1c771eef46b78d71b4effbe5b`. Đo riêng bốn đợt sau khi sửa ở `e920c03147eadfe8d9793490ce2e5e1e38e05455`, `34706294dd72610efe033ea3934c7d36a35b45e6`, `c10ace5d043fff44257c3da766f49ba75e8e48cb` và `201cfd2485f3b7602f51862bf3625351df16b102`. Dự toán cập nhật cho cả PR 455 dòng. RED/GREEN N/A vì chỉ cập nhật tài liệu và bằng chứng.
+
+- Theo [kế hoạch sửa lỗi P0](../staging-screenplay-reliability/plan.md). Giữ nguyên kết quả lượt đầu và tất cả lượt bổ sung. Tách lần chạy lại theo SHA. Không dùng kết quả mới để điền vào phiếu cũ.
+- Dùng sáu brief của v1, mô hình và giới hạn cũ. Không góp ý hay chọn lại kết quả thủ công. Cho phép tiếp tục từ bản đã lưu khi Gemini xác nhận 503. Kiểm mã băm trước và sau, số lần gọi, lỗi và phần dùng lại. Dừng nếu gặp 429 hoặc chưa xác định được lần gọi có thành công.
+- Kiểm từng dàn cảnh, gồm bản sinh, sửa tự động và áp dụng. So từng cảnh với bản áp dụng sau cùng. Ghép cùng trace, SHA, bản Writer, bản chọn và PDF. Ghi rõ trường hợp chưa đủ nguồn.
+- Chấm ba phần của v1 theo [phiếu đã khóa](../../evaluations/screenplay-quality-rubric-v1/README.md). Giữ ngưỡng 6/6 PDF khớp và A/B 5/5 mốc từng chặng bắt buộc. Đo thoại bằng giọng đọc tiếng Việt, ước tính cả thao tác và khoảng nghỉ, tách thời gian đọc với độ trễ hệ thống. A/B là ca hồi quy, giữ đáp án và bản gốc ngoài Git.
+- Kiểm lại liên kết, ảnh, GIF, dữ liệu nhạy cảm và tổng số dòng. Chạy bộ kiểm thử trên phiên bản tương ứng. Chờ CI đầu nhánh mới và giữ nháp nếu chưa đủ điều kiện.
