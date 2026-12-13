@@ -5,7 +5,7 @@ import re
 from app.application.review_opposition import contains, normalized
 from app.application.scene_count import WORDS
 from app.application.screenplay_composition import cast_names, sentences
-from app.application.short_film_beats import _family_roles
+from app.application.short_film_beats import _family_roles, direct_permission
 
 
 MOVE = r"(?:di chuyển|dịch chuyển|chuyển|dời|dịch|xê|đẩy|kéo|đưa)"
@@ -22,7 +22,8 @@ ADVERB = r"(?:(?:chậm rãi|nhẹ nhàng|khẽ|bắt đầu|vừa|liền|đã|l
 
 # A request in the opening and the following scene's explicit consent belong to different beats.
 ASK = re.compile(r"^([\w ]+?)(?:, \d+ tuổi,)? (?:nhờ|đề nghị|xin(?: phép)?) (ba|bố|mẹ|cha) cho (\w+)\b")
-RECORD = (r"(?:bắt đầu (?:thu|ghi)(?: âm)?|(?:bấm|nhấn|ấn|chạm)(?: tay)?(?: vào)? "
+RECORD = (r"(?:bắt đầu (?:thu|ghi)(?: âm)?|(?:bấm|nhấn|ấn|chạm)"
+          r"(?: tay| ngón tay(?: trỏ| cái)?)?(?: vào| lên)? "
           r"nút (?:ghi âm|thu âm|ghi|thu))")
 DIRECTIONS = {"sáng": r"(?:sáng|có nắng|có ánh sáng|đầy nắng|nhiều nắng|được chiếu sáng)", "trái": "trái", "phải": "phải"}
 
@@ -37,13 +38,35 @@ def opening_request(idea, requirements):
         return asks[0]
 
 
-def asks_first(scene, ask):
-    actor, recipient, verb = ask.groups()
+def request_task(ask):
+    # A shared verb alone can describe a different job. Bind the start of its named object too.
+    verb = ask[3]
     task = r"(?:thu|ghi)(?: âm)?" if verb == "thu" else re.escape(verb)
+    source = ask.string[ask.end():].strip().rstrip(".!?")
+    subject = re.sub(r"^(?:con |âm |lại |một |1 )*", "", source).split()[:2]
+    if not subject:
+        return task
+    return task + r" (?:lại )?(?:(?:một|1) )?" + re.escape(" ".join(subject))
+
+
+def asks_first(scene, ask):
+    actor, recipient, _ = ask.groups()
+    task = request_task(ask)
     cue = r"(?:(?:khẽ )?cất (?:lời|tiếng) )?(?:nhờ|đề nghị|xin(?: phép)?|hỏi)"
     job = rf"(?:cho (?:phép )?)?(?:con )?{task}"
     if next(events(scene.action, rf"{cue} {recipient} {job}", actor), None) is not None:
         return True
+    cast = cast_names([scene])
+    for line in sentences(scene.action):
+        spoken = direct_permission(line, cast)
+        if not spoken or normalized(spoken[1].speaker) != actor:
+            continue
+        request = re.fullmatch(
+            rf"{recipient} cho (?:phép )?con {task}\b(.*?) (?:nhé|nha|ạ|được không)[.!?]",
+            normalized(spoken[1].text),
+        )
+        if request and not re.search(r"\b(?:xong|rồi|hôm qua)\b", request[1]):
+            return True
     # A pronoun is usable only after the named subject, looking at the one named parent.
     names = {normalized(n) for n in cast_names([scene])}
     title = "bà" if recipient == "mẹ" else "ông"
@@ -301,10 +324,12 @@ def restore_observation(scene, requirements, previous):
 
 # Infer a total only when the author explicitly allocates existing containers.
 AMOUNT = r"(?:[1-9]\d?|một|hai|ba|bốn|năm|sáu)"
-INVENTORY = re.compile(rf"\b(?:bằng|với|dùng) ({AMOUNT}) (\w+) có sẵn\b")
+CLASSIFIER = r"(?:(?:chiếc|cái) )?"
+INVENTORY = re.compile(rf"\b(?:bằng|với|dùng) ({AMOUNT}) {CLASSIFIER}(\w+) có sẵn\b")
 TRANSFER = re.compile(
     rf"\b(?:san|rót|chia|đổ|múc|chuyển)\b[^,.;:!?]{{0,60}}?\btừ (?:một |1 )?"
-    rf"(?P<unit>\w+) (?:\w+ ){{0,3}}sang (?P<count>{AMOUNT}) (?P=unit)\b"
+    rf"{CLASSIFIER}(?P<unit>\w+) (?:\w+ ){{0,3}}(?:sang|vào|ra|qua) "
+    rf"(?P<count>{AMOUNT}) {CLASSIFIER}(?P=unit)\b"
 )
 
 
@@ -445,6 +470,9 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
                     return finding(f"Thiếu chuyển động của {noun} trước khi dừng.")
                 if any(attempted_movement(s, stop) for s in requirements[str(number)]):
                     blocked = next(events(setup, OBSTRUCTION), None)
-                    if not blocked or blocked <= moved:
+                    if not blocked:
                         return finding("Thể hiện lần thử trước khi cho thấy trở ngại làm nhân vật dừng.")
+                    if blocked <= moved:
+                        return finding(f"Cho thấy lần thử ở câu {moved[0] + 1} trước trở ngại này. "
+                                       "Giữ nguyên điểm dừng ở cuối.", position=blocked[0])
     return None

@@ -12,9 +12,10 @@ from app.application.ai_provider import StructuredRequest
 from app.application.film_duration import film_duration
 from app.application.review_opposition import contains, normalized
 from app.application.scene_count import NUMBER, WORDS
-from app.application.scene_development import DIRECTION, performance_details, scene_pacing, timed_beats
+from app.application.scene_development import DIRECTION, opening_context, performance_details, scene_pacing, timed_beats
 from app.application.scene_dialogue import (
-    agreement_before_moving, agreement_words, applies, in_sequence, quiet_scene, recording_windows, wrong_voice,
+    agreement_before_moving, agreement_words, applies, in_sequence, quiet_scene, recording_windows,
+    spoken_offer, wrong_voice,
 )
 from app.application.screenplay_composition import (
     DialogueTurn, SceneSourceConflict, cast_names, dialogue_key, dialogue_problem,
@@ -92,6 +93,7 @@ class ShortFilmBeats:
         seen.update(dialogue_key(line.speaker, line.text) for line in self.authored_speech.values())
         for line in getattr(output, "dialogue", ()):
             text = spoken_text(line.speaker, line.text).strip()
+            text = spoken_offer(text, line.speaker, source, line.after_action)
             key = dialogue_key(line.speaker, text)
             turn = {"speaker": line.speaker, "text": text}
             slot = line.after_action
@@ -153,9 +155,33 @@ def _leading_actor(text, cast):
                  if re.match(r"^" + re.escape(normalized(name)) + r"(?!\w)", normalized(text))), None)
 
 
+def direct_permission(action, cast):
+    """Recognize a spoken request, keeping any visible lead with its named speaker."""
+    if len(cast) != 2:
+        return None
+    match = re.fullmatch(
+        r"(.+?) (?:(?:rồi|và) )?(?:khẽ )?(?:nói|hỏi)[:,]? "
+        r"((mẹ|ba|bố|cha) cho (?:phép )?con [^,:;.!?]+ (?:nhé|nha|ạ|được không)[.!?])", action, re.I)
+    if not match or not (speaker := _leading_actor(match[1], cast)):
+        return None
+    lead, words, address = match.groups()
+    if normalized(lead) != normalized(speaker):
+        listener = next((name for name in cast if name != speaker), None)
+        if not listener or not re.fullmatch(
+            rf"{re.escape(speaker)} (?:ngước nhìn|nhìn(?: lên| sang)?|quay sang) "
+            rf"(?:{re.escape(listener)}|{address})", lead, re.I,
+        ):
+            return None
+    prefix = "" if normalized(lead) == normalized(speaker) else lead + "."
+    return prefix, WrittenDialogue(kind="dialogue", speaker=speaker, text=words[0].upper() + words[1:])
+
+
 def _reported_lines(actions, cast):
     lines = {}
     for index, action in enumerate(actions[:-1]):
+        if request := direct_permission(action, cast):
+            lines[index] = request
+            continue
         speech = re.fullmatch(r"(.+?)\s+(?:(?:và|rồi) )?(?:cất tiếng )?(?:nói|hỏi|đáp|trả lời)\s*:\s*(.+)", action, re.I)
         words = None
         if not speech:
@@ -371,7 +397,7 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
     used = {name for scene in script.scenes[:position] for block in scene.blocks if block.kind == "action"
             for name, cue in CUES.items() if cue in block.text}
     fields = {"lead_ins": (list[str], Field(
-        default_factory=list, description="Diễn xuất mới trước từng action, giữ thứ tự và dùng tên trong before_cast.",
+        default_factory=list, description="Chỉ cử chỉ mới trước từng action. Mở mỗi câu bằng tên trong before_cast. Không có lời nói.",
         json_schema_extra={"minItems": len(actions), "maxItems": len(actions)},
     ))}
     fields["details"] = (list[Literal[tuple(CUES)]], Field(min_length=len(actions), max_length=len(actions)))
@@ -432,9 +458,13 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
         scene_limits = scene_limits.replace(quote, "[câu kết đã giữ]")
         instructions = instructions.replace(quote, "[câu kết đã giữ]")
         brief = [text.replace(quote, "[câu kết đã giữ]") for text in brief]
+    if not position and not positions and optional and (setup := opening_context(context.idea, quotes)):
+        speech_context["opening_context"] = setup
     if positions:
         line = create_model("PreCutDialogueLine", __base__=DialogueTurn, speaker=(Literal[tuple(cast)], ...),
-                            after_action=(Literal[tuple(positions)], ...), text=(str, Field(min_length=1, max_length=240)))
+                            after_action=(Literal[tuple(positions)], ...), text=(str, Field(
+                                min_length=1, max_length=240,
+                                description="Chỉ ghi lời nói, xưng đúng vai. Tên người nói nằm ở speaker, không lặp tên trong lời.")))
         available = max(0, 200 - len(actions) - bool(closing) - sum(bool(prefix) for prefix, _ in reported.values()))
         fields["dialogue"] = (list[line], Field(default_factory=list, max_length=min(5 * max(1, len(required)), available)))
         speech_context = {
@@ -444,10 +474,12 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
             "brief": brief,
         }
         prompt += (
-            " Trong dialogue, chọn một nhịp đáng nói ở dialogue_after_action. after_action là số hành động "
-            "đã xong, đánh số từ 1. Đặt lời ngay trước hành động cần phối hợp. Cho một người chủ động hỏi hoặc đề nghị "
-            "cụ thể, người kia đáp lại theo tình huống rồi cho thấy kết quả bằng hành động đã duyệt. "
-            "Đừng rải một câu sau mỗi thao tác. Đặt hai câu cùng after_action nếu là một lượt hỏi đáp. "
+            " Trong dialogue, tên riêng chỉ nằm ở speaker. text là lời nói tự nhiên, không có tên người nói hay cử chỉ. "
+            "Chọn các lúc quan hệ thay đổi trong dialogue_after_action. after_action đếm hành động đã xong từ 1. "
+            "Để người kia đáp vào đúng chỗ băn khoăn. Nếu cần, một câu về việc sắp tới đã có trong brief "
+            "có thể chuẩn bị cho câu cuối. Dành một lượt khác cho lúc họ nhận sự giúp đỡ hoặc đổi cách phối hợp. "
+            "Hai câu đối đáp có cùng after_action, khác người nói. Không rải độc thoại sau từng thao tác. "
+            "Chỉ đề nghị đúng việc sắp làm, trước khi hành động đó diễn ra. "
             "Có thể để dialogue trống nếu ánh mắt hoặc khoảng lặng đã đủ. Không kể hành động, đoán kết quả, "
             "hứa làm lại việc đã qua, giải thích tình cảm hay nói hộ đoạn kết. "
             "Xưng theo speaker_self_references, gọi người kia theo speaker_addresses. "

@@ -205,10 +205,29 @@ def plain_letters(text):
     return unicodedata.normalize("NFD", normalized(text).replace("đ", "d")).encode("ascii", "ignore").decode()
 
 
+def carried_placement(action, stop, expected):
+    """Resolve the object of ‘lấy … rồi đặt’ only within one uninterrupted action."""
+    actor = normalized(stop[:expected.start()])
+    item = re.split(r" (?:đã|đang) ", normalized(expected[1]), maxsplit=1)[0]
+    destination = normalized(expected[2]).removeprefix("mặt ")
+    text = OBJECT_CLASSIFIER.sub("", normalized(action)).rstrip(".! ")
+    if re.search(r"\b(?:chưa|không|sẽ|định|sắp|muốn|chuẩn bị|nhờ|hỏi|nói|để)\b", text):
+        return False
+    return bool(re.fullmatch(
+        rf"{re.escape(actor)} (?:nhấc|lấy|cầm|rút) {re.escape(OBJECT_CLASSIFIER.sub('', item))} "
+        rf"(?:(?:từ|trong) (?:\w+ ){{1,4}})?(?:ra |lên )?(?:rồi |và )?"
+        rf"(?:đặt|hạ) (?:nó )?(?:lên|xuống) (?:mặt )?{re.escape(destination)}", text,
+    ))
+
+
 def repeats_placement(action, stop, scene=None):
     action, stop = (placement_actor(text, scene) for text in (action, stop))
     placed, expected = PLACEMENT.search(action), PLACEMENT.search(stop)
-    if not placed or not expected:
+    if not expected:
+        return False
+    if carried_placement(action, stop, expected):
+        return True
+    if not placed:
         return False
     actor = CUT_JOIN.split(normalized(action[:placed.start()]))[-1]
     owner = normalized(stop[:expected.start()])
