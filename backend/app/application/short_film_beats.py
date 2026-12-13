@@ -14,7 +14,7 @@ from app.application.review_opposition import contains, normalized
 from app.application.scene_count import NUMBER, WORDS
 from app.application.scene_development import DIRECTION, opening_context, performance_details, scene_pacing, timed_beats
 from app.application.scene_dialogue import (
-    agreement_before_moving, agreement_words, applies, in_sequence, quiet_scene, recording_windows,
+    WORK, agreement_before_moving, agreement_words, applies, in_sequence, quiet_scene, recording_windows,
     spoken_offer, wrong_voice,
 )
 from app.application.screenplay_composition import (
@@ -155,6 +155,33 @@ def _leading_actor(text, cast):
                  if re.match(r"^" + re.escape(normalized(name)) + r"(?!\w)", normalized(text))), None)
 
 
+def _reported_permission(action, cast):
+    """A named child addresses the one named parent in the present, before any reply."""
+    report = re.fullmatch(
+        r"(.+?) (?:và|rồi) (?:khẽ )?nói (?:rằng )?(?:cô|anh|cậu) "
+        r"nhờ (ba|bố|cha|mẹ) cho (?:phép )?(?:con )?([^,:;.!?]+)\.", action, re.I)
+    if not report or not (speaker := _leading_actor(report[1], cast)):
+        return None
+    lead, parent, task = report.groups()
+    parent = normalized(parent)
+    listener = next((name for name in cast if name != speaker), "")
+    title = "bà" if parent == "mẹ" else "ông"
+    if not normalized(listener).startswith(title + " ") or not _faces(lead, speaker, listener):
+        return None
+    if re.search(r"\b(?:đã|sẽ|chưa|không|muốn|định|và|rồi|xong|sau đó|hôm qua|đồng ý|gật đầu|"
+                 r"nhưng|nếu|nhé|nha|ạ|từ chối)\b", task, re.I):
+        return None
+    # The same listener is now being addressed directly.
+    task = re.sub(rf"\b(hồi|lúc|khi|thuở) {title}\b", rf"\1 {parent}", task, flags=re.I)
+    return lead + ".", WrittenDialogue(kind="dialogue", speaker=speaker,
+                                       text=f"{parent.capitalize()} cho con {task} được không?")
+
+
+def _faces(lead, speaker, listener):
+    return re.fullmatch(
+        rf"{re.escape(speaker)} (?:ngước nhìn|nhìn(?: lên| sang)?|quay sang) {re.escape(listener)}", lead, re.I)
+
+
 def direct_permission(action, cast):
     """Recognize a spoken request, keeping any visible lead with its named speaker."""
     if len(cast) != 2:
@@ -162,15 +189,14 @@ def direct_permission(action, cast):
     match = re.fullmatch(
         r"(.+?) (?:(?:rồi|và) )?(?:khẽ )?(?:nói|hỏi)[:,]? "
         r"((mẹ|ba|bố|cha) cho (?:phép )?con [^,:;.!?]+ (?:nhé|nha|ạ|được không)[.!?])", action, re.I)
-    if not match or not (speaker := _leading_actor(match[1], cast)):
+    if not match:
+        return _reported_permission(action, cast)
+    if not (speaker := _leading_actor(match[1], cast)):
         return None
     lead, words, address = match.groups()
     if normalized(lead) != normalized(speaker):
         listener = next((name for name in cast if name != speaker), None)
-        if not listener or not re.fullmatch(
-            rf"{re.escape(speaker)} (?:ngước nhìn|nhìn(?: lên| sang)?|quay sang) "
-            rf"(?:{re.escape(listener)}|{address})", lead, re.I,
-        ):
+        if not listener or not (_faces(lead, speaker, listener) or _faces(lead, speaker, address)):
             return None
     prefix = "" if normalized(lead) == normalized(speaker) else lead + "."
     return prefix, WrittenDialogue(kind="dialogue", speaker=speaker, text=words[0].upper() + words[1:])
@@ -264,6 +290,21 @@ def _authored_speech(actions, cast, voices, reported):
         else:
             lines[index] = line
     return lines
+
+
+def _joint_part(action, actor, cast, addresses):
+    """‘Để’ can explain the same person's purpose. Require the partner as the next subject."""
+    other = next(name for name in cast if name != actor)
+    parts = re.split(r" để ", action[len(actor):].strip(), maxsplit=1, flags=re.I)
+    if len(parts) != 2:
+        return None
+    purpose = normalized(parts[1])
+    for subject in (other, addresses.get(actor)):
+        if subject and purpose.startswith(normalized(subject) + " "):
+            activity = purpose[len(normalized(subject)) + 1:]
+            if WORK.match(activity) or re.match(r"(?:đỡ|cầm) ", activity):
+                return CONTRIBUTION.fullmatch(parts[0])
+    return None
 
 
 def _cooperation_exchange(lines, lead):
@@ -397,7 +438,7 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
     used = {name for scene in script.scenes[:position] for block in scene.blocks if block.kind == "action"
             for name, cue in CUES.items() if cue in block.text}
     fields = {"lead_ins": (list[str], Field(
-        default_factory=list, description="Chỉ cử chỉ mới trước từng action. Mở mỗi câu bằng tên trong before_cast. Không có lời nói.",
+        default_factory=list, description="Một chuỗi trước từng action, tối đa reaction_slots câu. Mỗi câu mở bằng tên trong before_cast, chỉ có cử chỉ mới.",
         json_schema_extra={"minItems": len(actions), "maxItems": len(actions)},
     ))}
     fields["details"] = (list[Literal[tuple(CUES)]], Field(min_length=len(actions), max_length=len(actions)))
@@ -437,8 +478,7 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
             )):
                 positions.append(index)
                 actor = _leading_actor(next_action, cast)
-                if actor and " để " in normalized(next_action) and (part := CONTRIBUTION.fullmatch(
-                        next_action[len(actor):].strip().split(" để ", 1)[0])):
+                if actor and (part := _joint_part(next_action, actor, cast, addresses)):
                     verb = "giữ" if part[1].casefold() == "ghì" else part[1].casefold()
                     cooperation[str(index)] = {"speaker": actor, "verb": verb,
                                                "prop": normalized(part[2]).split()[0],
