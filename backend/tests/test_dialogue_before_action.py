@@ -85,6 +85,18 @@ def test_wrong_order_or_missing_performance_is_not_evidence(second):
     assert not check(QUESTION, second, target=1)
 
 
+@pytest.mark.parametrize("answer", ["", "Lan gật đầu.", "Ông Hải chưa đồng ý.", NOD])
+def test_prior_explicit_permission_has_to_happen_there_and_not_be_repeated(answer):
+    intro = "Cảnh một, ông Hải đồng ý. " + PREP
+    first = QUESTION + " " + answer
+    following = ORDER.replace(NOD, "")
+    if answer == NOD:
+        assert not check(first, following, intro=intro)
+        assert not check(first, following, intro=intro, target=2)
+    else:
+        assert "Cảnh 1" in (check(first, intro=intro) or "")
+
+
 def test_earlier_recording_fault_is_local_when_deciding_which_rows_to_preserve():
     first = QUESTION + " " + BEGIN
     assert check(first) and check(first, target=1)

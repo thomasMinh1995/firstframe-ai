@@ -358,6 +358,12 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
                 once = action.endswith(" một lần")
                 action = action.removesuffix(" một lần")
                 pattern = RECORD if action in {"bắt đầu thu", "bắt đầu ghi", "bắt đầu ghi âm"} else action
+                consent_scene = None
+                if actor and pattern == RECORD:
+                    consent = rf"{re.escape(actor)} {prerequisite}\b"
+                    consent_scene = next((n for n in range(1, number) if any(
+                        re.match(consent, SCENE_PREFIX.sub("", normalized(r))) for r in requirements.get(str(n), [])
+                    )), None)
                 for earlier, previous in enumerate(scenes[:number - 1], 1):
                     # Local preservation checks judge only the offending scene. The assembled
                     # list is checked across every scene before handing it to the writer.
@@ -372,9 +378,10 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
                     if actor and pattern == RECORD:
                         # Keep explicit earlier consent in the brief. Otherwise the setup cannot
                         # already perform the permission or sound assigned to this recording.
-                        earlier_rules = [SCENE_PREFIX.sub("", normalized(r)) for r in requirements.get(str(earlier), [])]
-                        consent = rf"{re.escape(actor)} {prerequisite}\b"
-                        if not any(re.match(consent, r) for r in earlier_rules):
+                        if earlier == consent_scene:
+                            if not performed_by(previous, actor, prerequisite):
+                                return finding(f"Thiếu sự đồng ý của {actor} trong cảnh đã chỉ định.", earlier)
+                        else:
                             if ready := performed_by(previous, actor, prerequisite):
                                 return finding("Đồng ý quá sớm. Để lời đáp trong cảnh bắt đầu thu.", earlier, ready[0][0])
                             if next(events(link, prerequisite, actor), None):
@@ -395,7 +402,7 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
                     return finding(f"Thiếu hành động ‘{action}’.")
                 if actor and pattern == RECORD:
                     ready = next(iter(performed_by(scene, actor, prerequisite)), None)
-                if not ready or ready >= start:
+                if consent_scene is None and (not ready or ready >= start):
                     return finding("Chưa có tiền đề trước hành động.", number, start[0])
                 if actor and pattern == RECORD:
                     if issue := recording_problem(scene, actor, body, start, finding):
