@@ -338,3 +338,25 @@ def test_repairs_only_the_scene_with_an_incorrect_action_cut(project_client, mon
     if mode == "list":
         assert scenes[0]["action"] == saved_first["action"]
     assert scenes[-1]["action"] == "Cha lần ngón tay dưới mép thư. Tiếng giấy bật lên."
+
+
+def test_early_action_in_saved_edit_blocks_writer_without_replacing_outline(project_client):
+    client, _ = project_client
+    project = start_project(client)
+    url = f"/api/projects/{project['id']}"
+    project = client.put(url, json={**payload(project),
+        "response_language": "vi", "idea": "Phim ngắn về hai mẹ con ở nhà. Cảnh một, Mai nhìn ra sân. Cảnh hai, Mai chuyển hộp ra sân rồi kéo xe vào.",
+        "constraints": ["Đúng hai cảnh."]}).json()
+    project = develop_project(client, project)
+    outline = client.post(url + "/scene-outline", json={"revision": project["revision"]}).json()
+    scenes = [
+        {**scene("Sân"), "characters": "Mai", "action": "Mai nhìn ra sân. Mai kéo xe vào."},
+        {**scene("Cổng"), "characters": "Mai", "action": "Mai chuyển hộp ra sân rồi kéo xe vào."},
+    ]
+    saved = client.put(url, json=update(outline, scenes)).json()
+    result = client.post(url + "/screenplay", json={"revision": saved["revision"], "request_id": str(uuid4())})
+    assert result.status_code == 422
+    assert "Cảnh 1, câu 2" in result.json()["detail"]
+    state = client.get(url).json()
+    assert state["scene_outline"] == saved["scene_outline"]
+    assert state["revision"] == saved["revision"]

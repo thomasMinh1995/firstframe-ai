@@ -44,7 +44,7 @@ class OutlineCutReview(BaseModel):
         evidence = normalized(self.evidence.strip().strip("\"'“”‘’«»"))
         if len(sentences(evidence)) > 1:
             return None
-        if requirement and evidence and any(requirement in normalized(text) for text in requirements):
+        if requirement and evidence.rstrip(".!? ") and any(requirement == normalized(text) for text in requirements):
             stops = action_cuts({"current": [self.requirement]}).get("current", [])
             actual_end = sentences(scene.action)[-1:]
             if (actual_end and normalized(actual_end[0]).rstrip(".!? ") == evidence.rstrip(".!? ")
@@ -53,10 +53,11 @@ class OutlineCutReview(BaseModel):
             if (COLLECTIVE_RELEASE.search(requirement) and COLLECTIVE_RELEASE.search(evidence)
                     and normalized(self.problem).startswith("chỉ ")):
                 return None
-            fields = [scene.action, scene.characters, scene.goal]
+            fields = [scene.action, scene.characters]
             if transitions is not None:
                 fields.append(transitions.get(scene.id, ""))
-            if any(evidence in normalized(field) for field in fields):
+            if any(evidence.rstrip(".!? ") == normalized(line).rstrip(".!? ")
+                   for field in fields for line in sentences(field)):
                 return f"Cảnh {self.scene}. {self.problem.strip()[:500]}"
         return None
 
@@ -249,7 +250,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 repair_action_cuts(candidates, transitions, cuts, source.source.context, input_data, provider,
                                    reserved_dialogue=quote)
             _record_repair(before, candidates, attempt)
-            problem = problem or outline_cut_problem(source.source.context, candidates)
+            problem = problem or outline_cut_problem(source.source.context, candidates, transitions=transitions)
             if not problem and locks:
                 review_locks = {**locks, **{key: list(dict.fromkeys([*locks.get(key, []), *required]))
                     for key, required in requirements.items() if scene_action_cuts(cuts, int(key), len(candidates))}}
@@ -273,7 +274,15 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 ))
                 checked = OutlineCutReview.model_validate(review.output.model_dump())
                 problem = checked.grounded_problem(candidates, review_locks, transitions)
-        elif proposal.mode == "develop" and locks:
+                if problem:
+                    problem += f" Yêu cầu ‘{checked.requirement}’. Dẫn chứng ‘{checked.evidence}’."
+                elif checked.problem.strip():
+                    milestone("cut_check", attempt=attempt + 1, status="unverified", value=candidates)
+        elif proposal.mode == "append" and requirements:
+            updated = [*source.scenes[:after + 1], *candidates, *source.scenes[after + 1:]]
+            problem = outline_cut_problem(source.source.context, updated, target=after + 2,
+                                          transitions=transitions)
+        elif proposal.mode == "develop" and (locks or requirements):
             updated = [scenes.get(s.id, s) for s in source.scenes]
             position = next(i for i, s in enumerate(updated, 1) if s.id == proposal.target_scene_id)
             if attempt == 0 and cuts:
@@ -281,7 +290,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                                    reserved_dialogue=quote, target=position)
                 candidates = [updated[position - 1]]
             _record_repair(before, candidates, attempt)
-            problem = problem or outline_cut_problem(source.source.context, updated, target=position)
+            problem = problem or outline_cut_problem(source.source.context, updated, target=position, transitions=transitions)
         if not problem:
             milestone("outline_ready", attempt=attempt + 1, value=candidates)
             return proposal.model_copy(update={"scenes": candidates, "transitions": transitions,
