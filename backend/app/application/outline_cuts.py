@@ -103,7 +103,7 @@ def scene_action_cuts(cuts, index, total):
     return list(dict.fromkeys([*stops, *cuts.get("final", [])])) if index == total else stops
 
 
-def authored_plan_sections(context):
+def story_cut_sources(context):
     requirements = scene_requirements(context)
     locks = cut_instructions(context)
     low, high = scene_count_bounds(context)
@@ -124,6 +124,11 @@ def authored_plan_sections(context):
             locks["2"] = [s for s in locks.get("2", []) if not same_release(s)]
             requirements["2"] = [SCOPED_ACTION_STOP.split(s)[0].strip() if same_release(s) else s
                                  for s in requirements.get("2", [])]
+    return requirements, locks, low, high
+
+
+def authored_plan_sections(context):
+    requirements, locks, low, high = story_cut_sources(context)
     cuts = action_cuts(locks, include_hands=True)
     if not cuts:
         return {}
