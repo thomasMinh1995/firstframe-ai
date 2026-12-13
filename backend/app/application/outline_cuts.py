@@ -5,7 +5,9 @@ import unicodedata
 
 from app.application.film_duration import film_duration
 from app.application.review_opposition import contains, normalized
-from app.application.scene_evidence import STOP, attempted_movement, dependency_problem, opening_request, pull_count
+from app.application.scene_evidence import (
+    STOP, attempted_movement, dependency_problem, opening_request, pull_count, solo_to_joint,
+)
 from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
 from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
 from app.application.short_film_beats import FINAL_QUOTE, HAND_STOPS, NUMBERED_STOP, _split_closing, performed_hand_stop
@@ -65,6 +67,12 @@ def scene_requirements(context) -> dict[str, list[str]]:
             setup = attempted_movement(context.idea, stop)
             if setup and not any(setup in text for text in first):
                 first.insert(0, setup)
+    if not heading and set(requirements) == {"1", "2"}:
+        solo = [m[2] for rule in first for m in ONLY_CAST.finditer(rule)]
+        if len(solo) == 1 and (pair := solo_to_joint(context.idea, solo[0], first, requirements["2"])):
+            for text, group in zip(pair, (first, requirements["2"])):
+                if not any(contains(rule, normalized(text)) for rule in group):
+                    group.insert(0, text)
     if request := opening_request(context.idea, requirements):
         requirements["1"].insert(0, request)
     return requirements
