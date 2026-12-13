@@ -12,6 +12,7 @@ from app.application.ai_provider import StructuredRequest
 from app.application.film_duration import film_duration
 from app.application.review_opposition import contains, normalized
 from app.application.scene_count import NUMBER, WORDS
+from app.application.scene_development import DIRECTION, performance_details, timed_beats
 from app.application.screenplay_composition import (
     SILENCE, DialogueTurn, SceneSourceConflict, cast_names, dialogue_key, dialogue_problem,
     sentences, speaker_addresses, speaker_voices, spoken_text,
@@ -77,13 +78,15 @@ class ShortFilmBeats:
     spoken_beats: set[int]
     reserved_lines: set[str]
     authored_speech: dict[int, WrittenDialogue]
+    reported: dict[int, tuple[str, WrittenDialogue]]
 
-    def render(self, response):
+    def render(self, response, preserves_cut=None):
         output = self.request.response_model.model_validate(response)
         source = json.loads(self.request.input_text)
         dialogue = {}
         actions = {normalized(action) for action in self.actions}
         seen = {dialogue_key("", line) for line in self.reserved_lines}
+        seen.update(dialogue_key(line.speaker, line.text) for _, line in self.reported.values())
         work = [set(WORK_PHRASE.findall(normalized(action))) for action in self.actions]
         for line in getattr(output, "dialogue", ()):
             text = spoken_text(line.speaker, line.text).strip()
@@ -105,6 +108,13 @@ class ShortFilmBeats:
         for beat in self.spoken_beats:
             if {line["speaker"] for line in dialogue.get(beat, [])} != set(self.cast):
                 raise ValueError("Both characters must speak in the approved coordination beat.")
+        details = performance_details(source, output.lead_ins, self.reserved_lines)
+        if preserves_cut and any(details) and not preserves_cut(details):
+            for i, detail in enumerate(details):
+                if detail and not preserves_cut([detail if j == i else "" for j in range(len(details))]):
+                    details[i] = ""
+            if not preserves_cut(details):
+                details = [""] * len(details)
         blocks, used = [], self.used_cues.copy()
         for index, (cue, action) in enumerate(zip(output.details, self.actions, strict=True)):
             blocks.extend(dialogue.get(index, []))
@@ -116,11 +126,17 @@ class ShortFilmBeats:
             actor = _leading_actor(action, self.cast)
             options = [name for name in _cue_options(action) if name not in used]
             selected = cue if cue in options else next(iter(options), None)
-            detail = ""
-            if actor and selected:
+            detail = details[index]
+            if not output.lead_ins and actor and selected:
                 used.add(selected)
                 detail = f"{actor[0].upper() + actor[1:]} {CUES[selected]} "
-            blocks.append({"kind": "action", "text": detail + action})
+            if index in self.reported:
+                prefix, line = self.reported[index]
+                if prefix:
+                    blocks.append({"kind": "action", "text": detail + prefix})
+                blocks.append(line.model_dump())
+            else:
+                blocks.append({"kind": "action", "text": detail + action})
         if self.closing:
             blocks.append(self.closing.model_dump())
         return SceneWritingResult(scene={"heading": self.heading, "blocks": blocks}).scene
@@ -129,6 +145,24 @@ class ShortFilmBeats:
 def _leading_actor(text, cast):
     return next((name for name in sorted(cast, key=len, reverse=True)
                  if re.match(r"^" + re.escape(normalized(name)) + r"(?!\w)", normalized(text))), None)
+
+
+def _reported_lines(actions, cast):
+    lines = {}
+    for index, action in enumerate(actions[:-1]):
+        speech = re.fullmatch(r"(.+?)\s+(?:(?:và|rồi) )?(?:cất tiếng )?(?:nói|hỏi|đáp|trả lời)\s*:\s*(.+)", action, re.I)
+        if not speech:
+            continue
+        lead = speech[1].rstrip(",")
+        speaker = _leading_actor(lead, cast)
+        ambiguous = any(normalized(lead).endswith(" " + normalized(other)) and
+                        not re.search(r"\b(?:nhìn|sang|về|với|cạnh) " + re.escape(normalized(other)) + "$", normalized(lead))
+                        for other in cast if other != speaker)
+        if not speaker or ambiguous:
+            raise SceneSourceConflict("Hãy ghi rõ người nói trước câu thoại trong dàn cảnh.")
+        prefix = "" if normalized(lead) == normalized(speaker) else lead + "."
+        lines[index] = prefix, WrittenDialogue(kind="dialogue", speaker=speaker, text=speech[2])
+    return lines
 
 
 def _authored_speech(actions, cast, voices):
@@ -220,7 +254,7 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
     authored = outline.provenance.get(f"m2:{source.id}:action", TextProvenance()).is_author_choice
     stops = {beat for text in texts for number, beat in NUMBERED_STOP.findall(text)
              if (int(number) if number.isdecimal() else WORDS[number.casefold()]) == position + 1}
-    if final and authored and not stops and not quotes:
+    if final and (authored or verified_cut) and not stops and not quotes:
         stops = {match[1] for text in context.constraints if (match := FINAL_ACTION_STOP.match(text))}
     if len(quotes) > 1 or len(stops) > 1:
         raise SceneSourceConflict("Brief có nhiều điểm cắt khác nhau. Hãy chốt điểm dừng cho cảnh trước khi viết.")
@@ -246,21 +280,25 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
         list[Literal[tuple(CUES)]],
         Field(min_length=len(actions), max_length=len(actions)),
     )}
+    fields["lead_ins"] = (list[str], Field(default_factory=list, json_schema_extra={
+        "minItems": len(actions), "maxItems": len(actions),
+    }))
+    entry = next((b.text for b in reversed(previous) if b.kind == "action"), "")
+    beats = timed_beats(actions, cast, seconds, not position, final, entry)
     scene_limits = source.keep_or_avoid
     instructions = proposal.instructions
-    prompt = (
-        "Chọn mỗi mục trong approved_beats một chi tiết diễn xuất từ performance_cues. "
-        "Trả khóa của chi tiết trong mảng details, giữ đúng thứ tự. "
-        "Ưu tiên ánh nhìn ở nhịp mở, thay đổi sức lực ở nhịp thực hiện và tiết chế ở nhịp cuối. "
-        "Ứng dụng ghép chi tiết trước hành động đã duyệt, và đặt câu thoại đã chốt ở cuối."
-    )
+    prompt = DIRECTION
     spoken_beats = {index for index, action in enumerate(actions) if authored and SPOKEN_COORDINATION.fullmatch(action)}
     positions = []
     seen = set()
     authored_speech = {}
     cooperation = {}
-    if len(cast) == 2 and not any(SILENCE.search(normalized(text)) or ONLY_DIALOGUE.search(normalized(text))
-                                  for text in [*texts, scene_limits, instructions]):
+    reported = _reported_lines(actions, cast)
+    silent = any(SILENCE.search(normalized(text)) or ONLY_DIALOGUE.search(normalized(text))
+                 for text in [*texts, scene_limits, instructions])
+    if reported and silent:
+        raise SceneSourceConflict("Dàn cảnh có lời thoại tại nhịp yêu cầu im lặng. Hãy kiểm tra lại.")
+    if len(cast) == 2 and not silent:
         voices, addresses = _speech_roles(proposal, cast, texts)
         if authored:
             authored_speech = _authored_speech(actions, cast, voices)
@@ -293,7 +331,7 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
     if positions:
         line = create_model("PreCutDialogueLine", __base__=DialogueTurn, speaker=(Literal[tuple(cast)], ...),
                             after_action=(Literal[tuple(positions)], ...), text=(str, Field(min_length=1, max_length=240)))
-        available = max(0, 200 - len(actions) - bool(closing))
+        available = max(0, 200 - len(actions) - bool(closing) - sum(bool(prefix) for prefix, _ in reported.values()))
         fields["dialogue"] = (list[line], Field(default_factory=list, max_length=min(5 * len(positions), available)))
         speech_context = {
             "dialogue_after_action": positions, "required_coordination_after_action": sorted(spoken_beats),
@@ -319,18 +357,13 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
         instructions=prompt,
         input_text=json.dumps({
             "allowed_cast": cast, "location": source.location, "time": source.time,
-            "entry_state": next((block.text for block in reversed(previous) if block.kind == "action"), ""),
-            "approved_beats": [
-                {"phase": "end" if final and index == len(actions) - 1 else
-                 "opening" if index == 0 else "development", "action": action, "cues": _cue_options(action)}
-                for index, action in enumerate(actions)
-            ],
+            "entry_state": entry, "approved_beats": beats,
             "target_scene_seconds": seconds, "closing_dialogue_reserved": bool(closing),
-            "performance_cues": CUES,
+            "performance_cues": list(CUES),
             "author_request": instructions, "scene_limits": scene_limits,
             **speech_context,
-        }, ensure_ascii=False),
+        }, ensure_ascii=False, separators=(",", ":")),
         response_model=response_model,
     )
     return ShortFilmBeats(request, actions, target.heading.strip() or source.title, closing, cast, used, seconds,
-                          spoken_beats, quotes, authored_speech)
+                          spoken_beats, quotes, authored_speech, reported)
