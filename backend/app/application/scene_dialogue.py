@@ -82,6 +82,22 @@ def tasks(text):
     return set(WORK.findall(re.sub(r"\b(?:khóa kéo|dây kéo|đầu kéo|máy ghi âm)\b", "", normalized(text))))
 
 
+COORDINATION = re.compile(r"\b(?:giữ|cầm|đỡ|đếm|nhịp|nhấc|nâng|bưng|bên|phía)\b")
+
+
+def agreement_words(words, offer, next_action):
+    if ASIDE.search(words) or re.search(r"\b(?:đi về|từ chối|thôi|đừng (?:làm|nhấc|nâng|chuyển|giữ))\b", words):
+        return False
+    if not tasks(words) <= tasks(next_action) | {"nhấc", "nâng", "bưng", "giữ"}:
+        return False
+    if offer:
+        confirms = REPLY.match(words) or re.search(r"\b(?:sẵn sàng|đồng ý|nhất trí|chờ|đợi|cùng|theo nhịp|cứ đếm)\b", words)
+        return bool(confirms and not re.search(r"\b(?:chưa|không)\b", words)
+                    and COORDINATION.search(offer + " " + words))
+    return bool(not REPLY.match(words) and "cứ đếm đi" not in words
+                and (COORDINATION.search(words) or re.search(r"\b(?:giúp|phụ)\b", words)))
+
+
 def in_sequence(turn, slot, previous, source, reserved):
     speaker, text = turn["speaker"], turn["text"]
     words = normalized(text)
@@ -101,15 +117,8 @@ def in_sequence(turn, slot, previous, source, reserved):
     next_action = normalized(beats[slot]["action"])
     work = tasks(words)
     required = slot in source["required_coordination_after_action"]
-    if required and not previous and not re.search(r"\b(?:giữ|cầm|đỡ|đếm|nhịp|nhấc|cùng|bên|phía)\b", words):
+    if required and not agreement_words(words, normalized(previous[0]['text']) if previous else None, next_action):
         return False
-    if required:
-        if previous and re.search(r"\b(?:chưa|không|thôi|đừng (?:làm|nhấc|nâng|chuyển|giữ))\b", words):
-            return False
-        if previous and not (REPLY.match(words) or re.search(r"\b(?:sẵn sàng|đồng ý|nhất trí|chờ|đợi|cùng|theo nhịp)\b", words)):
-            return False
-        if not work <= tasks(next_action) | {"nhấc", "nâng", "bưng", "giữ"}:
-            return False
     if work and not required and not work <= tasks(next_action):
         return False
     if work and re.search(r"\b(?:đã|xong|rồi đấy)\b", words):

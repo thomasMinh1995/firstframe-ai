@@ -16,7 +16,12 @@ this proposal. Each scene needs a title, visible action and its purpose; transit
 connection to the next scene or the existing sequence. Do not invent IDs, provenance or scores.
 Use author_scene_requirements as the author's verbatim decisions for the numbered scenes.
 Retain any opening request, discovery and obstacle from author_intent in their original order.
-Show the request separately from later consent. Describe a performed action with its actor,
+Place each request and its answer in the scenes assigned by the author. Name each speaker.
+If consent belongs to a later scene, wait there for the answer or nod before starting the task.
+When recording, show the actual start before the performance, then the specified signal before stopping.
+An intention or a reference to something already done cannot stand in for an action.
+For a required spoken agreement, show the proposal and acceptance before the joint action.
+Use one sentence per speaker, with a named subject. Describe a performed action with its actor,
 object and destination. A first attempt counts even when it fails. Preserve the exact total.
 For a final hand release, show who lets go and the object's resting place. End there.
 Where the story_plan disagrees, retain the author's actors, action order and prop state at the cut.

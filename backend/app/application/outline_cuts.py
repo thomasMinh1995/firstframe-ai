@@ -10,7 +10,9 @@ from app.application.scene_evidence import (
 )
 from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
 from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
-from app.application.short_film_beats import FINAL_QUOTE, HAND_STOPS, NUMBERED_STOP, _split_closing, performed_hand_stop
+from app.application.short_film_beats import (
+    FINAL_QUOTE, HAND_STOPS, NUMBERED_STOP, _split_closing, check_coordination, performed_hand_stop,
+)
 
 
 NUMBERED_SCENE = re.compile(rf"\bcảnh\s+({NUMBER})\b", re.I)
@@ -334,6 +336,10 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None):
             for line in actions
         ):
             return f"Cảnh {index}. Viết lại diễn tiến tiếng Việt có dấu trước mốc dừng."
+        try:
+            check_coordination(texts, index - 1, scene)
+        except SceneSourceConflict as error:
+            return f"Cảnh {index}. {error}"
         if has_cut_direction(actions):
             return f"Cảnh {index}. Hãy bỏ chỉ dẫn viết hoặc điểm cắt khỏi phần diễn tiến."
         if (scene_action_cuts(cuts, index, len(scenes)) and film_duration(context.idea, context.constraints)
