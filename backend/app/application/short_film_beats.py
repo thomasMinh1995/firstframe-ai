@@ -95,7 +95,8 @@ class ShortFilmBeats:
             key = dialogue_key(line.speaker, text)
             turn = {"speaker": line.speaker, "text": text}
             slot = line.after_action
-            if not in_sequence(turn, slot, dialogue.get(slot, []), source, self.reserved_lines):
+            if not in_sequence(turn, slot, dialogue.get(slot, []), source, self.reserved_lines,
+                               coordinating=slot in self.spoken_beats):
                 continue
             if key and key not in seen and not dialogue_problem(turn, source, actions, optional=True):
                 seen.add(key)
@@ -160,8 +161,8 @@ def _reported_lines(actions, cast):
         if not speech:
             # Unquoted family imperatives, not indirect statements like "nói mẹ đã về".
             speech = re.fullmatch(
-                r"(.+?)\s+(?:(?:và|rồi) )?(?:nói|bảo|đáp) ((?:bố|ba|cha|mẹ|con) [^,:;.!?]+ (?:nhé|đi|nào)[.!?])",
-                action, re.I)
+                r"(.+?)\s+(?:(?:và|rồi) )?(?:nói|bảo|đáp) ((?:bố|ba|cha|mẹ|con) [^,:;.!?]+ "
+                r"(?:nhé|đi|nào|nhé (?:con|bố|ba|cha|mẹ) (?:nhấc|nâng|bưng) cùng)[.!?])", action, re.I)
             if not speech or re.search(r"\b(?:định|muốn|sẽ|chưa|không|sắp|chuẩn bị)\b", normalized(speech[1])):
                 continue
             if re.search(r"\b(?:đã|vừa|đang|sẽ|sắp|định|chuẩn bị)\b", normalized(speech[2])):
@@ -197,12 +198,17 @@ def check_coordination(texts, position, scene):
         return
     one = any(applies(line, m.start(), position) for text in texts for line in sentences(normalized(text))
               if (m := re.search(r"\b(?:một|1) lượt\b[^.!?]*thống nhất", line)))
-    pair = [line for i, (_, line) in reported.items() if i < at][-2:]
-    if (len(pair) != 2 or (one and len(reported) != 2) or len(cast) != 2 or {line.speaker for line in pair} != set(cast)
-            or not agreement_words(normalized(pair[0].text), None, moves[at])
-            or not agreement_words(normalized(pair[1].text), normalized(pair[0].text), moves[at])):
+    pair = [item for i, item in reported.items() if i < at][-2:]
+    if len(pair) != 2 or (one and len(reported) != 2) or len(cast) != 2:
         raise SceneSourceConflict("Cần lời đề nghị và xác nhận của hai người trước lúc chuyển vật.")
+    (_, first), (gesture, second) = pair
     voices, addresses = _family_roles(cast, texts, {}, {})
+    nod = bool(re.fullmatch(re.escape(second.speaker) + r" (?:khẽ )?gật đầu\.", gesture, re.I))
+    if (first.speaker == second.speaker or re.search(r"\blắc đầu\b", gesture, re.I)
+            or not agreement_words(normalized(first.text), None, moves[at])
+            or not agreement_words(normalized(second.text), normalized(first.text), moves[at],
+                                   nod=nod, address=addresses.get(second.speaker))):
+        raise SceneSourceConflict("Cần lời đề nghị và xác nhận của hai người trước lúc chuyển vật.")
     for _, line in reported.values():
         if wrong_voice(line.text, voices.get(line.speaker), addresses.get(line.speaker)):
             raise SceneSourceConflict("Lời thoại trong dàn cảnh trái cách xưng hô đã chốt.")
@@ -283,20 +289,41 @@ def _cue_options(action):
     return ("look", "notice", "angle", "shoulders", "quiet")
 
 
+def matches_closing_cue(cue, speaker, verb):
+    """A single visible gesture may introduce the reserved line, without a change of subject."""
+    gesture = (r"(?:nhìn|quay|ngước|cúi|hướng) "
+               r"(?:(?!(?:và|rồi|nhưng|khi|để)\b)\w+ ){0,12}\w+(?:,|,? (?:và|rồi)) ")
+    tag = rf"{re.escape(speaker)} (?:{gesture})?(?:(?:(?:khẽ|nhẹ nhàng) )?cất (?:tiếng|lời) )?{verb}"
+    return (bool(re.fullmatch(tag, cue, re.I))
+            and len(re.findall(r"\b(?:hỏi|nói)\b", cue, re.I)) == 1)
+
+
 def _split_closing(action, line, cast, texts=()):
     quoted = re.search(r'[“"]' + re.escape(line) + r'[”"]', action)
     if not quoted or any(not CUT_NOTE.search(beat) for beat in sentences(action[quoted.end():].lstrip(" ."))):
         raise SceneSourceConflict("Hãy ghi câu kết nguyên văn ở cuối diễn tiến cảnh, đúng điểm cắt đã chốt.")
     before = sentences(action[:quoted.start()])
     cue = before.pop() if before else ""
-    speech = re.search(r"\b(?:hỏi|nói)\b", cue, re.I)
+    speech = re.search(r"\b(?P<tag>(?:(?:khẽ|nhẹ nhàng) )?cất (?:lời|tiếng) )?(?:hỏi|nói)\b", cue, re.I)
     lead = cue[:speech.start()].rstrip(" ,:") if speech else ""
     lead = re.sub(r"\b(?:rồi|và)$", "", lead, flags=re.I).rstrip(" ,:")
     speaker = _leading_actor(lead, cast)
     if not speaker:
         raise SceneSourceConflict("Hãy ghi tên người nói trước câu kết để khớp với nhân vật của cảnh.")
+    voices, addresses = _family_roles(cast, texts, {}, {}) if len(cast) == 2 else ({}, {})
+    if speech and speech["tag"]:
+        verb = "hỏi" if line.endswith("?") else "nói"
+        address = normalized(cue[speech.end():]).strip(" .:")
+        listeners = {normalized(name) for name in cast if name != speaker}
+        if len(cast) == 2:
+            role = addresses.get(speaker)
+            listeners.update({role} if role else {"con", "mẹ", "bố", "ba", "cha"})
+            if "con" in listeners:
+                listeners.update({"con gái", "con trai"})
+        if ((address and address not in listeners)
+                or not matches_closing_cue(cue[:speech.end()], speaker, verb)):
+            raise SceneSourceConflict("Hãy tách rõ hành động và giữ đúng người nói câu kết.")
     if len(cast) == 2:
-        voices, _ = _family_roles(cast, texts, {}, {})
         for text in texts:
             if line not in text:
                 continue

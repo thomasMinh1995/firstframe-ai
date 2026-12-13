@@ -14,12 +14,14 @@ DIRECTION = (
     "entry_state, development_seconds cho nỗ lực, trở ngại và thay đổi cách ứng xử, cut_seconds cho mốc cuối. "
     "Dành phần lớn cho lúc nhân vật đổi cách làm vì điều vừa thấy. Để chi tiết mở đầu làm đổi nghĩa câu kết. "
     "Theo seconds của từng nhịp, viết tới reaction_slots câu ngắn có thể diễn khoảng 4 giây mỗi câu. "
-    "Mỗi câu bắt đầu bằng đúng một tên trong before_cast, kết thúc bằng dấu chấm. "
+    "Đầu mỗi câu chép nguyên văn một tên trong before_cast, dù chỉ có một từ. "
+    "Không thêm họ, tên đệm hay đổi cách gọi. Kết thúc bằng dấu chấm. "
     "Nếu có responder, ưu tiên cho người ấy đáp lại việc vừa xảy ra bằng một phản ứng cụ thể. "
     "Dùng vật đã có làm điểm chú ý, nối từ dấu vết, âm thanh hoặc thay đổi trên khuôn mặt đến cử chỉ. "
     "Khi ở một mình, cho thấy điều khiến người đó ngập ngừng hoặc thử cách khác. "
     "Dùng nhìn, siết, day, hít, chờ, lắng nghe, mím, ngước, xoa, nghiêng. "
-    "Gọi tên đầy đủ. Tránh ý nghĩ, lời nói, kết quả, việc mới, đổi đồ vật hay chỉ dẫn quay. "
+    "Cho thấy dấu vết cụ thể khiến người đó đổi cách làm hoặc chú ý đến người kia. "
+    "Tránh cử chỉ vu vơ, ý nghĩ, lời nói, kết quả, việc mới, đồ vật mới hay chỉ dẫn quay. "
     "Không lặp cử chỉ để kéo dài. Để trống nếu không có phản ứng phù hợp hoặc reaction_slots bằng 0. "
     "Trong details chọn một performance_cues cho mỗi nhịp kể cả nhịp im lặng."
 )
@@ -41,7 +43,16 @@ EVENT = re.compile(
     r'ra hiệu|chào|kể|chạy|rút|xin|bỏ về|viết|đóng|mở|bắt đầu|đầu tiên|cầm|lấy|làm|gỡ|chà|khâu|xỏ|ăn|đọc|phát|ghi|vang lên)\b|[“”"‘’:\d?!()]'
 )
 NEW_ITEM = re.compile(r"\b(?:chiếc|tấm|tờ|mẩu|cuốn|quyển|cái|tiếng|nhìn vào|dõi theo|nhìn xuống) (\w+)")
-ANATOMY = set("mắt miệng môi trán tóc vai khuỷu cánh bàn ngón tay mặt cổ đầu chân gáy má lưng ngực vết".split())
+ANATOMY = set(
+    "mắt miệng môi trán tóc vai khuỷu cánh bàn ngón tay mặt cổ đầu chân gáy má lưng ngực vết "
+    "vệt da thái tai cằm móng mũi bụng hàm gối nắm kẽ khớp lòng".split()
+)
+# A part of an object can reveal a new prop even when no classifier introduces it.
+TOUCH = re.compile(
+    r"\b(?:xoa|day|miết|bấu|siết) (?:(?:nhẹ|chặt|vào|lên|hai|đôi|cả|mạnh|chiếc|cái|tấm|tờ|cuốn|quyển) )*(\w+)"
+)
+PART = re.compile(r"\b(?:vành|quai|đáy|mép|nắp|miệng|cán) (?:(?:chiếc|cái|của|một) )*(\w+)")
+VAGUE = re.compile(r"\b(?:(?:điều|thứ) gì|đâu đó|vô định)\b|^(?:chờ đợi|ngước nhìn|nghiêng|mím)\.$")
 PERSON = re.compile(r"\b(?:họ|ông|bà|cha|bố|ba|mẹ|má|con|anh|chị|em|cô|chú|khách|người (?!về|ra|sang|vào))\b")
 
 
@@ -96,6 +107,8 @@ def _safe_reaction(sentence, here, known, addresses):
     if not actor:
         return False
     reaction = MODIFIER.sub("", plain[len(normalized(actor)) + 1:])
+    if VAGUE.search(reaction):
+        return False
     if not REACTION.match(reaction) or re.fullmatch(r"(?:nhìn|liếc|cúi|xoa|siết|day|miết|nghe)\.", reaction):
         return False
     if any(not REACTION.match(MODIFIER.sub("", part)) for part in re.split(r"\s+(?:rồi|sau đó|và)\s+", plain)[1:]):
@@ -110,7 +123,11 @@ def _safe_reaction(sentence, here, known, addresses):
         rest = re.sub(rf"\b{re.escape(name)}\b", "", rest, flags=re.I)
     if any(c.isupper() for c in rest) or PERSON.search(normalized(rest)):
         return False
-    return all(item in ANATOMY or contains(known, item) for item in NEW_ITEM.findall(plain))
+    for match in TOUCH.finditer(reaction):
+        if not PART.match(reaction, match.start(1)) and match[1] not in ANATOMY and not contains(known, match[1]):
+            return False
+    return all(item in ANATOMY or contains(known, item)
+               for pattern in (NEW_ITEM, PART) for item in pattern.findall(reaction))
 
 
 def gesture_key(line, cast):

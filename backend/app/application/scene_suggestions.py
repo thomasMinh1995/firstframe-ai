@@ -22,6 +22,7 @@ from app.application.outline_cuts import (
 from app.application.review_opposition import normalized
 from app.application.scene_evidence import restore_observation
 from app.application.scene_development import scene_pacing
+from app.application.short_film_beats import matches_closing_cue
 from app.application.screenplay_composition import cast_names, sentences
 from app.application.scene_count import SceneCountConflict, scene_count_bounds
 
@@ -132,6 +133,7 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
                     "Use the synopsis to establish the character's need in the opening. Show any prerequisite or signal before the cut. "
                     "In action, use short separate sentences with named actors and visible or audible beats, without quoted speech. "
                     "Use scene_pacing to develop the part before the cut. Show how each person responds and changes the next action. "
+                    "Use only the supplied character names and existing props. Count the source as part of any fixed total. "
                     "The last event remains reserved. Preserve explicit silence, visible effort and the exact number of attempts. "
                     "Stop just before closing_beat. The app writes the exact event once. "
                     "Show only the movement preparing it: a hand can approach its target, an object can still be held, "
@@ -196,10 +198,7 @@ def _complete_cue(action, speaker, quote):
     verb = "hỏi" if quote.endswith("?") else "nói"
     tail = sentences(action)[-1].rstrip(" .:")
     if re.search(r"\b(?:hỏi|nói)$", tail, re.I):
-        gesture = (r"(?:nhìn|quay|ngước|cúi|hướng) "
-                   r"(?:(?!(?:và|rồi|nhưng|khi|để)\b)\w+ ){0,12}\w+(?:,|,? (?:và|rồi)) ")
-        cue = rf"{re.escape(speaker)} (?:{gesture})?{verb}"
-        if not re.fullmatch(cue, tail, re.I) or len(re.findall(r"\b(?:hỏi|nói)\b", tail, re.I)) != 1:
+        if not matches_closing_cue(tail, speaker, verb):
             return None
         action = action.rstrip(" .:")
     else:
@@ -384,5 +383,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
         request = replace(request, input_text=json.dumps(input_data, ensure_ascii=False),
                           instructions=request.instructions + "\nRepair the previous candidate using handoff_feedback. "
                           "Keep preserve_scenes unchanged, including transitions. Keep order and diacritics. "
-                          "Include the required start before a stop. Count the first attempt. Use full cast names. Return only the schema.")
+                          "Check the named actor, first attempt and reaction in order. Include the required start before a stop. "
+                          "Keep the original character names, setting and quantities. Never bring a later scene's answer or "
+                          "finished action forward. Return only the schema.")
     raise SceneCountConflict(problem)
