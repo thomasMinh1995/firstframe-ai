@@ -6,7 +6,7 @@ import unicodedata
 from app.application.film_duration import film_duration
 from app.application.review_opposition import contains, normalized
 from app.application.scene_evidence import (
-    STOP, attempted_movement, dependency_problem, opening_request, pull_count, solo_to_joint,
+    STOP, attempted_movement, author_observation, dependency_problem, opening_request, pull_count, solo_to_joint,
 )
 from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
 from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
@@ -68,6 +68,8 @@ def scene_requirements(context) -> dict[str, list[str]]:
             if setup and not any(setup in text for text in first):
                 first.insert(0, setup)
     if not heading and set(requirements) == {"1", "2"}:
+        if lead := author_observation(context.idea, first, requirements["2"], author_texts(context)):
+            requirements["2"].insert(0, lead)
         solo = [m[2] for rule in first for m in ONLY_CAST.finditer(rule)]
         if len(solo) == 1 and (pair := solo_to_joint(context.idea, solo[0], first, requirements["2"])):
             for text, group in zip(pair, (first, requirements["2"])):
@@ -164,15 +166,22 @@ def authored_plan_sections(context):
 
 def contact_placement(action, stop):
     cut, placed = CONTACT.fullmatch(normalized(stop)), PLACEMENT.search(action)
-    if not cut or not placed or not contains(action, cut[1]):
+    if not cut or not placed:
         return None
-    if re.search(r"\b(?:chưa|không|sắp|sẽ|định|chuẩn bị)\b", normalized(action[:placed.start()])):
+    item, expected = (OBJECT_CLASSIFIER.sub("", normalized(value)) for value in (placed[1], cut[1]))
+    prefix = normalized(action[:placed.start()])
+    if item == "nó" and re.search(rf"\b(?:cầm|giữ|dùng)(?: cùng)? {re.escape(expected)} (?:rồi|và)$",
+                                   OBJECT_CLASSIFIER.sub("", prefix)):
+        item = expected
+    if item != expected or re.search(r"\b(?:chưa|không|sắp|sẽ|định|muốn|chuẩn bị|hỏi|nhờ|yêu cầu)\b", prefix):
         return None
     surface, destination = (re.sub(r"\b(?:chỗ|vùng) có nắng\b", "phía sáng", normalized(value))
                             .replace(" ở phía ", " phía ").removeprefix("vùng mặt ").removeprefix("mặt ")
                             for value in (cut[2], placed[2]))
     same_area = destination.startswith(("phía ", "vùng ", "chỗ ")) and surface.endswith(f" {destination}")
-    return placed if surface == destination or same_area else None
+    # An unqualified placement on the named surface also completes contact.
+    same_surface = surface.startswith(destination + " phía ")
+    return placed if surface == destination or same_area or same_surface else None
 
 
 def placement_actor(text, scene):
