@@ -15,7 +15,7 @@ from app.application.workflow_tracing import fingerprints, milestone, workflow_e
 from app.application.outline_cuts import (
     COLLECTIVE_RELEASE, CUT_JOIN, SCENE_HEADING, SCOPED_ACTION_STOP, action_cut_problems, action_cuts, author_texts,
     closing_quotes, contact_placement, cut_instructions, has_cut_direction, outline_cut_problem, repeats_cut,
-    repeats_placement, scene_action_cuts,
+    placement_actor, repeats_placement, scene_action_cuts,
     scene_requirements,
 )
 from app.application.review_opposition import normalized
@@ -73,13 +73,15 @@ def before_cut(actions, index, stop):
     return actions[:index]
 
 
-def cut_sentence(actions, stop, *, allow_partial=False):
+def cut_sentence(actions, stop, *, allow_partial=False, scene=None):
+    stop = placement_actor(stop, scene)
     forms = {normalized(stop)}
     if allow_partial:
         # A cut can pair one visible action with a simultaneous state in a single brief sentence.
         for separator in (",", " và "):
             forms.add(normalized(stop.split(separator, 1)[0]))
-    return next((i for i, action in enumerate(actions)
+    resolved = (placement_actor(action, scene) for action in actions)
+    return next((i for i, action in enumerate(resolved)
                  if repeats_cut(action, stop) or normalized(action).rstrip(".!? ") in forms or any(
                      normalized(clause) in forms for clause in SCOPED_ACTION_STOP.findall(action)
                  )), None)
@@ -101,9 +103,9 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
         transitions[current.id] = ""
         stop = stops[0]
         terminal = f"{stop[0].upper()}{stop[1:]}."
-        match = cut_sentence(actions, stop)
+        match = cut_sentence(actions, stop, scene=current)
         if (match is None or has_cut_direction(actions[:match])
-                or any(repeats_placement(action, stop) for action in actions[:match])):
+                or any(repeats_placement(action, stop, current) for action in actions[:match])):
             if focused_calls >= MAX_FOCUSED_CUT_REPAIRS:
                 continue
             focused_calls += 1
@@ -141,7 +143,7 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
             actions = sentences(replacement.action)
             if len(previous) == 1 and cut_sentence(actions[:1], previous[0], allow_partial=True) == 0:
                 actions = actions[1:]
-            match = cut_sentence(actions, stop, allow_partial=True)
+            match = cut_sentence(actions, stop, allow_partial=True, scene=candidates[index - 1])
             if match is not None:
                 actions = before_cut(actions, match, stop)
         else:

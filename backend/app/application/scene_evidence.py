@@ -3,6 +3,7 @@
 import re
 
 from app.application.review_opposition import normalized
+from app.application.scene_count import WORDS
 from app.application.screenplay_composition import sentences
 
 
@@ -15,8 +16,47 @@ PAIR = re.compile(
 )
 STOP = re.compile(rf"(?:kết|cắt|dừng) (?:ngay )?khi {ACTOR} dừng {MOVE} {OBJECT}(\w+)\b")
 AFTER = re.compile(r"^chỉ ([\w ]+?) sau khi ([\w ]+)")
-PENDING = re.compile(r"\b(?:chưa|không|sắp|sẽ|định|chuẩn bị|muốn|nói|hỏi|chờ|dừng)\b")
-ADVERB = r"(?:(?:chậm rãi|nhẹ nhàng|bắt đầu|vừa|liền|đã|lại) )*"
+PENDING = re.compile(r"\b(?:chưa|không|sắp|sẽ|định|chuẩn bị|muốn|nói|hỏi|chờ|dừng|để)\b")
+ADVERB = r"(?:(?:chậm rãi|nhẹ nhàng|bắt đầu|vừa|liền|đã|lại|thử|dùng (?:hai )?tay|nhẹ|mạnh) )*"
+
+# A request in the opening and the following scene's explicit consent belong to different beats.
+ASK = re.compile(r"^([\w ]+?)(?:, \d+ tuổi,)? (?:nhờ|đề nghị|xin(?: phép)?) (ba|bố|mẹ|cha) cho (\w+)\b")
+RECORD = (r"(?:bắt đầu (?:thu|ghi)(?: âm)?|(?:bấm|nhấn|ấn|chạm)(?: tay)?(?: vào)? "
+          r"nút (?:ghi âm|thu âm|ghi|thu))")
+DIRECTIONS = {"sáng": r"(?:sáng|có nắng|có ánh sáng|đầy nắng|nhiều nắng|được chiếu sáng)", "trái": "trái", "phải": "phải"}
+
+
+def opening_request(idea, requirements):
+    if ("1" not in requirements or not any("sau khi" in normalized(s) and "đồng ý" in normalized(s)
+                                           for s in requirements.get("2", []))):
+        return None
+    asks = [s for s in sentences(idea) if (ask := ASK.match(normalized(s))) and not PENDING.search(ask[1])]
+    if len(asks) == 1 and not any(re.search(r"\b(?:nhờ|đề nghị|xin phép)\b", normalized(s))
+                                  for group in requirements.values() for s in group):
+        return asks[0]
+
+
+def direction_problem(rule, action, offset):
+    requested = re.search(r"\bvề phía (sáng|trái|phải)\b", rule)
+    if requested:
+        segment = re.split(r"[,;]|\b(?:rồi|và|sau đó|để)\b", normalized(action)[offset:], maxsplit=1)[0]
+        direction = DIRECTIONS[requested[1]]
+        return not re.search(rf"\b(?:về|sang|tới|đến|ra) (?:(?:phía|bên|chỗ|vùng) )*{direction}\b", segment)
+    return False
+
+
+def pull_count(actions, actor):
+    count = 0
+    for action in actions:
+        for person in {actor, "anh", "cậu", "cô"}:
+            for _, pos in events(action, r"(?<!khóa )(?:kéo|giật)", person):
+                tail = re.split(r"[,;]|\b(?:rồi|và|sau đó)\b", normalized(action)[pos:], maxsplit=1)[0]
+                repeated = re.search(r"\b(\d+|hai|ba|bốn|năm|sáu) lần\b", tail)
+                times = repeated[1] if repeated else "1"
+                if times.isdecimal() and len(times) > 4:
+                    return None
+                count += int(times) if times.isdecimal() else WORDS[times]
+    return count
 
 
 def events(text, pattern, actor=None):
@@ -43,6 +83,19 @@ def movement(verb, noun):
     return rf"{action} {OBJECT}{noun}"
 
 
+OBSTRUCTION = r"(?:chắn|che|vướng|cản|phủ|đổ bóng)"
+
+
+def attempted_movement(idea, rule):
+    """Only infer ordering from adjacent authored sentences about a named person's attempt."""
+    lines = sentences(idea)
+    actor, noun = rule.groups()
+    for start, obstacle in zip(lines, lines[1:]):
+        attempted = rf"{re.escape(actor)} (?:thử {movement('dịch', noun)}|mang {OBJECT}{noun} [^.!?]{{0,35}}thử tìm)\b"
+        if re.match(attempted, normalized(start)) and next(events(obstacle, OBSTRUCTION), None):
+            return start + " " + obstacle
+
+
 def dependency_problem(scenes, requirements, target=None, transitions=None):
     for number, scene in enumerate(scenes, 1):
         lines = sentences(scene.action)
@@ -57,6 +110,12 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
                 field = "nhịp nối" if transition else f"câu {position + 1 if position >= 0 else len(evidence)}"
                 return f"Cảnh {at}, {field} ‘{quote}’. {reason} Yêu cầu cảnh {number} ‘{requirement}’."
 
+            if number == 1 and target in (None, number) and (ask := ASK.match(rule)):
+                actor, recipient, verb = ask.groups()
+                task = r"(?:thu|ghi)(?: âm)?" if verb == "thu" else verb
+                request = rf"(?:nhờ|đề nghị|xin(?: phép)?|hỏi) {recipient} (?:cho (?:phép )?)?(?:con )?{task}"
+                if next(events(scene.action, request, actor), None) is None:
+                    return finding(f"Thiếu lời đề nghị của {actor} với {recipient} trước khi chờ đồng ý.")
             pair = PAIR.match(body)
             if pair:
                 actor, first, obj, second, other = pair.groups()
@@ -79,27 +138,48 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
                         return finding(f"Thiếu hành động của {actor}: {first + ' ' + obj if not a else second + ' ' + other}.")
                     if a[0] >= b[0]:
                         return finding("Sai thứ tự hành động.", number, b[0][0])
+                    if direction_problem(body[pair.start(4):].split(".")[0], lines[b[0][0]], b[0][1]):
+                        return finding("Kiểm tra hướng chuyển động của " + other + ".", number, b[0][0])
                     if len(a) > 1 or len(b) > 1:
                         return finding("Hành động lặp.", number, (a[1:] or b[1:])[0][0])
 
-            if target not in (None, number):
-                continue
             if after := AFTER.match(body):
                 action, prerequisite = after.groups()
-                prerequisite = prerequisite.replace("đồng ý", "(?:đồng ý|gật đầu)")
+                actor = None
+                if prerequisite.endswith(" đồng ý"):
+                    actor = prerequisite.removesuffix(" đồng ý")
+                    prerequisite = "(?:đồng ý|gật đầu)"
                 once = action.endswith(" một lần")
                 action = action.removesuffix(" một lần")
-                starts = list(events(scene.action, action))
+                pattern = RECORD if action in {"bắt đầu thu", "bắt đầu ghi", "bắt đầu ghi âm"} else action
+                for earlier, previous in enumerate(scenes[:number - 1], 1):
+                    if target not in (None, earlier, number):
+                        continue
+                    early = next(events(previous.action, pattern), None)
+                    if early:
+                        return finding("Hành động diễn ra trước cảnh đã chỉ định.", earlier, early[0])
+                    link = transitions.get(previous.id, "") if transitions else ""
+                    if next(events(link, pattern), None):
+                        return finding("Nhịp nối thực hiện sớm hành động.", earlier, transition=link)
+                if target not in (None, number):
+                    continue
+                starts = list(events(scene.action, pattern))
                 if once and len(starts) > 1:
                     return finding("Hành động lặp.", number, starts[1][0])
                 start = starts[0] if starts else None
-                ready = next(events(scene.action, prerequisite), None)
+                ready = next(events(scene.action, prerequisite, actor), None)
                 if not start:
                     return finding(f"Thiếu hành động ‘{action}’.")
                 if not ready or ready >= start:
                     return finding("Chưa có tiền đề trước hành động.", number, start[0])
-            if stop := STOP.search(rule):
+            if target in (None, number) and (stop := STOP.search(rule)):
                 actor, noun = stop.groups()
-                if next(events(" ".join(lines[:-1]), movement("dịch", noun), actor), None) is None:
+                setup = " ".join(lines[:-1])
+                moved = next(events(setup, movement("dịch", noun), actor), None)
+                if moved is None:
                     return finding(f"Thiếu chuyển động của {noun} trước khi dừng.")
+                if any(attempted_movement(s, stop) for s in requirements[str(number)]):
+                    blocked = next(events(setup, OBSTRUCTION), None)
+                    if not blocked or blocked <= moved:
+                        return finding("Thể hiện lần thử trước khi cho thấy trở ngại làm nhân vật dừng.")
     return None
