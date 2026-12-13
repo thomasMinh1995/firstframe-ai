@@ -20,6 +20,7 @@ from app.application.outline_cuts import (
     scene_requirements,
 )
 from app.application.review_opposition import normalized
+from app.application.scene_evidence import restore_observation
 from app.application.screenplay_composition import cast_names, sentences
 from app.application.scene_count import SceneCountConflict, scene_count_bounds
 
@@ -150,6 +151,10 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
         else:
             actions = before_cut(actions, match, stop)
         candidates[index - 1].action = " ".join([*actions, terminal])
+    if total == 2 and target is None and not reserved_dialogue:
+        rules = data.get("author_scene_requirements", {})
+        if rules.get("1") and rules.get("2"):
+            restore_observation(candidates[1], rules["2"], rules["1"])
 
 
 def _record_repair(before, candidates, attempt):
