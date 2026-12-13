@@ -203,3 +203,23 @@ Base dcce5bc224ad89ea49161fc6aa04ab62f1384f0e. Đã xác nhận bật Gemini t�
 Kết quả [#352](../../testing/staging-352-brief-to-pdf.md) trên dcce5bc · Đã kiểm 6/6 bước và 15/15 khối PDF. Đạt mục tiêu kiểm qua giao diện, phát hiện một mốc trượt từ dàn cảnh và cảnh báo 429 ở bước góp ý cuối. Không lấy lượt này tính vào sáu ca #353. Kiểm riêng SHA, token, trình tự, ảnh chụp và GIF. Backend 1.315 đạt, 1 bỏ qua. Frontend 37 bộ và mobile 48/48 đạt.
 
 Khi khôi phục cấu hình tắt, lần triển khai thứ hai đầy ổ hệ thống. Dọn 12 image của sáu SHA cũ, giữ bản hiện hành và dự phòng. Không xóa volume. Kiểm lại ba dịch vụ, SQLite ở chế độ chỉ đọc, bản chọn, HTTPS và việc tắt AI. Chạy lại job triển khai lỗi để xác nhận quy trình tự động trước squash.
+
+[PR #384](https://github.com/thomasMinh1995/firstframe-ai/pull/384) · SHA f17334258f6a569a7eadf3cb944d4a22655dc52d đạt 4/4, 71 dòng và 3 tệp ảnh đã đối chiếu. Đã khôi phục triển khai tự động với Gemini tắt. Squash vào dev tại a9b0148e5b3e50bae71145ae366fbd8da5283960.
+
+### #353 · evaluation/benchmark-family-films-on-staging → dev
+Base a9b0148e5b3e50bae71145ae366fbd8da5283960. Dự toán 335 dòng. Tài liệu đánh giá, RED/GREEN N/A. Kiểm checksum hai tệp golden v1, bảo mật A/B và chạy 6 dự án mới tuần tự trong backend của đúng release, SQLite riêng. Mỗi ca dùng Gemini 3.5 Flash-Lite miễn phí, 180 giây, 24 yêu cầu, tối đa 4.096 token đầu ra từng lần. Cùng khoảng cách tối thiểu 4,5 giây giữa hai lần gửi như đợt 177e3a9, dừng ở lỗi hạn mức. Không can thiệp prompt, không đưa đáp án hay gợi ý cho model. Lưu từng lần tự sửa. AI của web vẫn tắt.
+
+- Đối chiếu trace Langfuse với đầu vào, prompt, schema, các bản trung gian, phiên bản đã chọn và PDF. Kiểm đủ 6/6 PDF và 5/5 mốc hồi quy A/B ở từng bước.
+- Đọc từng cảnh, chấm theo scripts.metric_v1 với dẫn chứng. Tách lỗi kỹ thuật, lệch mốc, thời lượng và bốn tiêu chí nội dung. Lưu phiếu và ảnh có định danh ngoài Git. Ghi rõ các bước chưa thể chấm.
+- Kiểm pytest, frontend, mobile, liên kết, số dòng, chi tiết ảnh và CI GitHub. Chỉ mở PR nháp cho báo cáo.
+
+Lượt chuẩn ngày 13/12/2026 có 6 trace, 34 yêu cầu và 6 lỗi HTTP 503 tại các bước khác nhau. Tách khỏi lỗi nội dung đã có trước đó. Năm lượt mới sau gián đoạn xác nhận Gemini trả UNAVAILABLE do nhu cầu cao. Chờ dịch vụ hồi phục rồi chạy thêm một đợt riêng cho chính năm ca đó. Dừng ở lỗi hạn mức, giữ nguyên cấu hình miễn phí và mọi kết quả. Không chạy lại B để tìm bản đẹp hơn. Giữ số liệu, phiếu đọc, thời lượng và mã trace riêng theo từng lần.
+
+Sau đợt bổ sung 2 có thêm hai PDF. *Chậu húng qua ngưỡng cửa* cho thấy bộ thu bằng chứng không theo phần tiếp tục sau yêu cầu làm rõ. Tái hiện ngoại tuyến với mạng tắt, kiểm thiếu phiên bản trượt ở bộ thu cũ. Đặt cùng lớp ghi checkpoint cho phần tiếp tục của bộ chạy QA rồi kiểm lại đạt 13 lần lưu và đủ 3 cặp phiên bản. Không thay đổi mã FirstFrame. Giữ trạng thái chưa xác minh của lượt gốc. Đợt xác minh bộ thu chỉ chạy lại bốn ca còn thiếu liên kết kỹ thuật, gồm ba ca bị gián đoạn. Không chấm lại ca đã đủ bằng chứng để tìm điểm cao hơn.
+
+#### Kết quả #353 · 13/12/2026
+
+- [Biên bản và từng lần thử lại](../../evaluations/staging-family-films-2026-12-13.md) trên release a9b0148. Hai checksum trùng. Lượt chuẩn khớp 34/34 yêu cầu, 28 phản hồi có dữ liệu, 84 quan sát. Sáu lỗi 503, một PDF có 13/13 khối. Trong 13 điểm dừng toàn bộ, chỉ xác minh được hai ở PDF. A/B có 5/5 ở Story Plan, còn 2/5 xác minh ở mỗi bước dàn cảnh áp dụng, Writer và PDF. B sai hướng và thứ tự từ dàn cảnh. Ước tính 37–60 giây.
+- Ba lần bổ sung tách riêng 5, 5 và 4 dự án. Đã qua Writer cảnh 2 của *Bát canh để phần* với HTTP 200 ở lần bổ sung cuối. A bị chặn hai lần tại dàn cảnh dù cả sáu yêu cầu trả 200. Phát lại ngoại tuyến xác định cảnh thiếu hành động và cảnh bị bắt sai vì cách diễn đạt. Cảnh 3 được giữ nguyên, chưa tới Writer. Không dùng điểm lần sau để bù lần trước.
+- Tổng cộng 20 lượt, so 101 yêu cầu với 249 quan sát Langfuse, chấm lại bằng CLI v1 và phát lại ngoại tuyến từng lượt. Cả bốn kịch bản đủ bản đọc ước tính dưới 2 phút. *Chiếc cúc áo* và A chưa đủ bản đọc. Xác nhận lại Gemini không gắn billing, web tắt AI, không có khóa Gemini và Langfuse hoạt động. Dữ liệu QA có định danh giữ ngoài Git.
+- Kiểm cục bộ trên checkout cách ly đạt 1.315 backend, bỏ qua một hợp đồng lịch sử. Frontend đạt 37 bộ, 48/48 kiểm tra mobile, kiểm kiểu, lint, build và so liên kết tài liệu. Giữ PR nháp, chưa đạt nghiệm thu kỹ thuật hoặc liền mạch, chưa thể chấm đủ chất lượng của sáu ca.
