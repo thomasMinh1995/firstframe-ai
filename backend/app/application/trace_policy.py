@@ -111,6 +111,8 @@ def export_fields(data):
         if meta.get("status") in ("completed", "failed", "blocked", "retry", "replay", "applied",
                                   "ready", "partial", "interrupted", "cancelled", "needs_input"):
             extra["status"] = meta["status"]
+        if provider == "gemini" and meta.get("status") == "failed" and meta.get("http_status") == 503:
+            extra["http_status"] = 503
         if type(meta.get("attempt")) is int and meta["attempt"] > 0:
             extra["attempt"] = meta["attempt"]
         if extra:

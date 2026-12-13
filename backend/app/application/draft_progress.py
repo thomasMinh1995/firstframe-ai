@@ -161,6 +161,10 @@ def candidate_edited(run, previous):
                     error_code=None if complete else "candidate_incomplete")
 
 
+def unknown_call(call):
+    return "output" not in call and call.get("rejection") != "unavailable"
+
+
 def continuation_block(run, config):
     """Same eligibility for polling and the atomic continue claim."""
     if run["adopted_revision"] is not None:
@@ -173,10 +177,15 @@ def continuation_block(run, config):
         return "provider_unavailable"
     if config != run["config"]:
         return "configuration_changed"
-    if any("output" not in c and c["stage"] in (
-        "reasoning", "planning", "scene_generation", "screenplay_generation",
-    ) for c in run["calls"]):
+    calls = run["calls"]
+    limits = [p["parameters"]["max_calls"] for p in config.get("providers", [])
+              if p["provider"] == "gemini" and "max_calls" in p["parameters"]]
+    if any(unknown_call(c) and (limits or c["stage"] in (
+        "reasoning", "planning", "scene_generation", "outline_cut_review", "screenplay_generation",
+    )) for c in calls):
         return "unknown_result"
+    if limits and len(calls) >= min(limits) and calls[-1].get("rejection") == "unavailable":
+        return "call_limit"
     if run["original"] is not None:
         p = ProjectResponse.model_validate(run["candidate"])
         original = ProjectResponse.model_validate(run["original"])
@@ -186,6 +195,7 @@ def continuation_block(run, config):
 
 
 CONTINUE_MESSAGES = {
+    "call_limit": "Đã dùng hết số lần gọi AI của lượt này. Phần đã lưu vẫn được giữ.",
     "adopted": "Bản nháp đã được nhận vào không gian viết.",
     "cancelled": "Lượt tạo đã được yêu cầu kết thúc.",
     "not_resumable": "Lượt này không ở trạng thái có thể tiếp tục.",

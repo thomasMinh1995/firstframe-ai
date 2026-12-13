@@ -12,6 +12,7 @@ from app.application.ai_provider import (
     ProviderMetadata,
     ProviderRequestError,
     ProviderTimeoutError,
+    ProviderUnavailableError,
     StructuredRequest,
     StructuredResult,
     response_schema,
@@ -41,6 +42,20 @@ def _usage(data) -> dict[str, int] | None:
         label: data[key] for key, label in TOKEN_FIELDS.items()
         if type(data.get(key)) is int and data[key] >= 0
     } or None
+
+
+def _unavailable(response: httpx.Response) -> bool:
+    # Bare 503s, proxy HTML and ambiguous responses still require manual investigation.
+    if response.status_code != 503:
+        return False
+    try:
+        data = response.json()
+    except ValueError:
+        return False
+    if not isinstance(data, dict) or set(data) != {"error"}:
+        return False
+    error = data["error"]
+    return isinstance(error, dict) and error.get("code") == 503 and error.get("status") == "UNAVAILABLE"
 
 
 def _limit(name: str, default: int, maximum: int) -> int:
@@ -125,6 +140,8 @@ class GeminiProvider:
             raise ProviderTimeoutError("Gemini timed out.") from None
         except httpx.RequestError:
             raise ProviderRequestError("Gemini could not be reached.") from None
+        if _unavailable(response):
+            raise ProviderUnavailableError("Gemini HTTP 503.")
         if response.status_code != 200:
             raise ProviderRequestError(f"Gemini HTTP {response.status_code}.")
         result = self._parse(response, request)

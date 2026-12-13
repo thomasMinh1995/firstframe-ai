@@ -14,7 +14,7 @@ from uuid import uuid4
 
 from pydantic_core import to_json
 
-from app.application.ai_provider import response_schema, strict_json_instructions
+from app.application.ai_provider import ProviderUnavailableError, response_schema, strict_json_instructions
 from app.application.trace_policy import allowed_endpoint, export_fields, exporter, workflow_enabled
 from app.runtime import profile, release
 
@@ -296,6 +296,7 @@ class TracedStoryProvider:
         except Exception as error:
             update_trace(span, level="ERROR", output=_error_details(error),
                          **({"metadata": {**keys, "status": "failed", "provider": metadata.provider,
+                             **({"http_status": 503} if isinstance(error, ProviderUnavailableError) else {}),
                              **fingerprints(raw=getattr(error, "raw_output", None))}} if linked else {}))
             raise
         finally:

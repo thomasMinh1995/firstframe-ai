@@ -17,7 +17,7 @@ from app.api.schemas.projects import (ProjectResponse, StoryDraft, ScenePlanSour
 from app.api.schemas.story import AnalysisResponse
 from app.api.schemas.screenplays import ScriptScene
 from app.api.schemas.provenance import TextProvenance
-from app.application.ai_provider import ProviderRequestError, StructuredResult
+from app.application.ai_provider import ProviderRequestError, ProviderUnavailableError, StructuredResult
 from app.application.outline_cuts import outline_cut_problem
 from app.application.provenance import ai_draft, scene_fields
 from app.application.screenplay_composition import SceneSourceConflict
@@ -57,12 +57,14 @@ class RecordedProvider:
         key = sha256((request.stage + request.instructions + request.input_text
                       + json.dumps(request.response_model.model_json_schema(), sort_keys=True)).encode()).hexdigest()
         run = self.store.get_run(self.project_id, self.run_id)
-        old = next((c for c in run["calls"] if c["key"] == key), None)
+        old = next((c for c in run["calls"] if c["key"] == key and c.get("rejection") != "unavailable"), None)
         if old:
             if "output" not in old:
                 raise RuntimeError("Lần gọi AI chưa rõ kết quả; không gửi lại tự động.")
             milestone("provider_replay", status="replay", value=old["output"])
             return StructuredResult(output=request.response_model.model_validate(old["output"]), model=old["model"])
+        if request.stage == "planning" and run.get("candidate", {}).get("draft"):
+            raise RuntimeError("Không thể phát lại Story Plan đã lưu.")
         if run["cancel_requested"]:
             raise InterruptedError("Đã hủy trước khi gửi AI.")
         def begin(r):
@@ -71,14 +73,23 @@ class RecordedProvider:
             # All draft steps share the durable log, including calls made before a restart.
             limit = self.metadata.parameters.get("max_calls")
             if (self.metadata.provider == "gemini" and isinstance(limit, int)
-                    and (len(r["calls"]) >= limit or any("output" not in call for call in r["calls"]))):
+                    and (len(r["calls"]) >= limit or any(map(progress.unknown_call, r["calls"])))):
                 raise ProviderRequestError("Gemini run stopped or call limit reached.")
             r["sending"] = True
             r["calls"].append({"key": key, "stage": request.stage, "sent_at": now()})
         self.store.change(self.project_id, self.run_id, begin)
-        result = self.provider.request_structured(request)
+        try:
+            result = self.provider.request_structured(request)
+        except ProviderUnavailableError:
+            # Keep this attempt in the run budget. Only an explicit continue starts a new worker.
+            def rejected(r):
+                r["calls"][-1]["rejection"] = "unavailable"
+                r["sending"] = False
+            self.store.change(self.project_id, self.run_id, rejected)
+            raise
+
         def received(r):
-            call = next(c for c in r["calls"] if c["key"] == key)
+            call = r["calls"][-1]
             call.update(output=result.output.model_dump(mode="json"), model=result.model)
         self.store.change(self.project_id, self.run_id, received)
         return result
@@ -156,8 +167,13 @@ def _execute(store, project_id, run_id, providers, trace):
             progress.complete_item(r, "analysis", p.analysis.artifact_id)
             progress.complete_item(r, "intent", p.analysis.artifact_id)
         store.change(project_id, run_id, confirmed_intent)
-        if p.draft is None:
-            checkpoint("plan", active=("plan",))
+        last = run["calls"][-1] if run["calls"] else {}
+        retry_critic = last.get("stage") == "evaluation" and last.get("rejection") == "unavailable"
+        if p.draft is None or retry_critic:
+            if retry_critic:
+                checkpoint("plan_review", active=("plan_review",))
+            else:
+                checkpoint("plan", active=("plan",))
             def planned(plan):
                 p.draft = StoryDraft(title=plan.title or "Phim ngắn", logline=plan.logline or "",
                     sections=[dict(title=s.title, purpose=s.purpose, content=s.content) for s in plan.sections])
@@ -166,9 +182,10 @@ def _execute(store, project_id, run_id, providers, trace):
                 milestone("plan_applied", status="applied", value=p.draft)
             try:
                 planned_run = service.plan(p.idea, p.creator_answers(), _constraints(p), p.response_language,
-                    on_planned=planned, structured_review=True,
+                    on_planned=None if retry_critic else planned, structured_review=True,
                     pending_questions=tuple(q for q, a in zip(p.analysis.missing_information, p.answers) if not a.strip()))
                 def save_plan_review(r):
+                    r["review_error"] = None
                     r["plan_review_result"] = TypeAdapter(EvaluationArtifact).dump_python(
                         planned_run.evaluation, mode="json")
                     progress.complete_item(r, "plan_review", planned_run.evaluation.metadata.artifact_id)
@@ -181,6 +198,8 @@ def _execute(store, project_id, run_id, providers, trace):
                     progress.update_item(r, "plan_review", "cancelled" if r["cancel_requested"] else "warning",
                                          error_code="cancelled" if r["cancel_requested"] else "review_unavailable")
                 store.change(project_id, run_id, failed_plan_review)
+                if isinstance(error, ProviderUnavailableError):
+                    raise
         else:
             # A restart after the plan checkpoint must not invent a successful critic.
             current = store.get_run(project_id, run_id)
@@ -282,7 +301,7 @@ def _execute(store, project_id, run_id, providers, trace):
         final = store.change(project_id, run_id, finish)
     except Exception as error:
         def failed(r):
-            uncertain = any("output" not in c for c in r["calls"])
+            uncertain = any(map(progress.unknown_call, r["calls"]))
             r.update(status="cancelled" if r["cancel_requested"] else "interrupted" if uncertain else "partial" if p.draft else "failed",
                 error=str(error), source_conflict=isinstance(error, SceneSourceConflict), sending=uncertain)
             progress.end_items(r, "cancelled" if r["cancel_requested"] else "interrupted" if uncertain else "failed",
