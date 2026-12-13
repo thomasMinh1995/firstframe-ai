@@ -2,11 +2,11 @@
 
 Ngày 13/12/2026 · [#353](https://github.com/thomasMinh1995/firstframe-ai/issues/353) · [Deploy a9b0148](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49069151327/job/150938723207) · [Chạy qua giao diện ở #352](../testing/staging-352-brief-to-pdf.md)
 
-## Kết quả trên b19b170
+## Kết quả trên 03b988b
 
-[Deploy từ dev](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49122148077) · [Bảng điểm dừng](assets/staging-353/score.png) · [GIF kỹ thuật, liền mạch và chất lượng](assets/staging-353/score.gif) · [Chi tiết lượt mới](#đợt-năm-trên-b19b170)
+[Deploy từ dev](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49125884201) · [Bảng điểm dừng](assets/staging-353/staging-final.png) · [GIF kỹ thuật, liền mạch và chất lượng](assets/staging-353/staging-final.gif) · [Chi tiết lượt mới](#đợt-sáu-trên-03b988b)
 
-Đợt `b19b170` có ba PDF, khớp đủ 42 khối. Sáu mốc dừng kiểm được đều đạt. Chỉ Bát canh để phần đạt liền mạch. Ba bản có thể đọc đều ngắn hơn 120 giây. A/B đủ 5/5 điểm dừng trên đề xuất cuối, chưa có bản áp dụng. Khớp 78 lần gọi có phản hồi với 164 quan sát Langfuse. Xem từng ca để phân biệt lỗi dàn cảnh và lỗi dựng thoại.
+Trên 03b988b, Chiếc cúc áo và Bát canh để phần khớp đủ 26 khối trong hai PDF. Bát canh để phần là ca liền mạch duy nhất. Cả hai còn ngắn. Chiếc khóa kéo bị từ chối do dấu tiếng Việt. Các phim còn lại có lỗi trước Writer. Giữ #385 ở dạng nháp.
 
 | Bản dev | PDF khớp | Liền mạch | Đủ 2–3 phút / bản đo được | Cắt đúng ở PDF | Chưa rõ trên PDF | HTTP 503 | Yêu cầu khớp trace |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -15,6 +15,7 @@ Ngày 13/12/2026 · [#353](https://github.com/thomasMinh1995/firstframe-ai/issue
 | `c10ace5` | 3/6 | 1/6 | 0/3 | 5/13 | 7/13 | 5 | 73/73 |
 | `201cfd2` | 3/6 | 1/6 | 0/3 | 5/13 | 7/13 | 2 | 76/76 |
 | `b19b170` | 3/6 | 1/6 | 0/3 | 6/13 | 7/13 | 0 | 78/78 |
+| `03b988b` | 2/6 | 1/6 | 0/2 | 4/13 | 9/13 | 6 | 68/68 |
 
 Mỗi dòng là một đợt sáu dự án mới sau sửa. Cột 2–3 phút chỉ tính các phim có đủ bản đọc. Điểm dừng chưa xác minh được tách riêng. A/B đã dùng để sửa lỗi nên chỉ đo hồi quy. Các đợt khác nhau về mã sản phẩm và kết quả sinh. Không thể quy mọi thay đổi điểm số cho riêng một PR.
 
@@ -91,7 +92,7 @@ Trên trang 1, tình huống mở xuất hiện ở cảnh 1 khối 1–5, trở
 | Thoại và khoảng lặng | Có dấu hiệu | Hai cảnh im lặng. Độ tự nhiên của thoại không áp dụng. Cảnh 1 khối 3–7 có cử chỉ gợi ý nhưng thêm nhiều nhịp nhìn, hạ vai và thở chung chung. |
 | Hình ảnh kết và nhịp | Có dấu hiệu | Cảnh 2 khối 4–6 có chuẩn bị và cắt đúng, câu cuối bị tách thành một cụm lửng, sức nặng còn mỏng. |
 
-Dàn cảnh và Writer đều nhận mục tiêu 75 giây mỗi cảnh. PDF ghi mục tiêu 2–3 phút. Nhịp diễn ước tính 37–60 giây gồm 8–13 giây vào cảnh, 6–10 giây quan sát, 6–9 giây thử và dừng, 8–13 giây đáp lại, 4–7 giây điều chỉnh, 5–8 giây đi tới hình ảnh cuối. Chưa bấm giờ với diễn viên. Hai yêu cầu Writer chỉ cho chọn mã diễn xuất trong `details`, lần lượt 7 và 6 nhịp. Schema không có trường thoại. [Bộ dựng nhịp](../../backend/app/application/short_film_beats.py) ghép câu từ mẫu vào hành động đã có.
+Dàn cảnh và Writer đều nhận mục tiêu 75 giây mỗi cảnh. PDF ghi mục tiêu 2–3 phút. Nhịp diễn ước tính 37–60 giây gồm 8–13 giây vào cảnh, 6–10 giây quan sát, 6–9 giây thử và dừng, 8–13 giây đáp lại, 4–7 giây điều chỉnh, 5–8 giây đi tới hình ảnh cuối. Chưa bấm giờ với diễn viên. Hai yêu cầu Writer chỉ cho chọn mã diễn xuất trong `details`, lần lượt 7 và 6 nhịp. Schema không có trường thoại. [Bộ dựng nhịp](https://github.com/thomasMinh1995/firstframe-ai/blob/a9b0148e5b3e50bae71145ae366fbd8da5283960/backend/app/application/short_film_beats.py) ghép câu từ mẫu vào hành động đã có.
 
 Năm ca còn lại chưa có toàn bản. Bốn tiêu chí và thời lượng đều **chưa xác minh** ở từng ca. Cảnh đã viết dở của *Chậu húng qua ngưỡng cửa* chỉ dùng để bắt lỗi lặp.
 
@@ -160,7 +161,7 @@ Khớp 27/27 yêu cầu, 24/24 phản hồi có dữ liệu và 63 quan sát. C�
 
 Ở A, [Langfuse ghi hai lần chặn ở kiểm điểm cắt](assets/staging-353/cut-check.jpg), dù 6/6 yêu cầu HTTP 200. Story Plan giữ ba điểm dừng. Dàn cảnh đầu mất một nhịp bắt buộc ở cảnh 1 và thiếu thao tác ở cảnh 2. Bản sửa tập trung lặp điểm cắt cảnh 1. Bản sau bỏ lặp, giữ nguyên toàn bộ cảnh 3, khôi phục thao tác cảnh 2 và có đủ ba điểm cắt trên ứng viên. Cảnh 1 vẫn thiếu nhịp bắt buộc. Chưa có dàn cảnh áp dụng. Không cộng ba mốc ứng viên vào kết quả nghiệm thu.
 
-- [Bộ kiểm điều kiện trước hành động](../../backend/app/application/scene_evidence.py#L87-L100) báo thiếu thao tác ở cảnh 2 dù có cách diễn đạt tương đương. Phát lại ngoại tuyến giữ nguyên câu cho cùng lỗi. Chỉ đổi một động từ thành từ dùng trong yêu cầu thì lỗi chuyển thành thiếu điều kiện trước đó. Rút gọn cụm xen giữa chủ thể và hành động điều kiện thì bộ kiểm cho qua cả ứng viên, kể cả thiếu sót cảnh 1.
+- [Bộ kiểm điều kiện trước hành động](https://github.com/thomasMinh1995/firstframe-ai/blob/a9b0148e5b3e50bae71145ae366fbd8da5283960/backend/app/application/scene_evidence.py#L87-L100) báo thiếu thao tác ở cảnh 2 dù có cách diễn đạt tương đương. Phát lại ngoại tuyến giữ nguyên câu cho cùng lỗi. Chỉ đổi một động từ thành từ dùng trong yêu cầu thì lỗi chuyển thành thiếu điều kiện trước đó. Rút gọn cụm xen giữa chủ thể và hành động điều kiện thì bộ kiểm cho qua cả ứng viên, kể cả thiếu sót cảnh 1.
 - Ba đối chứng bỏ thao tác, đảo thứ tự hoặc phủ định thao tác đều bị chặn. Chỉ dùng bản sao trong bộ nhớ, không gửi biến thể cho model. Writer cảnh 3 vẫn chưa được kiểm trên lượt sinh mới.
 
 ### Đọc kết quả các lượt bổ sung
@@ -172,9 +173,9 @@ Tính riêng khối lượng kiểm, 20 dự án gồm 6 lượt chuẩn và 14 
 ## Đề xuất sau lượt chuẩn, trước các bản sửa P0
 
 1. Khóa điểm dừng ở Story Plan. Phân biệt hành động cuối với trạng thái đi cùng. So lại khi chuyển sang dàn cảnh và sau mỗi lần tự sửa.
-2. [Bộ đếm lượt kéo](../../backend/app/application/outline_cuts.py#L207-L224) trong ca 1 chỉ nhận câu bắt đầu bằng động từ ngay sau chủ thể. Kiểm lại cục bộ chỉ bắt 1 trong 3 lần vì bỏ qua “dùng tay kéo”. Tính cả số lần trong một câu và động từ có bổ ngữ. Giữ ca âm tính khi chỉ định kéo hoặc chưa kéo.
-3. [Phần sửa điểm cắt](../../backend/app/application/scene_suggestions.py#L88-L149) yêu cầu dừng trước mốc. Trong ca 4, phản hồi lần 5 đã có “Hà đặt chậu…”. Khi đổi “Hà” thành “Cô”, kiểm lặp không nhận ra đồng chủ thể nên ứng dụng ghép thêm “Cô đặt chậu…”. Chuẩn hóa chủ thể khi cảnh có một người. Kiểm đúng một lần trước khi trả `outline_ready`. Cả bộ kiểm cục bộ và phản hồi `outline_cut_review` đã bỏ lọt.
-4. [Kiểm thứ tự](../../backend/app/application/scene_evidence.py#L60-L83) cần xét hướng và đích đến khi brief đã khóa. Chỉ giữ một cảnh sau khi toàn bộ yêu cầu của cảnh đã qua kiểm. So lại cả nhịp nối sau khi ghép. Ở B, sự kiện `blocked` của bản đầu đã dẫn đến sửa đúng cảnh 1. Lần kiểm tiếp không bắt lỗi hướng ở cảnh được giữ.
+2. [Bộ đếm lượt kéo](https://github.com/thomasMinh1995/firstframe-ai/blob/a9b0148e5b3e50bae71145ae366fbd8da5283960/backend/app/application/outline_cuts.py#L207-L224) trong ca 1 chỉ nhận câu bắt đầu bằng động từ ngay sau chủ thể. Kiểm lại cục bộ chỉ bắt 1 trong 3 lần vì bỏ qua “dùng tay kéo”. Tính cả số lần trong một câu và động từ có bổ ngữ. Giữ ca âm tính khi chỉ định kéo hoặc chưa kéo.
+3. [Phần sửa điểm cắt](https://github.com/thomasMinh1995/firstframe-ai/blob/a9b0148e5b3e50bae71145ae366fbd8da5283960/backend/app/application/scene_suggestions.py#L88-L149) yêu cầu dừng trước mốc. Trong ca 4, phản hồi lần 5 đã có “Hà đặt chậu…”. Khi đổi “Hà” thành “Cô”, kiểm lặp không nhận ra đồng chủ thể nên ứng dụng ghép thêm “Cô đặt chậu…”. Chuẩn hóa chủ thể khi cảnh có một người. Kiểm đúng một lần trước khi trả `outline_ready`. Cả bộ kiểm cục bộ và phản hồi `outline_cut_review` đã bỏ lọt.
+4. [Kiểm thứ tự](https://github.com/thomasMinh1995/firstframe-ai/blob/a9b0148e5b3e50bae71145ae366fbd8da5283960/backend/app/application/scene_evidence.py#L60-L83) cần xét hướng và đích đến khi brief đã khóa. Chỉ giữ một cảnh sau khi toàn bộ yêu cầu của cảnh đã qua kiểm. So lại cả nhịp nối sau khi ghép. Ở B, sự kiện `blocked` của bản đầu đã dẫn đến sửa đúng cảnh 1. Lần kiểm tiếp không bắt lỗi hướng ở cảnh được giữ.
 5. Với A, nhận diện cách diễn đạt tương đương và cụm bổ nghĩa trong điều kiện. Bổ sung kiểm tra hành động ở đầu cảnh, giữ kiểm phủ định, sai chủ thể và đảo thứ tự. Dùng ví dụ phát triển mới, không đưa nguyên đáp án hồi quy vào quy tắc.
 6. Sau khi đạt kiểm liền mạch, phát triển diễn tiến và chỗ để nhân vật đáp lại nhau trong #357. Ưu tiên thay đổi hành vi làm quan hệ tiến triển. Không đặt hạn ngạch câu thoại hoặc kéo dài bằng cách thêm cử chỉ có sẵn.
 7. Với 503, ghi phân loại an toàn để người vận hành phân biệt tình trạng quá tải với sai schema. Chạy lại có kiểm soát sau khi dịch vụ ổn định, không tăng hạn mức hay gắn billing. Giữ #353 mở tới khi có đủ sáu bản, mốc A/B và phiếu đọc theo yêu cầu.
@@ -331,3 +332,27 @@ Mốc đúng ở Story Plan là 12/13, một chưa rõ. Đề xuất cuối đ�
 | Bát canh để phần | Cảnh 1 nhận ra phần để dành. Cảnh 2 khối 2–7 mẹ nhường, con chia lại, đặt và buông. Lời ở 3 và 5 còn kể lại việc. | Rõ · Rõ · Có dấu hiệu · Rõ | 2 câu, 3,87 s · 41–70 s |
 
 Chỉ 2/30 câu diễn trước hành động và 7/12 câu thoại tự chọn còn nguyên văn. Hai lời khóa cùng một câu mẫu đưa tổng số câu thoại lên 10. Không tính độ dài câu bị bỏ hoặc diễn biến sau điểm dừng vào thời lượng. Cả ba bản đều ngắn.
+
+### Đợt sáu trên 03b988b
+
+[Triển khai](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49125884201) · [Ảnh điểm dừng](assets/staging-353/staging-final.png) · [GIF đọc ba lớp](assets/staging-353/staging-final.gif)
+
+Khớp sáu trace, 177 quan sát, 68/68 lần gọi, 23 bản trung gian, 144.884 token, 0,0881032 USD tham khảo. Có 62 phản hồi thành công. Tiếp tục sáu lần sau 503, mỗi lần chờ 20 giây, không tạo lại dự án. Không gặp 400 hoặc 429. Billing tắt trước và sau khi chạy.
+
+| Ca | Gọi / 503 | Quan sát | Tạo nháp (s) | Token vào / ra | USD tham khảo | Bước cần xem đầu tiên |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Chiếc khóa kéo | 6 / 1 | 20 | 41,87 | 19.243 / 3.602 | 0,0147779 | Mục 6 chưa rõ câu hỏi chia tay. Hai dàn cảnh thô mất câu khóa, phục hồi đúng trước kiểm. Câu 4 cảnh 1 bị báo sai vì dấu tách rời. Phát lại NFC xác nhận lỗi so khớp. Chưa có bản áp dụng. |
+| Chiếc cúc áo | 21 / 2 | 46 | 125,52 | 23.664 / 2.958 | 0,0144942 | Plan mục 5 đã thiếu việc Huy giữ vạt theo v1, chi tiết không có trong brief. Các lần gọi 2 và 7 gặp 503. Dựng lại bỏ lượt xưng hô mơ hồ của Huy, chỉ còn giọng mẹ. |
+| Bát canh để phần | 21 / 0 | 39 | 90,51 | 24.274 / 3.122 | 0,0150872 | Không lệch mốc. Bản thô cảnh 1 câu 6 nhắc lại động tác nhấc ở câu 4. Không thấy đặt xuống ở giữa nên tính một lần. Cảnh 2 mẹ nhường, con mời lại và san canh trước khi buông. |
+| Chậu húng qua ngưỡng cửa | 5 / 0 | 16 | 19,75 | 18.152 / 2.924 | 0,0127556 | Dàn cảnh cảnh 2 đưa quy tắc xưng hô vào hành động và gật trước đề nghị. Sau sửa thiếu lời xác nhận và động tác đặt. Bị chặn dù câu cuối đúng. |
+| A | 7 / 1 | 23 | 48,18 | 19.769 / 4.950 | 0,0183057 | Plan đủ ba mốc. Dàn cảnh cảnh 1 câu 3 đồng ý quá sớm. Sau ghép còn lỗi thứ tự và thiếu thao tác thực ở cảnh 3. Bị chặn. |
+| B | 8 / 2 | 33 | 67,40 | 19.492 / 2.734 | 0,0126826 | Plan giữ thứ tự. Cảnh 1 câu 2–3 đã lộ trở ngại trước lần thử ở câu 4, hai lần sửa không khắc phục. Bị chặn. |
+
+Story Plan đạt 12 mốc và một chưa đủ căn cứ. Đề xuất có 13/13 điểm dừng nhưng còn sai ở phần dẫn tới mốc. Từ áp dụng qua Writer, bản chọn và PDF xác minh 4/13, còn 9 chưa kiểm. A/B có đủ 5/5 mốc trên plan và đề xuất, chưa có bản áp dụng. Liền mạch đạt một, trượt bốn, chưa xác minh một.
+
+| Ca | Mở, chuyển biến và kết trên bản chọn | Mạch · Tương tác · Thoại · Kết | Lời · Đọc · Tổng ước tính |
+| --- | --- | --- | --- |
+| Chiếc cúc áo | Cảnh 1 khối 3–5 Huy giữ cúc rồi buông. Cảnh 2 khối 2, 5 và 7 đều là mẹ nói. Khâu ở 4, dặn ở 5, đặt ở 6 rồi hỏi có mang áo, thiếu lựa chọn của Huy. | Có dấu hiệu · Chưa rõ · Có dấu hiệu · Có dấu hiệu | 3 câu, 8,31 s · 56–92 s |
+| Bát canh để phần | Một bát trống ở cảnh 1 khối 5 gợi phần để dành. Cảnh 2 khối 2–4 mẹ mời, đẩy bát rồi được mời lại. Khối 6–7 Vy chia và buông bát trước khi ăn. | Rõ · Rõ · Rõ · Rõ | 2 câu, 3,90 s · 57–94 s |
+
+Hai bản PDF mỗi bản một trang, lần lượt 12 và 14 khối. Bản chọn giữ nguyên 21/54 câu diễn mới và 4/7 câu thoại tự chọn. Tính thêm một câu khóa. Cả hai bản đọc đều ngắn.
