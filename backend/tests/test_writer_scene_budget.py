@@ -9,10 +9,11 @@ from test_projects import project_client  # noqa: F401
 from test_screenplay_writing import writing  # noqa: F401
 
 
+@pytest.mark.parametrize("backend", ["ollama", "gemini"])
 @pytest.mark.parametrize("essential_too_large", [False, True])
-def test_long_previous_scenes_keep_context_for_target_cut(writing, essential_too_large):
+def test_long_previous_scenes_keep_context_for_target_cut(writing, essential_too_large, backend):
     client, provider, project, _ = writing
-    provider.metadata = ProviderMetadata("ollama", "test-writer", {"num_ctx": 16384})
+    provider.metadata = ProviderMetadata(backend, "test-writer", {"num_ctx": 16384} if backend == "ollama" else {"max_output_tokens": 4096})
     url = f"/api/projects/{project['id']}"
     target_id = str(uuid4())
     target_source_id = str(uuid4())
@@ -54,6 +55,10 @@ def test_long_previous_scenes_keep_context_for_target_cut(writing, essential_too
         assert entry in request.input_text and padding not in request.input_text
         measured = len(request.input_text.encode()) + len(strict_json_instructions(request).encode())
         metadata = response.json()["screenplay_proposals"][-1]["parameters"]
-        assert measured == metadata["request_bytes"] <= metadata["request_budget_bytes"] == 11776
+        if backend == "ollama":
+            assert measured == metadata["request_bytes"] <= metadata["request_budget_bytes"] == 11776
+        else:
+            assert measured < metadata["request_bytes"] <= metadata["request_budget_bytes"] == 12000
+        assert metadata["original_request_bytes"] > metadata["request_budget_bytes"]
         assert metadata["context_compacted"]
     assert client.get(url).json()["screenplay"] == before["screenplay"]

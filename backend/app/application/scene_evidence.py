@@ -6,7 +6,7 @@ from app.application.review_opposition import normalized
 from app.application.screenplay_composition import sentences
 
 
-MOVE = r"(?:di chuyển|chuyển|dời|dịch|xê|đẩy|kéo|đưa)"
+MOVE = r"(?:di chuyển|dịch chuyển|chuyển|dời|dịch|xê|đẩy|kéo|đưa)"
 OBJECT = r"(?:(?:chiếc|cái|cuốn|quyển|tấm|một) )*"
 ACTOR = r"([\w]+(?: [\w]+){0,3}?)"
 PAIR = re.compile(
@@ -38,6 +38,8 @@ def events(text, pattern, actor=None):
 
 def movement(verb, noun):
     action = MOVE if verb in ("chuyển", "di chuyển", "dời", "dịch") else verb
+    if action == MOVE:
+        action = rf"(?:{MOVE}|nhấc(?= {OBJECT}{noun}(?: \w+){{0,2}} (?:ra )?khỏi\b))"
     return rf"{action} {OBJECT}{noun}"
 
 

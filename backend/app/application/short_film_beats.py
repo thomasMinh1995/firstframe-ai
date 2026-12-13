@@ -22,8 +22,15 @@ NUMBERED_STOP = re.compile(rf"\bcảnh ({NUMBER})(?: chỉ có [^.!?;\n]{{1,80}}
 FINAL_ACTION_STOP = re.compile(r"^\s*(?:dừng|cắt)(?: ngay)? (?:khi|lúc|ở|tại) ([^.!?;\n]+)", re.I)
 APPROVED_CUT = re.compile(r"\b(?:cắt|dừng|kết thúc) (?:đúng |ngay )?(?:ở |tại )?(?:nhịp|mốc|hành động) cuối (?:của )?cảnh\b", re.I)
 FINAL_QUOTE = re.compile(r'[“"]([^”"\n]+)[”"][.!?]?\s+(?:phim )?cắt (?:ngay )?sau (?:câu|lời thoại)', re.I)
-HAND_STOPS = (re.compile(r"\b(?:dừng|ngừng) (?:tay|lại)\b", re.I),
+HAND_STOPS = (re.compile(r"\b(?:(?:dừng|ngừng) (?:tay|lại)|khựng tay lại)\b", re.I),
               re.compile(r"\b(?:thả|buông|rời) tay\b", re.I))
+
+def performed_hand_stop(cue, action):
+    match = cue.search(action)
+    return bool(match and not re.search(
+        r"\b(?:chưa|không|sắp|sẽ|định|chuẩn bị)\s*$", action[:match.start()], re.I))
+
+
 CUT_NOTE = re.compile(r"^(?:cắt\b|câu thoại cuối\b|điểm dừng\b|[^.!?]{1,40}\bchưa trả lời\b)", re.I)
 ONLY_DIALOGUE = re.compile(r"\b(?:không (?:thêm )?(?:có )?(?:lời )?thoại ngoài|chỉ (?:có )?(?:một|1) câu|chỉ (?:có )?(?:câu|lời thoại) cuối)\b")
 SPOKEN_COORDINATION = re.compile(r"^[^.!?]{1,65} thống nhất bằng lời (?:cách|thời điểm|khi nào) [^.!?]+[.!?]$", re.I)
@@ -221,7 +228,7 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
     actions, closing = (_split_closing(source.action, closing_line, cast)
                         if closing_line else (sentences(source.action), None))
     stop = next((cue for cue in HAND_STOPS if cue.search(next(iter(stops), ""))), None)
-    if stop and [i for i, action in enumerate(actions) if stop.search(action)] != [len(actions) - 1]:
+    if stop and [i for i, action in enumerate(actions) if performed_hand_stop(stop, action)] != [len(actions) - 1]:
         raise SceneSourceConflict("Hãy đặt hành động dừng tay đã chốt ở đúng cuối diễn tiến cảnh.")
     if not actions or any('“' in action or '"' in action or any(quote in action for quote in quotes) for action in actions):
         raise SceneSourceConflict("Hãy tách hành động của cảnh và giữ câu kết ở đúng cảnh đã chốt.")

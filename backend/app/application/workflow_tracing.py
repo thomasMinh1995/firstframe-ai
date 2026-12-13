@@ -14,7 +14,7 @@ from uuid import uuid4
 
 from pydantic_core import to_json
 
-from app.application.ai_provider import strict_json_instructions
+from app.application.ai_provider import response_schema, strict_json_instructions
 from app.application.trace_policy import allowed_endpoint, export_fields, exporter, workflow_enabled
 from app.runtime import profile, release
 
@@ -250,7 +250,7 @@ class TracedStoryProvider:
             return self.provider.request_structured(request)
         instructions = strict_json_instructions(request)
         metadata = self.metadata
-        schema = request.response_model.model_json_schema()
+        schema = response_schema(request, metadata.provider)
         previous = trace.replays
         schema_json = json.dumps(schema, ensure_ascii=False, sort_keys=True)
         linked = workflow_enabled()

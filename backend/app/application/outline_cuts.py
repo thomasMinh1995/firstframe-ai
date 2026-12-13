@@ -1,13 +1,14 @@
 """Check explicit author cut instructions at the handoff into writing."""
 
 import re
+import unicodedata
 
 from app.application.film_duration import film_duration
 from app.application.review_opposition import contains, normalized
 from app.application.scene_evidence import dependency_problem
 from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
 from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
-from app.application.short_film_beats import FINAL_QUOTE, HAND_STOPS, NUMBERED_STOP, _split_closing
+from app.application.short_film_beats import FINAL_QUOTE, HAND_STOPS, NUMBERED_STOP, _split_closing, performed_hand_stop
 
 
 NUMBERED_SCENE = re.compile(rf"\bcảnh\s+({NUMBER})\b", re.I)
@@ -142,6 +143,17 @@ def repeats_placement(action, stop):
     return objects[0] == objects[1] and (destination + " ").startswith(surface + " ")
 
 
+def unaccented_repeat(text, beat):
+    # A replacement can lose all accents before the canonical final line is appended.
+    if not text.isascii() or beat.isascii() or "đặt " not in beat:
+        return False
+    folded = unicodedata.normalize("NFD", beat.replace("đ", "d")).encode("ascii", "ignore").decode()
+    phrase = folded.split("dat ", 1)[-1].replace(" xuong ", " ")
+    if re.search(r"\b(?:chua|khong|sap|se|dinh|chuan bi)\b", text):
+        return False
+    return bool(re.search(r"\bdat " + re.escape(phrase) + r"\b", text.replace(" xuong ", " ")))
+
+
 def repeats_cut(action, stop):
     """Match literal and narrowly recognizable Vietnamese variants of a performed cut."""
     text = normalized(action).rstrip(".!? ")
@@ -151,7 +163,7 @@ def repeats_cut(action, stop):
         return not re.search(r"\b(?:định|muốn|sẽ)\b", parts[0])
     modifiers = r"\b(?:vừa|nhanh chóng|lập tức) |(?<=dừng )(?:nỗ lực|việc) "
     plain_text, plain_beat = (re.sub(modifiers, "", value) for value in (text, beat))
-    if plain_text == plain_beat or contact_placement(action, stop):
+    if plain_text == plain_beat or contact_placement(action, stop) or unaccented_repeat(text, beat):
         return True
     principal, *state = re.split(r" và (?=giữ\b|vẫn\b|còn\b|chưa\b)", plain_beat, maxsplit=1)
     if state and OBJECT_CLASSIFIER.sub("", plain_text) == OBJECT_CLASSIFIER.sub("", principal):
@@ -192,6 +204,26 @@ def action_cut_problems(scenes, cuts, target):
     return problems
 
 
+def hand_stop_problem(actions, stop, cue, scene, texts):
+    matches = [i for i, action in enumerate(actions) if performed_hand_stop(cue, action)]
+    if matches != [len(actions) - 1]:
+        return True
+    names = [normalized(name) for name in cast_names([scene])]
+    actor = next((name for name in names if normalized(stop).startswith(name + " ")), None)
+    if not actor:
+        return False
+    ending = normalized(actions[-1])
+    if any(name != actor and ending.startswith(name + " ") and cue.match(ending[len(name) + 1:]) for name in names):
+        return True
+    if not re.search(rf"\b(?:{re.escape(actor)}|cô|anh|cậu) (?:kéo|giật) (?:hai|2) lần\b",
+                     normalized(" ".join(texts))):
+        return False
+    # Count separate attempts, not the noun "khóa kéo" or a character's dialogue.
+    pattern = rf"^(?:{re.escape(actor)}|cô|anh|cậu) (?:lại )?(?:kéo|giật)\b"
+    attempts = [a for a in map(normalized, actions) if re.match(pattern, a)]
+    return len(attempts) > 2
+
+
 def outline_cut_problem(context, scenes, *, target=None, transitions=None):
     low, high = scene_count_bounds(context)
     if target is None and not low <= len(scenes) <= high:
@@ -219,6 +251,12 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None):
                     actions, _ = _split_closing(scene.action, quote, cast_names([scene]))
                 except SceneSourceConflict as error:
                     return f"Cảnh {index}. {error}"
+        if scene_action_cuts(cuts, index, len(scenes)) and any(
+            line.isascii() and len(line.split()) >= 6
+            and re.search(r"\b(?:buoc vao|nhin thay|di chuyen|ha tay|nhac len)\b", normalized(line))
+            for line in actions
+        ):
+            return f"Cảnh {index}. Viết lại diễn tiến tiếng Việt có dấu trước mốc dừng."
         if has_cut_direction(actions):
             return f"Cảnh {index}. Hãy bỏ chỉ dẫn viết hoặc điểm cắt khỏi phần diễn tiến."
         if (scene_action_cuts(cuts, index, len(scenes)) and film_duration(context.idea, context.constraints)
@@ -227,10 +265,9 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None):
         stops = [beat for text in texts for number, beat in NUMBERED_STOP.findall(text)
                  if (int(number) if number.isdecimal() else WORDS[number.casefold()]) == index]
         for cue in HAND_STOPS:
-            if any(cue.search(stop) for stop in stops):
-                matches = [i for i, action in enumerate(actions) if cue.search(action)]
-                if matches != [len(actions) - 1]:
-                    return f"Cảnh {index}. Hãy kết cảnh ngay khi {next(stop for stop in stops if cue.search(stop))}."
+            for stop in stops:
+                if cue.search(stop) and hand_stop_problem(actions, stop, cue, scene, texts):
+                    return f"Cảnh {index}. Hãy giữ đúng người, số lần thao tác và kết cảnh ngay khi {stop}."
     issue = dependency_problem(scenes, scene_requirements(context), target, transitions)
     if issue:
         return issue

@@ -17,6 +17,7 @@ from app.api.routes import projects, screenplays
 
 @pytest.mark.parametrize(("choice", "target", "label"), [
     ("Thời lượng mục tiêu: 120 giây.", 120, "2:00"),
+    ("Thời lượng mục tiêu: 150 giây.", 150, "2:30"),
     ("Thời lượng mục tiêu: 180 giây.", 180, "3:00"),
     ("Phim ngắn 2–3 phút.", 150, "2:00–3:00"),
     ("Phim ngắn 2 phút 15 giây.", 135, "2:15"),

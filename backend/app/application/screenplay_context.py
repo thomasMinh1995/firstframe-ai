@@ -1,5 +1,9 @@
 """Bound text requests without silently dropping the author's source."""
-from app.application.ai_provider import ProviderRequestError, StructuredProvider, StructuredRequest, strict_json_instructions
+import json
+
+from app.application.ai_provider import (
+    ProviderRequestError, StructuredProvider, StructuredRequest, response_schema, strict_json_instructions,
+)
 
 
 SCREENPLAY_OUTPUT_TOKENS = 4096
@@ -15,9 +19,16 @@ class ScreenplayContextTooLarge(ProviderRequestError):
 
 def request_context_size(request: StructuredRequest, provider: StructuredProvider) -> tuple[int, int]:
     # Leave room for the response and chat-template overhead.
-    context_limit = provider.metadata.parameters.get("num_ctx", 16384)
+    context_limit = provider.metadata.parameters.get("num_ctx")
+    if context_limit is None and provider.metadata.provider != "gemini":
+        context_limit = 16384
     budget = min(12000, max(0, context_limit - SCREENPLAY_OUTPUT_TOKENS - 512)) if isinstance(context_limit, int) else 12000
-    return len(request.input_text.encode("utf-8")) + len(strict_json_instructions(request).encode("utf-8")), budget
+    size = len(request.input_text.encode()) + len(strict_json_instructions(request).encode())
+    if provider.metadata.provider == "gemini":
+        # Conservative application cap in bytes, not a model token estimate.
+        schema = response_schema(request, "gemini")
+        size += len(json.dumps(schema, ensure_ascii=False, separators=(",", ":")).encode())
+    return size, budget
 
 
 def check_context_budget(request: StructuredRequest, provider: StructuredProvider) -> None:

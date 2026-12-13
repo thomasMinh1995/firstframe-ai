@@ -158,13 +158,14 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
         request = replace(request, input_text=json.dumps(data, ensure_ascii=False, separators=(",", ":")))
     compacted = False
     size, budget = request_context_size(request, provider)
+    original_bytes = size
     if size > budget and not (paced or composed):
         request = compact_scene_request(request, script, position)
         compacted = True
         size, budget = request_context_size(request, provider)
     check_context_budget(request, provider)
     parameters = {**proposal.parameters, "request_bytes": size, "request_budget_bytes": budget,
-                  "context_compacted": compacted}
+                  "context_compacted": compacted, "original_request_bytes": original_bytes}
     if scene_seconds is not None:
         parameters["target_scene_seconds"] = scene_seconds
     result = provider.request_structured(request)
