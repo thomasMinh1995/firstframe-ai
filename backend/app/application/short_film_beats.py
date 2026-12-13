@@ -153,9 +153,33 @@ def _leading_actor(text, cast):
                  if re.match(r"^" + re.escape(normalized(name)) + r"(?!\w)", normalized(text))), None)
 
 
+def direct_permission(action, cast):
+    """Recognize a spoken request, keeping any visible lead with its named speaker."""
+    if len(cast) != 2:
+        return None
+    match = re.fullmatch(
+        r"(.+?) (?:(?:rồi|và) )?(?:khẽ )?(?:nói|hỏi)[:,]? "
+        r"((mẹ|ba|bố|cha) cho (?:phép )?con [^,:;.!?]+ (?:nhé|nha|ạ|được không)[.!?])", action, re.I)
+    if not match or not (speaker := _leading_actor(match[1], cast)):
+        return None
+    lead, words, address = match.groups()
+    if normalized(lead) != normalized(speaker):
+        listener = next((name for name in cast if name != speaker), None)
+        if not listener or not re.fullmatch(
+            rf"{re.escape(speaker)} (?:ngước nhìn|nhìn(?: lên| sang)?|quay sang) "
+            rf"(?:{re.escape(listener)}|{address})", lead, re.I,
+        ):
+            return None
+    prefix = "" if normalized(lead) == normalized(speaker) else lead + "."
+    return prefix, WrittenDialogue(kind="dialogue", speaker=speaker, text=words[0].upper() + words[1:])
+
+
 def _reported_lines(actions, cast):
     lines = {}
     for index, action in enumerate(actions[:-1]):
+        if request := direct_permission(action, cast):
+            lines[index] = request
+            continue
         speech = re.fullmatch(r"(.+?)\s+(?:(?:và|rồi) )?(?:cất tiếng )?(?:nói|hỏi|đáp|trả lời)\s*:\s*(.+)", action, re.I)
         words = None
         if not speech:
