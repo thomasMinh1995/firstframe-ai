@@ -2,7 +2,7 @@
 
 import re
 
-from app.application.review_opposition import normalized
+from app.application.review_opposition import contains, normalized
 from app.application.scene_count import WORDS
 from app.application.screenplay_composition import sentences
 
@@ -84,6 +84,34 @@ def movement(verb, noun):
 
 
 OBSTRUCTION = r"(?:chắn|che|vướng|cản|phủ|đổ bóng)"
+
+
+def solo_to_joint(idea, actor, first, second):
+    """Carry over adjacent author sentences only when both people and the shared prop match."""
+    name = normalized(actor)
+    if not re.fullmatch(r"\w+(?: \w+){0,2}", name) or contains(name, "và"):
+        return
+    solo = re.escape(name)
+    approach = re.compile(
+        rf"^{ACTOR}(?:, (?:mẹ|ba|bố|cha|con) {solo},)? "
+        rf"(?:nhìn )?thấy (?:{solo}|con) (?:đang|vẫn|còn) (?:giữ|đỡ|nâng) {OBJECT}(\w+) "
+        r"(?:và|rồi|liền) (?:bước |đi )?(?:đến|tới|sang|lại gần) (?:giúp|đỡ)\.$"
+    )
+    lines = sentences(idea)
+    found = [(i, m) for i, line in enumerate(lines) if (m := approach.fullmatch(normalized(line)))]
+    if len(found) != 1 or not found[0][0]:
+        return
+    index, match = found[0]
+    other, prop = match.groups()
+    held = rf"\b(?:vẫn|còn|đang) (?:giữ|đỡ|nâng) {OBJECT}{re.escape(prop)}\b"
+    if (contains(other, name) or PENDING.search(other) or not contains(" ".join(second), other)
+            or not any(re.search(held, normalized(rule)) and not re.search(
+                r"\b(?:chưa|không|buông|thả|rời)\b", normalized(rule)) for rule in first)):
+        return
+    obstacle = lines[index - 1]
+    failed = rf"^{OBJECT}{re.escape(prop)} {OBSTRUCTION} [\w ]{{1,48}} khi (?:{solo}|cô|anh) {MOVE} một mình\.$"
+    if re.fullmatch(failed, normalized(obstacle)) and not PENDING.search(normalized(obstacle)):
+        return obstacle, lines[index]
 
 
 def attempted_movement(idea, rule):

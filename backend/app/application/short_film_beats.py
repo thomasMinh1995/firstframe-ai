@@ -114,7 +114,14 @@ class ShortFilmBeats:
             if not preserves_cut(details):
                 details = [""] * len(details)
         blocks, used = [], self.used_cues.copy()
+        room = (200 - len(self.actions) - bool(self.closing) - sum(map(len, dialogue.values()))
+                + len(self.spoken_beats) - sum(bool(prefix) for prefix, _ in self.reported.values()))
         for index, (cue, action) in enumerate(zip(output.details, self.actions, strict=True)):
+            standalone = (index in self.authored_speech or
+                          (index in self.reported and not self.reported[index][0]))
+            if standalone and room > 0 and details[index].strip():
+                blocks.append({"kind": "action", "text": details[index].strip()})
+                room -= 1
             blocks.extend(dialogue.get(index, []))
             if index in self.authored_speech:
                 blocks.append(self.authored_speech[index].model_dump())
@@ -296,25 +303,27 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
         "minItems": len(actions), "maxItems": len(actions),
     }))
     entry = next((b.text for b in reversed(previous) if b.kind == "action"), "")
-    beats = timed_beats(actions, cast, seconds, not position, final, entry)
-    scene_limits = source.keep_or_avoid
-    instructions = proposal.instructions
-    prompt = DIRECTION
-    spoken_beats = {index for index, action in enumerate(actions[:-1]) if SPOKEN_COORDINATION.fullmatch(action)}
-    positions = []
     seen = {name for name in cast if contains(entry, normalized(name))}
     if position and re.search(r"\b(?:cô|anh|cậu|ông|bà)\b", normalized(entry)):
         prior = cast_names([outline.scenes[position - 1]])
         if len(prior) == 1 and not re.search(r"\b(?:rời|đi khỏi|bước ra)\b", normalized(entry)):
             seen.update(name for name in cast if normalized(name) == normalized(prior[0]))
+    beats = timed_beats(actions, cast, seconds, not position, final, entry, seen)
+    scene_limits = source.keep_or_avoid
+    instructions = proposal.instructions
+    prompt = DIRECTION
+    spoken_beats = {index for index, action in enumerate(actions[:-1]) if SPOKEN_COORDINATION.fullmatch(action)}
+    for index in spoken_beats:
+        beats[index]["reaction_slots"] = 0  # The two spoken turns occupy this beat.
+    positions = []
     authored_speech = {}
     cooperation = {}
     reported = _reported_lines(actions, cast)
     silent = quiet_scene([*texts, scene_limits, instructions], position, ONLY_DIALOGUE)
     if reported and silent:
         raise SceneSourceConflict("Dàn cảnh có lời thoại tại nhịp yêu cầu im lặng. Hãy kiểm tra lại.")
+    voices, addresses = _speech_roles(proposal, cast, texts) if len(cast) == 2 else ({}, {})
     if len(cast) == 2 and not silent:
-        voices, addresses = _speech_roles(proposal, cast, texts)
         for _, line in reported.values():
             if wrong_voice(line.text, voices.get(line.speaker), addresses.get(line.speaker)):
                 raise SceneSourceConflict("Lời thoại trong dàn cảnh trái cách xưng hô đã chốt.")
@@ -343,7 +352,7 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
             raise SceneSourceConflict("Thiếu vị trí cho hai người thỏa thuận trước khi phối hợp.")
         positions = sorted(required)
         cooperation = {}
-    speech_context = {}
+    speech_context = {"speaker_addresses": addresses} if addresses else {}
     brief = texts
     for quote in quotes:
         scene_limits = scene_limits.replace(quote, "[câu kết đã giữ]")
