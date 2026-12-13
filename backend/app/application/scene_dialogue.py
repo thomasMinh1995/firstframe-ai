@@ -93,7 +93,7 @@ def upcoming(action):
 
 def addressed_request(words, speaker, voice, address, cast, action):
     request = re.search(
-        r"\b(mẹ|ba|bố|cha|con) (?:cứ )?(?:(?:vào|sang|lại|đến|qua) (?:đây )?)?(ngồi|cầm (?:lấy|lên))\b",
+        r"\b(mẹ|ba|bố|cha|con) (?:cứ )?(?:(?:vào|sang|lại|đến|qua) (?:đây )?)?(ngồi|cầm (?:lấy|lên)|thử \w+|\w+ thử)\b",
         words,
     )
     if not request or (words.endswith("?") and not re.search(r"\b(?:đi|nhé|giúp|được không)\b", words)):
@@ -101,11 +101,11 @@ def addressed_request(words, speaker, voice, address, cast, action):
     if request[1] not in {voice, address}:
         return False
     actor = speaker if request[1] == voice else next((n for n in cast if n != speaker), "")
-    verb = request[2].split()[0]
+    verb = request[2].removeprefix("thử ").split()[0]
     # The invited person may first approach the seat within the same action.
     approach = r"(?:(?:bước |đi )?(?:vào|tới|đến|lại|sang|qua) (?:và |rồi )?)?" if verb == "ngồi" else ""
     return bool(actor and re.match(
-        rf"{re.escape(normalized(actor))} (?:(?:khẽ|từ từ|chậm rãi|đưa tay|cúi xuống) )?{approach}{verb}\b", action))
+        rf"{re.escape(normalized(actor))} (?:(?:khẽ|từ từ|chậm rãi|đưa tay|cúi xuống) )?{approach}(?:thử )?{verb}\b", action))
 
 
 def directs_lift(words, action, nod, address):
@@ -152,6 +152,27 @@ def narrates(words, voice, next_action):
         return True
     # A short offer, question or request can precede the work. Repeating its wording adds no turn.
     return len(job.split()) >= 3 and contains(next_action, job)
+
+
+def spoken_offer(text, speaker, source, slot):
+    """Remove a copied label only on a self-offer in the assigned voice. Keep validation downstream."""
+    voice = source["speaker_self_references"].get(speaker)
+    if voice not in FAMILY or normalized(speaker) in FAMILY:
+        return text
+    echo = re.fullmatch(
+        rf"{re.escape(speaker)} ((?:Đ|đ)ể {voice} ([^.,:;!?]+?) (?:ạ|nha|nhé|được không)[.!?])", text)
+    if not echo:
+        return text
+    job = normalized(echo[2])
+    if re.search(r"\b(?:rồi|và|sau đó|xong)\b", job):
+        return text
+    # A non-specific offer must refer to an object already seen, not a new event.
+    if not WORK.match(job):
+        offer = re.fullmatch(r"(?:tự )?lo (?:(?:chiếc|cái) )?(.+?) này", job)
+        seen = [source["entry_state"], *(b["action"] for b in source["approved_beats"][:slot])]
+        if not offer or not any(contains(s, offer[1]) for s in seen):
+            return text
+    return "Đ" + echo[1][1:]
 
 
 def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False):
