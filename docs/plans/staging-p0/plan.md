@@ -194,3 +194,12 @@ Sau #349, nền f1acb7c679a607dbeb3c7c6cb95a7fc1c49b3df9. Ngân sách 470 dòng.
 - Phục dựng đúng hash input, prompt, schema của yêu cầu Writer cảnh 2 bị HTTP 400. Gemini báo quá nhiều trạng thái. Chỉ bỏ maxItems của blocks trong responseJsonSchema cho HTTP 200, hợp lệ với Pydantic gốc. Khi tính thêm schema API, yêu cầu 12.704 byte giảm còn 7.514 sau thu gọn.
 - Thử riêng A3 với dàn cảnh hồi quy và trạng thái nối dựng từ hành động kết trước đó. Request 3.412 byte, 50 giây mục tiêu, giữ âm đầu, Gemini trả HTTP 200 và đủ 5 mã diễn xuất. Đây là phép thử riêng, không thay lượt staging mới của #353. Không công bố brief hoặc mã trace riêng.
 - Kiểm nhãn 120/150/180 giây qua PDF. Thời lượng diễn thử chỉ chấm khi có toàn bản theo #352 và #353.
+
+[PR #383](https://github.com/thomasMinh1995/firstframe-ai/pull/383) · 4/4 kiểm tra trên cdaaac34027ae830a24a1e1ee6406e1891e3b6e9, 325 dòng đã đối chiếu với GitHub. Squash vào dev ở dcce5bc224ad89ea49161fc6aa04ab62f1384f0e.
+
+### #352 · qa/verify-staging-brief-to-pdf → dev
+Base dcce5bc224ad89ea49161fc6aa04ab62f1384f0e. Đã xác nhận bật Gemini tạm thời, không gắn billing, 24 lần gọi và 98.304 token đầu ra mỗi lượt. Xác nhận billing và SHA, đăng nhập Google thường qua HTTPS, tạo dự án mới với brief gốc, kiểm tiếp tục sau khi tải lại. Không góp ý hay thay cảnh. Ghi rõ điểm bị chặn nếu thiếu PDF. Đối chiếu trace đã lọc, checkpoint, thứ tự, người nói, điểm cắt và PDF tải qua giao diện. Khôi phục cấu hình tắt sau kiểm. Chỉ lưu chứng cứ đã ẩn danh vào Git. RED/GREEN N/A vì chỉ thêm tài liệu. Kiểm liên kết, pytest, frontend và mobile trước PR.
+
+Kết quả [#352](../../testing/staging-352-brief-to-pdf.md) trên dcce5bc · Đã kiểm 6/6 bước và 15/15 khối PDF. Đạt mục tiêu kiểm qua giao diện, phát hiện một mốc trượt từ dàn cảnh và cảnh báo 429 ở bước góp ý cuối. Không lấy lượt này tính vào sáu ca #353. Kiểm riêng SHA, token, trình tự, ảnh chụp và GIF. Backend 1.315 đạt, 1 bỏ qua. Frontend 37 bộ và mobile 48/48 đạt.
+
+Khi khôi phục cấu hình tắt, lần triển khai thứ hai đầy ổ hệ thống. Dọn 12 image của sáu SHA cũ, giữ bản hiện hành và dự phòng. Không xóa volume. Kiểm lại ba dịch vụ, SQLite ở chế độ chỉ đọc, bản chọn, HTTPS và việc tắt AI. Chạy lại job triển khai lỗi để xác nhận quy trình tự động trước squash.
