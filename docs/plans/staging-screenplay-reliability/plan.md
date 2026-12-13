@@ -17,6 +17,21 @@ Ngày 13/12/2026. Nền dev `a9b0148e5b3e50bae71145ae366fbd8da5283960`. #356 và
 | [9](pr-9-body.md) | #357 | `fix/verify-performed-actions-before-reusing-scenes` | 440 | Sau 8, `python -m pytest -q tests/test_performed_action_handoff.py` · Giữ cảnh đủ mốc thay vì gọi sửa thừa. Bắt lặp, thiếu hướng và nhận diện đúng hành động ở câu tiếp theo. |
 | [10](pr-10-body.md) | #357 | `fix/align-spoken-cues-with-approved-actions` | 480 | Sau 9, `python -m pytest -q tests/test_dialogue_before_action.py` · Kiểm đúng người nói, thời điểm đồng ý và lời phối hợp đúng trước hành động, không lặp lời kể. |
 | [11](pr-11-body.md) | #357 | `fix/develop-two-way-reactions-within-scene-time` | 459 | Sau 10, `python -m pytest -q tests/test_two_way_scene_development.py` · Tái hiện phản ứng rỗng hoặc lời thoại kể lại việc vừa diễn. Tạo điều kiện cho tương tác hai chiều trước khi cắt. |
+| [12](pr-12-body.md) | #357 | `fix/keep-outline-directions-out-of-performed-actions` | 435 | Sau 11, `python -m pytest -q tests/test_outline_direction_handoff.py`. Chặn lời tóm tắt thay hành động, giữ đúng người dẫn câu kết. |
+| [13](pr-13-body.md) | #357 | `fix/time-replies-before-shared-actions` | 445 | Sau 12, `python -m pytest -q tests/test_timed_replies.py`. Lời mời sau khi đã ngồi, đề nghị làm việc đã làm và xác nhận ngay trước khi nhấc. |
+| [14](pr-14-body.md) | #357 | `fix/develop-timed-outlines-with-existing-cast-and-props` | 482 | Sau 13, `python -m pytest -q tests/test_timed_outline_continuity.py`. Đối chiếu yêu cầu tự động với thời lượng, nhân vật, dụng cụ và thứ tự tác giả đã chọn. |
+
+### Sau khi đọc đủ sáu ca c10ace5
+
+- Ba toàn bản khớp 42 khối, một ca liền mạch, thời lượng đọc ba ca đều ngắn. Ở ca 4, lần hai có lời yêu cầu giữ và xác nhận cho nhấc trước khi chuyển nhưng vẫn báo thiếu. Ở ca 3, lời mời đến sau khi ngồi và sau khi chia. Kiểm cả lời hợp lệ trước việc, sự từ chối và xưng hô, không tự tạo lời chấp thuận hoặc ép cả hai nói khi tác giả chưa yêu cầu.
+- Với phim có thời lượng, không gửi yêu cầu rút gọn cảnh hoặc kéo dài bằng các cử chỉ không có căn cứ. Kiểm cách dùng đúng tên người, không tự thêm vật vì động từ đã cho phép. Nếu đã có số vật dụng cụ thể, kiểm trường hợp tách nhầm một vật nguồn thành nhiều vật đích mới. Dùng tên và tình huống khác bộ chấm cho hồi quy.
+- Giữ nguyên các lỗi về bước làm sớm hoặc thiếu xác nhận. Không nới điều kiện về thứ tự để nâng số PDF. Tách lại lượt mới sau khi các PR phụ thuộc được squash, không thay model, quota, ngưỡng hay dùng nội dung kiểm riêng cho prompt. Nếu gặp giới hạn thì báo kết quả thực tế, giữ #385 nháp.
+
+### Phát hiện trên c10ace5 và cách kiểm tiếp
+
+- Nền `c10ace5d043fff44257c3da766f49ba75e8e48cb` sau #396. Giữ release này trong suốt đợt đo. Ở ca đầu, dàn cảnh thô lần một đã có hành động trước câu kết nhưng lời dẫn “cất lời hỏi” không được nhận. Lần hai chép chỉ dẫn đánh số cảnh vào hành động. Bộ kiểm, Writer và PDF đều giữ dòng thừa dù kết vẫn dừng đúng.
+- Đỏ trên dev khi lời nhắc có số cảnh lọt qua, hoặc lời dẫn hợp lệ của đúng người buộc phải sinh lại. Dùng ví dụ khác phim đo, giữ cả ca âm tính. Xanh khi câu cuối chỉ xuất hiện một lần, kèm cử chỉ đã duyệt nếu có. Chặn bên sai, nhiều người, phần hành động bị bỏ qua, chỉ dẫn lẫn trong câu và cảnh phải giữ im lặng. Không tự xóa một hành động chưa kiểm hoặc điền lời nói mới.
+- Khi sửa riêng cảnh sai, đối chiếu nguyên vẹn cảnh tốt và chuyển cảnh. Phát lại dữ liệu cũ ở máy QA để so đầu vào, bản đã áp dụng và khối cuối. Phân biệt với phim sinh mới. Chỉ squash sau khi đợt đang chạy kết thúc, đúng SHA, CI đạt. Giữ tiêu chí gốc của #385.
 
 ### Kết quả 3470629 và phần sửa tiếp
 
@@ -72,3 +87,5 @@ Giới hạn 499 dòng mỗi PR. Nếu cần chia, cập nhật kế hoạch và
 - [#394](https://github.com/thomasMinh1995/firstframe-ai/pull/394) · #357 · 325 dòng. Đã so toàn bộ diff, kiểm phản hồi và CI tại `af8358a76ab23a80da162da837aee57f3fbbbdd7`. Đã squash và [deploy staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49104731037) trên `6800eb50e76c98cd16f6deccbaffa54ec58e967e`, nền PR tiếp theo. Đạt 70/70 tình huống giao cảnh, 4 kiểm tra PR và 3 workflow dev. HTTPS 200/200/401. Đã đối chiếu bản lưu để loại trường hợp sửa thừa, tiếp tục kiểm thoại trên nền này.
 
 - [#395](https://github.com/thomasMinh1995/firstframe-ai/pull/395) · #357 · 474 dòng. Đã so toàn bộ diff, kiểm phản hồi và CI tại `28555ad43ef9b9e397536d8d97e3718cc3217afe`. Đã squash và [deploy staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49107038543) trên `5dad57b55990fccdeda4cc27ba6f55c0f3a7b3bf`, nền PR tiếp theo. Đối chiếu lại ca 4, A và B đã lưu. Lời phối hợp đứng trước hành động, không lặp. A vẫn phải dừng khi hành động đến sớm. Đo lại bằng lượt mới ở #385.
+
+- [#396](https://github.com/thomasMinh1995/firstframe-ai/pull/396) · #357 · 407 dòng. Đã so toàn bộ diff, kiểm phản hồi và CI tại `3bff60331402a066c47524a138d293e5ecdb5b71`. Đã squash và [deploy staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49108558020) trên `c10ace5d043fff44257c3da766f49ba75e8e48cb`, nền PR tiếp theo. Dùng chính bản này cho cả lượt sáu ca, không thay đổi triển khai khi đang chạy. Đã kiểm từng nguồn có thể đối chiếu, lưu tách biệt với lượt trước.

@@ -49,7 +49,9 @@ A solo scene can change how the same person approaches the task. Show how the wo
 Use cut_seconds for the single locked closing beat. Prepare its meaning with an earlier detail.
 Write concrete playable actions in separate sentences. Estimate time by performing each action.
 Never fill a budget by repeating an attempt, adding a speaker or prop, or narrating the instructions.
-Do not put seconds, act labels or rehearsal notes in action. Keep silence and unanswered questions.
+Do not put seconds, act labels or rehearsal notes in action.
+Write the actions themselves, never a numbered scene heading or a copied summary from author_scene_requirements.
+Leave the reserved closing line and its speech tag to the app. Keep silence and unanswered questions.
 Name the exact part of a prop that moves. If a fastener jams, action on the fastener does not imply moving the whole prop.
 Append-only requirements (do not apply these requirements to list/develop):
 For append mode, reference_scenes are read-only context, not scenes to return. insertion_context

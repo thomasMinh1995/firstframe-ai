@@ -22,6 +22,7 @@ from app.application.outline_cuts import (
 from app.application.review_opposition import normalized
 from app.application.scene_evidence import restore_observation
 from app.application.scene_development import scene_pacing
+from app.application.short_film_beats import matches_closing_cue
 from app.application.screenplay_composition import cast_names, sentences
 from app.application.scene_count import SceneCountConflict, scene_count_bounds
 
@@ -196,10 +197,7 @@ def _complete_cue(action, speaker, quote):
     verb = "hỏi" if quote.endswith("?") else "nói"
     tail = sentences(action)[-1].rstrip(" .:")
     if re.search(r"\b(?:hỏi|nói)$", tail, re.I):
-        gesture = (r"(?:nhìn|quay|ngước|cúi|hướng) "
-                   r"(?:(?!(?:và|rồi|nhưng|khi|để)\b)\w+ ){0,12}\w+(?:,|,? (?:và|rồi)) ")
-        cue = rf"{re.escape(speaker)} (?:{gesture})?{verb}"
-        if not re.fullmatch(cue, tail, re.I) or len(re.findall(r"\b(?:hỏi|nói)\b", tail, re.I)) != 1:
+        if not matches_closing_cue(tail, speaker, verb):
             return None
         action = action.rstrip(" .:")
     else:

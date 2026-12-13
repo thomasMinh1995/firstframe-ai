@@ -283,20 +283,41 @@ def _cue_options(action):
     return ("look", "notice", "angle", "shoulders", "quiet")
 
 
+def matches_closing_cue(cue, speaker, verb):
+    """A single visible gesture may introduce the reserved line, without a change of subject."""
+    gesture = (r"(?:nhìn|quay|ngước|cúi|hướng) "
+               r"(?:(?!(?:và|rồi|nhưng|khi|để)\b)\w+ ){0,12}\w+(?:,|,? (?:và|rồi)) ")
+    tag = rf"{re.escape(speaker)} (?:{gesture})?(?:(?:(?:khẽ|nhẹ nhàng) )?cất (?:tiếng|lời) )?{verb}"
+    return (bool(re.fullmatch(tag, cue, re.I))
+            and len(re.findall(r"\b(?:hỏi|nói)\b", cue, re.I)) == 1)
+
+
 def _split_closing(action, line, cast, texts=()):
     quoted = re.search(r'[“"]' + re.escape(line) + r'[”"]', action)
     if not quoted or any(not CUT_NOTE.search(beat) for beat in sentences(action[quoted.end():].lstrip(" ."))):
         raise SceneSourceConflict("Hãy ghi câu kết nguyên văn ở cuối diễn tiến cảnh, đúng điểm cắt đã chốt.")
     before = sentences(action[:quoted.start()])
     cue = before.pop() if before else ""
-    speech = re.search(r"\b(?:hỏi|nói)\b", cue, re.I)
+    speech = re.search(r"\b(?P<tag>(?:(?:khẽ|nhẹ nhàng) )?cất (?:lời|tiếng) )?(?:hỏi|nói)\b", cue, re.I)
     lead = cue[:speech.start()].rstrip(" ,:") if speech else ""
     lead = re.sub(r"\b(?:rồi|và)$", "", lead, flags=re.I).rstrip(" ,:")
     speaker = _leading_actor(lead, cast)
     if not speaker:
         raise SceneSourceConflict("Hãy ghi tên người nói trước câu kết để khớp với nhân vật của cảnh.")
+    voices, addresses = _family_roles(cast, texts, {}, {}) if len(cast) == 2 else ({}, {})
+    if speech and speech["tag"]:
+        verb = "hỏi" if line.endswith("?") else "nói"
+        address = normalized(cue[speech.end():]).strip(" .:")
+        listeners = {normalized(name) for name in cast if name != speaker}
+        if len(cast) == 2:
+            role = addresses.get(speaker)
+            listeners.update({role} if role else {"con", "mẹ", "bố", "ba", "cha"})
+            if "con" in listeners:
+                listeners.update({"con gái", "con trai"})
+        if ((address and address not in listeners)
+                or not matches_closing_cue(cue[:speech.end()], speaker, verb)):
+            raise SceneSourceConflict("Hãy tách rõ hành động và giữ đúng người nói câu kết.")
     if len(cast) == 2:
-        voices, _ = _family_roles(cast, texts, {}, {})
         for text in texts:
             if line not in text:
                 continue
