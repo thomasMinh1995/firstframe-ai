@@ -8,8 +8,11 @@ Ngày 13/12/2026. Nền dev `a9b0148e5b3e50bae71145ae366fbd8da5283960`. #356 và
 | --- | --- | --- | ---: | --- |
 | [1](pr-1-body.md) | #353 | `fix/resume-staging-drafts-after-gemini-unavailable` | 340 | `python -m pytest -q tests/test_draft_unavailable.py` · Phản hồi 503 rõ ràng hiện bị coi như lần gọi không rõ kết quả. Khi sửa, cho tiếp tục từ bản đã lưu có giới hạn, không gửi lại yêu cầu mơ hồ. |
 | [2](pr-2-body.md) | #353 | `fix/verify-scene-actions-before-preserving-cuts` | 466 | Sau 1, `python -m pytest -q tests/test_staging_scene_evidence.py` · Tái hiện sai thứ tự, lặp điểm cắt, bỏ sót tiền đề và bắt nhầm từ tương đương. Bảo toàn đúng cảnh đạt và kiểm lại sau ghép. |
-| [3](pr-3-body.md) | #356 | `fix/ground-story-plan-feedback-in-author-choices` | 458 | Sau sửa #353, `python -m pytest -q tests/test_critic_author_choices.py` · Kiểm trích dẫn sai nguồn, đề xuất trái ý tác giả, câu hỏi còn mở. So bảy kỳ vọng BK-07 hai lượt, tách nhãn và nội dung. |
-| [4](pr-4-body.md) | #357 | `fix/develop-scene-arcs-before-locked-cuts` | 480 | Sau #356, `python -m pytest -q tests/test_scene_development.py` · Tái hiện Writer thiếu diễn tiến. Kiểm thời lượng mục tiêu, hành động theo thứ tự, vai người nói, im lặng có chủ đích, không kể tiếp sau mốc cuối. |
+| [3](pr-3-body.md) | #356 | `fix/ground-story-plan-feedback-in-author-choices` | 319 | Sau sửa #353, `python -m pytest -q tests/test_critic_author_choices.py` · Kiểm trích dẫn sai nguồn, đề xuất trái ý tác giả, câu hỏi còn mở. Giữ giới hạn về im lặng hoặc thoại tự chọn ngay cả khi mô hình tự nhận góp ý an toàn. |
+| [4](pr-4-body.md) | #356 | `fix/verify-critic-edits-against-source-cards` | 447 | Sau 3, `python -m pytest -q tests/test_ordered_story_review.py` · Kiểm nhận xét của Qwen 3.5 tiếng Việt trên card gốc và kiểm hệ quả của bản sửa trước khi công bố. Đối chiếu bảy kỳ vọng BK-07 hai lượt, tách nhãn và nội dung. |
+| [5](pr-5-body.md) | #357 | `fix/develop-scene-arcs-before-locked-cuts` | 480 | Sau #356, `python -m pytest -q tests/test_scene_development.py` · Tái hiện Writer thiếu diễn tiến. Kiểm thời lượng mục tiêu, hành động theo thứ tự, vai người nói, im lặng có chủ đích, không kể tiếp sau mốc cuối. |
+
+Khi thử lại #291, Qwen có lúc đánh dấu nội dung chưa chắc chắn trong khi kết luận đạt. Một số trích dẫn đổi kiểu dấu nháy. Tách PR 3 thành kiểm nguồn dùng chung và PR 4 kiểm bản sửa của Qwen để có thể kiểm lại từng phần. Giữ #356 mở đến khi có cả lượt xác nhận.
 
 Giới hạn 499 dòng mỗi PR. Nếu cần chia, cập nhật kế hoạch và thêm mẫu trước khi mở PR. Không dùng dữ liệu đáp án để tạo quy tắc theo tên nhân vật hoặc theo từng đề. Dữ liệu hồi quy A/B chỉ lưu ở vùng QA.
 
@@ -24,3 +27,5 @@ Giới hạn 499 dòng mỗi PR. Nếu cần chia, cập nhật kế hoạch và
 ## Tiến độ trên dev
 
 - [#386](https://github.com/thomasMinh1995/firstframe-ai/pull/386) · #353 · 293 dòng. Đã so toàn bộ diff, kiểm phản hồi và CI tại `93a8dc515dee1985d9f8aa48c3e535364f77ab63`. Đã squash và [deploy staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49079123853) trên `dbe03c0d1ffc8080241d457150d7e01b647858c1`, nền PR tiếp theo. Bốn job PR và ba workflow trên dev đều đạt. HTTPS trả 200 cho trang chủ và health, 401 cho API AI chưa đăng nhập.
+
+- [#387](https://github.com/thomasMinh1995/firstframe-ai/pull/387) · #353 · 444 dòng. Đã so toàn bộ diff, kiểm phản hồi và CI tại `5a942fd3e9d31bed5875bab2c49a646d4da069af`. Đã squash và [deploy staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49080569052) trên `17ec3f8a898d73ec08a3698fcb8eaa2279b282de`, nền PR tiếp theo. Toàn bộ CI đạt. Phát lại dàn cảnh cũ bắt được hai cảnh lệch của B và phân biệt đúng lỗi từng cảnh của A.
