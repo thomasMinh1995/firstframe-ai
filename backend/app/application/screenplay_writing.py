@@ -28,7 +28,7 @@ from app.application.screenplay_composition import (
     speaker_voices, validate_required_request,
 )
 
-PROMPT_VERSION = "screenplay-scene-v45-approved-speech"
+PROMPT_VERSION = "screenplay-scene-v46-two-way-reactions"
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/screenplay_scene_prompt.md"
 
 

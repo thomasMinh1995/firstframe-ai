@@ -20,7 +20,10 @@ SCENE_HEADING = re.compile(
     rf"(?:^|(?<=[.!?;\n]))[ \t]*(?:(?:ở|trong|sang)\s+)?cảnh\s+({NUMBER})\b", re.I,
 )
 CUT = re.compile(r"\b(?:cắt|dừng|kết(?: thúc)?) (?:ngay )?(?:khi|lúc|ở|tại|sau)\b", re.I)
-ONLY_CAST = re.compile(rf"\bcảnh\s+({NUMBER}) chỉ có (.+?)(?: và (?:dừng|kết)|[.!?;\n]|$)", re.I)
+ONLY_CAST = re.compile(
+    rf"\bcảnh\s+({NUMBER}) chỉ có (?!hành động\b|âm thanh\b|khoảng lặng\b|(?:một|1) câu\b|(?:lời )?thoại\b)"
+    r"(.+?)(?: và (?:dừng|kết)|[.!?;\n]|$)", re.I,
+)
 SCOPED_ACTION_STOP = re.compile(
     r"(?:^|(?<=[.!?;\n]))\s*(?:cảnh )?(?:cắt|dừng|kết(?: thúc)?)(?: ngay)? (?:khi|lúc|ở|tại) ([^.!?;\n]+)", re.I,
 )
