@@ -31,6 +31,10 @@ COLLECTIVE_RELEASE = re.compile(
     r"\b(?:cả hai|hai người|hai bố con|hai cha con|hai mẹ con|họ)\s+"
     r"(?:(?:cùng|đồng thời) )?(?:buông|thả|rời) tay\b", re.I,
 )
+SCENE_NOTE = re.compile(
+    rf"(?:^|[.;!?\n])\s*(?:(?:ở|trong|sang)\s+)?cảnh\s+"
+    rf"(?!một\s+mình\b)(?:(?:thứ\s+)?{NUMBER}|đầu|cuối)\b", re.I,
+)
 OUTLINE_DIRECTION = re.compile(
     r"\b(?:chạm vào|ở đúng|gắn vào|đặt vào|chèn vào|viết) (?:câu|khối|dòng) cuối\b"
     r"|\b(?:mốc (?:cắt|dừng)|điểm cắt|điểm dừng của cảnh)\b|\b(?:chỉ dẫn|ghi chú) (?:cho |của )?writer\b", re.I,
@@ -257,7 +261,8 @@ def repeats_cut(action, stop):
 
 
 def has_cut_direction(actions):
-    return any(OUTLINE_DIRECTION.search(action) or SCOPED_ACTION_STOP.match(action) for action in actions)
+    return any(OUTLINE_DIRECTION.search(action) or SCOPED_ACTION_STOP.match(action) or SCENE_NOTE.search(action)
+               for action in actions)
 
 
 def action_cut_problems(scenes, cuts, target):
