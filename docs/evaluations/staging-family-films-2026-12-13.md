@@ -2,6 +2,24 @@
 
 Ngày 13/12/2026 · [#353](https://github.com/thomasMinh1995/firstframe-ai/issues/353) · [Deploy a9b0148](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49069151327/job/150938723207) · [Chạy qua giao diện ở #352](../testing/staging-352-brief-to-pdf.md)
 
+## Kết quả trên b19b170
+
+[Deploy từ dev](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49122148077) · [Bảng điểm dừng](assets/staging-353/score.png) · [GIF kỹ thuật, liền mạch và chất lượng](assets/staging-353/score.gif) · [Chi tiết lượt mới](#đợt-năm-trên-b19b170)
+
+Đợt `b19b170` có ba PDF, khớp đủ 42 khối. Sáu mốc dừng kiểm được đều đạt. Chỉ Bát canh để phần đạt liền mạch. Ba bản có thể đọc đều ngắn hơn 120 giây. A/B đủ 5/5 điểm dừng trên đề xuất cuối, chưa có bản áp dụng. Khớp 78 lần gọi có phản hồi với 164 quan sát Langfuse. Xem từng ca để phân biệt lỗi dàn cảnh và lỗi dựng thoại.
+
+| Bản dev | PDF khớp | Liền mạch | Đủ 2–3 phút / bản đo được | Cắt đúng ở PDF | Chưa rõ trên PDF | HTTP 503 | Yêu cầu khớp trace |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `e920c03` | 1/6 | 1/6 | 0/1 | 2/13 | 11/13 | 34 | 53/53 |
+| `3470629` | 3/6 | 2/6 | 0/3 | 6/13 | 7/13 | 9 | 79/79 |
+| `c10ace5` | 3/6 | 1/6 | 0/3 | 5/13 | 7/13 | 5 | 73/73 |
+| `201cfd2` | 3/6 | 1/6 | 0/3 | 5/13 | 7/13 | 2 | 76/76 |
+| `b19b170` | 3/6 | 1/6 | 0/3 | 6/13 | 7/13 | 0 | 78/78 |
+
+Mỗi dòng là một đợt sáu dự án mới sau sửa. Cột 2–3 phút chỉ tính các phim có đủ bản đọc. Điểm dừng chưa xác minh được tách riêng. A/B đã dùng để sửa lỗi nên chỉ đo hồi quy. Các đợt khác nhau về mã sản phẩm và kết quả sinh. Không thể quy mọi thay đổi điểm số cho riêng một PR.
+
+## Kết quả trước khi sửa P0
+
 **Lượt chuẩn ban đầu trên a9b0148.** Sáu lượt có một PDF khớp bản chọn. B giữ đúng cả hai điểm dừng nhưng sai thứ tự và hướng của hành động từ dàn cảnh. Năm lượt còn lại gián đoạn trước khi xuất. Ở [các lần bổ sung](#thử-lại-sau-gián-đoạn), Writer cảnh 2 của *Bát canh để phần* trả HTTP 200. A dừng trước Writer dù tất cả yêu cầu đều thành công. Giữ nguyên kết quả từng lượt.
 
 [GIF sáu trace](assets/staging-353/steps.gif) · [Writer mới lưu một cảnh](assets/staging-353/partial-writer.jpg) · [PDF sau lỗi góp ý](assets/staging-353/pdf.jpg)
@@ -163,7 +181,7 @@ Tính riêng khối lượng kiểm, 20 dự án gồm 6 lượt chuẩn và 14 
 
 ## Đánh giá lại sau khi sửa P0
 
-[14 lần triển khai theo thứ tự](assets/staging-353/workflow.gif) · [Các thay đổi của #357](assets/staging-353/workflow.png)
+[14 lần triển khai đầu](assets/staging-353/workflow.gif) · [Các thay đổi của #357](assets/staging-353/workflow.png) · [Ba lần triển khai #400–402](assets/staging-353/deployment.gif) · [Ảnh chốt #402](assets/staging-353/deployment.png)
 
 [Plan và kết quả từng PR](../plans/staging-screenplay-reliability/plan.md) · [#356](https://github.com/thomasMinh1995/firstframe-ai/issues/356) · [#357](https://github.com/thomasMinh1995/firstframe-ai/issues/357)
 
@@ -288,3 +306,28 @@ Nền [201cfd2](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/491
 | Chiếc khóa kéo | Cảnh 1 khối 3–5 xếp đồ, kẹt rồi dừng. Cảnh 2 khối 3–7 ba giúp, con góp tay, ba hỏi ở khối 8. Còn khó hiểu vì sao đi. | Có dấu hiệu · Rõ · Có dấu hiệu · Rõ | 1 câu, 1,27 s · 52–87 s |
 | Chiếc cúc áo | Cảnh 1 khối 3–4 thấy cúc lỏng rồi buông. Cảnh 2 khối 2–7 mẹ nhận ra, khâu, mời thử, đặt áo và hỏi. Huy không đáp bằng lời hay hành động trong cảnh 2. | Có dấu hiệu · Chưa rõ · Có dấu hiệu · Có dấu hiệu | 3 câu, 6,34 s · 53–88 s |
 | Bát canh để phần | Cảnh 1 khối 4 thấy bát trống. Cảnh 2 khối 3–8 con chia lại sau khi mẹ đẩy bát. Thừa một bát, lặp từ ở khối 4. Khối 7 chen giữa đặt và buông. | Rõ · Rõ · Chưa rõ · Có dấu hiệu | 3 câu, 8,91 s · 49–79 s |
+
+### Đợt năm trên b19b170
+
+[Triển khai](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49122148077) · [Ảnh điểm dừng](assets/staging-353/score.png) · [GIF đọc ba lớp](assets/staging-353/score.gif)
+
+Đối chiếu sáu trace, 164 quan sát, 78/78 lần gọi trả HTTP 200, 20/20 dàn cảnh trung gian, 147.047 token và 0,0842047 USD tham khảo. Không có lần gửi lại do lỗi dịch vụ. Đã kiểm Gemini không gắn billing trước và sau đợt.
+
+| Ca | Gọi / 503 | Quan sát | Tạo nháp (s) | Token vào / ra | USD tham khảo | Bước cần xem đầu tiên |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Chiếc khóa kéo | 23 / 0 | 41 | 99,79 | 25.769 / 3.309 | 0,0160032 | Dàn cảnh cảnh 1 câu 3–5 nêu chỗ mắc sau lần kéo thứ hai. Đáp án v1 yêu cầu lần đầu đã mắc, chi tiết không tách rõ trong brief. Câu cuối được đặt lại trước khi kiểm. |
+| Chiếc cúc áo | 20 / 0 | 38 | 86,34 | 23.998 / 3.377 | 0,0156419 | Story Plan mục 1 và 4 chưa thống nhất vị trí áo. Dàn cảnh giữ bàn nhưng thiếu Huy giữ vạt, một đòi hỏi riêng của đáp án. Writer đổi vai ở khối 2 cảnh 2. |
+| Bát canh để phần | 20 / 0 | 38 | 86,13 | 23.845 / 3.062 | 0,0148085 | Không thấy lệch mốc. Dàn cảnh cảnh 1 câu 2 và 5 gán sự mệt mỏi cho áo rồi lặp động tác cầm. Cảnh 2 dùng đúng hai bát. |
+| Chậu húng qua ngưỡng cửa | 5 / 0 | 16 | 19,81 | 17.855 / 2.650 | 0,0119815 | Dàn cảnh cảnh 2 câu 9 chứa chỉ dẫn. Bản sửa giữ nguyên cảnh 1 nhưng đánh mất việc đặt ở câu 8. Dừng đúng ở cổng kiểm. |
+| A | 5 / 0 | 15 | 19,75 | 18.918 / 3.008 | 0,0131954 | Bản đầu có ý định nhưng thiếu lời xin và đảo thứ tự ở cảnh 2. Bản sửa đã có lời xin gián tiếp ở câu 2. Bộ kiểm vẫn báo thiếu, chưa thể xác minh chặng sau. |
+| B | 5 / 0 | 16 | 19,59 | 18.439 / 2.817 | 0,0125742 | Plan giữ thứ tự, dàn cảnh cảnh 1 câu 2 tiết lộ trở ngại sớm. Sửa tự động giữ mốc cảnh 2 nhưng chưa sửa lỗi cảnh 1. Chặn trước Writer. |
+
+Mốc đúng ở Story Plan là 12/13, một chưa rõ. Đề xuất cuối đạt 12/13, trượt ở cảnh 2 của chậu húng. Áp dụng → Writer → bản chọn → PDF đều đạt 6/13, 7 chưa kiểm. A/B đúng 5/5 trên plan và đề xuất, chưa có mốc kiểm được sau đó. Đạt ba PDF khớp đủ 42 khối, ba trang. Bốn ca trượt liền mạch, một đạt, A chưa đủ căn cứ.
+
+| Ca | Mở, chuyển biến và kết trên bản chọn | Mạch · Tương tác · Thoại · Kết | Lời · Đọc · Tổng ước tính |
+| --- | --- | --- | --- |
+| Chiếc khóa kéo | Khối 3–5 cảnh 1 chậm cho thấy vướng. Cảnh 2 khối 1–7 ba nhận việc, 8–9 lặp kết quả rồi 10 hỏi. Hai câu ở 4 và 6 bình luận muộn. | Có dấu hiệu · Có dấu hiệu · Có dấu hiệu · Có dấu hiệu | 4 câu, 6,70 s · 41–68 s |
+| Chiếc cúc áo | Khối 4–5 cảnh 1 Huy thấy cúc lỏng. Khối 2 cảnh 2 mất câu Huy muốn tự làm, thay bằng mẹ thông báo sắp cầm kim. Khối 5–8 khâu, đặt, hỏi nhưng hai câu hỏi thiếu kết nối. | Có dấu hiệu · Chưa rõ · Chưa rõ · Có dấu hiệu | 4 câu, 10,33 s · 55–89 s |
+| Bát canh để phần | Cảnh 1 nhận ra phần để dành. Cảnh 2 khối 2–7 mẹ nhường, con chia lại, đặt và buông. Lời ở 3 và 5 còn kể lại việc. | Rõ · Rõ · Có dấu hiệu · Rõ | 2 câu, 3,87 s · 41–70 s |
+
+Chỉ 2/30 câu diễn trước hành động và 7/12 câu thoại tự chọn còn nguyên văn. Hai lời khóa cùng một câu mẫu đưa tổng số câu thoại lên 10. Không tính độ dài câu bị bỏ hoặc diễn biến sau điểm dừng vào thời lượng. Cả ba bản đều ngắn.
