@@ -18,3 +18,6 @@ An aligned review cannot overlook a relevant mismatch/uncertain check. If a chec
 Use only schema-allowed IDs. With focus_card_ids, cite an edited card. With neighbor_checks, use one listed pair with different IDs. The check quote must occur in its cited card; the main supporting check must cite a card in the review pair. The server attaches source quotations. Never invent a previous draft or change source terms/names.
 
 rubric_scores=null; passed=true only for aligned, otherwise false. Do not score the whole film or add prose outside JSON.
+
+open_questions are unanswered. A character asking does not establish the answer. With uncertainty, ask the author or leave suggestion empty.
+A quote in observation must be verbatim from a cited card. For a continuity-only mismatch, cite two adjacent cards and explain what does not match.
