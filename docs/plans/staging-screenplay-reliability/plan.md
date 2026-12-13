@@ -23,6 +23,16 @@ Ngày 13/12/2026. Nền dev `a9b0148e5b3e50bae71145ae366fbd8da5283960`. #356 và
 | [15](pr-15-body.md) | #357 | `fix/check-prop-transfers-and-invitations-before-action` | 375 | Sau 14, `python -m pytest -q tests/test_transfer_and_invitation_context.py`. Kiểm số vật ngay cả khi có loại từ và hướng chuyển khác. Không mời người kia làm một việc đã xong. |
 | [16](pr-16-body.md) | #357 | `fix/verify-permission-and-repeated-actions-before-writer` | 468 | Sau 15, `python -m pytest -q tests/test_scene_permission_sequence.py`. Nhận ra lời xin có người nói và cử chỉ, không bỏ qua việc thực hiện hai lần. Kiểm trước khi ghép và khi Writer mở bản lưu. |
 | [17](pr-17-body.md) | #357 | `fix/ground-scene-reactions-and-dialogue-in-the-brief` | 475 | Sau 16, `python -m pytest -q tests/test_performance_and_conversation.py`. Tách người nói và xưng hô khỏi lời dẫn. Nhịp im lặng phải nối được phản ứng và hành động. Không đếm câu hoặc thêm thời gian giả để đạt. |
+| [18](pr-18-body.md) | #357 | `fix/keep-requests-and-replies-with-the-right-speaker` | 438 | Sau 17, `python -m pytest -q tests/test_request_and_reply_ownership.py`. Phân biệt một người làm với hai người phối hợp. Nhận lời xin gián tiếp đủ căn cứ trước khi chờ trả lời. |
+
+### Phần sửa sau khi chấm b19b170
+
+Giữ riêng sáu kết quả trên `b19b170087b08abab319d9a2cf28b9ef6523b754`. Cả 78 lần gọi đều trả 200. Ba PDF khớp 42 khối nhưng chỉ một ca liền mạch. Cả ba ước dưới 90 giây. A/B có 5/5 mốc ở đề xuất cuối, chưa có bản áp dụng. Phát hiện hai lỗi cùng liên quan tới gán lời cho người nói.
+
+- Tái hiện bằng tên, vật và bối cảnh độc lập. RED khi lời của người đang đề nghị bị thay bằng câu mẫu của người làm một việc một mình. GREEN khi giữ đúng người, không làm mất lượt đáp, giữ đúng các trường hợp phối hợp thật, im lặng, câu khóa và thời điểm nói.
+- Đối chiếu lời xin được thuật kèm cử chỉ trước câu trả lời. Chỉ công nhận khi rõ hai người, đúng vai và đúng việc. Không suy từ ý muốn, lặp lời, câu phủ định hoặc khi có chủ thể khác. Dùng cùng cách kiểm khi chuyển sang Writer. Không thay một lời đã chốt hoặc gán thêm câu đồng ý.
+- Kiểm phần diễn trước hành động. Chỉ 2/30 câu diễn bổ sung từ mô hình còn nguyên văn trên 3 bản. Giúp mô hình viết nhiều câu ngắn diễn được ở một nhịp, tách phản ứng của người kia khỏi hành động đã có. Giữ ngân sách cũ và quy tắc kiểm mốc. Không thêm thao tác, tăng thời gian trên giấy hoặc đưa đáp án kiểm vào prompt.
+- Phát lại đầu ra cũ để kiểm từng lỗi, không tính vào đợt mới. Sau kiểm thử, tự review, CI và squash, nghiệm thu bằng sáu dự án mới. Giữ Gemini miễn phí và Langfuse, không góp ý thủ công. Không sửa tiêu chí v1. Chỉ ghi nhận sai biệt giữa brief và đáp án. Giữ [#385](https://github.com/thomasMinh1995/firstframe-ai/pull/385) nháp khi chưa đạt.
 
 ### Sau khi đọc đủ sáu ca 201cfd2
 
@@ -111,3 +121,5 @@ Giới hạn 499 dòng mỗi PR. Nếu cần chia, cập nhật kế hoạch và
 - [#400](https://github.com/thomasMinh1995/firstframe-ai/pull/400) · #357 · 173 dòng. Kiểm diff, các nhận xét và CI ở `d3ce8e0607d01e3421b508d4f912e2a74c26deeb`. Đã squash và [deploy staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49118091535) tại `b665c60ccfcc7e95a2d414090f6a44b05b3c8890`. Trên `201cfd2`, 34/53 kiểm thử mới đỏ. Sau sửa đạt 53/53, 662 kiểm thử liên quan và 2.319 kiểm thử backend. Kiểm cả số lượng đạo cụ và lời mời thực hiện lại thao tác vừa xong.
 
 - [#401](https://github.com/thomasMinh1995/firstframe-ai/pull/401) · #357 · 244 dòng. Kiểm diff, các nhận xét và CI ở `170605d12721f5dbe9227d9a4474f752f6fb7815`. Đã squash và [deploy staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49120190437) tại `f7b2d9aa16c1fad13cdfe5a980751a4957734522`. Trên `b665c60`, 31/75 kiểm thử mới đỏ. Sau sửa đạt 75/75, 836 kiểm thử liên quan và 2.394 kiểm thử backend. Kiểm lời xin kèm cử chỉ, phát hiện thao tác đã diễn ra và chặn trước Writer.
+
+- [#402](https://github.com/thomasMinh1995/firstframe-ai/pull/402) · #357 · 386 dòng. Kiểm diff, các nhận xét và CI ở `ba0e986e3d8e91a33e8eda07886539617ceb5a44`. Đã squash và [deploy staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49122148077) tại `b19b170087b08abab319d9a2cf28b9ef6523b754`. Trên `f7b2d9a`, 25/57 kiểm thử mới đỏ. Sau sửa đạt 57/57, 978 kiểm thử liên quan và 2.451 kiểm thử backend. Cả hai container đã chạy `b19b170`. Đối chiếu từng lượt trong [báo cáo sáu ca](https://github.com/thomasMinh1995/firstframe-ai/pull/385).
