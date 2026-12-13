@@ -174,3 +174,10 @@ Kiểm thêm trường hợp mất cả ID lẫn tệp trace trên `1c7250b1942d
 - Chạy CLI với hồ sơ hư cấu, kiểm tách biệt số không và số liệu thiếu, chạy lại toàn bộ backend, frontend và mobile. Giữ hồ sơ thật ngoài Git.
 
 Tại SHA trên, 26 ca ban đầu gồm `test_three_runs_compare_stops_quality_and_cost_without_dropping_failure` trượt vì thiếu `scripts.benchmark_diff`. Khi tự review đã bổ sung 10 ca đỏ cho tham số theo bước, lỗi, phiếu lẫn mẫu, dữ liệu nhạy cảm và điểm chưa đủ căn cứ. Sau sửa đạt 36/36, tổng 101/101 với metric, replay và hồ sơ. Kiểm CLI trên ba lượt hư cấu chấm bằng metric v1, sáu bước, hai PDF. Writer đổi model bị timeout vẫn nằm trong 3/3 hàng. Thiếu một điểm, một đánh giá chất lượng, một tổng token và một chi phí. Đã chạy backend 1.287 đạt, bỏ qua một ca lịch sử, frontend 37 bộ và mobile 48/48. Xem [hướng dẫn](../../testing/benchmark-diff.md).
+
+### #350 · fix/validate-scene-order-and-cut-evidence → dev
+Sau #349, nền f1acb7c679a607dbeb3c7c6cb95a7fc1c49b3df9. Ngân sách 470 dòng.
+1. RED với cảnh thiếu tiền đề, sai người, đảo thứ tự, lặp sớm và dẫn chứng sai.
+2. Kiểm yêu cầu theo số cảnh trước Writer trên đề xuất, chỉnh sửa và tự động. Giữ bản duyệt.
+3. Replay A/B và đối chứng, tách điểm reviewer khỏi kiểm bằng quy tắc, so hash Langfuse.
+4. Chạy hồi quy backend, frontend, mobile và rà diff trước PR.

@@ -4,6 +4,7 @@ import re
 
 from app.application.film_duration import film_duration
 from app.application.review_opposition import contains, normalized
+from app.application.scene_evidence import dependency_problem
 from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
 from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
 from app.application.short_film_beats import FINAL_QUOTE, HAND_STOPS, NUMBERED_STOP, _split_closing
@@ -191,7 +192,7 @@ def action_cut_problems(scenes, cuts, target):
     return problems
 
 
-def outline_cut_problem(context, scenes, *, target=None):
+def outline_cut_problem(context, scenes, *, target=None, transitions=None):
     low, high = scene_count_bounds(context)
     if target is None and not low <= len(scenes) <= high:
         return f"Dàn cảnh có {len(scenes)} cảnh. Brief yêu cầu {low}–{high} cảnh."
@@ -230,6 +231,9 @@ def outline_cut_problem(context, scenes, *, target=None):
                 matches = [i for i, action in enumerate(actions) if cue.search(action)]
                 if matches != [len(actions) - 1]:
                     return f"Cảnh {index}. Hãy kết cảnh ngay khi {next(stop for stop in stops if cue.search(stop))}."
+    issue = dependency_problem(scenes, scene_requirements(context), target, transitions)
+    if issue:
+        return issue
     problems = action_cut_problems(scenes, cuts, target)
     return " ".join(problems) if problems else None
 
