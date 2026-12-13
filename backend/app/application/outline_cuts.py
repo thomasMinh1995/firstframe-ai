@@ -5,7 +5,7 @@ import unicodedata
 
 from app.application.film_duration import film_duration
 from app.application.review_opposition import contains, normalized
-from app.application.scene_evidence import dependency_problem
+from app.application.scene_evidence import STOP, attempted_movement, dependency_problem, opening_request, pull_count
 from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
 from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
 from app.application.short_film_beats import FINAL_QUOTE, HAND_STOPS, NUMBERED_STOP, _split_closing, performed_hand_stop
@@ -55,6 +55,18 @@ def scene_requirements(context) -> dict[str, list[str]]:
             key = str(int(number) if number.isdecimal() else WORDS[number])
             if clause not in requirements.setdefault(key, []):
                 requirements[key].append(clause)
+    first = requirements.get("1", [])
+    heading = SCENE_HEADING.search(context.idea)
+    if first and heading and heading[1].casefold() in {"hai", "2"}:
+        if opening := context.idea[:heading.start()].strip():
+            first.insert(0, opening)
+    for rule in tuple(first):
+        if stop := STOP.search(normalized(rule)):
+            setup = attempted_movement(context.idea, stop)
+            if setup and not any(setup in text for text in first):
+                first.insert(0, setup)
+    if request := opening_request(context.idea, requirements):
+        requirements["1"].insert(0, request)
     return requirements
 
 
@@ -75,12 +87,12 @@ def cut_instructions(context):
     return locked
 
 
-def action_cuts(locks):
+def action_cuts(locks, *, include_hands=False):
     cuts = {}
     for key, clauses in locks.items():
         beats = [beat for clause in clauses for beat in (
             [stop for _, stop in NUMBERED_STOP.findall(clause)] + SCOPED_ACTION_STOP.findall(clause)
-        ) if not any(cue.search(beat) for cue in HAND_STOPS)]
+        ) if include_hands or not any(cue.search(beat) for cue in HAND_STOPS)]
         if beats:
             cuts[key] = list(dict.fromkeys(beats))
     return cuts
@@ -91,13 +103,35 @@ def scene_action_cuts(cuts, index, total):
     return list(dict.fromkeys([*stops, *cuts.get("final", [])])) if index == total else stops
 
 
-def authored_plan_sections(context):
+def story_cut_sources(context):
     requirements = scene_requirements(context)
     locks = cut_instructions(context)
-    cuts = action_cuts(locks)
+    low, high = scene_count_bounds(context)
+    # A synopsis and the separate instruction can name the very same final hand release.
+    final = locks.get("final", [])
+    if low == high == 2 and len(final) == 1 and (explicit := SCOPED_ACTION_STOP.match(final[0])):
+        for cue in HAND_STOPS:
+            if not (release := cue.search(normalized(explicit[1]))):
+                continue
+            actor = normalized(explicit[1])[:release.start()]
+
+            def same_release(text):
+                clause = SCOPED_ACTION_STOP.search(text)
+                if clause and (other := cue.search(normalized(clause[1]))):
+                    return normalized(clause[1])[:other.start()] == actor
+                return False
+
+            locks["2"] = [s for s in locks.get("2", []) if not same_release(s)]
+            requirements["2"] = [SCOPED_ACTION_STOP.split(s)[0].strip() if same_release(s) else s
+                                 for s in requirements.get("2", [])]
+    return requirements, locks, low, high
+
+
+def authored_plan_sections(context):
+    requirements, locks, low, high = story_cut_sources(context)
+    cuts = action_cuts(locks, include_hands=True)
     if not cuts:
         return {}
-    low, high = scene_count_bounds(context)
     scope = [requirements.get(str(index), []) for index in range(1, low + 1)]
     if low != high or low < 2 or not all(scope) or any(
         len(scene_action_cuts(cuts, index, low)) != 1 for index in range(1, low + 1)
@@ -133,7 +167,14 @@ def contact_placement(action, stop):
     return placed if surface == destination or same_area else None
 
 
-def repeats_placement(action, stop):
+def placement_actor(text, scene):
+    if getattr(scene, "characters", "") and len(names := cast_names([scene])) == 1:
+        return re.sub(r"^(?:cô|anh|cậu|ông|bà) (?=đặt |hạ )", lambda _: names[0] + " ", text, flags=re.I)
+    return text
+
+
+def repeats_placement(action, stop, scene=None):
+    action, stop = (placement_actor(text, scene) for text in (action, stop))
     placed, expected = PLACEMENT.search(action), PLACEMENT.search(stop)
     if not placed or not expected or normalized(action[:placed.start()]) != normalized(stop[:expected.start()]):
         return False
@@ -196,7 +237,7 @@ def action_cut_problems(scenes, cuts, target):
             continue
         for stop in scene_action_cuts(cuts, index, len(scenes)):
             beat = normalized(stop)
-            if actions[-1:] != [beat] or any(repeats_cut(action, stop) or repeats_placement(action, stop)
+            if actions[-1:] != [beat] or any(repeats_cut(action, stop) or repeats_placement(action, stop, scenes[index - 1])
                                              for action in actions[:-1]):
                 problems.append(f"Cảnh {index}. Hãy dùng đúng mốc kết ‘{stop}’ một lần, ở cuối diễn tiến.")
             elif any(beat in other and beat not in assigned for other, assigned in zip(actions_by_scene, expected)):
@@ -205,23 +246,30 @@ def action_cut_problems(scenes, cuts, target):
 
 
 def hand_stop_problem(actions, stop, cue, scene, texts):
+    actions = [re.sub(r'“[^”]*”|"[^"]*"', "", line) for line in actions]
     matches = [i for i, action in enumerate(actions) if performed_hand_stop(cue, action)]
     if matches != [len(actions) - 1]:
         return True
+    ending = normalized(actions[-1])
+    tail = ending[cue.search(ending).end():]
+    if re.search(r"\b(?:rồi|sau đó|tiếp đó|và (?:nhìn|bước|quay|nói|đáp|hỏi|trả lời))\b", tail):
+        return True
     names = [normalized(name) for name in cast_names([scene])]
+    if COLLECTIVE_RELEASE.search(stop) and not COLLECTIVE_RELEASE.search(actions[-1]):
+        pair = ending[:cue.search(ending).start()].strip().removesuffix(" cùng")
+        if len(names) != 2 or set(pair.split(" và ")) != set(names):
+            return True
     actor = next((name for name in names if normalized(stop).startswith(name + " ")), None)
     if not actor:
         return False
-    ending = normalized(actions[-1])
+    if ending.startswith("bàn tay ") and not re.match(rf"bàn tay (?:của )?{re.escape(actor)}\b", ending):
+        return True
     if any(name != actor and ending.startswith(name + " ") and cue.match(ending[len(name) + 1:]) for name in names):
         return True
     if not re.search(rf"\b(?:{re.escape(actor)}|cô|anh|cậu) (?:kéo|giật) (?:hai|2) lần\b",
                      normalized(" ".join(texts))):
         return False
-    # Count separate attempts, not the noun "khóa kéo" or a character's dialogue.
-    pattern = rf"^(?:{re.escape(actor)}|cô|anh|cậu) (?:lại )?(?:kéo|giật)\b"
-    attempts = [a for a in map(normalized, actions) if re.match(pattern, a)]
-    return len(attempts) > 2
+    return pull_count(actions, actor) != 2
 
 
 def outline_cut_problem(context, scenes, *, target=None, transitions=None):
@@ -248,7 +296,7 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None):
                 return f"Cảnh {index} dùng câu khóa của cảnh cuối. Hãy giữ câu đó ở đúng cảnh."
             if index == len(scenes):
                 try:
-                    actions, _ = _split_closing(scene.action, quote, cast_names([scene]))
+                    actions, _ = _split_closing(scene.action, quote, cast_names([scene]), texts)
                 except SceneSourceConflict as error:
                     return f"Cảnh {index}. {error}"
         if scene_action_cuts(cuts, index, len(scenes)) and any(
@@ -264,6 +312,8 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None):
             return f"Cảnh {index}. Hãy mô tả ý lời nói trong dàn cảnh để Writer viết câu thoại."
         stops = [beat for text in texts for number, beat in NUMBERED_STOP.findall(text)
                  if (int(number) if number.isdecimal() else WORDS[number.casefold()]) == index]
+        if index == len(scenes):
+            stops.extend(m[1] for text in texts if (m := SCOPED_ACTION_STOP.match(text)))
         for cue in HAND_STOPS:
             for stop in stops:
                 if cue.search(stop) and hand_stop_problem(actions, stop, cue, scene, texts):

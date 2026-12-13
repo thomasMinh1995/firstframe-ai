@@ -18,14 +18,16 @@ from app.application.film_duration import film_duration
 from app.application.progress import progress_step
 from app.application.provenance import scene_fields
 from app.application.short_film_beats import plan_short_film_scene
-from app.application.outline_cuts import action_cut_problems, action_cuts, cut_instructions, scene_action_cuts
+from app.application.outline_cuts import (
+    action_cut_problems, action_cuts, cut_instructions, outline_cut_problem, scene_action_cuts, story_cut_sources,
+)
 from app.application.screenplay_composition import (
     can_compose, cast_names, composition_request, direct_address_problem,
     preserve_continuation_actions, render_composition, required_request, speaker_addresses,
     speaker_voices, validate_required_request,
 )
 
-PROMPT_VERSION = "screenplay-scene-v41-bounded-target-context"
+PROMPT_VERSION = "screenplay-scene-v43-dialogue-timing"
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/screenplay_scene_prompt.md"
 
 
@@ -80,6 +82,11 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
         cuts = action_cuts(cut_instructions(context.context))
         locks = scene_action_cuts(cuts, position + 1, len(script.scenes))
         verified_cut = len(locks) == 1 and not action_cut_problems(script.source_outline.scenes, cuts, position + 1)
+        if duration and not verified_cut and position == len(script.scenes) - 1:
+            _, story_locks, _, _ = story_cut_sources(context.context)
+            hand_cuts = action_cuts(story_locks, include_hands=True)
+            verified_cut = (len(scene_action_cuts(hand_cuts, position + 1, len(script.scenes))) == 1
+                            and not outline_cut_problem(context.context, script.source_outline.scenes, target=position + 1))
         paced = plan_short_film_scene(proposal, source, target, position, verified_cut=verified_cut)
     unanswered = context.context.unanswered_questions()
     instructions = PROMPT.read_text(encoding="utf-8")
@@ -159,6 +166,13 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
     compacted = False
     size, budget = request_context_size(request, provider)
     original_bytes = size
+    if (size > budget and paced and "dialogue" in request.response_model.model_fields
+            and not json.loads(request.input_text)["required_coordination_after_action"]):
+        # Optional speech must not crowd out a complete approved scene.
+        paced = plan_short_film_scene(proposal, source, target, position, verified_cut=verified_cut, optional=False)
+        request = paced.request
+        compacted = True
+        size, budget = request_context_size(request, provider)
     if size > budget and not (paced or composed):
         request = compact_scene_request(request, script, position)
         compacted = True
@@ -192,7 +206,17 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
                 return proposal.model_copy(update={"scene": scene, "status": "ready", "model": result.model,
                     "parameters": parameters})
             if paced:
-                output = paced.render(result.output.model_dump())
+                def preserves_cut(details):
+                    # Validate only additions to the locked outline, with dialogue still at its original anchors.
+                    expanded = " ".join(d + a for d, a in zip(details, paced.actions, strict=True))
+                    if line := paced.closing:
+                        verb = "hỏi" if line.text.endswith("?") else "nói"
+                        expanded += f' {line.speaker} {verb}: “{line.text}”.'
+                    scenes = list(script.source_outline.scenes)
+                    scenes[position] = source.model_copy(update={"action": expanded})
+                    return not outline_cut_problem(context.context, scenes, target=position + 1)
+
+                output = paced.render(result.output.model_dump(), preserves_cut)
             elif composed:
                 output = render_composition(request.response_model.model_validate(result.output.model_dump()), beats, language, json.loads(request.input_text))
             else:

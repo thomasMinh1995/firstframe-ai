@@ -1,0 +1,12 @@
+Closes #356
+
+## Kiểm đoạn sửa trên card gốc và xác nhận lại BK-07
+
+- `fix/verify-critic-edits-against-source-cards` → dev ở SHA `3f8bf296aa429b518ecce5ef4e688693738ead22`, dự toán 447 dòng. Thực tế 471 dòng.
+- Nối tiếp #388. Đối chiếu #291 trên nền mới. Giữ schema cũ cho các model khác. Với Qwen 3.5 9B tiếng Việt, so lần lượt từng lựa chọn, chỉ nhận đoạn sửa khớp duy nhất với card chính, kiểm hệ quả trên câu sau khi sửa. Giữ phần hành động hợp lệ trước vi phạm. Hai điểm cắt mâu thuẫn rõ ràng được hỏi lại tại máy chủ. Không thay bản thảo hay áp dụng nhận xét tự động.
+- Đỏ bằng `python -m pytest -q tests/test_ordered_story_review.py` trên dev với 25 lỗi do thiếu schema và xử lý phản hồi này. Đỏ bổ sung trên bản thử khi đổi dấu nháy, chọn nhầm đích, sửa không đổi, lặp câu đã để mở hoặc bỏ cả hai hành động. Xanh 25/25 cùng kỳ vọng. Kiểm ghi, sửa dữ liệu và từ chối phản hồi tự mâu thuẫn.
+- BK-07 qua API với SQLite tạm, Qwen 3.5 9B Q4_K_M digest 56671c2ab938, không suy luận, nhiệt độ 0, ngữ cảnh 16.384, timeout 100 giây. Trên 3f8bf29 dùng adapter thử nghiệm để khớp 2 tham số sinh. Đúng 3/7 nhãn, 4 lần bị chặn. Một bản thử đúng nhãn 7/7 nhưng bỏ cả hành động hợp lệ. Bản cuối đúng 7/7 nhãn và 7/7 nội dung hiển thị ở cả hai lượt. Đã so mã băm chỉ dẫn, đầu vào và schema từng cặp. Có 6 lần gọi ở mỗi lượt do một trường hợp hỏi lại không cần dùng mô hình. Không sử dụng API Gemini trong phép đo này.
+- Bốn ca hồi quy bổ sung đúng 3/4 nhãn. Ở câu hỏi về cổng, mô hình chọn chưa rõ dù chưa có ai nhận. Không ép lên đạt. Chặn hỏi lại điều cần giữ kín. Với hai ca chi tiết tùy chọn ở bộ chính, mô hình ban đầu chọn tiêu đề hoặc logline. Ứng dụng dùng card có dẫn chứng ứng với lựa chọn cụ thể duy nhất.
+- Giới hạn ở những mâu thuẫn và lựa chọn có căn cứ trực tiếp. Dữ liệu thô của mô hình có thể chọn sai card, đề nghị xóa quá rộng hoặc gán sai nhãn. Chưa kết luận về chất lượng mọi mô hình hay toàn bộ nghiệp vụ góp ý.
+- Trong checkout sạch ở thư mục tạm, xác minh không có dotenv hoặc DB thật, đặt `PYTHON_DOTENV_DISABLED=1`. Dùng SQLite và fixture QA riêng. `python -m pytest -p no:cacheprovider -q -rs` đạt 1424, bỏ qua 1 hợp đồng cũ chỉ chạy ở e5198db, 7 cảnh báo.
+- Frontend dùng `npm ci --prefer-offline --no-audit --no-fund`, sau đó `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` đạt 37 suite. Kiểm trình duyệt 320 và 390 px đạt 48/48. Bỏ hai thay đổi tự sinh của Next. Kiểm `git diff --check origin/dev...HEAD` và `git diff --numstat origin/dev...HEAD` trước khi đẩy nhánh.

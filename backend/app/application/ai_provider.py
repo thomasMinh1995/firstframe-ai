@@ -21,6 +21,10 @@ class ProviderRequestError(ProviderError):
     """The provider request failed."""
 
 
+class ProviderUnavailableError(ProviderRequestError):
+    """The provider explicitly declined the request without producing a result."""
+
+
 class MalformedProviderResponseError(ProviderError):
     """The provider did not return the requested structured shape."""
 
@@ -45,6 +49,7 @@ class StructuredRequest:
     timeout_seconds: float | None = None
     prompt_name: str | None = None
     prompt_variant: str | None = None
+    think: bool | None = None
 
 
 @dataclass(frozen=True)

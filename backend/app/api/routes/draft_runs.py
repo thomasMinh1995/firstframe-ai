@@ -47,7 +47,10 @@ def brief(run):
                   continue_block_message=progress.CONTINUE_MESSAGES.get(reason))
     # Provider errors can contain prompts or raw model output. Keep them private.
     if result["error"] and not run.get("source_conflict"):
-        result["error"] = "Lượt tạo gặp lỗi. Phần đã lưu vẫn được giữ; hãy kiểm tra trạng thái trước khi tiếp tục."
+        if run["calls"] and run["calls"][-1].get("rejection") == "unavailable":
+            result["error"] = "Gemini tạm thời quá tải (503). Phần đã lưu vẫn được giữ."
+        else:
+            result["error"] = "Lượt tạo gặp lỗi. Phần đã lưu vẫn được giữ; hãy kiểm tra trạng thái trước khi tiếp tục."
     if result["review_error"]:
         result["review_error"] = (
             "Góp ý Story plan có liên kết card hoặc bước sửa không hợp lệ. "
