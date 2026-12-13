@@ -47,6 +47,7 @@ class OllamaProvider:
                 "timeout_seconds": self._config.timeout_seconds,
                 "num_ctx": self._config.context_length,
                 "screenplay_review_temperature": 0.0,
+                **({"card_review_compact_vi_temperature": 0.0} if self._config.model == "qwen3.5:9b-q4_K_M" else {}),
             },
         )
 
@@ -77,7 +78,7 @@ class OllamaProvider:
     def request_structured(self, request: StructuredRequest) -> StructuredResult:
         logger.info("Sending structured Ollama request with model=%s", self._config.model)
         options = {"temperature": self._config.temperature, "num_ctx": self._config.context_length}
-        if request.stage == "screenplay_review":
+        if request.stage == "screenplay_review" or request.prompt_name == "card_review_compact_vi":
             options["temperature"] = 0.0
         if request.stage in {"screenplay_review", "screenplay_generation"}:
             options["num_predict"] = SCREENPLAY_OUTPUT_TOKENS
@@ -91,6 +92,7 @@ class OllamaProvider:
                         {"role": "user", "content": request.input_text},
                     ],
                     "stream": False,
+                    **({"think": request.think} if request.think is not None else {}),
                     "format": request.response_model.model_json_schema(),
                     "options": options,
                 },
