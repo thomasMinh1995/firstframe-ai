@@ -85,15 +85,49 @@ def tasks(text):
 COORDINATION = re.compile(r"\b(?:giữ|cầm|đỡ|đếm|nhịp|nhấc|nâng|bưng|bên|phía)\b")
 
 
-def agreement_words(words, offer, next_action):
-    if ASIDE.search(words) or re.search(r"\b(?:đi về|từ chối|thôi|đừng (?:làm|nhấc|nâng|chuyển|giữ))\b", words):
+def upcoming(action):
+    # A past modifier of a prop is not a second chance to promise the same work.
+    modifiers = r"đã|được|mới" if re.search(r"\bvừa .+? vừa\b", action) else r"đã|được|mới|vừa"
+    return tasks(re.sub(rf"\b(?:{modifiers}) {WORK.pattern}", "", action))
+
+
+def addressed_request(words, speaker, voice, address, cast, action):
+    request = re.search(r"\b(mẹ|ba|bố|cha|con) (?:cứ )?(ngồi|cầm (?:lấy|lên))\b", words)
+    if not request or (words.endswith("?") and not re.search(r"\b(?:đi|nhé|giúp)\b", words)):
+        return True
+    if request[1] not in {voice, address}:
+        return False
+    actor = speaker if request[1] == voice else next((n for n in cast if n != speaker), "")
+    verb = request[2].split()[0]
+    return bool(actor and re.match(
+        rf"{re.escape(normalized(actor))} (?:(?:khẽ|từ từ|chậm rãi|đưa tay|cúi xuống) )?{verb}\b", action))
+
+
+def directs_lift(words, action, nod, address):
+    cue = re.fullmatch(r"(mẹ|ba|bố|cha|con) (cứ )?(nhấc|nâng|bưng) đi[.!]?", words)
+    if not cue or cue[1] != address or not (nod or cue[2]):
+        return False
+    return bool(re.match(
+        rf"(?:cả hai|hai (?:người|mẹ con|ba con|bố con|cha con)|họ) (?:cùng )?{cue[3]}\b",
+        normalized(action)))
+
+
+def agreement_words(words, offer, next_action, *, nod=False, address=None):
+    if ASIDE.search(words) or re.search(r"\b(?:đi về|từ chối|thôi|đừng|một mình|để lúc khác)\b", words):
         return False
     if not tasks(words) <= tasks(next_action) | {"nhấc", "nâng", "bưng", "giữ"}:
         return False
     if offer:
-        confirms = REPLY.match(words) or re.search(r"\b(?:sẵn sàng|đồng ý|nhất trí|chờ|đợi|cùng|theo nhịp|cứ đếm)\b", words)
+        if words.endswith("?"):
+            return False
+        if directs_lift(words, next_action, nod, address):
+            return True
+        confirms = REPLY.match(words) or re.search(
+            r"\b(?:sẵn sàng|đồng ý|nhất trí|chờ|đợi|cùng (?:nhấc|nâng|bưng|giữ)|theo nhịp|cứ đếm)\b", words)
         return bool(confirms and not re.search(r"\b(?:chưa|không)\b", words)
                     and COORDINATION.search(offer + " " + words))
+    if re.search(r"\b(?:chưa|không) (?:giữ|đỡ|nhấc|nâng|bưng|cùng)\b", words):
+        return False
     return bool(not REPLY.match(words) and "cứ đếm đi" not in words
                 and (COORDINATION.search(words) or re.search(r"\b(?:giúp|phụ)\b", words)))
 
@@ -115,7 +149,7 @@ def narrates(words, voice, next_action):
     return len(job.split()) >= 3 and contains(next_action, job)
 
 
-def in_sequence(turn, slot, previous, source, reserved):
+def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False):
     speaker, text = turn["speaker"], turn["text"]
     words = normalized(text)
     voice = source["speaker_self_references"].get(speaker)
@@ -134,11 +168,16 @@ def in_sequence(turn, slot, previous, source, reserved):
     next_action = normalized(beats[slot]["action"])
     work = tasks(words)
     required = slot in source["required_coordination_after_action"]
-    if required and not agreement_words(words, normalized(previous[0]['text']) if previous else None, next_action):
+    if required:
+        action = beats[slot + 1]["action"] if coordinating else next_action
+        offer = normalized(previous[0]['text']) if previous else None
+        if not agreement_words(words, offer, action, address=address):
+            return False
+    elif not addressed_request(words, speaker, voice, address, source["allowed_cast"], next_action):
         return False
     if not required and narrates(words, voice, next_action):
         return False
-    if work and not required and not work <= tasks(next_action):
+    if work and not required and not work <= upcoming(next_action):
         return False
     if work and re.search(r"\b(?:đã|xong|rồi đấy)\b", words):
         return False
