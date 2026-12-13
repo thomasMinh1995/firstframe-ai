@@ -91,7 +91,36 @@ def movement(verb, noun):
     return rf"(?:{direct}|{grip} {ADVERB}{action}(?: {OBJECT}{noun}|{direction}))"
 
 
-OBSTRUCTION = r"(?:chắn|che|vướng|cản|phủ|đổ bóng)"
+OBSTRUCTION = r"(?:chắn|chặn|che|vướng|cản|phủ|đổ bóng)"
+
+
+def initial_movement(scene, lines, actor, noun):
+    move = movement("dịch", noun)
+    title, _, name = actor.partition(" ")
+    cast = [normalized(x) for x in cast_names([scene])]
+    abbreviated = (title in {"ông", "bà"} and name and actor in cast
+                   and sum(person.split()[0] == title for person in cast if person) == 1)
+    for i, line in enumerate(lines):
+        subject = actor
+        if (abbreviated and i and normalized(lines[i - 1]).startswith(actor + " ")
+                and normalized(line).startswith(title + " ")):
+            subject = title
+        found = next(events(line, move, actor), None)
+        if not found and subject != actor:
+            found = next(events(line, move, subject), None)
+        if found:
+            return i, found[1]
+
+
+def wrong_origin(rule, line, position):
+    # If the named starting place is repeated, it cannot become the destination.
+    origin = re.search(r"\bkhỏi (.+?) rồi ", rule)
+    if not origin:
+        return False
+    action = re.split(r"[,;]|\b(?:rồi|và|sau đó|để)\b", normalized(line)[position:], maxsplit=1)[0]
+    if not contains(action, origin[1]):
+        return False
+    return not re.search(rf"\b(?:khỏi|từ|rời|ra xa) {re.escape(origin[1])}\b", action)
 
 
 def solo_to_joint(idea, actor, first, second):
@@ -261,6 +290,8 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
                             return finding(f"Thiếu nhịp nhận ra trước hành động. Yêu cầu ‘{lead}’.", number, a[0][0])
                     if a[0] >= b[0]:
                         return finding("Sai thứ tự hành động.", number, b[0][0])
+                    if wrong_origin(pair[0], lines[a[0][0]], a[0][1]):
+                        return finding("Kiểm tra nơi xuất phát của " + obj + ".", number, a[0][0])
                     if direction_problem(body[pair.start(4):].split(".")[0], lines[b[0][0]], b[0][1]):
                         return finding("Kiểm tra hướng chuyển động của " + other + ".", number, b[0][0])
                     if len(a) > 1 or len(b) > 1:
@@ -298,7 +329,7 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
             if target in (None, number) and (stop := STOP.search(rule)):
                 actor, noun = stop.groups()
                 setup = " ".join(lines[:-1])
-                moved = next(events(setup, movement("dịch", noun), actor), None)
+                moved = initial_movement(scene, lines[:-1], actor, noun)
                 if moved is None:
                     return finding(f"Thiếu chuyển động của {noun} trước khi dừng.")
                 if any(attempted_movement(s, stop) for s in requirements[str(number)]):
