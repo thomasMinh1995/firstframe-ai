@@ -91,7 +91,8 @@ def scene_requirements(context) -> dict[str, list[str]]:
 
 def cut_instructions(context):
     locked = {}
-    for text in author_texts(context):
+    for original in author_texts(context):
+        text = unicodedata.normalize("NFC", original)
         matches = list(NUMBERED_SCENE.finditer(text))
         for index, match in enumerate(matches):
             limit = matches[index + 1].start() if index + 1 < len(matches) else len(text)
@@ -281,7 +282,7 @@ def repeats_cut(action, stop):
 
 def has_cut_direction(actions):
     return any(OUTLINE_DIRECTION.search(action) or SCOPED_ACTION_STOP.match(action) or SCENE_NOTE.search(action)
-               for action in actions)
+               for action in (unicodedata.normalize("NFC", item) for item in actions))
 
 
 def action_cut_problems(scenes, cuts, target):
@@ -313,7 +314,7 @@ def hand_stop_problem(actions, stop, cue, scene, texts):
     if re.search(r"\b(?:rồi|sau đó|tiếp đó|và (?:nhìn|bước|quay|nói|đáp|hỏi|trả lời))\b", tail):
         return True
     names = [normalized(name) for name in cast_names([scene])]
-    if COLLECTIVE_RELEASE.search(stop) and not COLLECTIVE_RELEASE.search(actions[-1]):
+    if COLLECTIVE_RELEASE.search(stop) and not COLLECTIVE_RELEASE.search(ending):
         pair = ending[:cue.search(ending).start()].strip().removesuffix(" cùng")
         if len(names) != 2 or set(pair.split(" và ")) != set(names):
             return True
@@ -334,7 +335,7 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None):
     low, high = scene_count_bounds(context)
     if target is None and not low <= len(scenes) <= high:
         return f"Dàn cảnh có {len(scenes)} cảnh. Brief yêu cầu {low}–{high} cảnh."
-    texts = author_texts(context)
+    texts = [unicodedata.normalize("NFC", text) for text in author_texts(context)]
     quotes = closing_quotes(context)
     cuts = action_cuts(cut_instructions(context))
     if len(quotes) > 1:

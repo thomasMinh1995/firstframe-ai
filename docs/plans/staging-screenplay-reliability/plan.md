@@ -24,6 +24,15 @@ Ngày 13/12/2026. Nền dev `a9b0148e5b3e50bae71145ae366fbd8da5283960`. #356 và
 | [16](pr-16-body.md) | #357 | `fix/verify-permission-and-repeated-actions-before-writer` | 468 | Sau 15, `python -m pytest -q tests/test_scene_permission_sequence.py`. Nhận ra lời xin có người nói và cử chỉ, không bỏ qua việc thực hiện hai lần. Kiểm trước khi ghép và khi Writer mở bản lưu. |
 | [17](pr-17-body.md) | #357 | `fix/ground-scene-reactions-and-dialogue-in-the-brief` | 475 | Sau 16, `python -m pytest -q tests/test_performance_and_conversation.py`. Tách người nói và xưng hô khỏi lời dẫn. Nhịp im lặng phải nối được phản ứng và hành động. Không đếm câu hoặc thêm thời gian giả để đạt. |
 | [18](pr-18-body.md) | #357 | `fix/keep-requests-and-replies-with-the-right-speaker` | 438 | Sau 17, `python -m pytest -q tests/test_request_and_reply_ownership.py`. Phân biệt một người làm với hai người phối hợp. Nhận lời xin gián tiếp đủ căn cứ trước khi chờ trả lời. |
+| [19](pr-19-body.md) | #357 | `fix/check-vietnamese-scene-cuts-across-unicode-forms` | 282 | Sau 18, `python -m pytest -q tests/test_vietnamese_cut_normalization.py`. So NFC và NFD trên cùng mốc. Kiểm cả trường hợp phải chặn khi lặp hoặc đổi vai. |
+
+### So sánh điểm dừng tiếng Việt trên 03b988b
+
+Nền `03b988b0d74db555b6a3a431be62f67e95a814f8`. Trong lượt đo trên staging, sau khi tiếp tục từ 503, cả hai lần kiểm dàn cảnh đầu tiên đều bỏ sót điểm dừng tay ở cuối câu 4. Mã băm của bốn bản trung gian khớp với trace. Phát lại khi chỉ đổi mã Unicode từ dấu rời sang NFC giữ nguyên số lần kéo là hai và nhận ra mốc ở đúng câu đó. Ghi lỗi cổng kiểm riêng, không sửa kết quả chấm của lần đã chạy.
+
+- RED trên dữ liệu khác bộ v1 khi dấu tách rời không được nhận diện hoặc làm lọt mốc lặp. Kiểm tên người, vị trí dừng, phủ định, số lần làm, khoảng nối, câu khóa và cách Writer đọc mốc đã duyệt.
+- GREEN khi các cách mã hóa tương đương có cùng kết quả kiểm. Chỉ chuẩn hóa trên bản dùng để đối chiếu. Không bỏ dấu, không sửa văn bản tác giả, trace hoặc phiên bản đã lưu. Không thêm ngoại lệ theo phim hoặc đổi số lần thử.
+- Phát lại trên các bản đã lưu để tách tác động của mã. Trên staging dùng lại sáu brief, sinh mới plan và dàn cảnh sau triển khai. Giữ A/B là ca hồi quy, báo đủ các phần còn thiếu ở [#385](https://github.com/thomasMinh1995/firstframe-ai/pull/385). Tách lỗi dịch vụ khỏi điểm dừng trượt và tình huống bị bắt nhầm.
 
 ### Phần sửa sau khi chấm b19b170
 
@@ -123,3 +132,5 @@ Giới hạn 499 dòng mỗi PR. Nếu cần chia, cập nhật kế hoạch và
 - [#401](https://github.com/thomasMinh1995/firstframe-ai/pull/401) · #357 · 244 dòng. Kiểm diff, các nhận xét và CI ở `170605d12721f5dbe9227d9a4474f752f6fb7815`. Đã squash và [deploy staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49120190437) tại `f7b2d9aa16c1fad13cdfe5a980751a4957734522`. Trên `b665c60`, 31/75 kiểm thử mới đỏ. Sau sửa đạt 75/75, 836 kiểm thử liên quan và 2.394 kiểm thử backend. Kiểm lời xin kèm cử chỉ, phát hiện thao tác đã diễn ra và chặn trước Writer.
 
 - [#402](https://github.com/thomasMinh1995/firstframe-ai/pull/402) · #357 · 386 dòng. Kiểm diff, các nhận xét và CI ở `ba0e986e3d8e91a33e8eda07886539617ceb5a44`. Đã squash và [deploy staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49122148077) tại `b19b170087b08abab319d9a2cf28b9ef6523b754`. Trên `f7b2d9a`, 25/57 kiểm thử mới đỏ. Sau sửa đạt 57/57, 978 kiểm thử liên quan và 2.451 kiểm thử backend. Cả hai container đã chạy `b19b170`. Đối chiếu từng lượt trong [báo cáo sáu ca](https://github.com/thomasMinh1995/firstframe-ai/pull/385).
+
+- [#403](https://github.com/thomasMinh1995/firstframe-ai/pull/403) · #357 · 206 dòng. Kiểm diff, các nhận xét và CI ở `a5d1949cd2ae3cafd4a5d247ff944ed5d021f090`. Đã squash và [deploy staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49125884201) tại `03b988b0d74db555b6a3a431be62f67e95a814f8`. Kiểm 34/34 ca hồi quy sau khi có 14 lỗi trên `b19b170`. Đạt 1.076 ca liên quan, 2.485 ca backend, 37 bộ frontend và 48/48 lượt mobile. Đã xác nhận hai dịch vụ cùng bản phát hành, giữ billing tắt và đối chiếu dữ liệu trên [#385](https://github.com/thomasMinh1995/firstframe-ai/pull/385).
