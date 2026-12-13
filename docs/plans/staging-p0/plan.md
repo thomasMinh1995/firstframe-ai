@@ -154,3 +154,13 @@ Kiểm thêm trường hợp mất cả ID lẫn tệp trace trên `1c7250b1942d
 - Chấm lại 15 phản hồi đã lưu ở máy QA, cấm kết nối mạng trong lượt phát lại. Thêm đối chứng hư cấu riêng với phản hồi mô phỏng. Không thay đổi yêu cầu đã lưu, quy tắc duyệt hay prompt. Giữ ba request A/B và đáp án thật ngoài Git. Chạy backend, chuỗi frontend và mobile trước khi mở PR.
 
 Đã kiểm từ dev có 28 ca trượt do thiếu module. Bản thử đầu lọt trường QA nếu gói gốc chứa sẵn đáp án và đối chứng thiếu một số trường cảnh. Sau sửa, 28/28 ca riêng, 93/93 với metric và trace, 1.251 ca backend, 37 bộ frontend và 48/48 ca mobile đạt. Hai CLI với dữ liệu mẫu và bốn tình huống HTTP giả đều đạt. Phát lại ngoại tuyến khớp 15/15 kết quả đã lưu, 12 đúng schema và 0 cảnh báo vừa đúng lỗi vừa qua bộ kiểm. Chưa có kết quả model thật cho đối chứng.
+
+## #344 · So sánh từng ca, bước và cấu hình
+
+[PR #379](https://github.com/thomasMinh1995/firstframe-ai/pull/379) qua tự review và 4/4 kiểm tra trên `7488413c716a18963d42d05fd724796676243fc5`. Đã squash vào dev tại `69ff9df735a77fd8ac15422c8d9a95ebc0b9aad6` với cùng cây tệp. Nhánh `feat/compare-benchmark-runs-by-stage` tách từ SHA này. Dự toán điều chỉnh lên 470 dòng, gồm công cụ, hồi quy và hướng dẫn.
+
+- Chạy `python -m pytest -q tests/test_benchmark_diff.py` trước sửa. Dự kiến thiếu module. Khi có công cụ, ghép mã ca, brief, dataset, metric và cấu hình. Tách nhóm lặp, nhóm thay một biến và nhóm không tương đương. Không cho phép khác biệt đầu vào bị che bởi tên model.
+- Với hai lượt giống cấu hình và một lượt đổi đúng một biến, giữ cả lượt thất bại trong mẫu số. Kiểm theo công đoạn và model, mốc cắt, mức chất lượng, lỗi, lần thử, thời gian, token, chi phí, dữ liệu thiếu và cách truy ngược về phiếu, bản lưu, trace.
+- Chạy CLI với hồ sơ hư cấu, kiểm tách biệt số không và số liệu thiếu, chạy lại toàn bộ backend, frontend và mobile. Giữ hồ sơ thật ngoài Git.
+
+Tại SHA trên, 26 ca ban đầu gồm `test_three_runs_compare_stops_quality_and_cost_without_dropping_failure` trượt vì thiếu `scripts.benchmark_diff`. Khi tự review đã bổ sung 10 ca đỏ cho tham số theo bước, lỗi, phiếu lẫn mẫu, dữ liệu nhạy cảm và điểm chưa đủ căn cứ. Sau sửa đạt 36/36, tổng 101/101 với metric, replay và hồ sơ. Kiểm CLI trên ba lượt hư cấu chấm bằng metric v1, sáu bước, hai PDF. Writer đổi model bị timeout vẫn nằm trong 3/3 hàng. Thiếu một điểm, một đánh giá chất lượng, một tổng token và một chi phí. Đã chạy backend 1.287 đạt, bỏ qua một ca lịch sử, frontend 37 bộ và mobile 48/48. Xem [hướng dẫn](../../testing/benchmark-diff.md).
