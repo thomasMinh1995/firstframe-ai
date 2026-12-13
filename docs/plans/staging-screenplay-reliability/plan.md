@@ -1,0 +1,22 @@
+# P0 · Độ tin cậy và chất lượng kịch bản staging
+
+Ngày 13/12/2026. Nền dev `a9b0148e5b3e50bae71145ae366fbd8da5283960`. #356 và #357 đã nâng lên P0. Nối tiếp [đợt đo staging](../staging-p0/plan.md), giữ [PR #385](https://github.com/thomasMinh1995/firstframe-ai/pull/385) làm báo cáo chờ nghiệm thu. Các PR sửa lỗi được tự rà, kiểm CI và squash lần lượt vào dev. Ghi lại nền thực tế sau từng lần squash. Giữ main nguyên trạng.
+
+## Thứ tự triển khai
+
+| PR theo kế hoạch | Issue | Nhánh → dev | Dự toán thêm và xóa | Kiểm đỏ rồi xanh |
+| --- | --- | --- | ---: | --- |
+| [1](pr-1-body.md) | #353 | `fix/resume-staging-drafts-after-gemini-unavailable` | 340 | `python -m pytest -q tests/test_draft_unavailable.py` · Phản hồi 503 rõ ràng hiện bị coi như lần gọi không rõ kết quả. Khi sửa, cho tiếp tục từ bản đã lưu có giới hạn, không gửi lại yêu cầu mơ hồ. |
+| [2](pr-2-body.md) | #353 | `fix/verify-scene-actions-before-preserving-cuts` | 466 | Sau 1, `python -m pytest -q tests/test_staging_scene_evidence.py` · Tái hiện sai thứ tự, lặp điểm cắt, bỏ sót tiền đề và bắt nhầm từ tương đương. Bảo toàn đúng cảnh đạt và kiểm lại sau ghép. |
+| [3](pr-3-body.md) | #356 | `fix/ground-story-plan-feedback-in-author-choices` | 458 | Sau sửa #353, `python -m pytest -q tests/test_critic_author_choices.py` · Kiểm trích dẫn sai nguồn, đề xuất trái ý tác giả, câu hỏi còn mở. So bảy kỳ vọng BK-07 hai lượt, tách nhãn và nội dung. |
+| [4](pr-4-body.md) | #357 | `fix/develop-scene-arcs-before-locked-cuts` | 480 | Sau #356, `python -m pytest -q tests/test_scene_development.py` · Tái hiện Writer thiếu diễn tiến. Kiểm thời lượng mục tiêu, hành động theo thứ tự, vai người nói, im lặng có chủ đích, không kể tiếp sau mốc cuối. |
+
+Giới hạn 499 dòng mỗi PR. Nếu cần chia, cập nhật kế hoạch và thêm mẫu trước khi mở PR. Không dùng dữ liệu đáp án để tạo quy tắc theo tên nhân vật hoặc theo từng đề. Dữ liệu hồi quy A/B chỉ lưu ở vùng QA.
+
+## Điều kiện kiểm
+
+- Checkout mới theo SHA dev. Cấm nạp dotenv. SQLite và fixture riêng trong thư mục tạm. Trước khi sửa hành vi phải thấy lỗi mong đợi trên chính nền ghi ở PR. Không hạ kỳ vọng đang có.
+- Chạy kiểm thử tập trung và backend, frontend với `npm ci` theo lockfile rồi `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check`, kiểm mobile 320 và 390 px. So diff, mã tệp, đầu nhánh, thảo luận và mọi kiểm tra CI trước khi squash. Chờ deploy xanh trên đúng SHA.
+- Giữ Gemini không gắn billing, cùng model Flash-Lite, giới hạn 24 yêu cầu mỗi dự án, 180 giây, 4.096 token đầu ra mỗi lần. Web để AI tắt. Chỉ tiến trình QA trong backend staging có khóa. Dừng ở 429, lỗi quyền hoặc kết quả chưa rõ. Ghi riêng lần tiếp tục sau 503 và không xóa lịch sử lần thất bại.
+- Đối chiếu lỗi #353 trên dữ liệu đã ghi và trên staging. Sau #357 đo cả sáu ca với brief gốc, sinh mới Story Plan và dàn cảnh. Không góp ý thủ công, không dùng lại kịch bản. Kiểm checksum v1, ghép đúng trace Langfuse, bản trung gian, lựa chọn và PDF. Tách lượt đầu, tiếp tục và dự án mới.
+- [Metric v1](../../evaluations/screenplay-quality-rubric-v1/README.md) cần 6/6 PDF khớp, A/B 5/5 mốc tại dàn cảnh áp dụng, Writer và PDF. Chấm từng hành động, chủ thể, thứ tự, trạng thái nối, kết cảnh. Đánh giá mở, thân, kết, quan hệ, lời thoại hoặc khoảng lặng, nhịp kết và thời lượng theo brief. Báo rõ bước lệch đầu tiên và dữ liệu còn thiếu. Không bù điểm giữa các lượt. Chưa đạt thì giữ #385 ở dạng nháp.

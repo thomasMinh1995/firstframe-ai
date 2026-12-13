@@ -21,6 +21,10 @@ class ProviderRequestError(ProviderError):
     """The provider request failed."""
 
 
+class ProviderUnavailableError(ProviderRequestError):
+    """The provider explicitly declined the request without producing a result."""
+
+
 class MalformedProviderResponseError(ProviderError):
     """The provider did not return the requested structured shape."""
 
