@@ -17,13 +17,13 @@ from app.application.screenplay_context import (
 from app.application.film_duration import film_duration
 from app.application.progress import progress_step
 from app.application.provenance import scene_fields
-from app.application.short_film_beats import check_coordination, plan_short_film_scene
+from app.application.short_film_beats import HAND_STOPS, check_coordination, plan_short_film_scene
 from app.application.outline_cuts import (
-    action_cut_problems, action_cuts, author_texts, cut_instructions, outline_cut_problem, scene_action_cuts,
+    action_cut_problems, action_cuts, author_texts, closing_quotes, cut_instructions, outline_cut_problem, scene_action_cuts,
     story_cut_sources,
 )
 from app.application.screenplay_composition import (
-    can_compose, cast_names, composition_request, direct_address_problem,
+    SceneSourceConflict, can_compose, cast_names, composition_request, direct_address_problem,
     preserve_continuation_actions, render_composition, required_request, speaker_addresses,
     speaker_voices, validate_required_request,
 )
@@ -85,11 +85,16 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
         cuts = action_cuts(cut_instructions(context.context))
         locks = scene_action_cuts(cuts, position + 1, len(script.scenes))
         verified_cut = len(locks) == 1 and not action_cut_problems(script.source_outline.scenes, cuts, position + 1)
-        if duration and not verified_cut and position == len(script.scenes) - 1:
+        if duration and not verified_cut and position == len(script.scenes) - 1 and not closing_quotes(context.context):
             _, story_locks, _, _ = story_cut_sources(context.context)
             hand_cuts = action_cuts(story_locks, include_hands=True)
-            verified_cut = (len(scene_action_cuts(hand_cuts, position + 1, len(script.scenes))) == 1
-                            and not outline_cut_problem(context.context, script.source_outline.scenes, target=position + 1))
+            endings = scene_action_cuts(hand_cuts, position + 1, len(script.scenes))
+            if len(endings) == 1:
+                issue = outline_cut_problem(context.context, script.source_outline.scenes, target=position + 1)
+                # A rejected hand release must not fall through to the free-form Writer.
+                if issue and any(cue.search(endings[0]) for cue in HAND_STOPS):
+                    raise SceneSourceConflict(issue)
+                verified_cut = not issue
         paced = plan_short_film_scene(proposal, source, target, position, verified_cut=verified_cut)
     unanswered = context.context.unanswered_questions()
     instructions = PROMPT.read_text(encoding="utf-8")
