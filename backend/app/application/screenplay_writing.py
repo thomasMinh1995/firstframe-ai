@@ -17,9 +17,10 @@ from app.application.screenplay_context import (
 from app.application.film_duration import film_duration
 from app.application.progress import progress_step
 from app.application.provenance import scene_fields
-from app.application.short_film_beats import plan_short_film_scene
+from app.application.short_film_beats import check_coordination, plan_short_film_scene
 from app.application.outline_cuts import (
-    action_cut_problems, action_cuts, cut_instructions, outline_cut_problem, scene_action_cuts, story_cut_sources,
+    action_cut_problems, action_cuts, author_texts, cut_instructions, outline_cut_problem, scene_action_cuts,
+    story_cut_sources,
 )
 from app.application.screenplay_composition import (
     can_compose, cast_names, composition_request, direct_address_problem,
@@ -27,7 +28,7 @@ from app.application.screenplay_composition import (
     speaker_voices, validate_required_request,
 )
 
-PROMPT_VERSION = "screenplay-scene-v44-reaction-slots"
+PROMPT_VERSION = "screenplay-scene-v46-two-way-reactions"
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/screenplay_scene_prompt.md"
 
 
@@ -76,6 +77,8 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
     speakers = cast_names([source]) if language == "Vietnamese" else []
     voices = speaker_voices(proposal, speakers) if speakers else {}
     addresses = speaker_addresses(proposal, speakers, voices, use_role_defaults=False) if len(speakers) == 2 else {}
+    if duration and speakers and not scoped:
+        check_coordination(author_texts(context.context), position, source)
     turn = required_request(proposal, source, speakers, addresses) if not scoped and speakers else None
     paced = None
     if not scoped and not turn and speakers:

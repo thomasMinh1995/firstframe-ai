@@ -357,7 +357,11 @@ class LLMPlanningLayer(PlanningLayer):
                 input_text += (
                     f"\n\nAuthor duration in seconds: {duration.minimum}–{duration.maximum}. "
                     f"Plan for {duration.target} seconds. Use the time before each cut for a visible "
-                    "setup, a change in how characters respond, and a prepared ending."
+                    "setup, a change in how characters respond, and a prepared ending. "
+                    "In middle.turning_point, show what the other person notices and does differently as a "
+                    "result. When the brief allows help, let the recipient take a small part in the work. "
+                    "For a solo scene, let the obstacle change how the person proceeds. Keep the author's "
+                    "order and stop. A suggestion must not close an unanswered question."
                 )
         result = self._provider.request_structured(
             StructuredRequest(

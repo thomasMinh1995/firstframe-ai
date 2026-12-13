@@ -16,7 +16,12 @@ this proposal. Each scene needs a title, visible action and its purpose; transit
 connection to the next scene or the existing sequence. Do not invent IDs, provenance or scores.
 Use author_scene_requirements as the author's verbatim decisions for the numbered scenes.
 Retain any opening request, discovery and obstacle from author_intent in their original order.
-Show the request separately from later consent. Describe a performed action with its actor,
+Place each request and its answer in the scenes assigned by the author. Name each speaker.
+If consent belongs to a later scene, wait there for the answer or nod before starting the task.
+When recording, show the actual start before the performance, then the specified signal before stopping.
+An intention or a reference to something already done cannot stand in for an action.
+For a required spoken agreement, show the proposal and acceptance before the joint action.
+Use one sentence per speaker, with a named subject. Describe a performed action with its actor,
 object and destination. A first attempt counts even when it fails. Preserve the exact total.
 For a final hand release, show who lets go and the object's resting place. End there.
 Where the story_plan disagrees, retain the author's actors, action order and prop state at the cut.
@@ -34,9 +39,17 @@ If reserved_final_dialogue is present, return its speaker's full name in closing
 End the final action immediately BEFORE that line. The app appends the exact author dialogue.
 Make the brief's stakes visible early and develop choices and cooperation before the locked beat.
 If handoff_feedback is present, repair the cited scene and keep the correct beats elsewhere.
-When target_film_seconds or scene budgets are provided, develop filmable beats before the cut.
-Use the time for decisions, actions that change what the other character can do, and meaningful
-silence. Set up why the final action or line matters. Avoid repeated gestures as padding.
+For a timed outline use scene_pacing per scene. Its suggested_beats is a guide, never a quota.
+Use setup_seconds to show the need or the unfinished action from the previous scene.
+Spend development_seconds on a cause and its effect. Give an effort, a sign it is not working,
+a pause or adjustment and a choice that makes the ending possible. When both people are present,
+let one notice the other's difficulty. Where the brief allows it, let the recipient contribute a
+small physical action that helps the other person continue. Give both people agency before the cut.
+A solo scene can change how the same person approaches the task. Show how the work takes time.
+Use cut_seconds for the single locked closing beat. Prepare its meaning with an earlier detail.
+Write concrete playable actions in separate sentences. Estimate time by performing each action.
+Never fill a budget by repeating an attempt, adding a speaker or prop, or narrating the instructions.
+Do not put seconds, act labels or rehearsal notes in action. Keep silence and unanswered questions.
 Name the exact part of a prop that moves. If a fastener jams, action on the fastener does not imply moving the whole prop.
 Append-only requirements (do not apply these requirements to list/develop):
 For append mode, reference_scenes are read-only context, not scenes to return. insertion_context

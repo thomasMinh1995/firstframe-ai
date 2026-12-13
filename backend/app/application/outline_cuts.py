@@ -10,7 +10,9 @@ from app.application.scene_evidence import (
 )
 from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
 from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
-from app.application.short_film_beats import FINAL_QUOTE, HAND_STOPS, NUMBERED_STOP, _split_closing, performed_hand_stop
+from app.application.short_film_beats import (
+    FINAL_QUOTE, HAND_STOPS, NUMBERED_STOP, _split_closing, check_coordination, performed_hand_stop,
+)
 
 
 NUMBERED_SCENE = re.compile(rf"\bcảnh\s+({NUMBER})\b", re.I)
@@ -18,7 +20,10 @@ SCENE_HEADING = re.compile(
     rf"(?:^|(?<=[.!?;\n]))[ \t]*(?:(?:ở|trong|sang)\s+)?cảnh\s+({NUMBER})\b", re.I,
 )
 CUT = re.compile(r"\b(?:cắt|dừng|kết(?: thúc)?) (?:ngay )?(?:khi|lúc|ở|tại|sau)\b", re.I)
-ONLY_CAST = re.compile(rf"\bcảnh\s+({NUMBER}) chỉ có (.+?)(?: và (?:dừng|kết)|[.!?;\n]|$)", re.I)
+ONLY_CAST = re.compile(
+    rf"\bcảnh\s+({NUMBER}) chỉ có (?!hành động\b|âm thanh\b|khoảng lặng\b|(?:một|1) câu\b|(?:lời )?thoại\b)"
+    r"(.+?)(?: và (?:dừng|kết)|[.!?;\n]|$)", re.I,
+)
 SCOPED_ACTION_STOP = re.compile(
     r"(?:^|(?<=[.!?;\n]))\s*(?:cảnh )?(?:cắt|dừng|kết(?: thúc)?)(?: ngay)? (?:khi|lúc|ở|tại) ([^.!?;\n]+)", re.I,
 )
@@ -186,14 +191,25 @@ def contact_placement(action, stop):
 
 def placement_actor(text, scene):
     if getattr(scene, "characters", "") and len(names := cast_names([scene])) == 1:
-        return re.sub(r"^(?:cô|anh|cậu|ông|bà) (?=đặt |hạ )", lambda _: names[0] + " ", text, flags=re.I)
+        # A completed placement can follow a gesture in the same sentence.
+        return re.sub(r"(^|\b(?:rồi|và) )(?:cô|anh|cậu|ông|bà) (?=đặt |hạ )",
+                      lambda m: m[1] + names[0] + " ", text, flags=re.I)
     return text
+
+
+def plain_letters(text):
+    return unicodedata.normalize("NFD", normalized(text).replace("đ", "d")).encode("ascii", "ignore").decode()
 
 
 def repeats_placement(action, stop, scene=None):
     action, stop = (placement_actor(text, scene) for text in (action, stop))
     placed, expected = PLACEMENT.search(action), PLACEMENT.search(stop)
-    if not placed or not expected or normalized(action[:placed.start()]) != normalized(stop[:expected.start()]):
+    if not placed or not expected:
+        return False
+    actor = CUT_JOIN.split(normalized(action[:placed.start()]))[-1]
+    owner = normalized(stop[:expected.start()])
+    if actor != owner and not (getattr(scene, "characters", "") and len(cast_names([scene])) == 1
+                               and plain_letters(actor) == plain_letters(owner)):
         return False
     objects = [OBJECT_CLASSIFIER.sub("", re.split(r" (?:đã|đang) ", normalized(event[1]), maxsplit=1)[0])
                for event in (placed, expected)]
@@ -203,9 +219,10 @@ def repeats_placement(action, stop, scene=None):
 
 def unaccented_repeat(text, beat):
     # A replacement can lose all accents before the canonical final line is appended.
-    if not text.isascii() or beat.isascii() or "đặt " not in beat:
+    if (not text.isascii() and "dat " not in text) or beat.isascii() or "đặt " not in beat:
         return False
-    folded = unicodedata.normalize("NFD", beat.replace("đ", "d")).encode("ascii", "ignore").decode()
+    folded = plain_letters(beat)
+    text = plain_letters(text)
     phrase = folded.split("dat ", 1)[-1].replace(" xuong ", " ")
     if re.search(r"\b(?:chua|khong|sap|se|dinh|chuan bi)\b", text):
         return False
@@ -318,10 +335,14 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None):
                     return f"Cảnh {index}. {error}"
         if scene_action_cuts(cuts, index, len(scenes)) and any(
             line.isascii() and len(line.split()) >= 6
-            and re.search(r"\b(?:buoc vao|nhin thay|di chuyen|ha tay|nhac len)\b", normalized(line))
+            and re.search(r"\b(?:buoc (?:vao|ra)|nhin thay|di chuyen|ha tay|nhac len)\b", normalized(line))
             for line in actions
         ):
             return f"Cảnh {index}. Viết lại diễn tiến tiếng Việt có dấu trước mốc dừng."
+        try:
+            check_coordination(texts, index - 1, scene)
+        except SceneSourceConflict as error:
+            return f"Cảnh {index}. {error}"
         if has_cut_direction(actions):
             return f"Cảnh {index}. Hãy bỏ chỉ dẫn viết hoặc điểm cắt khỏi phần diễn tiến."
         if (scene_action_cuts(cuts, index, len(scenes)) and film_duration(context.idea, context.constraints)
