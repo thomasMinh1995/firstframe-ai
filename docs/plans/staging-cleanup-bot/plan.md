@@ -38,3 +38,16 @@ Mỗi nhánh phụ thuộc bắt đầu sau khi task trước được squash v�
 | [#432](https://github.com/thomasMinh1995/firstframe-ai/issues/432) | `feat/staging-cleanup-actions` | #431 | Lịch và chạy tay trên GitHub Actions | 425 |
 | [#433](https://github.com/thomasMinh1995/firstframe-ai/issues/433) | `feat/main-sync-preview` | Độc lập | Phân tích dev và main, chỉ đọc | 390 |
 | [#434](https://github.com/thomasMinh1995/firstframe-ai/issues/434) | `feat/main-sync-version` | #433 | Đồng bộ có duyệt và tạo tag | 470 |
+
+## Task 2 · [#430](https://github.com/thomasMinh1995/firstframe-ai/issues/430) · [Mẫu PR](pr-2-body.md)
+
+Feature `feat/staging-cleanup-apply` → `dev` từ `5ed4ff65153871d912e810ce59626c490292bb39`, sau #435. Dự toán 455 dòng. Dùng `python3 -m unittest discover -s deploy/staging/tests -p 'test_apply.py'` trước và sau sửa. Đỏ khi các mục đủ điều kiện vẫn còn nguyên. Xanh khi chỉ dọn đúng mục, lần kế tiếp không dọn thêm, khóa bận và thông tin không khớp đều giữ nguyên tài nguyên. Chạy các cổng kiểm nêu trên, gồm thử Docker trên runner riêng.
+
+- Chỉ áp dụng sau khi kiểm kê và đối chiếu sổ đã xác minh dưới khóa chung. Bảo vệ current, previous, SHA mới, container đã dừng, mount và bản tốt thứ ba khi đủ chỗ. Giữ mọi mục cũ chưa biết nguồn gốc.
+- Máy thử tạo dữ liệu tạm. Chuyển qua dry-run, apply, chạy lại và off. Không cài đặt trên staging ở bước này. #431 sẽ ghi nhận các lượt và gọi công cụ sau deploy. #432 điều phối lịch.
+
+### Hợp đồng với #431
+
+Thêm `--apply` vào lệnh kiểm kê khi được duyệt. Thư mục `maintenance` dưới gốc staging thuộc root, quyền 0700. Dùng `locked(control)` cho cài đặt, rollback và dọn. Tệp `mode` phải chứa `apply`. Tệp `ledger.json` do `save` ghi, gồm `active` (chỉ cho dọn khi bằng false) và `items` theo đúng tên tệp hoặc thư mục.
+
+Ghi `ended` theo giây Unix, `files` từ `fingerprint`, `status` gồm `closed` khi gói đã đóng hoặc `abandoned` khi đã xác minh bỏ dở. Release dùng `success` sau probe hoặc `failed` sau phục hồi, thêm `sha` và `images` ánh xạ tag sang ID. Khi có mục bị cách ly sau gián đoạn, tắt dọn và kiểm tra thủ công trước khi chạy lại.

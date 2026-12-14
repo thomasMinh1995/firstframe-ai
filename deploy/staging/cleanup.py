@@ -1,13 +1,17 @@
-"""Read-only staging preflight. A review entry never grants permission to delete."""
+"""Staging maintenance. A review entry never grants permission to delete."""
 import argparse
+import fcntl
 import json
 import os
 import pwd
 import re
+import shutil
 import socket
 import stat
 import subprocess
+import tempfile
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 GIB = 1 << 30
@@ -58,7 +62,7 @@ def capacity(root, home, sizes, result):
     result["level"] = "critical" if peak >= 90 else "warning" if peak >= 80 else "normal"
 
 
-def revision(folder):
+def revision(folder, *, allow_empty=False):
     if not RELEASE.fullmatch(folder.name) or folder.is_symlink() or folder.is_mount():
         raise ValueError
     # Do not source the file: each release can contain credentials.
@@ -67,6 +71,8 @@ def revision(folder):
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 65536:
             raise ValueError
+        if allow_empty and info.st_size == 0:
+            return None
         line, = [line for line in config if line.startswith(b"FIRSTFRAME_SHA=")]
         sha = line.rstrip(b"\r\n").split(b"=", 1)[1].decode("ascii")
         if not SHA.fullmatch(sha):
@@ -138,6 +144,7 @@ def images(pinned, incoming, ids, running, resources):
             resources.append(entry(tag, "keep", "container reference"))
         else:
             resources.append(entry(tag, "review", "unused tag; confirm release history"))
+        resources[-1]["id"] = image
     for role in ("frontend", "backend"):
         if running[role] != verified[role, current] or any((role, sha) not in verified for sha in protected):
             raise ValueError
@@ -186,8 +193,10 @@ def files(root, home, pinned, incoming, mounts, resources):
         info = path.lstat()
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != home.stat().st_uid:
             resources.append(entry(path.name, "skip", "unsafe file"))
-        elif mounted(path) or time.time() - info.st_mtime < 86400:
-            resources.append(entry(path.name, "keep", "mounted or recent"))
+        elif mounted(path):
+            resources.append(entry(path.name, "keep", "bind mount"))
+        elif time.time() - info.st_mtime < 86400:
+            resources.append(entry(path.name, "keep", "recent"))
         else:
             resources.append(entry(path.name, "review", "older package; confirm inactive upload"))
 
@@ -219,19 +228,238 @@ def inventory(root, home, incoming, sizes):
     return result
 
 
+@contextmanager
+def locked(control):
+    info = control.lstat()
+    for folder in (control.parent, control.parent / "releases"):
+        s = folder.lstat()
+        if s.st_uid != os.geteuid() or not stat.S_ISDIR(s.st_mode) or s.st_mode & 0o022:
+            raise ValueError
+    if (control.resolve(strict=True) != control or info.st_uid != os.geteuid()
+            or not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o077):
+        raise ValueError
+    fd = os.open(control, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+    finally:
+        os.close(fd)
+
+
+def read_private(path):
+    info = path.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+            or info.st_nlink != 1 or info.st_mode & 0o022):
+        raise ValueError
+    return path.read_text().strip()
+
+
+def save(control, ledger):
+    with tempfile.NamedTemporaryFile(mode="w", dir=control, delete=False) as out:
+        json.dump(ledger, out)
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(out.name, control / "ledger.json")
+
+
+def fingerprint(path, uid):
+    # The ledger writer records every inode at close, including the directory itself.
+    package = PACKAGE.fullmatch(path.name)
+    if not package and (not RELEASE.fullmatch(path.name) or not known_layout(path)):
+        raise ValueError
+    files = {}
+    for p in [path] if package else [path, *path.rglob("*")]:
+        s = p.lstat()
+        if (s.st_uid != uid or not (stat.S_ISREG(s.st_mode) and s.st_nlink == 1
+                                    or not package and stat.S_ISDIR(s.st_mode))):
+            raise ValueError
+        files[str(p.relative_to(path))] = [s.st_dev, s.st_ino, s.st_uid, s.st_size, s.st_mtime_ns]
+    return files
+
+
+def busy(path, files):
+    # is_mount() alone misses same-device bind mounts.
+    for line in Path("/proc/self/mountinfo").read_text().splitlines():
+        mount = Path(re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), line.split()[4]))
+        if mount == path or path in mount.parents:
+            return True
+    ids = {(s[0], s[1]) for s in files.values()}
+    for proc in Path("/proc").glob("[0-9]*"):
+        try:
+            handles = [proc / "cwd", *(proc / "fd").iterdir()]
+        except FileNotFoundError:
+            continue
+        for handle in handles:
+            try:
+                s = handle.stat()
+            except FileNotFoundError:
+                continue
+            if (s.st_dev, s.st_ino) in ids:
+                return True
+    return False
+
+
+def require_apply(control):
+    if read_private(control / "mode") != "apply":
+        raise ValueError
+
+
+def retire(path, uid, record, control, ledger):
+    files = record["files"]
+    held = control / path.name
+    if fingerprint(path, uid) != files or busy(path, files) or held.is_symlink() or held.exists():
+        return False
+    # Quarantine first so a replacement at the original name can never be unlinked.
+    parent = os.open(path.parent, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
+    try:
+        require_apply(control)
+        os.rename(path.name, held, src_dir_fd=parent)
+    finally:
+        os.close(parent)
+    if fingerprint(held, uid) != files or busy(held, files):
+        raise ValueError
+    record["status"] = "retired"
+    save(control, ledger)
+    require_apply(control)
+    if held.is_dir():
+        shutil.rmtree(held)
+    else:
+        held.unlink()
+    return True
+
+
+def eligible(path, record, rows):
+    row = rows[path.name]
+    age = time.time() - record["ended"]
+    if age < 0 or not isinstance(record["ended"], int):
+        return False
+    if PACKAGE.fullmatch(path.name):
+        return ((record["status"] == "closed" and (row["state"] == "review" or row["reason"] == "recent"))
+                or (record["status"] == "abandoned" and row["state"] == "review" and age >= 86400))
+    if row["state"] != "review" or revision(path) != record["sha"]:
+        return False
+    for role in ("frontend", "backend"):
+        tag = f"firstframe-staging-{role}:" + record["sha"]
+        if tag not in record["images"] or rows.get(tag, {}).get("id") != record["images"][tag]:
+            return False
+    return ((record["status"] == "success" or (record["status"] == "failed" and age >= 86400))
+            and ("images.tar.gz" not in record["files"]
+                 or time.time() - (path / "images.tar.gz").stat().st_mtime >= 86400))
+
+
+def sweep(root, home, control, ledger, scan, result):
+    items = ledger["items"]
+    if not isinstance(items, dict) or any(PACKAGE.fullmatch(p.name) or RELEASE.fullmatch(p.name)
+                                          for p in control.iterdir()):
+        raise ValueError  # A quarantined object needs inspection after an interrupted move.
+    releases_dir = root / "releases"
+    pins = releases(root)
+    folders = [(v["ended"], name) for name, v in items.items()
+               if RELEASE.fullmatch(name) and v["status"] == "success"
+               and (releases_dir / name).exists() and all(name != p.name for p, _ in pins.values())]
+    third = max(folders, default=(0, None))[1]
+
+    def refresh():
+        report = scan()
+        if not report["resources"] or releases(root) != pins:
+            raise ValueError
+        return report, {r["name"]: r for r in report["resources"]}
+
+    def drop_images():
+        for name, item in list(items.items()):
+            if not RELEASE.fullmatch(name) or item["status"] != "retired" or (control / name).exists():
+                continue
+            sha = item["sha"]
+            for role in ("frontend", "backend"):
+                tag = f"firstframe-staging-{role}:{sha}"
+                if not IMAGE.fullmatch(tag) or tag not in item["images"]:
+                    continue
+                if any(revision(p, allow_empty=True) == sha
+                       for p in releases_dir.iterdir() if RELEASE.fullmatch(p.name)):
+                    continue
+                _, rows = refresh()
+                row = rows.get(tag)
+                if not row or row["id"] != item["images"][tag]:
+                    del item["images"][tag]
+                elif row["state"] == "review":
+                    fmt = '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}}'
+                    expected = row["id"] + " " + sha
+                    if (row["id"] in containers()[0]
+                            or docker("image", "inspect", "--format", fmt, tag) != [expected]):
+                        continue
+                    require_apply(control)
+                    docker("image", "rm", "--no-prune", tag)
+                    result["removed"].append(tag)
+                    del item["images"][tag]
+            if not item["images"]:
+                del items[name]
+
+    for group in ("uploads", "failed", "expired", "reserve"):
+        for name, item in list(items.items()):
+            package = PACKAGE.fullmatch(name)
+            if not (package or RELEASE.fullmatch(name)) or item["status"] == "retired":
+                continue
+            tier = ("uploads" if package else "failed" if item["status"] == "failed"
+                    else "reserve" if name == third else "expired")
+            if group != tier:
+                continue
+            report, rows = refresh()
+            if group == "reserve" and report["upload"] == "ready":
+                continue
+            path = (home if package else releases_dir) / name
+            uid = home.stat().st_uid if package else os.geteuid()
+            if name in rows and eligible(path, item, rows) and retire(path, uid, item, control, ledger):
+                result["removed"].append(name)
+                if package:
+                    del items[name]
+        if group != "uploads":
+            drop_images()
+        report, _ = refresh()
+        result["samples"][group] = report["filesystems"]
+    result.update(upload=report["upload"], blockers=report["blockers"], cleanup="success")
+
+
+def maintain(root, home, incoming, sizes, apply=False):
+    def scan():
+        return inventory(root, home, incoming, sizes)
+
+    if not apply:
+        return scan()
+    result = dict(mode="apply", cleanup="failed", upload="blocked", removed=[], samples={})
+    control = root / "maintenance"
+    try:
+        with locked(control):
+            require_apply(control)
+            ledger = json.loads(read_private(control / "ledger.json"))
+            if ledger["active"] is not False:
+                result["cleanup"] = "deferred"
+                return result
+            result["before"] = scan()["filesystems"]
+            sweep(root, home, control, ledger, scan, result)
+            ledger["last"] = dict(at=int(time.time()), removed=result["removed"])
+            save(control, ledger)
+    except BlockingIOError:
+        result["cleanup"] = "deferred"
+    except (OSError, ValueError, ArithmeticError, TypeError, KeyError, IndexError, AttributeError,
+            RuntimeError, subprocess.SubprocessError):
+        result.update(cleanup="failed", upload="blocked")
+    return result
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--apply", action="store_true", help="Require local authorization and a verified ledger")
     cli.add_argument("--sha", required=True)
     cli.add_argument("--bytes", type=int, nargs=3, metavar=("BUNDLE", "ARCHIVE", "STREAM"), required=True)
     args = cli.parse_args()
     try:
         uid = int(os.environ["SUDO_UID"])
         home = Path(pwd.getpwuid(uid).pw_dir)
-        if socket.gethostname() != "firstframe-staging" or uid <= 0 or home.stat().st_uid != uid:
+        if socket.gethostname() != "firstframe-staging" or uid <= 0 or home.stat().st_uid != uid or os.geteuid():
             raise ValueError
     except (KeyError, ValueError, OSError, OverflowError):
         cli.error("Run on firstframe-staging via sudo as the deployment account")
-    result = inventory(Path("/srv/firstframe-staging"), home, args.sha, args.bytes)
+    result = maintain(Path("/srv/firstframe-staging"), home, args.sha, args.bytes, args.apply)
     print(json.dumps(result, indent=2))
     return 0 if result["upload"] == "ready" else 1
 
