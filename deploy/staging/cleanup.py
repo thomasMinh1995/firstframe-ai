@@ -15,7 +15,9 @@ import sys
 import tempfile
 import time
 from contextlib import contextmanager
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 GIB = 1 << 30
 SHA = re.compile("[0-9a-f]{40}")
@@ -45,9 +47,9 @@ def disk(path):
 
 
 def capacity(root, home, sizes, result):
-    if len(sizes) != 3 or min(sizes) <= 0:
+    if sizes is not None and (len(sizes) != 3 or min(sizes) <= 0):
         raise ValueError
-    required = max(4 * GIB, sum(sizes) + GIB)
+    required = max(4 * GIB, sum(sizes or ()) + GIB)
     result["required_bytes"] = required
     directory, = docker("info", "--format", "{{.DockerRootDir}}")
     system = disk(Path("/"))[0]
@@ -357,7 +359,7 @@ def eligible(path, record, rows):
                  or time.time() - (path / "images.tar.gz").stat().st_mtime >= 86400))
 
 
-def sweep(root, home, control, ledger, scan, result):
+def sweep(root, home, control, ledger, scan, result, *, preview=None):
     items = ledger["items"]
     if not isinstance(items, dict) or any(PACKAGE.fullmatch(p.name) or RELEASE.fullmatch(p.name)
                                           for p in control.iterdir()):
@@ -370,7 +372,7 @@ def sweep(root, home, control, ledger, scan, result):
     third = max(folders, default=(0, None))[1]
 
     def refresh():
-        report = scan()
+        report = scan() if preview is None else preview
         if not report["resources"] or releases(root) != pins:
             raise ValueError
         return report, {r["name"]: r for r in report["resources"]}
@@ -415,6 +417,8 @@ def sweep(root, home, control, ledger, scan, result):
                 continue
             report, rows = refresh()
             if group == "reserve" and report["upload"] == "ready":
+                if preview is not None and name in rows:
+                    rows[name].update(state="keep", reason="third successful release")
                 continue
             path = (home if package else releases_dir) / name
             uid = home.stat().st_uid if package else os.geteuid()
@@ -424,11 +428,17 @@ def sweep(root, home, control, ledger, scan, result):
                     continue
             elif name not in rows or not eligible(path, item, rows):
                 continue
-            if retire(path, uid, item, control, ledger):
+            if preview is not None:
+                if fingerprint(path, uid) == item["files"] and not busy(path, item["files"]):
+                    reason = "only if space still insufficient" if group == "reserve" else "verified " + group
+                    rows[name].update(state="candidate", reason=reason)
+                else:
+                    rows[name].update(state="skip", reason="busy or changed")
+            elif retire(path, uid, item, control, ledger):
                 result["removed"].append(name)
                 if package:
                     del items[name]
-        if group != "uploads":
+        if preview is None and group != "uploads":
             drop_images()
         report, _ = refresh()
         result["samples"][group] = report["filesystems"]
@@ -613,12 +623,108 @@ def deploy(root, home, sha, sizes, args):
         return 1
 
 
+def schedule_window(now):
+    local = datetime.fromtimestamp(now, ZoneInfo("Asia/Ho_Chi_Minh"))
+    daily = local.replace(hour=3, minute=0, second=0, microsecond=0)
+    if daily > local:
+        daily -= timedelta(days=1)
+    start = int(daily.timestamp())
+    return start, start + (now - start) // 21600 * 21600
+
+
+def pending(control, ledger, now):
+    if any(PACKAGE.fullmatch(p.name) or RELEASE.fullmatch(p.name) for p in control.iterdir()):
+        return True
+    for item in ledger["items"].values():
+        if item["status"] in ("retired", "closed"):
+            return True
+        if item["status"] in ("abandoned", "failed") and now - item["ended"] >= 86400:
+            return True
+    return False
+
+
+def cycle(root, home, sha, request):
+    """Check the serving VM independently of an incoming deployment."""
+    control = root / "maintenance"
+    now = int(time.time())
+    result = dict(status="failed", depth="none", workflow=sha, request=request, at=now, removed=[])
+    try:
+        if not SHA.fullmatch(sha) or request not in ("scheduled", "dry-run", "apply"):
+            raise ValueError
+        scheduled = request == "scheduled"
+        with locked(control):
+            ledger = json.loads(read_private(control / "ledger.json"))
+            if ledger["active"] is not False:
+                result.update(status="deferred")
+                return result
+            mode = read_private(control / "mode") if (control / "mode").exists() else "dry-run"
+            if mode not in ("dry-run", "off", "apply"):
+                raise ValueError
+            result["mode"] = mode
+            if request == "apply" and mode != "apply":
+                result.update(status="denied")
+                return result
+            pins = releases(root)
+            current = result["current"] = pins["current"][1]
+            result["previous"] = pins["previous"][1]
+            daily, slot = schedule_window(now)
+            last = ledger.get("schedule", {})
+            full, tick = last.get("full", 0), last.get("slot", 0)
+            if not (0 <= full <= now and 0 <= tick <= slot):
+                raise ValueError
+            result.update(last_full=full, depth="quick", blockers=[])
+            capacity(root, home, None, result)
+            result["before"] = result.pop("filesystems")
+            # A missing slot includes busy deploys and failures before IAP connected.
+            deep = (not scheduled or full < daily or tick < slot - 21600 or result["blockers"]
+                    or result["level"] != "normal" or pending(control, ledger, now))
+
+            def scan():
+                report = inventory(root, home, current, None)
+                if not report["resources"] or releases(root) != pins:
+                    raise ValueError
+                return report
+
+            if deep:
+                result["depth"] = "full"
+                report = scan()
+                work = dict(removed=result["removed"], samples={})
+                if request != "dry-run" and mode == "apply":
+                    sweep(root, home, control, ledger, scan, work)
+                    ledger["last"] = dict(at=now, removed=work["removed"])
+                    save(control, ledger)
+                    report = scan()
+                else:
+                    sweep(root, home, control, ledger, scan, work, preview=report)
+                for key in ("resources", "level", "blockers"):
+                    result[key] = report[key]
+                result["after"] = report["filesystems"]
+            else:
+                result["after"] = result["before"]
+            if result["blockers"]:
+                result.update(status="blocked")
+                return result
+            if scheduled and mode != "off":
+                result["last_full"] = now if deep else full
+                ledger["schedule"] = dict(slot=slot, full=result["last_full"])
+                save(control, ledger)
+            result.update(status="ok")
+    except BlockingIOError:
+        result.update(status="deferred")
+    except (OSError, ValueError, KeyError, TypeError, ArithmeticError, RuntimeError, AttributeError,
+            IndexError, subprocess.SubprocessError):
+        result.update(status="failed")
+    return result
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--deploy", nargs="+", metavar="ACTION")
+    cli.add_argument("--cycle", choices=("scheduled", "dry-run", "apply"))
+    cli.add_argument("--tool", help="Expected SHA256 of the installed tool")
     cli.add_argument("--apply", action="store_true", help="Require local authorization and a verified ledger")
     cli.add_argument("--sha", required=True)
-    cli.add_argument("--bytes", type=int, nargs=3, metavar=("BUNDLE", "ARCHIVE", "STREAM"), required=True)
+    cli.add_argument("--bytes", type=int, nargs=3, metavar=("BUNDLE", "ARCHIVE", "STREAM"))
     args = cli.parse_args()
     try:
         uid = int(os.environ["SUDO_UID"])
@@ -627,6 +733,15 @@ def main():
             raise ValueError
     except (KeyError, ValueError, OSError, OverflowError):
         cli.error("Run on firstframe-staging via sudo as the deployment account")
+    if args.cycle:
+        if (args.deploy or args.apply or args.bytes or
+                args.tool != hashlib.sha256(Path(__file__).read_bytes()).hexdigest()):
+            cli.error("Verify installed tool version and cycle arguments")
+        result = cycle(Path("/srv/firstframe-staging"), home, args.sha, args.cycle)
+        print(json.dumps(result))
+        return 0 if result["status"] in ("ok", "deferred") else 1
+    if not args.bytes or args.tool:
+        cli.error("Deployment and standalone inventory require --bytes")
     if args.deploy:
         return deploy(Path("/srv/firstframe-staging"), home, args.sha, args.bytes, args.deploy)
     result = maintain(Path("/srv/firstframe-staging"), home, args.sha, args.bytes, args.apply)
