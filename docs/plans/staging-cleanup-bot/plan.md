@@ -66,3 +66,18 @@ Feature `feat/staging-cleanup-actions` → `dev@74e2d980ce5d88ce1ca4246f0dec4576
 
 - Lịch UTC 20:00, 02:00, 08:00 và 14:00. Mốc kiểm đầy đủ là 03:00 giờ Việt Nam. Kiểm sâu khi lỡ lịch, còn việc tồn, dùng từ 80%, còn dưới 4 GiB hoặc dưới 5% inode. Ghi mốc sau khi thành công, không tính lượt tay.
 - Dùng đúng công cụ cài trên VM và SHA đang phục vụ. Kiểm tra chế độ VM, khóa dùng chung và sổ deploy. Thử khóa bận, chặn apply, lỗi IAP và kiểm tra báo cáo. Giữ lịch tắt cho tới khi đã thử lượt tay có giám sát và chủ repo xác nhận.
+
+## Sửa lỗi sau triển khai · [#441](https://github.com/thomasMinh1995/firstframe-ai/issues/441) · [Mẫu PR](pr-5-body.md)
+
+Fix `fix/staging-cleanup-report` → `dev@4a049137762ed74336ed6ad52a4eeb1d12e38247` sau #440. Dự toán 180 dòng thêm + xóa, tối đa 499. [Lượt dry-run](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49320706041/job/151767570494) gọi đúng công cụ, sau đó job kết thúc với mã 5. Tái hiện được lỗi khi thông báo tạo khóa SSH đứng trước báo cáo JSON trên stdout. Phản hồi thô của runner đã hủy, không kết luận thêm về nguyên nhân khác.
+
+- Chạy `python3 -m unittest discover -s deploy/staging/tests -p 'test_cleanup_report.py'` trước và sau sửa. Đỏ khi khởi tạo SSH làm hỏng báo cáo. Xanh khi nhận đúng một báo cáo từ VM, khớp yêu cầu và SHA. Từ chối dữ liệu hỏng, trùng, sai phiên bản hoặc lỗi kết nối, giữ kết quả hoãn và cảnh báo. Không ghi phản hồi thô vào log.
+- Không sửa công cụ trên VM, quyền job hay điều kiện WIF. Thử trong thư mục riêng với dữ liệu giả. Kiểm lại suite staging, đồng bộ, frontend, actionlint, ShellCheck, git diff và CI. Chờ xác nhận riêng cho merge, quyền cloud và lượt chạy thật.
+
+### Bổ sung kiểm thử nội dung báo cáo cho [PR #442](https://github.com/thomasMinh1995/firstframe-ai/pull/442)
+
+Tiếp tục sửa #441 trên `fix/staging-cleanup-report` từ `8d469b7`. Nhánh đích là `dev@4a04913`. Dự toán 270 dòng thêm và xóa cho toàn PR, tối đa 499.
+
+- Chạy cùng bộ test trên dev, bản trước sửa và bản mới bằng lệnh ở trên. Ở `8d469b7`, 62 ca trả mã 0 dù còn lý do chặn, danh sách kiểm kê sai hoặc kết quả `quick` hay `deferred` mâu thuẫn với nội dung. Lặp từng ca có và không có thông báo SSH. Sau sửa phải nhận mã lỗi và không có dòng trạng thái trong Summary.
+- Chỉ chấp nhận `ok` với danh sách lý do chặn trống. Lượt `full` cần ít nhất một mục có trạng thái, tên và lý do hợp lệ. Lượt `quick` theo lịch không cần kiểm kê. Giữ đúng kết quả hoãn do khóa bận và kết quả bị chặn do thiếu dung lượng. Kiểm kết quả và mã thoát trước khi ghi Summary.
+- Không đổi công cụ VM, quyền hoặc lịch. Giữ PR nháp trong lúc chạy lại kiểm thử staging, đồng bộ, frontend, actionlint, ShellCheck và CI.
