@@ -202,6 +202,9 @@
   .story-workspace .workspace-stage[data-workspace-stage="workspace-idea"] > summary { padding: 6px 0 12px; }
   .story-workspace .workspace-stage[data-workspace-stage="workspace-idea"] > .form-stack { padding: 10px 0; gap: 8px; }
 }
+@media (max-width: 360px) {
+  [data-workspace-stage="workspace-idea"] > .form-stack > :is(label[for="idea"], #idea) { order: -1; }
+}
 .clarification-progress nav { flex-wrap: wrap; min-width: 0; }
 .clarification-consent { margin-top: 22px; padding: 20px; border: 1px solid #a8bda0; border-radius: 12px; background: #f0f4e9; }
 .clarification-consent h3 { font-size: 17px; line-height: 1.6; }
