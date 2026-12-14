@@ -107,9 +107,9 @@ export function WorkspaceNavigation({project,tourStep,draftRun,briefChanged,mobi
 
 type Tool={id:WorkspaceTool;label:string;target:string;available:boolean};
 type NavigationRun=DraftRun&{workflow_items?:{id:string;kind:string;status:string;children:{id:string;kind:string;status:string}[]}[]};
-export function WorkspaceTools({project,saved,dirty,busy,hasSaveError,run,steps,timing,briefChanged,storyPlanProgressHost,ideaToolsHost}: {
+export function WorkspaceTools({project,saved,dirty,busy,hasSaveError,run,steps,timing,briefChanged,storyPlanProgressHost,secondaryToolsHost}: {
   project:Project;saved:Project;dirty:boolean;busy:boolean;hasSaveError:boolean;run:NavigationRun|null;steps:OperationStep[];
-  timing:{kind:OperationKind;finishedAt:number|null;failed:boolean}|null;briefChanged:boolean;storyPlanProgressHost:HTMLDivElement|null;ideaToolsHost:HTMLDivElement|null;
+  timing:{kind:OperationKind;finishedAt:number|null;failed:boolean}|null;briefChanged:boolean;storyPlanProgressHost:HTMLDivElement|null;secondaryToolsHost:HTMLDivElement|null;
 }) {
   const stage=useWorkspaceStage(project.id),group=workspaceGroup(stage),selectId=useId();
   const [selected,setSelected]=useState<{stage:string;tool:WorkspaceTool}|null>(null);
@@ -184,7 +184,9 @@ export function WorkspaceTools({project,saved,dirty,busy,hasSaveError,run,steps,
         <button type="button" className="secondary" disabled={busy} onClick={()=>openWorkspaceTarget('draft-run')}>Tiến độ bản nháp</button>
       </div>
     </div>;
-  const pickerHost=stage==='workspace-idea'?ideaToolsHost:null;
+  const pickerHost=stage==='workspace-idea'||writingWithScript?secondaryToolsHost:null;
+  const urgent=processing||toolTiming?.failed||runSteps.some(step=>['needs_input','warning','failed','interrupted'].includes(step.status));
+  const progressBelow=writingWithScript&&pickerHost&&!urgent;
   const showNext=!writingWithScript&&next.target!=='analyze';
   const contents=<>
     {showNext&&<div className="workspace-next"><div><span>Bước tiếp theo</span><p>{exportNeedsRetry?'Thử lưu lại trước khi chọn bản xuất.':nextCopy}</p></div>
@@ -193,10 +195,10 @@ export function WorkspaceTools({project,saved,dirty,busy,hasSaveError,run,steps,
       </button>
     </div>}
     {!pickerHost&&picker}
-    {planProgressTarget ? createPortal(processDetails,planProgressTarget) : processDetails}
+    {planProgressTarget ? createPortal(processDetails,planProgressTarget) : !progressBelow&&processDetails}
   </>;
   return <>
-    {(!pickerHost||showNext)&&<section className="workspace-tools-at-hand" aria-label="Công cụ trong workspace">{contents}</section>}
-    {pickerHost&&createPortal(<section className="workspace-tools-at-hand" aria-label="Phần cần sửa">{picker}</section>,pickerHost)}
+    {(!pickerHost||showNext||(writingWithScript&&urgent))&&<section className="workspace-tools-at-hand" aria-label="Công cụ trong workspace">{contents}</section>}
+    {pickerHost&&createPortal(<section className="workspace-tools-at-hand" aria-label={writingWithScript?"Công cụ viết kịch bản":"Phần cần sửa"}>{picker}{progressBelow&&processDetails}</section>,pickerHost)}
   </>;
 }

@@ -1,5 +1,5 @@
 "use client";
-import {useId,useState,type ReactNode} from 'react';
+import {useEffect,useId,useRef,useState,type ReactNode} from 'react';
 import {provenanceLabel} from './provenance';
 import type {Project} from './projectsApi';
 import type {SceneWritingInput,ScriptScene} from './screenplayTypes';
@@ -39,6 +39,11 @@ function SavedFeedback({review:r,current,onNavigate,onAssess,onDiscard,onRevise,
 }) {
   const id=useId(),[sourceId,setSourceId]=useState<string|null>(null);
   const source=r.sources.find(s=>s.id===sourceId);
+  const proof = useRef<HTMLDivElement>(null);
+  const proofTrigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (sourceId && document.activeElement === proofTrigger.current) proof.current?.focus();
+  }, [sourceId]);
   const targetIndex=r.source_screenplay.scenes.findIndex(s=>s.id===r.target_scene_id);
   const target=r.source_screenplay.scenes[targetIndex];
   const sourceBlock=r.source_screenplay.scenes.find(s=>s.id===source?.scene_id)?.blocks.find(b=>b.id===source?.block_id);
@@ -75,7 +80,11 @@ function SavedFeedback({review:r,current,onNavigate,onAssess,onDiscard,onRevise,
               <blockquote className="preserve-lines">{block?<ScreenplayBlockText block={{...block,text:e.quote}}/>:e.quote}</blockquote>
               <p>{s?sourceLabel(s):'Nguồn không xác định'}{s&&<> · {provenanceLabel(s.provenance)}</>}</p>
               {supported&&s&&<>
-                <button type="button" className="secondary" onClick={()=>setSourceId(s.id)}>Đọc nguồn đã giữ</button>
+                <button type="button" className="secondary" onClick={event => {
+                  proofTrigger.current = event.currentTarget;
+                  if (sourceId === s.id) proof.current?.focus();
+                  else setSourceId(s.id);
+                }}>Đọc nguồn đã giữ</button>
                 {current&&(s.category==='screenplay'
                   ? <button type="button" className="secondary" onClick={()=>onNavigate(s)}>Đến phần đang viết</button>
                   : sourceLink(s.id))}
@@ -106,11 +115,14 @@ function SavedFeedback({review:r,current,onNavigate,onAssess,onDiscard,onRevise,
         <p className="storage-note">Ghi nhận chỉ lưu đánh giá của bạn về góp ý, không nhận phương án hoặc sửa nội dung.</p>
       </article>;
     })}
-    {source&&reviewSourceMatches(r.source_screenplay,source)&&<div className="script-review-source" role="region" aria-label="Nguồn góp ý đã giữ">
+    {source&&reviewSourceMatches(r.source_screenplay,source)&&<div className="script-review-source" ref={proof} tabIndex={-1} role="region" aria-label="Nguồn góp ý đã giữ">
       <h4>{sourceLabel(source)}</h4><p>Nguồn tại lúc nhận góp ý, không phải buffer hiện tại.</p>
       {source.field==='text'&&sourceBlock?.kind==='dialogue'&&<strong className="script-speaker">{sourceBlock.speaker.trim() || 'Chưa có người nói'}</strong>}
       <p className="preserve-lines"><span className={source.field==='heading'?'script-heading':source.category==='screenplay'?'script-copy':undefined}>{source.text}</span></p>
-      <button type="button" className="secondary" onClick={()=>setSourceId(null)}>Đóng nguồn góp ý</button>
+      <button type="button" className="secondary" onClick={() => {
+        setSourceId(null);
+        proofTrigger.current?.focus();
+      }}>Đóng nguồn góp ý</button>
     </div>}
     <details><summary>Thông tin lượt và ngữ cảnh nguồn</summary><p>{r.created_at} · {r.model??'Chưa xác định model'} · {r.prompt_version}</p>
       <p className="preserve-lines">Yêu cầu: {r.instructions||'Không có yêu cầu thêm'}</p>

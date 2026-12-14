@@ -75,13 +75,13 @@
   padding: 8px 12px;
 }
 
-.idea-tools-slot .workspace-tools-at-hand { margin: 0; }
-.idea-tools-slot:empty { display: none; }
-.idea-tools-slot { min-width: 0; margin-top: 20px; }
-.idea-tools-slot .workspace-tool-actions { grid-template-columns: 1fr; }
-.idea-tools-slot .workspace-open-tool { color: var(--accent); background: var(--soft); }
-.idea-tools-slot .workspace-open-tool:enabled:hover { text-decoration: underline; }
-.idea-tools-slot .workspace-tool-picker > label,
+.secondary-tools-slot .workspace-tools-at-hand { margin: 0; }
+.secondary-tools-slot:empty { display: none; }
+.secondary-tools-slot { min-width: 0; margin-top: 20px; }
+.secondary-tools-slot .workspace-tool-actions { grid-template-columns: 1fr; }
+.secondary-tools-slot .workspace-open-tool { color: var(--accent); background: var(--soft); }
+.secondary-tools-slot .workspace-open-tool:enabled:hover { text-decoration: underline; }
+.secondary-tools-slot .workspace-tool-picker > label,
 .story-workspace .workspace-rail > .eyebrow {
   font: 600 12px/1.5 ui-monospace, monospace;
   letter-spacing: .08em;
@@ -133,7 +133,7 @@
   .story-workspace[data-desktop-stage="workspace-idea"]:not(.library-workspace) .workspace-layout {
     grid-template-columns: 210px minmax(0, 1fr);
   }
-  [data-desktop-stage="workspace-idea"] .workspace-content:has(> .idea-tools-slot) {
+  [data-desktop-stage="workspace-idea"] .workspace-content:has(> .secondary-tools-slot) {
     max-width: none;
     display: grid;
     align-content: start;
@@ -142,8 +142,8 @@
   }
   [data-desktop-stage="workspace-idea"] .workspace-content > * { grid-column: 1 / -1; }
   [data-desktop-stage="workspace-idea"] .workspace-content > .project-fields { grid-column: 1; }
-  [data-desktop-stage="workspace-idea"] .workspace-content > .idea-tools-slot { grid-column: 2; }
-  .idea-tools-slot .workspace-tool-picker > select { margin-bottom: 12px; }
+  [data-desktop-stage="workspace-idea"] .workspace-content > .secondary-tools-slot { grid-column: 2; }
+  .secondary-tools-slot .workspace-tool-picker > select { margin-bottom: 12px; }
 }
 
 @media (max-width: 760px) {

@@ -126,6 +126,43 @@ async function openProject(page, id, { library = false } = {}) {
     await picker.selectOption(id);
   await page.waitForFunction(id => document.querySelector('#project-picker')?.value === id, id);
 }
+async function writerFocus(page, area, width) {
+  const heading = area.locator('.script-heading-input');
+  await area.locator('.screenplay-scene-list button').first().press('Enter');
+  await page.waitForFunction(() => document.activeElement?.matches('.script-heading-input'));
+  const layout = await area.evaluate(async root => {
+    await document.fonts.ready;
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    await new Promise(requestAnimationFrame);
+    const box = selector => root.querySelector(selector).getBoundingClientRect();
+    const list = box('.screenplay-scene-list');
+    const text = box('.script-copy-input');
+    const selected = box('button[data-script-scene][aria-pressed="true"]');
+    return {
+      scenes: list.height, text: text.top, firstLine: text.top + 36, height: innerHeight,
+      editorBeforeRestart: text.bottom < box('.screenplay-start').top,
+      selectedInView: selected.left >= list.left && selected.right <= list.right,
+    };
+  });
+  assert.ok(layout.editorBeforeRestart && layout.firstLine <= layout.height && layout.selectedInView,
+    'Show the selected scene and first dialogue line before controls for restarting: ' + JSON.stringify(layout));
+  assert.ok(await heading.evaluate(node => node.matches(':focus-visible') && getComputedStyle(node).outlineStyle !== 'none'));
+  await page.keyboard.press('Tab');
+  assert.ok(await area.locator('.continuous-toolbar select').evaluate(node => node === document.activeElement));
+  await page.keyboard.press('Shift+Tab');
+  assert.ok(await heading.evaluate(node => node === document.activeElement));
+  // Shift+Tab back through the scene buttons must clear the sticky save bar.
+  const feedback = button(area, 'Dàn cảnh & góp ý');
+  await heading.evaluate(node => node.scrollIntoView({ block: 'center' }));
+  for (let i = 0; i < 10 && !await feedback.evaluate(node => node === document.activeElement); i++)
+    await page.keyboard.press('Shift+Tab');
+  assert.ok(await feedback.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    return node === document.activeElement && node.contains(document.elementFromPoint(box.left + box.width / 2, box.top + 4));
+  }));
+  console.log('PASS writerFocus', width, JSON.stringify(layout));
+}
+
 async function openWriter(page, num = 0) {
   await page.locator('.workspace-stage-nav button[aria-controls="workspace-script"]:enabled').waitFor({ state: 'attached' });
   const nav = await openWorkspaceNavigation(page);
@@ -1005,6 +1042,7 @@ const cases = [
     const area = await openWriter(page);
     const editor = area.locator('.continuous-scene');
     const speaker = editor.locator('.script-speaker-input');
+    await writerFocus(page, area, width);
     await checkTypography(editor, DIALOGUE, { input: true });
     await speaker.press('Enter');
     assert.equal(await page.evaluate(() => document.activeElement.dataset.scriptField), 'text');
