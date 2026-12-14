@@ -364,6 +364,53 @@ async function checkLandingEntry(browser) {
   } finally { await page.close(); }
 }
 
+async function projectNavigation(page, width) {
+  const idea = page.locator('#idea');
+  const analyze = page.locator('[data-tour-action="analyze"]');
+  if (width <= 760) {
+    const toggle = page.locator('.workspace-mobile-toggle');
+    const fits = () => toggle.evaluate(button => {
+      const box = button.getBoundingClientRect();
+      return [...button.children].every(child => {
+        const label = child.getBoundingClientRect();
+        return label.left >= box.left && label.right <= box.right;
+      });
+    });
+    assert.ok(await fits(), 'Keep both step labels inside the toggle beside the save controls');
+    const switcher = page.locator('.project-switcher > summary');
+    await switcher.press('Enter');
+    assert.ok(await fits(), 'Opening the project picker must not squeeze Đổi bước');
+    await switcher.press('Enter');
+  }
+  const layout = await page.evaluate(() => {
+    const field = document.querySelector('#idea');
+    const limits = document.querySelector('label[for="constraints"]');
+    const picker = document.querySelector('.workspace-tool-picker');
+    const button = document.querySelector('[data-tour-action="analyze"]');
+    const rect = element => element.getBoundingClientRect();
+    return {
+      fieldBottom: rect(field).bottom, actionTop: rect(button).top, actionBottom: rect(button).bottom,
+      limitsTop: rect(limits).top, toolsTop: rect(picker).top, toolsLeft: rect(picker).left,
+      fieldRight: rect(field).right, viewportHeight: innerHeight,
+    };
+  });
+  assert.ok(layout.actionTop >= layout.fieldBottom && layout.actionBottom <= layout.limitsTop
+    && layout.actionBottom <= layout.viewportHeight, 'Show one clarification action right below the idea before optional fields: ' + JSON.stringify(layout));
+  assert.ok(width >= 1200 ? layout.toolsLeft > layout.fieldRight : layout.toolsTop >= layout.actionBottom,
+    'Keep the tool picker out of the path to the idea: ' + JSON.stringify(layout));
+  assert.equal(await page.getByRole('button', { name: /^Cùng làm rõ/ }).count(), 1);
+  assert.equal(await page.locator('.workspace-tools-at-hand select:visible').count(), 1);
+  assert.ok(await analyze.isDisabled());
+  await idea.focus();
+  await page.keyboard.insertText('Mẹ nhắc muốn ăn vải đầu mùa.\nHuy đạp xe đi mua.');
+  await page.keyboard.press('Tab');
+  assert.ok(await analyze.evaluate(n => n === document.activeElement && n.matches(':focus-visible')
+    && getComputedStyle(n).outlineStyle !== 'none'), 'Tab reaches the enabled action with a visible focus ring');
+  await page.keyboard.press('Shift+Tab');
+  assert.ok(await idea.evaluate(n => n === document.activeElement && n.value.includes('\nHuy')));
+  console.log('PASS projectNavigation', width, JSON.stringify(layout));
+}
+
 async function checkProjectAccount(browser, width) {
   const mobile = width <= 760;
   const page = await browser.newPage({ viewport: { width, height: 900 }, isMobile: mobile, hasTouch: mobile });
@@ -446,6 +493,7 @@ async function checkProjectAccount(browser, width) {
     assert.ok(closedWithFocus, 'Closing the project switcher after keyboard creation returns focus to its summary.');
     await page.getByRole('button', { name: 'Hướng dẫn sử dụng', exact: true }).waitFor();
     await account.getByRole('button', { name: 'Đăng xuất' }).waitFor();
+    await projectNavigation(page, width);
     console.log(`PASS Google new project at ${width}×900 ${JSON.stringify(positions)}`);
   } finally { await page.close(); }
 }
@@ -528,7 +576,7 @@ async function checkProjectAccount(browser, width) {
     await failed.getByRole('alert').filter({ hasText: 'Không tải được đăng nhập Google' }).waitFor();
     assert.equal(await failed.getByRole('button', { name: 'Tiếp tục với Google' }).isDisabled(), true);
     const projectAccountFailures = [];
-    for (const width of [320, 390, 1440]) {
+    for (const width of [320, 390, 768, 1440]) {
       try { await checkProjectAccount(browser, width); }
       catch (error) { projectAccountFailures.push(new Error(`Google project and tools at ${width}px: ${error.message}`, { cause: error })); }
     }

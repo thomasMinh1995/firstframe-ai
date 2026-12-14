@@ -169,7 +169,6 @@
 .workspace-library { margin: 24px 0; border-top: 1px solid var(--line); padding-top: 18px; }
 .workspace-library > summary, .feedback-section > summary { font-size: 14px; cursor: pointer; }
 .story-workspace .save-toolbar { position: sticky; top: 12px; z-index: 7; margin: 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
-.save-project-title { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .save-project-context { display:none; }
 .save-project-context > summary { margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }
 .save-project-context > p { position:absolute; inset:100% 10px auto; margin:0; padding:10px;
@@ -213,12 +212,6 @@
   .story-workspace [id^="workspace-"], .story-workspace #draft-editor-title, [data-card-id] { scroll-margin-top: 170px; }
   .workspace-stage > summary { padding: 16px; }
   .workspace-stage > summary h2 { font-size: 16px; }
-  .story-workspace .workspace-stage[data-workspace-stage="workspace-idea"] { margin-top: 8px; }
-  .story-workspace .workspace-stage[data-workspace-stage="workspace-idea"] > summary { padding: 6px 0 12px; }
-  .story-workspace .workspace-stage[data-workspace-stage="workspace-idea"] > .form-stack { padding: 10px 0; gap: 8px; }
-}
-@media (max-width: 360px) {
-  [data-workspace-stage="workspace-idea"] > .form-stack > :is(label[for="idea"], #idea) { order: -1; }
 }
 .clarification-progress nav { flex-wrap: wrap; min-width: 0; }
 .clarification-consent { margin-top: 22px; padding: 20px; border: 1px solid #a8bda0; border-radius: 12px; background: #f0f4e9; }
@@ -351,9 +344,6 @@ html:has(.feedback-popup[open]) { overflow: hidden; }
 
 /* Paper carries the story; navigation and review sit one layer above it. */
 .story-workspace .story-edit-button { color: var(--accent); }
-.story-workspace .project-switcher { border-bottom: 1px solid var(--line); padding: 12px 0; margin-bottom: 12px; }
-.story-workspace .project-switcher > summary { margin:0; color:var(--muted); font-size:13px; overflow-wrap:anywhere; }
-.story-workspace .project-switcher[open] > summary { margin-bottom:12px; }
 .story-workspace .project-toolbar { border:0; padding:0; background:transparent; }
 .story-workspace .workspace-stage-nav button { min-height:44px; }
 .story-workspace .workspace-stage-nav small { line-height:1.5; }
@@ -410,9 +400,6 @@ html:has(.feedback-popup[open]) { overflow: hidden; }
 
  .story-workspace:not(.library-workspace) .intro { padding-bottom:12px; margin-bottom:8px; }
  .story-workspace .tour-help { margin-bottom:8px; }
- .story-workspace .project-switcher { padding-block:8px; margin-bottom:8px; }
- .story-workspace [data-workspace-stage="workspace-idea"] > summary { min-height:44px; }
- .story-workspace [data-workspace-stage="workspace-idea"] > summary .stage-toggle { display:none; }
 }
 .story-workspace .story-draft-overview .story-field h3,.story-workspace .story-draft-caption,.story-workspace .story-draft-context > summary,.story-workspace .workspace-author-context > summary span,.story-workspace .clarification-question > span,.story-workspace .clarification-answer > span,.story-workspace .clarification-you,.story-workspace .scene-outline > .scene-heading .eyebrow { color:var(--muted); }
 
