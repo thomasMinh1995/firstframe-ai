@@ -59,3 +59,10 @@ Feature `feat/staging-cleanup-deploy` → `dev@93b9f5609d3c5b974c0af810d3de177ce
 - Giữ điều kiện Checks, mobile và dev. Đo ba kích thước gói, cài công cụ ngoài release qua IAP, giữ khóa và sổ theo run, attempt, SHA. Dừng nếu không đủ chỗ hoặc không xác minh được. Khi dev đã đổi, báo skipped.
 - Mô phỏng upload lỗi, mất SSH, hủy, lỗi giải nén, nạp image, probe và rollback. Phân biệt deploy, rollback và cleanup trong báo cáo. Nếu không xác nhận được phục hồi, giữ chỗ để kiểm tra. Thử cả dry-run, apply, off và dữ liệu bí mật giả. Chờ xác nhận riêng trước khi squash.
 - Trên VM, tệp `/srv/firstframe-staging/maintenance/mode` do root quản lý. Thiếu tệp thì dry-run. Đặt `off` để dừng dọn, chỉ đặt `apply` khi đã duyệt. Deploy thành công vẫn tiêu thụ đúng gói của lượt đó như trước. Nếu bước cài bị ngắt, kiểm tra sổ, tiến trình, SHA và dịch vụ trước khi xử lý giữ chỗ.
+
+## Task 4 · [#432](https://github.com/thomasMinh1995/firstframe-ai/issues/432) · [Mẫu PR](pr-4-body.md)
+
+Feature `feat/staging-cleanup-actions` → `dev@74e2d980ce5d88ce1ca4246f0dec45760279649f` sau #439 và #438. Dự toán 425 dòng, giới hạn 499. Chạy `python3 -m unittest discover -s deploy/staging/tests -p 'test_actions.py'` trước và sau sửa. Đỏ khi thiếu lịch, bộ lọc PR hoặc điều phối. Xanh khi chỉ đúng repo và nhánh dev được gọi qua IAP, lượt tay mặc định dry-run, lịch bù một lần, cơ chế tắt và khóa bảo vệ tài nguyên. Chạy suite Bot, kiểm frontend, actionlint, ShellCheck, CI và Compose cách ly.
+
+- Lịch UTC 20:00, 02:00, 08:00 và 14:00. Mốc kiểm đầy đủ là 03:00 giờ Việt Nam. Kiểm sâu khi lỡ lịch, còn việc tồn, dùng từ 80%, còn dưới 4 GiB hoặc dưới 5% inode. Ghi mốc sau khi thành công, không tính lượt tay.
+- Dùng đúng công cụ cài trên VM và SHA đang phục vụ. Kiểm tra chế độ VM, khóa dùng chung và sổ deploy. Thử khóa bận, chặn apply, lỗi IAP và kiểm tra báo cáo. Giữ lịch tắt cho tới khi đã thử lượt tay có giám sát và chủ repo xác nhận.

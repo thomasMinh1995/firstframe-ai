@@ -7,6 +7,7 @@ on:
       - compose.staging.yaml
       - deploy/staging/**
       - .github/workflows/staging.yml
+      - .github/workflows/staging-cleanup.yml
   push:
     branches: [dev]
 
@@ -153,6 +154,10 @@ jobs:
             temp=$(mktemp .tool.XXXXXX)
             cat > "$temp"
             echo "$1  $temp" | sha256sum -c --status
+            if [[ -f cleanup.py ]] && ! cmp -s cleanup.py "$temp"; then
+              cp -P cleanup.py "$temp.previous"
+              mv -T "$temp.previous" cleanup.py.previous
+            fi
             mv -T "$temp" cleanup.py
           REMOTE
           )
