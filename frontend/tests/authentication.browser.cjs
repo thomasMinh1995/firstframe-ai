@@ -152,6 +152,105 @@ async function checkMobileLanding(browser, width) {
   } finally { await page.close(); }
 }
 
+async function checkSavedMaterialMobile(browser, width) {
+  const height = width === 320 ? 740 : 844;
+  const page = await browser.newPage({ viewport: { width, height }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  const analyzedProject = {
+    ...project,
+    analysis: { artifact_id: 'material-review', summary: project.idea, missing_information: [], notes: [] },
+  };
+  page.setDefaultTimeout(8000);
+  try {
+    await page.addInitScript(() => {
+      localStorage.setItem('firstframe:onboarding', JSON.stringify({
+        version: 1, status: 'dismissed', stepId: 'save', projectId: null,
+      }));
+    });
+    await mockFirebase(page);
+    await page.route('**/api/**', route => {
+      const request = route.request();
+      if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      assert.equal(request.headers().authorization, 'Bearer alice');
+      const path = new URL(request.url()).pathname;
+      if (path === '/api/auth/me') return route.fulfill({ headers, json: { uid: 'alice', name: 'Alice', is_admin: false } });
+      if (path === '/api/projects') return route.fulfill({ headers, json: [analyzedProject] });
+      if (path === '/api/projects/' + project.id) return route.fulfill({ headers, json: analyzedProject });
+      if (path.endsWith('/draft-runs')) return route.fulfill({ headers, json: [] });
+      return route.fulfill({ status: 404, headers, json: {} });
+    });
+    await page.goto(new URL('/workspace?project=' + project.id, endpoint).href);
+    await page.getByRole('button', { name: 'Tiếp tục với Google' }).click();
+    const idea = page.getByRole('textbox', { name: 'Khoảnh khắc, kỷ niệm hoặc tình huống của bạn', exact: true });
+    const next = page.getByRole('button', { name: 'Xem các lựa chọn ở Làm rõ', exact: true });
+    await next.waitFor();
+    const bounds = await idea.evaluate(async field => {
+      await document.fonts.ready;
+      const box = field.getBoundingClientRect();
+      const style = getComputedStyle(field);
+      return {
+        width: innerWidth, height: innerHeight, pageWidth: document.documentElement.scrollWidth, scrollY,
+        labelTop: field.labels[0].getBoundingClientRect().top, fieldTop: box.top,
+        firstLineBottom: box.top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop) + parseFloat(style.lineHeight),
+      };
+    });
+    assert.ok(bounds.width === width && bounds.height === height && bounds.pageWidth <= width && bounds.scrollY === 0,
+      JSON.stringify(bounds));
+    if (width === 320) {
+      assert.ok(bounds.labelTop >= 0 && bounds.firstLineBottom <= height,
+        'Show the label and first editable line without scrolling: ' + JSON.stringify(bounds));
+    } else {
+      const lines = await page.locator('.workspace-next p').evaluate(copy => {
+        const text = copy.firstChild;
+        const phrase = 'đời sống.';
+        const start = text.textContent.indexOf(phrase);
+        if (start < 0) return 0;
+        const range = document.createRange();
+        range.setStart(text, start);
+        range.setEnd(text, start + phrase.length);
+        return range.getClientRects().length;
+      });
+      assert.equal(lines, 1, 'Keep “đời sống.” together in Bước tiếp theo');
+    }
+
+    async function tabTo(target, key = 'Tab') {
+      for (let stop = 0; stop < 16; stop++) {
+        await page.keyboard.press(key);
+        if (await target.evaluate(el => el === document.activeElement)) {
+          assert.ok(await target.evaluate(el => {
+            const style = getComputedStyle(el);
+            return el.matches(':focus-visible') && (style.outlineStyle !== 'none' || style.boxShadow !== 'none');
+          }), 'Show the keyboard focus ring');
+          return;
+        }
+      }
+      assert.fail('Expected control was not reached with ' + key);
+    }
+
+    await tabTo(next);
+    await tabTo(idea);
+    await tabTo(next, 'Shift+Tab');
+    await page.keyboard.press('Enter');
+    const clarification = page.locator('main[data-desktop-stage="workspace-choices"]');
+    await clarification.waitFor();
+    assert.equal(await clarification.locator('#workspace-choices').evaluate(el => el === document.activeElement), true);
+
+    async function returnToMaterial() {
+      await page.locator('.workspace-mobile-toggle').tap();
+      await page.locator('.workspace-stage-nav button[aria-controls="workspace-idea"]').tap();
+      await idea.waitFor();
+    }
+
+    await returnToMaterial();
+    await next.tap();
+    await clarification.waitFor();
+    await returnToMaterial();
+    await idea.tap();
+    await page.keyboard.insertText(' Vải đầu mùa.');
+    assert.match(await idea.inputValue(), /Vải đầu mùa\./);
+    console.log(`PASS ${width}×${height} saved Material layout, Tab/Enter and touch ${JSON.stringify(bounds)}`);
+  } finally { await page.close(); }
+}
+
 async function checkLandingEntry(browser) {
   const page = await browser.newPage();
   const origin = new URL(endpoint).origin;
@@ -312,7 +411,7 @@ async function checkProjectAccount(browser, width) {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
     const mobileResults = await Promise.allSettled([320, 390].flatMap(width =>
-      [checkGoogleLoginMobile, checkMobileLanding].map(async check => {
+      [checkGoogleLoginMobile, checkMobileLanding, checkSavedMaterialMobile].map(async check => {
         try { await check(browser, width); }
         catch (error) { throw new Error(`${check.name} at ${width}px: ${error.message}`, { cause: error }); }
       })));
