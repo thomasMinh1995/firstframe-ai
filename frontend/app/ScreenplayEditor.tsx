@@ -22,6 +22,7 @@ import {screenplaySourceChanges} from "./sourceChanges";
 import {SourceComparison} from "./SourceComparison";
 import {SceneHint} from "./SceneHint";
 import "./screenplay.css";
+import "./screenplayWriter.css";
 
 const undoContent = (script: Screenplay) => JSON.stringify({id:script.id, scenes:script.scenes, source:script.source_outline.id});
 
@@ -200,8 +201,16 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
     const next={...script,scenes:script.scenes.map(s=>s.id===scene.id?{...s,blocks:s.blocks.filter(b=>b.id!==id)}:s)};
     setUndo({before:structuredClone(script),after:undoContent(next),label:"Hoàn tác xóa khối"});onChange(next);
   }
-  return <><section className="panel screenplay" data-workspace-stage="workspace-script" aria-label="Kịch bản">
-    <header className="screenplay-heading"><h2 id="workspace-script" data-tour="script" tabIndex={-1}>{workspaceStepLabels.script}</h2>
+  return <><section className="panel screenplay" data-workspace-stage="workspace-script" aria-label="Kịch bản"
+    onFocus={event => {
+      const node = event.target;
+      if (node.matches(":focus-visible") && !node.closest(".review-sheet")) revealSceneInViewport(node);
+    }}>
+    <header className="screenplay-heading">
+      <div>
+        <h2 id="workspace-script" data-tour="script" tabIndex={-1}>{workspaceStepLabels.script}</h2>
+        {script && <p>Kịch bản · Phiên bản {script.version}{dirty&&" · Có sửa chưa lưu trong dự án"}</p>}
+      </div>
       <div className="screenplay-actions">
         <button ref={toolsButton} type="button" className="secondary" disabled={!scene} aria-expanded={toolsOpen&&!!scene} aria-haspopup="dialog" aria-controls={scene?`${editorId}-support`:undefined} onClick={e=>openSupport("feedback",e.currentTarget)}>Dàn cảnh &amp; góp ý</button>
         {scene&&<button type="button" className="secondary" aria-haspopup="dialog" aria-controls={`${editorId}-support`}
@@ -210,7 +219,6 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
       </div>
     </header>
     {script && <>
-      <p>Kịch bản · Phiên bản {script.version}{dirty&&" · Có sửa chưa lưu trong dự án"}</p>
       {comparison && (comparison.changes.length > 0 || fallbackComparison) && <SourceComparison changes={comparison.changes}
         summary={`Cần đối chiếu · ${comparison.whole ? "Cả bản kịch bản" : comparison.affectedSceneIds.size ? `${comparison.affectedSceneIds.size} cảnh kịch bản` : "Nguồn kịch bản"}`}
         onOpen={(target, sourceSceneId) => {
@@ -222,32 +230,19 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
         <button type="button" aria-pressed={s.id===scene?.id} aria-controls={editorId} data-script-scene={s.id}
           onFocus={e=>e.currentTarget.scrollIntoView({block:'nearest',inline:'nearest'})} onClick={()=>chooseScene(s.id)}>
           <span>Cảnh {i+1}</span>
-          {sketches[s.source_scene_id]?.matches ? <SketchImage key={sketches[s.source_scene_id].sketch.id} projectId={project.id} sketchId={sketches[s.source_scene_id].sketch.id} alt={`Phác họa dàn cảnh tham khảo cho cảnh ${i+1}`}/> : <span className="screenplay-sketch-placeholder">{sketches[s.source_scene_id] ? "Ảnh dàn cảnh khác nguồn" : "Chưa có ảnh phù hợp"}</span>}
+          {sketches[s.source_scene_id]?.matches ? <SketchImage key={sketches[s.source_scene_id].sketch.id} projectId={project.id} sketchId={sketches[s.source_scene_id].sketch.id} alt={`Phác họa dàn cảnh tham khảo cho cảnh ${i+1}`}/> : sketches[s.source_scene_id] && <span>Ảnh dàn cảnh khác nguồn</span>}
           <strong>{s.heading || "Cảnh chưa đặt tiêu đề"}</strong>
           <span>{s.blocks.some(b=>b.text.trim())?'Đang viết':'Chưa viết'}
             {comparison?.affectedSceneIds.has(s.id) && <b> · Cần đối chiếu</b>}</span>
         </button>
       </li>)}</ol></nav>
-    </>}
-    <SceneHint title="Bắt đầu viết từ đâu?">Chọn cảnh → viết và sửa → đợi tự lưu; mở bản đã lưu để đối chiếu khi cần.
-      Không bắt buộc có lời thoại hoặc hình phác. Mở nguồn, ảnh và góp ý khi cần; bạn có thể tự viết hoặc nhờ AI viết thử một cảnh. Quyết định vẫn thuộc về bạn.</SceneHint>
-    <details className="screenplay-start"><summary>Bắt đầu từ dàn cảnh nào?</summary>
-      <p>Lưu mọi sửa đang chờ trước khi bắt đầu. Nguồn dàn cảnh được giữ riêng; sửa dàn cảnh sau đó không tự thay kịch bản. Muốn đổi cấu trúc cảnh, sửa dàn cảnh rồi chủ động bắt đầu bản khác.</p>
-      {project.scene_handoff ? <p>Dàn cảnh phiên bản {project.scene_handoff.version} · {project.scene_handoff.scenes.length} cảnh · {project.scene_outline?.source.draft.title}</p>
-        : <p>Cần lưu tên và diễn tiến cho mọi cảnh trong dàn cảnh trước khi bắt đầu. Bạn vẫn lưu nháp dàn cảnh được.</p>}
-      {project.scene_outline?.scenes.map((s,i)=><p key={s.id} className="preserve-lines">{i+1}. {s.title}: {s.action}</p>)}
-    {script && <label><input type="checkbox" checked={replace} onChange={e=>setReplace(e.target.checked)} />Tôi muốn bắt đầu bản khác từ dàn cảnh đã lưu; bản kịch bản hiện tại sẽ giữ trong lịch sử.</label>}
-    <button id="workspace-script-start" type="button" disabled={uncertain || (!!script&&!replace) || !project.scene_outline?.scenes.length || project.scene_outline.scenes.some(s=>!s.title.trim()||!s.action.trim())}
-      onClick={()=>{const id=crypto.randomUUID();setSent(id);setReplace(false);void onStart(id);}}>{script?"Bắt đầu bản kịch bản khác":"Bắt đầu viết từ bản dàn cảnh này"}</button>
-    <button type="button" className="secondary" onClick={async()=>{if(await onInspect())setSent(null);}}>Kiểm tra kịch bản đã lưu</button>
-    {uncertain && <p role="status">Chưa rõ kết quả bắt đầu bản mới. Kiểm tra bản đã lưu trước; không tự gửi lại.</p>}
-    </details>
-    {script && <>
       <div className="screenplay-columns screenplay-layout">
         <div className="screenplay-scene" id={editorId}>
           {scene ? <>
-            <div className="screenplay-writing-heading"><h3>Viết và sửa cảnh</h3><span>Cảnh {script.scenes.indexOf(scene)+1} / {script.scenes.length} · {scene.heading||"Cảnh chưa đặt tên"}</span></div>
-            {source && sourceLink(`m2:${source.id}:action`)}
+            <div className="screenplay-writing-heading">
+              <h3>Cảnh {script.scenes.indexOf(scene)+1} / {script.scenes.length}</h3>
+              {source && sourceLink(`m2:${source.id}:action`)}
+            </div>
             {received?.scriptId===script.id&&<p role="status" className="operation-status">Đã nhận toàn bộ {received.count} cảnh vào workspace · Đang sửa “{scene.heading||`Cảnh ${script.scenes.indexOf(scene)+1}`}”.</p>}
             <div className="screenplay-author-fields">
             <button type="button" aria-pressed={useBlockEditor} onClick={()=>setUseBlockEditor(!useBlockEditor)}>
@@ -312,7 +307,7 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
               </details>
             {undo && undoContent(script)===undo.after && <button type="button" onClick={()=>{onChange({...script,scenes:undo.before.scenes});setUndo(null);}}>{undo.label}</button>}
             </div></ReviewPanel>
-          </> : <div className="screenplay-empty" role="status"><h3>Chọn một cảnh để viết</h3><p>Chọn cảnh phía trên để mở form. Mở bản đã lưu để đối chiếu khi cần; bản đó không bao gồm chữ chưa lưu.</p></div>}
+          </> : <div className="screenplay-empty" role="status"><h3>Chọn một cảnh để viết</h3><p>Chọn cảnh phía trên để bắt đầu viết. Bản đối chiếu chưa có những thay đổi bạn chưa lưu.</p></div>}
         </div>
         <details className="screenplay-saved" aria-label="Kịch bản đã lưu để đối chiếu"><summary>Đối chiếu bản đã lưu khi cần</summary>
           <h3>Kịch bản đã lưu</h3>
@@ -325,6 +320,19 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
       </div>
 
     </>}
+    <SceneHint title="Bắt đầu viết từ đâu?">Chọn cảnh → viết và sửa → đợi tự lưu; mở bản đã lưu để đối chiếu khi cần.
+      Không bắt buộc có lời thoại hoặc hình phác. Mở nguồn, ảnh và góp ý khi cần; bạn có thể tự viết hoặc nhờ AI viết thử một cảnh. Quyết định vẫn thuộc về bạn.</SceneHint>
+    <details className="screenplay-start"><summary>Bắt đầu từ dàn cảnh nào?</summary>
+      <p>Lưu mọi sửa đang chờ trước khi bắt đầu. Nguồn dàn cảnh được giữ riêng; sửa dàn cảnh sau đó không tự thay kịch bản. Muốn đổi cấu trúc cảnh, sửa dàn cảnh rồi chủ động bắt đầu bản khác.</p>
+      {project.scene_handoff ? <p>Dàn cảnh phiên bản {project.scene_handoff.version} · {project.scene_handoff.scenes.length} cảnh · {project.scene_outline?.source.draft.title}</p>
+        : <p>Cần lưu tên và diễn tiến cho mọi cảnh trong dàn cảnh trước khi bắt đầu. Bạn vẫn lưu nháp dàn cảnh được.</p>}
+      {project.scene_outline?.scenes.map((s,i)=><p key={s.id} className="preserve-lines">{i+1}. {s.title}: {s.action}</p>)}
+    {script && <label><input type="checkbox" checked={replace} onChange={e=>setReplace(e.target.checked)} />Tôi muốn bắt đầu bản khác từ dàn cảnh đã lưu; bản kịch bản hiện tại sẽ giữ trong lịch sử.</label>}
+    <button id="workspace-script-start" type="button" disabled={uncertain || (!!script&&!replace) || !project.scene_outline?.scenes.length || project.scene_outline.scenes.some(s=>!s.title.trim()||!s.action.trim())}
+      onClick={()=>{const id=crypto.randomUUID();setSent(id);setReplace(false);void onStart(id);}}>{script?"Bắt đầu bản kịch bản khác":"Bắt đầu viết từ bản dàn cảnh này"}</button>
+    <button type="button" className="secondary" onClick={async()=>{if(await onInspect())setSent(null);}}>Kiểm tra kịch bản đã lưu</button>
+    {uncertain && <p role="status">Chưa rõ kết quả bắt đầu bản mới. Kiểm tra bản đã lưu trước; không tự gửi lại.</p>}
+    </details>
   </section><section className="panel screenplay-export" data-workspace-stage="workspace-export" aria-labelledby="workspace-export">
     <h2 id="workspace-export" data-tour="export" tabIndex={-1}>{workspaceStepLabels.export}</h2><ScreenplayReading saved={savedProject} dirty={dirty} onSelect={onSelectSource} onDownload={onDownloadPdf} onInspect={onSourceInspect} onOpenSavedVersion={onOpenSavedVersion}
       onEdit={id=>{revealWorkspaceTarget(document.getElementById("workspace-script"));chooseScene(id)}}/>

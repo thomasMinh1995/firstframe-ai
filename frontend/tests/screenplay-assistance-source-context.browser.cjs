@@ -50,6 +50,19 @@ async function check(context, page, width) {
   const feedback = panel.locator('.screenplay-feedback-tools');
   if (!await feedback.evaluate(n => n.open)) await feedback.locator(':scope > summary').click();
   await button(feedback, 'Nhận góp ý cảnh này').click();
+  const openerProof = button(feedback.locator('.script-review-note').first(), 'Đọc nguồn đã giữ');
+  await openerProof.press('Enter');
+  const proof = panel.getByRole('region', { name: 'Nguồn góp ý đã giữ' });
+  await proof.waitFor();
+  assert.ok(await proof.evaluate(node => {
+    const heading = node.querySelector('h4');
+    const box = heading.getBoundingClientRect();
+    return node === document.activeElement && node.contains(document.elementFromPoint(box.left + box.width / 2, box.top + 4));
+  }), 'Opening a citation must focus the saved source where it is readable');
+  await page.keyboard.press('Tab');
+  assert.ok(await button(proof, 'Đóng nguồn góp ý').evaluate(node => node === document.activeElement));
+  await page.keyboard.press('Enter');
+  assert.ok(await openerProof.evaluate(node => node === document.activeElement));
   await button(feedback.locator('.script-review-note').first(), 'Đề xuất cách sửa phần được trích dẫn').click();
   await button(panel, 'Xem trước khi áp dụng').first().click();
   const preview = panel.locator('.screenplay-proposal').first();

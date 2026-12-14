@@ -48,7 +48,7 @@ import {
 export default function Workspace({ library = false }: { library?: boolean }) {
   const router = useRouter();
   const [mobileNavigationHost, setMobileNavigationHost] = useState<HTMLDivElement | null>(null);
-  const [ideaToolsHost, setIdeaToolsHost] = useState<HTMLDivElement | null>(null);
+  const [secondaryToolsHost, setSecondaryToolsHost] = useState<HTMLDivElement | null>(null);
   const [storyPlanProgressHost, setStoryPlanProgressHost] = useState<HTMLDivElement | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [initialLibraryVersion, setInitialLibraryVersion] = useState<string | null>(null);
@@ -721,7 +721,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         </div>}
         {library && error && <p className="error" role="alert">{error}</p>}
         {!library && saved && <WorkspaceTools key={project.id} project={project} saved={saved} dirty={dirty} busy={!!busy} hasSaveError={!!saveError} run={projectBlockingRun} steps={steps} timing={operationTiming && {...operationTiming, failed:operationFailed}} briefChanged={briefChanged}
-          storyPlanProgressHost={storyPlanProgressHost} ideaToolsHost={ideaToolsHost} />}
+          storyPlanProgressHost={storyPlanProgressHost} secondaryToolsHost={secondaryToolsHost} />}
         {currentPlanReading && <div data-progress-stage="workspace-draft">
           {visiblePlanReading && <PlanCheckpointReader reading={visiblePlanReading} onClose={() => setPlanReaderOpen(false)}
             firstProposal={!project.draft && visiblePlanReading.generation.applied_revision === null}
@@ -1073,7 +1073,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             </details>
           </section>
         </fieldset>}
-        {!library && <div className="idea-tools-slot" ref={setIdeaToolsHost} />}
+        {!library && <div className="secondary-tools-slot" ref={setSecondaryToolsHost} />}
         {library && <SavedLibrary key={project.id} project={saved ?? project} busy={!!busy} initialScreenplayVersion={initialLibraryVersion}
           onRestoreScreenplay={async id => {
             let version: number | null = null;
