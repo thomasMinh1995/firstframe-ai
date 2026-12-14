@@ -18,7 +18,8 @@
 ## Kết quả
 
 - RED ở `5227e9c`, sau khi fixture nạp dự án đã có phân tích. Ô nhập ở y=779,5 px và dòng đầu kết thúc ở y=821,3 px tại 320 × 740. Chrome đo “đời sống.” trải trên hai dòng ở 390 × 844.
-- GREEN với cùng các kỳ vọng. Ở 320 × 740, ô nhập bắt đầu tại y=685,2 px và dòng đầu kết thúc ở y=727,0 px. Ở 390 × 844, “đời sống.” nằm trên một dòng. Hai khung đều vừa ngang.
+- Browser CI trên `2e1b42e` ghi nhận dòng đầu kết thúc ở y=743,0 px tại 320 × 740 trên Chrome Linux. Thu gọn thêm khoảng đệm và khoảng cách của cụm công cụ Chất liệu đến 360 px. [Kết quả lần kiểm đầu](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49209965552/job/151387129368)
+- GREEN cục bộ sau khi thu gọn, với cùng các kỳ vọng. Ở 320 × 740, ô nhập bắt đầu tại y=663,2 px và dòng đầu kết thúc ở y=705,0 px. Ở 390 × 844, “đời sống.” nằm trên một dòng. Hai khung đều vừa ngang.
 - Chrome kiểm Tab tới **Xem các lựa chọn ở Làm rõ** rồi tới ô **Chất liệu**, cùng viền focus thấy được. Enter chuyển bước và đưa focus tới tiêu đề **Làm rõ**. Chạm mở được bước, quay lại và nhập thêm vào ô.
 - Chữ mô tả trên nền thẻ đạt 6,46:1. Chữ trên nút chính đạt 7,42:1. Chữ trong ô nhập đạt 12,91:1. Viền focus xanh tương phản 6,76:1 trên nền thẻ và 7,36:1 trên nền ô nhập.
 - Chuỗi frontend đạt, gồm 37 suite. Bộ browser kịch bản đạt 48/48 ở 320 và 390 px với fixture SQLite mới trên loopback.

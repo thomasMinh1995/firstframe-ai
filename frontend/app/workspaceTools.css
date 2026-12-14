@@ -60,5 +60,10 @@
   .workspace-tool-process em { margin-left: 24px; }
 }
 
+@media (max-width: 360px) {
+  .story-workspace[data-desktop-stage="workspace-idea"] .workspace-tools-at-hand { margin-block: 6px; }
+  .story-workspace[data-desktop-stage="workspace-idea"] .workspace-next { gap: 6px; padding-block: 6px; }
+}
+
 /* Creation has its own progress map; editing tools appear after leaving it. */
 .story-workspace[data-desktop-stage="draft-run"] .workspace-tools-at-hand{display:none}
