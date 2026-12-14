@@ -15,7 +15,8 @@ const html = renderToStaticMarkup(React.createElement(LandingPage, {
 }));
 
 assert.equal((html.match(/<h1[ >]/g) ?? []).length, 1);
-assert.match(html, /Từ một khoảnh khắc đời thường đến kịch bản phim ngắn đầu tiên/);
+const title = html.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1] ?? '';
+assert.equal(title.replace(/<[^>]+>/g, ''), 'Từ một khoảnh khắc đời thường đến kịch bản phim ngắn đầu tiên');
 assert.equal((html.match(/href="\/workspace">Bắt đầu viết/g) ?? []).length, 2);
 assert.match(html, /href="#vai-dau-mua">Xem một ví dụ/);
 assert.match(html, /<section[^>]*id="vai-dau-mua"/);

@@ -34,6 +34,7 @@ function GoogleGate({ children, path }: { children: ReactNode; path: string }) {
   const [loading, setLoading] = useState(googleConfigured);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [expired, setExpired] = useState(false);
   const client = useRef<GoogleAuth | null>(null);
   const refresh = useRef<((user: GoogleUser | null) => Promise<void>) | null>(null);
@@ -53,7 +54,7 @@ function GoogleGate({ children, path }: { children: ReactNode; path: string }) {
         const response = await authenticatedFetch(`${base}/api/auth/me`, { cache: "no-store" });
         const profile: unknown = await response.json();
         if (!response.ok || !isAccount(profile, user.uid)) throw new Error("Chưa xác nhận được tài khoản FirstFrame.");
-        if (active && version === generation) { setAccount(profile); setExpired(false); setError(""); }
+        if (active && version === generation) { setAccount(profile); setExpired(false); setError(""); setNotice(""); }
       } catch {
         if (active && version === generation) setError("Chưa xác nhận được tài khoản FirstFrame. Hãy thử đăng nhập lại.");
       } finally {
@@ -83,10 +84,20 @@ function GoogleGate({ children, path }: { children: ReactNode; path: string }) {
   async function login() {
     const sdk = client.current;
     if (!sdk || busy) return;
-    setBusy(true); setError("");
+    setBusy(true); setError(""); setNotice("");
     try { await sdk.login(!!account); await refresh.current?.(sdk.currentUser()); }
-    catch { setError(account ? "Hãy xác nhận lại bằng cùng tài khoản Google." : "Chưa đăng nhập được. Hãy thử lại."); }
-    finally { setBusy(false); }
+    catch (caught) {
+      const code = caught instanceof Error && "code" in caught ? caught.code : undefined;
+      if (account) {
+        setError("Hãy xác nhận lại bằng cùng tài khoản Google.");
+      } else if (code === "auth/popup-closed-by-user") {
+        setNotice("Bạn đã đóng cửa sổ Google. Bạn có thể thử lại.");
+      } else if (code === "auth/popup-blocked") {
+        setError("Trình duyệt đã chặn cửa sổ Google. Hãy cho phép cửa sổ bật lên rồi thử lại.");
+      } else {
+        setError("Chưa đăng nhập được. Hãy thử lại.");
+      }
+    } finally { setBusy(false); }
   }
 
   async function logout() {
@@ -102,11 +113,15 @@ function GoogleGate({ children, path }: { children: ReactNode; path: string }) {
     finally { setBusy(false); }
   }
 
-  if (loading) return <main className="panel"><p role="status">Đang kiểm tra đăng nhập…</p></main>;
-  if (!account) return <main className="panel"><h1>Đăng nhập FirstFrame</h1>
+  if (loading) return <main className="panel google-sign-in"><p role="status">Đang kiểm tra đăng nhập…</p></main>;
+  if (!account) return <main className="panel google-sign-in" aria-labelledby="google-sign-in-title">
+    <h1 id="google-sign-in-title">Đăng nhập FirstFrame</h1>
+    <p>Đăng nhập để tạo và mở lại kịch bản của bạn.</p>
     {googleConfigured ? <button type="button" disabled={busy || !client.current} onClick={() => void login()}>Tiếp tục với Google</button>
       : <p role="status">Đăng nhập Google chưa được cấu hình.</p>}
+    <p className="google-sign-in-notice" role="status">{busy ? "Đang chờ xác thực với Google…" : notice}</p>
     {error && <p role="alert">{error}</p>}
+    <Link href="/">Quay lại trang giới thiệu</Link>
   </main>;
   return <>
     <aside className="account-bar" aria-label="Tài khoản">
