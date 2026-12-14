@@ -126,6 +126,18 @@ class ActionsTest(unittest.TestCase):
             self.assertEqual(result["status"], "ok")
             self.assertCountEqual(planned, result["removed"])
 
+    def test_same_second_successes_keep_the_latest_regardless_of_folder_name(self):
+        items = {}
+        for name, sha in (("release.zzzzzz", fixture.OLD), ("release.111111", fixture.NEXT)):
+            path = self.vm.releases / name
+            path.mkdir()
+            (path / "staging.env").write_text(f"FIRSTFRAME_SHA={sha}\n")
+            with patch.object(bot.time, "time", return_value=THREE):
+                bot.record_release(items, path, sha, self.vm.report(), "success")
+        bot.save(self.control, dict(active=False, items=items))
+        rows = {r["name"]: r["state"] for r in self.cycle(request="dry-run")["resources"]}
+        self.assertEqual((rows["release.zzzzzz"], rows["release.111111"]), ("candidate", "keep"))
+
     def test_deploy_wins_and_failure_does_not_satisfy_schedule(self):
         self.cycle()
         with bot.locked(self.control):

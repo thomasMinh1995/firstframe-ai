@@ -366,10 +366,12 @@ def sweep(root, home, control, ledger, scan, result, *, preview=None):
         raise ValueError  # A quarantined object needs inspection after an interrupted move.
     releases_dir = root / "releases"
     pins = releases(root)
-    folders = [(v["ended"], name) for name, v in items.items()
+    folders = [((v.get("order", 0), v["ended"]), name) for name, v in items.items()
                if RELEASE.fullmatch(name) and v["status"] == "success"
                and (releases_dir / name).exists() and all(name != p.name for p, _ in pins.values())]
-    third = max(folders, default=(0, None))[1]
+    # Old ledgers can tie to the second. Retain tied backups until the order is known.
+    latest = max((stamp for stamp, _ in folders), default=None)
+    reserve = {name for stamp, name in folders if stamp == latest}
 
     def refresh():
         report = scan() if preview is None else preview
@@ -377,12 +379,9 @@ def sweep(root, home, control, ledger, scan, result, *, preview=None):
             raise ValueError
         return report, {r["name"]: r for r in report["resources"]}
 
-    def reconcile_images():
+    def drop_images():
         # A preview leaves folders in place. Simulate their retirement only for this report.
-        planned = set()
-        if preview is not None:
-            planned = {r["name"] for r in preview["resources"]
-                       if r["state"] == "candidate" and RELEASE.fullmatch(r["name"])}
+        planned = {r["name"] for r in (preview or {}).get("resources", ()) if r["state"] == "candidate"}
         for name, item in list(items.items()):
             if (not RELEASE.fullmatch(name) or (item["status"] != "retired" and name not in planned)
                     or (control / name).exists()):
@@ -422,7 +421,7 @@ def sweep(root, home, control, ledger, scan, result, *, preview=None):
             if not (package or RELEASE.fullmatch(name)) or item["status"] == "retired":
                 continue
             tier = ("uploads" if package else "failed" if item["status"] == "failed"
-                    else "reserve" if name == third else "expired")
+                    else "reserve" if name in reserve else "expired")
             if group != tier:
                 continue
             report, rows = refresh()
@@ -449,7 +448,7 @@ def sweep(root, home, control, ledger, scan, result, *, preview=None):
                 if package:
                     del items[name]
         if group != "uploads" and (preview is None or group == "reserve"):
-            reconcile_images()
+            drop_images()
         report, _ = refresh()
         result["samples"][group] = report["filesystems"]
     result.update(upload=report["upload"], blockers=report["blockers"], cleanup="success")
@@ -493,7 +492,8 @@ def deployment_check(scan, phase):
 
 
 def record_release(items, folder, sha, report, status):
-    items[folder.name] = dict(status=status, sha=sha, ended=int(time.time()),
+    order = 1 + max((v.get("order", 0) for v in items.values()), default=0)
+    items[folder.name] = dict(status=status, sha=sha, ended=int(time.time()), order=order,
                               files=fingerprint(folder, os.geteuid()),
                               images={r["name"]: r["id"] for r in report["resources"]
                                       if r["name"].endswith(":" + sha)})
@@ -605,7 +605,7 @@ def deploy(root, home, sha, sizes, args):
                 raise ValueError
             report = deployment_check(scan, "before")
             if not ledger_path.exists():
-                for folder, rev in releases(root).values():
+                for folder, rev in reversed(releases(root).values()):  # previous, then current
                     record_release(ledger["items"], folder, rev, report, "success")
             mode = read_private(control / "mode") if (control / "mode").exists() else "dry-run"
             if mode not in ("apply", "dry-run", "off"):
@@ -645,12 +645,9 @@ def schedule_window(now):
 def pending(control, ledger, now):
     if any(PACKAGE.fullmatch(p.name) or RELEASE.fullmatch(p.name) for p in control.iterdir()):
         return True
-    for item in ledger["items"].values():
-        if item["status"] in ("retired", "closed"):
-            return True
-        if item["status"] in ("abandoned", "failed") and now - item["ended"] >= 86400:
-            return True
-    return False
+    return any(item["status"] in ("retired", "closed")
+               or (item["status"] in ("abandoned", "failed") and now - item["ended"] >= 86400)
+               for item in ledger["items"].values())
 
 
 def cycle(root, home, sha, request):
