@@ -625,7 +625,12 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       onCompositionStartCapture={() => autosave.setComposing(true)} onCompositionEndCapture={() => autosave.setComposing(false)}><div className="workspace">
       <header className="intro">
         <p className="eyebrow">Câu chuyện của bạn. Kịch bản đầu tiên của bạn.</p>
-        <h1 id="workspace-title" tabIndex={-1}>FirstFrame</h1>
+        <h1 id="workspace-title" tabIndex={-1}>
+          <svg width="28" height="28" viewBox="0 0 36 36" aria-hidden="true">
+            <path fill="currentColor" d="M1 3h23v6H7v21H1zM11 13h23v6H17v14h-6zM21 23h10v6H21z" />
+          </svg>
+          FirstFrame
+        </h1>
         <p className="workspace-mode-label">{library ? "Bản đã lưu" : "Không gian viết"}</p>
         <a className="workspace-page-link" href={library ? "/workspace" : "/library"} onClick={event => {
           event.preventDefault();

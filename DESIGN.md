@@ -73,17 +73,20 @@ Dùng chung cách trình bày phiên bản ở hai màn. Giữ nhãn ô chọn g
 
 ## Màu, kiểu chữ và khả năng tiếp cận
 
-Dùng hệ màu giấy ấm và xanh trầm của `.story-workspace`. Giữ độ nổi của hành động chính bằng nền xanh và chữ sáng. Dùng nút phụ hoặc liên kết cho điều hướng và kiểm tra nguồn. Dùng màu cảnh báo cùng nhãn chữ như **Cần đối chiếu**. Dùng màu lỗi cùng lý do và bước xử lý. Giữ độ tương phản tối thiểu 4,5:1 cho chữ thường.
+[Indigo & Peach](docs/plans/indigo-peach/plan.md) dùng chàm đậm cho đầu trang và bước đang chọn, đào trên chàm, giấy kem cho trang viết. Trên giấy, dùng nút chàm cho hành động chính, nền phụ hoặc liên kết để xem nguồn. Giữ nhãn **Cần đối chiếu** cùng cảnh báo, lý do và cách xử lý cùng lỗi. Chữ thường đạt ít nhất 4,5:1. Viền trường và viền tiêu điểm đạt ít nhất 3:1 so với nền liền kề.
 
-| Vai trò | Biến CSS | Giá trị |
+| Vai trò | Biến CSS tại `:root` | Giá trị |
 | --- | --- | --- |
-| Nền Workspace | Nền `.story-workspace` | `#f6f7f2`, chuyển sắc nhẹ từ `#e6ede4` ở góc trên trái |
-| Nền panel và nền phụ | `--panel` và `--soft` | `#fffefa` và `#f3f5f0` |
-| Chữ chính và chữ phụ | `--foreground` và `--muted` | `#21352d` và `#4d5c50` |
-| Viền và đường ngăn | `--line` | `#cbd6cd` |
-| Nút chính và viền tiêu điểm | `--accent` | `#305e4b` |
-| Thông báo lỗi | `--accent-strong` ở `:root` | `#b7432c` |
+| Khung và chữ sáng | `--indigo`, `--light` | `#202342`, `#fff9ef` |
+| Nhấn trên chàm, khi trỏ | `--peach`, `--peach-hover` | `#ffba95`, `#ffd4ba` |
+| Nền, giấy viết, nền phụ | `--background`, `--panel`, `--soft` | `#f5f3ef`, `#fffdf7`, `#eeedf6` |
+| Chữ chính và chữ phụ | `--foreground`, `--muted` | `#20233d`, `#575969` |
+| Đường ngăn, viền trường | `--line`, `--field` | `#dbd9d4`, `#777889` |
+| Nút chính, khi trỏ, chữ | `--accent`, `--accent-hover`, `--on-accent` | `#383e79`, `#252b60`, `#ffffff` |
+| Tiêu điểm trên giấy, trên chàm | `--focus`, `--peach` | `#5253ac`, `#ffba95` |
+| Lỗi | `--accent-strong` | `#a33327` |
 
+- Dùng nhịp `--space` 8 px, khoảng cách nhóm 16–32 px, bo góc `--radius` 5 px. Dùng `--shadow` cho thanh nổi, giữ trang viết phẳng. Dưới 761 px, đưa điều hướng vào thanh lưu.
 - Dùng sans-serif hiện có cho điều hướng, nhãn, hướng dẫn và nút. Tiêu đề **Đọc toàn kịch bản đã lưu** dùng Georgia.
 - Dùng `Courier New, monospace` cho kịch bản. Trên desktop, tiêu đề cảnh dùng `14px`, độ đậm `600`, giãn dòng `1.7`. Hành động và lời thoại dùng `14px`, giãn dòng `1.75`. Từ `760px` trở xuống, tiêu đề cảnh dùng `15px`. Hành động và lời thoại dùng `16px`, giãn dòng `1.65`. Dùng toàn chiều rộng cột cho lời thoại trên mobile. Chữ trong ô soạn từ `16px`.
 - Giữ nhãn gắn với trường nhập và ô chọn. Dùng `role="status"` cho trạng thái lưu, tiến trình và phiên bản khi chúng cập nhật. Giữ viền tiêu điểm nhìn thấy được, kể cả khi cuộn tới bước, mở bảng nguồn hoặc đóng hộp thoại. Ưu tiên điều khiển gốc dùng được bằng bàn phím và vùng bấm ít nhất 44 px cho nút chính trên mobile.

@@ -1,13 +1,24 @@
 :root {
   color-scheme: light;
-  --background: #f6f3ec;
-  --foreground: #171512;
-  --muted: #625d55;
-  --panel: #ffffff;
-  --line: #ddd6ca;
-  --accent: #276a67;
-  --accent-strong: #b7432c;
-  --soft: #fffdf8;
+  --background: #f5f3ef;
+  --foreground: #20233d;
+  --muted: #575969;
+  --panel: #fffdf7;
+  --soft: #eeedf6;
+  --line: #dbd9d4;
+  --field: #777889;
+  --focus: #5253ac;
+  --accent: #383e79;
+  --accent-hover: #252b60;
+  --on-accent: #ffffff;
+  --accent-strong: #a33327;
+  --indigo: #202342;
+  --light: #fff9ef;
+  --peach: #ffba95;
+  --peach-hover: #ffd4ba;
+  --radius: 5px;
+  --space: 8px;
+  --shadow: 0 4px 16px rgb(32 35 66 / 8%);
 }
 
 .tour-help { margin-bottom: 16px; }
@@ -144,9 +155,9 @@ h4 {
 .generator,
 .panel {
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--panel);
-  box-shadow: 0 12px 30px rgba(27, 23, 18, 0.06);
+  box-shadow: var(--shadow);
 }
 
 .generator {
@@ -163,20 +174,20 @@ textarea {
   width: 100%;
   min-height: 168px;
   resize: vertical;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border: 1px solid var(--field);
+  border-radius: var(--radius);
   padding: 14px;
   color: var(--foreground);
-  background: var(--soft);
+  background: var(--panel);
   line-height: 1.5;
 }
 
 button {
   width: fit-content;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius);
   padding: 12px 18px;
-  color: #ffffff;
+  color: var(--on-accent);
   background: var(--accent);
   font-weight: 700;
   cursor: pointer;
@@ -676,7 +687,10 @@ button:disabled {
 }
 
 .save-toolbar p { margin: 0 auto 0 0; }
-.secondary { color: var(--accent); background: #e5efec; }
+.secondary { color: var(--accent); background: var(--soft); }
+.secondary:enabled:hover { color: var(--accent-hover); box-shadow: inset 0 0 0 1px currentColor; }
+button:where(:enabled:hover) { background: var(--accent-hover); }
+button:where(:enabled:active) { background: var(--indigo); }
 .operation-status { margin: 18px 0; color: var(--accent); font-weight: 700; }
 .project-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
 .form-stack { display: grid; gap: 12px; margin-top: 20px; }
@@ -705,17 +719,18 @@ button:disabled {
 .version-history details { border-top: 1px solid var(--line); padding: 16px 0; }
 .rubric-details { margin-top: 20px; }
 summary { cursor: pointer; font-weight: 700; margin-bottom: 14px; }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 input, select {
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border: 1px solid var(--field);
+  border-radius: var(--radius);
   padding: 12px;
   color: var(--foreground);
-  background: var(--soft);
+  background: var(--panel);
   min-width: 0;
   width: 100%;
 }
-input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible {
-  outline: 3px solid var(--accent);
+:is(input, textarea, select, button, summary, a, [tabindex]):focus-visible {
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
 .version-history .report-card { margin-bottom: 18px; }
@@ -786,7 +801,10 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 .output-change .output-compare-selectors > div { padding: .75rem; border-radius: .5rem; background: #fff4f1; }
 .output-change .output-compare-selectors > div + div { background: #edf7f1; }
 
+body:has(.google-sign-in) { background: var(--indigo); }
 .google-sign-in {
+  border: 0;
+  border-top: 5px solid var(--peach);
   width: min(28rem, 100% - 2rem);
   margin: clamp(2rem, 8vh, 5rem) auto;
   padding: clamp(1.25rem, 5vw, 2rem);
@@ -801,7 +819,8 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 .google-sign-in p { text-wrap: pretty; }
 
 .google-sign-in button {
-  min-height: 44px;
+  width: 100%;
+  min-height: 48px;
   max-width: 100%;
 }
 
@@ -818,10 +837,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
   text-underline-offset: .2em;
 }
 
-.google-sign-in a:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 3px;
-}
+.google-sign-in a:hover { color: var(--accent-hover); text-decoration-thickness: 2px; }
 
 .account-bar, .tools-footer { width: min(1360px, calc(100% - 32px)); margin-inline: auto; font-size: 13px; }
 .account-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding-block: 4px; }
