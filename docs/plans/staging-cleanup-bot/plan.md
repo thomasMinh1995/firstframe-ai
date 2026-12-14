@@ -51,3 +51,11 @@ Feature `feat/staging-cleanup-apply` → `dev` từ `5ed4ff65153871d912e810ce596
 Thêm `--apply` vào lệnh kiểm kê khi được duyệt. Thư mục `maintenance` dưới gốc staging thuộc root, quyền 0700. Dùng `locked(control)` cho cài đặt, rollback và dọn. Tệp `mode` phải chứa `apply`. Tệp `ledger.json` do `save` ghi, gồm `active` (chỉ cho dọn khi bằng false) và `items` theo đúng tên tệp hoặc thư mục.
 
 Ghi `ended` theo giây Unix, `files` từ `fingerprint`, `status` gồm `closed` khi gói đã đóng hoặc `abandoned` khi đã xác minh bỏ dở. Release dùng `success` sau probe hoặc `failed` sau phục hồi, thêm `sha` và `images` ánh xạ tag sang ID. Khi có mục bị cách ly sau gián đoạn, tắt dọn và kiểm tra thủ công trước khi chạy lại.
+
+## Task 3 · [#431](https://github.com/thomasMinh1995/firstframe-ai/issues/431) · [Mẫu PR](pr-3-body.md)
+
+Feature `feat/staging-cleanup-deploy` → `dev@93b9f5609d3c5b974c0af810d3de177cebbf25ca` sau squash #437. Dự toán 480 dòng kể cả test. Chạy `python3 -m unittest discover -s deploy/staging/tests -p 'test_deploy.py'` trước và sau sửa. Đỏ khi còn chuyển gói dù thiếu chỗ hoặc nhận nhầm probe. Xanh khi chặn trước SCP, giữ đúng lỗi và chỉ xác nhận SHA đang phục vụ sau HTTPS 200/200/401. Chạy toàn bộ test Bot, các cổng frontend, bash, actionlint, Compose cách ly và CI.
+
+- Giữ điều kiện Checks, mobile và dev. Đo ba kích thước gói, cài công cụ ngoài release qua IAP, giữ khóa và sổ theo run, attempt, SHA. Dừng nếu không đủ chỗ hoặc không xác minh được. Khi dev đã đổi, báo skipped.
+- Mô phỏng upload lỗi, mất SSH, hủy, lỗi giải nén, nạp image, probe và rollback. Phân biệt deploy, rollback và cleanup trong báo cáo. Nếu không xác nhận được phục hồi, giữ chỗ để kiểm tra. Thử cả dry-run, apply, off và dữ liệu bí mật giả. Chờ xác nhận riêng trước khi squash.
+- Trên VM, tệp `/srv/firstframe-staging/maintenance/mode` do root quản lý. Thiếu tệp thì dry-run. Đặt `off` để dừng dọn, chỉ đặt `apply` khi đã duyệt. Deploy thành công vẫn tiêu thụ đúng gói của lượt đó như trước. Nếu bước cài bị ngắt, kiểm tra sổ, tiến trình, SHA và dịch vụ trước khi xử lý giữ chỗ.
