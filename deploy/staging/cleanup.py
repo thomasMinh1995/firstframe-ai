@@ -1,14 +1,17 @@
 """Staging maintenance. A review entry never grants permission to delete."""
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import pwd
 import re
+import secrets
 import shutil
 import socket
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 from contextlib import contextmanager
@@ -229,7 +232,7 @@ def inventory(root, home, incoming, sizes):
 
 
 @contextmanager
-def locked(control):
+def locked(control, wait=0):
     info = control.lstat()
     for folder in (control.parent, control.parent / "releases"):
         s = folder.lstat()
@@ -240,8 +243,15 @@ def locked(control):
         raise ValueError
     fd = os.open(control, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        yield
+        for second in range(wait + 1):
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if second == wait:
+                    raise
+                time.sleep(1)
+        yield fd
     finally:
         os.close(fd)
 
@@ -408,7 +418,13 @@ def sweep(root, home, control, ledger, scan, result):
                 continue
             path = (home if package else releases_dir) / name
             uid = home.stat().st_uid if package else os.geteuid()
-            if name in rows and eligible(path, item, rows) and retire(path, uid, item, control, ledger):
+            if item.get("incomplete"):
+                if (item["status"] != "failed" or item["sha"] in report["protected"].values()
+                        or time.time() - item["ended"] < 86400 or rows.get(name, {}).get("state") not in ("review", "skip")):
+                    continue
+            elif name not in rows or not eligible(path, item, rows):
+                continue
+            if retire(path, uid, item, control, ledger):
                 result["removed"].append(name)
                 if package:
                     del items[name]
@@ -446,8 +462,160 @@ def maintain(root, home, incoming, sizes, apply=False):
     return result
 
 
+def deployment_check(scan, phase):
+    report = scan()
+    if not report["resources"]:
+        raise ValueError
+    print(phase, json.dumps({k: report[k] for k in ("filesystems", "protected", "required_bytes", "blockers")}))
+    if report["level"] != "normal":
+        print("::warning::Staging disk usage at least 80%")
+    return report
+
+
+def record_release(items, folder, sha, report, status):
+    items[folder.name] = dict(status=status, sha=sha, ended=int(time.time()),
+                              files=fingerprint(folder, os.geteuid()),
+                              images={r["name"]: r["id"] for r in report["resources"]
+                                      if r["name"].endswith(":" + sha)})
+
+
+def close_upload(control, home, ledger, abandoned):
+    active = ledger["active"]
+    run, attempt, _ = active["token"].split(".")
+    package = home / f".firstframe-staging-{run}-{attempt}.tar"
+    if (not PACKAGE.fullmatch(package.name) or active["uid"] != home.stat().st_uid
+            or active["phase"] not in ("upload", "served", "restored")):
+        raise ValueError
+    held = control / package.name
+    if held.exists():
+        abandoned = abandoned or active["phase"] == "upload"
+        if fingerprint(held, active["uid"]) != active["files"] or busy(held, active["files"]):
+            raise ValueError
+        if active["phase"] != "served" or abandoned:
+            os.link(held, package)
+        held.unlink()
+    if (active["phase"] != "served" or abandoned) and (package.exists() or package.is_symlink()):
+        files = fingerprint(package, active["uid"])
+        if busy(package, files):
+            raise ValueError
+        ledger["items"][package.name] = dict(files=files, ended=int(time.time()),
+                                             status="abandoned" if abandoned else "closed")
+    ledger["active"] = False
+    save(control, ledger)
+
+
+def install_bundle(root, package, control, ledger, sha, scan, fd):
+    active = ledger["active"]
+    held = control / package.name
+    source = sys.stdin.read()
+    if not source.endswith("\n# End of complete installer\n") or held.exists() or held.is_symlink():
+        raise ValueError
+    files = active["files"] = fingerprint(package, active["uid"])
+    if busy(package, files):
+        raise ValueError
+    save(control, ledger)
+    package.rename(held)
+    if fingerprint(held, active["uid"]) != files or busy(held, files):
+        raise ValueError
+    with held.open("rb") as bundle:
+        digest = hashlib.file_digest(bundle, "sha256")
+    if digest.hexdigest() != active["digest"] or releases(root)["current"][1] != active["before"]:
+        raise ValueError
+    release = root / "releases" / ("release." + secrets.token_hex(3))
+    release.mkdir(mode=0o700)
+    (release / "staging.env").touch(mode=0o600)  # Recognizable even if extraction stops before metadata.
+    active.update(phase="install", release=release.name)
+    save(control, ledger)
+    child = subprocess.run(["bash", "-s", "--", str(held), str(release), sha], input=source,
+                           text=True, capture_output=True, pass_fds=(fd,))
+    rc = child.returncode
+    output = child.stdout.splitlines()
+    rollback = "none"
+    if rc and "switching" in output:
+        rollback = "success" if output[-1] == "rollback=success" else "failed"
+    print("rollback=" + rollback, "install_rc=" + str(rc))
+    try:
+        report = deployment_check(scan, "probe")
+        if rollback == "failed" or report["protected"]["current"] != (active["before"] if rc else sha):
+            raise ValueError
+        if not rc and (output[-1:] != ["probe=200/200/401"] or releases(root)["current"][0] != release):
+            raise ValueError
+        record_release(ledger["items"], release, sha, report, "failed" if rc else "success")
+        if rc and "switching" not in output:
+            ledger["items"][release.name].update(incomplete=True, images={})
+        active["phase"] = "restored" if rc else "served"
+        save(control, ledger)
+    except (ValueError, OSError, KeyError):
+        return rc or 1
+    if not rc:
+        print("probe=200/200/401")
+        print("Deployed", sha)
+    return rc
+
+
+def deploy(root, home, sha, sizes, args):
+    control = root / "maintenance"
+    try:
+        action, run, attempt, digest, *completed = args
+        package = home / f".firstframe-staging-{run}-{attempt}.tar"
+        if not PACKAGE.fullmatch(package.name) or not SHA.fullmatch(sha) or not re.fullmatch("[0-9a-f]{64}", digest):
+            raise ValueError
+        token = f"{run}.{attempt}.{sha}"
+        uid = home.stat().st_uid
+        def scan():
+            return inventory(root, home, sha, sizes)
+        with locked(control, wait=20) as fd:
+            ledger_path = control / "ledger.json"
+            ledger = json.loads(read_private(ledger_path)) if ledger_path.exists() else dict(active=False, items={})
+            active = ledger["active"]
+            if action == "prepare":
+                if active is not False:
+                    if active["token"] not in completed or active["token"] == token:
+                        raise ValueError
+                    close_upload(control, home, ledger, True)
+                if package.exists() or package.is_symlink():
+                    raise ValueError
+            elif active["token"] != token or active["digest"] != digest or active["uid"] != uid:
+                raise ValueError
+            elif action == "install" and active["phase"] == "upload":
+                return install_bundle(root, package, control, ledger, sha, scan, fd)
+            elif action == "finish":
+                close_upload(control, home, ledger, False)
+            else:
+                raise ValueError
+            report = deployment_check(scan, "before")
+            if not ledger_path.exists():
+                for folder, rev in releases(root).values():
+                    record_release(ledger["items"], folder, rev, report, "success")
+            mode = read_private(control / "mode") if (control / "mode").exists() else "dry-run"
+            if mode not in ("apply", "dry-run", "off"):
+                raise ValueError
+            result = dict(removed=[], samples={})
+            if mode == "apply":
+                sweep(root, home, control, ledger, scan, result)
+                save(control, ledger)
+                report = deployment_check(scan, "after")
+            print("cleanup=" + result.get("cleanup", mode), "mode=" + mode, "removed=", result["removed"])
+            if action == "finish" and report["level"] == "critical":
+                print("::error::Staging disk still at or above 90%. Review retained resources.")
+            for row in report["resources"]:
+                print(row["state"], row["name"], row["reason"])
+            if action == "prepare":
+                if report["upload"] != "ready":
+                    print("::error::deploy=blocked insufficient capacity")
+                    return 1
+                ledger["active"] = dict(token=token, digest=digest, uid=uid, phase="upload",
+                                        before=report["protected"]["current"])
+                save(control, ledger)
+            return 0
+    except (OSError, ValueError, TypeError, KeyError, ArithmeticError, RuntimeError, subprocess.SubprocessError):
+        print("::warning::Staging state unverified. Inspect maintenance ledger and live releases.")
+        return 1
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--deploy", nargs="+", metavar="ACTION")
     cli.add_argument("--apply", action="store_true", help="Require local authorization and a verified ledger")
     cli.add_argument("--sha", required=True)
     cli.add_argument("--bytes", type=int, nargs=3, metavar=("BUNDLE", "ARCHIVE", "STREAM"), required=True)
@@ -459,6 +627,8 @@ def main():
             raise ValueError
     except (KeyError, ValueError, OSError, OverflowError):
         cli.error("Run on firstframe-staging via sudo as the deployment account")
+    if args.deploy:
+        return deploy(Path("/srv/firstframe-staging"), home, args.sha, args.bytes, args.deploy)
     result = maintain(Path("/srv/firstframe-staging"), home, args.sha, args.bytes, args.apply)
     print(json.dumps(result, indent=2))
     return 0 if result["upload"] == "ready" else 1
