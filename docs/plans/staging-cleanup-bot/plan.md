@@ -66,3 +66,10 @@ Feature `feat/staging-cleanup-actions` → `dev@74e2d980ce5d88ce1ca4246f0dec4576
 
 - Lịch UTC 20:00, 02:00, 08:00 và 14:00. Mốc kiểm đầy đủ là 03:00 giờ Việt Nam. Kiểm sâu khi lỡ lịch, còn việc tồn, dùng từ 80%, còn dưới 4 GiB hoặc dưới 5% inode. Ghi mốc sau khi thành công, không tính lượt tay.
 - Dùng đúng công cụ cài trên VM và SHA đang phục vụ. Kiểm tra chế độ VM, khóa dùng chung và sổ deploy. Thử khóa bận, chặn apply, lỗi IAP và kiểm tra báo cáo. Giữ lịch tắt cho tới khi đã thử lượt tay có giám sát và chủ repo xác nhận.
+
+## Sửa lỗi sau triển khai · [#441](https://github.com/thomasMinh1995/firstframe-ai/issues/441) · [Mẫu PR](pr-5-body.md)
+
+Fix `fix/staging-cleanup-report` → `dev@4a049137762ed74336ed6ad52a4eeb1d12e38247` sau #440. Dự toán 180 dòng thêm + xóa, tối đa 499. [Lượt dry-run](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49320706041/job/151767570494) gọi đúng công cụ, sau đó job kết thúc với mã 5. Tái hiện được lỗi khi thông báo tạo khóa SSH đứng trước báo cáo JSON trên stdout. Phản hồi thô của runner đã hủy, không kết luận thêm về nguyên nhân khác.
+
+- Chạy `python3 -m unittest discover -s deploy/staging/tests -p 'test_cleanup_report.py'` trước và sau sửa. Đỏ khi khởi tạo SSH làm hỏng báo cáo. Xanh khi nhận đúng một báo cáo từ VM, khớp yêu cầu và SHA. Từ chối dữ liệu hỏng, trùng, sai phiên bản hoặc lỗi kết nối, giữ kết quả hoãn và cảnh báo. Không ghi phản hồi thô vào log.
+- Không sửa công cụ trên VM, quyền job hay điều kiện WIF. Thử trong thư mục riêng với dữ liệu giả. Kiểm lại suite staging, đồng bộ, frontend, actionlint, ShellCheck, git diff và CI. Chờ xác nhận riêng cho merge, quyền cloud và lượt chạy thật.
