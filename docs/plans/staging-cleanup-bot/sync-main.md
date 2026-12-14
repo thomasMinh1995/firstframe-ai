@@ -53,6 +53,20 @@ Sáu kiểm tra trên hai repo Git giả cục bộ đã đạt. Từ chối tag
 | Task | Nhánh vào `dev` | Phụ thuộc | Mẫu PR | Dự toán |
 |---|---|---|---|---:|
 | [#433 · Phân tích hai nhánh](https://github.com/thomasMinh1995/firstframe-ai/issues/433) | `feat/main-sync-preview` | Độc lập với các task dọn | [Task 5](pr-sync-a-body.md) | 390 |
-| [#434 · Đồng bộ và tạo tag](https://github.com/thomasMinh1995/firstframe-ai/issues/434) | `feat/main-sync-version` | Sau khi #433 đã squash | [Task 6](https://github.com/thomasMinh1995/firstframe-ai/issues/434) | 470 |
+| [#434 · Đồng bộ và tạo tag](https://github.com/thomasMinh1995/firstframe-ai/issues/434) | `feat/main-sync-version` | Sau khi #433 đã squash | [Task 6](pr-sync-b-body.md) | 470 |
 
 Mỗi task mở PR nháp theo các cổng kiểm chung trong [kế hoạch](https://github.com/thomasMinh1995/firstframe-ai/issues/428), tối đa 499 dòng thêm + xóa. Chỉ dùng repo cách ly để kiểm thử. Merge mã Bot không tự đồng bộ 205 commit vào main và không tạo tag trên FirstFrame.
+
+## Task 6 · [#434](https://github.com/thomasMinh1995/firstframe-ai/issues/434) · [Mẫu PR](pr-sync-b-body.md)
+
+Feature `feat/main-sync-version` → `dev`, sau #436 tại `5ed4ff65153871d912e810ce59626c490292bb39`. Dự toán 470 dòng. Dùng `python3 -m unittest discover -s tests/main_sync -p 'test_publish.py'`. Đỏ khi thiếu giao dịch main và tag. Xanh khi giao dịch thành công trên Git tạm, phục hồi được main cũ và tag cũ, các lỗi quyền, ref, phiên bản, kết nối và chạy lặp không sinh trạng thái dở dang.
+
+Chạy toàn bộ test main_sync, actionlint, cổng frontend, kiểm diff và CI của PR. Bước ghi chỉ được gọi thủ công sau duyệt riêng. Không chạy trên main thật để thử.
+
+### Chuẩn bị trước khi ghi
+
+1. Chỉ cho nhánh dev vào Environment `main-sync`. Đặt người duyệt bắt buộc. Bật quy tắc cấm xóa, cấm non-fast-forward trên main. Dùng ruleset riêng để giới hạn người cập nhật main. Nếu phải qua PR, dừng. Quy tắc tag `refs/tags/sync-*` cấm thay đổi và xóa, không có ngoại lệ, vẫn cho tạo mới.
+2. Cấu hình riêng secret `MAIN_SYNC_TOKEN` của tài khoản giới hạn ở repo này. Cần đọc metadata, Actions, môi trường và quy tắc, ghi nội dung và cập nhật workflow nếu diff có tệp workflow. Không cấp quyền GCE. Job xem trước chỉ có quyền đọc.
+3. Trước lần đầu, lưu `git bundle create main.bundle refs/heads/main` từ main đã cập nhật tại nơi độc lập. Đặt secret `MAIN_SYNC_BACKUP_URL` là URL HTTPS chỉ đọc, trỏ trực tiếp đến bundle. Đặt biến `MAIN_SYNC_BACKUP_SHA256` theo checksum đối chiếu độc lập. Bot kiểm lại checksum, clone riêng, fsck và so SHA với M. Các lần sau đối chiếu biên nhận trong tag trước.
+4. Chỉ sau khi hoàn tất cấu hình, đặt biến repo `FIRSTFRAME_MAIN_SYNC_ENABLED=true`. Chạy **Preview main sync** trên dev với ô trống, kiểm SHA và bằng chứng staging. Muốn đề nghị ghi, chạy lại với `M D sync-YYYY.MM.DD.NNN`, thay M và D bằng SHA đầy đủ. Duyệt đúng ba giá trị trong tên job. Không dùng lại quyết định khi ref đã đổi.
+5. Mỗi lượt ghi dùng [Git push atomic](https://git-scm.com/docs/git-push) kèm [pre-push](https://git-scm.com/docs/githooks) chỉ chấp nhận hai ref đã chốt. Sau khi xác minh, tải `receipt.json` từ artifact và lưu độc lập. Kiểm tra Checks trên main riêng. Khi mất kết nối, kiểm main và tag trước khi gọi lại. Lượt chạy lại chỉ có thể đọc biên nhận đã khớp, muốn ghi mới phải tạo lượt có duyệt mới. Không sửa tag hoặc tự lùi main.

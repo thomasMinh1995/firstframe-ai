@@ -1,11 +1,18 @@
 name: Preview main sync
 on:
   workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Optional promotion request after preview — OLD_MAIN_SHA DEV_SHA sync-YYYY.MM.DD.NNN"
+        required: false
+        type: string
   pull_request:
     branches: [dev]
     paths:
       - .github/workflows/sync-main.yml
+      - .github/workflows/publish-main.yml
       - deploy/main_sync.py
+      - deploy/publish_main.py
       - tests/main_sync/**
 permissions:
   contents: read
@@ -37,3 +44,14 @@ jobs:
       - run: python3 -I deploy/main_sync.py
         env:
           GH_TOKEN: ${{ github.token }}
+      - if: inputs.confirmation != '' && vars.FIRSTFRAME_MAIN_SYNC_ENABLED != 'true'
+        run: |
+          echo "::error::Main sync disabled. Only preview is available."
+          exit 1
+
+  publish:
+    needs: preview
+    if: github.event_name == 'workflow_dispatch' && inputs.confirmation != ''
+    uses: ./.github/workflows/publish-main.yml
+    with:
+      confirmation: ${{ inputs.confirmation }}

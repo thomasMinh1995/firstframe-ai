@@ -33,7 +33,7 @@ def git(*args):
 def api(path):
     log = path.endswith("/logs")
     options = ["--allow-escape-sequences"] if log else []
-    data = command("gh", "api", *options, f"repos/{REPO}/{path}")[1]
+    data = command("gh", "api", *options, f"repos/{REPO}/{path}".rstrip("/"))[1]
     return data if log else json.loads(data)
 
 
@@ -44,7 +44,10 @@ def verification(sha, workflow):
             "dev", "push", sha, "success"):
         raise ValueError
     number, attempt = int(run["id"]), int(run["run_attempt"])
-    jobs = api(f"actions/runs/{number}/jobs?filter=latest&per_page=100")["jobs"]
+    response = api(f"actions/runs/{number}/jobs?filter=latest&per_page=100")
+    jobs = response["jobs"]
+    if len(jobs) != response.get("total_count", len(jobs)):
+        raise ValueError
     if not CHECKS[workflow].issubset({job["name"] for job in jobs}):
         raise ValueError
     if any(job["conclusion"] != "success" or job["head_sha"] != sha for job in jobs):
