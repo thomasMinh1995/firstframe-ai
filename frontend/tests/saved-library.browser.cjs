@@ -66,6 +66,14 @@ const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
    assert.match(await source.innerText(),/NGUỒN LỊCH SỬ PHẢI GIỮ RIÊNG/);
    assert.equal(await page.locator('.library-attachment img').count(),0);
    assert.equal(await page.locator('.library-image-empty').count(),script.scenes.length);
+   const emptyImage = await page.locator('.library-image-empty').first().evaluate(element => {
+     const style = getComputedStyle(element);
+     return [style.color, style.backgroundColor];
+   });
+   assert.deepEqual(emptyImage, ['rgb(87, 89, 105)', 'rgb(245, 243, 239)'],
+     'The small empty-image label uses the AA-tested muted text and workspace background');
+   assert.equal(await page.locator('.intro').evaluate(n => getComputedStyle(n).backgroundColor),
+     'rgb(32, 35, 66)', 'Keep the indigo project header when switching versions');
    await tabs.getByRole('button',{name:'Dàn cảnh',exact:true}).click();await page.getByRole('heading',{name:'Dàn cảnh đang lưu',exact:true}).waitFor();
    await tabs.getByRole('button',{name:'Story plan',exact:true}).click();await page.getByRole('heading',{name:'Story plan đang lưu',exact:true}).waitFor();
    await tabs.getByRole('button',{name:'Kịch bản',exact:true}).click();

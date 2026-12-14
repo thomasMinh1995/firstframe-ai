@@ -1,5 +1,5 @@
 "use client";
-import {Fragment,useEffect,useState,useId,useRef} from 'react';
+import {useEffect,useState,useId,useRef} from 'react';
 import {createPortal} from 'react-dom';
 import type {Project} from './projectsApi';
 import type {DraftRun} from './draftRunsApi';
@@ -90,14 +90,13 @@ export function WorkspaceNavigation({project,tourStep,draftRun,briefChanged,mobi
     </button>
     <div id={menuId} className="workspace-navigation-menu" data-expanded={expanded}>
       <nav className="workspace-stage-nav" aria-label="Hành trình câu chuyện">
-        {items.map((item,i)=><Fragment key={item.id}>
-          {i>0&&<span className="workspace-journey-arrow" aria-hidden="true">↓</span>}
-          <button type="button" disabled={!item.available} aria-controls={item.id}
+        {items.map((item,i)=>
+          <button key={item.id} type="button" disabled={!item.available} aria-controls={item.id}
             aria-current={shown===item.id&&(item.available||tourStep==='script')?'step':undefined} onClick={event=>navigate(item.id,event.currentTarget)}>
             <span className="workspace-stage-number" aria-hidden="true">{String(i+1).padStart(2,'0')}</span>
             <span>{item.label}<small>{item.id==='workspace-choices'&&project?.analysis&&briefChanged?changedClarificationLabel:item.id==='workspace-export'&&finishHint?finishHint:!item.available?(item.id==='workspace-export'?'Chưa có kịch bản':'Chưa có nội dung'):shown===item.id?'Đang làm việc':'Xem lại'}</small></span>
           </button>
-        </Fragment>)}
+        )}
       </nav>
       <button type="button" className="secondary workspace-run-link" disabled={!project} onClick={event=>navigate('draft-run',event.currentTarget)}>Tùy chọn: tạo nháp tự động</button>
       <button type="button" className="secondary workspace-run-link" disabled={!project} onClick={event=>navigate('workspace-history',event.currentTarget)}>{historyLabel}</button>
