@@ -56,6 +56,49 @@ async function mockFirebase(page) {
   }));
 }
 
+async function checkPublicTypography(browser) {
+  const page = await browser.newPage();
+  const fontOrigins = new Set();
+  page.on('request', request => {
+    if (request.resourceType() === 'font') fontOrigins.add(new URL(request.url()).origin);
+  });
+
+  async function checkFace(locator, family, style = 'normal') {
+    const actual = await locator.evaluate(async node => {
+      const { fontFamily, fontStyle, fontWeight, fontSize } = getComputedStyle(node);
+      const name = fontFamily.split(',')[0].replaceAll('"', '');
+      const descriptor = fontStyle + ' ' + fontWeight + ' ' + fontSize + ' "' + name + '"';
+      const latin = await document.fonts.load(descriptor, 'V');
+      const vietnamese = await document.fonts.load(descriptor, 'ệ');
+      return { family: name, style: fontStyle, latin: latin.length > 0, vietnamese: vietnamese.length > 0 };
+    });
+    assert.deepEqual(actual, { family, style, latin: true, vietnamese: true }, locator.toString());
+  }
+
+  try {
+    await mockFirebase(page);
+    await page.route('**/api/**', route => route.abort());
+    for (const width of [320, 390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(new URL('/', endpoint).href);
+      await checkFace(page.locator('.landing h1'), 'Source Serif 4 Variable');
+      await checkFace(page.locator('.landing-comparison dd').last(), 'Source Serif 4 Variable', 'italic');
+      await checkFace(page.getByRole('link', { name: 'Bắt đầu viết' }).first(), 'Be Vietnam Pro');
+      assert.match(await page.locator('.landing-script .script-copy').first().evaluate(n => getComputedStyle(n).fontFamily), /monospace/);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+
+      await page.goto(new URL('/workspace', endpoint).href);
+      const login = page.getByRole('button', { name: 'Tiếp tục với Google' });
+      await login.waitFor();
+      await checkFace(page.locator('.google-sign-in h1'), 'Source Serif 4 Variable');
+      await checkFace(login, 'Be Vietnam Pro');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    }
+    assert.deepEqual([...fontOrigins], [new URL(endpoint).origin]);
+    console.log('PASS self-hosted Vietnamese public typography and monospace screenplay');
+  } finally { await page.close(); }
+}
+
 async function checkGoogleLoginMobile(browser, width) {
   const page = await browser.newPage({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true });
   try {
@@ -410,6 +453,7 @@ async function checkProjectAccount(browser, width) {
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
+    await checkPublicTypography(browser);
     const mobileResults = await Promise.allSettled([320, 390].flatMap(width =>
       [checkGoogleLoginMobile, checkMobileLanding, checkSavedMaterialMobile].map(async check => {
         try { await check(browser, width); }

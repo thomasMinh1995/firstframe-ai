@@ -1,0 +1,32 @@
+/*! Font credits and SIL Open Font License 1.1: /fonts/OFL.txt */
+@import "@fontsource/be-vietnam-pro/400.css";
+@import "@fontsource/be-vietnam-pro/600.css";
+@import "@fontsource/be-vietnam-pro/700.css";
+@import "@fontsource-variable/source-serif-4/standard.css";
+@import "@fontsource-variable/source-serif-4/standard-italic.css";
+
+:root {
+  --font-interface: "Be Vietnam Pro", system-ui, sans-serif;
+  --font-editorial: "Source Serif 4 Variable", Georgia, serif;
+}
+
+main.landing,
+main.google-sign-in {
+  font-family: var(--font-interface);
+}
+
+main.landing :is(h1, h2),
+main.google-sign-in h1,
+main.landing .landing-comparison dd {
+  font-family: var(--font-editorial);
+}
+
+main.google-sign-in h1 {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+main.landing .landing-comparison dd {
+  font-style: italic;
+}
