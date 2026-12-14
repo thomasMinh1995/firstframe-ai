@@ -62,7 +62,7 @@ def capacity(root, home, sizes, result):
     result["level"] = "critical" if peak >= 90 else "warning" if peak >= 80 else "normal"
 
 
-def revision(folder):
+def revision(folder, *, allow_empty=False):
     if not RELEASE.fullmatch(folder.name) or folder.is_symlink() or folder.is_mount():
         raise ValueError
     # Do not source the file: each release can contain credentials.
@@ -71,6 +71,8 @@ def revision(folder):
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 65536:
             raise ValueError
+        if allow_empty and info.st_size == 0:
+            return None
         line, = [line for line in config if line.startswith(b"FIRSTFRAME_SHA=")]
         sha = line.rstrip(b"\r\n").split(b"=", 1)[1].decode("ascii")
         if not SHA.fullmatch(sha):
@@ -307,8 +309,7 @@ def retire(path, uid, record, control, ledger):
     held = control / path.name
     if fingerprint(path, uid) != files or busy(path, files) or held.is_symlink() or held.exists():
         return False
-    # Move into the private directory on the same filesystem. A replacement at
-    # the old name can never become the target of the unlink below.
+    # Quarantine first so a replacement at the original name can never be unlinked.
     parent = os.open(path.parent, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
     try:
         require_apply(control)
@@ -373,7 +374,8 @@ def sweep(root, home, control, ledger, scan, result):
                 tag = f"firstframe-staging-{role}:{sha}"
                 if not IMAGE.fullmatch(tag) or tag not in item["images"]:
                     continue
-                if any(revision(p) == sha for p in releases_dir.iterdir() if RELEASE.fullmatch(p.name)):
+                if any(revision(p, allow_empty=True) == sha
+                       for p in releases_dir.iterdir() if RELEASE.fullmatch(p.name)):
                     continue
                 _, rows = refresh()
                 row = rows.get(tag)

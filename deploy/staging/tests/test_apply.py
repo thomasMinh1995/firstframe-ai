@@ -33,6 +33,10 @@ class ApplyTest(unittest.TestCase):
         self.items = {}
         self.record(self.package, "abandoned")
         self.record(self.release, "failed")
+        self.partial = self.vm.releases / "release.X8Y9Z0"
+        self.partial.mkdir()
+        (self.partial / "staging.env").touch()
+        (self.partial / "images.tar.gz").write_bytes(b"incomplete")
 
     def record(self, path, status, age=86400):
         os.utime(path, (NOW - age, NOW - age))
@@ -69,9 +73,9 @@ class ApplyTest(unittest.TestCase):
         self.assertFalse(self.release.exists())
         self.assertCountEqual(self.removed, TAGS)
         self.assertNotIn("private", json.dumps(report))
-        self.assertEqual(report["cleanup"], "success")
         self.assertEqual(list(report["samples"]), ["uploads", "failed", "expired", "reserve"])
-        self.assertEqual(self.invoke()["removed"], [])
+        self.assertEqual((report["cleanup"], self.invoke()["removed"]), ("success", []))
+        self.assertEqual((self.partial / "images.tar.gz").read_bytes(), b"incomplete")
 
     def test_age_and_closed_upload(self):
         self.record(self.package, "abandoned", 86399)
