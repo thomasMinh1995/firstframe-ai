@@ -107,9 +107,9 @@ export function WorkspaceNavigation({project,tourStep,draftRun,briefChanged,mobi
 
 type Tool={id:WorkspaceTool;label:string;target:string;available:boolean};
 type NavigationRun=DraftRun&{workflow_items?:{id:string;kind:string;status:string;children:{id:string;kind:string;status:string}[]}[]};
-export function WorkspaceTools({project,saved,dirty,busy,hasSaveError,run,steps,timing,briefChanged,storyPlanProgressHost,onAnalyze}: {
+export function WorkspaceTools({project,saved,dirty,busy,hasSaveError,run,steps,timing,briefChanged,storyPlanProgressHost,ideaToolsHost}: {
   project:Project;saved:Project;dirty:boolean;busy:boolean;hasSaveError:boolean;run:NavigationRun|null;steps:OperationStep[];
-  timing:{kind:OperationKind;finishedAt:number|null;failed:boolean}|null;briefChanged:boolean;storyPlanProgressHost:HTMLDivElement|null;onAnalyze:()=>void;
+  timing:{kind:OperationKind;finishedAt:number|null;failed:boolean}|null;briefChanged:boolean;storyPlanProgressHost:HTMLDivElement|null;ideaToolsHost:HTMLDivElement|null;
 }) {
   const stage=useWorkspaceStage(project.id),group=workspaceGroup(stage),selectId=useId();
   const [selected,setSelected]=useState<{stage:string;tool:WorkspaceTool}|null>(null);
@@ -174,13 +174,7 @@ export function WorkspaceTools({project,saved,dirty,busy,hasSaveError,run,steps,
       {runSteps.length>0&&<details open><summary>Các bước của lượt tạo đang có</summary><ol>{runSteps.map((s,i)=><li key={s.id}><span aria-hidden="true">{s.status==='completed'?'✓':s.status==='running'?'…':'○'}</span><div>{runLabels[s.kind]??'Xử lý bản nháp'}{s.scene_id?` · ${project.screenplay?.scenes.find(scene=>scene.id===s.scene_id)?.heading||saved.screenplay?.scenes.find(scene=>scene.id===s.scene_id)?.heading||`Cảnh ${i+1}`}`:runSteps.length>1?` · ${i+1}`:''}</div><em>{runStates[s.status]??'Chưa rõ trạng thái'}</em></li>)}</ol></details>}
       {run&&<p className="storage-note">Lượt tạo hiện có: {run.completed_scenes}/{run.total_scenes||'…'} cảnh đã giữ. <button type="button" className="secondary" onClick={()=>openWorkspaceTarget('draft-run')}>Mở đúng tiến độ</button></p>}
     </details>;
-  return <section className="workspace-tools-at-hand" aria-label="Công cụ trong workspace">
-    {!writingWithScript&&<div className="workspace-next" data-idea-action={next.target==='analyze'||undefined}><div><span>Bước tiếp theo</span><p>{exportNeedsRetry?'Thử lưu lại trước khi chọn bản xuất.':nextCopy}</p></div>
-      <button type="button" disabled={busy||(next.target==='analyze'&&!project.idea.trim())} onClick={()=>{
-        if(next.target==='analyze')onAnalyze();else openToolTarget(next.target);
-      }}>{exportNeedsRetry?'Xem lỗi lưu':next.label} <span aria-hidden="true">→</span></button>
-    </div>}
-    <div className="workspace-tool-picker">
+  const picker=<div className="workspace-tool-picker">
       <label htmlFor={selectId}>{group==='finish'?'Phần cần xem':'Phần cần sửa'}</label>
       <select id={selectId} value={current} disabled={busy} onChange={event=>{const tool=tools.find(item=>item.id===event.target.value);if(tool?.available)choose(tool,event.currentTarget)}}>
         {tools.map(tool=><option key={tool.id} value={tool.id} disabled={!tool.available}>{tool.label}{tool.id==='clarify'&&project.analysis&&briefChanged?` · ${changedClarificationLabel}`:!tool.available?' · Chưa có nội dung':''}</option>)}
@@ -189,7 +183,20 @@ export function WorkspaceTools({project,saved,dirty,busy,hasSaveError,run,steps,
         <button type="button" className="workspace-open-tool" disabled={busy||!tools.find(tool=>tool.id===current)?.available} onClick={event=>{const tool=tools.find(item=>item.id===current);if(tool)choose(tool,event.currentTarget)}}>Mở {tools.find(tool=>tool.id===current)?.label}</button>
         <button type="button" className="secondary" disabled={busy} onClick={()=>openWorkspaceTarget('draft-run')}>Tiến độ bản nháp</button>
       </div>
-    </div>
+    </div>;
+  const pickerHost=stage==='workspace-idea'?ideaToolsHost:null;
+  const showNext=!writingWithScript&&next.target!=='analyze';
+  const contents=<>
+    {showNext&&<div className="workspace-next"><div><span>Bước tiếp theo</span><p>{exportNeedsRetry?'Thử lưu lại trước khi chọn bản xuất.':nextCopy}</p></div>
+      <button type="button" disabled={busy} onClick={()=>openToolTarget(next.target)}>
+        {exportNeedsRetry?'Xem lỗi lưu':next.label} <span aria-hidden="true">→</span>
+      </button>
+    </div>}
+    {!pickerHost&&picker}
     {planProgressTarget ? createPortal(processDetails,planProgressTarget) : processDetails}
-  </section>;
+  </>;
+  return <>
+    {(!pickerHost||showNext)&&<section className="workspace-tools-at-hand" aria-label="Công cụ trong workspace">{contents}</section>}
+    {pickerHost&&createPortal(<section className="workspace-tools-at-hand" aria-label="Phần cần sửa">{picker}</section>,pickerHost)}
+  </>;
 }

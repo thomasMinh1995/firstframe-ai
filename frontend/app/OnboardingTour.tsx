@@ -179,7 +179,9 @@ export function OnboardingTour(props: Props) {
 
   return <>
     <button id="tour-help" className="secondary tour-help" disabled={!ready || busy || !state.initialized}
-      onClick={event => open(event.currentTarget)}>Hướng dẫn sử dụng</button>
+      onClick={event => open(event.currentTarget)} aria-label="Hướng dẫn sử dụng" title="Hướng dẫn sử dụng">
+      <span aria-hidden="true">?</span><span>Hướng dẫn sử dụng</span>
+    </button>
     {welcome && <section className="tour-notice" aria-label="Chào mừng đến với FirstFrame">
       <div><strong>Bắt đầu cùng FirstFrame</strong><p>Xem hướng dẫn ngắn, rồi thực hành từng bước với câu chuyện của bạn.</p></div>
       <button onClick={event => open(event.currentTarget)}>Bắt đầu hướng dẫn</button>

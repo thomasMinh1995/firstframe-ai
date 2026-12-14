@@ -28,6 +28,7 @@ import { SceneHistory, SavedOutline, SceneOutlineEditor } from "./SceneOutlineEd
 import { ClarificationConversation } from "./ClarificationConversation";
 import "./storyWorkspace.css";
 import "./workspaceForms.css";
+import "./projectNavigation.css";
 import { AuthorIntentCard, FeedbackIntent, IntentDetails } from "./AuthorIntentCard";
 import { OperationProgress } from "./OperationProgress";
 import {PlanCheckpointReader, PlanSourceChoices, type PlanReading} from "./PlanCheckpointReader";
@@ -46,6 +47,7 @@ import {
 export default function Workspace({ library = false }: { library?: boolean }) {
   const router = useRouter();
   const [mobileNavigationHost, setMobileNavigationHost] = useState<HTMLDivElement | null>(null);
+  const [ideaToolsHost, setIdeaToolsHost] = useState<HTMLDivElement | null>(null);
   const [storyPlanProgressHost, setStoryPlanProgressHost] = useState<HTMLDivElement | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [initialLibraryVersion, setInitialLibraryVersion] = useState<string | null>(null);
@@ -570,37 +572,45 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         </section>}
   </>;
 
+  // Capture focus before the async request disables its trigger.
+  function closeProjectMenuOnSuccess(trigger: HTMLElement) {
+    const switcher = trigger.closest<HTMLDetailsElement>(".project-switcher");
+    const wasFocused = document.activeElement === trigger;
+    return () => {
+      if (!switcher?.open) return;
+      switcher.open = false;
+      if (wasFocused && (document.activeElement === trigger || document.activeElement === document.body)) {
+        switcher.querySelector("summary")?.focus({ preventScroll: true });
+      }
+    };
+  }
+
   const projectToolbar = (
       <nav className="project-toolbar panel" aria-label="Dự án">
         <label htmlFor="project-picker">Dự án của bạn</label>
         <select id="project-picker" aria-describedby="project-storage" value={project?.id ?? ""} disabled={!!busy}
           onChange={(event) => {
             const id = event.target.value;
+            const close = closeProjectMenuOnSuccess(event.currentTarget);
             tour.pause();
             void run("Đang lưu và mở dự án…", async () => {
               await persist();
               openProject(await projectRequest(`/${id}`));
+              close();
             });
           }}>
           <option value="" disabled>Chọn dự án</option>
           {projects.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
         </select>
         {!library && <button data-tour="new-project" disabled={!!busy} onClick={event => {
-          const trigger = event.currentTarget;
-          const switcher = trigger.closest<HTMLDetailsElement>(".project-switcher");
-          const wasFocused = document.activeElement === trigger;
+          const close = closeProjectMenuOnSuccess(event.currentTarget);
           const ticket = tour.begin("create");
           void run("Đang tạo dự án…", async () => {
             try {
               await persist();
               const created = await projectRequest("", "POST");
               openProject(created); tour.succeeded(ticket, created.id);
-              if (switcher?.open) {
-                switcher.open = false;
-                if (wasFocused && (document.activeElement === trigger || document.activeElement === document.body)) {
-                  switcher.querySelector("summary")?.focus({ preventScroll: true });
-                }
-              }
+              close();
             } catch (caught) { tour.failed(ticket); throw caught; }
           });
         }}>Dự án mới</button>}
@@ -632,6 +642,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           FirstFrame
         </h1>
         <p className="workspace-mode-label">{library ? "Bản đã lưu" : "Không gian viết"}</p>
+        {!library && <OnboardingTour tour={tour} context={tourContext} ready={workspaceLoadState === "ready"}
+          empty={projectsListed && !projects.length} busy={!!busy} error={error}
+          idea={project?.idea ?? ""} answers={project?.answers ?? []}
+          questionCount={project?.analysis?.missing_information.length ?? 0} />}
         <a className="workspace-page-link" href={library ? "/workspace" : "/library"} onClick={event => {
           event.preventDefault();
           openWorkspacePage(library ? "/workspace" : "/library");
@@ -645,11 +659,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       {!library && <WorkspaceNavigation mobileHost={mobileNavigationHost} project={project} draftRun={viewedDraftRun?.project_id===project?.id?viewedDraftRun:null} briefChanged={briefChanged}
         tourStep={tour.state.record?.status === "active" && !busy ? tour.state.record.stepId : undefined} />}
       <div className="workspace-content">
-      {!library && <OnboardingTour tour={tour} context={tourContext} ready={workspaceLoadState === "ready"}
-        empty={projectsListed && !projects.length} busy={!!busy} error={error}
-        idea={project?.idea ?? ""} answers={project?.answers ?? []}
-        questionCount={project?.analysis?.missing_information.length ?? 0} />}
-      {!library && (project ? <details className="project-switcher"><summary>{project.title} · Đổi hoặc tạo dự án</summary>{projectToolbar}</details> : projectToolbar)}
+      {!library && !project && projectToolbar}
       {busy && !steps.length && <p className="operation-status" role="status">{busy}</p>}
       {!project && error && <p className="error" role="alert">{error}</p>}
       {notice && <p className="operation-status" role="status">{notice}</p>}
@@ -662,8 +672,11 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       </section>}
       {project && <>
         {!library && <div className="save-toolbar" data-tour="save" tabIndex={-1}>
+          <details name="project-actions" className="project-switcher">
+            <summary><span className="save-project-title" title={project.title}>{project.title}</span><span aria-hidden="true"> · </span>Đổi hoặc tạo dự án</summary>
+            {projectToolbar}
+          </details>
           <div className="workspace-mobile-nav-slot" ref={setMobileNavigationHost} />
-          <span className="save-project-title">{project.title}</span>
           <p id="save-status" role="status" tabIndex={-1}>{saving ? "Đang lưu…" : saveError ? "Chưa lưu được · Bản đang sửa vẫn được giữ" : dirty ? "Có thay đổi · Sẽ tự lưu" : "Đã lưu"}</p>
           {saveError && <>
             <p id="save-error" className="error" role="alert" tabIndex={-1}>{saveError}</p>
@@ -678,7 +691,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             }}>Thử lưu lại</button>
           </>}
           {activeSourceTrip?.sceneId && <button type="button" className="secondary" disabled={!!busy} onClick={returnToScreenplay}>Về cảnh đang viết</button>}
-          <details className="save-more"><summary>Tùy chọn bản lưu</summary><div>
+          <details name="project-actions" className="save-more"><summary>Tùy chọn bản lưu</summary><div>
           <button data-tour-action="save" disabled={!!busy || saving || !dirty} onClick={() => void run("Đang lưu…", async () => {
             await persist(true); setNotice("Đã lưu thay đổi.");
           })}>Lưu thay đổi</button>
@@ -692,7 +705,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             });
           }}>Mở lại bản đã lưu</button>
           </div></details>
-          <details className="save-project-context" key={project.id}>
+          <details name="project-actions" className="save-project-context" key={project.id}>
             <summary title={project.title}>{project.title}</summary>
             <p>{project.title}</p>
           </details>
@@ -707,7 +720,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         </div>}
         {library && error && <p className="error" role="alert">{error}</p>}
         {!library && saved && <WorkspaceTools key={project.id} project={project} saved={saved} dirty={dirty} busy={!!busy} hasSaveError={!!saveError} run={projectBlockingRun} steps={steps} timing={operationTiming && {...operationTiming, failed:operationFailed}} briefChanged={briefChanged}
-          storyPlanProgressHost={storyPlanProgressHost} onAnalyze={()=>action("analyze")} />}
+          storyPlanProgressHost={storyPlanProgressHost} ideaToolsHost={ideaToolsHost} />}
         {currentPlanReading && <div data-progress-stage="workspace-draft">
           {visiblePlanReading && <PlanCheckpointReader reading={visiblePlanReading} onClose={() => setPlanReaderOpen(false)}
             firstProposal={!project.draft && visiblePlanReading.generation.applied_revision === null}
@@ -723,12 +736,15 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           <WorkspaceStage key={`${project.id}:idea`} id="workspace-idea" tourStep="idea" title={workspaceStepLabels.idea}
             complete={!!project.analysis && !briefChanged} preview={project.idea || "Bắt đầu bằng một khoảnh khắc nhỏ."}>
             <label htmlFor="idea">Khoảnh khắc, kỷ niệm hoặc tình huống của bạn</label>
-            <p className="storage-note" id="idea-help">Một cử chỉ, âm thanh hay chuyện vui/khó xử đều có thể bắt đầu câu chuyện.
-              Chưa cần có cốt truyện hoặc biết cách viết kịch bản.</p>
+            <p className="storage-note" id="idea-help">Một cử chỉ, âm thanh hay chuyện vui/khó xử đều có thể bắt đầu câu chuyện.</p>
             <textarea id="idea" maxLength={5000} value={project.idea} rows={5}
               aria-describedby="idea-help"
               placeholder="Ví dụ: Tôi về muộn. Mẹ để phần cơm trên bàn, chỉ hỏi có cần hâm lại không. Tôi nhớ tiếng chiếc quạt quay trong lúc hai mẹ con ngồi ăn."
               onChange={(event) => setProject({ ...project, idea: event.target.value })} />
+            {briefChanged && (project.analysis || project.draft) && <p className="form-message">Ý tưởng đã thay đổi. Làm rõ lại trước khi tạo
+              bản phát triển mới; bản thảo và câu trả lời trước đó sẽ được giữ trong lịch sử.</p>}
+            {(!project.analysis || briefChanged) && <button data-tour-action="analyze" disabled={!projectBlockingRun&&!project.idea.trim()}
+              onClick={() => projectBlockingRun ? void startDraftRun(projectBlockingRun) : action("analyze")}>{draftRunActionLabel(projectBlockingRun)??"Cùng làm rõ ý tưởng"}</button>}
             {!project.analysis && !project.draft && <SampleProjectLink />}
             <label htmlFor="constraints">Điều bạn muốn giữ hoặc giới hạn thực hiện (tùy chọn)</label>
             <textarea id="constraints" className="short-textarea" rows={3}
@@ -761,10 +777,6 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             </details>
             </div>
             </details>
-            {briefChanged && (project.analysis || project.draft) && <p className="form-message">Ý tưởng đã thay đổi. Làm rõ lại trước khi tạo
-              bản phát triển mới; bản thảo và câu trả lời trước đó sẽ được giữ trong lịch sử.</p>}
-            {(!project.analysis || briefChanged) && <button data-tour-action="analyze" disabled={!projectBlockingRun&&!project.idea.trim()}
-              onClick={() => projectBlockingRun ? void startDraftRun(projectBlockingRun) : action("analyze")}>{draftRunActionLabel(projectBlockingRun)??"Cùng làm rõ ý tưởng"}</button>}
           </WorkspaceStage>
           {saved && <details className="workspace-author-context">
             <summary>Ý đồ và lựa chọn đã lưu{dirty && <span>Có thay đổi chưa lưu</span>}</summary>
@@ -1060,6 +1072,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             </details>
           </section>
         </fieldset>}
+        {!library && <div className="idea-tools-slot" ref={setIdeaToolsHost} />}
         {library && <SavedLibrary key={project.id} project={saved ?? project} busy={!!busy} initialScreenplayVersion={initialLibraryVersion}
           onRestoreScreenplay={async id => {
             let version: number | null = null;

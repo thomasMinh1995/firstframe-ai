@@ -24,6 +24,8 @@ Dùng cùng tên bước trong điều hướng, tiêu đề và hướng dẫn.
 
 ## Điều hướng và quản lý dự án
 
+- Đặt **Hướng dẫn sử dụng** cạnh **Bản đã lưu** trên thanh chàm. Ở màn hẹp, giữ tên truy cập cho nút **?**. Khi đổi hoặc tạo dự án thành công bằng bàn phím, đóng bộ chọn và trả tiêu điểm về nút mở nếu người viết chưa chuyển đi.
+- Ở bước **Chất liệu**, đặt **Cùng làm rõ ý tưởng** ngay sau ô nhập, trước các trường tùy chọn. Khi đã làm rõ, giữ lối quay lại các lựa chọn. Từ 1200 px, đặt **Phần cần sửa** bên phải trang viết. Dưới mốc này, đưa công cụ xuống sau nội dung.
 - Trên desktop, giữ danh sách bước trong thanh điều hướng. Trên mobile, hiện tên bước hiện tại cạnh **Đổi bước**. Một thao tác mở đủ sáu bước. Cho thấy bước nào đã có nội dung để mở. Khi chọn, thu danh sách và đưa tiêu điểm tới đúng bước.
 - Ô **Phần cần sửa** hoặc **Phần cần xem** trên mobile mở thẳng vùng đã chọn. Dành màn đầu cho nội dung. Ở dự án mới, giữ toàn bộ ô nhập ý tưởng trong màn hình kiểm thử 320 × 900 px.
 - Đặt **Dự án mới**, bộ chọn và nơi lưu cùng khu vực **Dự án**. Trong Không gian viết và Bản đã lưu, dùng **Dự án lưu trên máy đang chạy FirstFrame.** cho chế độ cục bộ và **Dự án lưu theo tài khoản Google.** cho chế độ Google. Giữ tên tài khoản dài đọc được, cùng thao tác đăng xuất và cảnh báo xác nhận lại phiên.

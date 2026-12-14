@@ -45,5 +45,29 @@ Với mọi PR, chạy `pnpm typecheck && pnpm lint && pnpm test && pnpm build &
 ## Nhật ký triển khai
 
 - #414 trên `315f9a5` · Kiểm màu thất bại ở #f6f3ec, `node tests/saved-library.browser.cjs` xác nhận nhãn #69766b trên #f6f7f2 chỉ đạt 4,43:1. Sau sửa, cả hai đạt, nhãn 6,24:1, viền ≥ 3,74:1, focus ≥ 5,66:1. Chrome 320/390/768/1440, Tab, Shift+Tab, Enter, Space, Escape qua thư viện, đổi bước và nhập Chất liệu dài từ Vải đầu mùa đều đạt. Suite mobile 48/48.
-- [#421](https://github.com/thomasMinh1995/firstframe-ai/pull/421) · #415 · `845ab176ca217239c91384187048209e7f750aaf` · RED thiếu tranh và trích đoạn, GREEN 38 bộ. 291 dòng và WebP. Giữ #305e4b cho liên kết đọc trên giấy theo kiểm thử hiện có. CI đang chạy lúc lập bản ghi.
-- [#422](https://github.com/thomasMinh1995/firstframe-ai/pull/422) · #416 · `e9bf5b3ef47c6356e6f9683a23875c3889ed10aa` · RED Georgia thiếu phông Việt, GREEN 37 bộ và xác nhận glyph trong Chrome. 197 dòng gồm giấy phép. CI đang chạy lúc lập bản ghi.
+- [#421](https://github.com/thomasMinh1995/firstframe-ai/pull/421) · #415 · `845ab176ca217239c91384187048209e7f750aaf` · RED thiếu tranh và trích đoạn, GREEN 38 bộ. 291 dòng và WebP. Giữ #305e4b cho liên kết đọc trên giấy theo kiểm thử hiện có. CI 4/4 đạt.
+- [#422](https://github.com/thomasMinh1995/firstframe-ai/pull/422) · #416 · `e9bf5b3ef47c6356e6f9683a23875c3889ed10aa` · RED Georgia thiếu phông Việt, GREEN 37 bộ và xác nhận glyph trong Chrome. 197 dòng gồm giấy phép. CI 4/4 đạt.
+
+### Xác nhận squash vào dev ngày 14/12/2026
+
+Chỉ ba PR dưới đây được người dùng cho phép squash. Đã đối chiếu diff, kiểm đủ bốn job trên mỗi head, xác nhận từng commit trong lịch sử dev.
+
+| PR | SHA đã kiểm | SHA squash | Tổng dòng | CI |
+|---|---|---|---|---|
+| [#423](https://github.com/thomasMinh1995/firstframe-ai/pull/423) | `6e8ff453f0d52492707f045ca5e8a7e2ae2d344d` | `596cd32f104ff0ca7d3da5a2a150eede85235d5d` | 489 | 4/4 |
+| [#421](https://github.com/thomasMinh1995/firstframe-ai/pull/421) | `845ab176ca217239c91384187048209e7f750aaf` | `3a9e598433ae29a490c5e1b03e9a487dd98a6151` | 291 | 4/4 |
+| [#422](https://github.com/thomasMinh1995/firstframe-ai/pull/422) | `e9bf5b3ef47c6356e6f9683a23875c3889ed10aa` | `a65d11c786ab54e861a8f7ff7964b8451d717d22` | 197 | 4/4 |
+
+### PR 4 · #417 · Chất liệu và điều hướng
+
+- Nhánh `fix/indigo-project-navigation` từ `origin/dev` tại `a65d11c786ab54e861a8f7ff7964b8451d717d22`. Giữ dự toán 415 dòng và trần 499. Chờ xác nhận riêng trước khi merge. #418–#420 cần PR này đã squash.
+- Thu gọn cách đổi dự án, giữ nơi lưu và lối mở hướng dẫn. Đưa ô Chất liệu và nút làm rõ lên trước các trường tùy chọn. Tách bộ chọn công cụ sang bên phải trên màn rộng và sau nội dung ở màn hẹp. Dùng lại sáu bước, nhãn lưu và thông báo thật, màu B, Be Vietnam Pro và Source Serif 4 sẵn có.
+- Dự án trống cho tạo mới và mở mẫu. Với dự án mới, nút làm rõ bị khóa tới khi có nội dung. Đã phân tích thì giữ lối sang Làm rõ. Khi sửa vẫn báo thay đổi nguồn, giữ nháp, thông báo đang lưu, đã lưu, lỗi và Thử lưu lại. Không đổi cách lưu, gọi AI hay tiếp tục lượt đang có.
+- RED → GREEN bằng `node tests/authentication.browser.cjs` với Google giả lập. Đo vị trí nút làm rõ trên dự án mới, xác nhận một hành động chính sát ô nhập, trước giới hạn và bộ chọn. Kiểm bàn phím, tên dài, dấu và nhiều dòng từ sampleIdea trong Vải đầu mùa, mở lại dự án và các ca #413. Giữ nguyên toàn bộ kỳ vọng cũ.
+
+#### Kết quả kiểm #417 trước khi mở PR
+
+- Trên `a65d11c`, ở 320/390/768/1440 × 900 với tài khoản Google giả lập tên dài, mép trên nút ở 1115/1035/1129/1097 px. Cùng ca sau sửa lần lượt là 681/628/597/605 px. Nút cao 46 px và chỉ có một nút làm rõ. Hết chồng nhãn Đổi bước. `node tests/mobile-workspace-project-context.browser.cjs` từ lỗi bộ chọn vẫn mở sang đạt ở 320/390/1440, kể cả focus sau khi đổi.
+- Đối chiếu 32 cặp ảnh với dev và bốn ảnh Chất liệu mẫu B, giữ sáu bước và tiêu đề dự án thật. Không tràn ngang. Văn bản trên giấy 15,08:1, nút chính 9,84:1, focus trên giấy 6,47:1 và trên chàm 9,21:1. Tab, Shift+Tab, Enter, Space và Escape qua thư viện, đổi bước, nhập và lưu giữ nguyên tiếng Việt nhiều dòng. Lỗi lưu giả lập 503 cho thử lại mà vẫn giữ bản sửa.
+- Cổng frontend đạt 39 bộ, Chrome đạt đăng nhập, Chất liệu mới và đã lưu, hướng dẫn bảy bước, trở lại đúng cảnh, đổi dự án thất bại và 48/48 ca mobile. [Staging dev](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49219657457) đạt sau ba squash.
+- Bài bổ sung `author-led-workflow.browser.cjs:51` dừng ở cả dev và nhánh này vì truy vấn cùng lúc ba nút trong Story plan. Giữ nguyên bài cũ. Kiểm riêng theo giao diện hiện tại đạt từ Chất liệu tới xuất PDF, đổi nguồn, tải lại, thực hành Chất liệu và mở lượt tự động cũ.
