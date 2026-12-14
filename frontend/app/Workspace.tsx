@@ -29,6 +29,7 @@ import { ClarificationConversation } from "./ClarificationConversation";
 import "./storyWorkspace.css";
 import "./workspaceForms.css";
 import "./projectNavigation.css";
+import "./storyReading.css";
 import { AuthorIntentCard, FeedbackIntent, IntentDetails } from "./AuthorIntentCard";
 import { OperationProgress } from "./OperationProgress";
 import {PlanCheckpointReader, PlanSourceChoices, type PlanReading} from "./PlanCheckpointReader";

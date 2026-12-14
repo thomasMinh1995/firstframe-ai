@@ -33,6 +33,9 @@ Dùng cùng tên bước trong điều hướng, tiêu đề và hướng dẫn.
 
 ## Làm rõ và khung truyện
 
+- Dùng cùng thứ tự từ trên xuống cho mắt đọc và phím Tab. Mỗi mốc hoặc cảnh có một số bên lề. Đánh dấu số đang thao tác bằng chữ đào trên chàm. Đặt tiêu đề **Mạch truyện** màu kem và số mốc màu đào trên thanh chàm.
+- Ở **Làm rõ**, dùng nhãn câu hỏi 16 px, đặt trạng thái quyết định cạnh ô nhập. Phân biệt phần AI đề xuất bằng nhãn và đường viền chàm. Trên màn hẹp, giữ lối đổi bước, xem tiến độ và thao tác chính phía trên nội dung.
+
 - Đặt phần FirstFrame đã hiểu trước câu hỏi. Gắn **Bạn đã quyết** hoặc **Còn mở cho AI đề xuất** với từng câu. Tách gợi ý AI và câu trả lời của tác giả bằng nhãn rõ ràng. Đặt **Tạo khung truyện** cạnh số lựa chọn đã quyết và còn mở. Khi đã có bản, cho tạo đề xuất riêng để đọc trước khi chọn nhận.
 - Đặt tóm tắt và các mốc chính trước tiến trình đã hoàn tất. Cho mở lại tiến trình. Giữ trạng thái đang chạy hoặc lỗi gần thao tác tiếp theo. Mỗi mốc có đường sửa riêng. Đưa nhận xét hiện hành tới mốc liên quan khi trích dẫn còn khớp, kèm lối xem góp ý đầy đủ.
 

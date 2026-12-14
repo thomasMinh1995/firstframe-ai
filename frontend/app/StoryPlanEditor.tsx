@@ -1,7 +1,7 @@
 "use client";
 import {isComposingKey} from './inputEvents';
 
-import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {ReviewPanel} from "./ReviewPanel";
 import type { StoryDraft } from "./projectsApi";
 import { sectionLabels } from "./storyLabels";
@@ -72,7 +72,7 @@ export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSele
       <p id="draft-editor-title" tabIndex={-1} className="storage-note">
         <strong>Bản đang viết</strong>{dirty && " · Có thay đổi chưa lưu"}
       </p>
-      <p className="storage-note">Sửa trực tiếp trên từng thẻ. Thay đổi tự lưu khi bạn dừng gõ.</p>
+      <p className="storage-note">Sửa từng mốc. Thay đổi tự lưu khi bạn dừng gõ.</p>
     </div>
     <div className="story-draft-overview">
       <Field id="draft-title" label="Tên phim tạm thời" value={draft.title} maxLength={200}
@@ -80,18 +80,15 @@ export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSele
       <Field id="draft-logline" label="Tóm tắt câu chuyện trong một câu" value={draft.logline} maxLength={2000}
         onChange={value => onChange("logline", value)} />
     </div>
-    <div className="story-draft-caption"><span>ĐƯỜNG KỂ CỦA BẠN</span><span>{cards.length} card · Đọc theo số thứ tự</span></div>
+    <div className="story-draft-caption"><span>Mạch truyện</span><span>{cards.length} mốc</span></div>
     <div className="story-workbench"><div className="story-path-canvas">
     <StoryPath list={path} count={cards.length} />
     <ol ref={path} className="story-draft-path" aria-label="Các phần câu chuyện theo số thứ tự">
       {cards.map(({ section, index, part, span }, position) => {
-        const wideRow = Math.floor(position / 3), row = Math.floor(position / 2);
         const id = `section-${index}${part ? `-part-${part}` : ""}`;
         const label = `${sectionLabels[section.title] ?? section.title}${layout[index].length > 1 ? ` · ${part + 1}` : ""}`;
         const preview = feedbackPreviews?.get(id);
-        return <li data-card-id={id} className={selectedCardId === id ? "is-selected" : undefined} key={`${index}:${part}`} style={{ "--wide-row": wideRow + 1,
-          "--wide-column": wideRow % 2 ? 3 - position % 3 : position % 3 + 1,
-          "--row": row + 1, "--column": row % 2 ? 2 - position % 2 : position % 2 + 1 } as CSSProperties}>
+        return <li data-card-id={id} className={selectedCardId === id ? "is-selected" : undefined} key={`${index}:${part}`}>
           <span className="story-card-number" aria-hidden="true">{position + 1}</span>
           <Field id={`section-${index}${part ? `-part-${part}` : ""}`}
             label={label}
@@ -129,18 +126,11 @@ export function StoryPath({ list, count, orderKey = "" }: {
     const cards = [...ol.children] as HTMLElement[];
     function measure() {
       const area = canvas!.getBoundingClientRect();
-      const boxes = cards.map(card => {
-        const box = card.getBoundingClientRect();
-        return { x: box.left - area.left, y: box.top - area.top, w: box.width, h: box.height };
-      });
-      const single = getComputedStyle(ol!).gridTemplateColumns.split(" ").length === 1;
-      const paths = boxes.slice(0, -1).map((a, i) => {
-        const b = boxes[i + 1];
-        if (single) return `M ${a.x + a.w / 2} ${a.y + a.h} L ${b.x + b.w / 2} ${b.y}`;
-        if (Math.abs(a.y - b.y) < 1) return a.x < b.x
-          ? `M ${a.x + a.w} ${a.y + a.h / 2} L ${b.x} ${b.y + b.h / 2}`
-          : `M ${a.x} ${a.y + a.h / 2} L ${b.x + b.w} ${b.y + b.h / 2}`;
-        return `M ${a.x + a.w / 2} ${a.y + a.h} L ${b.x + b.w / 2} ${b.y}`;
+      // Follow the numbered markers, even when a scene has an undo notice above it.
+      const markers = cards.map(card => card.querySelector(".story-card-number")!.getBoundingClientRect());
+      const paths = markers.slice(0, -1).map((marker, i) => {
+        const x = marker.left + marker.width / 2 - area.left;
+        return `M ${x} ${marker.bottom - area.top + 6} V ${markers[i + 1].top - area.top - 7}`;
       });
       setDrawing(current => current.width === area.width && current.height === area.height
         && current.paths.join() === paths.join() ? current : { width: area.width, height: area.height, paths });
