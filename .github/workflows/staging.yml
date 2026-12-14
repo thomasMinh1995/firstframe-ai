@@ -19,6 +19,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: python3 -m unittest discover -s deploy/staging/tests
+        env:
+          FF_TRIAL: ${{ runner.environment }}
       - run: bash deploy/staging/smoke.sh
 
   deploy:
