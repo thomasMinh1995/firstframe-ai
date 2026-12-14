@@ -26,6 +26,7 @@ class DeployTest(unittest.TestCase):
         self.control = self.root / "maintenance"
         self.control.mkdir(mode=0o700)
         self.mode = self.control / "mode"
+        self.ledger = self.control / "ledger.json"
         self.package = self.home / ".firstframe-staging-42-1.tar"
         self.running = self.root / "running"
         self.running.write_text(fixture.CURRENT)
@@ -74,9 +75,6 @@ curl() {
         self.assertNotIn("secret42", self.output)
         return rc
 
-    def active(self):
-        return json.loads((self.control / "ledger.json").read_text())["active"]
-
     def test_redirect_is_not_a_successful_https_probe(self):
         self.fault = "probe"
         release = self.vm.releases / "release.zzzzzz"
@@ -102,7 +100,7 @@ curl() {
         self.assertEqual(self.invoke("prepare", "2", "42.1." + SHA), 0)
         self.assertTrue(self.package.exists())
         self.assertEqual(self.invoke("finish", "2"), 0)
-        self.assertFalse(self.active())
+        self.assertFalse(json.loads(self.ledger.read_text())["active"])
 
     def test_modified_package_never_reaches_installer(self):
         self.assertEqual(self.invoke("prepare"), 0)
@@ -122,7 +120,7 @@ curl() {
         with patch.object(bot, "sweep", side_effect=OSError):
             self.assertNotEqual(self.invoke("finish"), 0)
         self.assertEqual(bot.releases(self.root)["current"][1], SHA)
-        self.assertFalse(self.active())
+        self.assertFalse(json.loads(self.ledger.read_text())["active"])
 
     def test_install_failures_preserve_status_and_rollback(self):
         for self.fault, code in (("tar", 12), ("load", 13), ("start", 14), ("probe", 1), ("rollback", 1)):
@@ -133,11 +131,13 @@ curl() {
                 self.assertNotIn("Deployed ", self.output)
                 if self.fault == "rollback":
                     self.assertNotEqual(self.invoke("finish"), 0)
-                    self.assertTrue(self.active())
+                    self.assertTrue(json.loads(self.ledger.read_text())["active"])
                     break
                 self.assertEqual(self.running.read_text().strip(), fixture.CURRENT)
                 self.assertEqual(self.invoke("finish"), 0)
                 self.package.unlink(missing_ok=True)
+                if self.fault == "tar":
+                    self.assertIn(None, [bot.revision(p, allow_empty=True) for p in self.vm.releases.iterdir()])
 
     def test_switch_and_remeasure(self):
         self.mode.write_text("off")
@@ -161,9 +161,8 @@ curl() {
         (self.root / "staging/images.tar.gz").write_bytes(b"abc")
         fake = r"""
 gh() {
-  if [[ "$*" == *heads/dev* ]]; then
-    if [[ $scenario == stale && -f "$RUNNER_TEMP/ready" ]]; then echo "$other"; else echo "$GITHUB_SHA"; fi
-  fi
+  [[ $* == *heads/dev* ]] || return 0
+  if [[ $scenario == stale && -f "$RUNNER_TEMP/ready" ]]; then echo "$other"; else echo "$GITHUB_SHA"; fi
 }
 gcloud() {
   if [[ $2 == scp ]]; then

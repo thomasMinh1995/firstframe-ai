@@ -523,6 +523,7 @@ def install_bundle(root, package, control, ledger, sha, scan, fd):
         raise ValueError
     release = root / "releases" / ("release." + secrets.token_hex(3))
     release.mkdir(mode=0o700)
+    (release / "staging.env").touch(mode=0o600)  # Recognizable even if extraction stops before metadata.
     active.update(phase="install", release=release.name)
     save(control, ledger)
     child = subprocess.run(["bash", "-s", "--", str(held), str(release), sha], input=source,
