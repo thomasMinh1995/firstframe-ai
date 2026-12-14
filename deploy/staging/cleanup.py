@@ -377,9 +377,15 @@ def sweep(root, home, control, ledger, scan, result, *, preview=None):
             raise ValueError
         return report, {r["name"]: r for r in report["resources"]}
 
-    def drop_images():
+    def reconcile_images():
+        # A preview leaves folders in place. Simulate their retirement only for this report.
+        planned = set()
+        if preview is not None:
+            planned = {r["name"] for r in preview["resources"]
+                       if r["state"] == "candidate" and RELEASE.fullmatch(r["name"])}
         for name, item in list(items.items()):
-            if not RELEASE.fullmatch(name) or item["status"] != "retired" or (control / name).exists():
+            if (not RELEASE.fullmatch(name) or (item["status"] != "retired" and name not in planned)
+                    or (control / name).exists()):
                 continue
             sha = item["sha"]
             for role in ("frontend", "backend"):
@@ -387,10 +393,14 @@ def sweep(root, home, control, ledger, scan, result, *, preview=None):
                 if not IMAGE.fullmatch(tag) or tag not in item["images"]:
                     continue
                 if any(revision(p, allow_empty=True) == sha
-                       for p in releases_dir.iterdir() if RELEASE.fullmatch(p.name)):
+                       for p in releases_dir.iterdir() if RELEASE.fullmatch(p.name) and p.name not in planned):
                     continue
                 _, rows = refresh()
                 row = rows.get(tag)
+                if preview is not None:
+                    if row and row["state"] == "review" and row["id"] == item["images"][tag]:
+                        row.update(state="candidate", reason="only after last matching release and container are gone")
+                    continue
                 if not row or row["id"] != item["images"][tag]:
                     del item["images"][tag]
                 elif row["state"] == "review":
@@ -403,7 +413,7 @@ def sweep(root, home, control, ledger, scan, result, *, preview=None):
                     docker("image", "rm", "--no-prune", tag)
                     result["removed"].append(tag)
                     del item["images"][tag]
-            if not item["images"]:
+            if preview is None and not item["images"]:
                 del items[name]
 
     for group in ("uploads", "failed", "expired", "reserve"):
@@ -438,8 +448,8 @@ def sweep(root, home, control, ledger, scan, result, *, preview=None):
                 result["removed"].append(name)
                 if package:
                     del items[name]
-        if preview is None and group != "uploads":
-            drop_images()
+        if group != "uploads" and (preview is None or group == "reserve"):
+            reconcile_images()
         report, _ = refresh()
         result["samples"][group] = report["filesystems"]
     result.update(upload=report["upload"], blockers=report["blockers"], cleanup="success")

@@ -97,6 +97,35 @@ class ActionsTest(unittest.TestCase):
         self.assertEqual(self.cycle(request="apply")["removed"], [])
         self.assertEqual(self.cycle()["depth"], "full")
 
+    def test_preview_matches_removed_tags_and_respects_other_references(self):
+        import test_apply
+        trial = test_apply.ApplyTest()
+        trial.setUp()
+        self.addCleanup(trial.doCleanups)
+
+        def preview():
+            result = bot.cycle(trial.root, trial.home, fixture.NEXT, "dry-run")
+            self.assertEqual(result["status"], "ok")
+            self.assertFalse(trial.removed)
+            return {row["name"] for row in result["resources"] if row["state"] == "candidate"}
+
+        with patch.object(bot, "docker", trial.docker), patch.object(bot, "disk", trial.vm.disk), \
+                patch.object(bot, "busy", return_value=False), patch.object(bot.time, "time", return_value=test_apply.NOW):
+            planned = preview()
+            self.assertTrue(set(test_apply.TAGS) <= planned)
+            protected = trial.vm.protected
+            trial.vm.protected = fixture.image_id(fixture.IMAGES[0], fixture.OLD)
+            self.assertEqual(preview(), planned - {test_apply.TAGS[0]})
+            trial.vm.protected = protected
+            other = trial.vm.releases / "release.zzzzzz"
+            other.mkdir()
+            (other / "staging.env").write_text(f"FIRSTFRAME_SHA={fixture.OLD}\n")
+            self.assertEqual(preview(), planned - set(test_apply.TAGS))
+            other.rename(trial.root / "outside")
+            result = bot.cycle(trial.root, trial.home, fixture.NEXT, "apply")
+            self.assertEqual(result["status"], "ok")
+            self.assertCountEqual(planned, result["removed"])
+
     def test_deploy_wins_and_failure_does_not_satisfy_schedule(self):
         self.cycle()
         with bot.locked(self.control):
