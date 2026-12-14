@@ -19,10 +19,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: python3 -m unittest discover -s deploy/staging/tests
+        env:
+          FF_TRIAL: ${{ runner.environment }}
       - run: bash deploy/staging/smoke.sh
 
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && vars.FIRSTFRAME_STAGING_ENABLED == 'true'
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/dev' && vars.FIRSTFRAME_STAGING_ENABLED == 'true' &&
+      github.repository == 'thomasMinh1995/firstframe-ai' && github.event.repository.default_branch == 'dev'
     needs: compose
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -41,7 +45,7 @@ jobs:
         run: |
           for workflow in checks.yml screenplay-mobile.yml; do
             run_id=
-            for attempt in {1..30}; do
+            for _ in {1..30}; do
               run_id=$(gh run list --workflow "$workflow" --branch dev --event push --commit "$GITHUB_SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
               if [[ -n "$run_id" ]]; then break; fi
               sleep 5
@@ -70,7 +74,9 @@ jobs:
           } > "$bundle/staging.env"
           docker compose -f compose.staging.yaml --env-file "$bundle/staging.env" build
           docker pull caddy:2-alpine
-          docker save "firstframe-staging-frontend:$GITHUB_SHA" "firstframe-staging-backend:$GITHUB_SHA" caddy:2-alpine | gzip > "$bundle/images.tar.gz"
+          docker save "firstframe-staging-frontend:$GITHUB_SHA" "firstframe-staging-backend:$GITHUB_SHA" caddy:2-alpine > "$RUNNER_TEMP/images.tar"
+          echo "STREAM_BYTES=$(wc -c < "$RUNNER_TEMP/images.tar")" >> "$GITHUB_ENV"
+          gzip -c "$RUNNER_TEMP/images.tar" > "$bundle/images.tar.gz"
           cp compose.staging.yaml "$bundle/"
           cp deploy/staging/Caddyfile "$bundle/deploy/staging/"
           tar -cf "$RUNNER_TEMP/staging.tar" -C "$bundle" .
@@ -97,14 +103,70 @@ jobs:
           GEMINI_RUN_OUTPUT_TOKENS: ${{ vars.GEMINI_RUN_OUTPUT_TOKENS }}
           GEMINI_API_KEY: ${{ vars.STAGING_AI_PROVIDER == 'gemini' && secrets.GEMINI_API_KEY || '' }}
         run: |
-          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev" --jq .object.sha)
-          if [[ "$current" != "$GITHUB_SHA" ]]; then
-            echo "Dev advanced to $current. Let its workflow deploy."
-            exit 0
-          fi
           remote=".firstframe-staging-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tar"
           flags=(--quiet --project "$GCE_PROJECT" --zone "$GCE_ZONE" --tunnel-through-iap)
+          connect() { gcloud compute ssh "${flags[@]}" "$GCE_VM" --command="$1"; }
+          action() {
+            connect "sudo -n python3 -I /srv/firstframe-staging/maintenance/cleanup.py --sha $GITHUB_SHA --bytes $sizes --deploy $1 $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT $digest ${2:-}" |
+              tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          fresh() {
+            current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev" --jq .object.sha)
+            [[ "$current" =~ ^[0-9a-f]{40}$ ]]
+            if [[ "$current" != "$GITHUB_SHA" ]]; then
+              echo "Dev advanced to $current. Let its workflow deploy."
+              result=skipped
+              exit 0
+            fi
+          }
+          result=failed reserved=false rollback=none cleanup=skipped
+          finish() {
+            rc=$?
+            trap - EXIT INT TERM
+            set +e
+            grep -q '^rollback=' "$GITHUB_STEP_SUMMARY" || echo "rollback=$rollback" >> "$GITHUB_STEP_SUMMARY"
+            if $reserved; then
+              action finish </dev/null || echo "::warning::cleanup=failed Check the staging ledger" | tee -a "$GITHUB_STEP_SUMMARY"
+            elif ! grep -q '^cleanup=' "$GITHUB_STEP_SUMMARY"; then
+              echo "cleanup=$cleanup" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            echo "deploy=$result" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+            exit "$rc"
+          }
+          trap finish EXIT
+          trap 'result=cancelled; exit 130' INT TERM
+          printf '~~~text\n%s push %s run=%s attempt=%s\n' "$(date -u)" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
+          fresh
+          sizes="$(wc -c < "$RUNNER_TEMP/staging.tar") $(wc -c < "$RUNNER_TEMP/staging/images.tar.gz") $STREAM_BYTES"
+          digest=$(shasum -a 256 "$RUNNER_TEMP/staging.tar" | cut -d' ' -f1)
+          tool=$(shasum -a 256 deploy/staging/cleanup.py | cut -d' ' -f1)
+          setup=$(cat <<'REMOTE'
+            test "$(hostname -s)" = firstframe-staging
+            umask 077
+            dir=/srv/firstframe-staging/maintenance
+            mkdir -p "$dir"
+            cd "$dir" || exit 1
+            test "$(pwd -P)" = "$dir" && test "$(stat -c %u:%a .)" = 0:700 || exit 1
+            exec 9<.
+            flock -w 20 9
+            temp=$(mktemp .tool.XXXXXX)
+            cat > "$temp"
+            echo "$1  $temp" | sha256sum -c --status
+            mv -T "$temp" cleanup.py
+          REMOTE
+          )
+          connect "sudo -n bash -ec '$setup' _ $tool" < deploy/staging/cleanup.py
+          completed=$(gh run list --workflow staging.yml --event push --branch dev --status completed --limit 20 --json databaseId,attempt,headSha --jq '.[] | "\(.databaseId).\(.attempt).\(.headSha)"' | paste -sd ' ' -)
+          [[ "$completed" =~ ^([0-9]+\.[0-9]+\.[0-9a-f]{40}\ ?)*$ ]]
+          if (( GITHUB_RUN_ATTEMPT > 1 )); then completed+=" $GITHUB_RUN_ID.$((GITHUB_RUN_ATTEMPT-1)).$GITHUB_SHA"; fi
+          result=blocked cleanup=failed
+          action prepare "$completed" </dev/null
+          reserved=true result=failed
+          fresh
           gcloud compute scp "${flags[@]}" "$RUNNER_TEMP/staging.tar" "$GCE_VM:$remote"
+          fresh
+          rollback=unknown
           {
             bash deploy/staging/runtime.sh || exit 1
             if [[ "$LF_ENABLED" == true ]]; then
@@ -113,5 +175,5 @@ jobs:
               printf 'lf_url=%q\nlf_public=%q\nlf_secret=%q\n' "$LF_URL" "$LF_PUBLIC" "$LF_SECRET"
             fi
             cat deploy/staging/install.sh
-          } | gcloud compute ssh "${flags[@]}" "$GCE_VM" --command="sudo -n bash -s -- \"\$HOME/$remote\""
-          gcloud compute ssh "${flags[@]}" "$GCE_VM" --command="rm -- '$remote'"
+          } | action install
+          result=success
