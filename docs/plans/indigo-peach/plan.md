@@ -71,3 +71,19 @@ Chỉ ba PR dưới đây được người dùng cho phép squash. Đã đối 
 - Đối chiếu 32 cặp ảnh với dev và bốn ảnh Chất liệu mẫu B, giữ sáu bước và tiêu đề dự án thật. Không tràn ngang. Văn bản trên giấy 15,08:1, nút chính 9,84:1, focus trên giấy 6,47:1 và trên chàm 9,21:1. Tab, Shift+Tab, Enter, Space và Escape qua thư viện, đổi bước, nhập và lưu giữ nguyên tiếng Việt nhiều dòng. Lỗi lưu giả lập 503 cho thử lại mà vẫn giữ bản sửa.
 - Cổng frontend đạt 39 bộ, Chrome đạt đăng nhập, Chất liệu mới và đã lưu, hướng dẫn bảy bước, trở lại đúng cảnh, đổi dự án thất bại và 48/48 ca mobile. [Staging dev](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49219657457) đạt sau ba squash.
 - Bài bổ sung `author-led-workflow.browser.cjs:51` dừng ở cả dev và nhánh này vì truy vấn cùng lúc ba nút trong Story plan. Giữ nguyên bài cũ. Kiểm riêng theo giao diện hiện tại đạt từ Chất liệu tới xuất PDF, đổi nguồn, tải lại, thực hành Chất liệu và mở lượt tự động cũ.
+
+### Mốc Giai đoạn 2 sau điều hướng · 14/12/2026
+
+[#424](https://github.com/thomasMinh1995/firstframe-ai/pull/424) cho #417 đạt 4/4 trên `bb98d162da5b65a71693e74d92faf62223520a82`, đã review 379 dòng và squash theo xác nhận. Commit `80212a0eadf4aebedfabd0330a11044bfcb63580` trên `origin/dev` có cùng cây với head. Đây là baseline mới cho ba nhánh fix 5–7 trong bảng trên. Bắt đầu #418 trước. #419 và #420 độc lập sau #424, mỗi phần có nhật ký riêng trong thư mục plan này. Chỉ mở PR nháp vào dev và chờ xác nhận mới trước khi merge.
+
+### PR 5 · #418 · Làm rõ, Story plan, Dàn cảnh
+
+- `fix/indigo-story-outline` vào `dev`, dự toán 450 dòng. Giữ màu B, phân cấp bằng khoảng trắng, kiểu chữ, đường ngăn và số mốc. Dùng các component có sẵn. Đối chiếu lời nhắc, câu hỏi, thứ tự mốc và bốn cảnh Vải đầu mùa từ sampleProject.ts và prototype/page.tsx.
+- Đưa nội dung bước hiện tại lên trước công cụ phụ. Tách gợi ý khỏi câu trả lời đã quyết và câu còn mở. Giữ thao tác khi không có câu hỏi, đang xử lý, lỗi và thử lại. Khi đọc sớm, phân biệt đề xuất với bản đang viết và tiến trình. Giữ lối đóng, chọn nhận, sửa, hủy và focus. Dàn cảnh trống cho chọn nguồn, có cảnh thì đọc, thêm, đổi, hoàn tác và xem nguồn đúng bản.
+- Trước/sau chạy `node tests/story-plan-checkpoint-focus.browser.cjs` với ca outlineReadingOrder trên SQLite tạm. Đo thứ tự, chỗ dành cho nội dung, cách trình bày mốc và danh sách cảnh. Kiểm phụ trợ về Làm rõ, dàn cảnh, chọn nhận, bàn phím, tên dài, màu và tràn ở 320/390/768/1440. Giữ các kỳ vọng đã có.
+
+#### Kết quả trước khi mở PR 5
+
+- Trên `80212a0`, outlineReadingOrder đỏ ở 1440 px với nhãn 13 px và hai danh sách xuống dòng theo đường gấp khúc. Sau sửa cùng ca đạt đủ bốn chiều rộng, nhãn 16 px, thứ tự đọc trùng thứ tự bàn phím. Đã bắt và sửa lỗi màu nhãn Mạch truyện 2,20:1 trong vòng thử. Nhãn và số mốc trên chàm lần lượt 14,52:1 và 9,21:1.
+- 28 cặp ảnh thật của giao diện QA với dữ liệu Vải đầu mùa, không tràn. Tab, Shift+Tab, Space, Enter, Escape qua Làm rõ, sửa và hủy mốc, mở và đóng cảnh đều trả đúng focus, giữ chữ và không phát sinh lệnh ghi hay gọi AI khi chỉ điều hướng. Kiểm riêng trạng thái chờ, chọn nhận bản đầu, lỗi ngôn ngữ, tiến trình lỗi và hoàn tác cảnh.
+- 39 bộ frontend và 48/48 ca mobile đạt. Trên dev sau squash, [Checks](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49222346755) và [mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49222346676) đạt. [Staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49222346684) qua Compose, deploy thiếu dung lượng khi giải nén trước khi đổi bản. HTTPS hiện có trả 200, 200, 401 cho /health, / và /api/auth/me khi không đăng nhập. Cần khôi phục dung lượng máy chủ riêng.
