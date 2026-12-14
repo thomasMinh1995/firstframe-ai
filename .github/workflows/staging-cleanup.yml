@@ -74,6 +74,13 @@ jobs:
           # On a fresh runner OpenSSH key creation can write a preamble to stdout.
           # The VM emits one compact JSON object on the last nonblank line.
           if ! jq -eRs --arg sha "$GITHUB_SHA" --arg req "$REQUEST" --argjson rc "$rc" '
+            def single_line_text: type == "string" and test("\\S") and (test("[[:cntrl:]]") | not);
+            def valid_inventory:
+              .resources | type == "array" and length > 0 and all(.[];
+                type == "object" and (.state | IN("keep", "review", "skip", "candidate")) and
+                (.name | single_line_text) and (.reason | single_line_text));
+            def no_inventory:
+              .removed == [] and ((has("resources") | not) or .resources == []);
             split("\n") | map(select(test("\\S"))) as $lines |
             select(all($lines[:-1][]; test("^\\s*[\\[{]") | not)) |
             select(([$lines[:-1][] | fromjson?] | length) == 0) |
@@ -83,9 +90,13 @@ jobs:
               (.removed == [] or ($req != "dry-run" and .mode == "apply"))) |
             select(if $rc == 0 then .status == "ok" or .status == "deferred"
                    else .status == "denied" or .status == "blocked" or .status == "failed" end) |
+            select(.status != "deferred" or
+              (.depth == "none" and no_inventory and ((has("blockers") | not) or .blockers == []))) |
             select(.status != "ok" or (
+              .blockers == [] and
               (.mode | IN("off", "dry-run", "apply")) and ($req != "apply" or .mode == "apply") and
-              (.depth == "full" or ($req == "scheduled" and .depth == "quick")) and
+              ((.depth == "full" and valid_inventory) or
+               ($req == "scheduled" and .depth == "quick" and no_inventory)) and
               (.current | test("^[0-9a-f]{40}$")) and (.previous | test("^[0-9a-f]{40}$")) and
               (.before.scp.free_bytes | type == "number") and (.after.scp.free_bytes | type == "number")))
           ' "$raw" > "$report" 2>/dev/null; then

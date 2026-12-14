@@ -63,6 +63,7 @@ Nếu công cụ lỗi, giữ `off`, kiểm tra `cleanup.py.previous` và đối
 
 - Nếu Google Auth từ chối điều kiện WIF, kiểm tra đúng workflow và sự kiện được duyệt. Điều kiện chỉ cho phép `staging.yml` sẽ chặn `staging-cleanup.yml`. Giữ nguyên giới hạn repo, chủ sở hữu, Environment và nhánh. Biến bật lịch không cấp quyền cloud. Xác nhận riêng trước khi thay đổi WIF.
 - Khi runner tạo khóa SSH lần đầu, stdout có thể chứa thông báo trước phản hồi. Công cụ in một đối tượng JSON trên dòng cuối. Job kiểm SHA, yêu cầu, trạng thái và mã thoát trước khi hiển thị báo cáo. Nếu gặp `Invalid cleanup report`, đối chiếu chế độ, phiên bản, sổ và trạng thái VM. Lệnh có thể đã chạy. Không lặp `apply` chỉ vì mất báo cáo, không chép phản hồi thô vào log.
+- Khi báo `ok`, danh sách `blockers` phải là mảng trống. Lượt `full` cần có ít nhất một tài nguyên với trạng thái, tên và lý do hợp lệ. Lượt `quick` theo lịch hoặc `deferred` do deploy đang chạy không được báo đã dọn tài nguyên. Báo cáo mâu thuẫn sẽ dừng job trước khi ghi kết quả vào Summary.
 
 ## Rollback
 

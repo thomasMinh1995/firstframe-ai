@@ -73,3 +73,11 @@ Fix `fix/staging-cleanup-report` → `dev@4a049137762ed74336ed6ad52a4eeb1d12e382
 
 - Chạy `python3 -m unittest discover -s deploy/staging/tests -p 'test_cleanup_report.py'` trước và sau sửa. Đỏ khi khởi tạo SSH làm hỏng báo cáo. Xanh khi nhận đúng một báo cáo từ VM, khớp yêu cầu và SHA. Từ chối dữ liệu hỏng, trùng, sai phiên bản hoặc lỗi kết nối, giữ kết quả hoãn và cảnh báo. Không ghi phản hồi thô vào log.
 - Không sửa công cụ trên VM, quyền job hay điều kiện WIF. Thử trong thư mục riêng với dữ liệu giả. Kiểm lại suite staging, đồng bộ, frontend, actionlint, ShellCheck, git diff và CI. Chờ xác nhận riêng cho merge, quyền cloud và lượt chạy thật.
+
+### Bổ sung kiểm thử nội dung báo cáo cho [PR #442](https://github.com/thomasMinh1995/firstframe-ai/pull/442)
+
+Tiếp tục sửa #441 trên `fix/staging-cleanup-report` từ `8d469b7`. Nhánh đích là `dev@4a04913`. Dự toán 270 dòng thêm và xóa cho toàn PR, tối đa 499.
+
+- Chạy cùng bộ test trên dev, bản trước sửa và bản mới bằng lệnh ở trên. Ở `8d469b7`, 62 ca trả mã 0 dù còn lý do chặn, danh sách kiểm kê sai hoặc kết quả `quick` hay `deferred` mâu thuẫn với nội dung. Lặp từng ca có và không có thông báo SSH. Sau sửa phải nhận mã lỗi và không có dòng trạng thái trong Summary.
+- Chỉ chấp nhận `ok` với danh sách lý do chặn trống. Lượt `full` cần ít nhất một mục có trạng thái, tên và lý do hợp lệ. Lượt `quick` theo lịch không cần kiểm kê. Giữ đúng kết quả hoãn do khóa bận và kết quả bị chặn do thiếu dung lượng. Kiểm kết quả và mã thoát trước khi ghi Summary.
+- Không đổi công cụ VM, quyền hoặc lịch. Giữ PR nháp trong lúc chạy lại kiểm thử staging, đồng bộ, frontend, actionlint, ShellCheck và CI.

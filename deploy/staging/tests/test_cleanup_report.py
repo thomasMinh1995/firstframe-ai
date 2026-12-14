@@ -85,6 +85,70 @@ class CleanupReportTest(unittest.TestCase):
             self.assertNotEqual(run.returncode, 0)
             self.assertNotIn("status=ok", summary)
 
+    def assert_invalid_report(self, payload):
+        request = payload["request"]
+        for prefix in ("", BANNER):
+            with self.subTest(ssh_banner=bool(prefix)):
+                run, summary = self.invoke(prefix+json.dumps(payload), request=request)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertIn("Invalid cleanup report", run.stdout)
+                self.assertNotIn("status=", summary)
+
+    def quick_report(self):
+        normal = dict(scp=dict(self.report["before"]["scp"], used_percent=65))
+        report = dict(self.report, request="scheduled", depth="quick", mode="apply", before=normal, after=normal)
+        del report["resources"]
+        return report
+
+    def test_ok_requires_empty_blockers_even_on_quick_checks(self):
+        for report in (dict(self.report), self.quick_report()):
+            depth = report["depth"]
+            del report["blockers"]
+            with self.subTest(depth=depth, blockers="missing"):
+                self.assert_invalid_report(report)
+            for blockers in (None, False, "invalid", {}, ["scp: insufficient capacity"]):
+                with self.subTest(depth=depth, blockers=blockers):
+                    self.assert_invalid_report(dict(report, blockers=blockers))
+
+    def test_full_check_requires_a_nonempty_inventory_of_valid_rows(self):
+        report = dict(self.report)
+        row, = report.pop("resources")
+        with self.subTest(resources="missing"):
+            self.assert_invalid_report(report)
+        for resources in (None, [], {}, "invalid", [None], [row, {}], [dict(row, state="other")],
+                          [dict(row, name=" ")], [dict(row, name=None)], [dict(row, reason=42)],
+                          [dict(row, reason="")], [dict(row, reason="first\nsecond")]):
+            with self.subTest(resources=resources):
+                self.assert_invalid_report(dict(report, resources=resources))
+
+    def test_scheduled_quick_and_deferred_cannot_report_work(self):
+        quick = self.quick_report()
+        run, summary = self.invoke(BANNER+json.dumps(quick), request="scheduled")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("status=ok   depth=quick", summary)
+        deferred = dict(workflow=SHA, request="scheduled", status="deferred", removed=[])
+        for invalid in (dict(quick, resources=self.report["resources"]), dict(quick, removed=["release.abc123"]),
+                        deferred, dict(deferred, depth="full"), dict(deferred, depth="none", blockers=["busy"]),
+                        dict(deferred, depth="none", mode="apply", removed=["release.abc123"])):
+            with self.subTest(status=invalid["status"], depth=invalid.get("depth")):
+                self.assert_invalid_report(invalid)
+
+    def test_valid_inventory_and_blocked_result_remain_visible(self):
+        rows = [dict(state=state, name=f"release.abc12{i}", reason="verified")
+                for i, state in enumerate(("keep", "review", "skip", "candidate"))]
+        for status, rc, blockers in (("ok", 0, []), ("blocked", 1, ["scp: insufficient capacity"])):
+            with self.subTest(status=status):
+                payload = dict(self.report, status=status, resources=rows, blockers=blockers)
+                if blockers:
+                    payload["after"] = dict(scp=dict(self.report["after"]["scp"], free_bytes=3 << 30))
+                run, summary = self.invoke(BANNER+json.dumps(payload), rc)
+                self.assertEqual(run.returncode, rc, run.stderr)
+                self.assertIn("status="+status, summary)
+                for row in rows:
+                    self.assertIn(row["state"]+" "+row["name"], summary)
+                for blocker in blockers:
+                    self.assertIn(blocker, summary)
+
     def test_authenticated_non_success_and_scheduled_results(self):
         for status in ("blocked", "failed", "denied", "deferred"):
             rc = 0 if status == "deferred" else 1
