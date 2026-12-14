@@ -91,6 +91,8 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
   padding: .5rem 1rem;
   border: 1px solid transparent;
   border-radius: .3rem;
@@ -176,5 +178,27 @@
 @media (min-width: 761px) {
   .landing .landing-comparison {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .landing h1 {
+    font-size: clamp(1.875rem, 9vw, 2.15rem);
+  }
+
+  .landing h1 > span {
+    display: inline-block;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 360px) {
+  .landing .landing-script {
+    padding-inline: .75rem;
+  }
+
+  .landing .landing-script .script-text-block {
+    text-wrap: pretty;
   }
 }

@@ -12,7 +12,9 @@ export default function LandingPage({ opening, example, screenplay }: {
       <div className="landing-inner landing-split">
         <div>
           <p className="landing-brand">FirstFrame</p>
-          <h1>Từ một khoảnh khắc đời thường đến kịch bản phim ngắn đầu tiên</h1>
+          <h1>
+            Từ một <span>khoảnh khắc</span> <span>đời thường</span> đến <span>kịch bản</span> <span>phim ngắn</span> đầu tiên
+          </h1>
           <p>FirstFrame giúp người mới viết phim ngắn bắt đầu từ điều họ thấy, nghe hoặc nhớ.</p>
           <div className="landing-actions">
             <Link className="landing-primary" href="/workspace">Bắt đầu viết</Link>

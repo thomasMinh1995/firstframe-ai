@@ -786,6 +786,43 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 .output-change .output-compare-selectors > div { padding: .75rem; border-radius: .5rem; background: #fff4f1; }
 .output-change .output-compare-selectors > div + div { background: #edf7f1; }
 
+.google-sign-in {
+  width: min(28rem, 100% - 2rem);
+  margin: clamp(2rem, 8vh, 5rem) auto;
+  padding: clamp(1.25rem, 5vw, 2rem);
+}
+
+.google-sign-in h1 {
+  margin-bottom: .75rem;
+  font-size: clamp(1.75rem, 5vw, 2.25rem);
+  line-height: 1.2;
+}
+
+.google-sign-in p { text-wrap: pretty; }
+
+.google-sign-in button {
+  min-height: 44px;
+  max-width: 100%;
+}
+
+.google-sign-in .google-sign-in-notice { margin: 0; }
+.google-sign-in .google-sign-in-notice:not(:empty),
+.google-sign-in [role="alert"] { margin: .75rem 0 0; }
+.google-sign-in [role="alert"] { color: var(--accent-strong); }
+
+.google-sign-in a {
+  display: block;
+  width: fit-content;
+  margin-top: 1rem;
+  color: var(--accent);
+  text-underline-offset: .2em;
+}
+
+.google-sign-in a:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
 .account-bar, .tools-footer { width: min(1360px, calc(100% - 32px)); margin-inline: auto; font-size: 13px; }
 .account-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding-block: 4px; }
 .account-bar > span { overflow-wrap: anywhere; color: var(--muted); }

@@ -32,7 +32,17 @@ if (window.rememberLandingTestAccount) change(sessionStorage.getItem(fixtureKey)
 export const getAuth = () => auth;
 export class GoogleAuthProvider {setCustomParameters(){}}
 export const onIdTokenChanged = (_, listen) => {listen(auth.currentUser); window.changeTestAccount = uid=>listen(change(uid)); return ()=>{};};
-export const signInWithPopup = async () => ({user:change('alice')});
+export const signInWithPopup = async () => {
+  if (window.deferTestGooglePopup) {
+    await new Promise((_, reject) => {
+      window.rejectTestGooglePopup = code => {
+        delete window.rejectTestGooglePopup;
+        reject(Object.assign(new Error(code), { code }));
+      };
+    });
+  }
+  return {user:change('alice')};
+};
 export const signOut = async () => {change(null);};
 export const reauthenticateWithPopup = async user => {window.reauthenticated = user.uid; return {user};};`;
 
@@ -44,6 +54,102 @@ async function mockFirebase(page) {
     contentType: 'text/javascript', headers, body: route.request().url().endsWith('firebase-auth.js')
       ? sdk : 'export const getApps=()=>[]; export const initializeApp=()=>({});',
   }));
+}
+
+async function checkGoogleLoginMobile(browser, width) {
+  const page = await browser.newPage({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true });
+  try {
+    await page.addInitScript(() => { window.deferTestGooglePopup = true; });
+    await mockFirebase(page);
+    await page.route('**/api/**', route => route.abort());
+    await page.goto(new URL('/workspace', endpoint).href);
+    const main = page.getByRole('main');
+    const login = main.getByRole('button', { name: 'Tiếp tục với Google', exact: true });
+    await login.waitFor();
+    const bounds = await main.evaluate(card => {
+      const title = card.querySelector('h1');
+      const action = card.querySelector('button');
+      return {
+        left: card.getBoundingClientRect().left,
+        right: innerWidth - card.getBoundingClientRect().right,
+        titleSize: parseFloat(getComputedStyle(title).fontSize),
+        actionHeight: action.getBoundingClientRect().height,
+        gap: action.getBoundingClientRect().top - title.getBoundingClientRect().bottom,
+      };
+    });
+    const attempts = [];
+    for (const code of ['auth/popup-closed-by-user', 'auth/popup-blocked', 'auth/network-request-failed']) {
+      await login.click();
+      await page.waitForFunction(() => typeof window.rejectTestGooglePopup === 'function');
+      assert.ok(await login.isDisabled(), 'Prevent another popup while Google is pending');
+      const waiting = (await main.getByRole('status').allTextContents()).join('');
+      await page.evaluate(code => window.rejectTestGooglePopup(code), code);
+      await main.locator('button:enabled').waitFor();
+      attempts.push({
+        waiting,
+        notice: (await main.getByRole('status').allTextContents()).join(''),
+        error: (await main.getByRole('alert').allTextContents()).join(''),
+      });
+    }
+    const waiting = 'Đang chờ xác thực với Google…';
+    assert.deepEqual(attempts, [
+      { waiting, notice: 'Bạn đã đóng cửa sổ Google. Bạn có thể thử lại.', error: '' },
+      { waiting, notice: '', error: 'Trình duyệt đã chặn cửa sổ Google. Hãy cho phép cửa sổ bật lên rồi thử lại.' },
+      { waiting, notice: '', error: 'Chưa đăng nhập được. Hãy thử lại.' },
+    ], 'Show progress and distinguish a canceled popup, a blocked popup and a sign-in error');
+    assert.ok(bounds.left >= 16 && bounds.right >= 16 && bounds.titleSize <= 36 && bounds.gap >= 12 && bounds.actionHeight >= 44, JSON.stringify(bounds));
+    await main.getByText('Đăng nhập để tạo và mở lại kịch bản của bạn.').waitFor();
+    await main.getByRole('link', { name: 'Quay lại trang giới thiệu' }).click();
+    await page.waitForURL(new URL('/', endpoint).href);
+    await page.getByRole('link', { name: 'Xem một ví dụ' }).waitFor();
+    console.log(`PASS ${width}px Google layout, waiting, cancel/retry, errors and return to landing`);
+  } finally { await page.close(); }
+}
+
+async function checkMobileLanding(browser, width) {
+  const page = await browser.newPage({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true });
+  try {
+    await page.goto(new URL('/', endpoint).href);
+    const hero = page.locator('.landing-hero');
+    const title = hero.getByRole('heading', { level: 1 });
+    const phraseLines = await title.evaluate(heading => ['khoảnh khắc', 'phim ngắn'].map(phrase => {
+      const document = heading.ownerDocument;
+      const text = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
+      for (let node = text.nextNode(); node; node = text.nextNode()) {
+        const start = node.textContent.indexOf(phrase);
+        if (start < 0) continue;
+        const range = document.createRange();
+        range.setStart(node, start);
+        range.setEnd(node, start + phrase.length);
+        return range.getClientRects().length;
+      }
+      return 0;
+    }));
+    assert.deepEqual(phraseLines, [1, 1], 'Keep both Vietnamese phrases together at the default size');
+
+    const excerpt = await hero.locator('.landing-script').evaluate(paper => {
+      const style = getComputedStyle(paper);
+      const copy = paper.querySelector('.script-copy');
+      return {
+        textWidth: paper.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+        fontSize: parseFloat(getComputedStyle(copy).fontSize),
+        whiteSpace: getComputedStyle(copy).whiteSpace,
+      };
+    });
+    assert.ok(excerpt.fontSize >= 16 && excerpt.whiteSpace === 'pre-wrap');
+    if (width === 320) assert.ok(excerpt.textWidth >= 262, JSON.stringify(excerpt));
+    const actions = hero.getByRole('link');
+    for (const action of await actions.all()) {
+      await page.keyboard.press('Tab');
+      assert.ok(await action.evaluate(link => link === document.activeElement
+        && link.getBoundingClientRect().height >= 44 && getComputedStyle(link).outlineStyle === 'solid'));
+    }
+    await page.addStyleTag({ content: 'html { font-size: 200%; }' });
+    const [first, second] = await actions.evaluateAll(links => links.map(link => link.getBoundingClientRect().top));
+    assert.ok(second > first, 'Actions wrap as text grows');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    console.log(`PASS ${width}px landing title phrases, readable script and CTA focus/wrapping at 200%`);
+  } finally { await page.close(); }
 }
 
 async function checkLandingEntry(browser) {
@@ -205,6 +311,13 @@ async function checkProjectAccount(browser, width) {
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
+    const mobileResults = await Promise.allSettled([320, 390].flatMap(width =>
+      [checkGoogleLoginMobile, checkMobileLanding].map(async check => {
+        try { await check(browser, width); }
+        catch (error) { throw new Error(`${check.name} at ${width}px: ${error.message}`, { cause: error }); }
+      })));
+    const mobileFailures = mobileResults.filter(result => result.status === 'rejected').map(result => result.reason);
+    if (mobileFailures.length) throw new AggregateError(mobileFailures, 'Mobile entry checks failed');
     await checkLandingEntry(browser);
     const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
     await mockFirebase(page);
