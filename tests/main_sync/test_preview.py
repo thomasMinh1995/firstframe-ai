@@ -141,6 +141,18 @@ class PreviewTest(unittest.TestCase):
         Path(".git/shallow").write_text(self.base + "\n")
         self.assertEqual(self.preview()["decision"], "blocked")
 
+    def test_truncated_jobs_do_not_prove_success(self):
+        original = self.api
+
+        def incomplete(path):
+            result = original(path)
+            if path.startswith("actions/runs/12/jobs"):
+                result["total_count"] = 101
+            return result
+
+        with patch.object(self, "api", incomplete):
+            self.assertEqual(self.preview()["decision"], "blocked")
+
     def test_remote_ref_changed_during_check(self):
         original = self.api
 
