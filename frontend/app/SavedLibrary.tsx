@@ -102,7 +102,7 @@ export function SavedLibrary({project, busy, outline, storyPlan, initialScreenpl
           <p className="library-overline">Phiên bản kịch bản</p>
           {versions.map(version => <button type="button" key={version.id} aria-pressed={selected.id===version.id}
             onClick={() => chooseVersion(version.id)}>
-            <strong>{version.id === "current" && <span className="library-saved-dot" />}Phiên bản {version.screenplay.version}</strong>
+            <strong>Phiên bản {version.screenplay.version}</strong>
             <small>{screenplayVersionKind(version.id)}</small>
             {version.id !== "current" && <small><time dateTime={version.created_at}>{formatScreenplayVersionTime(version.created_at)}</time></small>}
             <small>{version.screenplay.scenes.length} cảnh</small>
@@ -133,8 +133,8 @@ export function SavedLibrary({project, busy, outline, storyPlan, initialScreenpl
                 {image?.matches ? <button type="button" className="library-image-button" aria-label={`Xem hình phác cảnh ${index+1}`}
                   onClick={event => setPreview({sketch:image.sketch,heading:`Hình phác · Cảnh ${index+1}`,trigger:event.currentTarget})}>
                   <SketchImage key={image.sketch.asset_id} projectId={project.id} sketchId={image.sketch.id} alt={`Hình dàn cảnh đính kèm cảnh ${index+1}: ${scene.heading}`} />
-                </button> : <div className="library-image-empty" aria-label={`Chưa có hình phù hợp cho cảnh ${index+1}`}><span aria-hidden="true">▧</span>Chưa có hình đính kèm</div>}
-                <figcaption><span>Hình dàn cảnh đính kèm</span><span>{image?.matches ? `Dàn cảnh nguồn · phiên bản ${image.sketch.source_outline.version}`
+                </button> : <div className="library-image-empty" aria-label={`Chưa có hình phù hợp cho cảnh ${index+1}`}>Chưa có hình đính kèm</div>}
+                <figcaption>{image?.matches && <span>Hình dàn cảnh đính kèm</span>}<span>{image?.matches ? `Dàn cảnh nguồn · phiên bản ${image.sketch.source_outline.version}`
                   : image ? "Ảnh đang chọn khác nguồn của kịch bản này." : "Chọn hình cho cảnh tại phần Dàn cảnh."}</span></figcaption>
               </figure>
               <div className="library-scene-footer"><span>Dàn cảnh nguồn · bản {script.source_outline.version}</span>
@@ -153,7 +153,7 @@ export function SavedLibrary({project, busy, outline, storyPlan, initialScreenpl
             <SourceDetails source={source} script={script} index={script.scenes.indexOf(selectedScene)} onClose={closeSource} closeRef={sourceClose} />
           </aside>}
         </div>
-        {selected.id !== "current" && <div className="library-restore"><p>Khôi phục giữ bản hiện tại trong lịch sử; Story plan và Dàn cảnh vẫn được giữ.</p>
+        {selected.id !== "current" && <div className="library-restore"><p>Khi khôi phục, bản hiện tại được giữ trong lịch sử. Story plan và Dàn cảnh vẫn như cũ.</p>
           <button type="button" onClick={async () => setRestoredVersion(await onRestoreScreenplay(selected.id))}>Khôi phục kịch bản này</button></div>}
         <p className="library-history-note">Đang đọc bản đã lưu. Đối chiếu Dàn cảnh không thay đổi nội dung hoặc khôi phục phiên bản.</p>
       </section>
