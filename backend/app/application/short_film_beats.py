@@ -382,6 +382,21 @@ def matches_closing_cue(cue, speaker, verb):
             and len(re.findall(r"\b(?:hỏi|nói)\b", cue, re.I)) == 1)
 
 
+def speech_cue_only(cue, cast):
+    """An unfilled cue ends at a speech verb or an explicit listener."""
+    cue = cue.strip(" .:")
+    parts = re.split(r"\b(?:hỏi|nói)\b", cue, flags=re.I)
+    if len(parts) < 2:
+        return False
+    tail = parts[-1].strip().removeprefix("với ")
+    if not tail or any(normalized(tail) == normalized(name) for name in cast):
+        return True
+    if normalized(tail) in {"mẹ", "bố", "cha", "ba", "con", "con gái", "con trai", "người lạ", "người khác"}:
+        return True
+    # A named person outside this scene cannot take the reserved line.
+    return all(word[0].isupper() and word.isalpha() for word in tail.split())
+
+
 def _split_closing(action, line, cast, texts=()):
     quoted = re.search(r'[“"]' + re.escape(line) + r'[”"]', action)
     if not quoted or any(not CUT_NOTE.search(beat) for beat in sentences(action[quoted.end():].lstrip(" ."))):
@@ -400,9 +415,11 @@ def _split_closing(action, line, cast, texts=()):
     if not speaker:
         raise SceneSourceConflict("Hãy ghi tên người nói trước câu kết để khớp với nhân vật của cảnh.")
     voices, addresses = _family_roles(cast, texts, {}, {}) if len(cast) == 2 else ({}, {})
-    if speech and speech["tag"]:
+    if before and _leading_actor(before[-1], cast) == speaker and speech_cue_only(before[-1], cast):
+        raise SceneSourceConflict("Hãy bỏ lời dẫn lặp trước câu kết và giữ đúng một lời dẫn.")
+    if speech and (speech["tag"] or speech_cue_only(cue, cast)):
         verb = "hỏi" if line.endswith("?") else "nói"
-        address = normalized(cue[speech.end():]).strip(" .:")
+        address = normalized(cue[speech.end():]).strip(" .:").removeprefix("với ")
         listeners = {normalized(name) for name in cast if name != speaker}
         if len(cast) == 2:
             role = addresses.get(speaker)

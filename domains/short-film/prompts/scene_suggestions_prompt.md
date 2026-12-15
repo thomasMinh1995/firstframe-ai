@@ -45,6 +45,7 @@ Use short separate sentences with named actors. Do not add a reaction after the 
 about the resulting state or style outside action.
 If reserved_final_dialogue is present, return its speaker's exact supplied name in closing_speaker.
 End the final action immediately BEFORE that line. The app appends the exact author dialogue.
+Do not end with a bare speech cue. Never repeat the next scene's entrance in a transition.
 Make the brief's stakes visible early and develop choices and cooperation before the locked beat.
 If handoff_feedback is present, repair the cited scene and keep the correct beats elsewhere.
 For a timed outline use scene_pacing per scene. Its suggested_beats is a guide, never a quota.
