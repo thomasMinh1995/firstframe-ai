@@ -85,3 +85,7 @@ Phát lại lỗi dịch vụ với provider mô phỏng. Phân biệt từ ch�
 - [#460](https://github.com/thomasMinh1995/firstframe-ai/pull/460) · #352 · Head `b325c56d0dee24dc18ed956dd9841cef641a25ed`. PR nháp. CI 4/4 đạt. Bản gốc dừng khi sửa dàn cảnh do 503. Hai lần chủ động tiếp tục giữ đúng lượt. Khớp 4/6 bản, 6 phản hồi và 3 lần từ chối. Dàn cảnh lưu đạt 3 mốc, trượt 1 do kéo nhầm cạnh nắp va-li, 5 chưa xác minh. Writer gặp 503. Đối chứng 301 giây dừng tại Story Plan với 503. Không có PDF, giữ #352 mở, AI đã tắt lại và Gemini không gắn billing.
 
 - Bước 6 · #297 · Nền `2e1b999cd16f4b6e64a2974aca85560be5958a0c`. 35/85 bài mới trượt trên dev. Sau sửa đạt 85/85, 161 bài theo lệnh trên, 593 bài liên quan. Backend đạt 3.019 bài, bỏ qua một bài lịch sử, 7 cảnh báo.
+
+- [#468](https://github.com/thomasMinh1995/firstframe-ai/pull/468) · #297 · Head `65a8a8fef4f06c1e02d23b6e3cb89ca761537524`. CI 4/4 đạt, squash vào dev tại `9485555280160582cae01c83efa52ca9f5e08555`.
+
+- Bước 7 · #348 · Nền `9485555280160582cae01c83efa52ca9f5e08555`. 33/60 bài mới trượt trên dev. Sau sửa đạt 60/60, 245 bài liên quan. Toàn backend đạt 3.079 bài, bỏ qua một bài lịch sử, 7 cảnh báo. Trước sửa, kiểm tra giao diện trượt ở nhãn và phiên bản cũ. Sau sửa, Chrome ở 320, 390 và 1440 px giữ đúng tiến độ và chỉ gửi một lần sau khi xác nhận.

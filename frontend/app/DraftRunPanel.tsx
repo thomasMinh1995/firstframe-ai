@@ -162,7 +162,7 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
  const editable=!!capabilities?.canEdit&&(!cards||editing);
  const show=(target:string)=>!cards||selectedTarget===target;
  const showScript=!cards||selectedTarget==='script'||!!selectedTarget?.startsWith('scene:');
- async function continueRun(){await action(async()=>{const fresh=await inspect();const body=continuationBody(fresh,queue.getSnapshot().saved);const next=await runRequest(path+'/continue','POST',body);receive(next);if(fresh.status==='needs_input'&&next.status==='running'&&!followRef.current.manual)changeFollowing(true,false);await inspect()})}
+ async function continueRun(){await action(async()=>{const fresh=await inspect();const body=continuationBody(fresh,queue.getSnapshot().saved,run);const next=await runRequest(path+'/continue','POST',body);receive(next);if(fresh.status==='needs_input'&&next.status==='running'&&!followRef.current.manual)changeFollowing(true,false);await inspect()})}
  const cancelRun=()=>action(async()=>{receive(await runRequest(path+'/cancel','POST'))});
  const adoptRun=(sceneId?:string|null)=>action(async()=>{setAdopting(true);try{const c=queue.getSnapshot().saved;const fresh=await runRequest(path);receive(fresh);if(!c||c.revision!==fresh.candidate_revision||!runCapabilities(fresh,c).canAdopt)throw Error('Bản nháp đã đổi hoặc chưa thể nhận. Hãy kiểm tra và đọc lại bản đã lưu.');await props.onAdopt(fresh,c.revision,sceneId??lastScene.current);const checked=await inspect();if(checked.adopted_revision===null)throw Error('Chưa xác nhận nhận bản nháp. Phần đang sửa vẫn được giữ.');setEditing(false)}finally{setAdopting(false)}});
  const readerScene=sceneAfterAdoption(state.saved?.project.screenplay,selectedTarget?.startsWith('scene:')?selectedTarget.slice(6):lastScene.current);
@@ -245,10 +245,14 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
          </div>
          {needsDecision&&<button type="button" aria-controls={decisionId} disabled={!edited?.analysis||working}
            onClick={openDecisions}>Tiếp tục làm rõ</button>}
-         {canResume&&run.continue_block_reason!=='outline_rejected'&&<button type="button" disabled={working||!capabilities?.canContinue||!!state.error}
-           onClick={()=>void continueRun()}>Tiếp tục bước chưa gửi</button>}
+         {canResume&&!['outline_rejected','call_limit','unknown_result'].includes(run.continue_block_reason??'')&&<button type="button" disabled={working||!capabilities?.canContinue||!!state.error}
+           onClick={()=>void continueRun()}>{run.provider_rejection?'Thử lại bước bị từ chối'
+             :run.continue_block_reason?'Tiếp tục':'Tiếp tục bước chưa gửi'}</button>}
        </div>
        {run.error&&<p role="alert" className="error">{run.error}</p>}
+       {run.provider_rejection&&capabilities?.canContinue&&<p className="storage-note">
+         {run.provider_rejection==='rate_limited'?'Chờ hạn mức được cấp lại.':'Chờ dịch vụ sẵn sàng.'} FirstFrame chỉ thử lại khi bạn chọn, mỗi lần đều tính vào giới hạn của lượt này.
+       </p>}
        {canResume&&capabilities?.continueReason&&<p className="storage-note">{capabilities.continueReason}</p>}
        {run.total_scenes>0&&<progress aria-label="Số cảnh đã lưu" max={run.total_scenes} value={run.completed_scenes}/>}
      </section>

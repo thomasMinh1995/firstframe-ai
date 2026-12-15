@@ -63,6 +63,7 @@ async function check(context, page) {
   assert.equal(await line.textContent(), spoken.text);
   assert.match(await line.evaluate(node => getComputedStyle(node).fontFamily), /Courier New/);
   await rejectedOutline(context, project, run, candidate);
+  await providerRecovery(context, project, run, candidate);
 }
 
 // Reuse the fixture and simulate the public, redacted checkpoint returned before Writer.
@@ -142,6 +143,60 @@ async function rejectedOutline(context, project, run, candidate) {
   await page.close();
 }
 
+
+// Pause before Writer, then reject a stale retry by revision and accept one explicit retry.
+async function providerRecovery(context, project, run, candidate) {
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  const root = '/api/projects/' + project.id + '/draft-runs';
+  const restored = { ...candidate, project: { ...candidate.project, screenplay: null, screenplay_reviews: [] } };
+  const writes = [];
+  let state = {
+    ...run, status: 'partial', step: 'write', completed_scenes: 0, can_continue: true,
+    continue_block_reason: null, continue_block_message: null, provider_rejection: 'rate_limited',
+    error: 'Gemini đã đạt hạn mức (429). Phần đã lưu vẫn được giữ.',
+    workflow_items: run.workflow_items.filter(item => item.kind !== 'write').map(item =>
+      ['review', 'draft'].includes(item.kind) ? { ...item, result: null, status: 'pending', children: [] } : item),
+  };
+  await page.route('**' + root + '**', route => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    if (req.method() === 'POST') {
+      writes.push([path, req.postDataJSON()]);
+      state = { ...state, candidate_revision: state.candidate_revision + 1, can_continue: false,
+        continue_block_reason: 'unknown_result', continue_block_message: 'Chưa rõ kết quả, không gửi lại.',
+        provider_rejection: null, status: 'interrupted', error: 'Chưa nhận được kết quả.' };
+      restored.revision = state.candidate_revision;
+    }
+    return route.fulfill({ json: path === root ? [state] : path.endsWith('/candidate') ? restored : state });
+  });
+  await visit(page, project.id);
+  await openWorkspaceNavigation(page);
+  await button(page, 'Tùy chọn: tạo nháp tự động').press('Enter');
+  const panel = page.locator('.draft-run-status');
+  await panel.getByText(/429/).waitFor();
+  const retry = button(panel, 'Thử lại bước bị từ chối');
+  await retry.waitFor();
+  await page.waitForFunction(() => document.querySelector('.draft-run-status button:enabled'));
+  assert.equal(await panel.evaluate(n => n.scrollWidth <= n.clientWidth + 1), true);
+  assert.deepEqual(writes, []);
+  state = { ...state, candidate_revision: state.candidate_revision + 1,
+    provider_rejection: 'unavailable', error: 'Gemini tạm thời quá tải (503). Phần đã lưu vẫn được giữ.' };
+  restored.revision = state.candidate_revision;
+  await retry.press('Enter');
+  await panel.getByText(/503/).waitFor();
+  await page.getByText(/Bản nháp đã đổi/).first().waitFor();
+  assert.deepEqual(writes, []);
+  const revision = state.candidate_revision;
+  await page.waitForFunction(() => document.querySelector('.draft-run-status button:enabled'));
+  await retry.press('Enter');
+  await panel.getByText(/Chưa rõ kết quả/).waitFor();
+  assert.equal(await retry.count(), 0);
+  assert.equal(await panel.getByRole('button').count(), 0);
+  assert.deepEqual(writes, [[root + '/' + run.id + '/continue', { candidate_revision: revision }]]);
+  console.log('PASS provider checkpoint and retry at ' + page.viewportSize().width);
+  await page.close();
+}
 
 async function main() {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });

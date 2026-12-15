@@ -23,6 +23,14 @@ class ProviderRequestError(ProviderError):
 
 class ProviderUnavailableError(ProviderRequestError):
     """The provider explicitly declined the request without producing a result."""
+    rejection = "unavailable"
+    http_status = 503
+
+
+class ProviderRateLimitError(ProviderUnavailableError):
+    """A structured refusal due to quota, not permission to retry automatically."""
+    rejection = "rate_limited"
+    http_status = 429
 
 
 class MalformedProviderResponseError(ProviderError):
