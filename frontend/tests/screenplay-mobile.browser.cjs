@@ -690,11 +690,17 @@ const cases = [
     await restart.press('Enter');
     assert.equal((await apiRequest(projectPath)).scene_outline.id, project.scene_outline.id);
     page.once('dialog', d => d.accept());
-    await restart.press('Enter');
+    // The add button exists on both outlines. Wait for the replacement to be saved before reading it.
+    const [replacement] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(projectPath + '/scene-outline')),
+      restart.press('Enter'),
+    ]);
+    assert.equal(replacement.status(), 200);
     await wait(button(page, 'Tự thêm cảnh'));
     const saved = await apiRequest(projectPath);
     assert.equal(saved.scene_versions.at(-1).outline.id, project.scene_outline.id);
     assert.equal(saved.screenplay_versions.at(-1).screenplay.id, project.screenplay.id);
+    assert.notEqual(saved.scene_outline.id, project.scene_outline.id);
     assert.deepEqual(saved.scene_outline.source.context.constraints, fresh.constraints);
   }],
   ['luu-thoi-luong-brief', async ({ page, width, project, projectPath }) => {

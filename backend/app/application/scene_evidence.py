@@ -18,7 +18,8 @@ PAIR = re.compile(
 STOP = re.compile(rf"(?:kết|cắt|dừng) (?:ngay )?khi {ACTOR} dừng {MOVE} {OBJECT}(\w+)\b")
 AFTER = re.compile(r"^chỉ ([\w ]+?) sau khi ([\w ]+)")
 PENDING = re.compile(r"\b(?:chưa|không|sắp|sẽ|định|chuẩn bị|muốn|nói|hỏi|chờ|dừng|để)\b")
-ADVERB = r"(?:(?:chậm rãi|nhẹ nhàng|khẽ|bắt đầu|vừa|liền|đã|lại|thử|dùng (?:hai tay|tay(?: kia| còn lại)?)|nhẹ|mạnh) )*"
+HAND_USE = r"dùng (?:hai tay|tay(?: kia| còn lại| trái| phải)?)"
+ADVERB = rf"(?:(?:chậm rãi|nhẹ nhàng|khẽ|bắt đầu|vừa|liền|đã|lại|thử|{HAND_USE}|nhẹ|mạnh) )*"
 
 # A request in the opening and the following scene's explicit consent belong to different beats.
 ASK = re.compile(r"^([\w ]+?)(?:, \d+ tuổi,)? (?:nhờ|đề nghị|xin(?: phép)?) (ba|bố|mẹ|cha) cho (\w+)\b")
@@ -388,6 +389,26 @@ def listening_problem(match, scenes, index, finding, target, transitions):
         return finding(f"Cần trao thiết bị rồi để {actor} tự phát trước âm thanh, không chỉ chuẩn bị.")
     if len(played) != 1 or len(list(events(scene.action, PLAY))) > 1:
         return finding("Chỉ thực hiện thao tác phát một lần.", position=played[-1][0])
+
+
+def repeated_entry(link, following):
+    """Attribute a copied entrance to its transition, leaving the next action intact."""
+    if not link or not getattr(following, "characters", "") or not following.action.strip():
+        return None
+    first = normalized(sentences(following.action)[0]).rstrip(".!?")
+    lines = {normalized(line).rstrip(".!?") for line in sentences(link)}
+    for actor in cast_names([following]):
+        name = re.escape(normalized(actor))
+        if first in lines and re.match(rf"^{name} (?:{MOVE}|đặt|nhấc|trao|gỡ|chà|bấm|thả|buông)\b", first):
+            return actor
+        # Bound the approach to an unnamed destination. Two named destinations
+        # or a planned movement are not evidence of the same arrival.
+        approach = rf"^{name} (?:bước|đi) (?:tới|đến|lại)(?: gần)?(?=$|[,.!?]| (?:và|rồi|nhìn|quan sát|để)\b)"
+        if not re.match(approach, first):
+            continue
+        if any(re.match(approach, line) for line in lines):
+            return actor
+    return None
 
 
 def dependency_problem(scenes, requirements, target=None, transitions=None):

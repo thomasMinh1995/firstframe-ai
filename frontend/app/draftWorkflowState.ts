@@ -38,7 +38,13 @@ export function draftReaderHeading(run:DraftRun,candidate:Candidate|null,target?
  return heading+(index>=0?` · Đang ${editing?'sửa':'đọc'} cảnh ${index+1}/${scenes.length} · ${scenes[index].heading||'Cảnh chưa đặt tên'}`:'');
 }
 export function draftRunSummary(run:DraftRun,candidate?:Candidate|null):string{
- const scenes=`Đã viết ${run.completed_scenes}/${run.total_scenes||'…'} cảnh`;
+ const scenes=run.total_scenes>0?`Đã viết ${run.completed_scenes}/${run.total_scenes} cảnh`
+  :run.completed_scenes>0?`Đã viết ${run.completed_scenes} cảnh`:'Chưa viết cảnh';
+ if(run.status==='running'&&run.cancel_requested&&!run.completed_scenes)return 'Đang kết thúc lượt';
+ if(run.step==='outline'&&!run.total_scenes&&!run.completed_scenes){
+  if(['partial','failed','interrupted'].includes(run.status))return 'Dừng ở dàn cảnh · Chưa chuyển sang viết cảnh';
+  if(run.status==='running'&&!run.cancel_requested)return 'Đang tạo dàn cảnh';
+ }
  if(run.adopted_revision!=null)return `Đã nhận vào workspace · ${scenes}`;
  if(run.cancel_requested&&run.status==='running')return `Đang kết thúc lượt · ${scenes} đã được giữ`;
  if(run.status==='running'){
@@ -53,7 +59,12 @@ export function draftRunSummary(run:DraftRun,candidate?:Candidate|null):string{
  return `${run.status==='needs_input'?'Cần bạn làm rõ':run.status==='cancelled'?'Lượt đã kết thúc':'Lượt chưa hoàn tất'} · ${scenes}`;
 }
 // These labels describe the view; stored workflow states remain untouched.
-export function workflowItemDisplay(item:WorkflowItem,run:DraftRun):{label:string;complete:boolean}{
+export function workflowItemDisplay(item:WorkflowItem,run:DraftRun,candidate?:Candidate|null):{label:string;complete:boolean}{
+ if(item.kind==='outline'){
+  if(run.step==='outline'&&run.continue_block_reason==='outline_rejected')return {label:'Chưa qua kiểm tra dàn cảnh',complete:false};
+  if(item.status==='completed'&&candidate&&item.result&&candidate.revision>=item.result.candidate_revision
+     &&!candidate.project.scene_outline?.scenes.length)return {label:'Chưa có cảnh được lưu',complete:false};
+ }
  if(item.kind==='draft'&&item.result){
   if(run.adopted_revision!=null)return {label:'Đã nhận vào workspace',complete:true};
   if(run.status==='running')return {label:run.step==='review'?'Đã viết xong · Đang chờ góp ý':'Nháp đang hình thành',complete:false};
@@ -102,7 +113,7 @@ export function cardResult(item:WorkflowItem,candidate:Candidate|null):{text:str
  case 'intent':return {text:'Ý đồ đã được giữ cùng bản nháp. Các phần để mở vẫn do bạn quyết định.',target:'understanding'};
  case 'plan':return p.draft?{text:p.draft.title+' · '+p.draft.logline,target:'plan'}:null;
  case 'plan_review':return candidate.plan_review?{text:'Góp ý story plan đã lưu riêng; bạn tự cân nhắc.',target:'plan-review'}:null;
- case 'outline':return p.scene_outline?{text:`${p.scene_outline.scenes.length} cảnh đã lưu.`,target:'outline'}:null;
+ case 'outline':return p.scene_outline?.scenes.length?{text:`${p.scene_outline.scenes.length} cảnh đã lưu.`,target:'outline'}:null;
  case 'write':{if(!item.scene_id)return {text:`${item.children.filter(i=>i.status==='completed').length}/${item.children.length} cảnh đã lưu.`,target:'script'};const scene=p.screenplay?.scenes.find(s=>s.id===item.scene_id);return scene?{text:scene.heading+(scene.blocks[0]?' · '+scene.blocks[0].text:''),target:'scene:'+scene.id}:null;}
  case 'review':return {text:'Góp ý theo nguồn đã lưu, không tự áp dụng sửa đổi.',target:'reviews'};
  case 'draft':return p.screenplay?{text:`${p.screenplay.scenes.length} cảnh trong bản nháp. Bạn đọc và chọn dùng.`,target:'script'}:null;

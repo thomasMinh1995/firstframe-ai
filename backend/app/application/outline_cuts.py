@@ -6,7 +6,8 @@ import unicodedata
 from app.application.film_duration import film_duration
 from app.application.review_opposition import contains, normalized
 from app.application.scene_evidence import (
-    STOP, attempted_movement, author_observation, dependency_problem, opening_request, pull_count, solo_to_joint,
+    HAND_USE, STOP, attempted_movement, author_observation, dependency_problem, opening_request, pull_count,
+    repeated_entry, solo_to_joint,
 )
 from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
 from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
@@ -341,9 +342,10 @@ def action_cut_problems(scenes, cuts, target):
 
 
 NEXT_GESTURE = re.compile(
-    r"\b(?:rồi|sau đó|tiếp đó)\b|(?:[,;]\s*|\bvà )"
+    r"\b(?:rồi|sau đó|tiếp đó)\b|(?:[,;]\s*|\bvà |^ (?=[A-ZĐÀ-ÖØ-ÞĂÂÊÔƠƯẠ-Ỹ]))"
     r"(?:(?:[A-ZĐÀ-ÖØ-ÞĂÂÊÔƠƯẠ-Ỹ]\w*|cô|anh|ông|bà|cậu|mẹ|cha|ba) ){0,3}"
-    r"(?:nhìn|bước|quay|nói|đáp|hỏi|trả lời|thở|cười|dừng tay|buông tay|thả tay|ngẩng|cúi|gật|lắc)\b"
+    rf"(?:(?:{HAND_USE} )?(?<!Khóa )(?:kéo|giật)|nhìn|bước|quay|nói|đáp|hỏi|trả lời|"
+    r"thở|cười|dừng tay|buông tay|thả tay|ngẩng|cúi|gật|lắc)\b"
 )
 
 
@@ -384,7 +386,7 @@ def hand_stop_problem(actions, stop, cue, scene, texts):
     if any(name != actor and re.fullmatch(re.escape(name) + r"(?: (?:khẽ|nhẹ nhàng|chậm rãi))?", start)
            for name in names):
         return True
-    if not re.search(rf"\b(?:{re.escape(actor)}|cô|anh|cậu) (?:kéo|giật) (?:hai|2) lần\b",
+    if not re.search(rf"\b(?:{re.escape(actor)}|cô|anh|cậu) (?:{HAND_USE} )?(?:kéo|giật) (?:hai|2) lần\b",
                      normalized(" ".join(texts))):
         return False
     return pull_count(actions, actor) != 2
@@ -401,7 +403,9 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None):
         return f"Dàn cảnh có {len(scenes)} cảnh. Brief yêu cầu {low}–{high} cảnh."
     texts = [unicodedata.normalize("NFC", text) for text in author_texts(context)]
     quotes = closing_quotes(context)
-    cuts = action_cuts(cut_instructions(context))
+    locks = cut_instructions(context)
+    cuts = action_cuts(locks)
+    hand_cuts = action_cuts(locks, include_hands=True)
     if len(quotes) > 1:
         return "Brief có nhiều câu kết được khóa. Hãy chốt một câu kết trước khi sang Writer."
     for index, scene in enumerate(scenes, 1):
@@ -451,6 +455,19 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None):
                             f"Bỏ phần sau mốc “{tail[:160]}”. Giữ đúng người và số lần thao tác trước mốc.")
                 if hand_stop_problem(actions, stop, cue, scene, texts):
                     return f"Cảnh {index}. Hãy giữ đúng người, số lần thao tác và kết cảnh ngay khi {stop}."
+    for index, (left, right) in enumerate(zip(scenes, scenes[1:]), 1):
+        if transitions and target in (None, index):
+            if who := repeated_entry(transitions.get(left.id, ""), right):
+                return (f"Cảnh {index}. Nhịp nối lặp hành động của {who} ở đầu cảnh {index + 1}. "
+                        "Bỏ hành động lặp khỏi nhịp nối, giữ diễn tiến của cảnh sau.")
+        if target in (None, index + 1) and left.action.strip() and right.action.strip():
+            last = normalized(sentences(left.action)[-1]).rstrip(".!?")
+            opening = normalized(sentences(right.action)[0])
+            if (any(performed_hand_stop(cue, last) for cue in HAND_STOPS)
+                    and re.match(rf"^{re.escape(last)}(?:[.,;!?]| (?:rồi|và) |$)", opening)
+                    and any(c.search(beat) for beat in hand_cuts.get(str(index), ()) for c in HAND_STOPS)):
+                return (f"Cảnh {index + 1}. Câu đầu lặp mốc dừng tay ở cảnh {index}. "
+                        "Bắt đầu từ trạng thái sau mốc.")
     issue = dependency_problem(scenes, requirements, target, transitions)
     if issue:
         # A missing setup can mask a second error in the very same scene. Report

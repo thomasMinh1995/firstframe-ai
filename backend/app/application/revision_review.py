@@ -46,7 +46,9 @@ class DecisionCheck(BaseModel):
 
 
 class GroundedDecisionCheck(DecisionCheck):
-    draft_quote: str = Field(description="Exact excerpt from cited card(s) in original source order, not author decisions. Empty only for uncertain/not_applicable.")
+    draft_quote: str = Field(description=(
+        "Copy ONE continuous excerpt, preferably from one cited card. Never join passages, skip words "
+        "or copy author decisions. For a form of address quote the speaker. Empty only for uncertain/not_applicable."))
     suggestion_comparison: Literal["aligned", "mismatch", "uncertain", "not_applicable"] = Field(
         description="If reviews[0].suggestion is empty, this MUST be not_applicable. Otherwise check that exact suggestion.")
 
@@ -57,10 +59,63 @@ def review_card_ids(context: dict) -> list[str]:
         card["id"] for card in context["cards"]]
 
 
-def _quote_matches_cards(quote: str, cited: set[str], context: dict, target: str | None = None) -> bool:
-    if any(quote in c["text"] for c in context["cards"]
-           if c["id"] in cited and (target is None or c["id"] == target)):
-        return True
+_ADDRESS_CLAIM = re.compile(
+    r"\b(?:xưng hô|cách xưng|đại từ nhân xưng|gọi (?:cha|bố|ba|mẹ|con) là"
+    r"|(?:terms?|forms?) of address|pronouns?)\b", re.I)
+_REPORTED_ADDRESS = re.compile(
+    r"\b(?:gọi (?:\w+ ){1,4}là|(?:tự )?xưng(?! hô)|calls? (?:him|her|them|(?:his|her|their) \w+)"
+    r"|addresses \w+ as) +[“\"‘']?((?!(?:on|by|from|at|to)\b)[\w-]+)", re.I)
+_SPEAKS = re.compile(
+    r"\b(?:nói|hỏi|thưa|gọi|đáp|bảo|thì thầm|kêu|says?|said|asks?|asked|replies|replied)"
+    r"(?: \w+){0,4}[,:]?\s*$", re.I)
+
+
+def _voiced(text: str, start: int, end: int) -> bool:
+    """Require actual words inside the cited span on the main card."""
+    def overlaps(left, right):
+        return re.search(r"\w", text[max(start, left):min(end, right)])
+
+    def asserted(offset):
+        return not re.search(r"\b(?:chưa|không|định|muốn|sẽ|not|never)(?: \w+)?\s+$", text[:offset], re.I)
+
+    quotes = list(INLINE_QUOTE.finditer(text))
+    for usage in _REPORTED_ADDRESS.finditer(text):
+        if any(q.start() <= usage.start() < q.end() for q in quotes):
+            continue
+        if asserted(usage.start()) and overlaps(*usage.span(1)):
+            return True
+    for quote in quotes:
+        if not overlaps(quote.start() + 1, quote.end() - 1):
+            continue
+        lead = text[:quote.start()].strip()
+        if not lead or (lead.endswith(":") and lead[:-1].istitle() and len(lead.split()) <= 4
+                        and lead[:-1].casefold() not in {"biển", "bảng", "chữ", "nhãn", "sign", "label"}):
+            return True
+        cue = _SPEAKS.search(lead)
+        if cue and asserted(cue.start()):
+            return True
+    return False
+
+
+def _needs_voiced_evidence(review, selected, context):
+    claim = " ".join((review.observation, review.suggestion, selected.draft_reason))
+    if not _ADDRESS_CLAIM.search(claim):
+        return False
+    choice = next(d["text"] for d in context["decisions"] if d["id"] == review.decision_id)
+    # A choice may separately govern narration or explicitly require an utterance.
+    choice = re.sub(r"\b(?:không (?:cần |nhất thiết )?phải|không bắt buộc|must not)\b", "", choice, flags=re.I)
+    return not re.search(r"\b(?:lời kể|lời dẫn truyện|narration|narrator|"
+                         r"(?:bắt buộc|phải) (?:phải )?(?:nói|thốt|lên tiếng)|must (?:say|speak))\b", choice, re.I)
+
+
+def _quote_matches_cards(quote: str, cited: set[str], context: dict, target: str | None = None,
+                         *, voiced: bool = False) -> bool:
+    for card in context["cards"]:
+        if card["id"] not in cited or target is not None and card["id"] != target:
+            continue
+        text = card["text"]
+        if quote in text and (not voiced or any(_voiced(text, *m.span()) for m in re.finditer(re.escape(quote), text))):
+            return True
     # Preserve original separators when a quote spans adjacent cited cards.
     for passage in context.get("passages", []):
         spans = card_spans(passage["text"])
@@ -76,10 +131,16 @@ def _quote_matches_cards(quote: str, cited: set[str], context: dict, target: str
                 offset = spans[start][0]
                 text = passage["text"][offset:spans[end - 1][1]]
                 for match in re.finditer(re.escape(quote), text):
-                    if target is None or any(ids[i] == target and passage["text"][
-                        max(offset + match.start(), spans[i][0]):min(offset + match.end(), spans[i][1])
-                    ].strip(BROWSER_WHITESPACE) for i in range(start, end)):
+                    if target is None:
                         return True
+                    for i in range(start, end):
+                        if ids[i] != target:
+                            continue
+                        left, right = spans[i]
+                        a, b = max(left, offset + match.start()), min(right, offset + match.end())
+                        if passage["text"][a:b].strip(BROWSER_WHITESPACE) and (
+                                not voiced or _voiced(passage["text"][left:right], a - left, b - left)):
+                            return True
             start = max(end, start + 1)
     return False
 
@@ -168,6 +229,9 @@ def validate_feedback_for_publication(review: CardReview, checks: list[GroundedD
         return
 
     selected = next(check for check in checks if check.decision_id == review.decision_id)
+    if _needs_voiced_evidence(review, selected, context) and not _quote_matches_cards(
+            selected.draft_quote, set(selected.card_ids), context, review.card_id, voiced=True):
+        raise MalformedProviderResponseError("An address mismatch requires speech on the cited target card.")
     if selected.suggestion_comparison != "aligned":
         raise MalformedProviderResponseError("Card review did not verify the suggestion against the cited violation.")
     if selected.draft_comparison == "mismatch":
