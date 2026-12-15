@@ -16,6 +16,7 @@ from pydantic import (
 from app.api.schemas.story import AnalysisResponse, EvaluationResponse
 from app.api.schemas.scenes import Scene, SceneId, SceneOutlineEdit, SceneText, StagingIdea, StagingSource, StagingUse
 from app.application.language import ResponseLanguage
+from app.application.film_duration import EXPLICIT, film_duration, target_for
 from app.application.clarification import MAX_CHOICES
 from app.api.schemas.provenance import TextProvenance
 
@@ -65,6 +66,13 @@ class ProjectUpdate(RevisionRequest):
     staging_use: StagingUse | None = None
     staging_idea_edits: dict[SceneId, SceneText] = Field(default_factory=dict, max_length=100)
     scene_proposal_previews: dict[SceneId, Annotated[list[Scene], Field(max_length=60)]] = Field(default_factory=dict, max_length=100)
+
+    @field_validator("constraints")
+    @classmethod
+    def validate_duration(cls, values):
+        if any(EXPLICIT.match(line) for line in values) and not film_duration("", values):
+            raise ValueError("Thời lượng mục tiêu cần thống nhất trong khoảng 120–420 giây.")
+        return values
 
 
 class AuthorAnswer(BaseModel):
@@ -515,6 +523,11 @@ class ProjectResponse(BaseModel):
     def applicable_scene_proposal_ids(self) -> list[str]:
         return [p.id for p in [*self.scene_proposals, *self.staging_proposals] if p.status == "ready"
                 and p.source_outline == self.scene_outline and p.source_content == self.content_key()]
+
+    @computed_field
+    @property
+    def scene_target_changed(self) -> bool:
+        return bool(self.scene_outline and target_for(self) != target_for(self.scene_outline.source.context))
 
     @computed_field
     @property

@@ -53,6 +53,7 @@ from app.application.language import LanguageSelectionRequired, resolve_response
 from app.application.progress import checkpoint_listener, progress_listener, report_progress, progress_step
 from app.application.project_store import ProjectConflict, ProjectNotFound, ProjectStore
 from app.application.revision_review import review_context
+from app.application.film_duration import target_for
 from app.application.workflow_tracing import (
     action, milestone, workflow_enabled, TracedStoryProvider,
     TRACE_ID_HEADER, PlanTrace, prepare_plan_trace, trace_plan_request, trace_saved_plan, trace_step, tracing_enabled,
@@ -440,7 +441,11 @@ def update_project(project_id: str, request: ProjectUpdate):
             "response_language" in request.model_fields_set
             and project.response_language != request.response_language
         )
-        if project.draft != request.draft or language_changed:
+        new_target = brief_changed and target_for(project) != target_for(request)
+        archive_plan = new_target and project.draft is not None and request.draft == project.draft
+        if new_target:
+            add_version(project)
+        elif project.draft != request.draft or language_changed:
             if checkpoint("draft"):
                 add_version(project)
         restored = next((v for v in project.versions if v.id == request.restore_draft_id), None)
@@ -450,6 +455,10 @@ def update_project(project_id: str, request: ProjectUpdate):
             attribute_edits(project.draft_provenance, draft_fields(project.draft), draft_fields(request.draft)))
         for key in ("title", "idea", "constraints", "draft"):
             setattr(project, key, getattr(request, key))
+        if archive_plan and not restored:
+            # The old plan remains selectable by version, never silently retarget it.
+            project.draft = project.feedback = project.feedback_source = project.reviewed_content = None
+            project.draft_provenance = {}
         if "response_language" in request.model_fields_set:
             project.response_language = request.response_language
         if brief_changed:
@@ -464,16 +473,28 @@ def update_project(project_id: str, request: ProjectUpdate):
         project.last_save_fingerprint = fingerprint if request.save_id else None
         saved = save_project(project, "autosaving" if request.save_mode == "autosave" and not boundary else "saving")
         if brief_changed:
-            milestone("brief", saved.workflow_trace_id, value=[saved.idea, saved.constraints])
+            milestone("brief", saved.workflow_trace_id, timing=saved, value=[saved.idea, saved.constraints])
         edited = (request.scene_outline and saved.scene_outline
                   and request.scene_outline.version < saved.scene_outline.version)
         if request.scene_proposal_id or request.staging_use or edited:
             milestone("outline_applied", saved.scene_outline.source.workflow_trace_id,
-                      status="applied", value=saved.scene_outline.scenes)
+                      status="applied", timing=saved.scene_outline.source.context, value=saved.scene_outline.scenes)
         if request.screenplay_proposal_id:
             milestone("scene_applied", saved.screenplay.source_outline.source.workflow_trace_id,
-                      status="applied", scene=replacement.id, value=replacement)
+                      status="applied", script=saved.screenplay, scene=replacement.id, value=replacement)
         return saved
+
+
+def require_duration(project, source):
+    if source.version_id != "current":
+        return  # The author deliberately chose this historical snapshot.
+    current, previous = target_for(project), target_for(source.context)
+    if current == previous:
+        return
+    # Some legacy scripts only retain timing in their own source. Clearing a
+    # saved brief, in contrast, archives its timed plan before changing it.
+    if current is not None or any(target_for(v) == previous for v in project.versions):
+        raise HTTPException(409, "Thời lượng đã đổi. Tạo bản nháp mới hoặc chọn lại đúng thời lượng của bản nguồn.")
 
 
 def archive_screenplay(project: ProjectResponse) -> None:
@@ -495,7 +516,14 @@ def archive_scene_outline(project: ProjectResponse) -> None:
 def start_scene_outline(project_id: str, request: StartSceneOutline):
     with project_errors():
         project = load_project(project_id, request.revision)
-        if project.scene_outline is not None:
+        if request.replace_outline_id:
+            if (not project.scene_target_changed or project.scene_outline.id != request.replace_outline_id
+                    or request.source_version_id != "current"):
+                raise ProjectConflict
+            archive_scene_outline(project)
+            archive_screenplay(project)
+            project.screenplay = None
+        elif project.scene_outline is not None:
             raise HTTPException(409, "Dự án đã có dàn cảnh. Bản hiện tại được giữ nguyên.")
         if request.source_version_id == "current":
             draft, context, language = project.draft, project.author_context, project.response_language
@@ -561,6 +589,7 @@ def scene_suggestions(project_id: str, request: SceneSuggestionRequest):
             outline = project.scene_outline
             if outline is None:
                 raise HTTPException(422, "Chọn nguồn story plan trước khi nhận gợi ý cảnh.")
+            require_duration(project, outline.source)
             if request.mode == "list" and (outline.scenes or request.target_scene_id is not None):
                 raise HTTPException(422, "Chỉ gợi ý danh sách ban đầu khi dàn cảnh chưa có cảnh.")
             if request.mode == "append" and len(outline.scenes) >= 60:
@@ -590,7 +619,7 @@ def scene_suggestions(project_id: str, request: SceneSuggestionRequest):
                     break
 
         try:
-            with action("outline_proposal", outline.source.workflow_trace_id), capture_workflow("scene_suggestions", {"id": project.id, "revision": project.revision,
+            with action("outline_proposal", outline.source.workflow_trace_id, timing=outline.source.context), capture_workflow("scene_suggestions", {"id": project.id, "revision": project.revision,
                                                        "proposal": proposal.model_dump(mode="json")}) as dataset:
                 provider = TracedStoryProvider(recording_provider(get_scene_provider()), request.target_scene_id)
                 metadata = provider.metadata
@@ -723,7 +752,7 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
             project = save_project(project, "plan_checkpoint")
             trace_saved_plan(generation, checkpoint=True)
             if generation.applied_revision:
-                milestone("plan_applied", status="applied", value=generation.draft)
+                milestone("plan_applied", status="applied", timing=project, value=generation.draft)
             generation_id = generation.id
             listener = checkpoint_listener.get()
             if listener is not None:
@@ -791,7 +820,7 @@ def accept_plan(project_id: str, generation_id: str, request: RevisionRequest):
         generation.applied_revision = project.revision + 1
         add_version(project)
         saved = save_project(project)
-        milestone("plan_applied", saved.workflow_trace_id, status="applied", value=saved.draft)
+        milestone("plan_applied", saved.workflow_trace_id, status="applied", timing=saved, value=saved.draft)
         return saved
 
 

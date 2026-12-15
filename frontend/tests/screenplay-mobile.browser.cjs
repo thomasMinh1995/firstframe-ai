@@ -678,6 +678,25 @@ const cases = [
     await checkFit(page, width, ['.story-draft-overview', '.story-draft-path', '.workspace-tool-process']);
     await sameWrites(before);
   }],
+  ['doi-thoi-luong-va-giu-ban-cu', async ({ page, project, projectPath }) => {
+    const changed = await apiRequest(projectPath, 'PUT', { ...edit(project), constraints: ['Thời lượng mục tiêu: 300 giây.'] });
+    const fresh = await apiRequest(projectPath, 'PUT', { ...edit(changed), draft: { ...project.draft, title: 'Chuyến đi đầu tiên' } });
+    await openProject(page, fresh.id);
+    await (await openWorkspaceNavigation(page)).locator('button[aria-controls="workspace-outline"]').press('Enter');
+    const restart = await wait(button(page, 'Tạo lại dàn cảnh theo thời lượng mới'));
+    await restart.focus();
+    assert.ok(await restart.evaluate(el=>el.matches(':focus-visible')));
+    page.once('dialog', d => d.dismiss());
+    await restart.press('Enter');
+    assert.equal((await apiRequest(projectPath)).scene_outline.id, project.scene_outline.id);
+    page.once('dialog', d => d.accept());
+    await restart.press('Enter');
+    await wait(button(page, 'Tự thêm cảnh'));
+    const saved = await apiRequest(projectPath);
+    assert.equal(saved.scene_versions.at(-1).outline.id, project.scene_outline.id);
+    assert.equal(saved.screenplay_versions.at(-1).screenplay.id, project.screenplay.id);
+    assert.deepEqual(saved.scene_outline.source.context.constraints, fresh.constraints);
+  }],
   ['luu-thoi-luong-brief', async ({ page, width, project, projectPath }) => {
     await openProject(page, project.id);
     const nav = await openWorkspaceNavigation(page);
@@ -696,6 +715,18 @@ const cases = [
     await reopened.locator('button[aria-controls="workspace-idea"]').click();
     await page.locator('.idea-settings > summary').click();
     assert.equal(await duration.inputValue(), '135');
+    await duration.fill('421');
+    assert.equal(await duration.getAttribute('aria-invalid'), 'true');
+    await duration.fill('240-300');
+    await duration.press('Tab');
+    await eventual(async () => {
+      assert.ok((await apiRequest(projectPath)).constraints.includes('Thời lượng mục tiêu: 240-300 giây.'));
+    });
+    await checkFit(page, width, ['#brief-duration']);
+    await duration.fill('');
+    await eventual(async () => {
+      assert.ok(!(await apiRequest(projectPath)).constraints.some(c => c.startsWith('Thời lượng mục tiêu:')));
+    });
   }],
   ['lam-ro-va-khung-truyen', async ({ page, width }) => {
     const blank = await apiRequest('/api/projects', 'POST', undefined, 201);

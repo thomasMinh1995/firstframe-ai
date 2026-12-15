@@ -8,6 +8,16 @@ const project = () => ({id:randomUUID(),revision:1,title:'Tên phim',idea:'Một
 const acknowledge = (sent,body) => ({...structuredClone(sent),revision:sent.revision+1,last_save_id:body.save_id,last_save_revision:sent.revision+1});
 
 (async()=>{
+ const duration = new ProjectAutosave(async (sent,body)=>acknowledge(sent,body),async()=>project(),5,randomUUID);
+ duration.accept(project());
+ duration.setProject(p=>({...p,constraints:['Thời lượng mục tiêu: 421 giây.']}));
+ await assert.rejects(duration.flush(),/120/);
+ assert.equal(duration.getSnapshot().saved.revision,1);
+ duration.setProject(p=>({...p,constraints:['Thời lượng mục tiêu: 120–420 giây.']}));
+ await duration.flush();
+ assert.equal(duration.getSnapshot().saved.revision,2);
+ assert.equal(duration.getSnapshot().error,null);
+
  // One in-flight write, with new text queued while its acknowledgement is delayed.
  const first=deferred(),writes=[];let remote=project(),active=0,maxActive=0;
  const saver=new ProjectAutosave(async(sent,body)=>{

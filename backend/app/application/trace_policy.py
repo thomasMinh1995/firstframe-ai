@@ -115,6 +115,11 @@ def export_fields(data):
             extra["http_status"] = 503
         if type(meta.get("attempt")) is int and meta["attempt"] > 0:
             extra["attempt"] = meta["attempt"]
+        for key, low, high in (("target_film_seconds", 120, 420), ("target_min_seconds", 120, 420),
+                               ("target_max_seconds", 120, 420), ("target_scene_seconds", 1, 420),
+                               ("scene_number", 1, 60)):
+            if type(meta.get(key)) is int and low <= meta[key] <= high:
+                extra[key] = meta[key]
         if extra:
             safe.setdefault("metadata", {}).update(extra)
         if data.get("model") == "filipstrand/Z-Image-Turbo-mflux-4bit":

@@ -86,7 +86,7 @@ def select_screenplay(project_id: str, request: SelectScreenplay):
             source_version_id=request.source_version_id, screenplay=script.model_copy(deep=True),
             screenplay_sketch_ids=kept_illustrations(project, script)))
         saved = projects.save_project(project)
-        milestone("selection", script.source_outline.source.workflow_trace_id, selection=request.request_id,
+        milestone("selection", script.source_outline.source.workflow_trace_id, script=script, selection=request.request_id,
                   value=script.scenes, images=saved.screenplay_selections[-1].screenplay_sketch_ids)
         return saved
 
@@ -123,7 +123,7 @@ def export_screenplay_pdf(project_id: str, selection_id: SceneId, include_images
         illustrated = include_images and bool(selection.screenplay_sketch_ids)
         try:
             with action("pdf", selection.screenplay.source_outline.source.workflow_trace_id,
-                        selection=selection_id) as trace:
+                        selection=selection_id, script=selection.screenplay) as trace:
                 images = selected_pdf_images(project, selection) if illustrated else {}
                 data = render_pdf(selection, illustrations=images) if illustrated else render_pdf(selection)
                 included = {k: selection.screenplay_sketch_ids[k] for k, v in images.items() if v}
@@ -155,8 +155,9 @@ def start_screenplay(project_id: str, request: StartScreenplay):
         if not project.scene_handoff:
             raise HTTPException(422, "Cần lưu tên và diễn tiến của mọi cảnh trong dàn cảnh trước khi bắt đầu viết kịch bản.")
         outline = project.scene_outline
+        projects.require_duration(project, outline.source)
         problem = outline_cut_problem(outline.source.context, outline.scenes)
-        milestone("cut_check", outline.source.workflow_trace_id, value=outline.scenes,
+        milestone("cut_check", outline.source.workflow_trace_id, timing=outline.source.context, value=outline.scenes,
                   status="blocked" if problem else "completed")
         if problem:
             raise HTTPException(422, problem)
@@ -210,6 +211,7 @@ def propose_scene(project_id: str, request: SceneWritingRequest):
                 raise HTTPException(409, "Có lượt viết chưa rõ kết quả. Kiểm tra hoặc bỏ lượt đó trước; không tự chạy lại.")
             if len(project.screenplay_proposals) >= 100:
                 raise HTTPException(422, "Đã đủ 100 lượt viết thử; vẫn tự viết và lưu kịch bản được.")
+            projects.require_duration(project, script.source_outline.source)
             instructions = validate_request(project, request)
             proposal = ScreenplayProposal(id=request.request_id, created_at=datetime.now(UTC).isoformat(),
                 source_revision=project.revision, source_content=project.content_key(),
@@ -229,7 +231,7 @@ def propose_scene(project_id: str, request: SceneWritingRequest):
                     break
 
         try:
-            with action("writer", script.source_outline.source.workflow_trace_id, scene=request.target_scene_id), \
+            with action("writer", script.source_outline.source.workflow_trace_id, script=script, scene=request.target_scene_id), \
                     capture_workflow("screenplay_writing", {"id": project.id, "proposal": proposal.model_dump(mode="json")}) as dataset:
                 provider = TracedStoryProvider(recording_provider(get_screenplay_provider()), request.target_scene_id)
                 metadata = provider.metadata

@@ -1,3 +1,4 @@
+import {briefSeconds} from "./briefSeconds";
 import {editableProject, sameEditableContent, type Project} from "./projectsApi";
 
 type SaveBody = ReturnType<typeof editableProject> & {
@@ -74,6 +75,13 @@ export class ProjectAutosave {
   };
   setProject = (value: Project | null | ((current: Project | null) => Project | null)) => {
     this.update({project: typeof value === "function" ? value(this.state.project) : value});
+    const current = this.state.project;
+    if (current && !this.uncertain && !this.flight) {
+      const {problem} = briefSeconds(current.constraints);
+      if (problem || this.state.error?.startsWith("Thời lượng · ")) {
+        this.update({error: problem ? "Thời lượng · " + problem : null});
+      }
+    }
     this.schedule();
   };
   setSaved = (saved: Project | null) => this.update({saved});
@@ -180,6 +188,8 @@ export class ProjectAutosave {
       let allowImageRebase = mode === "autosave";
       while (this.dirty && !this.composing) {
         const sent = this.state.project!;
+        const {problem} = briefSeconds(sent.constraints);
+        if (problem) throw new Error("Thời lượng · " + problem);
         const body: SaveBody = {...editableProject(sent), save_mode: mode,
           edit_session_id: this.session, save_id: this.uuid()};
         this.uncertain = {sent, body};

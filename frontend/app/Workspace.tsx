@@ -933,10 +933,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               const next = await persist(); if (!next) return;
               accept(await projectRequest(`/${next.id}/scene-proposals/${proposalId}/discard`, "POST", { revision: next.revision }));
             })}
-            onStart={versionId => void run("Đang giữ nguồn và mở dàn cảnh…", async () => {
+            onStart={(versionId, replaceId) => void run("Đang giữ nguồn và mở dàn cảnh…", async () => {
               const next = await persist(); if (!next) return;
               accept(await projectRequest(`/${next.id}/scene-outline`, "POST", {
-                revision: next.revision, source_version_id: versionId,
+                revision: next.revision, source_version_id: versionId, replace_outline_id: replaceId,
               })); setNotice("Đã giữ nguồn story plan. Bạn có thể tự thêm cảnh; không gọi AI.");
             })}
             onSave={() => void run("Đang lưu dàn cảnh…", async () => {
