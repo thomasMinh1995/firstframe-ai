@@ -340,6 +340,54 @@ def retire(path, uid, record, control, ledger):
     return True
 
 
+def matching_images(record, rows):
+    for role in ("frontend", "backend"):
+        tag = f"firstframe-staging-{role}:" + record["sha"]
+        if tag not in record["images"] or rows.get(tag, {}).get("id") != record["images"][tag]:
+            return False
+    return True
+
+
+def retention_rows(root, items, pins, report):
+    """Keep three distinct, recoverable revisions regardless of free space."""
+    rows = {row["name"]: row for row in report["resources"]}
+    pinned = {path.name: sha for path, sha in pins.values()}
+
+    def verified(name, sha):
+        path = root / "releases" / name
+        item = items[name]
+        try:
+            return (item["status"] == "success" and not item.get("incomplete")
+                    and type(item["ended"]) is int and 0 <= item["ended"] <= time.time()
+                    and item["sha"] == sha and revision(path) == sha
+                    and matching_images(item, rows)
+                    and fingerprint(path, os.geteuid()) == item["files"])
+        except (OSError, ValueError):
+            return False
+
+    # Inventory verifies both live pins even when bootstrapping an older ledger.
+    kept = {sha for name, sha in pinned.items() if name not in items or verified(name, sha)}
+    history = [((v.get("order", 0), v["ended"]), name) for name, v in items.items()
+               if RELEASE.fullmatch(name) and name not in pinned and v["status"] == "success"]
+    cutoff = None
+    for stamp, name in sorted(history, reverse=True):
+        if len(kept) >= 3 and stamp != cutoff:
+            break
+        sha = items[name]["sha"]
+        if sha in kept and stamp != cutoff:
+            continue
+        if not verified(name, sha):
+            if name in rows and rows[name]["state"] == "review":
+                rows[name].update(state="skip", reason="unverified backup")
+            continue
+        kept.add(sha)
+        cutoff = stamp  # Keep all successes tied at the boundary in older ledgers.
+        for key in (name, f"firstframe-staging-frontend:{sha}", f"firstframe-staging-backend:{sha}"):
+            if rows[key]["state"] == "review":
+                rows[key].update(state="keep", reason="retained successful release")
+    return rows
+
+
 def eligible(path, record, rows):
     row = rows[path.name]
     age = time.time() - record["ended"]
@@ -350,10 +398,8 @@ def eligible(path, record, rows):
                 or (record["status"] == "abandoned" and row["state"] == "review" and age >= 86400))
     if row["state"] != "review" or revision(path) != record["sha"]:
         return False
-    for role in ("frontend", "backend"):
-        tag = f"firstframe-staging-{role}:" + record["sha"]
-        if tag not in record["images"] or rows.get(tag, {}).get("id") != record["images"][tag]:
-            return False
+    if not matching_images(record, rows):
+        return False
     return ((record["status"] == "success" or (record["status"] == "failed" and age >= 86400))
             and ("images.tar.gz" not in record["files"]
                  or time.time() - (path / "images.tar.gz").stat().st_mtime >= 86400))
@@ -366,18 +412,12 @@ def sweep(root, home, control, ledger, scan, result, *, preview=None):
         raise ValueError  # A quarantined object needs inspection after an interrupted move.
     releases_dir = root / "releases"
     pins = releases(root)
-    folders = [((v.get("order", 0), v["ended"]), name) for name, v in items.items()
-               if RELEASE.fullmatch(name) and v["status"] == "success"
-               and (releases_dir / name).exists() and all(name != p.name for p, _ in pins.values())]
-    # Old ledgers can tie to the second. Retain tied backups until the order is known.
-    latest = max((stamp for stamp, _ in folders), default=None)
-    reserve = {name for stamp, name in folders if stamp == latest}
 
     def refresh():
         report = scan() if preview is None else preview
         if not report["resources"] or releases(root) != pins:
             raise ValueError
-        return report, {r["name"]: r for r in report["resources"]}
+        return report, retention_rows(root, items, pins, report)
 
     def drop_images():
         # A preview leaves folders in place. Simulate their retirement only for this report.
@@ -415,20 +455,15 @@ def sweep(root, home, control, ledger, scan, result, *, preview=None):
             if preview is None and not item["images"]:
                 del items[name]
 
-    for group in ("uploads", "failed", "expired", "reserve"):
+    for group in ("uploads", "failed", "expired"):
         for name, item in list(items.items()):
             package = PACKAGE.fullmatch(name)
             if not (package or RELEASE.fullmatch(name)) or item["status"] == "retired":
                 continue
-            tier = ("uploads" if package else "failed" if item["status"] == "failed"
-                    else "reserve" if name in reserve else "expired")
+            tier = "uploads" if package else "failed" if item["status"] == "failed" else "expired"
             if group != tier:
                 continue
             report, rows = refresh()
-            if group == "reserve" and report["upload"] == "ready":
-                if preview is not None and name in rows:
-                    rows[name].update(state="keep", reason="third successful release")
-                continue
             path = (home if package else releases_dir) / name
             uid = home.stat().st_uid if package else os.geteuid()
             if item.get("incomplete"):
@@ -439,18 +474,21 @@ def sweep(root, home, control, ledger, scan, result, *, preview=None):
                 continue
             if preview is not None:
                 if fingerprint(path, uid) == item["files"] and not busy(path, item["files"]):
-                    reason = "only if space still insufficient" if group == "reserve" else "verified " + group
-                    rows[name].update(state="candidate", reason=reason)
+                    rows[name].update(state="candidate", reason="verified " + group)
                 else:
                     rows[name].update(state="skip", reason="busy or changed")
             elif retire(path, uid, item, control, ledger):
                 result["removed"].append(name)
                 if package:
                     del items[name]
-        if group != "uploads" and (preview is None or group == "reserve"):
+        if group == "failed" and preview is None:
             drop_images()
         report, _ = refresh()
         result["samples"][group] = report["filesystems"]
+    # Measure the final reserve after dropping expired tags. Backups are never a deletion tier.
+    drop_images()
+    report, _ = refresh()
+    result["samples"]["reserve"] = report["filesystems"]
     result.update(upload=report["upload"], blockers=report["blockers"], cleanup="success")
 
 
@@ -615,6 +653,7 @@ def deploy(root, home, sha, sizes, args):
                 sweep(root, home, control, ledger, scan, result)
                 save(control, ledger)
                 report = deployment_check(scan, "after")
+            retention_rows(root, ledger["items"], releases(root), report)
             print("cleanup=" + result.get("cleanup", mode), "mode=" + mode, "removed=", result["removed"])
             if action == "finish" and report["level"] == "critical":
                 print("::error::Staging disk still at or above 90%. Review retained resources.")
@@ -701,6 +740,7 @@ def cycle(root, home, sha, request):
                     ledger["last"] = dict(at=now, removed=work["removed"])
                     save(control, ledger)
                     report = scan()
+                    retention_rows(root, ledger["items"], pins, report)
                 else:
                     sweep(root, home, control, ledger, scan, work, preview=report)
                 for key in ("resources", "level", "blockers"):
