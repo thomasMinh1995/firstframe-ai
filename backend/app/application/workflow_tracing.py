@@ -14,6 +14,7 @@ from uuid import uuid4
 
 from pydantic_core import to_json
 
+from app.application.scene_timing import seconds_for
 from app.application.film_duration import target_for
 from app.application.ai_provider import ProviderUnavailableError, response_schema, strict_json_instructions
 from app.application.trace_policy import allowed_endpoint, export_fields, exporter, workflow_enabled
@@ -179,7 +180,7 @@ def action(name, trace_id=None, *, status="completed", attempt=None, timing=None
                 for index, scene in enumerate(script.scenes):
                     if scene.id == values.get("scene"):
                         metadata.update(scene_number=index + 1,
-                                        target_scene_seconds=duration.scene_seconds(index, len(script.scenes)))
+                                        target_scene_seconds=seconds_for(script, index, duration))
                         break
         failed = status in ("blocked", "failed", "interrupted", "partial")
         update_trace(trace.span, metadata=metadata, level="ERROR" if failed else "DEFAULT")

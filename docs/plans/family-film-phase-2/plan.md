@@ -24,3 +24,13 @@ Kiểm đỏ trước khi sửa rồi xanh trên cùng kỳ vọng bằng `pytho
 
 [#451](https://github.com/thomasMinh1995/firstframe-ai/pull/451) · 9de34f1 · đủ 4 CI, squash afca2e3. #385 giữ nháp.
 #407 · Phát lại ngoại tuyến 6 hồ sơ 25be508. So với 12 đầu vào đã lưu, prompt mới thay đổi, không suy diễn đầu ra mới của model. Đối chiếu nội dung trước và sau từng mốc với thẻ gốc. Cả 6 đầu vào Critic khớp bản vừa lập. Hai ca hỏi ở cuối dừng ngay tại câu hỏi. Ca ba cảnh giữ phản ứng trước mốc ở cảnh giữa, bỏ phần lặp hành động khóa. Phần thân thiếu chất liệu dừng để tác giả sửa trước dàn cảnh.
+
+### PR 6 · #408 · [Mẫu](pr-6-body.md)
+
+`feat/allocate-time-by-scene-purpose` → dev `2e544e908735a06b99e61de4cda79eccc048adba`. Dự toán 464 dòng thêm và xóa. Gộp bước 07 và 08 (#408) vào cùng lần áp dụng dàn cảnh nếu dưới 499 dòng. Nếu vượt giới hạn, tách theo mẫu 7 trước khi mở PR. Phân bổ thời lượng theo số nhịp và vai trò, khóa theo ID cảnh được duyệt, giữ tổng khi lẻ và khi sửa cảnh. Kiểm hành động, thứ tự và mốc cho bản thô, bản sửa và trước Writer. Nền đỏ khi thiếu phân bổ đã lưu, bỏ qua quyết định trước mốc hoặc chặn nhầm hướng đi. Kiểm lại đầu vào, trace, 3+1 mẫu và bản cũ.
+
+Kiểm đỏ trước khi sửa rồi xanh trên cùng kỳ vọng bằng `python -m pytest -q tests/test_scene_allocations.py tests/test_pre_cut.py`.
+
+[#452](https://github.com/thomasMinh1995/firstframe-ai/pull/452) · 5d431f4 · 4/4 CI, squash 2e544e9.
+#408 · Bước 07 và 08 dùng chung dàn cảnh và bộ kiểm trước Writer, gộp hai mẫu 6 và 7. Mục tiêu trước sinh là dự kiến. Sau duyệt, dùng số giây tính theo hành động và ID cảnh. Không suy thời lượng thực từ phân bổ. Với brief thiếu chất liệu, giữ câu hỏi của #407.
+Phát lại 3 request và đối chứng. 3 ứng viên bị chặn, đối chứng qua. Kiểm cả từng cảnh. Một phát hiện thêm ngoài đáp án là thiếu quan sát trước khi chuyển vật. Giữ nguyên bộ v1. Đầu ra chưa ghép câu do hệ thống chèn là unverified, xác nhận lần nữa sau ghép. Lưu riêng kết quả QA.

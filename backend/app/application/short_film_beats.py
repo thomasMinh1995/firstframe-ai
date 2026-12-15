@@ -10,6 +10,7 @@ from pydantic import Field, create_model
 from app.api.schemas.provenance import TextProvenance
 from app.api.schemas.screenplays import SceneWritingResult, WrittenDialogue
 from app.application.ai_provider import StructuredRequest
+from app.application.scene_timing import seconds_for
 from app.application.film_duration import film_duration
 from app.application.review_opposition import contains, normalized
 from app.application.scene_count import NUMBER, WORDS
@@ -359,6 +360,15 @@ def _cue_options(action):
     return ("look", "notice", "angle", "shoulders", "quiet")
 
 
+def prop_and_speaker(cue, speaker, verb):
+    """A static prop can precede a separate, explicitly named speaker."""
+    match = re.fullmatch(r"((?:chiếc|cái|cuốn|tấm|đôi) [\w -]+? (?:nằm|đặt|đứng|vẫn) [\w -]+?)(?:, | và )(.+)",
+                         cue.rstrip(" .:"), re.I)
+    if (match and not re.search(r"\b(?:hỏi|nói|cắt|định|sau khi)\b", match[1], re.I)
+            and matches_closing_cue(match[2], speaker, verb)):
+        return match[1], match[2]
+
+
 def matches_closing_cue(cue, speaker, verb):
     """A single visible gesture may introduce the reserved line, without a change of subject."""
     gesture = (r"(?:nhìn|quay|ngước|cúi|hướng) "
@@ -374,6 +384,11 @@ def _split_closing(action, line, cast, texts=()):
         raise SceneSourceConflict("Hãy ghi câu kết nguyên văn ở cuối diễn tiến cảnh, đúng điểm cắt đã chốt.")
     before = sentences(action[:quoted.start()])
     cue = before.pop() if before else ""
+    for speaker in cast:
+        if pair := prop_and_speaker(cue, speaker, "hỏi" if line.endswith("?") else "nói"):
+            before.append(pair[0] + ".")
+            cue = pair[1]
+            break
     speech = re.search(r"\b(?P<tag>(?:(?:khẽ|nhẹ nhàng) )?cất (?:lời|tiếng) )?(?:hỏi|nói)\b", cue, re.I)
     lead = cue[:speech.start()].rstrip(" ,:") if speech else ""
     lead = re.sub(r"\b(?:rồi|và)$", "", lead, flags=re.I).rstrip(" ,:")
@@ -437,7 +452,7 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
     if not actions or any('“' in action or '"' in action or any(quote in action for quote in quotes) for action in actions):
         raise SceneSourceConflict("Hãy tách hành động của cảnh và giữ câu kết ở đúng cảnh đã chốt.")
 
-    seconds = (duration.scene_seconds(position, len(script.scenes)) if duration else
+    seconds = (seconds_for(script, position, duration) if duration else
                (150 // len(script.scenes)) + (position < 150 % len(script.scenes)))
     previous = script.scenes[position - 1].blocks if position else []
     used = {name for scene in script.scenes[:position] for block in scene.blocks if block.kind == "action"

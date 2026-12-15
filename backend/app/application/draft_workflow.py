@@ -243,7 +243,9 @@ def _execute(store, project_id, run_id, providers, trace):
                 TracedStoryProvider(wrapped[1]), max_scenes=MAX_AUTO_SCENES)
             if len(proposal.scenes) > MAX_AUTO_SCENES:
                 raise ValueError("Tạo tự động hỗ trợ tối đa 6 cảnh; không cắt bỏ cảnh. Hãy giữ story plan và tạo lượt mới ngắn hơn; bạn cũng có thể tiếp tục tự viết.")
+            from app.application.scene_timing import approved_seconds
             p.scene_outline.scenes = proposal.scenes
+            p.scene_outline.scene_budgets = approved_seconds(p.scene_outline)
             p.scene_outline.provenance = {k: TextProvenance(origin="ai_proposal") for k in scene_fields(proposal.scenes)}
         if p.screenplay is None:
             problem = outline_cut_problem(p.scene_outline.source.context, p.scene_outline.scenes)
