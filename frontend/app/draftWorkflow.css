@@ -73,6 +73,8 @@
 .draft-run-status-row { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; }
 .draft-run-status-row > div { flex:1 1 160px; min-width:0; }
 .draft-run-status p,.draft-adoption p { margin:0; }
+.draft-run-status strong { color:var(--foreground); }
+.draft-run-panel .draft-run-status p.error { color:var(--accent-strong); margin:8px 0 4px; }
 .draft-run-status progress { display:block; margin-top:8px; }
 .draft-adoption { flex:1 1 100%; display:grid; gap:8px; }
 .draft-adoption-versions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); gap:8px; }

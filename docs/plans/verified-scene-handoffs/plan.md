@@ -73,3 +73,7 @@ Phát lại lỗi dịch vụ với provider mô phỏng. Phân biệt từ ch�
 - [#465](https://github.com/thomasMinh1995/firstframe-ai/pull/465) · #462 · Head `740d1aac826427dfd131439c8c63fa470f31b6c1`. CI 4/4 đạt, squash vào dev tại `29b1f8ee3c37eda15ea4409db15c42f0821a9e98`.
 
 - Bước 3 · #356 · Nền `29b1f8ee3c37eda15ea4409db15c42f0821a9e98`. 26/44 ca mới trượt trên dev, sau sửa đạt 44/44 và 259 bài liên quan. Backend đạt 2.924 bài, bỏ qua một bài lịch sử, 7 cảnh báo.
+
+- [#466](https://github.com/thomasMinh1995/firstframe-ai/pull/466) · #356 · Head `3a8b190e00ac075df496e6214da6f0af7321c739`. CI 4/4 đạt, squash vào dev tại `f48e52e9104db582077e7209760753f4466f76f9`.
+
+- Bước 4 · #463 · Nền `f48e52e9104db582077e7209760753f4466f76f9`. Backend `python -m pytest -q tests/test_draft_outline_status.py` trượt 8/10 trước sửa, sau đạt 10/10 và 54 bài liên quan. Toàn backend 2.934 đạt, bỏ qua một bài lịch sử, 7 cảnh báo. Kiểm trạng thái frontend và Chrome tái hiện dàn cảnh rỗng trước sửa, sau đạt 39 bộ frontend và 50/50 mobile.

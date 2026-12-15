@@ -47,7 +47,7 @@ export function DraftWorkflow({run,candidate,onRead,reveals=[],actions,reading=f
  if(!items.length)return <p className="storage-note">Lượt này chưa có tiến độ chi tiết. Xem trạng thái và bản đã lưu bên dưới.</p>;
  return <section className="draft-workflow" aria-label="Tiến độ tạo nháp theo từng bước">
   <div className={`draft-workflow-current${current||completed?' is-active':''}`}><div><p role="status">{current?`${current.status==='needs_input'?'Cần bạn xem':'Đang xử lý'}: ${workflowItemLabel(current,candidate)}`:completed?(ready?`Đã hoàn tất ${run.completed_scenes} cảnh · Nháp đã lưu`:'Đã viết xong · Đang tải nháp đã lưu…'):'Tiến độ đã lưu'}</p>{current?.status==='running'&&<label className="draft-workflow-follow"><input type="checkbox" checked={following&&!reading} disabled={reading} onChange={e=>onFollowingChange(e.target.checked)}/>Theo dõi cảnh đang chạy</label>}{current&&!following&&<small role="status">Đã tạm dừng theo dõi để giữ vị trí đang xem.</small>}{ready&&run.review_error&&<small>Góp ý chưa hoàn tất; bạn vẫn có thể đọc bản nháp đã lưu.</small>}</div>{current&&<button type="button" className="secondary" onClick={()=>goCurrent()}>{current.status==='needs_input'?'Đến phần cần làm rõ':'Đến bước đang chạy'}</button>}{ready&&<button type="button" data-read-opener="summary" onClick={e=>read('script',e.currentTarget)}>Đọc nháp</button>}</div>
-  <p className="storage-note" role="status">{items.filter(i=>workflowItemDisplay(i,run).complete).length}/{items.length} bước đã có kết quả · {items.filter(i=>['warning','failed','interrupted','needs_input'].includes(i.status)).length} bước cần xem</p>
+  <p className="storage-note" role="status">{items.filter(i=>workflowItemDisplay(i,run,candidate).complete).length}/{items.length} bước đã có kết quả · {items.filter(i=>['warning','failed','interrupted','needs_input'].includes(i.status)).length} bước cần xem</p>
   <div className="draft-workflow-map"><svg aria-hidden="true" className="draft-workflow-route"><defs><marker id={arrowId} markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M1,1 L7,4 L1,7"/></marker></defs>{paths.map((d,i)=><path key={i} className={items[i+1]?.status==='running'?'is-current':undefined} d={d} markerEnd={`url(#${arrowId})`}/>)}</svg>
    <ol ref={list} role="list" className="draft-workflow-cards">{items.map((item,index)=><WorkflowCard key={item.id} item={item} run={run} index={index} candidate={candidate} onRead={read} reveal={reveals.indexOf(item.id)} actions={actions?.(item)}/>)}</ol>
   </div>
@@ -58,7 +58,7 @@ function WorkflowCard({item,run,index,candidate,onRead,reveal,actions}:{item:Wor
  const [expanded,setExpanded]=useState(active),wasActive=useRef(active);
  useEffect(()=>{if(active&&!wasActive.current)setExpanded(true);wasActive.current=active},[active]);
  const result=cardResult(item,candidate),row=Math.floor(index/3),col=row%2?3-index%3:1+index%3;
- const display=workflowItemDisplay(item,run);
+ const display=workflowItemDisplay(item,run,candidate);
  const preview=result?.target&&item.kind==='draft'?(run.adopted_revision!=null?'Bản nháp đã nhận. Các sửa tiếp theo lưu trong workspace.':run.status==='running'?'Nội dung nháp đã lưu; bạn có thể đọc trong khi chờ góp ý.':result.text):result?.text;
  return <li data-workflow-id={item.id} tabIndex={-1} aria-current={item.status==='running'||item.status==='needs_input'?'step':undefined} className={`draft-workflow-card is-${item.status}`} style={{gridRow:row+1,gridColumn:col}}>
   <div className="draft-workflow-heading">

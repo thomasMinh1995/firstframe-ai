@@ -47,7 +47,9 @@ def brief(run):
     result.update(can_continue=reason is None, continue_block_reason=reason,
                   continue_block_message=progress.CONTINUE_MESSAGES.get(reason))
     # Provider errors can contain prompts or raw model output. Keep them private.
-    if result["error"] and not run.get("source_conflict"):
+    if message := progress.outline_message(run):
+        result["error"] = message
+    elif result["error"] and not run.get("source_conflict"):
         if run["calls"] and run["calls"][-1].get("rejection") == "unavailable":
             result["error"] = "Gemini tạm thời quá tải (503). Phần đã lưu vẫn được giữ."
         else:
@@ -55,7 +57,7 @@ def brief(run):
     if result["review_error"]:
         result["review_error"] = (
             "Góp ý Story plan có liên kết card hoặc bước sửa không hợp lệ. "
-            "Bản nháp và tiến độ đã lưu vẫn được giữ; bạn có thể sửa tiếp và xuất PDF. Không tự gọi lại AI."
+            "Bản nháp và tiến độ đã lưu vẫn được giữ. Hệ thống không tự gọi lại AI."
             if run["review_error"] == "Card review contains an invalid anchor or missing next step."
             else "Góp ý chưa hoàn tất. Bản nháp đã lưu vẫn đọc được."
         )

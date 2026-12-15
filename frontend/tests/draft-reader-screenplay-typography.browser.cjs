@@ -62,7 +62,86 @@ async function check(context, page) {
   const line = speaker.locator('..').locator('.script-copy');
   assert.equal(await line.textContent(), spoken.text);
   assert.match(await line.evaluate(node => getComputedStyle(node).fontFamily), /Courier New/);
+  await rejectedOutline(context, project, run, candidate);
 }
+
+// Reuse the fixture and simulate the public, redacted checkpoint returned before Writer.
+async function rejectedOutline(context, project, run, candidate) {
+  const page = await context.newPage();
+  page.setDefaultTimeout(7000);
+  const root = '/api/projects/' + project.id + '/draft-runs';
+  const rejected = {
+    ...run, status: 'partial', step: 'outline', total_scenes: 0, completed_scenes: 0,
+    can_continue: false, continue_block_reason: 'outline_rejected',
+    continue_block_message: 'Bạn có thể đọc Story plan đã lưu. Để thử lại, hãy kết thúc lượt này rồi tạo lượt mới.',
+    error: 'Cảnh 1 chưa qua kiểm tra dàn cảnh. Đối chiếu người thực hiện, thứ tự hành động và điểm dừng với Story plan.',
+    workflow_items: run.workflow_items.filter(item => item.kind !== 'write').map(item => {
+      if (item.kind === 'outline') return { ...item, result: null, status: 'failed', error_code: 'outline_rejected' };
+      if (['review', 'draft'].includes(item.kind)) return { ...item, result: null, status: 'pending', children: [] };
+      return item;
+    }),
+  };
+  const saved = { ...candidate, project: { ...candidate.project, screenplay: null, screenplay_reviews: [],
+    scene_outline: { ...candidate.project.scene_outline, scenes: [], scene_budgets: [] } } };
+  const writes = [];
+  await page.route('**' + root + '**', route => {
+    if (route.request().method() !== 'GET') {
+      writes.push(route.request().method());
+      return route.abort();
+    }
+    const path = new URL(route.request().url()).pathname;
+    return route.fulfill({ json: path === root ? [rejected] : path.endsWith('/candidate') ? saved : rejected });
+  });
+  const go = async control => {
+    await control.waitFor();
+    for (let step = 0; step < 85; step++) {
+      if (await control.evaluate(node => node === document.activeElement)) {
+        assert.ok(await control.evaluate(node => parseFloat(getComputedStyle(node).outlineWidth) >= 2));
+        return;
+      }
+      await page.keyboard.press('Tab');
+    }
+    assert.fail('Control was unreachable by keyboard: ' + String(control));
+  };
+  await visit(page, project.id);
+  const mobile = page.locator('.workspace-mobile-toggle[aria-expanded="false"]:visible');
+  if (await mobile.count()) {
+    await go(mobile);
+    await page.keyboard.press('Enter');
+  }
+  await go(button(page, 'Tùy chọn: tạo nháp tự động'));
+  await page.keyboard.press('Enter');
+  const panel = page.locator('#draft-run');
+  const status = panel.locator('.draft-run-status');
+  await status.getByText(/Đã lưu trong lượt này.*Story plan/).waitFor();
+  const toggle = panel.getByLabel('Xem thử tiến độ dạng card');
+  for (const cards of [false, true]) {
+    if (await toggle.isChecked() !== cards) {
+      await go(toggle);
+      await page.keyboard.press('Space');
+    }
+    assert.equal(await toggle.isChecked(), cards);
+    const copy = await panel.innerText();
+    assert.doesNotMatch(copy, /Đã lưu trong lượt này[^\n]*Dàn cảnh|Đã viết 0\/|Dàn cảnh · 0|0 cảnh đã lưu/);
+    assert.match(await status.innerText(), /Chưa chuyển sang viết cảnh/);
+    assert.match(await status.innerText(), /Cảnh 1.*điểm dừng/);
+    assert.match(await status.innerText(), /lượt mới/);
+    assert.equal(await panel.locator('[data-read-target="outline"],[id$="-outline"] summary:visible').count(), 0);
+    assert.equal(await panel.getByRole('progressbar').count(), 0);
+    assert.equal(await button(panel, 'Kết thúc lượt này').isEnabled(), true);
+    assert.equal(await panel.evaluate(n => n.scrollWidth <= n.clientWidth + 1), true);
+  }
+  await go(panel.locator('[data-read-target="plan"]'));
+  await page.keyboard.press('Enter');
+  const select = panel.getByLabel('Phần cần xem hoặc sửa', { exact: true });
+  await select.waitFor();
+  assert.equal(await select.inputValue(), 'plan');
+  assert.equal(await select.locator('option[value=outline]').count(), 0);
+  assert.deepEqual(writes, []);
+  console.log('PASS outline rejection, overview, cards and keyboard at ' + page.viewportSize().width);
+  await page.close();
+}
+
 
 async function main() {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });

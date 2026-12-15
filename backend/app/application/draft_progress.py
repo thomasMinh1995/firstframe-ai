@@ -1,4 +1,5 @@
 """Progress describes saved work; it never schedules model calls."""
+import re
 from copy import deepcopy
 from datetime import UTC, datetime
 
@@ -165,6 +166,22 @@ def unknown_call(call):
     return "output" not in call and call.get("rejection") != "unavailable"
 
 
+def outline_message(run):
+    """Expose only a bounded scene number from a rejected outline, never model prose."""
+    if run.get("step") != "outline" or not run.get("error"):
+        return None
+    message = run["error"]
+    # Legacy runs stored only the server's repeated-repair prefix.
+    if not (run.get("source_conflict") or run.get("outline_rejected")
+            or ("outline_rejected" not in run and message.startswith("Lỗi lặp lại sau khi thử sửa. Cảnh "))):
+        return None
+    scene = re.match(r"^(?:Lỗi lặp lại sau khi thử sửa[.] )?Cảnh ([1-6])[.]", message)
+    if scene:
+        return (f"Cảnh {scene[1]} chưa qua kiểm tra dàn cảnh. "
+                "Đối chiếu người thực hiện, thứ tự hành động và điểm dừng với Story plan.")
+    return "Dàn cảnh chưa qua kiểm tra. Đối chiếu số cảnh và điểm dừng với Story plan."
+
+
 def continuation_block(run, config):
     """Same eligibility for polling and the atomic continue claim."""
     if run["adopted_revision"] is not None:
@@ -186,6 +203,9 @@ def continuation_block(run, config):
         return "unknown_result"
     if limits and len(calls) >= min(limits) and calls[-1].get("rejection") == "unavailable":
         return "call_limit"
+    # A retry would replay the very same rejected responses from the durable log.
+    if outline_message(run):
+        return "outline_rejected"
     if run["original"] is not None:
         p = ProjectResponse.model_validate(run["candidate"])
         original = ProjectResponse.model_validate(run["original"])
@@ -195,6 +215,7 @@ def continuation_block(run, config):
 
 
 CONTINUE_MESSAGES = {
+    "outline_rejected": "Bạn có thể đọc Story plan đã lưu. Để thử lại, hãy kết thúc lượt này rồi tạo lượt mới.",
     "call_limit": "Đã dùng hết số lần gọi AI của lượt này. Phần đã lưu vẫn được giữ.",
     "adopted": "Bản nháp đã được nhận vào không gian viết.",
     "cancelled": "Lượt tạo đã được yêu cầu kết thúc.",

@@ -149,7 +149,7 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
  const savedParts=[
   savedDraft?.analysis&&'Làm rõ',
   savedDraft?.draft&&'Story plan',
-  savedDraft?.scene_outline&&'Dàn cảnh',
+  savedDraft?.scene_outline?.scenes.length&&'Dàn cảnh',
   run&&run.completed_scenes>0&&`${run.completed_scenes}/${run.total_scenes||'…'} cảnh đã viết`,
  ].filter(Boolean);
  const decisionId=`run-${id}-decisions`;
@@ -166,7 +166,7 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
  const cancelRun=()=>action(async()=>{receive(await runRequest(path+'/cancel','POST'))});
  const adoptRun=(sceneId?:string|null)=>action(async()=>{setAdopting(true);try{const c=queue.getSnapshot().saved;const fresh=await runRequest(path);receive(fresh);if(!c||c.revision!==fresh.candidate_revision||!runCapabilities(fresh,c).canAdopt)throw Error('Bản nháp đã đổi hoặc chưa thể nhận. Hãy kiểm tra và đọc lại bản đã lưu.');await props.onAdopt(fresh,c.revision,sceneId??lastScene.current);const checked=await inspect();if(checked.adopted_revision===null)throw Error('Chưa xác nhận nhận bản nháp. Phần đang sửa vẫn được giữ.');setEditing(false)}finally{setAdopting(false)}});
  const readerScene=sceneAfterAdoption(state.saved?.project.screenplay,selectedTarget?.startsWith('scene:')?selectedTarget.slice(6):lastScene.current);
- const readerOptions=[...(edited?.analysis?[{value:'understanding',label:'Ý tưởng và ý đồ đã lưu'}]:[]),...(state.saved?.plan_review?[{value:'plan-review',label:'Góp ý Story plan'}]:[]),...(edited?.draft?[{value:'plan',label:'Story plan'}]:[]),...(edited?.scene_outline?[{value:'outline',label:'Dàn cảnh'}]:[]),...(edited?.screenplay?[{value:'script',label:'Toàn bộ kịch bản'},...edited.screenplay.scenes.map((scene,index)=>({value:`scene:${scene.id}`,label:`Cảnh ${index+1} · ${scene.heading||'Cảnh chưa đặt tên'}`}))]:[]),...(edited?.screenplay_reviews?.length?[{value:'reviews',label:'Góp ý kịch bản'}]:[])];
+ const readerOptions=[...(edited?.analysis?[{value:'understanding',label:'Ý tưởng và ý đồ đã lưu'}]:[]),...(state.saved?.plan_review?[{value:'plan-review',label:'Góp ý Story plan'}]:[]),...(edited?.draft?[{value:'plan',label:'Story plan'}]:[]),...(edited?.scene_outline?.scenes.length?[{value:'outline',label:'Dàn cảnh'}]:[]),...(edited?.screenplay?[{value:'script',label:'Toàn bộ kịch bản'},...edited.screenplay.scenes.map((scene,index)=>({value:`scene:${scene.id}`,label:`Cảnh ${index+1} · ${scene.heading||'Cảnh chưa đặt tên'}`}))]:[]),...(edited?.screenplay_reviews?.length?[{value:'reviews',label:'Góp ý kịch bản'}]:[])];
  const adoptLabel=adopting?'Đang nhận toàn bộ nháp…':`Nhận toàn bộ nháp (${state.saved?.project.screenplay?.scenes.length??0} cảnh)`;
  function adoptionChoice(sceneId?:string){
   if(!run||!capabilities?.canAdopt||!savedDraft)return null;
@@ -245,9 +245,10 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
          </div>
          {needsDecision&&<button type="button" aria-controls={decisionId} disabled={!edited?.analysis||working}
            onClick={openDecisions}>Tiếp tục làm rõ</button>}
-         {canResume&&<button type="button" disabled={working||!capabilities?.canContinue||!!state.error}
+         {canResume&&run.continue_block_reason!=='outline_rejected'&&<button type="button" disabled={working||!capabilities?.canContinue||!!state.error}
            onClick={()=>void continueRun()}>Tiếp tục bước chưa gửi</button>}
        </div>
+       {run.error&&<p role="alert" className="error">{run.error}</p>}
        {canResume&&capabilities?.continueReason&&<p className="storage-note">{capabilities.continueReason}</p>}
        {run.total_scenes>0&&<progress aria-label="Số cảnh đã lưu" max={run.total_scenes} value={run.completed_scenes}/>}
      </section>
@@ -255,7 +256,6 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
      {cards&&<DraftWorkflow run={run} candidate={state.saved} following={follow.enabled} onFollowingChange={changeFollowing} reading={!!selectedTarget} reveals={reveals} actions={cardActions} onRead={(target,trigger)=>void action(async()=>{readCard(target,trigger)})}/>}
      {run.revision_instructions&&<p className="preserve-lines">Yêu cầu thay đổi cấu trúc: {run.revision_instructions} · {run.affected_scene_ids?.length??0} cảnh nguồn có thể bị ảnh hưởng. Bản đang viết được giữ nguyên cho đến khi bạn nhận bản nháp mới.</p>}
      <p>Tiến độ được giữ trên máy chủ. Mở lại trang không gọi AI lần nữa.</p>
-     {run.error&&<p role="alert" className="error">{run.error}</p>}
      {run.review_error&&<p className="form-message">{run.review_error}</p>}
      {run.adopted_revision===null&&run.source_revision!==props.project.revision&&<p className="storage-note">Bản nguồn đã thay đổi từ khi khởi động. Khi nhận, hệ thống sẽ đối chiếu lại nội dung; phần bản nháp riêng vẫn giữ.</p>}
      <button type="button" className="secondary" disabled={working} onClick={()=>void action(async()=>{await inspect()})}>Kiểm tra tiến độ</button>
@@ -289,7 +289,7 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
    {edited?.analysis&&<details hidden={!show('understanding')} open={cards?true:undefined} id={`run-${id}-understanding`} tabIndex={-1}><summary>Điều đã hiểu và ý đồ đã lưu</summary><p>{edited.analysis.summary}</p><p>{edited.constraints.join(' · ')}</p></details>}
    {!!state.saved?.plan_review&&<details hidden={!show('plan-review')} open={cards?true:undefined} id={`run-${id}-plan-review`} tabIndex={-1}><summary>Góp ý story plan đã lưu</summary><p>Góp ý thuộc nguồn lúc tạo story plan; chỉ dùng tham khảo nếu bạn đã sửa bản.</p>{typeof state.saved.plan_review==='object'&&state.saved.plan_review!==null&&'findings' in state.saved.plan_review&&Array.isArray(state.saved.plan_review.findings)&&state.saved.plan_review.findings.map((f:unknown,i:number)=>f&&typeof f==='object'&&'message' in f&&typeof f.message==='string'?<p key={i}>{f.message}</p>:null)}</details>}
    {edited?.draft&&<details hidden={!show('plan')} open={cards?true:undefined} id={`run-${id}-plan`} tabIndex={-1}><summary>Story plan · {edited.draft.title}</summary>{cards&&editable?<div className="draft-plan-fields"><label>Tên story plan<input disabled={working} maxLength={200} value={edited.draft.title} onChange={e=>queue.edit({...edited,draft:{...edited.draft!,title:e.target.value}})}/></label><label>Tóm tắt story plan<textarea disabled={working} rows={3} maxLength={2000} value={edited.draft.logline} onChange={e=>queue.edit({...edited,draft:{...edited.draft!,logline:e.target.value}})}/></label>{edited.draft.sections.map((section,i)=><label key={i}>{section.title}<textarea disabled={working} rows={4} maxLength={10000} value={section.content} onChange={e=>queue.edit({...edited,draft:{...edited.draft!,sections:edited.draft!.sections.map((s,j)=>j===i?{...s,content:e.target.value}:s)}})}/></label>)}</div>:<><p className="preserve-lines">{edited.draft.logline}</p>{edited.draft.sections.map((s,i)=><p key={i} className="preserve-lines"><strong>{s.title}</strong><br/>{s.content}</p>)}</>}</details>}
-   {edited?.scene_outline&&<details hidden={!show('outline')} open={cards?true:undefined} id={`run-${id}-outline`} tabIndex={-1}><summary>Dàn cảnh · {edited.scene_outline.scenes.length} cảnh</summary><ol>{edited.scene_outline.scenes.map(s=><li key={s.id}><strong>{s.title}</strong><p className="preserve-lines">{s.action}</p></li>)}</ol></details>}
+   {!!edited?.scene_outline?.scenes.length&&<details hidden={!show('outline')} open={cards?true:undefined} id={`run-${id}-outline`} tabIndex={-1}><summary>Dàn cảnh · {edited.scene_outline.scenes.length} cảnh</summary><ol>{edited.scene_outline.scenes.map(s=><li key={s.id}><strong>{s.title}</strong><p className="preserve-lines">{s.action}</p></li>)}</ol></details>}
    {edited?.screenplay&&<div className="candidate-scenes" hidden={!showScript} id={`run-${id}-script`} tabIndex={-1}><h3>{cards?'Nội dung kịch bản':run?draftReaderHeading(run,state.saved):'Kịch bản nháp'}</h3>{edited.screenplay.scenes.map((scene,index)=><section key={scene.id} hidden={cards&&selectedTarget!=='script'&&selectedTarget!==`scene:${scene.id}`} id={`run-${id}-scene:${scene.id}`} tabIndex={-1} className="candidate-scene" data-candidate-scene={scene.id}>
      {editable?<><h4 className="script-heading">{index+1}. {scene.heading}</h4>
        {scene.blocks.map((block,blockIndex)=><div key={block.id}>
