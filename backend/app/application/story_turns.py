@@ -6,6 +6,7 @@ from app.application.outline_cuts import (
     CUT, NUMBERED_SCENE, STOP_BUTTON, action_cuts, author_texts, closing_quotes, cut_instructions, production_text,
 )
 from app.application.review_opposition import contains, normalized
+from app.application.screenplay_composition import sentences
 
 GUIDANCE = """
 Build one filmable cause and effect chain in the existing fields. Beginning.setup shows
@@ -66,7 +67,23 @@ def _before_cut(base, beat):
     return " ".join(filter(None, [prior, beat, base[pos:]]))
 
 
-def _closed_ending(ending, quote, author):
+# Count shared work, not names or generic scene vocabulary.
+WORK = re.compile(r"\b(?:tháo|nới|gỡ|chà|khâu|xỏ|đặt|buộc|kéo|mở|đóng|trượt)\b")
+
+
+def _repeat_work(line, base):
+    def actions(text):
+        body = re.sub(r"\b(?:xong|chiếc|cái|một) ", "", normalized(text))
+        return [(m[0], body[m.end():].strip().split(" ")[0].rstrip(".,!?")) for m in WORK.finditer(body)]
+
+    parts, prior = actions(line), actions(base)
+    verbs = [verb for verb, _ in prior]
+    # Require an object or complement in common too. The same verbs may act on different props.
+    return any(a in verbs and b in verbs[verbs.index(a) + 1:] and ((a, x) in prior or (b, y) in prior)
+               for (a, x), (b, y) in zip(parts, parts[1:]))
+
+
+def _closed_ending(ending, quote, author, completed=""):
     resolution, image = ending.resolution, ending.final_image or ""
     if quote in resolution:
         # Only a simultaneous, already visible state can precede a reserved line.
@@ -76,7 +93,7 @@ def _closed_ending(ending, quote, author):
             or re.search(r"\b(?:vẫn|nằm yên|đứng yên)\b", image, re.I)
             and not re.search(r"\b(?:sau|rồi|trả lời|đáp|gật|lắc)\b", image, re.I)) else ""
     elif quote in image:
-        before, cue = resolution, image
+        before, cue = ("" if _repeat_work(resolution, completed) else resolution), image
     else:
         # Use the author's cue rather than any unrelated ending supplied by the planner.
         cue = next((s for a in author for s in re.split(r"(?<=[.!?])\s+", a) if quote in s), quote)
@@ -94,8 +111,9 @@ def _closed_ending(ending, quote, author):
                 names = {m[0] for a in author for m in re.finditer(rf"\b{title} (\w+)", a) if m[1][0].isupper()}
                 if len(names) == 1:
                     name = names.pop()
-                    if name in prefix:
-                        state = prefix.split(name, 1)[0].rstrip(" ,")
+                    if speaker := re.search(rf"\b{re.escape(name)}\b", prefix, re.I):
+                        states = sentences(prefix[:speaker.start()].rstrip(" ,"))
+                        state = states[-1].rstrip(".") if states else ""
                         if (re.search(r"\b(?:nằm|vẫn|đứng yên)\b", state)
                                 and not _outside(state, author)):
                             before = (before + " " + state + ".").strip()
@@ -125,7 +143,15 @@ def story_sections(sections, plan, context, fixed, duration):
         reserved = [*questions, *(x for group in stops.values() for x in group)]
         if fixed:
             turn = _separate_response(turn, base, reserved)
-        duplicate = turn and contains(base, normalized(turn).rstrip(".!?"))
+        mixed = "Beginning" in fixed and "Ending" not in fixed and bool(questions)
+        duplicate = False
+        if mixed and turn:
+            fresh = [line for line in sentences(turn) if not _repeat_work(line, base)]
+            if fresh:
+                turn = " ".join(fresh)
+            else:
+                duplicate = True
+        duplicate = duplicate or (turn and contains(base, normalized(turn).rstrip(".!?")))
         if (outside or not turn or _outside(turn, author) or any(contains(turn, normalized(x).rstrip(".!?")) for x in reserved)
                 or normalized(turn) == normalized(plan.middle.escalation) or len(base) + len(turn) >= 10000):
             proposal = (f"{PENDING}. Giữ mốc đã chọn. Trước mốc đó, nhân vật nhận thấy gì "
@@ -135,5 +161,5 @@ def story_sections(sections, plan, context, fixed, duration):
         else:
             contents["Middle"] = base if duplicate else _before_cut(base, turn)
         if len(questions) == 1 and "Ending" not in fixed:
-            contents["Ending"] = _closed_ending(plan.ending, next(iter(questions)), author)
+            contents["Ending"] = _closed_ending(plan.ending, next(iter(questions)), author, base if mixed else "")
     return tuple(replace(s, content=contents[s.title]) for s in sections)
