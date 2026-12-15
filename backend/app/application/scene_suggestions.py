@@ -389,7 +389,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 if not issue:
                     preserved[number - 1] = candidate, transitions[candidate.id]
                 elif issue not in problem:
-                    problem += " " + issue
+                    problem += " " + issue.removeprefix(problem + " ")
             if preserved:
                 input_data["preserve_scenes"] = [i + 1 for i in preserved]
                 response_model = create_model("SameCountRetry", __base__=response_model,

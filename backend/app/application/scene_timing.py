@@ -1,5 +1,6 @@
 """Plan from the brief, freeze at outline approval, and read by source scene ID."""
 import re
+import unicodedata
 
 from app.application.film_duration import target_for
 
@@ -13,8 +14,8 @@ LOCK = re.compile(r"^(?:(?:ở|trong|sang) )?cảnh \w+[, :] *(?:dài |kéo dài
 
 
 def weight(action, purpose=""):
-    beats = {s.strip() for s in re.split(r"[.!?;\n]+", action.casefold()) if s.strip()}
-    text = ". ".join([*sorted(beats), purpose.casefold()])
+    beats = {s.strip() for s in re.split(r"[.!?;\n]+", unicodedata.normalize("NFC", action).casefold()) if s.strip()}
+    text = ". ".join([*sorted(beats), unicodedata.normalize("NFC", purpose).casefold()])
     return 1 + min(6, len(beats)) + sum(bool(re.search(rf"\b(?:{role})\b", text)) for role in ROLES)
 
 
@@ -27,7 +28,7 @@ def allocate(duration, count, requirements, scenes=()):
     for i, scope in enumerate(scopes):
         seconds = set()
         for line in scope:
-            if m := LOCK.match(line):
+            if m := LOCK.match(unicodedata.normalize("NFC", line)):
                 scale = 60 if m[2].lower() == "phút" else 1
                 if m[3] and (scale == 1 or int(m[3]) >= 60):
                     raise SceneCountConflict(f"Hãy kiểm lại số giây lẻ của cảnh {i+1}.")
@@ -54,7 +55,7 @@ def allocate(duration, count, requirements, scenes=()):
 
 
 def last_timed_scene(requirements):
-    return max((int(k) for k, lines in requirements.items() if any(LOCK.match(s) for s in lines)), default=0)
+    return max((int(k) for k, lines in requirements.items() if any(LOCK.match(unicodedata.normalize("NFC", s)) for s in lines)), default=0)
 
 
 def approved_seconds(outline):
