@@ -40,8 +40,10 @@ def scene_request(context):
         return "Create concise scenes " + count
     return (
         f"Develop visible actions across target_film_seconds {count} Follow scene_pacing when supplied. "
-        "Spend the middle on how an effort changes the next choice. Keep the original setting, "
-        "people, objects and cuts."
+        "Establish the required position of each object before the cut. Name the working part in motion "
+        "at each attempt and keep it distinct from anything held steady. Show the work in stages. "
+        "After resistance, show what changes in the next approach. When help is allowed, give each "
+        "person a concrete contribution before the result. Keep the original setting, people, objects and cuts."
     )
 
 
