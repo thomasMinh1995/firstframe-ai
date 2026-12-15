@@ -146,6 +146,37 @@ def story_cut_sources(context):
                                  for s in requirements.get("2", [])]
     return requirements, locks, low, high
 
+def _mixed_sections(context, scope, stop, quote):
+    """Split only a uniquely located action followed by the author's spoken ending."""
+    first = " ".join(scope[0])
+    middle = []
+    for text in scope[1]:
+        # An inline question belongs to the closing cue, never to both sections.
+        for line in sentences(text):
+            if quote in line:
+                break
+            middle.append(line)
+    second = " ".join(middle)
+    cue = next((c for c in HAND_STOPS if c.search(normalized(stop))), None)
+    lines = sentences(unicodedata.normalize("NFC", context.idea))
+    if cue and not SCENE_HEADING.search(context.idea):
+        stops = [i for i, line in enumerate(lines) if performed_hand_stop(cue, line)]
+        endings = [i for i, line in enumerate(lines) if quote in line]
+        if len(stops) == len(endings) == 1 and stops[0] + 1 < endings[0]:
+            i, end = stops[0], endings[0]
+            actor = normalized(stop).split()[0]
+            before = normalized(lines[i])
+            named = before.startswith(actor + " ")
+            pronoun = (i and contains(lines[i-1], actor)
+                       and re.match(r"(?:cô|anh|cậu) ", before))
+            if (named or pronoun) and not after_hand_stop([lines[i]], cue) and not re.search(
+                    r'["“”]', lines[i]):
+                start = int(bool(re.match(r"^phim ngắn .+?, tên ", lines[0], re.I)))
+                first = " ".join(lines[start:i+1])
+                second = " ".join(lines[i+1:end])
+    # The ending stays with _closed_ending so that the named speaker and state survive.
+    return {k: v for k, v in (("Beginning", first), ("Middle", second)) if 0 < len(v) <= 10000}
+
 
 def authored_plan_sections(context):
     requirements, locks, low, high = story_cut_sources(context)
@@ -153,6 +184,9 @@ def authored_plan_sections(context):
     if not cuts:
         return {}
     scope = [requirements.get(str(index), []) for index in range(1, low + 1)]
+    if (low == high == 2 and all(scope) and set(cuts) == {"1"} and len(cuts["1"]) == 1
+            and len(quotes := closing_quotes(context)) == 1):
+        return _mixed_sections(context, scope, cuts["1"][0], next(iter(quotes)))
     if low != high or low < 2 or not all(scope) or any(
         len(scene_action_cuts(cuts, index, low)) != 1 for index in range(1, low + 1)
     ):

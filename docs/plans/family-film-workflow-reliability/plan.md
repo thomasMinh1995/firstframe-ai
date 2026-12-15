@@ -18,7 +18,7 @@ Kiểm `python -m pytest -q tests/test_retry_scene_cut.py tests/test_pre_cut.py`
 
 Kiểm hai cảnh khóa và brief mở. Không suy số cảnh từ số phần kể chuyện. Mai dừng tay trước khi ba sang giúp ở cảnh hai. Truyền đúng người, trạng thái vật, hành động, câu kết và trật tự trong cả hai luồng.
 
-Kiểm `python -m pytest -q tests/test_family_story_turns.py tests/test_outline_cut_handoff.py`.
+Kiểm `python -m pytest -q tests/test_mixed_scene_cuts.py tests/test_family_story_turns.py tests/test_outline_cut_handoff.py`.
 
 ## 3. [#350](https://github.com/thomasMinh1995/firstframe-ai/issues/350) · Giữ nguyên cảnh đạt và kiểm lại điểm nối
 
@@ -55,3 +55,7 @@ Kiểm `python -m pytest -q tests/test_metric_v1.py tests/test_golden_run_eviden
 ## Tiến độ
 
 - Bước 1 · #329 · Nền `75915626dcbd23649fb2ad38f14c016aca7504d0`. 18/27 trượt trên dev, sau sửa 27/27 và 362 bài liên quan đạt. Toàn bộ backend trước lần rà khoảng trắng cuối đạt 2.698 bài, 1 bỏ qua. CI kiểm toàn bộ trên head.
+
+- [#455](https://github.com/thomasMinh1995/firstframe-ai/pull/455) · #329 · 9a2fe8ce8e91056f68087164dd25c59d7df46257 · Đã kiểm và squash vào dev. SHA 211b8c8b8eb3965cf278db492a270c53c07ba81e. CI 4/4 đạt. 18/27 đỏ trên dev, 27/27 xanh. Phát lại xác định đúng câu 6 của cả hai bản cũ và cả hai phép đối chứng đạt. 362 kiểm thử liên quan, mobile 50/50.
+
+- Bước 2 · #328 · Nền `211b8c8b8eb3965cf278db492a270c53c07ba81e`. 10/11 trượt trên dev. Sau sửa 11/11 và 260 bài liên quan đạt. Toàn bộ backend trước lần rà trùng thao tác cuối đạt 2.709 bài, 1 bỏ qua. CI kiểm lại trên head.
