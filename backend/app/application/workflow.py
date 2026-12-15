@@ -333,7 +333,12 @@ class LLMPlanningLayer(PlanningLayer):
         self._compact_context = compact_context
 
     def plan(self, reasoning: ReasoningArtifact, domain: DomainPlugin) -> PlanningArtifact:
-        locked_sections = _authored_plan_sections(reasoning)
+        from app.application.outline_cuts import authored_plan_sections
+        from app.application.story_turns import GUIDANCE, story_sections
+
+        author = _vietnamese_author(reasoning)
+        locked_sections = authored_plan_sections(author) if author else {}
+        duration = _planning_duration(reasoning)
         with progress_step("planning_context"):
             knowledge = None
             if not self._compact_context:
@@ -353,7 +358,9 @@ class LLMPlanningLayer(PlanningLayer):
                 input_text += ("\n\nThe following scene progression is already fixed by the author. Keep each event "
                                "in its assigned scene and use the time before each cut. Leave later responses open.\n"
                                + json.dumps(locked_sections, ensure_ascii=False))
-            if duration := _planning_duration(reasoning):
+            if author and (locked_sections or duration):
+                input_text += GUIDANCE
+            if duration:
                 input_text += (
                     f"\n\nAuthor duration in seconds: {duration.minimum}–{duration.maximum}. "
                     f"Plan for {duration.target} seconds. Use the time before each cut for a visible "
@@ -379,8 +386,9 @@ class LLMPlanningLayer(PlanningLayer):
         with progress_step("planning_structure"):
             output = _expect_output(result.output, _PlanningOutput)
             story_plan = output.story_plan
-            sections = tuple(replace(s, content=locked_sections[s.title]) if s.title in locked_sections else s
-                             for s in _structured_plan_sections(story_plan))
+            sections = tuple(_structured_plan_sections(story_plan))
+            if author:
+                sections = story_sections(sections, story_plan, author, locked_sections, duration)
             context = None
             if getattr(reasoning, "review_initial", False):
                 context = review_context(
@@ -752,14 +760,11 @@ def _planning_duration(reasoning):
     return film_duration(intent["idea"], intent["constraints"])
 
 
-def _authored_plan_sections(reasoning):
+def _vietnamese_author(reasoning):
     author = getattr(reasoning, "creator_context", "")
     if author and _is_vietnamese_language(_find_note(reasoning, "Target response language")):
         from app.api.schemas.projects import AuthorContext
-        from app.application.outline_cuts import authored_plan_sections
-
-        return authored_plan_sections(AuthorContext(**json.loads(author), pending_questions=[]))
-    return {}
+        return AuthorContext(**json.loads(author), pending_questions=[])
 
 
 def _reasoning_input(

@@ -15,3 +15,12 @@ Kiểm đỏ trước khi sửa rồi xanh trên cùng kỳ vọng bằng `pytho
 Phần nhập và xuất dùng chung film_duration và bài kiểm thử xuyên suốt. Gộp PR 4 dự kiến vào PR 3 cho #406, dự toán mới 460 dòng. Giữ SHA, nhánh và thân PR 3, không đổi giao diện dữ liệu. Đỏ trên dev bằng `python -m pytest -q tests/test_duration_handoff.py` khi trace thiếu mục tiêu hoặc dùng sai nguồn. Khi xanh, kiểm theo từng bước và tự động, chặn tiếp tục sai thời lượng, giữ lịch sử và PDF cũ. Giữ riêng dữ liệu thử nếu chưa có trace staging cho mã mới.
 
 **Rà trước PR** · Giới hạn đổi cùng mục tiêu và bản xuất. Kiểm tên trường trong ý tưởng tự do và giá trị của lựa chọn. Khi đổi mục tiêu, lưu Story plan cũ vào lịch sử, giữ dàn cảnh và kịch bản cho tới khi tác giả xác nhận bắt đầu lại. Kiểm cử chỉ, Tab và Enter trên [390 px](406-390.gif) và [320 px](406-320-09-nhan-ban.png). Dữ liệu giao diện từ Workspace, mẫu *Chiếc cúc áo* và fixture *Lá thư ngày mưa*. Dùng lại màu chữ, cảnh báo, nút và focus theo DESIGN.md. Trace kiểm bằng sink staging với mô hình giả. Sau squash cần đối chiếu trên VM.
+
+### PR 5 · #407 · [Mẫu](pr-5-body.md)
+
+`feat/plan-family-story-turns` → dev `afca2e37b91a13abb9620240017b41842d268b63`. Dự toán 395 dòng thêm và xóa. Giữ sự kiện và điểm dừng tác giả đã chốt. Lưu lựa chọn và hệ quả có căn cứ làm thay đổi quan hệ trước kết. Bản thiếu chất liệu hoặc cần mở rộng phải hỏi tác giả. Cùng một bản cho Critic và dàn cảnh. Đỏ khi phần thân bị ghi đè hoặc thiếu phản ứng vẫn được duyệt tự động.
+
+Kiểm đỏ trước khi sửa rồi xanh trên cùng kỳ vọng bằng `python -m pytest -q tests/test_family_story_turns.py`.
+
+[#451](https://github.com/thomasMinh1995/firstframe-ai/pull/451) · 9de34f1 · đủ 4 CI, squash afca2e3. #385 giữ nháp.
+#407 · Phát lại ngoại tuyến 6 hồ sơ 25be508. So với 12 đầu vào đã lưu, prompt mới thay đổi, không suy diễn đầu ra mới của model. Đối chiếu nội dung trước và sau từng mốc với thẻ gốc. Cả 6 đầu vào Critic khớp bản vừa lập. Hai ca hỏi ở cuối dừng ngay tại câu hỏi. Ca ba cảnh giữ phản ứng trước mốc ở cảnh giữa, bỏ phần lặp hành động khóa. Phần thân thiếu chất liệu dừng để tác giả sửa trước dàn cảnh.

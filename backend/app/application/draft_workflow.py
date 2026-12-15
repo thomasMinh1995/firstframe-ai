@@ -226,6 +226,9 @@ def _execute(store, project_id, run_id, providers, trace):
         if cancelled():
             return
         if p.scene_outline is None:
+            from app.application.story_turns import pending_turn
+            if reason := pending_turn(p.draft):
+                raise SceneSourceConflict(reason)
             p.scene_outline = SceneOutline(id=str(uuid4()), version=1, scenes=[], source=ScenePlanSource(
                 workflow_trace_id=p.workflow_trace_id,
                 id=str(uuid4()), project_revision=run["source_revision"], version_id="current",

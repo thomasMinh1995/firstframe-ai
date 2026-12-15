@@ -389,26 +389,30 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None):
 
 
 def align_production_scene_count(draft, context, language):
+    for section in draft.sections:
+        if section.title == "Production Notes":
+            section.content = production_text(section.content, context, language)
+    return draft
+
+
+def production_text(text, context, language):
     low, high = scene_count_bounds(context)
     if (low, high) == (1, 60):
-        return draft
+        return text
     empty = context.model_copy(update={"constraints": [], "clarifications": []})
-    for section in draft.sections:
-        if section.title != "Production Notes":
+    lines = re.split(r"(?<=[.!?])\s+|\n+", text)
+    compatible = []
+    for line in lines:
+        try:
+            notes_low, notes_high = scene_count_bounds(empty.model_copy(update={"idea": line}))
+        except SceneCountConflict:
             continue
-        lines = re.split(r"(?<=[.!?])\s+|\n+", section.content)
-        compatible = []
-        for line in lines:
-            try:
-                notes_low, notes_high = scene_count_bounds(empty.model_copy(update={"idea": line}))
-            except SceneCountConflict:
-                continue
-            if max(low, notes_low) <= min(high, notes_high):
-                compatible.append(line)
-        if len(compatible) != len(lines):
-            if language == "Vietnamese":
-                specification = f"Đúng {low} cảnh." if low == high else f"Từ {low} đến {high} cảnh."
-            else:
-                specification = f"Exactly {low} scenes." if low == high else f"{low}–{high} scenes."
-            section.content = " ".join([specification, *compatible]).strip()
-    return draft
+        if max(low, notes_low) <= min(high, notes_high):
+            compatible.append(line)
+    if len(compatible) != len(lines):
+        if language == "Vietnamese":
+            specification = f"Đúng {low} cảnh." if low == high else f"Từ {low} đến {high} cảnh."
+        else:
+            specification = f"Exactly {low} scenes." if low == high else f"{low}–{high} scenes."
+        return " ".join([specification, *compatible]).strip()
+    return text
