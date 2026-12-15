@@ -2,8 +2,9 @@
 from dataclasses import dataclass
 import re
 
-WORDS = {"hai": 2, "ba": 3, "two": 2, "three": 3}
-AMOUNT = r"(?:[0-9]{1,4}|hai|ba|two|three)"
+WORDS = {"hai": 2, "ba": 3, "bốn": 4, "năm": 5, "sáu": 6, "bảy": 7,
+         "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7}
+AMOUNT = r"(?:[0-9]{1,4}|" + "|".join(WORDS) + ")"
 DURATION = re.compile(
     rf"(?P<min>{AMOUNT})(?:\s*(?:[-–—]|đến|tới|to)\s*(?P<max>{AMOUNT}))?"
     r"\s*(?P<unit>phút|giây|minutes?|seconds?)\b"
@@ -35,26 +36,36 @@ class FilmDuration:
         return seconds + (index < remainder)
 
 
+def target_for(source):
+    return film_duration(source.idea, source.constraints)
+
+
 def film_duration(idea: str, constraints: list[str]) -> FilmDuration | None:
     def interval(match):
         first = match["min"].casefold()
         last = (match["max"] or first).casefold()
         low, high = (WORDS[value] if value in WORDS else int(value) for value in (first, last))
         scale = 60 if match["unit"].casefold() in {"phút", "minute", "minutes"} else 1
-        extra = int(match["remainder"] or 0) if scale == 60 and not match["max"] else 0
+        if match["remainder"] and (scale != 60 or match["max"]):
+            return None
+        extra = int(match["remainder"] or 0)
         low, high = low * scale + extra, high * scale + extra
-        return FilmDuration(low, high) if 120 <= low <= high <= 180 else None
+        return FilmDuration(low, high) if 120 <= low <= high <= 420 else None
 
     explicit = []
     inferred = []
-    for text in [idea, *constraints]:
+    for index, text in enumerate([idea, *constraints]):
         label = EXPLICIT.match(text)
+        if label and index:
+            value = text[label.end():].strip().removesuffix(".").strip()
+            match = DURATION.fullmatch(value)
+            if not match or not (duration := interval(match)):
+                return None
+            explicit.append(duration)
+            continue
         for match in DURATION.finditer(text):
             prefix = text[:match.start()]
-            if label and label.end() == match.start():
-                if duration := interval(match):
-                    explicit.append(duration)
-            elif FILM.search(prefix) or START.fullmatch(prefix):
+            if (label and label.end() == match.start()) or FILM.search(prefix) or START.fullmatch(prefix):
                 if duration := interval(match):
                     inferred.append(duration)
     values = explicit or inferred

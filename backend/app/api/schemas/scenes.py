@@ -42,6 +42,7 @@ class StartSceneOutline(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     revision: int = Field(ge=0)
+    replace_outline_id: SceneId | None = None
     # Current means the saved draft, never a client-supplied source snapshot.
     source_version_id: str = Field(default="current", min_length=1, max_length=100)
 

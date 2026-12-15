@@ -12,6 +12,7 @@ from app.api.schemas.screenplays import ScreenplayEdit
 from app.api.schemas.scenes import SceneId
 from app.api.schemas.draft_runs import DraftRunResponse
 from app.application import draft_workflow as workflow
+from app.application.film_duration import target_for, film_duration, EXPLICIT
 from app.application.workflow_tracing import draft_trace_id, milestone
 from app.application import draft_progress as progress
 from app.application.draft_run_store import DraftRunStore, active_run
@@ -117,6 +118,11 @@ def start(project_id: str, request: Start, http_request: Request):
             raise HTTPException(422, "Hãy nhập ý tưởng trước khi tạo bản nháp.")
         if request.revision_instructions and len(p.constraints) >= 20:
             raise HTTPException(422, "Hãy gộp bớt giới hạn trước khi thêm yêu cầu cấu trúc mới.")
+        if request.revision_instructions:
+            extra = request.revision_instructions
+            if ((EXPLICIT.match(extra) and not film_duration("", [extra]))
+                    or film_duration(p.idea, [*p.constraints, extra]) != target_for(p)):
+                raise HTTPException(422, "Đổi thời lượng trong Chất liệu trước khi tạo bản mới.")
         resolve_response_language(p.idea, p.response_language)
         check_ai_usage(http_request)
         selected = providers()
@@ -209,6 +215,7 @@ def edit_candidate(project_id: str, run_id: SceneId, request: CandidateEdit):
 def resume(project_id: str, run_id: SceneId, request: Continue):
     with projects.project_errors():
         selected = providers()
+        current = projects.load_project(project_id)
         def claim(r):
             if r["candidate_revision"] != request.candidate_revision or r["status"] not in ("needs_input", "partial", "failed", "interrupted") or r["adopted_revision"] is not None:
                 raise ProjectConflict
@@ -216,6 +223,8 @@ def resume(project_id: str, run_id: SceneId, request: Continue):
             if reason:
                 raise HTTPException(409, progress.CONTINUE_MESSAGES[reason])
             p = ProjectResponse.model_validate(r["candidate"])
+            if target_for(current) != target_for(p):
+                raise HTTPException(409, "Thời lượng đã đổi. Mở lại bản đang tạo hoặc bắt đầu lượt mới.")
             if request.answers is not None:
                 if r["status"] != "needs_input" or p.analysis is None or len(request.answers) != len(p.analysis.missing_information) or any(len(a) > 2000 for a in request.answers):
                     raise HTTPException(422, "Câu trả lời không khớp câu hỏi của lượt này.")

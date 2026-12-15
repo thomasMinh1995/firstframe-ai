@@ -57,7 +57,7 @@ export type Project = {
   scene_proposals?: SceneProposal[]; applicable_scene_proposal_ids?: string[];
   pending_staging_use?: StagingUse; pending_staging_edits?: Record<string, string>;
   pending_scene_proposal_id?: string; pending_scene_previews?: Record<string, Scene[]>;
-  scene_source_is_current?: boolean; scene_handoff?: SceneHandoff | null;
+  scene_target_changed?: boolean; scene_source_is_current?: boolean; scene_handoff?: SceneHandoff | null;
 };
 export type ProjectSummary = Pick<Project, "id" | "title" | "updated_at">;
 const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";

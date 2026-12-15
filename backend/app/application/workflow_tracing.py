@@ -14,6 +14,7 @@ from uuid import uuid4
 
 from pydantic_core import to_json
 
+from app.application.film_duration import target_for
 from app.application.ai_provider import ProviderUnavailableError, response_schema, strict_json_instructions
 from app.application.trace_policy import allowed_endpoint, export_fields, exporter, workflow_enabled
 from app.runtime import profile, release
@@ -142,7 +143,7 @@ def fingerprints(**values):
 
 
 @contextmanager
-def action(name, trace_id=None, *, status="completed", attempt=None, **values):
+def action(name, trace_id=None, *, status="completed", attempt=None, timing=None, script=None, **values):
     parent = _current_trace.get()
     if not workflow_enabled() or not (trace_id or parent):
         yield PlanTrace()
@@ -169,6 +170,17 @@ def action(name, trace_id=None, *, status="completed", attempt=None, **values):
         _current_trace.reset(token)
         status = trace.result or status
         metadata = {"status": status, "attempt": attempt, **fingerprints(**{**values, **trace.evidence})}
+        if script is not None:
+            timing = script.source_outline.source.context
+        if timing is not None and (duration := target_for(timing)):
+            metadata.update(target_film_seconds=duration.target, target_min_seconds=duration.minimum,
+                            target_max_seconds=duration.maximum)
+            if script is not None:
+                for index, scene in enumerate(script.scenes):
+                    if scene.id == values.get("scene"):
+                        metadata.update(scene_number=index + 1,
+                                        target_scene_seconds=duration.scene_seconds(index, len(script.scenes)))
+                        break
         failed = status in ("blocked", "failed", "interrupted", "partial")
         update_trace(trace.span, metadata=metadata, level="ERROR" if failed else "DEFAULT")
         _end(trace.span)
@@ -196,7 +208,8 @@ def trace_saved_plan(generation, *, checkpoint=False):
         trace.critic_status = generation.critic_status
         if checkpoint:
             if workflow_enabled():
-                milestone("plan_checkpoint_saved", value=getattr(generation, "draft", generation))
+                milestone("plan_checkpoint_saved", timing=getattr(generation, "context", None),
+                          value=getattr(generation, "draft", generation))
             else:
                 trace_step("plan_checkpoint_saved", output=generation.model_dump(mode="json"))
 

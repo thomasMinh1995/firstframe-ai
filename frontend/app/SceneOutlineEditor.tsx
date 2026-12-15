@@ -26,7 +26,7 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
   project: Project; saved: Project; dirty: boolean; sourceDirty: boolean;
   sourceTarget: OutlineSourceTarget | null; onReturnToScreenplay?: () => void;
   onOpenSource: (target: ScreenplaySourceTarget) => void;
-  onChange: (outline: SceneOutline, proposalId?: string | null, stagingUse?: StagingUse | null) => void; onStart: (versionId: string) => void;
+  onChange: (outline: SceneOutline, proposalId?: string | null, stagingUse?: StagingUse | null) => void; onStart: (versionId: string, replaceId?: string) => void;
   onPrepare: () => void;
   onSave: () => void;
   onStagingEdit: (id: string, text: string) => void; onDiscardIdea: (proposalId: string, ideaId: string) => void;
@@ -189,6 +189,15 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
       <button type="button" disabled={!sourceDraft} onClick={() => onStart(sourceVersion?.id ?? "current")}>
         {dirty ? "Lưu thay đổi và bắt đầu dàn cảnh" : "Bắt đầu dàn cảnh từ bản đã chọn"}</button>
     </div> : <>
+      {saved.scene_target_changed && <div className="scene-start">
+        <p>Thời lượng của dàn cảnh khác Chất liệu. {saved.draft
+          ? "Bạn có thể bắt đầu lại từ Story plan đang lưu." : "Hãy tạo Story plan cho thời lượng mới."}</p>
+        {saved.draft && <button type="button" disabled={dirty} onClick={() => {
+          if (window.confirm("Giữ dàn cảnh và kịch bản cũ trong lịch sử, rồi mở dàn cảnh trống theo thời lượng mới?")) {
+            onStart("current", outline.id);
+          }
+        }}>Tạo lại dàn cảnh theo thời lượng mới</button>}
+      </div>}
       {needsComparison && <SourceComparison summary="Cần đối chiếu · Cả bản dàn cảnh" changes={changes} onOpen={onOpenSource} />}
       <div className="scene-heading scene-list-heading">
         <h3>Danh sách cảnh {!!outline.scenes.length && <small>{outline.scenes.length} cảnh</small>}</h3>

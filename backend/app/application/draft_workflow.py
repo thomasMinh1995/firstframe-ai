@@ -130,7 +130,7 @@ def _execute(store, project_id, run_id, providers, trace):
     run = store.get_run(project_id, run_id)
     p = ProjectResponse.model_validate(run["candidate"])
     p.workflow_trace_id = draft_trace_id(project_id, run_id) if workflow_enabled() else None
-    milestone("resume" if run["candidate_revision"] else "brief", value=[p.idea, p.constraints, p.answers])
+    milestone("resume" if run["candidate_revision"] else "brief", timing=p, value=[p.idea, p.constraints, p.answers])
 
     def checkpoint(step, *, completed=None, active=(), **updates):
         def keep(r):
@@ -191,7 +191,7 @@ def _execute(store, project_id, run_id, providers, trace):
                     sections=[dict(title=s.title, purpose=s.purpose, content=s.content) for s in plan.sections])
                 p.draft_provenance = ai_draft(p.draft)
                 checkpoint("plan_review", completed={"plan": None}, active=("plan_review",))
-                milestone("plan_applied", status="applied", value=p.draft)
+                milestone("plan_applied", status="applied", timing=p, value=p.draft)
             try:
                 planned_run = service.plan(p.idea, p.creator_answers(), _constraints(p), p.response_language,
                     on_planned=None if retry_critic else planned, structured_review=True,
@@ -244,7 +244,7 @@ def _execute(store, project_id, run_id, providers, trace):
             p.scene_outline.provenance = {k: TextProvenance(origin="ai_proposal") for k in scene_fields(proposal.scenes)}
         if p.screenplay is None:
             problem = outline_cut_problem(p.scene_outline.source.context, p.scene_outline.scenes)
-            milestone("cut_check", value=p.scene_outline.scenes, status="blocked" if problem else "completed")
+            milestone("cut_check", timing=p, value=p.scene_outline.scenes, status="blocked" if problem else "completed")
             if problem:
                 raise SceneSourceConflict(problem)
             p.screenplay = Screenplay(id=str(uuid4()), version=1, source_revision=p.revision,
@@ -252,14 +252,14 @@ def _execute(store, project_id, run_id, providers, trace):
                 scenes=[ScriptScene(id=str(uuid4()), source_scene_id=s.id, heading=s.title) for s in p.scene_outline.scenes])
             checkpoint("write", completed={"outline": p.scene_outline.id},
                        total_scenes=len(p.scene_outline.scenes))
-            milestone("outline_applied", value=p.scene_outline.scenes, status="applied")
+            milestone("outline_applied", timing=p, value=p.scene_outline.scenes, status="applied")
         for index, scene in enumerate(p.screenplay.scenes):
             if scene.blocks:
                 continue
             if cancelled():
                 return
             checkpoint("write", active=(f"write:{scene.id}",))
-            with action("writer", scene=scene.id):
+            with action("writer", scene=scene.id, script=p.screenplay):
                 result = write_scene(ScreenplayProposal(id=str(uuid4()), created_at=now(),
                     source_revision=p.revision, source_content=p.content_key(), source_screenplay=p.screenplay.model_copy(deep=True),
                     source_outline=p.scene_outline, target_scene_id=scene.id, prompt_version=WRITING_PROMPT_VERSION),
@@ -268,7 +268,7 @@ def _execute(store, project_id, run_id, providers, trace):
             p.screenplay.provenance.update({k: TextProvenance(origin="ai_proposal") for k in scene_fields([result.scene], True)})
             checkpoint("write", completed={f"write:{scene.id}": scene.id},
                        completed_scenes=sum(progress.valid_scene(s) for s in p.screenplay.scenes))
-            milestone("scene_applied", value=result.scene, status="applied", scene=scene.id)
+            milestone("scene_applied", script=p.screenplay, value=result.scene, status="applied", scene=scene.id)
         # Text is durable and readable before optional reviews begin.
         checkpoint("review", completed={"draft": p.screenplay.id})
         if not cancelled():
