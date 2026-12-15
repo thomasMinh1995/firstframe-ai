@@ -18,7 +18,7 @@ PAIR = re.compile(
 STOP = re.compile(rf"(?:kết|cắt|dừng) (?:ngay )?khi {ACTOR} dừng {MOVE} {OBJECT}(\w+)\b")
 AFTER = re.compile(r"^chỉ ([\w ]+?) sau khi ([\w ]+)")
 PENDING = re.compile(r"\b(?:chưa|không|sắp|sẽ|định|chuẩn bị|muốn|nói|hỏi|chờ|dừng|để)\b")
-ADVERB = r"(?:(?:chậm rãi|nhẹ nhàng|khẽ|bắt đầu|vừa|liền|đã|lại|thử|dùng (?:hai )?tay|nhẹ|mạnh) )*"
+ADVERB = r"(?:(?:chậm rãi|nhẹ nhàng|khẽ|bắt đầu|vừa|liền|đã|lại|thử|dùng (?:hai tay|tay(?: kia| còn lại)?)|nhẹ|mạnh) )*"
 
 # A request in the opening and the following scene's explicit consent belong to different beats.
 ASK = re.compile(r"^([\w ]+?)(?:, \d+ tuổi,)? (?:nhờ|đề nghị|xin(?: phép)?) (ba|bố|mẹ|cha) cho (\w+)\b")

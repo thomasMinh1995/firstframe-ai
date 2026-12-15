@@ -376,7 +376,11 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             return proposal.model_copy(update={"scenes": candidates, "transitions": transitions,
                 "status": "ready", "model": result.model, "prompt_version": PROMPT_VERSION})
         milestone("cut_check", attempt=attempt + 1, status="blocked", value=candidates)
-        if not attempt and proposal.mode == "list" and bounds[0] <= len(candidates) <= bounds[1]:
+        if attempt:
+            if normalized(problem) == normalized(input_data["handoff_feedback"]):
+                raise SceneCountConflict("Lỗi lặp lại sau khi thử sửa. " + problem)
+            raise SceneCountConflict(problem)
+        if proposal.mode == "list" and bounds[0] <= len(candidates) <= bounds[1]:
             # Only merge retries at fixed positions. Recheck the whole result above.
             for number, candidate in enumerate(candidates, 1):
                 if number == reviewer_scene or (speaker_error and number == len(candidates)):
@@ -396,6 +400,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                                             for scene in candidates]
         request = replace(request, input_text=json.dumps(input_data, ensure_ascii=False),
                           instructions=request.instructions + "\nRepair the previous candidate using handoff_feedback. "
+                          "For each overrun, revise the identified line to end on the exact author's beat. "
+                          "Omit subsequent gestures even within that same sentence. Do not copy feedback into scenes. "
                           "Keep preserve_scenes unchanged, including transitions. Keep order and diacritics. "
                           "Check the named actor, first attempt and reaction in order. Include the required start before a stop. "
                           "Keep the original character names, setting and quantities. Never bring a later scene's answer or "
