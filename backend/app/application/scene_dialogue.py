@@ -175,7 +175,44 @@ def spoken_offer(text, speaker, source, slot):
     return "Đ" + echo[1][1:]
 
 
-def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False):
+def across_gesture(prior, speaker, slot, source):
+    # A required exchange is validated as a pair. Cooperation can replace its own lead later.
+    if len(prior) != 1 or source["required_coordination_after_action"]:
+        return False
+    if any(str(i) in source["cooperation"] for i in (slot - 1, slot)):
+        return False
+    return prior[0]["speaker"] != speaker and not REPLY.match(normalized(prior[0]["text"]))
+
+
+def failed_attempt(words, speaker, voice, previous_actions):
+    """A first-person complaint about a visible failure, never an offer to repeat it."""
+    if voice not in FAMILY or not previous_actions:
+        return False
+    line = re.fullmatch(
+        rf"(?:(?:cái|chiếc) ([\w -]+) này (?:cứng|chặt) quá nên )?{voice} "
+        rf"({WORK.pattern}) (?:mãi|hoài|mấy lần) (?:mà )?không được[.!]?", words)
+    if not line or tasks(words) != {line[2]}:
+        return False
+    # Bind the attempt to its subject and the obstruction to the same object.
+    attempt = re.compile(
+        rf"^{re.escape(normalized(speaker))} (?:(?:thở dài|hít sâu|cúi xuống) (?:và|rồi) )?"
+        rf"(?:thử |dùng tay )?{line[2]} (.+)")
+    prior = [normalized(s) for block in previous_actions for s in sentences(block)]
+    for action, result in zip(prior, prior[1:]):
+        performed = attempt.match(action)
+        obstruction = re.match(r"^([\w -]+?) (?:vẫn )?(?:bị )?(?:kẹt|mắc)\b", result)
+        if not performed or not obstruction or re.search(r"\b(?:không|chưa|sẽ|sắp|định)\b", obstruction[1]):
+            continue
+        target = re.split(r" (?:thêm |một )?lần\b", performed[1])[0].rstrip(".")
+        subject = obstruction[1]
+        if not (contains(target, subject) or (len(target.split()) >= 2 and contains(subject, target))):
+            continue
+        if not line[1] or (contains(subject, line[1]) and contains(target, line[1])):
+            return True
+    return False
+
+
+def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False, prior=(), previous_actions=()):
     speaker, text = turn["speaker"], turn["text"]
     words = normalized(text)
     voice = source["speaker_self_references"].get(speaker)
@@ -186,7 +223,12 @@ def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False):
         return False
     if any(contains(words, normalized(name)) for name in source["allowed_cast"] if " " in name or normalized(name) not in FAMILY):
         return False
-    if (not previous and REPLY.match(words)) or (previous and previous[-1]["speaker"] == speaker):
+    if not previous and REPLY.match(words):
+        if not across_gesture(prior, speaker, slot, source):
+            return False
+        if voice in {"ba", "bố", "cha", "mẹ"} and re.match(r"^(?:dạ|vâng),? con\b", words):
+            return False
+    if previous and (previous[-1]["speaker"] == speaker or REPLY.match(normalized(previous[0]["text"]))):
         return False
     if len(previous) >= 2:
         return False
@@ -201,8 +243,12 @@ def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False):
             return False
     elif not addressed_request(words, speaker, voice, address, source["allowed_cast"], next_action):
         return False
+    if not required:
+        words = REPLY.sub("", words).lstrip(",.!… ")
     if not required and narrates(words, voice, next_action):
         return False
+    if work and not required and re.search(r"\b(?:mãi|hoài|mấy lần) (?:mà )?không được\b", words):
+        return failed_attempt(words, speaker, voice, previous_actions)
     if work and not required and not work <= upcoming(next_action):
         return False
     if work and re.search(r"\b(?:đã|xong|rồi đấy)\b", words):

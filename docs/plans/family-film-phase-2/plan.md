@@ -34,3 +34,12 @@ Kiểm đỏ trước khi sửa rồi xanh trên cùng kỳ vọng bằng `pytho
 [#452](https://github.com/thomasMinh1995/firstframe-ai/pull/452) · 5d431f4 · 4/4 CI, squash 2e544e9.
 #408 · Bước 07 và 08 dùng chung dàn cảnh và bộ kiểm trước Writer, gộp hai mẫu 6 và 7. Mục tiêu trước sinh là dự kiến. Sau duyệt, dùng số giây tính theo hành động và ID cảnh. Không suy thời lượng thực từ phân bổ. Với brief thiếu chất liệu, giữ câu hỏi của #407.
 Phát lại 3 request và đối chứng. 3 ứng viên bị chặn, đối chứng qua. Kiểm cả từng cảnh. Một phát hiện thêm ngoài đáp án là thiếu quan sát trước khi chuyển vật. Giữ nguyên bộ v1. Đầu ra chưa ghép câu do hệ thống chèn là unverified, xác nhận lần nữa sau ghép. Lưu riêng kết quả QA.
+
+### PR 8 · #357 · [Mẫu](pr-8-body.md)
+
+`fix/keep-replies-across-scene-actions` → dev `99277cf24ef8e68a188fdd24c68751a7b0ab8dd4`. Dự toán 335 dòng thêm và xóa. Gộp bước 09 và 10 trong cùng bộ phát triển nhịp của Writer. Giữ lượt đáp hợp vai cách một cử chỉ, kiểm hồi tưởng có căn cứ, giảm ánh nhìn lặp mà vẫn giữ nguyên hành động tác giả. Phát lại hai ca, ghi từng câu thoại, đọc diễn mô phỏng, đối chiếu mốc theo v1.
+
+Kiểm đỏ trước khi sửa rồi xanh trên cùng kỳ vọng bằng `python -m pytest -q tests/test_response_beats.py`.
+
+[#453](https://github.com/thomasMinh1995/firstframe-ai/pull/453) · 97f884e · 4/4 CI, squash 99277cf.
+#357 · Gộp mẫu 8 và 9. Cùng lượt phát lại hai cảnh kiểm cả thoại lẫn nhịp lặp. 14/30 kiểm thử mới trượt trên dev, 30/30 đạt sau sửa. Đối chiếu chi tiết trong [phiếu PR](pr-8-body.md). Phiếu đọc của Codex theo metric v1 tách biệt với việc dò nguyên văn. Hai phim giữ 4/4 điểm dừng, cùng thiếu thời lượng. Chưa có hai phiếu người đọc độc lập. Không thay đổi đáp án hay lấy thời lượng giao cho cảnh làm thời gian diễn thực.
