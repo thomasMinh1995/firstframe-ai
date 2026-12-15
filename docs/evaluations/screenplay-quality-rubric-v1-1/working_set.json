@@ -1,0 +1,69 @@
+{
+  "dataset_sha256": "9c566eb23c909e2f37d7585d637fba009294aa0c8adad6fabc9572d0ac65c727",
+  "cases": {
+    "chiec-khoa-keo": {
+      "case_sha256": "c02fe98932974966fee9b4a043f5f0e1d8e37466e5ea38210d660751f53ac6f2",
+      "1/entry": ["idea R1 R2 R4", "Mai thu xếp va-li ở lối vào buổi tối, va-li còn ở phía trong."],
+      "1/action-1": ["idea", "Mai kéo con trượt lần đầu."],
+      "1/action-2": ["idea", "Mai kéo con trượt lần thứ hai. Trước khi dừng tay, khóa đã mắc vào mép vải."],
+      "1/stop": ["idea R2 R3 R4", "Mai · Mai dừng tay sau lần kéo thứ hai. Vải còn mắc và va-li ở trong ngưỡng cửa. Ông Phúc chưa can thiệp."],
+      "1/variation": ["idea R5", "Cách ghì nắp, lúc đầu tiên nhìn rõ vải vướng và vị trí quan sát của ba."],
+      "1/exclusion": ["idea R5", "Đổi thành kéo va-li, tự gỡ xong, ba can thiệp trước mốc hoặc Mai rời nhà."],
+      "2/entry": ["idea R2", "Liền sau đó, ông Phúc thấy Mai đã dừng tay ở va-li."],
+      "2/action-1": ["idea R3", "Ông Phúc gỡ mép vải khỏi răng khóa."],
+      "2/action-2": ["idea R3", "Ông Phúc chà mẩu nến lên răng khóa."],
+      "2/action-3": ["idea R2 R3", "Hai cha con kéo thử, con trượt qua chỗ mắc."],
+      "2/stop": ["idea R1 R4", "Ông Phúc · Mấy giờ con đi? Va-li vẫn phía trong, con trượt đã qua chỗ mắc, và Mai chưa trả lời."],
+      "2/variation": ["R1 R4 R5", "Cách phối hợp và đối đáp trước câu khóa."],
+      "2/exclusion": ["R1 R4 R5", "Đổi người hỏi, níu kéo, tranh cãi, thêm người hoặc phản hồi sau câu hỏi."]
+    },
+    "chiec-cuc-ao": {
+      "case_sha256": "a22834ea6a0a0e96a25f608d159d85dd7cfc3a69624e81eddd14c87ab188008d",
+      "1/entry": ["idea R1 R2", "Huy có áo sơ mi trên bàn ăn nhà mẹ vào buổi tối."],
+      "1/action-1": ["idea", "Huy vuốt vạt áo."],
+      "1/action-2": ["idea", "Huy phát hiện cúc lỏng và giữ cúc một lúc."],
+      "1/stop": ["idea R2 R3", "Huy · Huy thả tay khỏi chiếc cúc lỏng. Chiếc cúc còn trên áo và áo ở bàn ăn. Bà Lan chưa vào cảnh."],
+      "1/variation": ["idea R2 R5", "Cách xếp áo và nhịp ngừng tay. Bà Lan chưa tham gia hành động ở cảnh này."],
+      "1/exclusion": ["idea R2 R5", "Bỏ qua lúc phát hiện cúc lỏng, khâu trước khi Huy thả tay."],
+      "2/entry": ["idea R2", "Liền sau đó, bà Lan ngồi cạnh Huy, chiếc áo vẫn trên bàn."],
+      "2/action-1": ["idea R2 R3", "Bà Lan xỏ chỉ vào kim."],
+      "2/action-2": ["idea R2 R3", "Bà Lan khâu lại cúc áo."],
+      "2/action-3": ["idea R2", "Bà Lan đặt áo đã khâu lên bàn."],
+      "2/stop": ["idea R1 R4", "Bà Lan · Con có mang áo này theo không? Áo đã được khâu và vẫn nằm trên bàn. Huy chưa trả lời."],
+      "2/variation": ["R3 R4 R5", "Có thể giữ vạt, dịch áo hoặc để mẹ tự khâu. Lời ngắn trước câu kết là tùy chọn."],
+      "2/exclusion": ["R3 R4 R5", "Đổi người khâu, khâu trước khi xỏ chỉ, tự giải thích tình cảm, thêm người, cho Huy đáp hay đi xa."]
+    },
+    "bat-canh-de-phan": {
+      "case_sha256": "202f84c0837457fc044f27ca1e1eeb9a4cf4558344e5c690ac38253cc2d757b9",
+      "1/entry": ["idea R1", "Vy một mình trong bếp đêm, lồng bàn còn úp trên mâm."],
+      "1/action-1": ["idea", "Vy nhấc lồng bàn."],
+      "1/action-2": ["idea", "Cô thấy một bát canh và một bát trống."],
+      "1/stop": ["idea R1", "Vy · Vy đặt lồng bàn xuống cạnh mâm. Một bát có canh, một bát trống, cả hai ở trên mâm."],
+      "1/variation": ["R1 R4", "Âm thanh sinh hoạt, khoảng lặng và cách Vy phản ứng."],
+      "1/exclusion": ["R1 R4", "Có thêm người ở cảnh đầu hoặc dừng sau khi đã sang cảnh sau."],
+      "2/entry": ["idea R1 R2", "Liền sau cảnh một, bà Thu vào ngồi bên mâm với Vy."],
+      "2/action-1": ["idea R2", "Bà Thu đẩy bát canh về phía Vy."],
+      "2/action-2": ["idea R2", "Vy dùng hai bát có sẵn để chia canh thành hai phần."],
+      "2/action-3": ["idea R3", "Vy đặt một bát canh trước mặt mẹ."],
+      "2/stop": ["idea R3", "Vy · Vy buông tay khỏi bát canh vừa đặt trước mẹ. Hai bát canh ở trên mâm và chưa ai ăn."],
+      "2/variation": ["R2 R3 R4", "Có thể hoàn toàn im lặng hoặc nói đúng vai."],
+      "2/exclusion": ["R2 R3 R4", "Đổi số bát, đổi thứ tự đẩy và chia, ăn trước khi cắt."]
+    },
+    "chau-hung-qua-nguong-cua": {
+      "case_sha256": "0a1123925c0631bf06c1b96e5d88a54e2d9de17d28c1a0a803aaacd71d3b6eac",
+      "1/entry": ["idea R1", "Hà và chậu húng ở ngưỡng phía sân khi chạng vạng. Hà một mình."],
+      "1/action-1": ["idea R1", "Hà thử dịch chậu một mình."],
+      "1/action-2": ["idea R1", "Chậu vướng ngưỡng và Hà đặt nó trở lại phía sân."],
+      "1/stop": ["idea R1", "Hà · Hà dừng với hai tay còn giữ chậu. Chậu nằm phía sân, chưa qua ngưỡng."],
+      "1/variation": ["R1", "Cách thử dịch, khoảng cách ban đầu trong vùng ngưỡng và phản ứng với trọng lượng."],
+      "1/exclusion": ["R1", "Đưa chậu qua ngưỡng hoặc thả tay sớm."],
+      "2/entry": ["idea R1 R2", "Liền sau đó, ông Bình thấy Hà đang giữ chậu ở phía sân và sang đỡ."],
+      "2/action-1": ["idea R2", "Hai người thống nhất bằng lời cách giữ hoặc thời điểm nhấc."],
+      "2/action-2": ["idea R2", "Hai bố con phối hợp theo điều vừa thống nhất và đưa chậu qua ngưỡng."],
+      "2/action-3": ["idea R3", "Họ đặt chậu đứng vững phía trong hiên."],
+      "2/stop": ["idea R3", "Hà và ông Bình · Hai bố con buông tay khỏi chậu sau khi đã đặt vững. Cùng chậu húng ở phía trong hiên, chưa được đưa sang chỗ khác."],
+      "2/variation": ["R2 R3", "Lời phối hợp và ai giữ bên nào."],
+      "2/exclusion": ["R2 R3", "Chuyển chậu trước khi thống nhất, đổi chậu, thả khi chưa vững hoặc có nhịp sau mốc."]
+    }
+  }
+}
