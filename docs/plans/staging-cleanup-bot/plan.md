@@ -43,7 +43,7 @@ Mỗi nhánh phụ thuộc bắt đầu sau khi task trước được squash v�
 
 Feature `feat/staging-cleanup-apply` → `dev` từ `5ed4ff65153871d912e810ce59626c490292bb39`, sau #435. Dự toán 455 dòng. Dùng `python3 -m unittest discover -s deploy/staging/tests -p 'test_apply.py'` trước và sau sửa. Đỏ khi các mục đủ điều kiện vẫn còn nguyên. Xanh khi chỉ dọn đúng mục, lần kế tiếp không dọn thêm, khóa bận và thông tin không khớp đều giữ nguyên tài nguyên. Chạy các cổng kiểm nêu trên, gồm thử Docker trên runner riêng.
 
-- Chỉ áp dụng sau khi kiểm kê và đối chiếu sổ đã xác minh dưới khóa chung. Bảo vệ current, previous, SHA mới, container đã dừng, mount và bản tốt thứ ba khi đủ chỗ. Giữ mọi mục cũ chưa biết nguồn gốc.
+- Chỉ áp dụng sau khi kiểm kê và đối chiếu sổ đã xác minh dưới khóa chung. Bảo vệ current, previous, SHA mới, container đã dừng, mount và ít nhất ba phiên bản tốt nếu có, kể cả khi thiếu chỗ (theo #445). Giữ mọi mục cũ chưa biết nguồn gốc.
 - Máy thử tạo dữ liệu tạm. Chuyển qua dry-run, apply, chạy lại và off. Không cài đặt trên staging ở bước này. #431 sẽ ghi nhận các lượt và gọi công cụ sau deploy. #432 điều phối lịch.
 
 ### Hợp đồng với #431
@@ -81,3 +81,20 @@ Tiếp tục sửa #441 trên `fix/staging-cleanup-report` từ `8d469b7`. Nhán
 - Chạy cùng bộ test trên dev, bản trước sửa và bản mới bằng lệnh ở trên. Ở `8d469b7`, 62 ca trả mã 0 dù còn lý do chặn, danh sách kiểm kê sai hoặc kết quả `quick` hay `deferred` mâu thuẫn với nội dung. Lặp từng ca có và không có thông báo SSH. Sau sửa phải nhận mã lỗi và không có dòng trạng thái trong Summary.
 - Chỉ chấp nhận `ok` với danh sách lý do chặn trống. Lượt `full` cần ít nhất một mục có trạng thái, tên và lý do hợp lệ. Lượt `quick` theo lịch không cần kiểm kê. Giữ đúng kết quả hoãn do khóa bận và kết quả bị chặn do thiếu dung lượng. Kiểm kết quả và mã thoát trước khi ghi Summary.
 - Không đổi công cụ VM, quyền hoặc lịch. Giữ PR nháp trong lúc chạy lại kiểm thử staging, đồng bộ, frontend, actionlint, ShellCheck và CI.
+
+## Ưu tiên 01–04 · Giữ ba phiên bản tốt trên staging · 15/12/2026
+
+Fix `fix/staging-cleanup-retain-three` → `dev` từ `e87e609dcd0a593450fda87d1f57fd4bd1e33877`. [Task 01 · chính sách #445](https://github.com/thomasMinh1995/firstframe-ai/issues/445) và [Task 02 · hồi quy #446](https://github.com/thomasMinh1995/firstframe-ai/issues/446) dùng [chung một PR](pr-6-body.md), dự toán 330 dòng thêm + xóa, tối đa 499. Thuộc [#428](https://github.com/thomasMinh1995/firstframe-ai/issues/428).
+
+- Giữ `current`, `previous` và các bản tốt gần nhất cho đủ tối thiểu ba SHA khác nhau nếu có, kèm hai tag frontend/backend. Xét thứ tự thành công trong sổ và giữ đồng hạng. Bản lỗi, bản trùng SHA và bản thiếu bằng chứng không được thay thế một bản phục hồi còn tốt.
+- Xem trước, chạy tay, lịch và hai bước của deploy phải tôn trọng cùng chính sách. Vẫn dọn gói SCP đã đóng và bản hết hạn có đủ bằng chứng. Nếu sau đó còn thiếu byte hoặc inode, dừng trước SCP. Giữ nguyên đĩa dữ liệu, mount, volume, container, SHA đang tới và các mục chưa xác minh.
+- Chạy `python3.12 -B -m unittest discover -s deploy/staging/tests -p 'test_retention.py' -v` trước và sau sửa trong checkout cách ly. Đỏ khi bản thứ ba bị chọn, mất thư mục hoặc tag hay bản trùng SHA thay thế một bản tốt. Xanh khi giữ đủ bản, dọn đúng mục, chặn upload thiếu chỗ và chạy lại không xóa thêm. Điều chỉnh hai ca từng yêu cầu giải phóng bản thứ ba, giữ kiểm tra bảo vệ container đã dừng.
+- Kiểm toàn bộ suite staging, đồng bộ main, cổng frontend, Bash, actionlint, ShellCheck, giới hạn diff, tự review và CI gồm Docker cách ly. Cần duyệt riêng trước khi squash.
+- [Task 03 · bật dọn #447](https://github.com/thomasMinh1995/firstframe-ai/issues/447) chờ bản đã squash được deploy thành công. Kiểm tra SHA, chế độ, sổ rảnh, dung lượng, ba cặp image, dữ liệu, HTTPS và dry-run qua IAP. Chỉ chuyển sang `apply` sau xác nhận riêng. Giám sát, chạy lại để xác minh không xóa thêm và chuyển `off` nếu bất thường.
+- [Task 04 · nghiệm thu #448](https://github.com/thomasMinh1995/firstframe-ai/issues/448) chỉ tính ba lượt deploy thật sau khi đã bật. Ghi URL, SHA, kết quả deploy, rollback, dọn, dung lượng, inode, SCP, bản giữ và HTTPS từng lượt. Không đổi WIF, lịch hay `main`.
+
+### Kết quả kiểm thử cách ly cho #445 và #446
+
+- Dùng cùng bộ 10 test trên `cleanup.py` nguyên bản tại `e87e609` và bản sửa. Trước sửa, cả 10 test đều có lỗi, trong đó `test_prepare_blocks_before_scp_even_if_third_would_free_enough` trả 0 thay vì 1 sau khi dọn mất bản thứ ba. Sau sửa đạt 10/10. Bản ghi có thời điểm trong tương lai hoặc tệp thay đổi giữa hai lần kiểm không được thay thế bản tốt cũ.
+- Python 3.12, 3.13 và 3.15 đều đạt 59 test staging và 25 test đồng bộ. Một test Docker chạy riêng trên GitHub. Mô phỏng đạt 11 tình huống deploy, 18 lượt gọi CLI, 3.600 tổ hợp điều kiện workflow, ba deploy liên tiếp và một ngày theo đồng hồ giả. Các lượt này không tính cho #448.
+- Frontend đạt typecheck, lint, 39 bộ test và build. Bash, actionlint và ShellCheck của trình cài ghép với biến giả đều đạt. `smoke.sh` có cảnh báo SC2034 cho biến vòng lặp đã tồn tại trên dev. Không sửa workflow hoặc shell script.

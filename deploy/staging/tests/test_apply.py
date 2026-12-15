@@ -48,6 +48,15 @@ class ApplyTest(unittest.TestCase):
         self.items[path.name] = dict(status=status, ended=NOW-age, files=files, sha=OLD, images=images)
         self.write()
 
+    def add_success(self, sha):
+        path = self.vm.releases / "release.111111"
+        path.mkdir()
+        (path / "staging.env").write_text(f"FIRSTFRAME_SHA={sha}\n")
+        with patch.object(time, "time", return_value=NOW):
+            bot.record_release(self.items, path, sha, self.vm.report(), "success")
+        self.write()
+        return path
+
     def write(self, active=False):
         (self.control / "ledger.json").write_text(json.dumps(dict(active=active, items=self.items)))
 
@@ -59,10 +68,10 @@ class ApplyTest(unittest.TestCase):
             return []
         return [line for line in self.vm.docker(kind, *args) if line.split(" ")[0] not in self.removed]
 
-    def invoke(self, apply=True, busy=False):
+    def invoke(self, apply=True, busy=False, incoming=fixture.NEXT):
         with patch.object(bot, "disk", self.vm.disk), patch.object(bot, "docker", self.docker), \
                 patch.object(time, "time", return_value=NOW), patch.object(bot, "busy", return_value=busy):
-            args = self.root, self.home, fixture.NEXT, (1, 1, 1)
+            args = self.root, self.home, incoming, (1, 1, 1)
             return bot.maintain(*args, apply)
 
     def test_auto_cleanup_then_repeat(self):
@@ -86,13 +95,17 @@ class ApplyTest(unittest.TestCase):
         self.invoke()
         self.assertFalse(self.package.exists(), "Completed upload remains")
 
-    def test_keep_third_until_pressure(self):
+    def test_keep_third_until_a_newer_success(self):
         self.record(self.release, "success")
         self.invoke()
         self.assertTrue(self.release.is_dir())
         self.vm.free = 3 * fixture.GIB
         self.invoke()
-        self.assertFalse(self.release.exists(), "No reclaim under pressure")
+        self.assertTrue(self.release.is_dir())
+        self.assertFalse(self.removed)
+        self.add_success(fixture.NEXT)
+        self.invoke()
+        self.assertFalse(self.release.exists())
         self.assertCountEqual(self.removed, TAGS)
 
     def test_switch_and_lock(self):
@@ -143,8 +156,12 @@ class ApplyTest(unittest.TestCase):
         self.assertFalse(self.release.exists() or self.removed)
         self.vm.free = fixture.GIB
         self.invoke()
+        self.assertTrue(other.exists())
+        self.add_success(fixture.NEXT)
+        self.invoke()
         self.assertFalse(other.exists())
         self.assertNotIn(TAGS[0], self.removed)
+        self.assertIn(TAGS[1], self.removed)
 
     def test_docker_failure_then_retry(self):
         original = self.docker
@@ -209,23 +226,31 @@ class ApplyTest(unittest.TestCase):
         with tarfile.open(archive, "w"):
             pass
         ids = {}
-        for sha in (fixture.CURRENT, fixture.PREVIOUS, OLD):
+        for sha in (fixture.CURRENT, fixture.PREVIOUS, fixture.NEXT, OLD):
             tags = [role + ":" + sha for role in fixture.IMAGES]
             docker("image", "import", "--change", "LABEL org.opencontainers.image.revision=" + sha,
                    str(archive), tags[0])
             docker("image", "tag", *tags)
             ids[sha], = docker("image", "inspect", "--format", "{{.Id}}", tags[0])
         docker("image", "tag", TAGS[0], "ff-trial-witness:keep")
+        backup = self.add_success(fixture.NEXT)
+        retained = [role + ":" + fixture.NEXT for role in fixture.IMAGES]
+        self.items[backup.name]["images"] = dict.fromkeys(retained, ids[fixture.NEXT])
         self.items[self.release.name]["images"] = dict.fromkeys(TAGS, ids[OLD])
         self.write()
         running = dict.fromkeys(("frontend", "backend"), ids[fixture.CURRENT])
         with patch.object(self, "docker", docker), patch.object(bot, "containers", return_value=(set(), set(), running)):
+            self.vm.free = 3 * fixture.GIB
             self.mode.write_text("dry-run")
             self.assertEqual(self.invoke()["removed"], [])
             self.mode.write_text("apply")
-            applied = self.invoke()
+            applied = self.invoke(incoming=fixture.CURRENT)
+            self.assertEqual(applied["upload"], "blocked")
             self.assertCountEqual(applied["removed"], [self.package.name, self.release.name, *TAGS])
-            self.assertEqual(self.invoke()["removed"], [])
+            self.assertEqual(self.invoke(incoming=fixture.CURRENT)["removed"], [])
+            self.assertEqual(bot.revision(backup), fixture.NEXT)
+            for tag in retained:
+                self.assertEqual(docker("image", "inspect", "--format", "{{.Id}}", tag), [ids[fixture.NEXT]])
             self.mode.write_text("off")
             self.assertEqual(self.invoke()["cleanup"], "failed")
         self.assertEqual(docker("image", "inspect", "--format", "{{.Id}}", "ff-trial-witness:keep"), [ids[OLD]])
