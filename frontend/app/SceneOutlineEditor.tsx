@@ -1,7 +1,7 @@
 "use client";
 import {isComposingKey} from './inputEvents';
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { Project } from "./projectsApi";
 import { emptyScene, stagingLabels, type Scene, type SceneOutline, type StagingKey, type SceneSuggestionInput, type StagingUse, stagingGroups } from "./sceneTypes";
 import { StoryPath } from "./StoryPlanEditor";
@@ -197,10 +197,7 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
       </div>
       <div className="scene-canvas"><StoryPath list={list} count={outline.scenes.length} orderKey={outline.scenes.map(s => s.id).join()} />
         <ol ref={list} className="scene-path" aria-label="Danh sách cảnh">
-          {outline.scenes.map((s, i) => <li key={s.id} data-scene-id={s.id} style={{
-            "--wide-row": Math.floor(i / 3) + 1, "--wide-column": Math.floor(i / 3) % 2 ? 3 - i % 3 : i % 3 + 1,
-            "--row": Math.floor(i / 2) + 1, "--column": Math.floor(i / 2) % 2 ? 2 - i % 2 : i % 2 + 1,
-          } as CSSProperties}>
+          {outline.scenes.map((s, i) => <li key={s.id} data-scene-id={s.id}>
             {removedIndex === i && removalUndo}
             <button type="button" className="scene-select" data-select-scene={s.id} aria-haspopup="dialog"
               aria-expanded={selected === s.id} onClick={() => choose(s.id)}>

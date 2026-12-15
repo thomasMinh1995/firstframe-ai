@@ -45,11 +45,15 @@ async function check(context, page, width) {
   const next = await brief(context, 'Dự án QA mới đang mở');
   await page.reload();
   await page.locator('.project-switcher > summary').click();
+  await page.locator('#project-picker').focus();
   await page.locator('#project-picker').selectOption(next.id);
   await page.waitForFunction(id => document.querySelector('#project-picker')?.value === id && document.querySelector('.project-fields:not([inert])'), next.id);
   const visibleTitle = toolbar.locator(width < 761 ? '.save-project-context > summary' : '.save-project-title');
   await visibleTitle.waitFor();
   assert.equal(await visibleTitle.innerText(), next.title);
+  assert.ok(await page.locator('.project-switcher').evaluate(node =>
+    !node.open && document.activeElement === node.firstElementChild),
+    'After a successful switch, close the picker and return keyboard focus to the project summary');
 }
 
 async function main() {

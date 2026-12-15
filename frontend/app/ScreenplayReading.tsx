@@ -39,7 +39,6 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
   const chosen=selections.find(s=>s.id===exportId)??handoff;
   return <section className="screenplay-reading" tabIndex={-1} aria-label="Đọc bản đã lưu và chọn bản để xuất">
     <h3>Đọc toàn kịch bản đã lưu</h3>
-    <p>Đọc đúng bản đã lưu, gồm cả cảnh/khối chưa viết. PDF lấy đúng bản đã đọc và chọn, chưa xuất bản và không xác nhận chất lượng tác phẩm.</p>
     {dirty&&<p role="status">Có sửa chưa lưu. Phần đọc và chọn nguồn bên dưới vẫn dùng bản đã lưu; lưu kịch bản nếu muốn dùng các sửa mới.</p>}
     <div className="screenplay-version-picker">
       <ScreenplayVersionSelect versions={versions} selectedId={selected.id} onChange={setVersion} infoId={`${id}-read-info`} />
@@ -63,6 +62,7 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
         }}>Mở bản lịch sử trong Bản đã lưu</Link>
       </>}
     </div>}
+    <p className="screenplay-export-note">PDF dùng đúng bản bạn đã chọn. Khi tải tệp, bạn chưa xuất bản tác phẩm và FirstFrame không đánh giá chất lượng kịch bản.</p>
     <div className="screenplay-export-actions">
       <button id="workspace-export-choice" type="button" disabled={dirty||!!incomplete.length||uncertain||(showImages&&!imageIds)||(!matching&&(saved.screenplay_selections?.length??0)>=100)}
       onClick={()=>{if(matching&&onDownload){void onDownload(matching.id);return;}const request_id=crypto.randomUUID();setSent(request_id);void onSelect({request_id,source_version_id:selected.id},script,showImages?revision:undefined);}}>Chọn bản đã đọc &amp; tải PDF</button>
@@ -70,7 +70,7 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
     </div>
     {uncertain&&<p role="status">Chưa rõ kết quả chọn nguồn. Kiểm tra nguồn xuất kịch bản đã lưu trước lượt chọn mới; không tự gửi lại.</p>}
     {(saved.screenplay_selections?.length??0)>=100&&<p>Đã đủ 100 lần chọn nguồn; bạn vẫn tự viết/lưu và đọc nguồn đã chọn được.</p>}
-    {handoff&&chosen&&<details id="workspace-export-pdf" className="screenplay-handoff" tabIndex={-1}><summary>Kịch bản đã chọn để xuất · các bản PDF đã giữ</summary>
+    {handoff&&chosen&&<details className="screenplay-handoff"><summary id="workspace-export-pdf">Kịch bản đã chọn để xuất · các bản PDF đã giữ</summary>
       <label htmlFor={`${id}-export`}>Bản đã chọn để tải lại</label><select id={`${id}-export`} value={chosen.id}
         aria-describedby={`${id}-export-info`} onChange={e=>setExportId(e.target.value)}>
         {[...selections].reverse().map((selection,index)=>{
@@ -89,7 +89,7 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
       <SavedScript script={chosen.screenplay} illustrations={showImages&&chosen.screenplay_sketch_ids
         ?{project:saved,ids:chosen.screenplay_sketch_ids}:undefined}/>
     </details>}
-    <p className="storage-note">Không cần ảnh, góp ý AI hoặc điểm số để chọn nguồn. Chờ trạng thái Đã lưu rồi đọc và chọn đúng bản; các thao tác này không gọi AI.</p>
+    <p className="storage-note">Chờ trạng thái Đã lưu rồi chọn bản cần tải. Bạn không cần ảnh, góp ý hay điểm số. Thao tác này không gọi AI.</p>
   </section>;
 }
 export function SavedScript({script,activeSceneId,illustrations}:{

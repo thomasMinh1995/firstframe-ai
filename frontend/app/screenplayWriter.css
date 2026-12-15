@@ -1,0 +1,243 @@
+/* Writing and scene navigation. The exported and library scripts keep their own layout. */
+.story-workspace .screenplay {
+  font-family: var(--font-interface);
+  margin-top: 16px;
+}
+.screenplay .screenplay-heading { gap: 12px 24px; }
+.story-workspace .screenplay-heading h2 {
+  font: 500 clamp(1.75rem, 3vw, 2.25rem)/1.2 var(--font-editorial);
+  letter-spacing: -.04em;
+  color: var(--foreground);
+}
+.screenplay .screenplay-heading p { font-size: 13px; margin: 4px 0 0; }
+.screenplay .screenplay-actions { gap: 8px; }
+.story-workspace .screenplay button {
+  white-space: normal;
+  min-height: 44px;
+  line-height: 1.45;
+  font-size: 13px;
+}
+.story-workspace .screenplay .scene-info { font-size: 18px; }
+.story-workspace .screenplay-actions button:first-child { color: var(--on-accent); background: var(--accent); }
+.story-workspace .screenplay-actions button:first-child:enabled:hover { background: var(--accent-hover); }
+.story-workspace .screenplay-actions button:first-child:enabled:active { background: var(--indigo); }
+
+/* Give each scene a stable place, including scenes with no sketch yet. */
+.story-workspace .screenplay nav.screenplay-scene-list {
+  margin: 16px -6px 8px;
+  max-width: none;
+  overflow: auto;
+  max-height: max(220px, 38dvh);
+}
+.story-workspace .screenplay-scene-list ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 182px), 1fr));
+  gap: 2px;
+  padding: 6px;
+}
+.screenplay .screenplay-scene-arrow { display: none; }
+.story-workspace .screenplay-scene-list button[data-script-scene] {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  gap: 5px;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 12px;
+  border: none;
+  border-top: 3px solid var(--line);
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--foreground);
+}
+.story-workspace .screenplay-scene-list button[data-script-scene]:hover {
+  background: var(--soft);
+  border-color: var(--accent);
+}
+.story-workspace .screenplay-scene-list button[data-script-scene][aria-pressed=true] {
+  background: var(--indigo);
+  color: var(--light);
+  border-color: var(--peach);
+}
+.screenplay .screenplay-scene-list button:focus-visible { z-index: 1; }
+.story-workspace .screenplay-scene-list button > span { font-size: 12px; }
+.story-workspace .screenplay-scene-list button > span:first-child {
+  font: 600 12px/1.5 ui-monospace, monospace;
+  letter-spacing: .08em;
+}
+.screenplay .screenplay-scene-list button[aria-pressed=true] > span { color: var(--peach); }
+.screenplay .screenplay-scene-list button > span:last-child { margin-top: auto; }
+.screenplay .screenplay-scene-list button > strong { line-height: 1.4; }
+.screenplay .screenplay-scene-list .scene-sketch-image { max-height: 128px; object-fit: contain; }
+
+/* One sheet for the heading, continuous editor and block controls. */
+.story-workspace .screenplay .screenplay-layout { margin-top: 0; }
+.story-workspace .screenplay-layout > .screenplay-scene {
+  background: var(--panel);
+  border-radius: 0;
+  padding: clamp(16px, 2vw, 32px);
+}
+.story-workspace .screenplay .screenplay-empty { padding: 8px 0; min-height: 0; }
+.story-workspace .screenplay :is(.screenplay-empty,.screenplay-writing-heading,.screenplay-saved) > h3 {
+  color: var(--foreground);
+  font: 500 23px/1.3 var(--font-editorial);
+  margin: 0;
+}
+.screenplay .screenplay-writing-heading { margin-bottom: 0; gap: 4px 12px; }
+.story-workspace .screenplay :is(.screenplay-writing-heading,.screenplay-author-fields) > button {
+  background: transparent;
+  font-size: 13px;
+  color: var(--accent);
+  text-underline-offset: 3px;
+  text-decoration: underline;
+  padding: 4px 0;
+  min-height: 36px;
+}
+.story-workspace .screenplay .screenplay-author-fields label { color: var(--muted); font-size: 13px; }
+.story-workspace .screenplay .continuous-scene > label { margin-block: 4px 0; }
+.story-workspace .screenplay .continuous-scene > label > input {
+  border-radius: 0;
+  border-bottom: 1px solid var(--field);
+  color: var(--foreground);
+}
+.story-workspace .screenplay .continuous-toolbar { margin: 8px 0; gap: 6px 10px; }
+.story-workspace .screenplay .continuous-toolbar select { font-size: 14px; min-width: 0; }
+.screenplay .continuous-toolbar > .scene-help:has(.scene-info[aria-expanded=false]) { flex: 0 0 auto; }
+.screenplay .continuous-toolbar .scene-help-content:not(.is-open) { width: 0; }
+.story-workspace .screenplay .continuous-page {
+  border: 0;
+  border-radius: 0;
+  background: var(--panel);
+  padding: 4px 0;
+}
+.story-workspace .screenplay .continuous-block { margin: 8px 0 16px; }
+.story-workspace .screenplay .continuous-block :is(input,textarea) {
+  min-height: 36px;
+  color: var(--foreground);
+  padding: 4px;
+}
+.story-workspace .screenplay .continuous-block textarea {
+  field-sizing: content;
+  min-height: 3em;
+  max-height: 60dvh;
+}
+.story-workspace .screenplay .continuous-block :is(input,textarea):hover { border-color: var(--field); }
+.story-workspace .screenplay .continuous-block-menu > summary {
+  margin: 6px 0;
+  padding-block: 6px;
+  font-size: 12px;
+  width: fit-content;
+}
+.story-workspace .screenplay :is(.screenplay-start,.screenplay-saved) {
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  margin: 12px 0;
+  padding: 12px 0;
+}
+.story-workspace .screenplay :is(.screenplay-start,.screenplay-saved) > summary { font-size: 14px; color: var(--accent); }
+.story-workspace .screenplay .screenplay-saved [data-selected=true] { background: var(--soft); }
+
+/* Feedback, citations and the author's original remain visually distinct. */
+.screenplay .screenplay-scene > dialog {
+  box-shadow: none;
+  background: var(--panel);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+.screenplay .screenplay-scene > .review-side-panel {
+  border: none;
+  border-radius: 0;
+  border-left: 1px solid var(--line);
+  padding: 0 6px 0 20px;
+}
+.screenplay .review-panel-body { padding: 6px; }
+.screenplay .screenplay-tools { margin: 0; }
+.screenplay .screenplay-assistance-context {
+  color: var(--light);
+  background: var(--indigo);
+  padding: 14px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.story-workspace .screenplay-tools .screenplay-assistance-context p { color: var(--peach); }
+.story-workspace .screenplay .screenplay-tools > details,
+.story-workspace .screenplay .screenplay-tools :is(.script-review,.script-review-note,.screenplay-proposal) {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding: 12px 0;
+  margin: 0;
+}
+.story-workspace .screenplay .screenplay-tools > details > summary {
+  font-size: 14px;
+  color: var(--accent);
+  padding: 4px 0;
+}
+.story-workspace .screenplay-tools :is(.screenplay-feedback,.screenplay-proposals) {
+  margin: 0;
+  border-top: 0;
+  padding: 0;
+}
+.screenplay .screenplay-tools :is(.screenplay-feedback,.screenplay-proposals) > h3 { margin: 0; }
+.story-workspace .screenplay .screenplay-tools :is(p,label) { font-size: 14px; line-height: 1.65; }
+.screenplay .screenplay-tools .script-review-part > p { color: var(--foreground); }
+.screenplay .screenplay-tools :is(blockquote,.revision-before,.screenplay-proposal-text,.revision-scope) {
+  background: var(--soft);
+  color: var(--foreground);
+  border: 0;
+  border-left: 3px solid var(--accent);
+  border-radius: 0;
+  padding: 12px;
+}
+.screenplay .screenplay-tools .revision-before { background: var(--panel); border-color: var(--field); }
+.screenplay .screenplay-tools .script-review-note { scroll-margin-top: 64px; }
+.screenplay .screenplay-tools .script-review-part h5 { color: var(--accent); }
+.story-workspace .screenplay-tools button { margin: 4px 4px 4px 0; max-width: calc(100% - 4px); }
+.screenplay .screenplay-tools .storage-note { margin: 8px 0; }
+
+@media (max-width: 760px) {
+  .story-workspace .screenplay-heading > div:first-child {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .screenplay .screenplay-actions { width: 100%; gap: 4px; }
+  .story-workspace .screenplay .screenplay-actions button {
+    flex: 1 1 0;
+    padding: 6px 4px;
+    min-width: 0;
+    font-size: 12px;
+    text-wrap: balance;
+  }
+  .story-workspace .screenplay-scene-list ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .story-workspace .screenplay-scene-list button[data-script-scene] { padding: 8px; gap: 3px; }
+  .story-workspace .screenplay-scene-list button strong { font-size: 13px; }
+  .story-workspace .screenplay .continuous-toolbar select { font-size: 16px; }
+  .story-workspace .screenplay .screenplay-writing-heading > h3 { font-size: 20px; }
+  .story-workspace .screenplay .screenplay-writing-heading > button { font-size: 12px; }
+  .screenplay .screenplay-writing-heading { column-gap: 6px; }
+  .screenplay .continuous-toolbar .scene-help h4 { display: none; }
+  .story-workspace .screenplay .continuous-toolbar { column-gap: 4px; }
+  .story-workspace .screenplay .continuous-toolbar select { padding-inline: 6px; }
+  .screenplay .screenplay-scene > .review-sheet { padding: 10px; gap: 6px; }
+  .screenplay .review-panel-close { margin: 0 6px; }
+}
+@media (min-width: 761px) {
+  .story-workspace .screenplay-scene-list ol:has(li:nth-child(5)) {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-auto-columns: minmax(202px, 1fr);
+  }
+  .screenplay-scene-list ol:has(li:nth-child(5)) .screenplay-scene-arrow { display: block; }
+  [data-desktop-stage="workspace-script"] .secondary-tools-slot .workspace-tool-actions { grid-template-columns: 1fr 1fr; }
+}
+@media (forced-colors: active) {
+  .screenplay .screenplay-scene > dialog { border: 1px solid CanvasText; }
+  .story-workspace .screenplay-scene-list button[data-script-scene][aria-pressed=true] { border-color: Highlight; }
+}

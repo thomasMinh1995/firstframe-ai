@@ -1,4 +1,7 @@
 const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { readFile } = require('node:fs/promises');
+const path = require('node:path');
 const { chromium } = require('playwright');
 const { openWorkspaceNavigation } = require('./workspace-browser-helpers.cjs');
 
@@ -60,10 +63,70 @@ async function check(context, page) {
   }
 }
 
+async function outlineReadingOrder(context, page, width) {
+  const project = await brief(context);
+  const route = '/api/projects/' + project.id;
+  const analysis = await send(context, route + '/analyze', 'POST', { revision: project.revision });
+  const dir = process.env.FIRSTFRAME_QA_DIRECTORY;
+  assert.ok(dir && path.basename(dir).startsWith('firstframe-workspace-'));
+  const { draft } = JSON.parse(await readFile(path.join(dir, 'seed.json'), 'utf8'));
+  const data = { title: project.title, idea: project.idea, constraints: project.constraints, answers: ['Giữ khoảng lặng.', ''], response_language: 'vi', draft };
+  const plan = await send(context, route, 'PUT', { ...data, revision: analysis.revision });
+  const outline = await send(context, route + '/scene-outline', 'POST', { revision: plan.revision, source_version_id: 'current' });
+  const { id, version } = outline.scene_outline;
+  const scenes = ['Bến xe', 'Sân nhà', 'Bếp', 'Hiên nhà'].map(title => ({
+    id: randomUUID(), title, action: 'Hương đặt lá thư xuống. Mẹ nghe mưa.',
+  }));
+  await send(context, route, 'PUT', { ...data, revision: outline.revision, scene_outline: { id, version, scenes } });
+  await visit(page, project.id);
+  await step(page, 'choices');
+  const decisions = page.locator('.clarification-thread .clarification-decision-state');
+  assert.deepEqual(await decisions.allTextContents(), ['Bạn đã quyết', 'Còn mở cho AI đề xuất']);
+  const question = await page.locator('.clarification-current label').first().evaluate(n => parseFloat(getComputedStyle(n).fontSize));
+  const failures = [];
+  if (question < 15) failures.push('question label is only ' + question + 'px');
+  for (const [stage, selector] of [['draft', '.story-draft-path'], ['outline', '.scene-path']]) {
+    await step(page, stage);
+    const rows = page.locator(selector + ' > li');
+    const boxes = await rows.evaluateAll(items => items.map(item => {
+      const rect = item.getBoundingClientRect();
+      return { top: rect.top, bottom: rect.bottom, width: rect.width, left: rect.left, right: rect.right };
+    }));
+    assert.ok(boxes.length >= 4);
+    if (!boxes.every((r, i) => r.left >= 0 && r.right <= width + 1 && (!i || r.top >= boxes[i - 1].bottom - 1))) {
+      failures.push(stage + ' items should follow the keyboard order down one column');
+    }
+    if (stage === 'draft') {
+      const contrast = await page.locator('.story-draft-caption').evaluate(node => {
+        const luminance = rgb => rgb.match(/\d+/g).slice(0, 3).reduce((total, n, i) => {
+          const x = Number(n) / 255;
+          return total + [0.2126, 0.7152, 0.0722][i] * (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+        }, 0);
+        let surface = node;
+        while (surface.parentElement && getComputedStyle(surface).backgroundColor === 'rgba(0, 0, 0, 0)') surface = surface.parentElement;
+        const background = luminance(getComputedStyle(surface).backgroundColor);
+        return [...node.children].map(label => {
+          const text = luminance(getComputedStyle(label).color);
+          return (Math.max(text, background) + 0.05) / (Math.min(text, background) + 0.05);
+        });
+      });
+      console.log('Beat heading contrast', width, contrast);
+      if (!contrast.every(ratio => ratio >= 4.5)) failures.push('low contrast on beat heading ' + contrast.join(', '));
+      const edit = rows.first().locator('.story-edit-button');
+      await edit.press('Enter');
+      await rows.first().locator('textarea').press('Escape');
+      await page.waitForFunction(() => document.activeElement === document.querySelector('.story-draft-path .story-edit-button'));
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+  }
+  assert.deepEqual(failures, [], 'Readable questions and sequential milestones at ' + width + 'px');
+  console.log('PASS outlineReadingOrder', width);
+}
+
 async function main() {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
-    for (const width of [320, 390, 1440]) {
+    for (const width of [1440, 320, 390, 768]) {
       const context = await browser.newContext({ viewport: { width, height: 900 }, isMobile: width < 761, hasTouch: width < 761, reducedMotion: 'reduce' });
       try {
         await context.addInitScript(() => localStorage.setItem('firstframe:onboarding', JSON.stringify({
@@ -72,6 +135,7 @@ async function main() {
         const page = await context.newPage();
         page.setDefaultTimeout(9000);
         await check(context, page);
+        await outlineReadingOrder(context, page, width);
         console.log(`PASS ${width}×900 story-plan-checkpoint-focus`);
       } finally {
         await context.close();

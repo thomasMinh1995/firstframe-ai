@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import AuthGate from "./AuthGate";
 import "./globals.css";
+import "./typography.css";
 
 export const metadata: Metadata = {
   title: "FirstFrame AI",

@@ -1,0 +1,125 @@
+name: Staging cleanup
+on:
+  schedule:
+    - cron: '0 20 * * *'
+    - cron: '0 2,8,14 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Preview or apply the VM retention policy
+        required: true
+        default: dry-run
+        type: choice
+        options: [dry-run, apply]
+
+permissions: {}
+jobs:
+  maintenance:
+    if: >-
+      github.repository == 'thomasMinh1995/firstframe-ai' &&
+      github.ref == 'refs/heads/dev' && github.event.repository.default_branch == 'dev' &&
+      vars.FIRSTFRAME_STAGING_ENABLED == 'true' &&
+      ((github.event_name == 'schedule' && vars.FIRSTFRAME_CLEANUP_SCHEDULE_ENABLED == 'true') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.mode == 'dry-run' || inputs.mode == 'apply')))
+    concurrency:
+      group: firstframe-staging-cleanup
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    environment: staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /deploy/staging/cleanup.py
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCE_WIF_PROVIDER }}
+          service_account: ${{ vars.GCE_DEPLOY_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Check installed tool through IAP
+        shell: bash
+        env:
+          REQUEST: ${{ github.event_name == 'schedule' && 'scheduled' || inputs.mode }}
+          GCE_PROJECT: ${{ vars.GCE_PROJECT }}
+          GCE_ZONE: ${{ vars.GCE_ZONE }}
+          GCE_VM: ${{ vars.GCE_VM }}
+        run: |
+          printf '### Staging cleanup · %s\n%s · %s · run %s/%s\n\n' "$(date -u)" "$GITHUB_EVENT_NAME" \
+            "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
+          case "$GITHUB_EVENT_NAME/$REQUEST" in
+            schedule/scheduled|workflow_dispatch/dry-run|workflow_dispatch/apply) ;;
+            *) exit 1 ;;
+          esac
+          [[ "$GCE_PROJECT/$GCE_ZONE/$GCE_VM" == firstframe-staging/asia-southeast1-b/firstframe-staging ]]
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          tool=$(shasum -a 256 deploy/staging/cleanup.py | cut -d' ' -f1)
+          umask 077
+          raw=$(mktemp "$RUNNER_TEMP/cleanup.XXXXXX")
+          report="$raw.json"
+          trap 'rm -f -- "$raw" "$report"' EXIT
+          rc=0
+          gcloud compute ssh "$GCE_VM" --quiet --project "$GCE_PROJECT" --zone "$GCE_ZONE" --tunnel-through-iap \
+            --command="sudo -n python3 -I /srv/firstframe-staging/maintenance/cleanup.py --cycle $REQUEST --sha $GITHUB_SHA --tool $tool" \
+            > "$raw" 2>/dev/null || rc=$?
+          # The tool returns 0 for ok/deferred, 1 for a reported refusal or failure.
+          if (( rc > 1 )); then
+            echo "::error::IAP or remote command failed (exit $rc)."
+            exit "$rc"
+          fi
+          # On a fresh runner OpenSSH key creation can write a preamble to stdout.
+          # The VM emits one compact JSON object on the last nonblank line.
+          if ! jq -eRs --arg sha "$GITHUB_SHA" --arg req "$REQUEST" --argjson rc "$rc" '
+            def single_line_text: type == "string" and test("\\S") and (test("[[:cntrl:]]") | not);
+            def valid_inventory:
+              .resources | type == "array" and length > 0 and all(.[];
+                type == "object" and (.state | IN("keep", "review", "skip", "candidate")) and
+                (.name | single_line_text) and (.reason | single_line_text));
+            def no_inventory:
+              .removed == [] and ((has("resources") | not) or .resources == []);
+            split("\n") | map(select(test("\\S"))) as $lines |
+            select(all($lines[:-1][]; test("^\\s*[\\[{]") | not)) |
+            select(([$lines[:-1][] | fromjson?] | length) == 0) |
+            $lines[-1] | fromjson |
+            select(type == "object" and .workflow == $sha and .request == $req) |
+            select((.removed | type == "array") and
+              (.removed == [] or ($req != "dry-run" and .mode == "apply"))) |
+            select(if $rc == 0 then .status == "ok" or .status == "deferred"
+                   else .status == "denied" or .status == "blocked" or .status == "failed" end) |
+            select(.status != "deferred" or
+              (.depth == "none" and no_inventory and ((has("blockers") | not) or .blockers == []))) |
+            select(.status != "ok" or (
+              .blockers == [] and
+              (.mode | IN("off", "dry-run", "apply")) and ($req != "apply" or .mode == "apply") and
+              ((.depth == "full" and valid_inventory) or
+               ($req == "scheduled" and .depth == "quick" and no_inventory)) and
+              (.current | test("^[0-9a-f]{40}$")) and (.previous | test("^[0-9a-f]{40}$")) and
+              (.before.scp.free_bytes | type == "number") and (.after.scp.free_bytes | type == "number")))
+          ' "$raw" > "$report" 2>/dev/null; then
+            echo "::error::Invalid cleanup report (exit $rc). Check IAP and the installed tool."
+            exit 1
+          fi
+          {
+            echo '~~~text'
+            jq -r '"status=\(.status)   depth=\(.depth)   request=\(.request)   VM=\(.mode // "unknown")",
+              "current=\(.current // "unverified")   previous=\(.previous // "unverified")",
+              "last_full=\(if .last_full > 0 then .last_full | todate else "none" end)",
+              (if .after then "free_bytes_change=\(.after.scp.free_bytes - .before.scp.free_bytes)" else empty end),
+              (["before","after"][] as $when | .[$when] // {} | to_entries[] |
+                "\($when) \(.key)   \(.value.used_percent)%   free_bytes=\(.value.free_bytes)   free_inodes=\(.value.free_inodes)"),
+              .blockers[]?, (.removed[]? | "removed \(.)"),
+              (.resources[]? | "\(.state) \(.name) · \(.reason)")' "$report" 2>/dev/null
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if jq -e '.status == "deferred"' "$report" >/dev/null; then
+            echo 'Staging busy. Recheck on the next run.' | tee -a "$GITHUB_STEP_SUMMARY"
+          elif jq -e '.before.scp.used_percent >= 80 or .after.scp.used_percent >= 80' "$report" >/dev/null; then
+            echo '::warning::Staging disk at least 80% full. Review the retention report.'
+          fi
+          test "$rc" -eq 0 && jq -e '.status == "ok" or .status == "deferred"' "$report" >/dev/null
+      - if: failure()
+        run: echo 'Check the staging gate, IAP, installed version, VM mode and disk report before retrying.' >> "$GITHUB_STEP_SUMMARY"

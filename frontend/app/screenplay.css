@@ -203,22 +203,109 @@
 .story-workspace .screenplay-tools h3, .story-workspace .screenplay-tools h4:where(:not(.script-heading)) { font-size: 14px; }
 .story-workspace .screenplay-tools textarea { min-height: 80px; font-size: 14px; }
 .story-workspace .script-review, .story-workspace .screenplay-proposal { background: #fffffd; border-radius: 8px; }
-.story-workspace .screenplay-reading { margin-top: 28px; padding: 20px; background: #fffffd; border: 1px solid var(--line); border-radius: 10px; }
-.story-workspace .screenplay-reading > h3 { font: 400 23px/1.4 Georgia, serif; color: #35442c; }
-.story-workspace .screenplay-reading > p, .story-workspace .screenplay-reading label { font-size: 12px; line-height: 1.8; }
-.story-workspace .screenplay-reading select { font-size: 13px; }
-.screenplay-reading, .screenplay-tools { scroll-margin-top: 110px; }
-
-.screenplay-reading .screenplay-version-picker,
-.screenplay-reading .screenplay-handoff {
-  min-width: 0;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+.story-workspace .panel.screenplay-export {
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  font-family: var(--font-interface);
+}
+.screenplay-export > #workspace-export {
+  font: 600 13px/1.5 ui-monospace, monospace;
+  letter-spacing: .04em;
+  color: var(--accent);
+  margin: 0;
+}
+.story-workspace .screenplay-export .screenplay-reading > h3 {
+  font: 400 clamp(1.45rem, 2.5vw, 2rem)/1.25 Georgia, serif;
+  color: var(--foreground);
+  margin: 6px 0 0;
+  letter-spacing: -.03em;
+}
+.story-workspace .screenplay-reading > label { display: flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; }
+.screenplay-reading .screenplay-export-note { margin: 20px 0 0; }
+.story-workspace .screenplay-reading > .storage-note { margin-top: 16px; font-size: 13px; }
+.story-workspace .screenplay-reading > [role="status"] {
+  padding: 12px 16px;
+  border-left: 3px solid var(--accent);
   background: var(--soft);
   overflow-wrap: anywhere;
 }
-.screenplay-reading .screenplay-version-picker { margin: 16px 0 12px; border-inline-start: 3px solid var(--accent); }
+.story-workspace .screenplay-reading select { font-size: 13px; }
+.screenplay-reading, .screenplay-tools { scroll-margin-top: 110px; }
+
+.screenplay-reading .screenplay-handoff {
+  min-width: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.screenplay-handoff > .screenplay-version-info {
+  padding: 12px 16px;
+  border-inline-start: 3px solid var(--accent);
+  background: var(--soft);
+}
+.screenplay-handoff > button { margin: 0 8px 8px 0; }
+.screenplay-reading .screenplay-version-picker { margin: 16px 0 4px; }
+.story-workspace .screenplay-reading .screenplay-version-info p { font-size: 13px; line-height: 1.55; }
+.story-workspace .screenplay-reading .screenplay-version-info .screenplay-version-summary { color: var(--accent); }
+.screenplay-reading .screenplay-version-picker > label { margin-bottom: 8px; }
+.screenplay-reading .screenplay-full-text > details { border-bottom: 1px solid var(--line); }
+.story-workspace .screenplay-reading .screenplay-full-text > details > summary {
+  font-size: 13px;
+  min-height: 44px;
+  color: var(--accent);
+}
+.story-workspace .screenplay-reading .screenplay-full-text > article {
+  max-width: 72ch;
+  margin-inline: auto;
+  padding-block: 24px 12px;
+}
+@media (min-width: 1100px) {
+  .screenplay-version-picker {
+    display: grid;
+    grid-template-columns: minmax(240px, 1fr) minmax(0, 1.6fr);
+    grid-template-rows: auto 1fr;
+    column-gap: 24px;
+    align-items: start;
+  }
+  .screenplay-version-picker .screenplay-version-info { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
+}
+[data-desktop-stage="workspace-export"] .workspace-next {
+  padding: 0;
+  margin: 0 0 8px;
+  background: transparent;
+  border: 0;
+}
+[data-desktop-stage="workspace-export"] .workspace-next > button {
+  background: transparent;
+  color: var(--accent);
+  font-size: 14px;
+  padding-inline: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+[data-desktop-stage="workspace-export"] .workspace-next > button:enabled:hover { text-decoration: underline; }
+[data-desktop-stage="workspace-export"] .workspace-tool-picker { margin-bottom: 0; max-width: none; }
+[data-desktop-stage="workspace-export"] .workspace-open-tool { background: var(--soft); color: var(--accent); }
+[data-desktop-stage="workspace-export"] .workspace-open-tool:enabled:hover { text-decoration: underline; }
+@media (min-width: 761px) {
+  [data-desktop-stage="workspace-export"] .workspace-tool-picker {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    align-items: end;
+    gap: 6px 12px;
+  }
+  [data-desktop-stage="workspace-export"] .workspace-tool-picker label { grid-column: 1 / -1; margin: 0; }
+  [data-desktop-stage="workspace-export"] .workspace-tool-picker select { min-width: 0; margin: 0; }
+}
+@media (min-width: 1200px) {
+  [data-desktop-stage="workspace-export"] .workspace-tools-at-hand {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    align-items: end;
+    gap: 20px;
+  }
+  [data-desktop-stage="workspace-export"] .workspace-next { flex-wrap: wrap; gap: 0; margin: 0; }
+}
+[data-desktop-stage="workspace-export"]:not(:has(#save-error)) .workspace-next > div { display: none; }
 .screenplay-reading label { display: block; margin-bottom: 4px; }
 .screenplay-version-info { min-width: 0; margin-top: 10px; overflow-wrap: anywhere; }
 .screenplay-version-info p { margin: 4px 0 0; }
@@ -237,8 +324,10 @@
 #workspace-export-incomplete:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
 @media (max-width: 760px) {
-  .screenplay-reading .screenplay-version-picker,
-  .screenplay-reading .screenplay-handoff { padding: 12px; }
+  .screenplay-handoff > button { margin-right: 0; }
+  [data-desktop-stage="workspace-export"] .workspace-tools-at-hand { margin: 4px 0 12px; }
+  [data-desktop-stage="workspace-export"] .workspace-next { margin-bottom: 0; }
+  .story-workspace .screenplay-reading .screenplay-full-text > article { padding-top: 16px; }
   .story-workspace .screenplay-reading select { min-width: 0; font-size: 16px; }
   .screenplay-export-actions > button, .screenplay-handoff > button { width: 100%; }
 }

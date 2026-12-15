@@ -1,0 +1,174 @@
+/* One header for navigation. Tour notices keep their own reading surface. */
+.story-workspace:not(.library-workspace) .intro {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  margin-bottom: 16px;
+  font-family: var(--font-interface);
+}
+.story-workspace .intro .tour-help {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  background: transparent;
+  color: var(--light);
+  min-height: 44px;
+  margin: 0;
+  padding: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.intro .tour-help > span:first-child {
+  width: 20px;
+  line-height: 18px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.story-workspace .intro .tour-help:enabled:hover { color: var(--peach); }
+.story-workspace .intro .tour-notice {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  color: var(--foreground);
+  margin: 0;
+}
+.intro .tour-notice :focus-visible { outline-color: var(--focus); }
+
+.story-workspace .save-toolbar {
+  top: 0;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  padding: 6px 0;
+  background: var(--background);
+  box-shadow: none;
+  gap: 8px 16px;
+}
+.story-workspace .save-toolbar:has(.project-switcher[open]) { max-height: 80dvh; overflow-y: auto; padding-inline: 6px; }
+.project-switcher { min-width: 0; }
+.project-switcher > summary, .save-more > summary {
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 9px 0;
+  color: var(--accent);
+  margin: 0;
+}
+.project-switcher > summary:hover, .save-more > summary:hover { text-decoration: underline; }
+.save-project-title {
+  display: inline-block;
+  max-width: min(22vw, 300px);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--foreground);
+  vertical-align: bottom;
+  font-family: var(--font-interface);
+}
+.project-switcher[open] { flex-basis: 100%; }
+.project-switcher[open] .save-project-title { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.story-workspace .project-switcher .project-toolbar { padding: 12px; background: var(--panel); }
+.story-workspace .save-toolbar #save-status { color: var(--muted); font-weight: 600; }
+.save-more > div { top: 100%; z-index: 1; background: var(--panel); box-shadow: var(--shadow); }
+.story-workspace .save-toolbar .workspace-mobile-toggle { padding-inline: 8px; }
+.workspace-rail .workspace-run-link {
+  text-align: left;
+  font-size: 13px;
+  min-height: 44px;
+  background: transparent;
+  margin-top: 6px;
+  padding: 8px 12px;
+}
+
+.secondary-tools-slot .workspace-tools-at-hand { margin: 0; }
+.secondary-tools-slot:empty { display: none; }
+.secondary-tools-slot { min-width: 0; margin-top: 20px; }
+.secondary-tools-slot .workspace-tool-actions { grid-template-columns: 1fr; }
+.secondary-tools-slot .workspace-open-tool { color: var(--accent); background: var(--soft); }
+.secondary-tools-slot .workspace-open-tool:enabled:hover { text-decoration: underline; }
+.secondary-tools-slot .workspace-tool-picker > label,
+.story-workspace .workspace-rail > .eyebrow {
+  font: 600 12px/1.5 ui-monospace, monospace;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  margin-bottom: 14px;
+}
+.story-workspace [data-workspace-stage="workspace-idea"].workspace-stage {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 16px 0 0;
+}
+[data-workspace-stage="workspace-idea"] > summary {
+  color: var(--foreground);
+  min-height: 44px;
+  padding: 0 0 10px;
+}
+.story-workspace [data-workspace-stage="workspace-idea"] > summary h2 {
+  font: 500 clamp(1.75rem, 3vw, 2.25rem)/1.25 var(--font-editorial);
+  letter-spacing: -.04em;
+}
+[data-workspace-stage="workspace-idea"] .stage-toggle { display: none; }
+.story-workspace [data-workspace-stage="workspace-idea"] > .form-stack {
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: clamp(18px, 3vw, 44px);
+  font-family: var(--font-interface);
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.story-workspace .form-stack > label[for="idea"] { color: var(--foreground); font-size: 15px; }
+.story-workspace #idea-help { font-size: 14px; line-height: 1.6; margin: -6px 0 4px; }
+.story-workspace .form-stack > #idea { font-size: 16px; line-height: 1.7; min-height: 210px; }
+.story-workspace [data-tour-action="analyze"] {
+  max-width: 100%;
+  min-height: 46px;
+  font-size: 14px;
+  white-space: normal;
+}
+.story-workspace label[for="constraints"] {
+  margin-top: 10px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+@media (min-width: 1200px) {
+  .story-workspace[data-desktop-stage="workspace-idea"]:not(.library-workspace) .workspace-layout {
+    grid-template-columns: 210px minmax(0, 1fr);
+  }
+  [data-desktop-stage="workspace-idea"] .workspace-content:has(> .secondary-tools-slot) {
+    max-width: none;
+    display: grid;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr) 222px;
+    column-gap: 36px;
+  }
+  [data-desktop-stage="workspace-idea"] .workspace-content > * { grid-column: 1 / -1; }
+  [data-desktop-stage="workspace-idea"] .workspace-content > .project-fields { grid-column: 1; }
+  [data-desktop-stage="workspace-idea"] .workspace-content > .secondary-tools-slot { grid-column: 2; }
+  .secondary-tools-slot .workspace-tool-picker > select { margin-bottom: 12px; }
+}
+
+@media (max-width: 760px) {
+  .story-workspace:not(.library-workspace) .intro {
+    grid-template-columns: minmax(0, 1fr) 44px auto;
+    margin-bottom: 0;
+    padding-block: 8px;
+  }
+  .intro .tour-help { justify-content: center; width: 44px; }
+  .intro .tour-help > span:last-child, .project-switcher summary > span { display: none; }
+  .story-workspace .save-toolbar { gap: 4px 8px; padding-block: 4px; }
+  /* Keep Đổi bước and its label together, even when the project selector wraps. */
+  .story-workspace .save-toolbar .workspace-mobile-nav-slot { flex: 1 0 calc(100% - 136px); }
+  .story-workspace .save-toolbar:has(.project-switcher[open]) .workspace-mobile-nav-slot,
+  .story-workspace .save-toolbar:has(.workspace-navigation-menu[data-expanded="true"]) .workspace-mobile-nav-slot { flex-basis: 100%; }
+  .project-switcher > summary, .save-more > summary { font-size: 12px; }
+  .save-more { margin-left: 0; position: static; }
+  .save-more > div { left: 0; right: 0; }
+  .save-project-context > summary { padding-block: 10px; }
+  .workspace-mobile-toggle > strong { overflow-wrap: anywhere; }
+  .story-workspace .save-toolbar .workspace-mobile-toggle { gap: 4px; font-size: 13px; }
+  .save-project-context { flex: 1 1 62px; }
+  .story-workspace .save-toolbar #save-status { margin-right: 0; }
+  .story-workspace [data-workspace-stage="workspace-idea"] > .form-stack { gap: 10px; padding: 16px; }
+  .story-workspace .form-stack > label[for="idea"] { font-size: 14px; }
+  .story-workspace #idea-help { font-size: 13px; margin: 0; }
+  .story-workspace .form-stack > #idea { min-height: 208px; line-height: 1.6; }
+}

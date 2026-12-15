@@ -35,20 +35,57 @@ Tạo GitHub Environment `staging` cho nhánh `dev`. Thiết lập [Workload Ide
 - Kiểm `findmnt --target /srv/firstframe-staging/data/backend` trên VM và đối chiếu đúng Persistent Disk. Thay backend container rồi đăng nhập lại để xác nhận dự án còn. Lưu URL, SHA và kết quả đã ẩn danh vào [PR #152](https://github.com/thomasMinh1995/firstframe-ai/pull/152).
 - Tạo bản sao SQLite nhất quán bằng `sqlite3` với lệnh `.backup` hoặc API `sqlite3.Connection.backup`. Giữ bản sao ngoài VM và thử phục hồi vào thư mục dữ liệu riêng.
 
+## Vận hành Cleanup Bot
+
+Khi VM ở chế độ `apply`, workflow `Staging` kiểm tra và dọn trước SCP cũng như lúc kết thúc lượt deploy. Hai bước này dùng quyền deploy hiện có, độc lập với lịch. Nếu WIF chỉ cho phép `staging.yml`, thực hiện kiểm tra thủ công qua phiên IAP được duyệt. Không cần mở rộng WIF để dọn theo deploy.
+
+Luôn giữ `current`, `previous` và các bản thành công gần nhất cho đủ ít nhất ba SHA khác nhau khi có đủ lịch sử. Mỗi bản cần thư mục release và cả hai tag frontend/backend. Bot đối chiếu sổ, tệp, revision và ID image, giữ cả bản đồng hạng khi chưa phân biệt được thứ tự. Deploy lặp cùng SHA chỉ tính một lần. Nếu chưa đủ ba phiên bản, Bot giữ các bản tốt hiện có.
+
+Sau khi dọn các mục hợp lệ cũ hơn, nếu còn thiếu dung lượng hoặc inode, bước chuẩn bị chặn SCP. Kiểm tra `blockers`, dung lượng theo gói và lịch sử release. Không xóa bản dự phòng để vượt ngưỡng. Khi bước kết thúc báo lỗi dọn, kiểm riêng kết quả deploy và HTTPS.
+
+`Staging cleanup` dùng Environment `staging` và IAP trên nhánh mặc định `dev`. Job yêu cầu `FIRSTFRAME_STAGING_ENABLED=true`. Nó dùng công cụ trong `/srv/firstframe-staging/maintenance` và so SHA-256 với bản trong checkout trước khi chạy. Nếu khác, kiểm tra lần deploy gần nhất. Không cài mã từ PR lên máy.
+
+1. Khi workflow độc lập đã được cấp quyền, mở **Actions → Staging cleanup → Run workflow**, chọn `dev` và `dry-run`. Đối chiếu SHA workflow với `current`, `previous` và mã phiên bản trong container. Xem dung lượng, inode, trạng thái và lý do giữ từng mục. `candidate` là gói, release hoặc tag qua kiểm tra tại thời điểm đo. Tag chỉ được gỡ nếu đã thu hồi hết release cùng SHA và kiểm lại ID, nhãn cùng mọi tham chiếu của container. `review` cần xác minh thêm.
+2. Khi đã thử phục hồi trên máy cách ly và được duyệt, đặt chế độ VM thành `apply`. Chạy tay với `apply` có giám sát. Kiểm HTTPS 200/200/401, các bản tốt được giữ cùng hai tag của mỗi bản, sổ và dung lượng thực. Lặp lại để xác nhận không xóa thêm khi không có thay đổi. Thiếu tệp chế độ tương đương `dry-run`. Yêu cầu `apply` vượt quyền VM sẽ bị từ chối.
+3. Chỉ khi có phê duyệt riêng cho lịch và đã kiểm tra hai lượt mới bật repository variable `FIRSTFRAME_CLEANUP_SCHEDULE_ENABLED=true`. Lịch mặc định tắt. Giờ Việt Nam gồm kiểm đầy đủ lúc 03:00 và đo nhanh lúc 09:00, 15:00, 21:00. Lịch có thể trễ. Nếu lỡ mốc, dùng từ 80%, còn dưới 4 GiB, dưới 5% inode hoặc còn việc tồn, lượt tiếp theo kiểm đầy đủ một lần. Lượt tay không thay đổi mốc lịch.
+4. Ghi URL, SHA workflow và bản phục vụ, mức dùng, inode, danh sách đã dọn và kết quả probe vào plan cho ba lần deploy và 24 giờ đầu. `deferred` nghĩa là khóa bận hoặc deploy đang giữ chỗ. Kiểm lượt tiếp theo. Nếu bị chặn, kiểm IAP, phiên bản, đĩa, mount, tiến trình và sổ. Không ép xóa hoặc xóa dấu giữ chỗ khi trạng thái chưa rõ.
+
+Dừng khẩn cấp bằng cách đặt `off` trên VM trước, rồi tắt cờ lịch. Deploy vẫn chặn gói thiếu chỗ và tiêu thụ gói đã cài thành công. Đổi chế độ bằng lệnh sau trên VM qua IAP, thay giá trị cuối bằng chế độ đã duyệt.
+
+```sh
+sudo -n sh -ec '
+  case "$1" in off|dry-run|apply) ;; *) exit 1 ;; esac
+  cd /srv/firstframe-staging/maintenance
+  umask 077
+  tmp=$(mktemp .mode.XXXXXX)
+  printf "%s\n" "$1" > "$tmp"
+  mv -T "$tmp" mode
+' _ off
+```
+
+Nếu công cụ lỗi, giữ `off`, kiểm tra `cleanup.py.previous` và đối chiếu với phiên bản đã duyệt. Khôi phục qua revert ở `dev` và deploy lại. Đừng sửa sổ hoặc đổi phiên bản trong lúc còn deploy. Không đưa nội dung cấu hình hay khóa vào log.
+
+### Khi không nhận được báo cáo
+
+- Nếu Google Auth từ chối điều kiện WIF, kiểm tra đúng workflow và sự kiện được duyệt. Điều kiện chỉ cho phép `staging.yml` sẽ chặn `staging-cleanup.yml`. Giữ nguyên giới hạn repo, chủ sở hữu, Environment và nhánh. Biến bật lịch không cấp quyền cloud. Xác nhận riêng trước khi thay đổi WIF.
+- Khi runner tạo khóa SSH lần đầu, stdout có thể chứa thông báo trước phản hồi. Công cụ in một đối tượng JSON trên dòng cuối. Job kiểm SHA, yêu cầu, trạng thái và mã thoát trước khi hiển thị báo cáo. Nếu gặp `Invalid cleanup report`, đối chiếu chế độ, phiên bản, sổ và trạng thái VM. Lệnh có thể đã chạy. Không lặp `apply` chỉ vì mất báo cáo, không chép phản hồi thô vào log.
+- Khi báo `ok`, danh sách `blockers` phải là mảng trống. Lượt `full` cần có ít nhất một tài nguyên với trạng thái, tên và lý do hợp lệ. Lượt `quick` theo lịch hoặc `deferred` do deploy đang chạy không được báo đã dọn tài nguyên. Báo cáo mâu thuẫn sẽ dừng job trước khi ghi kết quả vào Summary.
+
 ## Rollback
 
 Bản phát hành thành công trước đó nằm ở `/srv/firstframe-staging/previous`. Khi cần quay lại image của lần trước với schema tương thích, chạy:
 
 ```sh
 mountpoint -q /srv/firstframe-staging/data
-sudo sh -ec '
+sudo flock -n /srv/firstframe-staging/maintenance sh -ec '
+python3 -I -c "import json, sys; sys.exit(json.load(open(\"/srv/firstframe-staging/maintenance/ledger.json\"))[\"active\"] is not False)"
 cd /srv/firstframe-staging/previous
 docker compose -p firstframe-staging --env-file staging.env -f compose.staging.yaml up --wait --no-build --pull never
 ln -sfn "$(pwd -P)" /srv/firstframe-staging/current
 '
 ```
 
-Với thay đổi schema, phục hồi SQLite từ bản sao tương ứng. Sau rollback, đối chiếu `/health`, Google Login và việc mở lại dữ liệu. Giữ image và thư mục release đang dùng cùng bản rollback.
+Với thay đổi schema, phục hồi SQLite từ bản sao tương ứng. Sau rollback, đối chiếu `/health`, Google Login và việc mở lại dữ liệu. Khi `current` và `previous` trùng nhau, giữ dọn ở `off`. Xác minh một bản tốt khác trong sổ và đặt lại `previous` dưới cùng khóa trước lần deploy kế tiếp.
 
 ## Trace Story Plan từ Compose (#339)
 

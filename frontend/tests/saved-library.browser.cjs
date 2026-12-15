@@ -7,10 +7,72 @@ const {setup,fullProject}=require('./onboarding.browser.cjs');
 const fixture=require('../../docs/evaluations/m3-scene-review-qwen7b-2026-10-27/inputs.json')[0].project;
 const base=process.env.TOUR_TEST_URL || 'http://localhost:3033';
 const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3XcAAAAASUVORK5CYII=','base64');
+async function readerHierarchy(browser, width) {
+  const p = structuredClone(fixture);
+  const selected = { id: uuid(), created_at: p.updated_at, source_revision: p.revision,
+    source_version_id: 'current', screenplay: structuredClone(p.screenplay) };
+  p.screenplay_selections = [selected];
+  p.screenplay_handoff = selected;
+  const t = await setup(browser, { projects: [p], viewport: { width, height: 900 } });
+  const { page, mock } = t;
+  try {
+    await page.goto(base + '/workspace?project=' + p.id);
+    if (width <= 760) await page.locator('.workspace-mobile-toggle').press('Enter');
+    await page.locator('button[aria-controls="workspace-export"]:enabled').press('Enter');
+    await page.waitForFunction(() => document.activeElement?.id === 'workspace-export');
+    await page.keyboard.press('Tab');
+    const picker = page.locator('.screenplay-version-picker select');
+    assert.ok(await picker.evaluate(el => document.activeElement === el && el.matches(':focus-visible')));
+    const handoff = page.locator('.screenplay-handoff');
+    const summary = handoff.locator(':scope > summary');
+    await page.locator('.screenplay-export-actions button').last().press('Tab');
+    assert.ok(await summary.evaluate(el => el === document.activeElement && el.matches(':focus-visible')),
+      'Tab after source inspection must reach the saved PDFs disclosure');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    assert.ok(await handoff.locator('select').evaluate(el => el === document.activeElement));
+    await summary.press('Space');
+    await page.locator('.workspace-tool-picker select').selectOption('pdf');
+    assert.ok(await handoff.evaluate(el => el.open && document.activeElement === el.querySelector('summary')),
+      'The PDF shortcut opens the same panel and focuses its summary');
+    await page.keyboard.press('Space');
+    const layout = await page.evaluate(async () => {
+      await document.fonts.ready;
+      scrollTo(0, 0);
+      const rect = selector => document.querySelector(selector).getBoundingClientRect();
+      const first = document.querySelector('.screenplay-reading [data-reading-scene] .script-copy');
+      return {
+        version: rect('.screenplay-version-picker').bottom,
+        text: first.getBoundingClientRect().top + parseFloat(getComputedStyle(first).lineHeight),
+        lastScene: rect('.screenplay-reading > .screenplay-full-text article:last-child').bottom,
+        confirm: rect('#workspace-export-choice').top,
+        overflow: document.documentElement.scrollWidth - innerWidth,
+      };
+    });
+    assert.ok(layout.version < layout.text && layout.text <= 900 && layout.lastScene <= layout.confirm && !layout.overflow,
+      'Show a full first line on entry and put PDF confirmation after all scenes at ' + width + ': ' + JSON.stringify(layout));
+
+    await page.goto(base + '/library?project=' + p.id);
+    await page.locator('.library-scene').first().waitFor();
+    const current = page.locator(width <= 760 ? '.library-tabs button[aria-pressed=true]' : '.library-versions button[aria-pressed=true]');
+    const colors = await current.evaluate(node => {
+      const style = getComputedStyle(node);
+      return [style.backgroundColor, style.color];
+    });
+    assert.deepEqual(colors, ['rgb(32, 35, 66)', 'rgb(255, 249, 239)'], 'Use the same indigo selection as the workspace steps');
+    assert.ok(await page.locator('.library-script-text .script-copy').first().evaluate(el =>
+      el.getBoundingClientRect().top + parseFloat(getComputedStyle(el).lineHeight) <= innerHeight));
+    assert.ok(mock.calls.every(c => c.method === 'GET'));
+    console.log('PASS readerHierarchy', width, layout);
+  } finally { await t.close(); }
+}
+
+
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true});
  const restoreFocusFailures=[];
  try{
+  for (const width of [320, 390, 768, 1440]) await readerHierarchy(browser, width);
   for(const width of [1280,897,320,390,1440]){
    const p=structuredClone(fixture);p.id='library-test';p.title='Thư viện kiểm thử';
    const script=p.screenplay;script.version=3;
@@ -66,6 +128,14 @@ const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
    assert.match(await source.innerText(),/NGUỒN LỊCH SỬ PHẢI GIỮ RIÊNG/);
    assert.equal(await page.locator('.library-attachment img').count(),0);
    assert.equal(await page.locator('.library-image-empty').count(),script.scenes.length);
+   const emptyImage = await page.locator('.library-image-empty').first().evaluate(element => {
+     const style = getComputedStyle(element);
+     return [style.color, style.backgroundColor];
+   });
+   assert.deepEqual(emptyImage, ['rgb(87, 89, 105)', 'rgb(245, 243, 239)'],
+     'The small empty-image label uses the AA-tested muted text and workspace background');
+   assert.equal(await page.locator('.intro').evaluate(n => getComputedStyle(n).backgroundColor),
+     'rgb(32, 35, 66)', 'Keep the indigo project header when switching versions');
    await tabs.getByRole('button',{name:'Dàn cảnh',exact:true}).click();await page.getByRole('heading',{name:'Dàn cảnh đang lưu',exact:true}).waitFor();
    await tabs.getByRole('button',{name:'Story plan',exact:true}).click();await page.getByRole('heading',{name:'Story plan đang lưu',exact:true}).waitFor();
    await tabs.getByRole('button',{name:'Kịch bản',exact:true}).click();
