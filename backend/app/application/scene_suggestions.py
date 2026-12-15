@@ -10,6 +10,7 @@ from app.api.schemas.projects import SceneProposal
 from app.api.schemas.scenes import Scene, SuggestedScene, SceneSuggestionResult, SingleSceneSuggestionResult
 from app.application.ai_provider import MalformedProviderResponseError, StructuredProvider, StructuredRequest
 from app.application.film_duration import film_duration
+from app.application.scene_timing import allocate
 from app.application.language import resolve_response_language
 from app.application.progress import progress_step
 from app.application.workflow_tracing import fingerprints, milestone, workflow_enabled
@@ -22,7 +23,7 @@ from app.application.outline_cuts import (
 from app.application.review_opposition import normalized
 from app.application.scene_evidence import restore_observation
 from app.application.scene_development import scene_pacing
-from app.application.short_film_beats import matches_closing_cue
+from app.application.short_film_beats import matches_closing_cue, prop_and_speaker
 from app.application.screenplay_composition import cast_names, sentences
 from app.application.scene_count import SceneCountConflict, scene_count_bounds
 
@@ -187,9 +188,10 @@ def prepare_retry_contact(candidates, cuts, preserved):
                 scene.action = result
 
 
-def _record_repair(before, candidates, attempt):
+def _record_repair(before, candidates, attempt, problem):
     if before and before != fingerprints(value=candidates):
-        milestone("outline_repaired", attempt=attempt + 1, value=candidates)
+        milestone("outline_repaired", attempt=attempt + 1, value=candidates,
+                  status="blocked" if problem else "completed")
 
 
 def _complete_cue(action, speaker, quote):
@@ -198,7 +200,7 @@ def _complete_cue(action, speaker, quote):
     verb = "hỏi" if quote.endswith("?") else "nói"
     tail = sentences(action)[-1].rstrip(" .:")
     if re.search(r"\b(?:hỏi|nói)$", tail, re.I):
-        if not matches_closing_cue(tail, speaker, verb):
+        if not (matches_closing_cue(tail, speaker, verb) or prop_and_speaker(tail, speaker, verb)):
             return None
         action = action.rstrip(" .:")
     else:
@@ -234,14 +236,16 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             "after_scene_id": source.scenes[after].id if after >= 0 else None,
             "before_scene_id": source.scenes[after + 1].id if after + 1 < len(source.scenes) else None,
         }
+    requirements = scene_requirements(source.source.context)
     if duration := film_duration(source.source.context.idea, source.source.context.constraints):
         input_data["target_film_seconds"] = duration.target
         if bounds and bounds[0] == bounds[1]:
-            input_data["target_scene_seconds"] = [
-                duration.scene_seconds(index, bounds[0]) for index in range(bounds[0])
-            ]
+            input_data["target_scene_seconds"] = allocate(duration, bounds[0], requirements)
+        elif proposal.mode == "develop" and source.scene_budgets:
+            input_data["target_scene_seconds"] = [source.scene_budgets[s.id] for s in source.scenes]
+        if "target_scene_seconds" in input_data:
             input_data["scene_pacing"] = [scene_pacing(s) for s in input_data["target_scene_seconds"]]
-    if requirements := scene_requirements(source.source.context):
+    if requirements:
         input_data["author_scene_requirements"] = requirements
     locks = cut_instructions(source.source.context)
     if locks:
@@ -285,7 +289,16 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             scenes[scene.id], transitions[scene.id] = scene, item.transition
         candidates = list(scenes.values())
         before = fingerprints(value=candidates) if workflow_enabled() else None
-        milestone("outline_raw", attempt=attempt + 1, value=candidates)
+        raw, position = candidates, None
+        if proposal.mode == "develop":
+            raw = [scenes.get(s.id, s) for s in source.scenes]
+            position = next(i for i, s in enumerate(raw, 1) if s.id == proposal.target_scene_id)
+        elif proposal.mode == "append":
+            raw, position = [*source.scenes[:after + 1], *candidates, *source.scenes[after + 1:]], after + 2
+        raw_issue = outline_cut_problem(source.source.context, raw, target=position, transitions=transitions)
+        missing_line = final_scene and quote and quote not in candidates[-1].action
+        milestone("outline_raw", attempt=attempt + 1, value=candidates, timing=source.source.context,
+                  status="unverified" if missing_line else "blocked" if raw_issue else "completed")
         if preserved:
             for position, (saved, link) in preserved.items():
                 transitions.pop(candidates[position].id)
@@ -314,8 +327,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                                    reserved_dialogue=quote)
             elif attempt and cuts:
                 prepare_retry_contact(candidates, cuts, preserved)
-            _record_repair(before, candidates, attempt)
             problem = problem or outline_cut_problem(source.source.context, candidates, transitions=transitions)
+            _record_repair(before, candidates, attempt, problem)
             if not problem and locks:
                 review_locks = {**locks, **{key: list(dict.fromkeys([*locks.get(key, []), *required]))
                     for key, required in requirements.items() if scene_action_cuts(cuts, int(key), len(candidates))}}
@@ -355,8 +368,9 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 repair_action_cuts(updated, transitions, cuts, source.source.context, input_data, provider,
                                    reserved_dialogue=quote, target=position)
                 candidates = [updated[position - 1]]
-            _record_repair(before, candidates, attempt)
             problem = problem or outline_cut_problem(source.source.context, updated, target=position, transitions=transitions)
+        if proposal.mode != "list":
+            _record_repair(before, candidates, attempt, problem)
         if not problem:
             milestone("outline_ready", attempt=attempt + 1, value=candidates)
             return proposal.model_copy(update={"scenes": candidates, "transitions": transitions,

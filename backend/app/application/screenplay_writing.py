@@ -14,6 +14,7 @@ from app.application.language import resolve_response_language
 from app.application.screenplay_context import (
     UNANSWERED_QUESTIONS_RULE, ScreenplayContextTooLarge, check_context_budget, request_context_size,
 )
+from app.application.scene_timing import seconds_for
 from app.application.film_duration import film_duration
 from app.application.progress import progress_step
 from app.application.provenance import scene_fields
@@ -73,7 +74,9 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
     language = resolve_response_language(context.context.idea, context.response_language)
     position = next(i for i, s in enumerate(script.scenes) if s.id == target.id)
     duration = film_duration(context.context.idea, context.context.constraints)
-    scene_seconds = duration.scene_seconds(position, len(script.scenes)) if duration else None
+    scene_seconds = seconds_for(script, position, duration) if duration else None
+    if duration and scene_seconds is None:
+        raise SceneSourceConflict("Phân bổ giây khác bản dàn cảnh đã chọn. Hãy kiểm lại trước khi viết.")
     speakers = cast_names([source]) if language == "Vietnamese" else []
     voices = speaker_voices(proposal, speakers) if speakers else {}
     addresses = speaker_addresses(proposal, speakers, voices, use_role_defaults=False) if len(speakers) == 2 else {}

@@ -333,6 +333,10 @@ def hand_stop_problem(actions, stop, cue, scene, texts):
 
 def outline_cut_problem(context, scenes, *, target=None, transitions=None):
     low, high = scene_count_bounds(context)
+    from app.application.scene_timing import last_timed_scene
+    required = last_timed_scene(scene_requirements(context))
+    if target is None and required > len(scenes):
+        return f"Thiếu cảnh {required} có thời lượng do tác giả chốt."
     if target is None and not low <= len(scenes) <= high:
         return f"Dàn cảnh có {len(scenes)} cảnh. Brief yêu cầu {low}–{high} cảnh."
     texts = [unicodedata.normalize("NFC", text) for text in author_texts(context)]

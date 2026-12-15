@@ -109,7 +109,7 @@ def export_fields(data):
             if isinstance(meta.get(field), str) and re.fullmatch("[a-f0-9]{64}", meta[field]):
                 extra[field] = meta[field]
         if meta.get("status") in ("completed", "failed", "blocked", "retry", "replay", "applied",
-                                  "ready", "partial", "interrupted", "cancelled", "needs_input"):
+                                  "ready", "partial", "interrupted", "cancelled", "needs_input", "unverified"):
             extra["status"] = meta["status"]
         if provider == "gemini" and meta.get("status") == "failed" and meta.get("http_status") == 503:
             extra["http_status"] = 503

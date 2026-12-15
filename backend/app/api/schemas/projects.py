@@ -249,6 +249,8 @@ class ScenePlanSource(BaseModel):
 
 
 class SceneOutline(SceneOutlineEdit):
+    scene_budgets: dict[SceneId, Annotated[int, Field(strict=True, gt=0, le=420)]] = Field(
+        default_factory=dict, exclude_if=lambda budgets: not budgets)
     source: ScenePlanSource
     provenance: dict[str, TextProvenance] = Field(default_factory=dict)
 
@@ -502,6 +504,7 @@ class ProjectResponse(BaseModel):
         source, current = self.screenplay.source_outline, self.scene_outline
         # Version/revision metadata can change without changing source content.
         return (source.id == current.id and source.scenes == current.scenes and source.provenance == current.provenance
+                and source.scene_budgets == current.scene_budgets
                 and source.source == current.source and self.scene_source_is_current)
 
     @computed_field

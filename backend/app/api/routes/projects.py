@@ -382,6 +382,8 @@ def update_project(project_id: str, request: ProjectUpdate):
                     "provenance": attribute_edits(outline.provenance, scene_fields(outline.scenes),
                         scene_fields(edit.scenes), ai_scene_fields, confirmed),
                 })
+                from app.application.scene_timing import approved_seconds
+                project.scene_outline.scene_budgets = approved_seconds(project.scene_outline)
         for proposal_id, scene in request.screenplay_proposal_previews.items():
             proposal = next((p for p in project.screenplay_proposals if p.id == proposal_id), None)
             if proposal is None or proposal.status != "ready" or proposal.scene is None:
