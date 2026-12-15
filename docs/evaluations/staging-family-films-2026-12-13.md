@@ -1,5 +1,31 @@
 # Sáu phim gia đình trên staging · Metric v1
 
+## Ngày 15/12/2026 · Sáu dự án mới trên [25be508](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49449495855)
+
+[Ảnh đối chiếu](assets/staging-353/phase1-1512.png) · [Các bước chạy và chấm](assets/staging-353/phase1-1512.gif) · [Phiếu v1](../testing/metric-v1.md). Dùng lại hai checksum gốc. Mỗi ca có SQLite riêng trên backend staging, tự sinh Story Plan và dàn cảnh, không góp ý tay. Gemini 3.5 Flash-Lite không gắn billing. A/B đã dùng để chỉnh hệ thống nên chỉ tính hồi quy. Tách hoàn toàn khỏi lượt 13/12.
+
+**Chưa nghiệm thu.** Hai PDF mở được, khớp 28/28 khối và đúng mã bản chọn. Chỉ Bát canh đạt liền mạch v1. Ba ca trượt, hai ca chưa đủ bằng chứng. Cả hai phim đều ngắn. Ước lượng hành động và khoảng nghỉ rồi cộng phần thoại tổng hợp Linh 190 đo riêng 9,768 và 6,138 giây. Chưa có đọc diễn với diễn viên.
+
+| Ca | Gửi / quan sát | Giây tạo nháp | Token / USD tham khảo | Mốc ở Plan → đề xuất → PDF | Kết luận v1 |
+|---|---:|---:|---:|---|---|
+| Khóa kéo | 5 / 15 | 25,09 | 21.779 / 0,0123681 | 2 → 1 và 1 chưa rõ → chưa có | Chặn ghép lời ở dàn cảnh, chưa xác minh liền mạch |
+| Cúc áo | 21 / 39 | 93,74 | 28.076 / 0,0156674 | 2 → 2 → 2 | Trượt từ Plan, 55–94 giây |
+| Bát canh | 21 / 39 | 91,53 | 27.386 / 0,0147366 | 2 → 2 → 2 | Đạt liền mạch, 45–73 giây |
+| Chậu húng, lượt bù | 5 / 16 | 20,63 | 21.375 / 0,0131093 | 2 → 1 và 1 trượt → chưa có | Trượt khi vào cảnh 1 |
+| A | 5 / 16 | 21,76 | 22.059 / 0,0138161 | 3 → 3 → chưa có | Kiểm tự động từ chối cử chỉ đúng thứ tự, chưa xác minh toàn luồng |
+| B | 5 / 14 | 20,47 | 21.133 / 0,0122425 | 2 → 2 → chưa có | Trượt thứ tự từ đề xuất cảnh 1 |
+
+Đối chiếu cả 62 yêu cầu HTTP 200 với 139 quan sát Langfuse, 141.808 token, giá tham khảo 0,08194 USD. Không có phát lại. Ca 1, 4, A và B đều sinh đề xuất hai lần. Dấu vết bản thô và sửa khớp, chưa có bản áp dụng. A/B đủ 5/5 điểm dừng trên ứng viên cuối, chưa xác minh 5/5 ở từng tầng áp dụng, Writer và PDF. Chỉ ca 2 và 3 qua cổng trước Writer, bốn mốc đều đạt trên cả ba tầng. Các lỗi sau đây được ghi theo bản đã lưu, không dùng bản đối chứng thay kết quả.
+
+- **Khóa kéo.** Mục 6 có câu khóa. Cả hai đề xuất có đúng `closing_speaker` nhưng câu 6 cảnh 2 ghép vị trí va-li với “và ông Phúc cất tiếng hỏi”. [Prompt](https://github.com/thomasMinh1995/firstframe-ai/blob/25be50851d7a2b74676952184f76082a6c2c4948/domains/short-film/prompts/scene_suggestions_prompt.md#L46-L47) giao ứng dụng thêm câu. [Bộ ghép](https://github.com/thomasMinh1995/firstframe-ai/blob/25be50851d7a2b74676952184f76082a6c2c4948/backend/app/application/scene_suggestions.py#L195-L206) từ chối cả hai lần. Thử ngoại tuyến, tách lời dẫn thành câu riêng thì ghép được, đổi sang Mai vẫn bị chặn. Nên nhận diện chủ thể của vế cuối khi rõ nghĩa rồi kiểm lại nguyên văn và mốc cắt.
+- **Cúc áo.** Mục 5 và cảnh 2 khối 4 có mẹ khâu nhưng thiếu Huy giữ vạt theo đáp án v1. Cảnh 1 khối 3–5 cho thấy cúc lỏng. Cảnh 2 khối 2, 4, 6 và 9 nối từ xỏ chỉ đến câu hỏi. Huy có đáp lời nhưng chỉ nhìn mẹ làm. Khối 5 lỗi chữ “hayngân ngơ”, khối 7 nói thẳng ý chăm sóc, khối 8 lặp nhìn. Ước lượng cảnh 1 và 2 là 16–29 và 39–65 giây.
+- **Bát canh.** Cảnh 1 khối 4 có bát trống. Cảnh 2 khối 3, 5, 7–8 đảo chiều trao bát, Vy chủ động chia và buông tay đúng lúc. Lời mời giúp kết rõ, “múc canh ra bát cho nóng” ở khối 4 khó hiểu. Cảnh 1 khối 3 và 5 lặp việc cầm lồng bàn từ dàn cảnh thô. Ước lượng 17–28 và 28–45 giây.
+- **Chậu húng.** IAP ngắt khi trả kết quả đầu. Đã ghép lại đúng mã brief, 47 quan sát, 24 đầu ra có mã băm, 32.590 token, giá tham khảo 0,0176178 USD. Có sự kiện xuất PDF nhưng không còn tệp để đối chiếu. Không ghi đạt. Dự án chạy bù độc lập lệch ở đề xuất thô cảnh 1 câu 2–4, chậu ở xa ngưỡng. Cảnh 2 câu 8 lặp “Dừng khi…” thay cho hành động buông tay cả hai lần. Lần sửa giữ cảnh 1 nhưng chưa khắc phục lỗi ở cảnh 2.
+- **A và B.** A giữ đúng cảnh 1 và 3 khi thử lại. Cảnh 2 câu 5–7 đủ thứ tự. Đối chứng ngoại tuyến thay cách diễn đạt tương đương thì cổng nhận, sai chủ thể vẫn bị chặn. B cho thấy trở ngại trước lần thử. Bản hai có thêm chuyển động trong câu cuối nhưng [bộ kiểm](https://github.com/thomasMinh1995/firstframe-ai/blob/25be50851d7a2b74676952184f76082a6c2c4948/backend/app/application/scene_evidence.py#L465-L476) chỉ tìm trong các câu trước. Khi tách các vế vẫn cần kiểm thứ tự.
+- **#356.** Kiểm nguồn đã chặn góp ý Gemini ở ca 1, 3, 4. Ca 1 lẫn tên trong lời kể với xưng hô, ca 3 trích sai, ca 4 trích lệch thẻ. Phát lại riêng 18 bản Qwen qua API dev, revision 1 → 2. Hai lượt BK-07 đều đúng 7/7 nhãn và nội dung, bỏ lời tiết lộ và không ép thêm hành động tùy chọn. Ngoài bộ đúng 3/4, câu hỏi với ánh nhìn vẫn bị ghi chưa rõ. 50 kiểm thử Critic đạt.
+
+## Hồ sơ ngày 13/12
+
 Ngày 13/12/2026 · [#353](https://github.com/thomasMinh1995/firstframe-ai/issues/353) · [Deploy a9b0148](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49069151327/job/150938723207) · [Chạy qua giao diện ở #352](../testing/staging-352-brief-to-pdf.md)
 
 ## Kết quả trên 7b1e6f7
