@@ -42,7 +42,7 @@ Kiểm `python -m pytest -q tests/test_critic_evidence_quotes.py tests/test_crit
 
 So hai ca công khai, đo thoại và ước tính hành động riêng. Giữ mở, thân, kết, im lặng và mốc đã duyệt. Tránh cử chỉ lặp, không đặt số câu thoại. Thiếu chất liệu thì hỏi tác giả trước khi mở rộng.
 
-Kiểm `python -m pytest -q tests/test_scene_development.py tests/test_response_beats.py tests/test_performance_and_conversation.py`.
+Kiểm `python -m pytest -q tests/test_duration_writer.py tests/test_duration_pair.py tests/test_scene_development.py tests/test_response_beats.py tests/test_performance_and_conversation.py`.
 
 ## 6. [#352](https://github.com/thomasMinh1995/firstframe-ai/issues/352) · Nghiệm thu Chiếc khóa kéo trên giao diện staging
 
@@ -67,3 +67,7 @@ Kiểm `python -m pytest -q tests/test_metric_v1.py tests/test_golden_run_eviden
 - [#457](https://github.com/thomasMinh1995/firstframe-ai/pull/457) · #350 · 84e5418acce1a19a6bfa5cc2783decd3bbb989b3 · Đã kiểm và squash vào dev. SHA 2be67e46f24e9f0ca4a85c0fe2643ef7950fd39b. CI 4/4 đạt. Kiểm 296 bài, phát lại 3 yêu cầu A/B đều chặn. Đối chứng hợp lệ qua. Giữ riêng cảnh báo bổ sung ở B lượt một.
 
 - Bước 4 · #356 · Nền `2be67e46f24e9f0ca4a85c0fe2643ef7950fd39b`. 18/33 trượt trên dev, sau sửa 33/33 và 188 bài liên quan đạt. Backend 2.760 đạt, 1 bỏ qua.
+
+- [#458](https://github.com/thomasMinh1995/firstframe-ai/pull/458) · #356 · 71b62602054081aa80afceca9c4a438b55ba0913 · Đã kiểm và squash vào dev. SHA 4985cbe807e639d8bf0b32efbd4ae48c62704884. CI 4/4 đạt. BK-07 hai lần đạt 7/7. 188 kiểm thử liên quan. Giữ riêng nhóm mở rộng đạt 3/4 và chờ xác nhận Gemini trên bản mới.
+
+- Bước 5 · #297 · Nền `4985cbe807e639d8bf0b32efbd4ae48c62704884`. 19/26 trượt trên dev, sau sửa 26/26 và 565 kiểm thử liên quan đạt. Backend 2.786 đạt, 1 bỏ qua.

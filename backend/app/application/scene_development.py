@@ -2,6 +2,7 @@
 import re
 
 from app.application.review_opposition import contains, normalized
+from app.application.scene_dialogue import OBSTRUCTION
 from app.application.screenplay_composition import sentences
 
 
@@ -15,8 +16,11 @@ DIRECTION = (
     "vì đâu họ đổi cách làm và người kia nhận ra điều gì. Cuối cảnh, gợi lại chi tiết đầu trong tình thế mới. "
     "Trong scene_pacing, dành setup_seconds cho tình huống, development_seconds cho thay đổi qua lại, "
     "cut_seconds cho mốc chốt. Tổng là target_scene_seconds. Dừng ngay tại mốc, không viết gì sau đó. "
-    "Theo seconds, viết tới reaction_slots câu, mỗi câu diễn khoảng 4 giây. Nếu còn chỗ, phát triển nhiều câu "
-    "nối tiếp. Mỗi câu một cử chỉ như nhìn, nhíu mày, siết tay, hít sâu. Khi ở một mình, lần theo dấu hiệu "
+    "Dành phần thân cho cách làm thay đổi khi lần thử đầu chưa được. Để người nhận giúp đỡ tham gia "
+    "bằng ánh mắt hoặc cử chỉ trước thao tác đã duyệt. Giữ liền lần thử với kết quả rồi mới cho phản ứng. "
+    "Nếu có câu kết, tính cả lời ấy trong cut_seconds. Không kéo dài điểm dừng để bù thời gian. "
+    "Mỗi câu diễn khoảng 4 giây. reaction_slots là giới hạn tối đa. Chỉ giữ cử chỉ làm rõ thay đổi, "
+    "không lặp ánh mắt hay nhịp thở để lấp chỗ trống. Khi ở một mình, lần theo dấu hiệu "
     "trên vật đã có. Khi có hai người, ưu tiên responder để ý người kia rồi cho thấy họ chờ hay nhường nhau. "
     "Chỉ dùng cử chỉ quan sát được. Đừng bịa đau, lạnh, tiếng động, sự kiện hay vật mới. "
     "Không lặp cử chỉ đệm, kể ý nghĩ, lời nói, chỉ dẫn quay hoặc kết quả trong lead_ins. "
@@ -42,6 +46,7 @@ REACTION = re.compile(
     r"(?:nhìn|liếc|dõi|đưa mắt|ngước|nghiêng|cúi|ngẩng|chớp|nheo|nhíu|mím|bặm|nuốt|cắn|thả lỏng vai|"
     r"thả lỏng (?:hai|đôi) vai|buông thõng (?:(?:hai|đôi) )?vai|đưa tay xoa|"
     r"quay (?:mặt|đầu)|khựng người|hé môi|ngoảnh lại|ngập ngừng nhìn|"
+    r"(?:nhướng mày|nhắm mắt|nhăn trán|đảo mắt|trừng mắt)(?=\.$)|"
     r"thở|hít|nín thở|lắng nghe|nghe|chờ|xoa|day|siết|miết|co|duỗi|bấu|rụt|rướn|nhích|mỉm cười)\b"
 )
 # New sentences can support an action, never carry out a transfer, decision or cut.
@@ -88,18 +93,29 @@ def responder(previous, here):
 
 def timed_beats(actions, cast, seconds, opening, final, entry, present=()):
     # Spend more time on preparation than on the cut. Cumulative rounding preserves odd seconds.
+    pace = scene_pacing(seconds)
+    middle = len(actions) - 2
     total = 2 * len(actions) - 1
     known, elapsed = " ".join([entry, *present]), 0
     beats = []
     for i, action in enumerate(actions):
         last = i == len(actions) - 1
-        end = round(seconds * min(total, 2 * (i + 1)) / total)
+        # Reserve the same closing time advertised to the outline and Writer.
+        # Very dense scenes still share their seconds across all approved actions.
+        if middle == 0 and seconds >= 8:
+            end = seconds if last else seconds - pace["cut_seconds"]
+        elif middle > 0 and seconds >= len(actions) * 4:
+            end = seconds if last else pace["setup_seconds"] + round(i * pace["development_seconds"] / middle)
+        else:
+            end = round(seconds * min(total, 2 * (i + 1)) / total)
         here = [name for name in cast if contains(known, normalized(name))
                 or (not ENTRANCE.search(normalized(action)) and contains(action, normalized(name)))]
         phase = "end" if final and last else "opening" if opening and not i else "development"
         duration = end - elapsed
         # Most of the final beat belongs to the locked action or line itself.
         slots = max(0, min(1 if last else 4, (duration - 2) // 4)) if here else 0
+        if i and OBSTRUCTION.match(normalized(action)):
+            slots = 0  # The result completes the preceding attempt, before any response.
         beats.append(dict(action=action, phase=phase, seconds=duration, before_cast=here, reaction_slots=slots))
         if i and slots and (listener := responder(actions[i - 1], here)):
             beats[-1]["responder"] = listener
