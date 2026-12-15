@@ -9,3 +9,18 @@ assert.equal(newerRun(run,{...run,progress_revision:3}),run);assert.equal(newerR
 assert.equal(cardResult(item,{revision:2,project:{}}).target,'');assert.equal(cardResult(item,{revision:3,project:{analysis:{summary:'Ý đồ đã lưu'}}}).text,'Ý đồ đã lưu');assert.equal(cardResult({...item,kind:'write',scene_id:'missing'},{revision:3,project:{screenplay:{scenes:[]}}}),null);assert.equal(cardResult({...item,kind:'review',result:null},{revision:3,project:{screenplay_reviews:[{}]}}).target,'reviews');
 const project={draft:null,answers:[],screenplay:null};const q=new CandidateAutosave(async()=>{},async()=>{});q.accept({revision:4,project});q.accept({revision:3,project:{...project,answers:['stale']}});assert.equal(q.getSnapshot().saved.revision,4);q.stop();
 console.log('PASS workflow contract and ordering');
+
+const {draftRunSummary,workflowItemDisplay}=require(process.argv[2]+'/draftWorkflowState.js');
+const rejected={...run,status:'partial',step:'outline',total_scenes:0,completed_scenes:0,adopted_revision:null,continue_block_reason:'outline_rejected'};
+const saved={revision:3,project:{draft:{title:'Bếp'},scene_outline:{scenes:[]}}};
+const outline={...item,id:'outline',kind:'outline',result:{...item.result,kind:'outline'}};
+assert.equal(cardResult(outline,saved),null);
+assert.equal(cardResult(outline,{...saved,project:{scene_outline:{scenes:[{}]}}}).target,'outline');
+assert.equal(workflowItemDisplay(outline,rejected,saved).complete,false);
+assert.match(draftRunSummary(rejected,saved),/Chưa chuyển sang viết cảnh/);
+for(const status of ['partial','interrupted','failed','cancelled','needs_input','running']){
+  assert.doesNotMatch(draftRunSummary({...rejected,status,continue_block_reason:null},saved),/Đã viết 0\/|0 cảnh đã lưu/);
+}
+assert.doesNotMatch(draftRunSummary({...rejected,status:'running',cancel_requested:true}),/Đã viết 0\//);
+assert.match(draftRunSummary({...rejected,step:'write',total_scenes:2,completed_scenes:1,continue_block_reason:null}),/Đã viết 1\/2/);
+assert.doesNotMatch(draftRunSummary({...rejected,step:'plan',continue_block_reason:null}),/dàn cảnh/i);

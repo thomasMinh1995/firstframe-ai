@@ -31,7 +31,7 @@ class WorkflowItem(BaseModel):
     result: ArtifactRef | None = None
     error_code: Literal[
         "provider_error", "unknown_result", "restart", "review_unavailable",
-        "cancelled", "candidate_incomplete", "not_run",
+        "cancelled", "candidate_incomplete", "not_run", "outline_rejected",
     ] | None = None
     children: list["WorkflowItem"] = Field(default_factory=list, max_length=6)
 
@@ -62,6 +62,6 @@ class DraftRunResponse(BaseModel):
     can_continue: bool
     continue_block_reason: Literal[
         "adopted", "cancelled", "not_resumable", "provider_unavailable",
-        "configuration_changed", "unknown_result", "candidate_edited", "call_limit",
+        "configuration_changed", "unknown_result", "candidate_edited", "call_limit", "outline_rejected",
     ] | None
     continue_block_message: str | None

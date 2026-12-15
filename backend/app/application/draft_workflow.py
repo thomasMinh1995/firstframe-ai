@@ -22,6 +22,7 @@ from app.application.film_duration import film_duration
 from app.application.outline_cuts import outline_cut_problem
 from app.application.provenance import ai_draft, scene_fields
 from app.application.screenplay_composition import SceneSourceConflict
+from app.application.scene_count import SceneCountConflict
 from app.application.scene_suggestions import suggest_scenes
 from app.application.screenplay_writing import PROMPT_VERSION as WRITING_PROMPT_VERSION, write_scene
 from app.application.screenplay_review import PROMPT_VERSION as REVIEW_PROMPT_VERSION, review_scene, review_sources
@@ -321,8 +322,10 @@ def _execute(store, project_id, run_id, providers, trace):
             uncertain = any(map(progress.unknown_call, r["calls"]))
             r.update(status="cancelled" if r["cancel_requested"] else "interrupted" if uncertain else "partial" if p.draft else "failed",
                 error=str(error), source_conflict=isinstance(error, SceneSourceConflict), sending=uncertain)
+            r["outline_rejected"] = r["step"] == "outline" and isinstance(error, (SceneCountConflict, SceneSourceConflict))
+            code = "outline_rejected" if r["outline_rejected"] else "provider_error"
             progress.end_items(r, "cancelled" if r["cancel_requested"] else "interrupted" if uncertain else "failed",
-                               "cancelled" if r["cancel_requested"] else "unknown_result" if uncertain else "provider_error")
+                               "cancelled" if r["cancel_requested"] else "unknown_result" if uncertain else code)
         final = store.change(project_id, run_id, failed)
     finally:
         if cancelled():
