@@ -538,6 +538,9 @@ def start_scene_outline(project_id: str, request: StartSceneOutline):
                                      version.questions, version.answers)
         if draft is None:
             raise HTTPException(422, "Cần một bản story plan đã lưu để bắt đầu dàn cảnh.")
+        from app.application.story_turns import pending_turn
+        if reason := pending_turn(draft):
+            raise HTTPException(422, reason)
         project.scene_outline = SceneOutline(
             id=str(uuid4()), version=1, scenes=[], source=ScenePlanSource(
                 id=str(uuid4()), project_revision=project.revision,
