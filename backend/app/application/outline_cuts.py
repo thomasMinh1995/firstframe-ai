@@ -6,7 +6,7 @@ import unicodedata
 from app.application.film_duration import film_duration
 from app.application.review_opposition import contains, normalized
 from app.application.scene_evidence import (
-    STOP, attempted_movement, author_observation, dependency_problem, opening_request, pull_count, solo_to_joint,
+    HAND_USE, STOP, attempted_movement, author_observation, dependency_problem, opening_request, pull_count, solo_to_joint,
 )
 from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
 from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
@@ -341,9 +341,10 @@ def action_cut_problems(scenes, cuts, target):
 
 
 NEXT_GESTURE = re.compile(
-    r"\b(?:rồi|sau đó|tiếp đó)\b|(?:[,;]\s*|\bvà )"
+    r"\b(?:rồi|sau đó|tiếp đó)\b|(?:[,;]\s*|\bvà |^ (?=[A-ZĐÀ-ÖØ-ÞĂÂÊÔƠƯẠ-Ỹ]))"
     r"(?:(?:[A-ZĐÀ-ÖØ-ÞĂÂÊÔƠƯẠ-Ỹ]\w*|cô|anh|ông|bà|cậu|mẹ|cha|ba) ){0,3}"
-    r"(?:nhìn|bước|quay|nói|đáp|hỏi|trả lời|thở|cười|dừng tay|buông tay|thả tay|ngẩng|cúi|gật|lắc)\b"
+    rf"(?:(?:{HAND_USE} )?(?<!Khóa )(?:kéo|giật)|nhìn|bước|quay|nói|đáp|hỏi|trả lời|"
+    r"thở|cười|dừng tay|buông tay|thả tay|ngẩng|cúi|gật|lắc)\b"
 )
 
 
@@ -384,7 +385,7 @@ def hand_stop_problem(actions, stop, cue, scene, texts):
     if any(name != actor and re.fullmatch(re.escape(name) + r"(?: (?:khẽ|nhẹ nhàng|chậm rãi))?", start)
            for name in names):
         return True
-    if not re.search(rf"\b(?:{re.escape(actor)}|cô|anh|cậu) (?:kéo|giật) (?:hai|2) lần\b",
+    if not re.search(rf"\b(?:{re.escape(actor)}|cô|anh|cậu) (?:{HAND_USE} )?(?:kéo|giật) (?:hai|2) lần\b",
                      normalized(" ".join(texts))):
         return False
     return pull_count(actions, actor) != 2
