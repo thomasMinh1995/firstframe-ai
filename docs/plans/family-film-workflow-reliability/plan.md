@@ -34,7 +34,7 @@ Kiểm `python -m pytest -q tests/test_preserve_valid_scenes.py tests/test_pre_c
 
 Tách lỗi nguồn, model, schema, dịch vụ và dữ liệu phát lại thiếu. Kiểm bảy kỳ vọng BK-07, phân biệt lựa chọn đã chốt với câu hỏi mở. Chỉ sửa lỗi đã tái hiện. Tách kết quả cục bộ và Gemini staging.
 
-Kiểm `python -m pytest -q tests/test_critic_author_choices.py tests/test_story_plan_review_contract.py`.
+Kiểm `python -m pytest -q tests/test_critic_evidence_quotes.py tests/test_critic_author_choices.py tests/test_story_plan_review_contract.py tests/test_revision_review.py`.
 
 ## 5. [#297](https://github.com/thomasMinh1995/firstframe-ai/issues/297) · Phát triển diễn biến trong thời lượng từng cảnh
 
@@ -63,3 +63,7 @@ Kiểm `python -m pytest -q tests/test_metric_v1.py tests/test_golden_run_eviden
 - [#456](https://github.com/thomasMinh1995/firstframe-ai/pull/456) · #328 · 69347ed42aef425eb696eddbbd00932e628f0884 · Đã kiểm và squash vào dev. SHA 818b8beed65d7021a6e4382204d3d4f98a86fe86. CI 4/4 đạt. Hai luồng cùng giữ điểm dừng trên 11 đối chứng, 260 kiểm thử liên quan. Sáu bản phát lại chuyển đúng bản cho Critic. Hai ca công khai không lặp lại thao tác ở kết.
 
 - Bước 3 · #350 · Nền `818b8beed65d7021a6e4382204d3d4f98a86fe86`. 15/17 trượt trên dev, sau sửa 17/17 và 296 kiểm thử liên quan đạt. Backend 2.727 đạt, 1 bỏ qua.
+
+- [#457](https://github.com/thomasMinh1995/firstframe-ai/pull/457) · #350 · 84e5418acce1a19a6bfa5cc2783decd3bbb989b3 · Đã kiểm và squash vào dev. SHA 2be67e46f24e9f0ca4a85c0fe2643ef7950fd39b. CI 4/4 đạt. Kiểm 296 bài, phát lại 3 yêu cầu A/B đều chặn. Đối chứng hợp lệ qua. Giữ riêng cảnh báo bổ sung ở B lượt một.
+
+- Bước 4 · #356 · Nền `2be67e46f24e9f0ca4a85c0fe2643ef7950fd39b`. 18/33 trượt trên dev, sau sửa 33/33 và 188 bài liên quan đạt. Backend 2.760 đạt, 1 bỏ qua.

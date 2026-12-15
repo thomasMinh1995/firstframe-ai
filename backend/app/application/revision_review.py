@@ -15,7 +15,12 @@ BROWSER_WHITESPACE = (
     "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006"
     "\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 )
-INLINE_QUOTE = re.compile(r'“([^”\n]+)”|"([^"\n]+)"|«([^»\n]+)»')
+# A single quote inside a word is an apostrophe, even inside a quoted sentence.
+INLINE_QUOTE = re.compile(
+    r'“([^”\n]+)”|"([^"\n]+)"|«([^»\n]+)»'
+    r"|(?<!\w)'((?:[^'\n]|(?<=\w)'(?=\w))+)'(?!\w)"
+    r"|‘((?:[^’\n]|(?<=\w)’(?=\w))+)’(?!\w)"
+)
 
 
 class CardReview(BaseModel):
@@ -141,10 +146,18 @@ def _forces_dialogue(suggestion: str, context: dict) -> bool:
 
 def validate_feedback_for_publication(review: CardReview, checks: list[GroundedDecisionCheck], context: dict) -> None:
     cited = {review.card_id, review.related_card_id} - {None}
-    # The server displays the author's decision separately. A quote in the observation comes from the draft.
+    # A comparison can quote the exact selected constraint after citing draft evidence.
+    # The constraint alone never establishes what happened on screen.
+    constraint = next((d["text"] for d in context["decisions"]
+                       if d["id"] == review.decision_id and d["id"].startswith("constraint-")), None)
+    grounded = False
     for match in INLINE_QUOTE.finditer(review.observation):
         quote = next(group for group in match.groups() if group is not None)
-        if not _quote_matches_cards(quote, cited, context):
+        if _quote_matches_cards(quote, cited, context):
+            grounded = True
+            continue
+        attributed = re.search(r"\b(?:theo|với) giới hạn\s*$", review.observation[:match.start()], re.I)
+        if not (grounded and attributed and quote == constraint):
             raise MalformedProviderResponseError("Card review observation quotes text outside its cited draft.")
 
     if review.suggestion and _forces_dialogue(review.suggestion, context):
