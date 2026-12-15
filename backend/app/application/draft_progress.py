@@ -162,8 +162,15 @@ def candidate_edited(run, previous):
                     error_code=None if complete else "candidate_incomplete")
 
 
+def confirmed_rejection(call):
+    reason = call.get("rejection")
+    if "output" not in call and reason in ("unavailable", "rate_limited"):
+        return reason
+    return None
+
+
 def unknown_call(call):
-    return "output" not in call and call.get("rejection") != "unavailable"
+    return "output" not in call and not confirmed_rejection(call)
 
 
 def outline_message(run):
@@ -201,7 +208,7 @@ def continuation_block(run, config):
         "reasoning", "planning", "scene_generation", "outline_cut_review", "screenplay_generation",
     )) for c in calls):
         return "unknown_result"
-    if limits and len(calls) >= min(limits) and calls[-1].get("rejection") == "unavailable":
+    if limits and len(calls) >= min(limits) and (run.get("call_limit_reached") or confirmed_rejection(calls[-1])):
         return "call_limit"
     # A retry would replay the very same rejected responses from the durable log.
     if outline_message(run):

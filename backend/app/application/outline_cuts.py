@@ -7,7 +7,7 @@ from app.application.film_duration import film_duration
 from app.application.review_opposition import contains, normalized
 from app.application.scene_evidence import (
     HAND_USE, STOP, attempted_movement, author_observation, dependency_problem, opening_request, pull_count,
-    repeated_entry, solo_to_joint,
+    repeated_entry, solo_to_joint, zipper_pull_problem,
 )
 from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
 from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
@@ -449,10 +449,17 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None):
             for stop in stops:
                 if not cue.search(stop):
                     continue
+                actor = next((normalized(n) for n in cast_names([scene])
+                              if normalized(stop).startswith(normalized(n) + " ")), None)
+                pull_error = actor and zipper_pull_problem(actions, actor, texts)
+                instruction = ("Giữ đúng người kéo con trượt của khóa hai lần trước khi dừng tay."
+                               if pull_error else "Giữ đúng người và số lần thao tác trước mốc.")
                 if overrun := after_hand_stop(actions, cue):
                     line, tail = overrun
                     return (f"Cảnh {index}, câu {line}. Kết cảnh ngay khi {stop}. "
-                            f"Bỏ phần sau mốc “{tail[:160]}”. Giữ đúng người và số lần thao tác trước mốc.")
+                            f"Bỏ phần sau mốc “{tail[:160]}”. {instruction}")
+                if pull_error:
+                    return f"Cảnh {index}. {instruction}"
                 if hand_stop_problem(actions, stop, cue, scene, texts):
                     return f"Cảnh {index}. Hãy giữ đúng người, số lần thao tác và kết cảnh ngay khi {stop}."
     for index, (left, right) in enumerate(zip(scenes, scenes[1:]), 1):

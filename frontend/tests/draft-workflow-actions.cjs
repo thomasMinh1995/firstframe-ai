@@ -9,6 +9,13 @@ for(const reason of ['unknown_result','configuration_changed','candidate_edited'
  assert.equal(runCapabilities(blocked,candidate).canContinue,false);assert.throws(()=>continuationBody(blocked,candidate),new RegExp(reason));
 }
 assert.equal(runCapabilities({...run,can_continue:undefined},candidate).canContinue,false,'legacy data cannot invent a continuation capability');
+const paused={...run,status:'partial',provider_rejection:'rate_limited'};
+assert.deepEqual(continuationBody(paused,candidate,paused),{candidate_revision:3});
+assert.throws(()=>continuationBody(paused,candidate,{...paused,candidate_revision:2}),/đã đổi/);
+assert.throws(()=>continuationBody(paused,candidate,{...paused,provider_rejection:'unavailable'}),/đã đổi/);
+assert.throws(()=>continuationBody(paused,candidate,run),/đã đổi/);
+assert.throws(()=>continuationBody(run,candidate,paused),/đã đổi/);
+assert.deepEqual(continuationBody(run,candidate,{...run,candidate_revision:2}),{candidate_revision:3,answers:candidate.project.answers});
 assert.equal(runCapabilities(run,{...candidate,revision:2}).canContinue,false,'wait for candidate checkpoint');
 assert.throws(()=>continuationBody(run,{...candidate,revision:4}),/đã đổi/,'newer unseen candidate requires refreshing run');
 assert.equal(runCapabilities({...run,cancel_requested:true},candidate).canContinue,false);

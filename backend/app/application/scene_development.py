@@ -19,6 +19,9 @@ DIRECTION = (
     "Dành phần thân cho cách làm thay đổi khi lần thử đầu chưa được. Để người nhận giúp đỡ tham gia "
     "bằng ánh mắt hoặc cử chỉ trước thao tác đã duyệt. Giữ liền lần thử với kết quả rồi mới cho phản ứng. "
     "Nếu có câu kết, tính cả lời ấy trong cut_seconds. Không kéo dài điểm dừng để bù thời gian. "
+    "Khi có thao tác với đạo cụ, sau nhịp cầm hoặc giữ, chính người đó có thể đổi "
+    "góc cổ tay hay nới lực ở đầu ngón tay trước thao tác kế tiếp. Để bạn diễn nhìn theo chi tiết "
+    "vừa đổi. Đừng diễn thay hành động sắp tới. "
     "Mỗi câu diễn khoảng 4 giây. reaction_slots là giới hạn tối đa. Chỉ giữ cử chỉ làm rõ thay đổi, "
     "không lặp ánh mắt hay nhịp thở để lấp chỗ trống. Khi ở một mình, lần theo dấu hiệu "
     "trên vật đã có. Khi có hai người, ưu tiên responder để ý người kia rồi cho thấy họ chờ hay nhường nhau. "
@@ -91,10 +94,33 @@ def responder(previous, here):
             return other
 
 
+def _instant_result(action, cast):
+    text = normalized(action)
+    return (bool(OBSTRUCTION.match(text)) and not any(text.startswith(normalized(n) + " ") for n in cast)
+            and not re.search(r"[,;]|\b(?:rồi|và|sau đó|trong khi)\b", text))
+
+
+def _development_ends(middle, seconds):
+    """Keep the immediate result next to its attempt. Spend the rest on playable work."""
+    playable = len(middle) - sum(middle)
+    if not playable:
+        return [round(seconds * i / len(middle)) for i in range(len(middle) + 1)]
+    result_time = min(2, seconds // len(middle))
+    remaining = seconds - result_time * sum(middle)
+    ends, done = [0], 0
+    for i, short in enumerate(middle, 1):
+        done += not short
+        ends.append((i - done) * result_time + round(remaining * done / playable))
+    return ends
+
+
 def timed_beats(actions, cast, seconds, opening, final, entry, present=()):
     # Spend more time on preparation than on the cut. Cumulative rounding preserves odd seconds.
     pace = scene_pacing(seconds)
     middle = len(actions) - 2
+    instant = [_instant_result(action, cast) for action in actions]
+    ends = (_development_ends(instant[1:-1], pace["development_seconds"])
+            if middle > 0 and seconds >= len(actions) * 4 else None)
     total = 2 * len(actions) - 1
     known, elapsed = " ".join([entry, *present]), 0
     beats = []
@@ -104,8 +130,8 @@ def timed_beats(actions, cast, seconds, opening, final, entry, present=()):
         # Very dense scenes still share their seconds across all approved actions.
         if middle == 0 and seconds >= 8:
             end = seconds if last else seconds - pace["cut_seconds"]
-        elif middle > 0 and seconds >= len(actions) * 4:
-            end = seconds if last else pace["setup_seconds"] + round(i * pace["development_seconds"] / middle)
+        elif ends:
+            end = seconds if last else pace["setup_seconds"] + ends[i]
         else:
             end = round(seconds * min(total, 2 * (i + 1)) / total)
         here = [name for name in cast if contains(known, normalized(name))
@@ -114,7 +140,7 @@ def timed_beats(actions, cast, seconds, opening, final, entry, present=()):
         duration = end - elapsed
         # Most of the final beat belongs to the locked action or line itself.
         slots = max(0, min(1 if last else 4, (duration - 2) // 4)) if here else 0
-        if i and OBSTRUCTION.match(normalized(action)):
+        if i and instant[i]:
             slots = 0  # The result completes the preceding attempt, before any response.
         beats.append(dict(action=action, phase=phase, seconds=duration, before_cast=here, reaction_slots=slots))
         if i and slots and (listener := responder(actions[i - 1], here)):
@@ -127,16 +153,38 @@ def timed_beats(actions, cast, seconds, opening, final, entry, present=()):
 PHYSICAL_STATE = re.compile(r"\b(?:đau|buốt|khô khốc|lạnh|cho ấm|mồ hôi)\b")
 
 
-def _safe_reaction(sentence, here, known, addresses, setup=""):
+def _grip_adjustment(reaction, actor, previous):
+    match = re.fullmatch(r"đổi góc cổ tay|nới lực ở đầu ngón tay|đổi thế tay trên ([\w -]{1,50})",
+                         reaction.removesuffix("."))
+    if not match:
+        return False
+    grip = re.fullmatch(re.escape(normalized(actor)) + r" (?:đang )?(?:cầm|giữ|ghì|nắm|đỡ) ([\w -]{1,60})\.",
+                        normalized(previous))
+    if not grip or EVENT.search(grip[1]) or re.search(
+        r"\b(?:rồi|và|sau|nhưng|để|khỏi|im lặng|khoảng cách|bình tĩnh|lời|bí mật)\b", grip[1]
+    ):
+        return False
+    return not match[1] or match[1] == grip[1]
+
+
+def _safe_reaction(sentence, here, known, addresses, setup="", previous=""):
     plain = normalized(sentence)
     if re.search(r"\b(?:đã|xong|hoàn thành|kết quả|thành công|dự định|đoán|tự nhủ|biết rằng|sắp)\b", plain):
         return False
-    if not plain.endswith(".") or len(plain) > 160 or EVENT.search(plain):
+    if not plain.endswith(".") or len(plain) > 160:
         return False
     actor = next((name for name in here if plain.startswith(normalized(name) + " ")), None)
     if not actor:
         return False
     reaction = MODIFIER.sub("", plain[len(normalized(actor)) + 1:])
+    # "Đầu kéo khóa" is a noun only in a gaze directed at an established part.
+    zipper = re.fullmatch(r"(?:nhìn|liếc|dõi theo) (?:(?:xuống|vào) )?(đầu kéo khóa(?: [\w-]+){0,2})\.", reaction)
+    if zipper and contains(known, zipper[1]):
+        reaction = reaction.replace("đầu kéo khóa", "đầu khóa")
+    if EVENT.search(reaction):
+        return False
+    if _grip_adjustment(reaction, actor, previous):
+        return True
     # A gesture can support an existing condition, but cannot invent one for the other person.
     for state in PHYSICAL_STATE.findall(reaction):
         if not any(normalized(s).startswith(normalized(actor) + " ") and contains(s, state)
@@ -150,7 +198,21 @@ def _safe_reaction(sentence, here, known, addresses, setup=""):
         return False
     # Proper names and concrete items must already be present here.
     rest = sentence
+    # A classifier makes "chiếc bàn" a prop even though "bàn tay" is anatomy.
+    if any(not contains(known, item) for item in re.findall(r"\b(?:chiếc|cái|tấm|tờ|mẩu|cuốn|quyển) (\w+)", reaction)):
+        return False
     address = addresses.get(actor)
+    if len(here) == 2:
+        other = next(n for n in here if n != actor)
+        target = re.fullmatch(r"(?:nhìn|dõi theo|nhìn theo) cử chỉ của (.+)\.", reaction)
+        if target and target[1] in (normalized(other), address):
+            return True
+    if lean := re.fullmatch(r"(?:cúi|nghiêng) người nhìn (?:(?:kỹ|vào|xuống) )*(.+)\.", reaction):
+        partner = any(lean[1] in {normalized(n), "tay " + normalized(n), "bàn tay " + normalized(n)}
+                      for n in here if n != actor)
+        if not partner and not contains(known, lean[1]):
+            return False
+        rest = re.sub(r"\bngười (?=nhìn )", "", rest, count=1, flags=re.I)
     if len(here) == 2 and address in {"mẹ", "ba", "bố", "cha", "con"}:
         # Only a terminal reference to the sole other person is unambiguous.
         rest = re.sub(r"\b(nhìn|sang|với|tay(?: của)?) " + address + r"(?=\.$)", r"\1", rest, flags=re.I)
@@ -189,8 +251,10 @@ def performance_details(data, supplied, reserved):
     addresses = data.get("speaker_addresses", {})
     seen = {gesture_key(b["action"], cast, addresses) for b in beats}
     known = data["entry_state"]
-    seen.update(gesture_key(s, cast, addresses) for s in sentences(known))
+    prior = sentences(known)
+    seen.update(gesture_key(s, cast, addresses) for s in prior)
     details = []
+    previous = prior[-1] if prior else ""
     for beat, text in zip(beats, supplied, strict=True):
         known += " " + beat["action"]
         limit = beat["reaction_slots"]
@@ -211,12 +275,14 @@ def performance_details(data, supplied, reserved):
                 continue
             if key in seen or key in kept or any(contains(line, normalized(q).strip(".!?")) for q in reserved):
                 continue
-            if not _safe_reaction(line, beat["before_cast"], known, addresses, data.get("opening_context", "")):
+            if not _safe_reaction(line, beat["before_cast"], known, addresses, data.get("opening_context", ""),
+                                  previous):
                 continue
             if len(kept) == limit:  # Make room for the first safe response without changing its order.
                 kept.popitem()
             kept[key] = line
             answered = answered or reply
+        previous = beat["action"]
         seen.update(kept)
         detail = " ".join(kept.values())
         details.append(detail + " " if detail and len(detail) + len(beat["action"]) < 10000 else "")

@@ -7,6 +7,7 @@ const kinds=['analysis','intent','plan','plan_review','outline','write','review'
 const integer=(v:unknown)=>Number.isSafeInteger(v)&&Number(v)>=0;
 const nullableText=(v:unknown)=>v===null||typeof v==='string';
 export function validProgress(r:Record<string,unknown>):boolean{
+ if(r.provider_rejection!=null&&r.provider_rejection!=='unavailable'&&r.provider_rejection!=='rate_limited')return false;
  if(!('progress_version' in r))return !('workflow_items' in r||'progress_revision' in r);
  if(![0,1].includes(Number(r.progress_version))||typeof r.progress_version!=='number'||!integer(r.progress_revision)||!Array.isArray(r.workflow_items)||r.workflow_items.length>13)return false;
  if(typeof r.can_continue!=='boolean'||!nullableText(r.continue_block_reason)||!nullableText(r.continue_block_message))return false;

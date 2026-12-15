@@ -52,6 +52,8 @@ Tài liệu, RED/GREEN N/A. Đối chiếu bằng chứng, liên kết và từn
 
 Tái hiện hai bản phát lại ngắn hơn mục tiêu. Kiểm lựa chọn, phản ứng và thay đổi nhìn thấy được trước mốc cuối. Giữ cảnh, thứ tự, đạo cụ, im lặng, tương tác và câu kết. Không kéo dài bằng cử chỉ lặp hay áp số từ và số câu thoại. Kiểm hai phim gia đình 120–180 giây. Báo riêng thời gian thoại, hành động, giả định và phần chưa được diễn thử. Tách kiểm v1 và phần được sáng tạo theo v1.1.
 
+Sau kiểm #352 trên `2e1b999`, bổ sung đối chứng khi kéo sai vật trước Writer. Cảnh kéo cạnh nắp thay vì con trượt đã qua kiểm dù đúng số lần. Giữ nguyên các trường hợp tác giả yêu cầu di chuyển cả vật. Kiểm phân bổ nhịp vướng và phần đổi cách làm, giữ cử chỉ có căn cứ thay cho nhịp thở. So bản phát lại và kết quả mới trên staging nếu dịch vụ đáp ứng.
+
 Đỏ khi tái hiện lỗi trên dev. Xanh khi đáp ứng các tiêu chí và giữ đối chứng. Kiểm `python -m pytest -q tests/test_scene_performance_budget.py tests/test_duration_writer.py tests/test_scene_development.py`.
 
 ## 7. [#348](https://github.com/thomasMinh1995/firstframe-ai/issues/348) · Kiểm phục hồi sau Gemini 429 và 503
@@ -77,3 +79,13 @@ Phát lại lỗi dịch vụ với provider mô phỏng. Phân biệt từ ch�
 - [#466](https://github.com/thomasMinh1995/firstframe-ai/pull/466) · #356 · Head `3a8b190e00ac075df496e6214da6f0af7321c739`. CI 4/4 đạt, squash vào dev tại `f48e52e9104db582077e7209760753f4466f76f9`.
 
 - Bước 4 · #463 · Nền `f48e52e9104db582077e7209760753f4466f76f9`. Backend `python -m pytest -q tests/test_draft_outline_status.py` trượt 8/10 trước sửa, sau đạt 10/10 và 54 bài liên quan. Toàn backend 2.934 đạt, bỏ qua một bài lịch sử, 7 cảnh báo. Kiểm trạng thái frontend và Chrome tái hiện dàn cảnh rỗng trước sửa, sau đạt 39 bộ frontend và 50/50 mobile.
+
+- [#467](https://github.com/thomasMinh1995/firstframe-ai/pull/467) · #463 · Head `e5688c6142ae2a479d9128b97af6ad3fb31d670d`. CI 4/4 đạt, squash vào dev tại `2e1b999cd16f4b6e64a2974aca85560be5958a0c`.
+
+- [#460](https://github.com/thomasMinh1995/firstframe-ai/pull/460) · #352 · Head `b325c56d0dee24dc18ed956dd9841cef641a25ed`. PR nháp. CI 4/4 đạt. Bản gốc dừng khi sửa dàn cảnh do 503. Hai lần chủ động tiếp tục giữ đúng lượt. Khớp 4/6 bản, 6 phản hồi và 3 lần từ chối. Dàn cảnh lưu đạt 3 mốc, trượt 1 do kéo nhầm cạnh nắp va-li, 5 chưa xác minh. Writer gặp 503. Đối chứng 301 giây dừng tại Story Plan với 503. Không có PDF, giữ #352 mở, AI đã tắt lại và Gemini không gắn billing.
+
+- Bước 6 · #297 · Nền `2e1b999cd16f4b6e64a2974aca85560be5958a0c`. 35/85 bài mới trượt trên dev. Sau sửa đạt 85/85, 161 bài theo lệnh trên, 593 bài liên quan. Backend đạt 3.019 bài, bỏ qua một bài lịch sử, 7 cảnh báo.
+
+- [#468](https://github.com/thomasMinh1995/firstframe-ai/pull/468) · #297 · Head `65a8a8fef4f06c1e02d23b6e3cb89ca761537524`. CI 4/4 đạt, squash vào dev tại `9485555280160582cae01c83efa52ca9f5e08555`.
+
+- Bước 7 · #348 · Nền `9485555280160582cae01c83efa52ca9f5e08555`. 33/60 bài mới trượt trên dev. Sau sửa đạt 60/60, 245 bài liên quan. Toàn backend đạt 3.079 bài, bỏ qua một bài lịch sử, 7 cảnh báo. Trước sửa, kiểm tra giao diện trượt ở nhãn và phiên bản cũ. Sau sửa, Chrome ở 320, 390 và 1440 px giữ đúng tiến độ và chỉ gửi một lần sau khi xác nhận.

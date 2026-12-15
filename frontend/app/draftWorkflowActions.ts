@@ -20,7 +20,12 @@ export function runCapabilities(run:DraftRun,candidate:Candidate|null){
  };
 }
 
-export function continuationBody(run:DraftRun,candidate:Candidate|null){
+export function continuationBody(run:DraftRun,candidate:Candidate|null,displayed?:DraftRun|null){
+ // Another tab's newer refusal needs its own explicit decision, even if inspect refreshed the candidate.
+ if(displayed&&(displayed.provider_rejection||run.provider_rejection)&&
+    (displayed.candidate_revision!==run.candidate_revision||displayed.provider_rejection!==run.provider_rejection)){
+  throw Error('Bản nháp đã đổi. Hãy kiểm tra tiến độ trước khi thử lại.');
+ }
  if(!runCapabilities(run,candidate).canContinue)throw Error(run.continue_block_message??'Lượt này chưa được xác nhận có thể tiếp tục. Hãy kiểm tra tiến độ.');
  if(!candidate||candidate.revision!==run.candidate_revision)throw Error('Bản nháp đã đổi. Hãy kiểm tra tiến độ trước khi tiếp tục.');
  return {candidate_revision:candidate.revision,...(run.status==='needs_input'?{answers:candidate.project.answers}:{})};

@@ -40,8 +40,10 @@ def scene_request(context):
         return "Create concise scenes " + count
     return (
         f"Develop visible actions across target_film_seconds {count} Follow scene_pacing when supplied. "
-        "Spend the middle on how an effort changes the next choice. Keep the original setting, "
-        "people, objects and cuts."
+        "Establish the required position of each object before the cut. Name the working part in motion "
+        "at each attempt and keep it distinct from anything held steady. Show the work in stages. "
+        "After resistance, show what changes in the next approach. When help is allowed, give each "
+        "person a concrete contribution before the result. Keep the original setting, people, objects and cuts."
     )
 
 
@@ -60,6 +62,10 @@ def configuration(providers):
     return config
 
 
+class RunCallLimitReached(ProviderRequestError):
+    """A new step needs another slot after cached responses were replayed."""
+
+
 class RecordedProvider:
     """Reuse a durable received result; never repeat an uncertain model request."""
     def __init__(self, provider, store, project_id, run_id):
@@ -70,7 +76,7 @@ class RecordedProvider:
         key = sha256((request.stage + request.instructions + request.input_text
                       + json.dumps(request.response_model.model_json_schema(), sort_keys=True)).encode()).hexdigest()
         run = self.store.get_run(self.project_id, self.run_id)
-        old = next((c for c in run["calls"] if c["key"] == key and c.get("rejection") != "unavailable"), None)
+        old = next((c for c in run["calls"] if c["key"] == key and not progress.confirmed_rejection(c)), None)
         if old:
             if "output" not in old:
                 raise RuntimeError("Lần gọi AI chưa rõ kết quả; không gửi lại tự động.")
@@ -85,18 +91,21 @@ class RecordedProvider:
                 raise InterruptedError("Đã hủy trước khi gửi AI.")
             # All draft steps share the durable log, including calls made before a restart.
             limit = self.metadata.parameters.get("max_calls")
-            if (self.metadata.provider == "gemini" and isinstance(limit, int)
-                    and (len(r["calls"]) >= limit or any(map(progress.unknown_call, r["calls"])))):
-                raise ProviderRequestError("Gemini run stopped or call limit reached.")
+            if self.metadata.provider == "gemini" and isinstance(limit, int):
+                if any(map(progress.unknown_call, r["calls"])):
+                    raise ProviderRequestError("Gemini run stopped or call limit reached.")
+                if len(r["calls"]) >= limit:
+                    raise RunCallLimitReached("Gemini run stopped or call limit reached.")
             r["sending"] = True
             r["calls"].append({"key": key, "stage": request.stage, "sent_at": now()})
         self.store.change(self.project_id, self.run_id, begin)
         try:
             result = self.provider.request_structured(request)
-        except ProviderUnavailableError:
+        except ProviderUnavailableError as error:
+            reason = error.rejection
             # Keep this attempt in the run budget. Only an explicit continue starts a new worker.
             def rejected(r):
-                r["calls"][-1]["rejection"] = "unavailable"
+                r["calls"][-1]["rejection"] = reason
                 r["sending"] = False
             self.store.change(self.project_id, self.run_id, rejected)
             raise
@@ -181,7 +190,7 @@ def _execute(store, project_id, run_id, providers, trace):
             progress.complete_item(r, "intent", p.analysis.artifact_id)
         store.change(project_id, run_id, confirmed_intent)
         last = run["calls"][-1] if run["calls"] else {}
-        retry_critic = last.get("stage") == "evaluation" and last.get("rejection") == "unavailable"
+        retry_critic = last.get("stage") == "evaluation" and progress.confirmed_rejection(last) is not None
         if p.draft is None or retry_critic:
             if retry_critic:
                 checkpoint("plan_review", active=("plan_review",))
@@ -322,6 +331,8 @@ def _execute(store, project_id, run_id, providers, trace):
             uncertain = any(map(progress.unknown_call, r["calls"]))
             r.update(status="cancelled" if r["cancel_requested"] else "interrupted" if uncertain else "partial" if p.draft else "failed",
                 error=str(error), source_conflict=isinstance(error, SceneSourceConflict), sending=uncertain)
+            if isinstance(error, RunCallLimitReached):
+                r["call_limit_reached"] = True
             r["outline_rejected"] = r["step"] == "outline" and isinstance(error, (SceneCountConflict, SceneSourceConflict))
             code = "outline_rejected" if r["outline_rejected"] else "provider_error"
             progress.end_items(r, "cancelled" if r["cancel_requested"] else "interrupted" if uncertain else "failed",
