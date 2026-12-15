@@ -149,12 +149,19 @@ def _safe_reaction(sentence, here, known, addresses, setup=""):
                for pattern in (NEW_ITEM, PART) for item in pattern.findall(reaction))
 
 
-def gesture_key(line, cast):
+def gesture_key(line, cast, addresses):
     text = normalized(line).rstrip(".")
     for name in sorted(cast, key=len, reverse=True):
         if text.startswith(normalized(name) + " "):
             rest = text[len(normalized(name)) + 1:]
-            return normalized(name) + " " + MODIFIER.sub("", rest)
+            rest = MODIFIER.sub("", rest)
+            # Normalize only the comparison key. Keep the actor, target and original wording.
+            rest = re.sub(r"^(?:liếc )?nhìn (?:lại )?(?:vào )?(?=\w)", "nhìn ", rest)
+            if len(cast) == 2 and addresses.get(name) and rest == "nhìn " + addresses[name]:
+                rest = "nhìn " + normalized(next(other for other in cast if other != name))
+            if re.match(r"^thở (?:ra một hơi dài|dài)(?:$| và | rồi |,)", rest):
+                rest = "thở dài"
+            return normalized(name) + " " + rest
     return text
 
 
@@ -163,15 +170,15 @@ def performance_details(data, supplied, reserved):
     if len(supplied) != len(beats):
         return [""] * len(beats)
     cast = data.get("allowed_cast", ())
-    seen = {gesture_key(b["action"], cast) for b in beats}
+    addresses = data.get("speaker_addresses", {})
+    seen = {gesture_key(b["action"], cast, addresses) for b in beats}
     known = data["entry_state"]
-    seen.update(gesture_key(s, cast) for s in sentences(known))
+    seen.update(gesture_key(s, cast, addresses) for s in sentences(known))
     details = []
     for beat, text in zip(beats, supplied, strict=True):
         known += " " + beat["action"]
         limit = beat["reaction_slots"]
         listener = beat.get("responder")
-        addresses = data.get("speaker_addresses", {})
         targets = [n for n in beat["before_cast"] if n != listener]
         if address := addresses.get(listener):
             targets.append(address)
@@ -180,7 +187,7 @@ def performance_details(data, supplied, reserved):
         for line in sentences(text):
             if not limit or (len(kept) == limit and (not listener or answered)):
                 break
-            key = gesture_key(line, cast)
+            key = gesture_key(line, cast, addresses)
             # Only a reaction directed at the partner merits replacing an earlier valid gesture.
             reply = (bool(listener) and key.startswith(normalized(listener) + " ")
                      and any(contains(key[len(normalized(listener)) + 1:], normalized(n)) for n in targets))

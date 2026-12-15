@@ -86,6 +86,7 @@ class ShortFilmBeats:
     reserved_lines: set[str]
     authored_speech: dict[int, WrittenDialogue]
     reported: dict[int, tuple[str, WrittenDialogue]]
+    previous_actions: tuple[str, ...] = ()
 
     def render(self, response, preserves_cut=None):
         output = self.request.response_model.model_validate(response)
@@ -101,7 +102,10 @@ class ShortFilmBeats:
             key = dialogue_key(line.speaker, text)
             turn = {"speaker": line.speaker, "text": text}
             slot = line.after_action
+            if dialogue and slot < max(dialogue):
+                continue
             if not in_sequence(turn, slot, dialogue.get(slot, []), source, self.reserved_lines,
+                               prior=dialogue.get(slot - 1, ()), previous_actions=self.previous_actions,
                                coordinating=slot in self.spoken_beats):
                 continue
             if key and key not in seen and not dialogue_problem(turn, source, actions, optional=True):
@@ -538,7 +542,8 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
             "Chọn các lúc quan hệ thay đổi trong dialogue_after_action. after_action đếm hành động đã xong từ 1. "
             "Để người kia đáp vào đúng chỗ băn khoăn. Nếu cần, một câu về việc sắp tới đã có trong brief "
             "có thể chuẩn bị cho câu cuối. Dành một lượt khác cho lúc họ nhận sự giúp đỡ hoặc đổi cách phối hợp. "
-            "Hai câu đối đáp có cùng after_action, khác người nói. Không rải độc thoại sau từng thao tác. "
+            "Hai người đối đáp cùng after_action hoặc cách một cử chỉ ở hai vị trí liền nhau. "
+            "Khi phối hợp, giữ cả hai câu cùng vị trí. Không rải độc thoại sau từng thao tác. "
             "Chỉ đề nghị đúng việc sắp làm, trước khi hành động đó diễn ra. "
             "Có thể để dialogue trống nếu ánh mắt hoặc khoảng lặng đã đủ. Không kể hành động, đoán kết quả, "
             "hứa làm lại việc đã qua, giải thích tình cảm hay nói hộ đoạn kết. "
@@ -566,4 +571,5 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
         response_model=response_model,
     )
     return ShortFilmBeats(request, actions, target.heading.strip() or source.title, closing, cast, used, seconds,
-                          spoken_beats, quotes, authored_speech, reported)
+                          spoken_beats, quotes, authored_speech, reported,
+                          tuple(block.text for block in previous if block.kind == "action"))
