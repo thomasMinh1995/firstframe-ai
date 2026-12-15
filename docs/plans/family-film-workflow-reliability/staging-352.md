@@ -1,5 +1,7 @@
 # #352 · Chiếc khóa kéo trên staging · 15/12/2026
 
+Báo cáo bên dưới là mốc trước khi sửa. [Đọc kết quả sau bốn PR Phase 2.6](phase-26-352.md).
+
 **Chưa đạt.** Hai lần chạy riêng đều dừng trước Writer. Không có bản chọn hay PDF để chấm 9 mốc, 2 điểm dừng và thời lượng diễn. Không quy đổi dữ liệu thiếu thành điểm 0. Giữ báo cáo nháp và giữ #385 nháp.
 
 ## Cách thực hiện
