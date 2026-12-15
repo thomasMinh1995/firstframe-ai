@@ -125,17 +125,45 @@ def direction_problem(rule, action, offset):
     return False
 
 
+# A container, lid or hem can be held still without being the thing that is pulled.
+WRONG_PULL = re.compile(
+    rf"^(?:kéo|giật) (?:(?:khẽ|nhẹ|mạnh|lại|cả|nguyên|một bên) )*{OBJECT}"
+    rf"(?:(?:(?:cạnh |mép )?(?:nắp|quai|thân|đáy|vỏ)(?: của)? )?{OBJECT}"
+    r"(?:va[ -]?li|túi|ba[ -]?lô|cặp|hộp)|mép vải)\b"
+)
+
+
+def _pull_targets(actions, actor):
+    for action in actions:
+        line = re.sub(r'“[^”]*”|"[^"]*"', "", normalized(action))
+        for person in {actor, "anh", "cậu", "cô"}:
+            for _, start in events(line, r"(?<!khóa )(?:kéo|giật)", person):
+                yield re.split(r"[,;]|\b(?:rồi|và|sau đó)\b", line[start:], maxsplit=1)[0]
+
+
+def zipper_pull_problem(actions, actor, texts):
+    attempts = rf"\b(?:{re.escape(actor)}|cô|anh|cậu) (?:{HAND_USE} )?(?:kéo|giật) "
+    expected = re.compile(
+        attempts + r"(?:(?:con trượt|thanh trượt|khóa kéo) (?:hai|2) lần\b|"
+        r"(?:hai|2) lần\b[^.!?]{0,30}\b(?:khóa(?: kéo)?|con trượt|thanh trượt) "
+        r"(?:(?:vẫn|bị) )*(?:mắc|kẹt|vướng)\b)"
+    )
+    if not any(expected.search(re.sub(r'“[^”]*”|"[^"]*"', "", normalized(text))) for text in texts):
+        return False
+    # An explicit instruction to move the container itself takes precedence over inference.
+    source = [sentence for text in texts for sentence in sentences(text)]
+    return (not any(WRONG_PULL.match(t) for t in _pull_targets(source, actor))
+            and (pull_count(actions, actor) != 2 or any(WRONG_PULL.match(t) for t in _pull_targets(actions, actor))))
+
+
 def pull_count(actions, actor):
     count = 0
-    for action in actions:
-        for person in {actor, "anh", "cậu", "cô"}:
-            for _, pos in events(action, r"(?<!khóa )(?:kéo|giật)", person):
-                tail = re.split(r"[,;]|\b(?:rồi|và|sau đó)\b", normalized(action)[pos:], maxsplit=1)[0]
-                repeated = re.search(r"\b(\d+|hai|ba|bốn|năm|sáu) lần\b", tail)
-                times = repeated[1] if repeated else "1"
-                if times.isdecimal() and len(times) > 4:
-                    return None
-                count += int(times) if times.isdecimal() else WORDS[times]
+    for tail in _pull_targets(actions, actor):
+        repeated = re.search(r"\b(\d+|hai|ba|bốn|năm|sáu) lần\b", tail)
+        times = repeated[1] if repeated else "1"
+        if times.isdecimal() and len(times) > 4:
+            return None
+        count += int(times) if times.isdecimal() else WORDS[times]
     return count
 
 
