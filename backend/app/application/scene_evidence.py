@@ -419,15 +419,18 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
                 if patterns[0] == patterns[1] or PENDING.search(actor):
                     continue
                 for earlier, previous in enumerate(scenes[:number - 1], 1):
-                    if target not in (None, earlier, number):
+                    # Attribute a premature move to the scene that performed it.
+                    # A targeted recheck of the later scene must still inspect its own order.
+                    if target not in (None, earlier):
                         continue
                     link = transitions.get(previous.id, "") if transitions else ""
                     for pattern in patterns:
                         early = next(events(previous.action, pattern, actor), None)
-                        if early:
-                            return finding("Hành động diễn ra sớm.", earlier, early[0])
-                        if next(events(link, pattern, actor), None):
-                            return finding("Nhịp nối thực hiện sớm hành động.", earlier, transition=link)
+                        if early or next(events(link, pattern, actor), None):
+                            reason = "Hành động diễn ra sớm." if early else "Nhịp nối thực hiện sớm hành động."
+                            if later := next(events(scene.action, pattern, actor), None):
+                                reason += f" Thao tác lặp ở cảnh {number}, câu {later[0] + 1}. Sửa phần làm sớm."
+                            return finding(reason, earlier, early[0] if early else -1, None if early else link)
                 if target in (None, number):
                     a, b = [list(events(scene.action, p, actor)) for p in patterns]
                     if not a or not b:

@@ -1,5 +1,6 @@
 """Bounds from explicit author scene counts, never from an AI-generated plan."""
 import re
+import unicodedata
 
 from app.api.schemas.projects import AuthorContext
 
@@ -41,7 +42,7 @@ def scene_count_bounds(context: AuthorContext, ceiling: int = 60) -> tuple[int, 
             raise SceneCountConflict("Số cảnh quá lớn hoặc không hợp lệ; hãy dùng số trong giới hạn hỗ trợ.") from error
 
     for text in texts:
-        text = text.casefold()
+        text = unicodedata.normalize("NFC", text).casefold()
         for match in COUNT.finditer(text):
             prefix = text[:match.start()]
             bound = MAXIMUM.search(prefix) or MINIMUM.search(prefix) or EXACT.search(prefix)

@@ -57,7 +57,9 @@ def closing_quotes(context):
 
 def scene_requirements(context) -> dict[str, list[str]]:
     requirements: dict[str, list[str]] = {}
-    for text in author_texts(context):
+    idea = unicodedata.normalize("NFC", context.idea)
+    for original in author_texts(context):
+        text = unicodedata.normalize("NFC", original)
         headings = list(SCENE_HEADING.finditer(text))
         for index, heading in enumerate(headings):
             end = headings[index + 1].start() if index + 1 < len(headings) else len(text)
@@ -67,9 +69,9 @@ def scene_requirements(context) -> dict[str, list[str]]:
             if clause not in requirements.setdefault(key, []):
                 requirements[key].append(clause)
     first = requirements.get("1", [])
-    heading = SCENE_HEADING.search(context.idea)
+    heading = SCENE_HEADING.search(idea)
     if first and heading and heading[1].casefold() in {"hai", "2"}:
-        if opening := context.idea[:heading.start()].strip():
+        if opening := idea[:heading.start()].strip():
             first.insert(0, opening)
     for rule in tuple(first):
         if stop := STOP.search(normalized(rule)):
@@ -391,7 +393,8 @@ def hand_stop_problem(actions, stop, cue, scene, texts):
 def outline_cut_problem(context, scenes, *, target=None, transitions=None):
     low, high = scene_count_bounds(context)
     from app.application.scene_timing import last_timed_scene
-    required = last_timed_scene(scene_requirements(context))
+    requirements = scene_requirements(context)
+    required = last_timed_scene(requirements)
     if target is None and required > len(scenes):
         return f"Thiếu cảnh {required} có thời lượng do tác giả chốt."
     if target is None and not low <= len(scenes) <= high:
@@ -448,8 +451,15 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None):
                             f"Bỏ phần sau mốc “{tail[:160]}”. Giữ đúng người và số lần thao tác trước mốc.")
                 if hand_stop_problem(actions, stop, cue, scene, texts):
                     return f"Cảnh {index}. Hãy giữ đúng người, số lần thao tác và kết cảnh ngay khi {stop}."
-    issue = dependency_problem(scenes, scene_requirements(context), target, transitions)
+    issue = dependency_problem(scenes, requirements, target, transitions)
     if issue:
+        # A missing setup can mask a second error in the very same scene. Report
+        # borrowed actions on retry without invalidating their intended scene.
+        if target and target < len(scenes):
+            later = {n: rules for n, rules in requirements.items() if int(n) > target}
+            extra = dependency_problem(scenes, later, target, transitions)
+            if extra and extra != issue:
+                return issue + " " + extra
         return issue
     problems = action_cut_problems(scenes, cuts, target)
     return " ".join(problems) if problems else None
