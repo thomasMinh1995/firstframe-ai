@@ -10,6 +10,7 @@ from app.application.ai_provider import (
     MalformedProviderResponseError,
     MissingProviderConfigurationError,
     ProviderMetadata,
+    ProviderRateLimitError,
     ProviderRequestError,
     ProviderTimeoutError,
     ProviderUnavailableError,
@@ -44,18 +45,31 @@ def _usage(data) -> dict[str, int] | None:
     } or None
 
 
-def _unavailable(response: httpx.Response) -> bool:
-    # Bare 503s, proxy HTML and ambiguous responses still require manual investigation.
-    if response.status_code != 503:
+def _confirmed_rejection(response: httpx.Response) -> bool:
+    # A proxy status, an inconsistent body or any generation data leaves the outcome unknown.
+    expected = {429: "RESOURCE_EXHAUSTED", 503: "UNAVAILABLE"}.get(response.status_code)
+    if not expected:
         return False
+
+    def error_object(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs) or obj.keys() & {"candidates", "usageMetadata", "promptFeedback"}:
+            raise ValueError("Ambiguous Gemini refusal.")
+        return obj
+
     try:
-        data = response.json()
-    except ValueError:
+        data = response.json(object_pairs_hook=error_object)
+    except (ValueError, RecursionError):
         return False
     if not isinstance(data, dict) or set(data) != {"error"}:
         return False
     error = data["error"]
-    return isinstance(error, dict) and error.get("code") == 503 and error.get("status") == "UNAVAILABLE"
+    return (isinstance(error, dict) and set(error) <= {"code", "status", "message", "details"}
+            and type(error.get("code")) is int and error["code"] == response.status_code
+            and error.get("status") == expected and isinstance(error.get("message", ""), str)
+            and isinstance(error.get("details", []), list)
+            and all(isinstance(d, dict) and isinstance(d.get("@type"), str) and d["@type"].strip()
+                    for d in error.get("details", [])))
 
 
 def _limit(name: str, default: int, maximum: int) -> int:
@@ -140,7 +154,9 @@ class GeminiProvider:
             raise ProviderTimeoutError("Gemini timed out.") from None
         except httpx.RequestError:
             raise ProviderRequestError("Gemini could not be reached.") from None
-        if _unavailable(response):
+        if _confirmed_rejection(response):
+            if response.status_code == 429:
+                raise ProviderRateLimitError("Gemini HTTP 429.")
             raise ProviderUnavailableError("Gemini HTTP 503.")
         if response.status_code != 200:
             raise ProviderRequestError(f"Gemini HTTP {response.status_code}.")

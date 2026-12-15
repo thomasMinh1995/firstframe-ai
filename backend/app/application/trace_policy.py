@@ -111,8 +111,9 @@ def export_fields(data):
         if meta.get("status") in ("completed", "failed", "blocked", "retry", "replay", "applied",
                                   "ready", "partial", "interrupted", "cancelled", "needs_input", "unverified"):
             extra["status"] = meta["status"]
-        if provider == "gemini" and meta.get("status") == "failed" and meta.get("http_status") == 503:
-            extra["http_status"] = 503
+        status = meta.get("http_status")
+        if provider == "gemini" and meta.get("status") == "failed" and type(status) is int and status in (429, 503):
+            extra["http_status"] = status
         if type(meta.get("attempt")) is int and meta["attempt"] > 0:
             extra["attempt"] = meta["attempt"]
         for key, low, high in (("target_film_seconds", 120, 420), ("target_min_seconds", 120, 420),

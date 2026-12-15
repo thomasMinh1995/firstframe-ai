@@ -46,11 +46,17 @@ def brief(run):
     reason = progress.continuation_block(run, config)
     result.update(can_continue=reason is None, continue_block_reason=reason,
                   continue_block_message=progress.CONTINUE_MESSAGES.get(reason))
+    rejection = None
+    if run["status"] in ("partial", "failed", "interrupted") and run["calls"]:
+        rejection = progress.confirmed_rejection(run["calls"][-1])
+    result["provider_rejection"] = rejection
     # Provider errors can contain prompts or raw model output. Keep them private.
     if message := progress.outline_message(run):
         result["error"] = message
     elif result["error"] and not run.get("source_conflict"):
-        if run["calls"] and run["calls"][-1].get("rejection") == "unavailable":
+        if rejection == "rate_limited":
+            result["error"] = "Gemini đã đạt hạn mức (429). Phần đã lưu vẫn được giữ."
+        elif rejection == "unavailable":
             result["error"] = "Gemini tạm thời quá tải (503). Phần đã lưu vẫn được giữ."
         else:
             result["error"] = "Lượt tạo gặp lỗi. Phần đã lưu vẫn được giữ; hãy kiểm tra trạng thái trước khi tiếp tục."

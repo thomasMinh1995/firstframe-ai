@@ -310,7 +310,7 @@ class TracedStoryProvider:
         except Exception as error:
             update_trace(span, level="ERROR", output=_error_details(error),
                          **({"metadata": {**keys, "status": "failed", "provider": metadata.provider,
-                             **({"http_status": 503} if isinstance(error, ProviderUnavailableError) else {}),
+                             **({"http_status": error.http_status} if isinstance(error, ProviderUnavailableError) else {}),
                              **fingerprints(raw=getattr(error, "raw_output", None))}} if linked else {}))
             raise
         finally:
