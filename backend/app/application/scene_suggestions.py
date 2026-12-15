@@ -23,8 +23,8 @@ from app.application.outline_cuts import (
 from app.application.review_opposition import normalized
 from app.application.scene_evidence import restore_observation
 from app.application.scene_development import scene_pacing
-from app.application.short_film_beats import matches_closing_cue, prop_and_speaker
-from app.application.screenplay_composition import cast_names, sentences
+from app.application.short_film_beats import _split_closing, speech_cue_only
+from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
 from app.application.scene_count import SceneCountConflict, scene_count_bounds
 
 PROMPT_VERSION = "scene-suggestions-v3"
@@ -194,15 +194,19 @@ def _record_repair(before, candidates, attempt, problem):
                   status="blocked" if problem else "completed")
 
 
-def _complete_cue(action, speaker, quote):
+def _complete_cue(action, speaker, quote, cast=(), texts=()):
     """A missing line may follow a gesture by its speaker, never another person's cue."""
     action = action.rstrip()
     verb = "hỏi" if quote.endswith("?") else "nói"
     tail = sentences(action)[-1].rstrip(" .:")
-    if re.search(r"\b(?:hỏi|nói)$", tail, re.I):
-        if not (matches_closing_cue(tail, speaker, verb) or prop_and_speaker(tail, speaker, verb)):
-            return None
+    if speech_cue_only(tail, cast):
         action = action.rstrip(" .:")
+        try:
+            _, line = _split_closing(f'{action}: “{quote}”.', quote, cast or [speaker], texts)
+        except SceneSourceConflict:
+            return None
+        if line.speaker != speaker:
+            return None
     else:
         action += ("" if action[-1] in ".!?" else ".") + f" {speaker} {verb}"
     return f"{action}: “{quote}”."
@@ -312,7 +316,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             if speaker is None:
                 problem = "Ghi tên nhân vật nói câu cuối trong closing_speaker và danh sách nhân vật cảnh cuối."
             elif quote not in final.action:
-                completed = _complete_cue(final.action, speaker, quote)
+                completed = _complete_cue(final.action, speaker, quote, cast_names([final]),
+                                          author_texts(source.source.context))
                 if not completed:
                     problem = f"Giữ đúng người dẫn câu cuối là {speaker}, không gắn câu vào lời của người khác."
                 elif len(completed) > 10000:

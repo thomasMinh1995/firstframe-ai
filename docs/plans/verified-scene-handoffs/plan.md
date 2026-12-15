@@ -65,3 +65,7 @@ Phát lại lỗi dịch vụ với provider mô phỏng. Phân biệt từ ch�
 ## Kết quả
 
 - Bước 1 · #461 · Nền `f3d2fbc7f905387ad6b4ba1686e4006e0901cd27`. 25/48 kiểm thử mới trượt trên dev, sau sửa đạt 48/48 và 242 bài liên quan. Backend đạt 2.834 bài, bỏ qua một bài lịch sử, 7 cảnh báo.
+
+- [#464](https://github.com/thomasMinh1995/firstframe-ai/pull/464) · #461 · Head `e09088400a46ed72c942e792bcaa1bdd8fc0eb26`. CI 4/4 đạt, squash vào dev tại `1a500e31a00d0c0a0332dd4d7640176632646707`.
+
+- Bước 2 · #462 · Nền `1a500e31a00d0c0a0332dd4d7640176632646707`. 25/46 kiểm thử mới trượt trên dev, sau sửa đạt 46/46, nhóm liên quan đạt 381 bài, thêm 13 bài dẫn chứng. Backend đạt 2.880 bài, bỏ qua một bài lịch sử, 7 cảnh báo.

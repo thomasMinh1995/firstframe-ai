@@ -1,7 +1,10 @@
 ## Chặn lặp hành động nối cảnh và lời dẫn trước câu cuối
 
-Closes #462 · `fix/prevent-repeated-handoffs-and-dialogue-cues` → dev · 350 dòng dự kiến.
+Closes #462 · `fix/prevent-repeated-handoffs-and-dialogue-cues` → dev `1a500e31a00d0c0a0332dd4d7640176632646707` · Dự kiến 350 dòng.
 
-Tái hiện phần chuyển của cảnh một và mở cảnh hai cùng cho một người bước đến, cùng lỗi ghép hai lời dẫn hỏi ở #460. Kiểm điểm nối và lời dẫn trước khi giữ cảnh qua lần sửa. Giữ đúng người nói, người nhận, câu khóa, hành động đã đạt và thứ tự. Phân biệt lặp thật với hai người khác nhau, hành động còn dự định hoặc các nhịp khác nhau. Không tự xóa tình tiết hợp lệ.
+Kiểm chỗ chuyển cảnh trước Writer. Nếu cùng người bước đến hai lần, yêu cầu sửa nhịp nối và giữ cảnh sau. Chặn diễn lại điểm dừng tay, chỉ ghép câu đã chốt vào đúng lời dẫn và người nghe. Không gộp hai cuộc trao đổi khác nhau.
 
-Dự kiến kiểm `python -m pytest -q tests/test_outline_handoff_cues.py tests/test_preserve_valid_scenes.py tests/test_outline_cut_handoff.py` cùng các yêu cầu trong [kế hoạch](plan.md). Ghi SHA nền, kết quả và kích thước diff khi triển khai.
+- `python -m pytest -q tests/test_outline_handoff_cues.py tests/test_preserve_valid_scenes.py tests/test_outline_cut_handoff.py`. 25/46 kiểm thử mới trượt trên dev, sau sửa đạt 46/46, nhóm liên quan đạt 381 bài, thêm 13 bài dẫn chứng. Backend đạt 2.880 bài, bỏ qua một bài lịch sử, 7 cảnh báo.
+- Checkout riêng, tắt dotenv, dữ liệu và SQLite tạm. Frontend đạt `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check`. Kiểm luồng kịch bản ở 320 và 390 px đạt 50/50.
+- Phát lại hai ứng viên #460 khớp mã băm. Cả hai lặp bước đến của người cha. Đối chứng chỉ sửa điểm nối giữ nguyên cảnh hai, đúng một lời dẫn và một câu khóa. Khâu kiểm dàn cảnh bằng mô hình được mô phỏng ở đối chứng.
+- Kiểm `git diff --check origin/dev...HEAD` và `git diff --numstat origin/dev...HEAD`. Tổng 271 dòng thay đổi (thêm 257, xóa 14). Soát diff GitHub và CI ở đúng head trước khi squash.
