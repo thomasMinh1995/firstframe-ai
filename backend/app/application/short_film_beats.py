@@ -458,6 +458,14 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
 
     seconds = (seconds_for(script, position, duration) if duration else
                (150 // len(script.scenes)) + (position < 150 % len(script.scenes)))
+    if duration and seconds >= 60 and len(actions) == 1 and stop and not closing:
+        # A lone terminal gesture cannot supply a minute of development. A short
+        # deliberate hold or an action with its own setup remains valid.
+        action = normalized(actions[0]).rstrip(".")
+        if any(action.startswith(normalized(name) + " ") and stop.fullmatch(action[len(normalized(name)) + 1:])
+               for name in cast):
+            raise SceneSourceConflict("Cảnh chỉ có điểm dừng. Bạn muốn thêm diễn biến nào trước mốc "
+                                      "đã chốt, hay rút ngắn cảnh? Hãy cập nhật dàn cảnh trước khi viết.")
     previous = script.scenes[position - 1].blocks if position else []
     used = {name for scene in script.scenes[:position] for block in scene.blocks if block.kind == "action"
             for name, cue in CUES.items() if cue in block.text}

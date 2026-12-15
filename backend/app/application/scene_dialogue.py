@@ -184,6 +184,9 @@ def across_gesture(prior, speaker, slot, source):
     return prior[0]["speaker"] != speaker and not REPLY.match(normalized(prior[0]["text"]))
 
 
+OBSTRUCTION = re.compile(r"^([\w -]+?) (?:vẫn )?(?:bị )?(?:kẹt|mắc)\b")
+
+
 def failed_attempt(words, speaker, voice, previous_actions):
     """A first-person complaint about a visible failure, never an offer to repeat it."""
     if voice not in FAMILY or not previous_actions:
@@ -200,7 +203,7 @@ def failed_attempt(words, speaker, voice, previous_actions):
     prior = [normalized(s) for block in previous_actions for s in sentences(block)]
     for action, result in zip(prior, prior[1:]):
         performed = attempt.match(action)
-        obstruction = re.match(r"^([\w -]+?) (?:vẫn )?(?:bị )?(?:kẹt|mắc)\b", result)
+        obstruction = OBSTRUCTION.match(result)
         if not performed or not obstruction or re.search(r"\b(?:không|chưa|sẽ|sắp|định)\b", obstruction[1]):
             continue
         target = re.split(r" (?:thêm |một )?lần\b", performed[1])[0].rstrip(".")
