@@ -20,6 +20,7 @@ from app.application.outline_cuts import (
     placement_actor, repeats_placement, scene_action_cuts,
     scene_requirements,
 )
+from app.application.prop_location import persistent_locations
 from app.application.review_opposition import normalized
 from app.application.scene_evidence import restore_observation
 from app.application.scene_development import scene_pacing
@@ -332,6 +333,9 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                                    reserved_dialogue=quote)
             elif attempt and cuts:
                 prepare_retry_contact(candidates, cuts, preserved)
+            if candidates and 0 not in preserved:
+                for location in persistent_locations(author_texts(source.source.context)):
+                    candidates[0].action = location.establish(candidates[0].action)
             problem = problem or outline_cut_problem(source.source.context, candidates, transitions=transitions)
             _record_repair(before, candidates, attempt, problem)
             if not problem and locks:
