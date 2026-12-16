@@ -63,6 +63,6 @@ class DraftRunResponse(BaseModel):
     provider_rejection: Literal["unavailable", "rate_limited"] | None = None
     continue_block_reason: Literal[
         "adopted", "cancelled", "not_resumable", "provider_unavailable",
-        "configuration_changed", "unknown_result", "candidate_edited", "call_limit", "outline_rejected",
+        "configuration_changed", "unknown_result", "candidate_edited", "call_limit", "outline_rejected", "pending_turn",
     ] | None
     continue_block_message: str | None

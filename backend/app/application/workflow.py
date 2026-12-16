@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -461,6 +462,9 @@ class LLMEvaluationLayer(EvaluationLayer):
             elif not ordered and isinstance(raw, _TargetedRevisionReviewOutput):
                 review = raw
                 output = revision_evaluation(review, review_context)
+                if card_source and (neutral := _observation_only(review)):
+                    review = neutral
+                    output = revision_evaluation(review, review_context)
                 validate_feedback_for_publication(review.reviews[0], review.decision_checks, review_context)
             else:
                 raise MalformedProviderResponseError("Card review is missing grounded decision checks.")
@@ -976,6 +980,26 @@ def revision_evaluation(review: _RevisionReviewOutput, context: dict) -> Revisio
     passed = False if weaknesses else None if clarifications else True
     return RevisionEvaluation(passed=passed, strengths=strengths, weaknesses=weaknesses,
                               suggestions=suggestions, clarifications=clarifications)
+
+
+def _observation_only(review: _TargetedRevisionReviewOutput) -> _TargetedRevisionReviewOutput | None:
+    """After all source checks pass, omit a directive on a grounded but unresolved question."""
+    card = review.reviews[0]
+    if card.comparison != "uncertain" or not card.suggestion or card.suggestion.endswith("?"):
+        return None
+    selected = next(check for check in review.decision_checks if check.decision_id == card.decision_id)
+    directive = r"(?:^|[.!?]\s+)(?:hãy|cần|nên|phải|bổ sung|thêm|viết|please|add|write|you should)\b"
+    if (selected.draft_comparison != "uncertain" or not selected.draft_quote.strip()
+            or card.suggestion.casefold().rstrip(".!") in card.observation.casefold()
+            or re.search(directive, card.observation, re.I)):
+        return None
+    # Do not change the provider response in the durable call log. Validate the
+    # published view separately so findings and actionable notes stay consistent.
+    checks = [check.model_copy(update={"suggestion_comparison": "not_applicable",
+                                        "suggestion_reason": "No suggestion published."})
+              for check in review.decision_checks]
+    return review.model_copy(update={"reviews": [card.model_copy(update={"suggestion": ""})],
+                                     "decision_checks": checks})
 
 
 def ordered_revision_evaluation(raw: OrderedStoryReview, context: dict):

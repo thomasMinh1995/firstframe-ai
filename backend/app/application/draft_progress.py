@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 
 from app.api.schemas.draft_runs import WorkflowItem
 from app.api.schemas.projects import ProjectResponse
+from app.application.story_turns import PENDING
 
 BASE = ("analysis", "intent", "plan", "plan_review", "outline", "review", "draft")
 TERMINAL = {"completed", "warning", "failed", "interrupted", "cancelled", "skipped"}
@@ -197,6 +198,9 @@ def continuation_block(run, config):
         return "cancelled"
     if run["status"] not in {"needs_input", "partial", "failed", "interrupted"}:
         return "not_resumable"
+    if (run.get("source_conflict") and run.get("step") == "plan_review"
+            and (run.get("error") or "").startswith(PENDING)):
+        return "pending_turn"
     if config is None:
         return "provider_unavailable"
     if config != run["config"]:
@@ -222,6 +226,7 @@ def continuation_block(run, config):
 
 
 CONTINUE_MESSAGES = {
+    "pending_turn": "Hãy đọc và duyệt phần thân của bản đã lưu trước khi lập dàn cảnh.",
     "outline_rejected": "Bạn có thể đọc Story plan đã lưu. Để thử lại, hãy kết thúc lượt này rồi tạo lượt mới.",
     "call_limit": "Đã dùng hết số lần gọi AI của lượt này. Phần đã lưu vẫn được giữ.",
     "adopted": "Bản nháp đã được nhận vào không gian viết.",

@@ -23,6 +23,7 @@ from app.application.outline_cuts import outline_cut_problem
 from app.application.provenance import ai_draft, scene_fields
 from app.application.screenplay_composition import SceneSourceConflict
 from app.application.scene_count import SceneCountConflict
+from app.application.story_turns import pending_turn
 from app.application.scene_suggestions import suggest_scenes
 from app.application.screenplay_writing import PROMPT_VERSION as WRITING_PROMPT_VERSION, write_scene
 from app.application.screenplay_review import PROMPT_VERSION as REVIEW_PROMPT_VERSION, review_scene, review_sources
@@ -196,12 +197,24 @@ def _execute(store, project_id, run_id, providers, trace):
                 checkpoint("plan_review", active=("plan_review",))
             else:
                 checkpoint("plan", active=("plan",))
+            def require_reviewable_plan():
+                if p.draft and (reason := pending_turn(p.draft)):
+                    def skip(r):
+                        r["review_error"] = None
+                        progress.update_item(r, "plan_review", "skipped", error_code="not_run")
+                    store.change(project_id, run_id, skip)
+                    raise SceneSourceConflict(reason)
+
             def planned(plan):
                 p.draft = StoryDraft(title=plan.title or "Phim ngắn", logline=plan.logline or "",
                     sections=[dict(title=s.title, purpose=s.purpose, content=s.content) for s in plan.sections])
                 p.draft_provenance = ai_draft(p.draft)
                 checkpoint("plan_review", completed={"plan": None}, active=("plan_review",))
                 milestone("plan_applied", status="applied", timing=p, value=p.draft)
+                # An author decision prompt must not be sent to the critic as a story beat.
+                require_reviewable_plan()
+            if retry_critic:
+                require_reviewable_plan()
             try:
                 planned_run = service.plan(p.idea, p.creator_answers(), _constraints(p), p.response_language,
                     on_planned=None if retry_critic else planned, structured_review=True,
@@ -212,6 +225,8 @@ def _execute(store, project_id, run_id, providers, trace):
                         planned_run.evaluation, mode="json")
                     progress.complete_item(r, "plan_review", planned_run.evaluation.metadata.artifact_id)
                 store.change(project_id, run_id, save_plan_review)
+            except SceneSourceConflict:
+                raise
             except Exception as error:
                 if p.draft is None:
                     raise
@@ -236,7 +251,6 @@ def _execute(store, project_id, run_id, providers, trace):
         if cancelled():
             return
         if p.scene_outline is None:
-            from app.application.story_turns import pending_turn
             if reason := pending_turn(p.draft):
                 raise SceneSourceConflict(reason)
             p.scene_outline = SceneOutline(id=str(uuid4()), version=1, scenes=[], source=ScenePlanSource(
