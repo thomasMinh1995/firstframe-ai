@@ -20,16 +20,17 @@ def forbidden(text, author, *, present=""):
         r"\b(?:không (?:để |cho |thêm )?|cấm |tránh )([^.!?,;]+)", normalized(a)))
 
 
-def _contact_forbidden(grip, author):
+def _contact_forbidden(grip, author, *, qualifier=""):
     """A modifier or a reference to a part must not evade a ban on touching the object."""
     who = re.escape(normalized(grip["name"]))
     action = re.escape(normalized(grip["hold"]))
     part = normalized(grip["part"])
     item = re.escape(part.split()[-1])
+    tail = rf"(?: {re.escape(qualifier)})?" if qualifier else ""
     veto = re.compile(
         rf"(?:(?:không|tránh|cấm) (?:(?:để|cho) )?(?:{who} )?|{who} không (?:được )?)"
         rf"(?:{action}(?: lấy| nhẹ| chặt)?|(?:đụng|chạm)(?: tay)?(?: vào)?) "
-        rf"(?:phần |chiếc |cái )?(?:{re.escape(part)}|{item})[.!]?"
+        rf"(?:phần |chiếc |cái )?(?:{re.escape(part)}|{item}){tail}[.!]?"
     )
     return any(veto.fullmatch(normalized(line)) for text in author for line in sentences(text))
 
@@ -189,16 +190,83 @@ def _continued_grip(turn, work, last, author, earlier):
     return grip
 
 
+def _introduced(opening, noun):
+    """Only count objects introduced explicitly, keeping modifiers before the location."""
+    if re.search(rf"\b(?:hai|ba|vài|nhiều|các|những|\d+) (?:chiếc |cái )?{re.escape(noun)}\b", opening, re.I):
+        return []
+    pattern = (rf"\b(?:xếp|cầm|mang|đặt|lấy|chiếc|cái) ({re.escape(noun)}(?: [\w-]+){{0,2}}?)"
+               r"(?= (?:lên|xuống|trên|vào|ra|ở|từ)\b|[.,;!?]|$)")
+    return [name for line in sentences(opening) if not UNCERTAIN.search(line)
+            for name in re.findall(pattern, normalized(line))]
+
+
+def _only_helper(name, work):
+    title = normalized(name).split()[0]
+    people = {normalized(m[0]) for m in re.finditer(rf"\b{re.escape(title)} \w+", work, re.I)
+              if m[0].split()[-1].istitle()}
+    return len(people) <= 1 and _helper(name, work)
+
+
+def _named_grip(turn, work, last, opening, author):
+    """Resolve a longer object name only from a unique introduction in the opening."""
+    action = turn.rstrip(".")
+    grip = GRIP.match(action)
+    prior = _placed(last)
+    if not grip or not prior:
+        return None
+    suffix = normalized(action[grip.end():])
+    if not re.fullmatch(r"[\w-]+(?: [\w-]+)?", suffix):
+        return None
+    item = normalized(grip["part"]).split()[-1]
+    full = f"{item} {suffix}"
+    if prior[0] not in (item, full) or not contains(opening, full):
+        return None
+    if UNCERTAIN.search(suffix) or re.search(r"\b(?:và|rồi|sau|trước|khi|khác|nữa)\b", suffix):
+        return False
+    helper = re.match(r"^([\w ]+) (?:đặt|hạ) ", last, re.I)
+    stitch = (item in {"áo", "váy", "quần"}
+              and re.search(rf"\bkhâu (?:lại )?(?:chiếc )?cúc(?: {item})?(?: lại)?\.?$", work, re.I))
+    same_task = ((stitch and not contains(work, item)) or contains(work, full)
+                 or normalized(work).rstrip(".").endswith(" " + item))
+    if (not same_task or not contains(opening, normalized(grip["part"]))
+            or _introduced(opening, item) != [full] or not helper or not _only_helper(helper[1], work)
+            or len(re.findall(r"\b(?:buộc|vá|gỡ|(?<!kim )khâu)\b", work, re.I)) != 1
+            or not _recipient(grip["name"], opening) or UNCERTAIN.search(work)
+            or _contact_forbidden(grip, author, qualifier=suffix) or _incompatible_time(grip, author)):
+        return False
+    return grip
+
+
 def _shared_pull(lines, turn, opening, author):
     """A named partner already participates in the one approved joint test."""
-    lead, link, name = turn.rstrip(".").partition(" và kéo cùng ")
     test = _JOINT_TEST.fullmatch(normalized(lines[-1]).rstrip("."))
-    grip = GRIP.fullmatch(lead)
-    if not link or not test or not grip:
+    if not test:
         return None
+    lead, link, name = turn.rstrip(".").partition(" và kéo cùng ")
+    work = " ".join(lines[:-1])
+    if link:
+        grip = GRIP.fullmatch(lead)
+        if not grip:
+            return None
+    else:
+        pair = re.split(r" trong (?:khi|lúc) ", lead, maxsplit=1)
+        if len(pair) != 2 or not contains(pair[1], "kéo"):
+            return None
+        lead, action = pair
+        grip = GRIP.fullmatch(re.sub(r" căng(?: nhẹ)?$", "", lead))
+        if not grip:
+            return None
+        pull = re.fullmatch(r"(\w+ \w+(?: \w+)?) kéo (?:lại )?khóa ([\w-]+)", action, re.I)
+        part = normalized(grip["part"])
+        if (not pull or not contains(opening, "khóa") or not contains(opening, part)
+                or not contains(work, part) or _introduced(opening, normalized(pull[2])) != [normalized(pull[2])]
+                or any(re.search(r"\bkéo (?:lại )?khóa\b[^.!?]*(?:lần nữa|lần hai|sau khi thử)", a, re.I)
+                       for a in author)):
+            return ""
+        name = pull[1]
     parent = "mẹ|bà" if test[1] == "mẹ" else "ba|cha|bố|ông"
     if (not re.fullmatch(rf"(?:{parent}) \w+(?: \w+)?", name, re.I)
-            or not _helper(name, " ".join(lines[:-1])) or not _recipient(grip["name"], opening)
+            or not _only_helper(name, work) or not _recipient(grip["name"], opening)
             or not contains(opening, normalized(grip["part"]).split()[-1])
             or _contact_forbidden(grip, author) or _incompatible_time(grip, author, joint=True)):
         return ""
@@ -213,6 +281,10 @@ def concurrent_response(lines, turn, opening, author):
     if (grip := _continued_grip(turn, work, last, author, lines[:-2])) is not None:
         if (not grip or not _recipient(grip["name"], opening)
                 or not contains(opening, normalized(grip["part"])) or not contains(opening, "cúc")):
+            return ""
+        return " ".join([*lines[:-2], work.rstrip(".") + " trong lúc " + turn.rstrip(".") + ".", last])
+    if (grip := _named_grip(turn, work, last, opening, author)) is not None:
+        if not grip:
             return ""
         return " ".join([*lines[:-2], work.rstrip(".") + " trong lúc " + turn.rstrip(".") + ".", last])
     if (pulled := _shared_pull(lines, turn, opening, author)) is not None:
@@ -294,11 +366,14 @@ def carry_support(scene, middle, ending, author, *, previous=None):
     if (contact := _stitch_contact(action, work, lines[-1])) is not None:
         action = contact
     grip = GRIP.fullmatch(action) or _continued_grip(action, work, lines[-1], author, lines[:-2])
+    qualified = grip is None and previous is not None
+    if qualified:
+        grip = _named_grip(action, work, lines[-1], previous.action, author)
     if (not grip or not re.search(r"\bkhâu (?:lại )?(?:chiếc )?cúc\b", work, re.I) or UNCERTAIN.search(work)
             or forbidden(action, author) or _contact_forbidden(grip, author)):
         return
     placement = _placed(lines[-1])
-    if not placement or normalized(grip["part"]).split()[-1] != placement[0]:
+    if not placement or (not qualified and normalized(grip["part"]).split()[-1] != placement[0]):
         return
     recipient = next((name for name in names if normalized(name) == normalized(grip["name"])), None)
     # A proposal may already refer to the second actor by role or pronoun.

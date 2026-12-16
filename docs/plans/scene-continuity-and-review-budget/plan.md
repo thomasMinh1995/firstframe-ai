@@ -259,3 +259,17 @@ Chạy `python -B -m pytest -q tests/test_continuous_support.py` trước và sa
 - [PR #486](https://github.com/thomasMinh1995/firstframe-ai/pull/486) · #356 · Đã tự review, 4 kiểm tra CI đạt trên `71582a22e422e949bfd649b598b3597602543c9b`. Squash vào `dev` tại `605f435d14c5002acbcbfc59ac327cdfcfdb391d`.
 
 - Bước 17 · #297 · Nền `605f435d14c5002acbcbfc59ac327cdfcfdb391d`. Đỏ 67/121 trên nền dev. Sau sửa đạt 121/121 và 1.387/1.387 bài liên quan. Backend đạt 4.064 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.
+
+- [PR #487](https://github.com/thomasMinh1995/firstframe-ai/pull/487) · #297 · Đã tự review, 4 kiểm tra CI đạt trên `460048ae4411858f91b8dc218a937fa532f5d179`. Squash vào `dev` tại `3d7b71ca2d02daa3497a565209dac048ea3f4eb5`.
+
+## 18. [#297](https://github.com/thomasMinh1995/firstframe-ai/issues/297) · Ghép phần phối hợp theo đúng tên đạo cụ trước khi có kết quả
+
+`fix/ground-support-in-the-named-object` → dev · Nền `9bc6e8897f8bcfc24688b6cce4c65cac0410e82b` · Dự kiến 355 dòng thêm và xóa · [Phiếu 18](pr-18-body.md)
+
+Cố định hai phản hồi thật dưới dạng ví dụ đổi tên. Giữ trọn tên đồ vật nhiều tiếng khi nhận diện vật đã đặt và phần đang giữ. Nếu cùng người lớn kéo đúng khóa trong lần thử chung, ghép cử chỉ hỗ trợ trước kết quả. Khi có xung đột về người, vật, thời điểm hoặc ý tác giả thì chờ xác nhận. Giữ nguyên câu cuối, điểm cắt và giới hạn gọi Gemini.
+
+Chạy `python -B -m pytest -q tests/test_support_object_phrases.py` trên nền cũ rồi trên bản sửa, cùng các cổng kiểm chung. Khi đỏ, việc giữ một phần của vật bị tách khỏi công việc hoặc được kể thêm sau kết quả. Khi xanh, đặt đúng một lần tại hành động chung và giữ nguyên các phần khác. Kiểm bàn giao sang dàn cảnh bằng cả câu khẳng định và câu cấm.
+
+Sau bước 17, trace của hai nháp trên `3d7b71c` cho thấy phần giữa có thể ghép sai thời điểm dù đầu vào của mô hình vẫn đủ dữ kiện. Phát lại đúng hai đầu ra đã lưu, đối chiếu băm và so từng phần trước khi chạy mới. Ghi riêng lỗi 503, các lần khôi phục, điểm từng mốc và phần còn thiếu. #489 đã vào dev trong khi nghiệm thu nên kiểm độc lập bản triển khai trước mỗi lượt. Không ghép bằng chứng giữa hai phiên bản.
+
+- Bước 18 · #297 · Nền `9bc6e8897f8bcfc24688b6cce4c65cac0410e82b`. Đỏ 55/88 trên nền dev. Sau sửa đạt 88/88 và 1.475/1.475 bài liên quan. Backend đạt 4.157 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.
