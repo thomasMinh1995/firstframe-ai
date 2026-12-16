@@ -335,7 +335,7 @@ class LLMPlanningLayer(PlanningLayer):
 
     def plan(self, reasoning: ReasoningArtifact, domain: DomainPlugin) -> PlanningArtifact:
         from app.application.outline_cuts import authored_plan_sections
-        from app.application.story_turns import GUIDANCE, story_sections
+        from app.application.story_turns import GUIDANCE, SHARED_WORK, story_sections
 
         author = _vietnamese_author(reasoning)
         locked_sections = authored_plan_sections(author) if author else {}
@@ -371,9 +371,12 @@ class LLMPlanningLayer(PlanningLayer):
                     "For a solo scene, let the obstacle change how the person proceeds. Keep the author's "
                     "order and stop. A suggestion must not close an unanswered question."
                 )
+        instructions = self._prompt_loader.load("story_planner", domain)
+        if duration and locked_sections:
+            instructions += SHARED_WORK
         result = self._provider.request_structured(
             StructuredRequest(
-                instructions=self._prompt_loader.load("story_planner", domain) + (
+                instructions=instructions + (
                     "\nUnanswered questions are intentionally left open. Do not attribute proposed answers, "
                     "endings or messages to the creator. Your additions are proposals, not author constraints. "
                     "Quiet scenes, silence and open endings are valid." if getattr(reasoning, "leave_questions_open", False) else ""),

@@ -23,6 +23,16 @@ or another scene to fill time. For fixed scenes keep each beat in its assigned s
 If there is too little material for the requested time without expanding the author's
 scope, return null for middle.turning_point and keep only the approved events.
 """
+SHARED_WORK = """
+For a shared task, a small change in participation is a turn. In middle.turning_point
+give one simple action without a preamble, purpose or outcome. Start with the recipient's
+name, then how they steady or adjust part of the object if the brief allows it.
+Keep this contribution during the work, before placing the finished object down or
+before testing the result together. Do not restate the result. A change of attention
+can work when touch is not allowed. A quiet scene or an unanswered
+question does not require an empty middle. Return null only if there is no safe response
+within the author's scope and requested time. Never answer the closing question.
+"""
 PENDING = "Cần tác giả duyệt trước khi lập dàn cảnh"
 EXPANSION = re.compile(r"\b(?:cãi nhau|tranh cãi|hồi tưởng|rời (?:khỏi )?nhà|chạy ra ngõ|tuyến phụ)\b", re.I)
 
@@ -132,6 +142,72 @@ def _repeat_work(line, base):
                for (a, x), (b, y) in zip(parts, parts[1:]))
 
 
+JOINT = re.compile(r"^(?:cả )?hai (?:cha con|bố con|mẹ con|người|anh em|chị em|ông cháu|bà cháu)\b")
+HOLD = re.compile(
+    r"^(?:sau khi được \w+ giúp(?: đỡ)?, )?(\w+(?: \w+){0,2}?) "
+    r"(?:phối hợp (?:cùng|với) \w+ )?(?:chủ động |khẽ |nhẹ nhàng |dùng (?:hai )?tay )?"
+    r"(?:giữ|ghì|nắm|đỡ|cầm) (.+)$"
+)
+LATER = re.compile(
+    r"\b(?:khác|sau|xong|đã|rồi|lần|lượt|vừa|lại|chưa|không|định|nhưng|trả lời|im lặng|bỏ tay)\b"
+)
+
+
+def _same_joint_result(line, locked):
+    def key(text):
+        words = re.sub(r"\b(?:cùng|và|chiếc|cái)\b|[,.;!]", " ", normalized(text))
+        return re.sub(r" một cách (?:trơn tru|suôn sẻ|nhẹ nhàng)$", "", normalized(words))
+
+    return key(line) == key(locked)
+
+
+def _support_item(turn, opening):
+    hold = HOLD.fullmatch(normalized(turn).rstrip("."))
+    if not hold:
+        return None
+    name, detail = hold.groups()
+    if (LATER.search(name) or LATER.search(detail) or re.search(r"[,;]|\b(?:và|lên|xuống|về)\b", detail)
+            or not any(re.match(rf"^{re.escape(name)}[ ,]", normalized(s)) for s in sentences(opening))):
+        return None
+    grip = re.split(r" (?:cho|để|sát|trên|bằng|giúp) ", detail, maxsplit=1)[0]
+    return grip.split()[-1]
+
+
+def _with_support(base, turn, opening):
+    """Keep a contribution beside the work it enables. An empty result needs author review."""
+    lines = sentences(base)
+    if not lines or re.search(r'[“”"?!]', turn):
+        return None
+    last = lines[-1]
+    joint = JOINT.search(normalized(last))
+    if joint:
+        parts = re.split(r"(?:,? rồi |\.\s+)", turn, maxsplit=1)
+        if len(parts) == 2 and _repeat_work(parts[1], last):
+            if not _same_joint_result(parts[1], last):
+                return ""
+            lead = parts[0].strip()
+            held = _support_item(lead, opening)
+            if not held or not contains(opening, held) or _repeat_work(lead, base):
+                return ""
+            return " ".join([*lines[:-1], lead + ".", last])
+    # No temporal inference from a second sentence, a completed task, or a
+    # different person's grip. Never pull a response to placement backwards.
+    held = _support_item(turn, opening)
+    if not held or len(sentences(turn)) != 1 or " để " in normalized(turn):
+        return None
+    if joint and contains(opening, held):
+        return " ".join([*lines[:-1], turn.rstrip(".") + ".", last])
+    placed = PLACEMENT.search(last)
+    if (placed and len(lines) > 1 and WORK.search(normalized(lines[-2]))
+            and not last[placed.end():].strip(" .")
+            and not re.search(r"\b(?:đã|xong|không|chưa|định|sẽ|ngừng|dừng)\b", normalized(lines[-2]))):
+        item = OBJECT_CLASSIFIER.sub("", normalized(placed[1])).split()[0]
+        if held == item:
+            lines[-2] = lines[-2].rstrip(".") + " trong lúc " + turn.rstrip(".") + "."
+            return " ".join(lines)
+    return None
+
+
 def _closed_ending(ending, quote, author, completed=""):
     resolution, image = ending.resolution, ending.final_image or ""
     if quote in resolution:
@@ -198,7 +274,10 @@ def story_sections(sections, plan, context, fixed, duration):
             turn = _separate_response(turn, base, reserved)
         mixed = "Beginning" in fixed and "Ending" not in fixed and bool(questions)
         duplicate = False
+        supported = None
         if mixed and turn:
+            if duration and len(base) + len(turn) + 12 <= 10000:
+                supported = _with_support(base, turn, fixed["Beginning"])
             lines = sentences(turn)
             lines[0] = _after_placement(lines[0], base)
             fresh = [line for line in lines if line and not _repeat_work(line, base)]
@@ -207,14 +286,15 @@ def story_sections(sections, plan, context, fixed, duration):
             else:
                 duplicate = True
         duplicate = duplicate or (turn and contains(base, normalized(turn).rstrip(".!?")))
-        if (outside or not turn or _outside(turn, author) or any(contains(turn, normalized(x).rstrip(".!?")) for x in reserved)
+        if (outside or not turn or supported == "" or _outside(turn, author)
+                or any(contains(turn, normalized(x).rstrip(".!?")) for x in reserved)
                 or normalized(turn) == normalized(plan.middle.escalation) or len(base) + len(turn) >= 10000):
             proposal = (f"{PENDING}. Giữ mốc đã chọn. Trước mốc đó, nhân vật nhận thấy gì "
                         "và đáp lại bằng hành động hay khoảng lặng nào? "
                         "Hãy thay câu hỏi này bằng lựa chọn của bạn hoặc rút ngắn thời lượng.")
             contents["Middle"] = _before_cut(base, proposal)
         else:
-            contents["Middle"] = base if duplicate else _before_cut(base, turn)
+            contents["Middle"] = supported or (base if duplicate else _before_cut(base, turn))
         if len(questions) == 1 and "Ending" not in fixed:
             contents["Ending"] = _closed_ending(plan.ending, next(iter(questions)), author, base if mixed else "")
     return tuple(replace(s, content=contents[s.title]) for s in sections)

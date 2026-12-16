@@ -113,3 +113,15 @@ Chạy `python -B -m pytest -q tests/test_story_turn_guidance.py` trên nền tr
 - [PR #476](https://github.com/thomasMinh1995/firstframe-ai/pull/476) · #352 · Đã tự review, 4 kiểm tra CI đạt trên `ca1d1562dc07f4e9e8ee963fcc77b8b95b7f07d1`. Squash vào `dev` tại `0e8a3585ec622cb877254ed09e6657ec8eda880d`.
 
 - Bước 7 · #356 · Nền `0e8a3585ec622cb877254ed09e6657ec8eda880d`. Đỏ 9/29 bài trên nền trước sửa. Sau sửa đạt 29/29 và 250/250 bài liên quan, gồm thử lại sau 503, kiểm thẻ con, góp ý bắt buộc và bản chờ duyệt. Backend đạt 3.358 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.
+
+- [PR #477](https://github.com/thomasMinh1995/firstframe-ai/pull/477) · #356 · Đã tự review, 4 kiểm tra CI đạt trên `d40abca607d76e47ab450c76b4cebe306027da7c`. Squash vào `dev` tại `71ef6e3a01ccb69ba16aa3291eefea225424f8cd`.
+
+### Phát hiện bổ sung trước bước 8
+
+Phản hồi Gemini ở bản 732b99a có một hành động phối hợp mới ngay trước đoạn thử lại đã chốt. Khi lọc thao tác lặp, bộ ghép đã bỏ cả câu, làm mất phần đóng góp của người con. Ở ca còn lại, mô hình chọn để trống bước ngoặt. Nguồn giao cho Critic và dàn cảnh phải cùng giữ được lựa chọn của người nhận.
+
+- Nêu rõ trong yêu cầu lập kế hoạch rằng một động tác phối hợp có thể làm thay đổi cách hai người làm việc. Chỉ trả trống khi thật sự thiếu căn cứ. Tôn trọng quyết định im lặng và không trả lời.
+- Tách phần chuẩn bị mới khỏi phần kết quả đã có khi xác định được duy nhất thứ tự. Với nhịp phối hợp đồng thời, ghép vào động tác đang thực hiện trước khi đưa đồ vật đã xong trở lại chỗ cũ. Không tự thêm người, hành động, tình tiết hoặc câu thoại. Dừng chờ duyệt khi thiếu hoặc mâu thuẫn.
+- Tái hiện cả hai lỗi, lỗi hoán đổi chủ thể, vật khác, câu lặp có chủ ý, xung đột nguồn và giới hạn ngữ cảnh. Kiểm qua API và nguồn lưu thực tế. Ghi riêng phản hồi thô, bản đã lưu và nguyên nhân đầu tiên theo từng phim.
+
+- Bước 8 · #297 · Nền `71ef6e3a01ccb69ba16aa3291eefea225424f8cd`. Đỏ 34/64 bài trên nền trước sửa. Sau sửa đạt 64/64 và 628/628 bài liên quan. Đã thu hẹp điều kiện áp dụng chỉ dẫn sau khi phát hiện hai bài kiểm mã băm Qwen không còn khớp. Giữ nguyên toàn bộ chứng cứ tham chiếu. Backend đạt 3.422 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.
