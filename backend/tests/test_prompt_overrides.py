@@ -49,6 +49,6 @@ def test_experiment_trace_is_local_and_isolated(monkeypatch):
             with workflow_tracing.workflow_trace(client, "story_plan") as disabled:
                 assert disabled is None
     client.start_observation.assert_called_once()
-    monkeypatch.setenv("no_proxy", "")
+    monkeypatch.setenv("no_proxy", "example.invalid")  # An empty value falls back to NO_PROXY.
     monkeypatch.setenv("http_proxy", "http://proxy.invalid")
     assert not workflow_tracing.full_capture_enabled()
