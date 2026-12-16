@@ -59,3 +59,7 @@ Chạy `python -B -m pytest -q tests/test_gemini_scene_review.py` trước và s
 ## Tiến độ
 
 - Bước 1 · #352 · Nền `d10b022a3798ea9afe0828740aeb3982ea76cd2a`. Trước sửa 27/43 trượt về vị trí, sau sửa 43/43 đạt. Backend đạt 3.122 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.
+
+- [PR #471](https://github.com/thomasMinh1995/firstframe-ai/pull/471) · #352 · Đã tự review, 4 kiểm tra CI đạt trên `f6cd6e18d3c62089f8d3f4328dcb020da628d924`. Squash vào `dev` tại `6cd6caf89eda8f0ba999131f9d904b6d95eb134c`.
+
+- Bước 2 · #356 · Nền `6cd6caf89eda8f0ba999131f9d904b6d95eb134c`. Đỏ 14/29, sau sửa đạt 29/29 và 131/131 bài liên quan. Backend đạt 3.151 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.

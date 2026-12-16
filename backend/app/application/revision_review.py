@@ -97,11 +97,27 @@ def _voiced(text: str, start: int, end: int) -> bool:
     return False
 
 
+def _address_choice(text: str) -> bool:
+    return bool(_ADDRESS_CLAIM.search(text) or _REPORTED_ADDRESS.search(text)
+                or re.search(r"\bcách gọi (?:nhau|cha|bố|ba|mẹ|con)\b", text, re.I))
+
+
+def compact_review_prompt(prompt: str, context: dict) -> str:
+    if any(_address_choice(item["text"]) for item in context["decisions"]):
+        prompt += (
+            "\nLời kể về quan hệ gia đình không chứng minh cách nhân vật xưng hô. "
+            "Chỉ báo sai khi card chính cho thấy lời nói hoặc cách gọi thực sự trái lựa chọn. "
+            "Không tự buộc người im lặng lên tiếng."
+        )
+    return prompt
+
+
 def _needs_voiced_evidence(review, selected, context):
     claim = " ".join((review.observation, review.suggestion, selected.draft_reason))
-    if not _ADDRESS_CLAIM.search(claim):
-        return False
     choice = next(d["text"] for d in context["decisions"] if d["id"] == review.decision_id)
+    if not (_ADDRESS_CLAIM.search(claim) or _address_choice(choice) and (
+            _REPORTED_ADDRESS.search(claim) or re.search(r"\bcách gọi\b", claim, re.I))):
+        return False
     # A choice may separately govern narration or explicitly require an utterance.
     choice = re.sub(r"\b(?:không (?:cần |nhất thiết )?phải|không bắt buộc|must not)\b", "", choice, flags=re.I)
     return not re.search(r"\b(?:lời kể|lời dẫn truyện|narration|narrator|"
@@ -145,9 +161,27 @@ def _quote_matches_cards(quote: str, cited: set[str], context: dict, target: str
     return False
 
 
+def _explicit_disclosure(choice: str, text: str) -> bool:
+    """Only match an affirmative, voiced self-report of the exact withheld action."""
+    withheld = re.fullmatch(r"(?:giữ kín|không tiết lộ|không cho biết) ai (?:đã )?([\w ]+)[.!]?",
+                            choice.strip(), re.I)
+    if not withheld:
+        return False
+    action = re.escape(withheld[1].strip())
+    for quote in INLINE_QUOTE.finditer(text):
+        if re.match(r"\s*[?？]", text[quote.end():]):
+            continue
+        words = text[quote.start() + 1:quote.end() - 1].strip()
+        if (re.fullmatch(rf"(?:chính )?(?:tôi|con|em|mình) (?:đã )?{action}[.!]?", words, re.I)
+                and _voiced(text, *quote.span())):
+            return True
+    return False
+
+
 def validate_decision_checks(reviews: list[CardReview], checks: list[DecisionCheck], context: dict,
                              *, require_target_quote: bool = False) -> None:
-    expected = {d["id"] for d in context["decisions"]}
+    choices = {d["id"]: d["text"] for d in context["decisions"]}
+    expected = set(choices)
     if len(reviews) != 1 or len(checks) != len(expected) or {c.decision_id for c in checks} != expected:
         raise MalformedProviderResponseError("Card review did not check each author decision exactly once.")
     review = reviews[0]
@@ -162,6 +196,11 @@ def validate_decision_checks(reviews: list[CardReview], checks: list[DecisionChe
             if (check.draft_quote and not _quote_matches_cards(check.draft_quote, set(check.card_ids), context)
                     or not check.draft_quote and check.draft_comparison in {"aligned", "mismatch"}):
                 raise MalformedProviderResponseError("Decision check does not quote its cited draft evidence.")
+            if check.draft_comparison == "aligned" and any(
+                _explicit_disclosure(choices[check.decision_id], card["text"]) for card in context["cards"]
+                if card["id"] in check.card_ids
+            ):
+                raise MalformedProviderResponseError("A spoken disclosure contradicts the cited decision.")
     selected = next((c for c in checks if c.decision_id == review.decision_id), None)
     if selected is None or selected.draft_comparison == "not_applicable":
         raise MalformedProviderResponseError("Card review cites an unchecked or unrelated decision.")

@@ -20,7 +20,7 @@ from app.application.prompt_loader import PromptLoader
 from app.application.workflow_tracing import TracedStoryProvider
 from app.application.revision_review import (
     CardReview, DecisionCheck, GroundedDecisionCheck, feedback_messages, revision_notes, review_context,
-    review_card_ids, validate_decision_checks, validate_feedback_for_publication,
+    compact_review_prompt, review_card_ids, validate_decision_checks, validate_feedback_for_publication,
 )
 from app.core.artifacts import (
     ArtifactKind,
@@ -444,9 +444,14 @@ class LLMEvaluationLayer(EvaluationLayer):
                 prompt_name = "card_review_compact_vi"
             else:
                 schema = _card_review_schema(review_context) if review_context is not None else _EvaluationOutput
+            instructions = self._prompt_loader.load(prompt_name, domain)
+            card_source = review_context is not None and provider.provider == "gemini"
+            if ordered:
+                instructions = compact_review_prompt(instructions, review_context)
             raw = self._provider.request_structured(StructuredRequest(
-                instructions=self._prompt_loader.load(prompt_name, domain),
-                input_text=_evaluation_input(planning, rubric), response_model=schema, stage="evaluation",
+                instructions=instructions,
+                input_text=_evaluation_input(planning, rubric, card_source=card_source),
+                response_model=schema, stage="evaluation",
                 prompt_name=prompt_name, prompt_variant=self._prompt_loader.variant, think=False if ordered else None,
             )).output
             if ordered and isinstance(raw, OrderedStoryReview):
@@ -934,7 +939,7 @@ def _feedback_language_header(target_language: str) -> str:
     )
 
 
-def _evaluation_input(planning: PlanningArtifact, rubric: object) -> str:
+def _evaluation_input(planning: PlanningArtifact, rubric: object, *, card_source: bool = False) -> str:
     target_language = getattr(planning, "target_response_language", "English")
     review_context = getattr(planning, "review_context", None)
     if review_context is not None:
@@ -947,6 +952,12 @@ def _evaluation_input(planning: PlanningArtifact, rubric: object) -> str:
                    "open_questions": review_context.get("open_questions", []),
                    "neighbor_checks": review_context["neighbor_checks"],
                    "focus_card_ids": review_context["focus_card_ids"]}
+        if card_source:
+            # Each sentence has one source ID. Keep the complete passages server-side for validation.
+            context["passages"] = [
+                {"section": p["section"], "card_ids": [key for key in p["card_ids"] if key in card_ids]}
+                for p in context["passages"]
+            ]
         return (_feedback_language_header(target_language) + "Card review context (JSON data):\n"
                 + json.dumps(context, ensure_ascii=False))
     return (
