@@ -8,7 +8,7 @@ from app.application.prop_location import persistent_locations
 from app.application.review_opposition import contains, normalized
 from app.application.scene_evidence import (
     HAND_USE, STOP, attempted_movement, author_observation, dependency_problem, opening_request, pull_count,
-    repeated_entry, solo_to_joint, zipper_pull_problem,
+    pushes_instead, repeated_entry, shared_pull, solo_to_joint, zipper_pull_problem,
 )
 from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
 from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
@@ -443,6 +443,8 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None):
             check_coordination(texts, index - 1, scene)
         except SceneSourceConflict as error:
             return f"Cảnh {index}. {error}"
+        if index == len(scenes) == 2 and shared_pull(context.idea, requirements) and pushes_instead(actions):
+            return "Cảnh 2. Giữ lần kéo thử cùng nhau, đừng thay bằng đẩy con trượt."
         if has_cut_direction(actions):
             return f"Cảnh {index}. Hãy bỏ chỉ dẫn viết hoặc điểm cắt khỏi phần diễn tiến."
         if (scene_action_cuts(cuts, index, len(scenes)) and film_duration(context.idea, context.constraints)
@@ -459,7 +461,7 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None):
                 actor = next((normalized(n) for n in cast_names([scene])
                               if normalized(stop).startswith(normalized(n) + " ")), None)
                 pull_error = actor and zipper_pull_problem(actions, actor, texts)
-                instruction = ("Giữ đúng người kéo con trượt của khóa hai lần trước khi dừng tay."
+                instruction = ("Giữ đúng người kéo con trượt của khóa hai lần trước khi dừng tay. Đếm số lần, giữ đúng vật."
                                if pull_error else "Giữ đúng người và số lần thao tác trước mốc.")
                 if overrun := after_hand_stop(actions, cue):
                     line, tail = overrun
