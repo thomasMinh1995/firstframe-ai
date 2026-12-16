@@ -155,9 +155,88 @@ def _requires_slider(actor, texts):
     return not any(WRONG_PULL.match(t) for t in _pull_targets(source, actor))
 
 
+SLIDER = r"(?:đầu khóa|con trượt|thanh trượt)"
+INDEXED = re.compile(
+    rf"\b{SLIDER}(?: khóa)? (?:thứ (nhất|hai|ba|[123])|số ([123])|(khác|còn lại))\b"
+)
+SHARED_PULL = re.compile(
+    r"^(?:hai (?:cha|bố|ba|mẹ) con|cả hai) (?:cùng )?kéo thử[, ]+"
+    r"(?:chiếc )?khóa(?: kéo)? trượt qua (?:chỗ|đoạn) (?:mắc|kẹt)[.!]?$"
+)
+HAND_LOCK = re.compile(
+    rf"{ACTOR} (?:chịu )?((?:dừng|ngừng) tay) "
+    r"(?:vì|do) (?:khóa(?: kéo)?|con trượt|thanh trượt) (?:bị )?(?:mắc|kẹt|vướng)", re.I
+)
+
+
+def _identified_parts(texts):
+    return any(INDEXED.search(normalized(text)) or re.search(rf"\b(?:hai|2) {SLIDER}\b", normalized(text))
+               for text in texts)
+
+
+def _switches_slider(targets, texts):
+    if _identified_parts(texts):
+        return False
+    previous = None
+    for i, target in enumerate(targets):
+        if match := INDEXED.search(target):
+            number = match[1] or match[2]
+            key = {"nhất": "1", "hai": "2", "ba": "3"}.get(number, number)
+            if match[3] or (i and key != previous):
+                return True
+            previous = key
+    return False
+
+
+def shared_pull(idea, requirements):
+    """Scope a joint trial to its explicitly assigned scene, never to an earlier solo attempt."""
+    rules = requirements.get("2", [])
+    if not any(re.search(r"\b(?:rồi|và|cùng) kéo thử\b", normalized(rule))
+               and not PENDING.search(normalized(rule)) for rule in rules):
+        return None
+    candidates = [s for s in sentences(idea) if SHARED_PULL.fullmatch(normalized(s))]
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def pushes_instead(actions):
+    line = " ".join(actions)
+    return (any(events(line, rf"đẩy (?:(?:nhẹ|mạnh|phần) )*{OBJECT}{SLIDER}"))
+            and not any(events(line, rf"(?<!khóa )kéo (?:thử|{OBJECT}{SLIDER})")))
+
+
+def attempt_order(texts, requirements, stops, sections):
+    """Only expand a named stop when the approved opening agrees with the instructions."""
+    if len(stops) != 1 or not (match := HAND_LOCK.fullmatch(stops[0])):
+        return []
+    actor, stop = match.groups()
+    opening = [s.content for s in sections if s.title == "Beginning"]
+    if len(opening) != 1 or not all(_requires_slider(normalized(actor), source) for source in (texts, opening)):
+        return []
+    if _identified_parts([*texts, *opening]):
+        return []
+    event = re.compile(
+        rf"^(?:{re.escape(normalized(actor))}|cô|anh|cậu) kéo (?:hai|2) lần(?:,| nhưng) "
+        r"(khóa(?: kéo)? (?:bị )?(?:mắc|kẹt|vướng) (?:vào|ở) (?:mép )?vải)\b"
+    )
+    matches = [[m[1] for line in sentences(text) if (m := event.match(normalized(line)))]
+               for text in (texts[0], opening[0])]
+    if len(matches[0]) != 1 or matches[0] != matches[1]:
+        return []
+    order = [dict(scene=1, actor=actor,
+                  attempts=[f"{actor} kéo con trượt. {matches[0][0].capitalize()}.",
+                            f"{actor} kéo lại cùng con trượt. Khóa vẫn mắc."],
+                  last=f"{actor} {stop}.")]
+    if joint := shared_pull(texts[0], requirements):
+        middle = [s.content for s in sections if s.title == "Middle"]
+        if len(middle) == 1 and joint in sentences(middle[0]):
+            order.append(dict(scene=2, joint_test=joint))
+    return order
+
+
 def zipper_pull_problem(actions, actor, texts):
     return _requires_slider(actor, texts) and (
         pull_count(actions, actor) != 2 or any(WRONG_PULL.match(t) for t in _pull_targets(actions, actor))
+        or _switches_slider(_pull_targets(actions, actor), texts)
     )
 
 

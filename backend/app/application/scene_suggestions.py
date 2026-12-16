@@ -22,7 +22,7 @@ from app.application.outline_cuts import (
 )
 from app.application.prop_location import persistent_locations
 from app.application.review_opposition import normalized
-from app.application.scene_evidence import restore_observation, stopped_slider
+from app.application.scene_evidence import attempt_order, restore_observation, stopped_slider
 from app.application.scene_development import scene_pacing
 from app.application.shared_work import carry_support
 from app.application.short_film_beats import HAND_STOPS, _split_closing, performed_hand_stop, speech_cue_only
@@ -319,6 +319,16 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             "Make simultaneous work visible. Show who steadies what as the other person works, "
             "before either places the finished object down. Show preparation before a joint test."
         )
+        if language == "Vietnamese" and bounds == (2, 2):
+            order = attempt_order(author_texts(source.source.context), requirements,
+                                  action_cuts(locks, include_hands=True).get("1", []), source.source.draft.sections)
+            if order:
+                input_data["attempt_order"] = order
+                instructions += (
+                    "\nUse attempt_order as action beats. Name the actor and the same slider in each separate pull. "
+                    "Keep the jam between pulls. Count motions, never different objects. End on last, exactly, "
+                    "with no release, movement or reaction afterward. Keep a joint test in its assigned scene only."
+                )
     request = StructuredRequest(
         instructions=instructions, stage="scene_generation",
         input_text=json.dumps(input_data, ensure_ascii=False), response_model=response_model,

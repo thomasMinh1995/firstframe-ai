@@ -171,3 +171,37 @@ Trên `a19433f`, đạt 168/168 bài Critic. Phát lại BK-07 không gọi mô 
 - [PR #480](https://github.com/thomasMinh1995/firstframe-ai/pull/480) · #297 · Đã tự review, 4 kiểm tra CI đạt trên `2bbf68fec4f65509735645c0fa1b9c49ea37843c`. Squash vào `dev` tại `9fe55f2a8a2e7439e43b421bfaf15f6447279dff`.
 
 - Bước 11 · #297 · Nền `9fe55f2a8a2e7439e43b421bfaf15f6447279dff`. Đỏ 44/81 trên bản nền, sau sửa đạt 81/81 và 923/923 bài liên quan, kể cả cảnh có câu hỏi cuối, trao đổi cần giữ và im lặng. Backend đạt 3.664 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.
+
+- [PR #481](https://github.com/thomasMinh1995/firstframe-ai/pull/481) · #297 · Đã tự review, 4 kiểm tra CI đạt trên `d0d55dedc1529a0af2f08ab42de9fbad55742877`. Squash vào `dev` tại `c301fd28c94e1864e9a6aaa6577cbb3bbfe07c28`.
+
+## Kiểm lại sau #481
+
+Nền `dev` tại `c301fd28c94e1864e9a6aaa6577cbb3bbfe07c28`. [Chiếc khóa kéo](https://jp.cloud.langfuse.com/project/cmxk4p6gn00caad0jc3nncjfe/traces?filter=traceId%3Bstring%3B%3Bcontains%3B56b67a4bd0664358ad5179b440de3813) có Story Plan 9/9. Hai ứng viên trượt kiểm dàn cảnh, lần hai có hai đầu khóa và ba lần kéo. Critic trích đúng 6/6 thẻ nhưng chính đề nghị cho thẻ chưa chắc bị đánh giá chưa chắc. [Chiếc cúc áo](https://jp.cloud.langfuse.com/project/cmxk4p6gn00caad0jc3nncjfe/traces?filter=traceId%3Bstring%3B%3Bcontains%3B826c66bbbeef78fa62e06e60433b9694) có Story Plan 8/9. Huy giữ mép áo sau khi mẹ đã đặt áo. Critic đã trả văn bản nhưng không ra cấu trúc hợp lệ. Nhật ký thiếu kết quả, bước dàn cảnh bị chặn cục bộ. Cả hai chưa có Writer hoặc PDF. Không có 503 hay 429. Không thử lại lời gọi chưa rõ.
+
+Thứ tự 12 → 13 → 14, theo cùng điều kiện từ nhánh tới staging đã nêu. Chỉ mở nhánh tiếp theo từ bản squash đã xác minh. Sau bước 14, chạy lại hai dự án mới, đối chiếu từng nguồn, lượt gửi và bản chọn PDF, chấm v1 theo chín mốc, hai điểm dừng, chất lượng và thời lượng. Giữ Gemini không gắn billing và giữ riêng bằng chứng của mọi lượt.
+
+## 12. [#352](https://github.com/thomasMinh1995/firstframe-ai/issues/352) · Tách số lần thao tác khỏi số vật trong dàn cảnh
+
+`fix/anchor-repeated-attempts-to-the-same-object` → dev · Dự kiến 437 dòng thêm và xóa · [Phiếu 12](pr-12-body.md)
+
+Từ yêu cầu đã chốt và phần mở, biểu diễn rõ hai lần thử trên cùng con trượt, tình trạng kẹt và thời điểm dừng trước khi gửi Gemini. Tách lần thử chung có chủ ý ở cảnh kế tiếp. Từ chối việc đổi hai lần kéo thành hai đầu khóa hoặc thử sai thao tác. Giữ nguyên cảnh đúng và không tự viết lại câu trả lời sai để cho qua. Không thêm lần gửi.
+
+Chạy `python -B -m pytest -q tests/test_outline_attempt_anchors.py` trước và sau sửa. Kiểm thêm các phản ví dụ, phát lại dữ liệu đã lưu và chạy đủ các cổng chung.
+
+## 13. [#356](https://github.com/thomasMinh1995/firstframe-ai/issues/356) · Giữ dẫn chứng hợp lệ và cách ly phản hồi Critic không dùng được
+
+`fix/isolate-unusable-critic-feedback-in-gemini-drafts` → dev · Dự kiến 462 dòng thêm và xóa · [Phiếu 13](pr-13-body.md)
+
+Tái hiện lời ép sửa khi chính thẻ đang chưa chắc. Chỉ giữ nhận xét đủ căn cứ sau khi kiểm lại toàn bộ lựa chọn. Phân biệt phản hồi Gemini đã trả xong nhưng sai cấu trúc ở Critic tùy chọn với lời gọi mất kết quả. Ghi nhận lỗi và ngân sách, không gửi lại hoặc nhận xét đạt, tiếp tục bước độc lập nếu đủ điều kiện. Vẫn dừng khi timeout, chưa rõ kết quả, từ chối an toàn, quá hạn mức hoặc bước bắt buộc lỗi. Kiểm cả sau khởi động lại.
+
+Chạy `python -B -m pytest -q tests/test_completed_critic_failures.py` trước và sau sửa. Kiểm thêm các phản ví dụ, phát lại dữ liệu đã lưu và chạy đủ các cổng chung.
+
+## 14. [#297](https://github.com/thomasMinh1995/firstframe-ai/issues/297) · Giữ hành động phối hợp trước khi đặt đồ và trước khi thử chung
+
+`fix/keep-the-response-with-the-work-it-supports` → dev · Dự kiến 407 dòng thêm và xóa · [Phiếu 14](pr-14-body.md)
+
+Tái hiện mất nhịp chuẩn bị khi con giữ vải để ba kéo và đặt hành động phối hợp sau khi mẹ đã đặt áo. Phân biệt đặt tay với đặt áo, việc thực sự diễn ra với mục đích. Giữ người, vật và thứ tự theo nguồn. Chặn suy diễn khi câu mơ hồ, từ chối hoặc ngược ý tác giả. Đối chiếu với dàn cảnh và Writer.
+
+Chạy `python -B -m pytest -q tests/test_work_response_timing.py` trước và sau sửa. Kiểm thêm các phản ví dụ, phát lại dữ liệu đã lưu và chạy đủ các cổng chung.
+
+- Bước 12 · #352 · Nền `c301fd28c94e1864e9a6aaa6577cbb3bbfe07c28`. Đỏ 30/45 trên bản nền, gồm 23 lỗi hành vi và 7 ca thiếu hàm đối chiếu. Sau sửa đạt 45/45 và 306/306 bài liên quan. Backend đạt 3.709 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.
