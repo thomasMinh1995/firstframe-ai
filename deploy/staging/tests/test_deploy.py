@@ -165,6 +165,7 @@ gh() {
   if [[ $scenario == stale && -f "$RUNNER_TEMP/ready" ]]; then echo "$other"; else echo "$GITHUB_SHA"; fi
 }
 gcloud() {
+  if [[ $* == *"sudo -n bash -ec"* ]]; then echo maintenance-lock=ready; fi
   if [[ $2 == scp ]]; then
     echo scp
     case $scenario in upload) return 17 ;; cancel) kill -TERM "$$" ;; esac

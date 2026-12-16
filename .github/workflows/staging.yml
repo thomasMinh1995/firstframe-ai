@@ -30,7 +30,7 @@ jobs:
       github.repository == 'thomasMinh1995/firstframe-ai' && github.event.repository.default_branch == 'dev'
     needs: compose
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     environment: staging
     concurrency: firstframe-staging
     permissions:
@@ -138,7 +138,6 @@ jobs:
           trap finish EXIT
           trap 'result=cancelled; exit 130' INT TERM
           printf '~~~text\n%s push %s run=%s attempt=%s\n' "$(date -u)" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
-          fresh
           sizes="$(wc -c < "$RUNNER_TEMP/staging.tar") $(wc -c < "$RUNNER_TEMP/staging/images.tar.gz") $STREAM_BYTES"
           digest=$(shasum -a 256 "$RUNNER_TEMP/staging.tar" | cut -d' ' -f1)
           tool=$(shasum -a 256 deploy/staging/cleanup.py | cut -d' ' -f1)
@@ -150,7 +149,12 @@ jobs:
             cd "$dir" || exit 1
             test "$(pwd -P)" = "$dir" && test "$(stat -c %u:%a .)" = 0:700 || exit 1
             exec 9<.
-            flock -w 20 9
+            flock -n -E 200 9 || {
+              rc=$?
+              if [[ $rc != 200 ]]; then exit "$rc"; fi
+              echo maintenance-lock=busy
+              exit 0
+            }
             temp=$(mktemp .tool.XXXXXX)
             cat > "$temp"
             echo "$1  $temp" | sha256sum -c --status
@@ -159,12 +163,34 @@ jobs:
               mv -T "$temp.previous" cleanup.py.previous
             fi
             mv -T "$temp" cleanup.py
+            echo maintenance-lock=ready
           REMOTE
           )
-          connect "sudo -n bash -ec '$setup' _ $tool" < deploy/staging/cleanup.py
+          # gcloud can print SSH setup messages and translate remote exit codes.
+          # Only a successful connection with one explicit busy response is retryable.
+          deadline=$((SECONDS + 900))
+          while true; do
+            fresh
+            if (( SECONDS >= deadline )); then
+              result=blocked
+              echo "maintenance-lock=timeout The staging lock was busy for 15 minutes." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+            next=$((SECONDS + 30))
+            reply=$(connect "sudo -n bash -ec '$setup' _ $tool" < deploy/staging/cleanup.py)
+            case "$(grep '^maintenance-lock=' <<< "$reply")" in
+              maintenance-lock=ready) break ;;
+              maintenance-lock=busy) echo "maintenance-lock=busy Waiting for staging maintenance." ;;
+              *) echo "::error::Invalid staging setup response"; exit 1 ;;
+            esac
+            if (( next > deadline )); then next=$deadline; fi
+            delay=$((next - SECONDS))
+            if (( delay > 0 )); then sleep "$delay"; fi
+          done
           completed=$(gh run list --workflow staging.yml --event push --branch dev --status completed --limit 20 --json databaseId,attempt,headSha --jq '.[] | "\(.databaseId).\(.attempt).\(.headSha)"' | paste -sd ' ' -)
           [[ "$completed" =~ ^([0-9]+\.[0-9]+\.[0-9a-f]{40}\ ?)*$ ]]
           if (( GITHUB_RUN_ATTEMPT > 1 )); then completed+=" $GITHUB_RUN_ID.$((GITHUB_RUN_ATTEMPT-1)).$GITHUB_SHA"; fi
+          fresh
           result=blocked cleanup=failed
           action prepare "$completed" </dev/null
           reserved=true result=failed

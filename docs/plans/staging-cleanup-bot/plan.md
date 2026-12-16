@@ -106,3 +106,18 @@ Fix `fix/staging-cleanup-retain-three` → `dev` từ `e87e609dcd0a593450fda87d1
 ### Bằng chứng cho [#448](https://github.com/thomasMinh1995/firstframe-ai/issues/448)
 
 Chỉ tính ba lượt deploy thật có dọn tự động sau 10:04:20 giờ Việt Nam ngày 15/12/2026. Loại lượt cài công cụ, lần chạy tay, chạy thử và mô phỏng. Với từng lượt, lưu liên kết, SHA, kết quả deploy và phục hồi, dung lượng và inode trước SCP và sau deploy, ba bản được giữ, sáu tag, tình trạng dữ liệu và kết quả HTTPS. Kiểm lần lặp không xóa thêm tài nguyên. Việc bật chế độ dọn chưa đủ để đánh dấu nghiệm thu.
+
+### Task 04.1 · [#493](https://github.com/thomasMinh1995/firstframe-ai/issues/493) · [Mẫu PR](pr-7-body.md)
+
+Fix `fix/staging-maintenance-lock-retry` → `dev` sau #448, baseline `31cc0a2efd5b4e7e79e3210fde4bd7a8e7550c98`. Một PR nháp, dự toán 270 dòng thêm và xóa, tối đa 499. [Lượt 9bc6e88](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49825236064/job/153519288683) hết 20 giây chờ khóa cài công cụ trong lúc QA #352 giữ khóa bảo trì.
+
+1. Viết hồi quy trước, chạy `python3 -m unittest discover -s deploy/staging/tests -p test_lock_retry.py`. Đỏ khi deploy bỏ cuộc ngay lúc khóa bận, không kiểm lại dev hoặc không báo hết hạn.
+2. Chỉ chờ khi khóa bận trước khi đặt chỗ. Kiểm lại dev mỗi lần thử cách 30 giây trong tối đa 900 giây. Ghi rõ hết hạn, bỏ qua SHA cũ, không thử lại lỗi SSH, sai checksum hay thao tác đã thay đổi sổ. Giữ nguyên WIF, lịch, main và chính sách giữ bản.
+3. Xanh khi nhả khóa dẫn đến đúng một lần triển khai, hủy hoặc hết hạn dừng trước SCP, lỗi thật giữ nguyên. Chạy lại cùng lệnh, toàn bộ suite staging, kiểm workflow, bộ kiểm frontend và diff. Tự review và theo dõi CI. Chỉ merge khi chủ repo xác nhận.
+
+#### Bằng chứng trước PR
+
+- Đỏ trên `31cc0a2` với lệnh ở bước 1. `test_busy_then_release` trả 1 ngay, `test_deadline` thiếu báo cáo giới hạn, `test_cancel_during_wait` trả 1 thay vì 130. Hai ca của `test_superseded_while_waiting_or_after_setup` thất bại, một ca gọi cả prepare và finish trên bản cũ. Các lỗi SSH, quyền và checksum đã dừng đúng ngay từ đầu.
+- Xanh sau sửa với cùng lệnh, 5/5 trên macOS và Linux. Linux dùng Docker không mạng, Bash 5.2, Python 3.13, flock thật và sha256sum thay cho shasum. Kiểm thêm đầu ra SSH thiếu hoặc lặp. Thời gian giả lập, không kết nối VM.
+- `python3 -m unittest discover -s deploy/staging/tests` đạt 64 test, 1 ca Docker dành cho runner GitHub. actionlint 1.7.12, bash -n và ShellCheck đạt cho bước deploy và đoạn setup từ xa. Trong frontend, `npm ci --offline --no-audit --no-fund` theo package-lock và `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` đạt 40 bộ test. Không nạp dotenv hoặc dùng dữ liệu staging.
+- Job có thêm 15 phút để giữ nguyên thời gian cho build và deploy. Phạm vi thử lại dừng ở khâu cài công cụ. Sau khi công cụ sẵn sàng, prepare, SCP, install và finish giữ nguyên cơ chế bảo vệ riêng.
