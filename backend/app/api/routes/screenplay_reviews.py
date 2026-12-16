@@ -12,6 +12,7 @@ from app.application.dataset import capture_workflow, recording_provider
 from app.application.progress import progress_step
 from app.application.screenplay_context import ScreenplayContextTooLarge
 from app.application.screenplay_review import PROMPT_VERSION, review_scene, review_sources
+from app.application.scene_review_batches import VERSION as GEMINI_REVIEW_VERSION
 from app.infrastructure.provider_factory import create_provider
 
 router = APIRouter(prefix="/api/projects", tags=["screenplay-reviews"])
@@ -67,6 +68,8 @@ def create_review(project_id: str, request: SceneWritingRequest):
                 provider = TracedStoryProvider(recording_provider(get_review_provider()), request.target_scene_id)
                 metadata = provider.metadata
                 review.provider, review.model, review.parameters = metadata.provider, metadata.model, metadata.parameters
+                if metadata.provider == "gemini":
+                    review.prompt_version = GEMINI_REVIEW_VERSION
                 projects.get_project_store().update(project_id, keep_result)
                 review = review_scene(review, provider)
                 with progress_step("screenplay_review_save"):

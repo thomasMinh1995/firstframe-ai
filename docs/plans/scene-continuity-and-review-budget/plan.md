@@ -71,3 +71,7 @@ Chạy `python -B -m pytest -q tests/test_gemini_scene_review.py` trước và s
 - [PR #473](https://github.com/thomasMinh1995/firstframe-ai/pull/473) · #297 · Đã tự review, 4 kiểm tra CI đạt trên `73ea8de4153f7cef6ecf7b081cfdbba181c8b7ed`. Squash vào `dev` tại `8b5361b9987b2df3b88da50a3646078221ec0e12`.
 
 - Bước 4 · #297 · Nền `8b5361b9987b2df3b88da50a3646078221ec0e12`. Đỏ 21/31 bài trên nền cũ. Sau sửa đạt 31/31 và 580/580 bài liên quan. Đã kiểm tên theo nguồn, HTTP giả lập, cảnh 12 hành động sát trần và kết quả tức thì. Backend đạt 3.235 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.
+
+- [PR #474](https://github.com/thomasMinh1995/firstframe-ai/pull/474) · #297 · Đã tự review, 4 kiểm tra CI đạt trên `d3088c95a2d7826ff1ff33a3d95916bec4768554`. Squash vào `dev` tại `95994d2b4b4e96372032cd00cc0d7731e645b72c`.
+
+- Bước 5 · #470 · Nền `95994d2b4b4e96372032cd00cc0d7731e645b72c`. Đỏ 29/33 bài trên nền cũ. Sau sửa đạt 33/33 và 275/275 bài liên quan. Đã kiểm phản hồi qua HTTP giả lập, API lưu kết quả, nhóm lỗi, giới hạn và dùng lại khi thử tiếp. Backend đạt 3.268 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.
