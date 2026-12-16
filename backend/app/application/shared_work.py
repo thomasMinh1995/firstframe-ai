@@ -8,8 +8,8 @@ from app.application.screenplay_composition import cast_names, sentences
 
 ROLES = {"ông", "bà", "mẹ", "cha", "ba", "bố"}
 GRIP = re.compile(
-    r"(?P<name>\w+(?: \w+){0,2}?) (?:(?:đưa|dùng) (?:một |hai )?tay )?"
-    r"(?:chủ động |khẽ |liền )?(?:giữ|ghì|nắm|đỡ|cầm)(?: chặt| lấy)? "
+    r"(?P<name>\w+(?: \w+){0,2}?) (?:(?:đưa|dùng) (?:một |hai )?(?:ngón )?tay )?"
+    r"(?:chủ động |khẽ |liền )?(?P<hold>giữ|ghì|nắm|đỡ|cầm)(?: chặt| lấy| nhẹ)? (?:phần )?"
     r"(?P<part>(?:mép|vạt|nẹp|mặt|đầu) [\w-]+)", re.I
 )
 UNCERTAIN = re.compile(r"\b(?:chưa|sẽ|không|đã|xong|định|sắp|ngừng|dừng|lại lần|lần nữa)\b", re.I)
@@ -18,6 +18,20 @@ UNCERTAIN = re.compile(r"\b(?:chưa|sẽ|không|đã|xong|định|sắp|ngừng|
 def forbidden(text, author, *, present=""):
     return any(contains(text, term) and not contains(present, term) for a in author for term in re.findall(
         r"\b(?:không (?:để |cho |thêm )?|cấm |tránh )([^.!?,;]+)", normalized(a)))
+
+
+def _contact_forbidden(grip, author):
+    """A modifier or a reference to a part must not evade a ban on touching the object."""
+    who = re.escape(normalized(grip["name"]))
+    action = re.escape(normalized(grip["hold"]))
+    part = normalized(grip["part"])
+    item = re.escape(part.split()[-1])
+    veto = re.compile(
+        rf"(?:(?:không|tránh|cấm) (?:(?:để|cho) )?(?:{who} )?|{who} không (?:được )?)"
+        rf"(?:{action}(?: lấy| nhẹ| chặt)?|(?:đụng|chạm)(?: tay)?(?: vào)?) "
+        rf"(?:phần |chiếc |cái )?(?:{re.escape(part)}|{item})[.!]?"
+    )
+    return any(veto.fullmatch(normalized(line)) for text in author for line in sentences(text))
 
 
 def _recipient(name, opening):
@@ -85,15 +99,78 @@ def _material_response(turn, opening, work, last):
     return f"{name} {verb}{take or ''} {part}"
 
 
-def concurrent_response(lines, turn, opening):
+_PARENT = r"(?:ba|cha|bố|mẹ)"
+_JOINT_TEST = re.compile(
+    rf"^hai ({_PARENT}) con (?:cùng )?kéo thử(?:,| và) (?:chiếc )?khóa (trượt qua (?:chỗ|đoạn) (?:mắc|kẹt))$"
+)
+
+
+def _same_parent(first, second):
+    return (normalized(first) == "mẹ") == (normalized(second) == "mẹ")
+
+
+def _before_joint_test(lines, turn, opening, author):
+    """A purpose clause can refer to an already scheduled test without performing it."""
+    test = _JOINT_TEST.fullmatch(normalized(lines[-1]).rstrip("."))
+    lead, _, aim = turn.rstrip(".").partition(" để ")
+    if not test or not re.match(r"^(?:\w+ ){1,4}kéo thử\b", normalized(aim)):
+        return None
+    purpose = re.fullmatch(rf"({_PARENT}) (?:cùng )?kéo thử(?: cho (.+))?", normalized(aim))
+    grip = GRIP.fullmatch(lead)
+    if (not purpose or not _same_parent(test[1], purpose[1]) or purpose[2] not in (None, test[2])
+            or not grip or not _recipient(grip["name"], opening) or _contact_forbidden(grip, author)
+            or not contains(opening, normalized(grip["part"]))):
+        return ""
+    return " ".join([*lines[:-1], lead + ".", lines[-1]])
+
+
+def _stitch_contact(turn, work, last):
+    """A hand resting on the table is distinct from placing the finished garment."""
+    if not re.search(r"\btheo (?:nhịp|từng mũi) (?:khâu|may)\b", turn, re.I):
+        return None
+    event, _, deadline = turn.rstrip(".").partition(" trước khi ")
+    timing = re.fullmatch(
+        rf"(\w+(?: \w+){{0,2}}?) (?:nhịp|gõ|di) (?:nhẹ )?(?:đầu )?ngón tay "
+        rf"theo (?:nhịp|từng mũi) (khâu|may) của ({_PARENT}) rồi (.+?)(?: cùng ({_PARENT}))?",
+        event, re.I)
+    prior = _placed(last)
+    if not timing or not prior or UNCERTAIN.search(work):
+        return ""
+    name, task, role, movement, partner = timing.groups()
+    if (not _helper(role, work) or not contains(work, normalized(task))
+            or partner and not _same_parent(partner, role)):
+        return ""
+    if deadline:
+        rest = re.fullmatch(r"đặt (?:hẳn )?tay xuống (?:mặt )?([\w ]+)", normalized(deadline))
+        if not rest or rest[1] != prior[1]:
+            return ""
+    contact = f"{name} {movement}"
+    grip = GRIP.fullmatch(contact)
+    if not grip or grip["name"] != name or normalized(grip["part"]).split()[-1] != prior[0]:
+        return ""
+    return contact
+
+
+def concurrent_response(lines, turn, opening, author):
     """None leaves the existing assembly alone. Empty means an unresolved conflict."""
     if len(lines) < 2 or len(sentences(turn)) != 1:
         return None
     work, last = lines[-2:]
+    direct = GRIP.fullmatch(turn.rstrip("."))
+    if direct and _contact_forbidden(direct, author):
+        return ""
+    if (prepared := _before_joint_test(lines, turn, opening, author)) is not None:
+        return prepared
+    if (contact := _stitch_contact(turn, work, last)) is not None:
+        grip = GRIP.fullmatch(contact)
+        if (not grip or not _recipient(grip["name"], opening) or _contact_forbidden(grip, author)
+                or not contains(opening, normalized(grip["part"]).split()[-1])):
+            return ""
+        return " ".join([*lines[:-2], work.rstrip(".") + " trong lúc " + turn.rstrip(".") + ".", last])
     pair = re.split(r" trong (?:khi|lúc) ", turn.rstrip("."), maxsplit=1)
     if len(pair) == 2 and (grip := GRIP.fullmatch(pair[0])):
         response, description = pair
-        if (not _recipient(grip["name"], opening)
+        if (not _recipient(grip["name"], opening) or _contact_forbidden(grip, author)
                 or not contains(opening + " " + work, normalized(grip["part"]))
                 or not _same_work(description, work, " ".join(lines))):
             return ""
@@ -101,6 +178,8 @@ def concurrent_response(lines, turn, opening):
         response = _material_response(turn, opening, work, last)
         if not response:
             return response
+        if (grip := GRIP.fullmatch(response)) and _contact_forbidden(grip, author):
+            return ""
     return " ".join([*lines[:-2], work.rstrip(".") + " trong lúc " + response + ".", last])
 
 
@@ -111,8 +190,13 @@ def carry_support(scene, middle, ending, author):
     if len(names) != 2 or len(lines) < 2 or middle.count(" trong lúc ") != 1:
         return
     work, _, action = lines[-2].rstrip(".").partition(" trong lúc ")
+    # The draft keeps the full reaction. Only restore its verified contact at
+    # the matching stitch when the second actor is absent from a proposal.
+    if (contact := _stitch_contact(action, work, lines[-1])) is not None:
+        action = contact
     grip = GRIP.fullmatch(action)
-    if not grip or not re.search(r"\bkhâu cúc\b", work, re.I) or UNCERTAIN.search(work) or forbidden(action, author):
+    if (not grip or not re.search(r"\bkhâu cúc\b", work, re.I) or UNCERTAIN.search(work)
+            or forbidden(action, author) or _contact_forbidden(grip, author)):
         return
     placement = _placed(lines[-1])
     if not placement or normalized(grip["part"]).split()[-1] != placement[0]:
