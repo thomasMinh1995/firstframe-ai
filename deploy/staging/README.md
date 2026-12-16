@@ -29,6 +29,12 @@ Tạo GitHub Environment `staging` cho nhánh `dev`. Thiết lập [Workload Ide
 
 Đặt repository variable `FIRSTFRAME_STAGING_ENABLED=true` sau khi VM, IAP, đĩa và DNS sẵn sàng. Chạy lại workflow `Staging` của lần push vào `dev` gần nhất nếu nó đã chạy qua. Ghi SHA từ bước deploy và kiểm `https://<hostname>/health` từ ngoài VM.
 
+### Khi QA đang giữ khóa bảo trì
+
+Trước khi cài công cụ, workflow thử lấy khóa độc quyền trên thư mục `maintenance`. Chỉ khi SSH thành công và VM xác nhận `maintenance-lock=busy` thì runner mới thử lại mỗi 30 giây trong tối đa 15 phút. Runner kiểm tra HEAD của dev trước mỗi lần thử và trước khi gọi `prepare`. Nếu SHA đã cũ, lượt này ghi `deploy=skipped` và nhường cho bản mới.
+
+Khi Summary ghi `maintenance-lock=timeout` và `deploy=blocked`, lượt này chưa đặt chỗ hay gửi gói SCP. Kiểm tra phiên QA, deploy hoặc rollback đang giữ khóa. Để phiên đó hoàn tất, sau đó chỉ chạy lại nếu SHA vẫn là HEAD của dev. Không phá khóa hoặc sửa sổ. Lỗi SSH, quyền, checksum hay phản hồi thiếu hoặc mâu thuẫn đều dừng ngay. Các bước từ `prepare` trở đi không được chạy lại tự động.
+
 ## QA Google Login và SQLite
 
 - Dùng hai tài khoản Google thường và brief hư cấu. Gọi `/api/auth/me` trước đăng nhập để xác nhận 401. Sau popup Google, xác nhận UI lấy được phiên 200. Lưu và mở lại dự án, rồi đăng xuất và tải lại trang. Tài khoản thứ hai bị chặn khi gọi API đọc/sửa/tải PDF của tài khoản thứ nhất.
