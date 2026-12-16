@@ -29,7 +29,7 @@ from app.application.screenplay_composition import (
     speaker_voices, validate_required_request,
 )
 
-PROMPT_VERSION = "screenplay-scene-v48-named-performance"
+PROMPT_VERSION = "screenplay-scene-v49-ordered-performance"
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/screenplay_scene_prompt.md"
 
 
