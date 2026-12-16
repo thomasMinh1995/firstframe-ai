@@ -125,3 +125,37 @@ Phản hồi Gemini ở bản 732b99a có một hành động phối hợp mới
 - Tái hiện cả hai lỗi, lỗi hoán đổi chủ thể, vật khác, câu lặp có chủ ý, xung đột nguồn và giới hạn ngữ cảnh. Kiểm qua API và nguồn lưu thực tế. Ghi riêng phản hồi thô, bản đã lưu và nguyên nhân đầu tiên theo từng phim.
 
 - Bước 8 · #297 · Nền `71ef6e3a01ccb69ba16aa3291eefea225424f8cd`. Đỏ 34/64 bài trên nền trước sửa. Sau sửa đạt 64/64 và 628/628 bài liên quan. Đã thu hẹp điều kiện áp dụng chỉ dẫn sau khi phát hiện hai bài kiểm mã băm Qwen không còn khớp. Giữ nguyên toàn bộ chứng cứ tham chiếu. Backend đạt 3.422 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.
+
+- [PR #478](https://github.com/thomasMinh1995/firstframe-ai/pull/478) · #297 · Đã tự review, 4 kiểm tra CI đạt trên `f3a717030012a6131043cd6f109bbc2c9d10fd33`. Squash vào `dev` tại `01b38bb94a3f5301b9ec5788137b9a948c9b06c6`.
+
+## Đối chiếu hai nháp trên 01b38bb và sửa tiếp
+
+[Khóa kéo](https://jp.cloud.langfuse.com/project/cmxk4p6gn00caad0jc3nncjfe/traces?filter=traceId%3Bstring%3B%3Bcontains%3Bc63405afa5ac603124347aaf716df9d0) dừng trước Writer. Hai ứng viên thực hiện đủ hai lần kéo, cùng nới tay và dừng hẳn sau khi kẹt. Câu tả phối hợp trong lúc chà được ghép xuống sau lần kéo thử. [Cúc áo](https://jp.cloud.langfuse.com/project/cmxk4p6gn00caad0jc3nncjfe/traces?filter=traceId%3Bstring%3B%3Bcontains%3Beaa3b87c90e4ede360d85a30a3759c56) khớp 6/6 bản, 8/9 mốc v1 và 2/2 điểm dừng. Mất việc Huy đỡ vải khi ghép Story Plan. PDF có bốn lượt thoại. Ước tính 57–109 giây, giữ 5/30 câu diễn. Hai lần rà đủ 14 khối. Giữ riêng kết quả sinh mới và phát lại.
+
+Bước 9 → kiểm #356 → 10 → 11. #356 đối chiếu được 6/6 dẫn chứng và bỏ gợi ý ép sửa trên từng trace. Kiểm hồi quy đủ bản chính và mở rộng, ghi nhận cảnh báo chưa chắc. Chỉ sửa thêm nếu thấy thay đổi ý tác giả. Đối chiếu lại hai brief trên cùng bản dev sau chuỗi sửa. Giữ #385 và #460 nháp, không sửa brief hoặc góp ý để vượt qua mốc. Không đụng main hay billing.
+
+## 9. [#352](https://github.com/thomasMinh1995/firstframe-ai/issues/352) · Nhận diện động tác đã dừng và lời dẫn có đúng người nói
+
+`fix/recognize-performed-stops-and-named-speakers` → dev · Dự kiến 365 dòng thêm và xóa · [Phiếu 9](pr-9-body.md)
+
+Chấp nhận động tác nới tay rồi dừng hẳn khi cùng người đã kéo chính con trượt hai lần và khóa vẫn kẹt. Đối chiếu đúng người nói qua cử chỉ ngắn có chủ thể rõ. Kiểm sai người, sai vật, phủ định, đổi chủ thể, thừa hành động. Không thay văn bản người dùng. Không gọi lại chỉ vì diễn đạt khác.
+
+Chạy `python -B -m pytest -q tests/test_closing_performance.py` trên nền trước sửa để xác nhận lỗi, sau đó kiểm các ca đối chứng và chạy lại toàn bộ kiểm thử.
+
+## 10. [#297](https://github.com/thomasMinh1995/firstframe-ai/issues/297) · Ghép đóng góp của người con ngay trong việc hai người đang làm
+
+`fix/keep-shared-actions-at-their-story-beat` → dev · Dự kiến 410 dòng thêm và xóa · [Phiếu 10](pr-10-body.md)
+
+Giữ hành động có chứng cứ từ phản hồi thô trong đúng nhịp đã chốt, trước lần kéo thử hoặc trước khi đặt áo. Phân biệt hỗ trợ với kết quả. Đưa tín hiệu này tới dàn cảnh trong cùng cảnh. Khi thiếu căn cứ, không tự dựng hành động hoặc xoá âm thầm.
+
+Chạy `python -B -m pytest -q tests/test_simultaneous_support.py` trên nền trước sửa để xác nhận lỗi, sau đó kiểm các ca đối chứng và chạy lại toàn bộ kiểm thử.
+
+## 11. [#297](https://github.com/thomasMinh1995/firstframe-ai/issues/297) · Giữ nhịp diễn phù hợp bối cảnh và thoại có căn cứ trong phần thân
+
+`fix/develop-performable-beats-without-anticipating-results` → dev · Dự kiến 435 dòng thêm và xóa · [Phiếu 11](pr-11-body.md)
+
+Xem xét những câu thực hiện được đã bị loại, tránh cử chỉ lặp và nhận xét trước khi thấy kết quả. Phát triển phản ứng giữa hai nhân vật trong thời lượng cho phép, giữ câu kết cùng mốc cắt. Kiểm lặp, sai người, vật lạ và kết quả chưa xảy ra. Không thêm lượt Gemini để kéo dài.
+
+Chạy `python -B -m pytest -q tests/test_scene_development_order.py` trên nền trước sửa để xác nhận lỗi, sau đó kiểm các ca đối chứng và chạy lại toàn bộ kiểm thử.
+
+- Bước 9 · #352 · Nền `01b38bb94a3f5301b9ec5788137b9a948c9b06c6`. Đỏ 24/82 bài trên nền trước sửa, gồm API trả 422. Sau sửa đạt 82/82 và 321/321 bài liên quan. Backend đạt 3.504 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.

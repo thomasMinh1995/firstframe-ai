@@ -403,7 +403,16 @@ def prop_and_speaker(cue, speaker, verb):
 
 
 def matches_closing_cue(cue, speaker, verb):
-    """A single visible gesture may introduce the reserved line, without a change of subject."""
+    """A visible gesture may introduce the reserved line without a change of subject."""
+    # Looking up may finish the speaker's own glance at a prop. Keep both gestures in
+    # the action block. Never allow a new subject or a second speech verb in between.
+    glance = re.fullmatch(
+        rf"{re.escape(speaker)} nhìn (?:chiếc|cái|tấm|cuốn|mẩu) "
+        rf"([\w-]+(?: [\w-]+){{0,2}}) (?:rồi|và) ngẩng đầu(?: lên)? {verb}", cue, re.I)
+    if glance:
+        item = glance[1]
+        return (item.islower()
+                and not re.search(r"\b(?:hỏi|nói|rồi|và|định|đang|khi|nếu|trả lời|mẹ|ba|cha|bố|con)\b", item))
     gesture = (r"(?:nhìn|quay|ngước|cúi|hướng) "
                r"(?:(?!(?:và|rồi|nhưng|khi|để)\b)\w+ ){0,12}\w+(?:,|,? (?:và|rồi)) ")
     tag = rf"{re.escape(speaker)} (?:{gesture})?(?:(?:(?:khẽ|nhẹ nhàng) )?cất (?:tiếng|lời) )?{verb}"

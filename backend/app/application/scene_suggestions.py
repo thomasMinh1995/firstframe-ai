@@ -228,6 +228,11 @@ def align_generated_hand_stop(scene, stops, author):
     lines = sentences(scene.action)
     if len(lines) < 3 or any(performed_hand_stop(cue, line) for line in lines[:-1] for cue in HAND_STOPS):
         return
+    if re.fullmatch(rf"{re.escape(actor)} (?:thả|buông) lỏng tay (?:rồi|và) (?:dừng|ngừng) hẳn lại\.?",
+                    normalized(lines[-1])):
+        if stopped_slider(lines[:-1], actor, author):
+            scene.action = " ".join([*lines[:-1], f"{names[0]} {stop[1]}."])
+        return
     release = re.fullmatch(
         rf"{re.escape(actor)} (?:buông|thả) tay khỏi (con trượt|thanh trượt|đầu khóa)"
         r"(?: và (?:ngồi |đứng )?(?:im lặng|lặng im|yên))?\.?", normalized(lines[-1]))
