@@ -234,6 +234,41 @@ async function downloadPdf(page, button) {
   return bytes;
 }
 const cases = [
+  ['trang-viet-tap-trung', async ({ page, project, width }) => {
+    await openProject(page, project.id);
+    const area = await openWriter(page);
+    const list = area.locator('.screenplay-scene-list');
+    const field = area.locator('.continuous-block textarea').first();
+    await field.fill('Mẹ mở lá thư.');
+    await field.evaluate(el => el.setSelectionRange(1, 1));
+    const focus = button(area, 'Tập trung');
+    assert.equal(await focus.count(), 1, 'Thiếu chế độ Tập trung trong trang viết');
+    await focus.press('Enter');
+    assert.ok(await list.isHidden());
+    assert.equal(await field.inputValue(), 'Mẹ mở lá thư.');
+    assert.ok(await field.evaluate(el => document.activeElement === el && el.selectionStart === 1));
+    await field.press('Escape');
+    await wait(list);
+    await button(area, 'Thêm lời thoại').press('Enter');
+    await page.waitForFunction(() => document.activeElement?.dataset.scriptField === 'speaker');
+    assert.equal(await area.locator('.continuous-block').count(), 3);
+    await button(area, 'Hoàn tác thao tác đoạn').click();
+    assert.equal(await area.locator('.continuous-block').count(), 2);
+    await button(area, 'Làm lại thao tác đoạn').click();
+    assert.equal(await area.locator('.continuous-block').count(), 3);
+    await button(area, 'Hoàn tác thao tác đoạn').click();
+    await button(area, 'Cảnh sau').click();
+    await wait(area.getByText('Cảnh 2 / 2', { exact: true }));
+    await button(area, 'Cảnh trước').click();
+    assert.equal(await field.inputValue(), 'Mẹ mở lá thư.');
+    await checkFit(page, width, ['.screenplay', '.continuous-page', '.writing-footer']);
+    await page.setViewportSize({ width: 1440, height: VIEWPORT_HEIGHT });
+    const panel = area.locator('.review-side-panel[open]');
+    await wait(panel);
+    const [scenes, paper, tools] = await Promise.all([list, field, panel].map(el => el.boundingBox()));
+    assert.ok(scenes.x + scenes.width <= paper.x && paper.x + paper.width <= tools.x, 'Ba vùng riêng khi viết');
+    await page.setViewportSize({ width, height: VIEWPORT_HEIGHT });
+  }],
   ['doi-buoc-khi-cuon-sau', async ({ page, project, projectPath, width }) => {
     const [first, ...otherScenes] = project.screenplay.scenes;
     const text = Array.from({ length: 65 }, (_, index) => `${index + 1}. Hương đặt lá thư xuống, chờ mẹ bước tới.`).join('\n');
@@ -903,6 +938,10 @@ const cases = [
     assert.deepEqual(await review.locator('.revision-before .script-copy').allTextContents(), [DIALOGUE]);
     assert.deepEqual(await review.locator('.screenplay-proposal-text .script-copy').allTextContents(), ['Khoảng lặng vẫn được giữ.']);
     await checkFit(page, width, ['.revision-confirmation', '.revision-confirmation .script-copy']);
+    const context = review.getByText('Xem trong mạch cảnh', { exact: true });
+    await context.press('Enter');
+    assert.deepEqual(await review.locator('.scene-in-context .script-copy').allTextContents(), ['Khoảng lặng vẫn được giữ.', ACTION]);
+    assert.equal(await review.locator('.scene-in-context [data-changed=true]').count(), 1);
 
     await button(review, 'Quay lại').click();
     await page.waitForFunction(() => document.activeElement?.textContent === 'Xem trước khi áp dụng');

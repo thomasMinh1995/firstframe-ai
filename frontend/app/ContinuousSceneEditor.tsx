@@ -9,7 +9,8 @@ import {checkScriptSceneEdit, mergeScriptBlock, splitScriptBlock} from './screen
 type Part = 'action' | 'character' | 'dialogue';
 type Focus = {id: string; field: 'text' | 'speaker'; position?: number};
 
-export function ContinuousSceneEditor({scene, scope, blockLimit, onChange}: {
+export function ContinuousSceneEditor({scene, scope, blockLimit, onChange, hasFeedback, onFeedback}: {
+  hasFeedback?: (id:string)=>boolean; onFeedback?: (opener: HTMLButtonElement, id: string)=>void;
   scene: ScriptScene; scope: string; blockLimit: number; onChange: (scene: ScriptScene) => void;
 }) {
   const prefix = useId(), host = useRef<HTMLDivElement>(null);
@@ -17,6 +18,7 @@ export function ContinuousSceneEditor({scene, scope, blockLimit, onChange}: {
   const [active, setActive] = useState<{id: string; part: Part}>({id: scene.blocks[0]?.id ?? placeholderId, part: 'action'});
   const [focus, setFocus] = useState<Focus | null>(null), [error, setError] = useState('');
   const [undo, setUndo] = useState<{before: ScriptScene; after: string; scope: string} | null>(null);
+  const [redo, setRedo] = useState<typeof undo>(null);
   const blocks: ScriptBlock[] = scene.blocks.length ? scene.blocks : [{id: placeholderId, kind: 'action', text: '', speaker: ''}];
   const block = blocks.find(b => b.id === active.id) ?? blocks[0];
   const part = block.kind === 'action' ? 'action' : active.id === block.id && active.part === 'character' ? 'character' : 'dialogue';
@@ -31,6 +33,7 @@ export function ContinuousSceneEditor({scene, scope, blockLimit, onChange}: {
 
   function change(next: ScriptScene, destination?: Focus, remember = false) {
     try {checkScriptSceneEdit(next, blockLimit);} catch (caught) {setError((caught as Error).message); return;}
+    setRedo(null);
     if (remember) setUndo({before: structuredClone(scene), after: JSON.stringify(next), scope});
     if (!scene.blocks.length && next.blocks.some(b => b.id === placeholderId)) setPlaceholderId(crypto.randomUUID());
     setError(''); onChange(next);
@@ -65,6 +68,11 @@ export function ContinuousSceneEditor({scene, scope, blockLimit, onChange}: {
       event.preventDefault(); join(b.id);
     }
   }
+  function append(kind: ScriptBlock['kind']) {
+    const id = crypto.randomUUID();
+    change({...scene, blocks: [...scene.blocks, {id, kind, text:'', speaker:''}]},
+      {id, field:kind==='dialogue'?'speaker':'text'}, true);
+  }
   function move(id: string, by: number) {
     const next = [...scene.blocks], index = next.findIndex(b => b.id === id);
     [next[index], next[index + by]] = [next[index + by], next[index]];
@@ -86,7 +94,10 @@ export function ContinuousSceneEditor({scene, scope, blockLimit, onChange}: {
     </div>
     {error && <p role="alert">{error}</p>}
     <div className="continuous-page">
-      {blocks.map((b, index) => <div key={b.id} className={`continuous-block${b.kind==='dialogue'?' script-dialogue':''}`} data-script-block={b.id}>
+      {blocks.map((b, index) => <div key={b.id} className={`continuous-block${b.kind==='dialogue'?' script-dialogue':''}`} data-script-block={b.id} data-cited={hasFeedback?.(b.id)}>
+        {hasFeedback?.(b.id) && <button type="button" className="citation" onClick={event=>onFeedback?.(event.currentTarget,b.id)}>
+          Góp ý đoạn {index+1}
+        </button>}
         {b.kind === 'dialogue' && <>
           <label className="sr-only" htmlFor={`${prefix}-${b.id}-speaker`}>Người nói đoạn {index + 1}</label>
           <input id={`${prefix}-${b.id}-speaker`} className="script-speaker-input" data-script-field="speaker" maxLength={200} placeholder="Tên nhân vật" value={b.speaker}
@@ -105,7 +116,14 @@ export function ContinuousSceneEditor({scene, scope, blockLimit, onChange}: {
         </details>}
       </div>)}
     </div>
+    <div className="writing-insert">
+      <button type="button" className="secondary" onClick={()=>append('action')}><span aria-hidden="true">＋</span> Thêm hành động</button>
+      <button type="button" className="secondary" onClick={()=>append('dialogue')}><span aria-hidden="true">＋</span> Thêm lời thoại</button>
+    </div>
+    {redo && redo.scope === scope && JSON.stringify(scene) === redo.after &&
+      <button type="button" onClick={()=>change(redo.before, undefined, true)}>Làm lại thao tác đoạn</button>}
     {undo && undo.scope === scope && JSON.stringify(scene) === undo.after && <button type="button" onClick={() => {
+      setRedo({before:scene, after:JSON.stringify(undo.before), scope});
       onChange(undo.before); setUndo(null); setError('');
     }}>Hoàn tác thao tác đoạn</button>}
   </div>;

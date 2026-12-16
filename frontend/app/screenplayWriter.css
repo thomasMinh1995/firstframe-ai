@@ -24,7 +24,7 @@
 
 /* Give each scene a stable place, including scenes with no sketch yet. */
 .story-workspace .screenplay nav.screenplay-scene-list {
-  margin: 16px -6px 8px;
+  margin: 0 0 8px;
   max-width: none;
   overflow: auto;
   max-height: max(220px, 38dvh);
@@ -237,6 +237,140 @@
   .screenplay-scene-list ol:has(li:nth-child(5)) .screenplay-scene-arrow { display: block; }
   [data-desktop-stage="workspace-script"] .secondary-tools-slot .workspace-tool-actions { grid-template-columns: 1fr 1fr; }
 }
+/* The stage navigation moves above the writing desk to leave room for the scene list. */
+.writing-studio, .scene-rail, .writing-studio .screenplay-layout { min-width: 0; }
+.writing-studio { margin-top: 16px; }
+.screenplay .film-title { display: none; }
+.story-workspace .screenplay .scene-picker {
+  display: flex; align-items: center; justify-content: space-between; width: 100%;
+  background: transparent; color: var(--accent); padding: 6px 0;
+}
+.story-workspace .screenplay nav.screenplay-scene-list[hidden] { display: none; }
+.story-workspace .screenplay .screenplay-actions button:last-child {
+  background: var(--peach); color: var(--indigo);
+}
+.story-workspace .screenplay .screenplay-actions button:last-child:hover { background: var(--peach-hover); }
+.story-workspace .screenplay .screenplay-writing-heading .focus-writing {
+  display: inline-flex; align-items: center; gap: 6px; text-decoration: none; padding-inline: 8px; min-height: 44px;
+}
+.screenplay .focus-writing[aria-pressed=true], .screenplay button.focus-writing:hover { background: var(--soft); }
+.screenplay[data-focus=true] :is(.scene-rail,.screenplay-actions,.screenplay-saved,.scene-sketches,.screenplay-start,.screenplay-heading p),
+.screenplay[data-focus=true] > .scene-help, .screenplay[data-focus=true] .screenplay-writing-heading button.secondary { display: none; }
+.screenplay[data-focus=true] .writing-studio { display: block; max-width: 800px; margin-inline: auto; }
+
+.screenplay .writing-footer,.screenplay .writing-insert,.screenplay .assistance-title {
+  display: flex; align-items: center; gap: 6px; justify-content: space-between; flex-wrap: wrap;
+}
+.screenplay .writing-footer {
+  margin-block: 16px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted);
+}
+.screenplay .writing-insert { justify-content: flex-start; }
+.story-workspace .screenplay :is(.writing-footer,.writing-insert) button {
+  margin: 0; padding: 6px; font-size: 12px; color: var(--accent); background: transparent;
+}
+.story-workspace .screenplay :is(.writing-footer,.writing-insert) button:enabled:hover { background: var(--soft); }
+.screenplay .continuous-block[data-cited=true] { background: var(--soft); border-left: 3px solid var(--accent); }
+.story-workspace .screenplay .citation { color: var(--accent); background: transparent; text-decoration: underline; }
+.screenplay .assistance-title h3 { font: 600 18px/1.4 var(--font-interface); margin: 0; }
+.screenplay .assistance-title h3::before { content: '✧' / ''; color: var(--accent); margin-right: 8px; }
+.story-workspace .screenplay .assistance-title button {
+  width: 44px; padding: 0; color: var(--muted); font-size: 22px; background: transparent;
+}
+.screenplay .assistance-title button:hover { color: var(--accent); }
+.story-workspace .screenplay .screenplay-assistance-context { background: transparent; color: var(--foreground); padding: 0 0 8px; }
+.story-workspace .screenplay .screenplay-assistance-context p { color: var(--muted); font-size: 12px; margin: 4px 0; }
+.screenplay .assistant-start { order: 2; width: 100%; padding-block: 16px; }
+.screenplay .assistant-start h4 { font: 550 20px/1.3 var(--font-editorial); }
+.screenplay .screenplay-tools:has(> details[open]) .assistant-start { display: none; }
+.screenplay .screenplay-tools .scene-history > details { padding: 8px 0; }
+
+@supports selector(details::details-content) {
+  .screenplay .screenplay-tools { display: flex; gap: 4px; flex-wrap: wrap; align-items: start; }
+  .screenplay .screenplay-tools > section { width: 100%; }
+  .screenplay .screenplay-tools > details { display: contents; }
+  .story-workspace .screenplay .screenplay-tools > details > summary {
+    flex: auto; list-style: none; text-align: center; padding: 12px 2px; margin: 0;
+    font-size: 13px; border-bottom: 2px solid var(--line); color: var(--muted);
+  }
+  .story-workspace .screenplay .screenplay-tools > details[open] > summary { border-color: var(--accent); color: var(--accent); }
+  .screenplay .screenplay-tools > details::details-content { order: 1; flex: 0 0 100%; min-width: 0; }
+  .screenplay .screenplay-tools > details[open]::details-content { padding-top: 12px; }
+}
+.screenplay .writing-preview { display: none; }
+.screenplay .scene-in-context { overflow-wrap: anywhere; padding: 8px; }
+.screenplay .scene-in-context [data-changed=true] {
+  border-left: 3px solid var(--accent); background: var(--soft); padding: 8px; margin-bottom: 12px;
+}
+.screenplay .scene-in-context [data-changed=true] .script-text-block { margin-bottom: 0; }
+.screenplay .scene-in-context [role=status] { font: 600 13px/1.6 var(--font-interface); margin: 0 0 24px; }
+
+@media (min-width: 1001px) {
+  .story-workspace[data-desktop-stage="workspace-script"] .workspace-layout { grid-template-columns: minmax(0,1fr); gap: 8px; }
+  .story-workspace[data-desktop-stage="workspace-script"] .workspace-content { max-width: none; }
+  [data-desktop-stage="workspace-script"] .workspace-rail { position: static; padding: 0; }
+  [data-desktop-stage="workspace-script"] .workspace-rail > .eyebrow { display: none; }
+  [data-desktop-stage="workspace-script"] .workspace-navigation-menu { display: grid; grid-template-columns: 1fr 12% 12%; }
+  [data-desktop-stage="workspace-script"] .workspace-stage-nav { grid-template-columns: repeat(6, minmax(0,1fr)); }
+  [data-desktop-stage="workspace-script"] .workspace-rail button { margin: 0; gap: 6px; padding: 6px; white-space: normal; }
+  .writing-studio { display: grid; grid-template-columns: minmax(164px,19%) minmax(0,1fr); gap: 18px; }
+  .screenplay .scene-rail { position: sticky; top: 88px; align-self: start; max-height: calc(100dvh - 100px); overflow: auto; padding: 6px; }
+  .screenplay .film-title { display: block; }
+  .screenplay .film-title h3 { font: 550 25px/1.2 var(--font-editorial); letter-spacing: -.04em; margin: 8px 0; overflow-wrap: anywhere; }
+  .screenplay .film-title img { width: 100%; height: auto; aspect-ratio: 1.75; object-fit: cover; border-radius: var(--radius); }
+  .story-workspace .screenplay .scene-rail nav { overflow: visible; max-height: none; }
+  .story-workspace .screenplay .scene-rail ol { grid-auto-flow: row; grid-template-columns: minmax(0,1fr); gap: 5px; }
+  .screenplay .scene-rail .screenplay-scene-arrow { display: none; }
+  .story-workspace .scene-rail .screenplay-scene-list ol { padding: 4px; }
+  .story-workspace .screenplay .scene-rail button[data-script-scene] { gap: 2px; padding: 9px; }
+  .story-workspace .screenplay .scene-rail button[data-script-scene] > strong { font-size: 13px; }
+  .story-workspace .scene-rail button[data-script-scene] {
+    border: 0; border-left: 3px solid transparent; border-radius: var(--radius); background: transparent;
+  }
+  .story-workspace .scene-rail .screenplay-scene-list button[aria-pressed=true] { background: var(--indigo); border-color: var(--peach); }
+  .story-workspace .screenplay .writing-studio .screenplay-scene:has(> .review-side-panel[open]) {
+    grid-template-columns: minmax(0,1fr) clamp(265px,30%,350px); gap: 6px 24px;
+  }
+  .story-workspace .screenplay .screenplay-layout > .screenplay-scene { padding: 18px 24px; }
+  .screenplay .screenplay-scene > .review-side-panel { padding: 0 0 0 16px; }
+  .screenplay .review-side-panel .mobile-context { display: none; }
+  .screenplay .review-side-panel .assistance-title { position: sticky; top: 0; background: var(--panel); z-index: 1; }
+  .screenplay .review-side-panel :focus { scroll-margin-block-start: 56px; }
+  .story-workspace .screenplay .continuous-scene > label { font-size: 0; }
+  .story-workspace .screenplay .continuous-scene > label input { font-size: 16px; }
+  .story-workspace .screenplay .continuous-block textarea { resize: none; min-height: 2.3em; font-size: 16px; }
+  .story-workspace .screenplay .script-dialogue .script-copy-input { text-align: center; }
+  .story-workspace .screenplay .continuous-block { position: relative; padding-inline: 26px; margin-block: 14px; }
+  .story-workspace .screenplay .continuous-block-menu > summary {
+    position: absolute; right: 0; top: 0; list-style: none; font-size: 0; margin: 0; padding: 6px 2px;
+  }
+  .screenplay .continuous-block-menu > summary::after { content: '···' / ''; font-size: 16px; font-weight: 700; }
+  .story-workspace .screenplay .continuous-block .citation {
+    position: absolute; left: 0; top: 0; margin: 0; width: 26px; min-height: 36px; padding: 0; font-size: 0;
+  }
+  .screenplay .continuous-block .citation::after { content: '✧' / ''; font-size: 18px; }
+  .story-workspace .screenplay .continuous-page { min-height: 0; }
+  .screenplay .screenplay-writing-heading { border-bottom: 1px solid var(--line); }
+  .screenplay .screenplay-tools .revision-confirmation { scroll-margin-top: 56px; }
+  .screenplay-scene:has(> dialog[open] .screenplay-writing-tools[open] .screenplay-proposal[open] .revision-confirmation) > .writing-preview:not(:empty) {
+    display: block;
+    & + .screenplay-author-fields { display: none; }
+  }
+}
+@media (max-width: 760px) {
+  .story-workspace .screenplay .writing-insert button { flex: 1; padding-inline: 2px; }
+  .screenplay .screenplay-writing-heading { justify-content: space-between; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .screenplay :is(.continuous-page,dialog[open],.scene-in-context,.revision-confirmation) { animation: reveal-writing 160ms ease-out; }
+  .screenplay button { transition: transform 110ms ease-out, background-color 160ms; }
+  .screenplay button:enabled:active { transform: scale(.97); }
+  .screenplay .review-panel-fields:disabled .screenplay-tools::before {
+    content: ""; width: 100%; height: 4px; background: linear-gradient(90deg,var(--soft),var(--accent),var(--soft));
+    background-size: 200% 100%; animation: waiting-writing 1.2s linear infinite;
+  }
+}
+@keyframes reveal-writing { from { opacity: .65; translate: 0 4px; } }
+@keyframes waiting-writing { to { background-position: -200% 0; } }
 @media (forced-colors: active) {
   .screenplay .screenplay-scene > dialog { border: 1px solid CanvasText; }
   .story-workspace .screenplay-scene-list button[data-script-scene][aria-pressed=true] { border-color: Highlight; }
