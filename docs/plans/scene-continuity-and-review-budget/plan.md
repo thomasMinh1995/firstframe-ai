@@ -213,3 +213,41 @@ Chạy `python -B -m pytest -q tests/test_work_response_timing.py` trước và 
 - [PR #483](https://github.com/thomasMinh1995/firstframe-ai/pull/483) · #356 · Đã tự review, 4 kiểm tra CI đạt trên `159bf186a04bc1edb0db3848fd67ec9b0e3a0fc8`. Squash vào `dev` tại `d082af6085610ba276a447d7b6cf9f97f3026e1a`.
 
 - Bước 14 · #297 · Nền `d082af6085610ba276a447d7b6cf9f97f3026e1a`. Đỏ 66/79 trên nền cũ, sau sửa đạt 79/79 và 1.253/1.253 bài liên quan, gồm cả thời gian, lời thoại, điểm dừng và bàn giao trước Writer. Backend đạt 3.845 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.
+
+- [PR #484](https://github.com/thomasMinh1995/firstframe-ai/pull/484) · #297 · Đã tự review, 4 kiểm tra CI đạt trên `a774922d715e527afad2599e519c899251f53484`. Squash vào `dev` tại `cb58c290165a6db36123252a9fa9903ef0d31176`.
+
+## Đối chiếu tại cb58c29 và kế hoạch sửa tiếp
+
+Dùng tài khoản Google thường, mỗi ca một nháp mới, không góp ý hoặc trả lời thay tác giả. Khớp 6/6 bản ở cả hai ca. Khóa kéo 9/9, 37–78 giây. Cúc áo 8/9, 45–93 giây. Giữ 4/4 điểm cắt. Lần đầu lệch mốc v1 là Story Plan của Cúc áo, khi đặt việc phối hợp sau lúc đặt áo. Hai bộ có ba lượt thoại mỗi phim, chưa đủ thời lượng. Thời lượng ước theo hành động, cộng thoại đọc cục bộ. Chưa có buổi diễn thử.
+
+- Tới PDF, Khóa kéo gửi 21 lần, 12 lỗi 503. Cúc áo gửi 13 lần, 5 lỗi 503. Đếm riêng 6 lượt dùng lại. Hai cảnh một không đổi sau phục hồi cảnh hai. Một từ ở lần sinh lại dàn cảnh Khóa kéo lẫn chữ Cyrillic, đi nguyên tới PDF.
+- Critic lần lượt đúng nguồn 6/6 và 5/6. Hai đề nghị không được công bố. Thử ngoại tuyến với cùng đề nghị kể tiếp và chỉ thay nhãn tự đánh giá của mô hình cho thấy vẫn có thể lọt một góp ý. Không tính phản ví dụ này vào lượt staging.
+- Rà tự động sau Writer đã gom 32 khối thành 4 yêu cầu. Hai yêu cầu cảnh hai bị từ chối, mới lưu 13 khối. Sau khi xuất PDF, chủ động rà riêng hai cảnh còn thiếu, khớp mã băm cảnh, đầu vào, prompt và schema. Thêm đúng hai lần gửi, lưu đủ 32 khối. Không đổi PDF. Mỗi trace ghi thêm hai sự kiện. Không coi lượt bổ sung là kết quả tự động. Trên cùng 30 khối cũ, rà đủ cần 4 thay cho 30 yêu cầu theo mô phỏng.
+
+Thực hiện tiếp #352 → #356 → #297. Kiểm bản phát lại riêng rồi chạy mới cả hai ca sau khi triển khai. Giữ nguyên metric v1, giới hạn 24 lần mỗi nháp, trạng thái Gemini không billing, bản đối chứng cũ và hai PR báo cáo nháp.
+
+## 15. [#352](https://github.com/thomasMinh1995/firstframe-ai/issues/352) · Không yêu cầu nhịp nối khi mọi cảnh đã khóa điểm cắt
+
+`fix/omit-transitions-at-locked-scene-cuts` → dev · Dự kiến 208 dòng thêm và xóa · [Phiếu 15](pr-15-body.md)
+
+Tái hiện lần sinh lại chỉ vì trường chuyển cảnh không được lưu. Khi tất cả ranh giới đã khóa và câu cuối cố định, yêu cầu Gemini chỉ sinh trường được dùng. Giữ kiểm trên hành động thật, người nói, cảnh đã đạt và chế độ chỉnh từng cảnh. Không sửa văn bản tác giả hoặc tự thay ký tự. Đo số lần gửi trên bản phát lại có kiểm soát.
+
+Chạy `python -B -m pytest -q tests/test_direct_cut_generation.py` trước và sau sửa. Kiểm thêm các phản ví dụ, phát lại dữ liệu đã lưu và chạy đủ các cổng chung.
+
+## 16. [#356](https://github.com/thomasMinh1995/firstframe-ai/issues/356) · Chặn đề xuất kể thêm sau câu kết dù Critic tự đánh giá là hợp lệ
+
+`fix/check-critic-suggestions-against-the-final-cut` → dev · Dự kiến 245 dòng thêm và xóa · [Phiếu 16](pr-16-body.md)
+
+Cố định một góp ý thêm diễn biến sau câu cuối. Đổi riêng nhãn tự chấm của Critic trong phép thử ngoại tuyến để tái hiện điểm yếu. Xác thực tại chỗ trước công bố. Không cản góp ý đặt chi tiết trước câu hỏi, bỏ phần thừa hoặc trường hợp tác giả mở. Giữ kiểm nguồn, BK-07 và không gọi thêm mô hình.
+
+Chạy `python -B -m pytest -q tests/test_critic_final_cut.py` trước và sau sửa. Kiểm thêm các phản ví dụ, phát lại dữ liệu đã lưu và chạy đủ các cổng chung.
+
+## 17. [#297](https://github.com/thomasMinh1995/firstframe-ai/issues/297) · Gắn hành động giữ liên tục vào lúc khâu và tránh lặp thao tác chuẩn bị
+
+`fix/keep-continuous-support-through-the-stitch` → dev · Dự kiến 410 dòng thêm và xóa · [Phiếu 17](pr-17-body.md)
+
+Tái hiện trường hợp giữ một phần áo rồi tiếp tục giữ gần vị trí đang khâu. Chỉ ghép khi cùng người, cùng vật và đúng hành động, không suy diễn khi có mâu thuẫn. Bảo toàn phần phối hợp tại bàn giao dàn cảnh, phân biệt xỏ chỉ với khâu và tránh lặp thao tác đã xong. Ưu tiên phản ứng có đối tượng thay vì các động từ cụt. Kiểm hai điểm cắt và độ dài từng cảnh.
+
+Chạy `python -B -m pytest -q tests/test_continuous_support.py` trước và sau sửa. Kiểm thêm các phản ví dụ, phát lại dữ liệu đã lưu và chạy đủ các cổng chung.
+
+- Bước 15 · #352 · Nền `cb58c290165a6db36123252a9fa9903ef0d31176`. Đỏ 6/13 trên nền dev. Sau sửa đạt 13/13 và 398/398 bài liên quan. Backend đạt 3.858 bài và bỏ qua 1 bài lịch sử. Mobile 50/50.
