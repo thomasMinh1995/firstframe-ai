@@ -245,7 +245,7 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
          </div>
          {needsDecision&&<button type="button" aria-controls={decisionId} disabled={!edited?.analysis||working}
            onClick={openDecisions}>Tiếp tục làm rõ</button>}
-         {canResume&&!['outline_rejected','call_limit','unknown_result'].includes(run.continue_block_reason??'')&&<button type="button" disabled={working||!capabilities?.canContinue||!!state.error}
+         {canResume&&!['outline_rejected','pending_turn','call_limit','unknown_result'].includes(run.continue_block_reason??'')&&<button type="button" disabled={working||!capabilities?.canContinue||!!state.error}
            onClick={()=>void continueRun()}>{run.provider_rejection?'Thử lại bước bị từ chối'
              :run.continue_block_reason?'Tiếp tục':'Tiếp tục bước chưa gửi'}</button>}
        </div>

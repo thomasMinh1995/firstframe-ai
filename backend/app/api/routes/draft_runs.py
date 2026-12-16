@@ -47,7 +47,7 @@ def brief(run):
     result.update(can_continue=reason is None, continue_block_reason=reason,
                   continue_block_message=progress.CONTINUE_MESSAGES.get(reason))
     rejection = None
-    if run["status"] in ("partial", "failed", "interrupted") and run["calls"]:
+    if reason != "pending_turn" and run["status"] in ("partial", "failed", "interrupted") and run["calls"]:
         rejection = progress.confirmed_rejection(run["calls"][-1])
     result["provider_rejection"] = rejection
     # Provider errors can contain prompts or raw model output. Keep them private.

@@ -109,3 +109,7 @@ Phân biệt phản ứng có thể thực hiện bên trong hành động đã 
 Chạy `python -B -m pytest -q tests/test_story_turn_guidance.py` trên nền trước sửa để xác nhận lỗi, sau đó kiểm các ca đối chứng và chạy lại toàn bộ kiểm thử.
 
 - Bước 6 · #352 · Nền `732b99a24424bc3401556884a489fab0eb527a7a`. Đỏ 51/61 trên nền trước sửa. API lặp đề xuất rồi trả 422. Sau sửa đạt 61/61 và 343/343 bài liên quan, chỉ sinh một lần trước khi kiểm cắt trong ca API. Backend đạt 3.329 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.
+
+- [PR #476](https://github.com/thomasMinh1995/firstframe-ai/pull/476) · #352 · Đã tự review, 4 kiểm tra CI đạt trên `ca1d1562dc07f4e9e8ee963fcc77b8b95b7f07d1`. Squash vào `dev` tại `0e8a3585ec622cb877254ed09e6657ec8eda880d`.
+
+- Bước 7 · #356 · Nền `0e8a3585ec622cb877254ed09e6657ec8eda880d`. Đỏ 9/29 bài trên nền trước sửa. Sau sửa đạt 29/29 và 250/250 bài liên quan, gồm thử lại sau 503, kiểm thẻ con, góp ý bắt buộc và bản chờ duyệt. Backend đạt 3.358 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.
