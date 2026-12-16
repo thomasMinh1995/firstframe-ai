@@ -429,7 +429,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 if duration and locks and len(candidates) == 2 and 1 not in preserved:
                     middle = [s.content for s in source.source.draft.sections if s.title == "Middle"]
                     if len(middle) == 1:
-                        carry_support(candidates[1], middle[0], quote, author)
+                        carry_support(candidates[1], middle[0], quote, author, previous=candidates[0])
             if candidates and 0 not in preserved:
                 for location in persistent_locations(author_texts(source.source.context)):
                     candidates[0].action = location.establish(candidates[0].action)

@@ -42,9 +42,10 @@ PERFORMANCE = (
     "Với nhịp dài, dùng các câu nối tiếp có nguyên nhân. Không thể thêm gì thì để chuỗi rỗng. "
     "Bắt đầu mỗi câu bằng nguyên văn một tên trong before_cast. Mỗi câu một cử chỉ và dấu chấm. "
     "Mở bằng cách nhân vật để ý điều còn dở. Sau vướng mắc, cho thấy họ đổi cách làm. "
-    "Ở phần thân, ưu tiên người kia. Cho responder nhìn rõ tay hoặc nét mặt bạn diễn, "
-    "đáp bằng một cử chỉ khiến bạn diễn điều chỉnh tư thế. Trước câu cuối, gợi lại chi tiết cũ. "
-    "Viết thẳng tên rồi đến động từ như nhìn, nghiêng, cúi, nheo mắt, rướn, nhổm, nhíu mày, mím môi. "
+    "Ở phần thân, ưu tiên responder. Cho thấy ai vừa làm gì khiến người kia đổi cách ứng xử. "
+    "Viết rõ đối tượng của mỗi cử chỉ, hướng chuyển động hoặc chi tiết thu hút sự chú ý. "
+    "Ở nhịp dài, nối phản ứng của người kia với điều chỉnh tiếp theo của người đang làm. "
+    "Không liệt kê nét mặt hoặc viết động từ cụt. Trước câu cuối, gợi lại chi tiết cũ. "
     "Khi chỉ có một người, cho thấy tay đổi thế hoặc tầm mắt tiến gần chi tiết đang vướng. "
     "Chỉ dựa trên vật hoặc động tác đã thấy ở entry_state hoặc các action trước. "
     "Không thêm đạo cụ, người, tiếng động, bệnh, cảm giác, suy nghĩ hoặc mục đích. "
@@ -93,7 +94,7 @@ TOUCH = re.compile(
     r"\b(?:xoa|day|miết|bấu|siết) (?:(?:nhẹ|chặt|vào|lên|hai|đôi|cả|mạnh|chiếc|cái|tấm|tờ|cuốn|quyển) )*(\w+)"
 )
 PART = re.compile(r"\b(?:vành|quai|đáy|mép|nắp|miệng|cán) (?:(?:chiếc|cái|của|một) )*(\w+)")
-VAGUE = re.compile(r"\b(?:(?:điều|thứ) gì|đâu đó|vô định)\b|^(?:chờ đợi|ngước nhìn|nghiêng|mím)\.$")
+VAGUE = re.compile(r"\b(?:(?:điều|thứ) gì|đâu đó|vô định)\b|^(?:chờ đợi|ngước nhìn|nghiêng|mím|nhổm|rướn)\.$")
 PERSON = re.compile(r"\b(?:họ|ông|bà|cha|bố|ba|mẹ|má|con|anh|chị|em|cô|chú|khách|người (?!về|ra|sang|vào))\b")
 
 

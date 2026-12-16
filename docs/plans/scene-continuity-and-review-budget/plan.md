@@ -255,3 +255,7 @@ Chạy `python -B -m pytest -q tests/test_continuous_support.py` trước và sa
 - [PR #485](https://github.com/thomasMinh1995/firstframe-ai/pull/485) · #352 · Đã tự review, 4 kiểm tra CI đạt trên `255f1f61a35343c5eb1d9da365e844f6884b0c0f`. Squash vào `dev` tại `2a52cd4e252ec7a79b5e451fef1940ed3e2276f4`.
 
 - Bước 16 · #356 · Nền `2a52cd4e252ec7a79b5e451fef1940ed3e2276f4`. Đỏ 49/85 trên nền dev. Sau sửa đạt 85/85 và 448/448 bài liên quan. Backend đạt 3.943 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.
+
+- [PR #486](https://github.com/thomasMinh1995/firstframe-ai/pull/486) · #356 · Đã tự review, 4 kiểm tra CI đạt trên `71582a22e422e949bfd649b598b3597602543c9b`. Squash vào `dev` tại `605f435d14c5002acbcbfc59ac327cdfcfdb391d`.
+
+- Bước 17 · #297 · Nền `605f435d14c5002acbcbfc59ac327cdfcfdb391d`. Đỏ 67/121 trên nền dev. Sau sửa đạt 121/121 và 1.387/1.387 bài liên quan. Backend đạt 4.064 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.
