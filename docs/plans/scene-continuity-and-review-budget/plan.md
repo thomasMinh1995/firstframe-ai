@@ -209,3 +209,7 @@ Chạy `python -B -m pytest -q tests/test_work_response_timing.py` trước và 
 - [PR #482](https://github.com/thomasMinh1995/firstframe-ai/pull/482) · #352 · Đã tự review, 4 kiểm tra CI đạt trên `4a93a782f5b54a377610bbddbad06c20d6310340`. Squash vào `dev` tại `d2468d8f821be2b099c2a026a9c6524aa2170fa0`.
 
 - Bước 13 · #356 · Nền `d2468d8f821be2b099c2a026a9c6524aa2170fa0`. Đỏ 12/57 trên bản nền. Sau sửa đạt 57/57 và 474/474 bài liên quan. Có kiểm SQLite sau gián đoạn, lỗi 429/503, giới hạn và lọc dữ liệu trên trace. Backend đạt 3.766 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.
+
+- [PR #483](https://github.com/thomasMinh1995/firstframe-ai/pull/483) · #356 · Đã tự review, 4 kiểm tra CI đạt trên `159bf186a04bc1edb0db3848fd67ec9b0e3a0fc8`. Squash vào `dev` tại `d082af6085610ba276a447d7b6cf9f97f3026e1a`.
+
+- Bước 14 · #297 · Nền `d082af6085610ba276a447d7b6cf9f97f3026e1a`. Đỏ 66/79 trên nền cũ, sau sửa đạt 79/79 và 1.253/1.253 bài liên quan, gồm cả thời gian, lời thoại, điểm dừng và bàn giao trước Writer. Backend đạt 3.845 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.

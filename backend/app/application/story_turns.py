@@ -28,6 +28,8 @@ SHARED_WORK = """
 For a shared task, a small change in participation is a turn. In middle.turning_point
 give one simple action without a preamble, purpose or outcome. Start with the recipient's
 name, then how they steady or adjust part of the object if the brief allows it.
+Use the exact name of the part already handled. Give only the action in progress.
+Leave out any next action, deadline or purpose ("rồi", "trước khi", "để").
 Keep this contribution during the work, before placing the finished object down or
 before testing the result together. Do not restate the result. A change of attention
 can work when touch is not allowed. A quiet scene or an unanswered
@@ -169,12 +171,12 @@ def _support_item(turn, opening):
     return grip.split()[-1]
 
 
-def _with_support(base, turn, opening):
+def _with_support(base, turn, opening, author):
     """Keep a contribution beside the work it enables. An empty result needs author review."""
     lines = sentences(base)
     if not lines or re.search(r'[“”"?!]', turn):
         return None
-    if (response := concurrent_response(lines, turn, opening)) is not None:
+    if (response := concurrent_response(lines, turn, opening, author)) is not None:
         return response
     last = lines[-1]
     joint = JOINT.search(normalized(last))
@@ -275,7 +277,7 @@ def story_sections(sections, plan, context, fixed, duration):
         supported = None
         if mixed and turn:
             if duration and len(base) + len(turn) + 12 <= 10000:
-                supported = _with_support(base, turn, fixed["Beginning"])
+                supported = _with_support(base, turn, fixed["Beginning"], author)
                 if supported and forbidden(supported, author, present=base):
                     supported = ""
             lines = sentences(turn)
