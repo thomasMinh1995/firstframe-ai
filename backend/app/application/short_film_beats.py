@@ -5,7 +5,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Literal
 
-from pydantic import Field, create_model
+from pydantic import ConfigDict, Field, create_model
 
 from app.api.schemas.provenance import TextProvenance
 from app.api.schemas.screenplays import SceneWritingResult, WrittenDialogue
@@ -14,7 +14,9 @@ from app.application.scene_timing import seconds_for
 from app.application.film_duration import film_duration
 from app.application.review_opposition import contains, normalized
 from app.application.scene_count import NUMBER, WORDS
-from app.application.scene_development import DIRECTION, opening_context, performance_details, scene_pacing, timed_beats
+from app.application.scene_development import (
+    DIRECTION, PERFORMANCE, opening_context, performance_details, performed_seconds, scene_pacing, timed_beats,
+)
 from app.application.scene_dialogue import (
     WORK, agreement_before_moving, agreement_words, applies, in_sequence, quiet_scene, recording_windows,
     spoken_offer, wrong_voice,
@@ -88,9 +90,24 @@ class ShortFilmBeats:
     reported: dict[int, tuple[str, WrittenDialogue]]
     previous_actions: tuple[str, ...] = ()
 
-    def render(self, response, preserves_cut=None):
-        output = self.request.response_model.model_validate(response)
+    def render(self, response, preserves_cut=None, performance=None):
         source = json.loads(self.request.input_text)
+        keyed = "details" not in self.request.response_model.model_fields
+        beats = source["approved_beats"]
+        # A previously parsed, positional response can still be rendered. Never shift a partial list.
+        if keyed and "details" in response and isinstance(response.get("lead_ins"), list):
+            old = response["lead_ins"]
+            response = {k: v for k, v in response.items() if k in self.request.response_model.model_fields}
+            response = {**response, "lead_ins": {
+                b["lead_in"]: old[i] if len(old) == len(beats) else ""
+                for i, b in enumerate(beats) if "lead_in" in b
+            }}
+        output = self.request.response_model.model_validate(response)
+        if keyed:
+            values = output.lead_ins.model_dump()
+            leads = [values.get(b.get("lead_in"), "") for b in beats]
+        else:
+            leads = output.lead_ins
         dialogue = {}
         actions = {normalized(action) for action in self.actions}
         seen = {dialogue_key("", line) for line in self.reserved_lines}
@@ -117,7 +134,7 @@ class ShortFilmBeats:
         for beat in source.get("required_coordination_after_action", []):
             if {line["speaker"] for line in dialogue.get(beat, [])} != set(self.cast):
                 raise ValueError("Both characters must speak in the approved coordination beat.")
-        details = performance_details(source, output.lead_ins, self.reserved_lines)
+        details = performance_details(source, leads, self.reserved_lines)
         if preserves_cut and any(details) and not preserves_cut(details):
             for i, detail in enumerate(details):
                 if detail and not preserves_cut([detail if j == i else "" for j in range(len(details))]):
@@ -127,7 +144,7 @@ class ShortFilmBeats:
         blocks, used = [], self.used_cues.copy()
         room = (200 - len(self.actions) - bool(self.closing) - sum(map(len, dialogue.values()))
                 + len(self.spoken_beats) - sum(bool(prefix) for prefix, _ in self.reported.values()))
-        for index, (cue, action) in enumerate(zip(output.details, self.actions, strict=True)):
+        for index, action in enumerate(self.actions):
             standalone = (index in self.authored_speech or
                           (index in self.reported and not self.reported[index][0]))
             if standalone and room > 0 and details[index].strip():
@@ -140,12 +157,14 @@ class ShortFilmBeats:
             if index in self.spoken_beats:
                 continue
             actor = _leading_actor(action, self.cast)
-            options = [name for name in _cue_options(action) if name not in used]
-            selected = cue if cue in options else next(iter(options), None)
             detail = details[index]
-            if not output.lead_ins and actor and selected:
-                used.add(selected)
-                detail = f"{actor[0].upper() + actor[1:]} {CUES[selected]} "
+            if not leads and actor:
+                options = [name for name in _cue_options(action) if name not in used]
+                cue = output.details[index]
+                selected = cue if cue in options else next(iter(options), None)
+                if selected:
+                    used.add(selected)
+                    detail = f"{actor[0].upper() + actor[1:]} {CUES[selected]} "
             if index in self.reported:
                 prefix, line = self.reported[index]
                 if prefix:
@@ -155,7 +174,17 @@ class ShortFilmBeats:
                 blocks.append({"kind": "action", "text": detail + action})
         if self.closing:
             blocks.append(self.closing.model_dump())
-        return SceneWritingResult(scene={"heading": self.heading, "blocks": blocks}).scene
+        scene = SceneWritingResult(scene={"heading": self.heading, "blocks": blocks}).scene
+        if performance is not None:
+            # Rehearsal estimate after all filters. No seconds for unused slots or implicit pauses.
+            actions = [b.text for b in scene.blocks if b.kind == "action"]
+            visible = performed_seconds(actions, self.cast)
+            spoken = sum(len(b.text.split()) for b in scene.blocks if b.kind == "dialogue")
+            performance.update(
+                retained=sum(len(sentences(d)) for d in details if d and any(a.startswith(d.strip()) for a in actions)),
+                estimated_seconds=round(visible + spoken * 60 / 190),
+            )
+        return scene
 
 
 def _leading_actor(text, cast):
@@ -441,7 +470,7 @@ def _split_closing(action, line, cast, texts=()):
     return before, WrittenDialogue(kind="dialogue", speaker=speaker, text=line)
 
 
-def plan_short_film_scene(proposal, source, target, position, *, verified_cut=False, optional=True):
+def plan_short_film_scene(proposal, source, target, position, *, verified_cut=False, optional=True, named_slots=False):
     script = proposal.source_screenplay
     outline = script.source_outline
     context = outline.source.context
@@ -505,6 +534,17 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
     for index in spoken_beats:
         beats[index]["reaction_slots"] = 0  # The two spoken turns occupy this beat.
         beats[index].pop("responder", None)
+    # Only name playable slots. Do not invite new gestures between a cause and its instant result.
+    playable = [i for i, beat in enumerate(beats, 1) if beat["reaction_slots"]]
+    if named_slots and duration and 0 < len(playable) <= 12:
+        for i in playable:
+            beats[i - 1]["lead_in"] = f"before_{i}"
+        slots = create_model("SceneLeadIns", __config__=ConfigDict(extra="forbid"),
+                             **{f"before_{i}": (str, ...) for i in playable})
+        fields = {"lead_ins": (slots, Field(description=(
+            "Mỗi khóa chỉ chứa cử chỉ trước action tương ứng, tối đa reaction_slots câu. "
+            "Để chuỗi trống nếu không cần thêm.")))}
+        prompt = PERFORMANCE
     positions = []
     authored_speech = {}
     cooperation = {}
@@ -580,7 +620,8 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
     purpose = (source.purpose or source.goal).strip()
     if len(purpose) > 360 or any(normalized(quote).rstrip(".?!") in normalized(purpose) for quote in quotes):
         purpose = ""
-    response_model = create_model("ShortFilmSceneDetails", **fields)
+    config = ConfigDict(extra="forbid") if "details" not in fields else None
+    response_model = create_model("ShortFilmSceneDetails", __config__=config, **fields)
     request = StructuredRequest(
         stage="screenplay_generation",
         instructions=prompt,
@@ -589,7 +630,7 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
             "entry_state": entry, "scene_pacing": scene_pacing(seconds), "scene_purpose": purpose,
             "approved_beats": beats,
             "target_scene_seconds": seconds, "closing_dialogue_reserved": bool(closing),
-            "performance_cues": list(CUES),
+            **({"performance_cues": list(CUES)} if "details" in fields else {}),
             "author_request": instructions, "scene_limits": scene_limits,
             **speech_context,
         }, ensure_ascii=False, separators=(",", ":")),
