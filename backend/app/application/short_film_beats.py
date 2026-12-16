@@ -18,8 +18,8 @@ from app.application.scene_development import (
     DIRECTION, PERFORMANCE, opening_context, performance_details, performed_seconds, scene_pacing, timed_beats,
 )
 from app.application.scene_dialogue import (
-    WORK, agreement_before_moving, agreement_words, applies, in_sequence, quiet_scene, recording_windows,
-    spoken_offer, wrong_voice,
+    WORK, agreement_before_moving, agreement_words, applies, in_sequence, observation_slot, quiet_scene,
+    recording_windows, spoken_offer, wrong_voice,
 )
 from app.application.screenplay_composition import (
     DialogueTurn, SceneSourceConflict, cast_names, dialogue_key, dialogue_problem,
@@ -118,8 +118,8 @@ class ShortFilmBeats:
             text = spoken_offer(text, line.speaker, source, line.after_action)
             key = dialogue_key(line.speaker, text)
             turn = {"speaker": line.speaker, "text": text}
-            slot = line.after_action
-            if dialogue and slot < max(dialogue):
+            slot = observation_slot(turn, line.after_action, source, output.dialogue)
+            if slot is None or (dialogue and slot < max(dialogue)):
                 continue
             if not in_sequence(turn, slot, dialogue.get(slot, []), source, self.reserved_lines,
                                prior=dialogue.get(slot - 1, ()), previous_actions=self.previous_actions,
@@ -127,7 +127,7 @@ class ShortFilmBeats:
                 continue
             if key and key not in seen and not dialogue_problem(turn, source, actions, optional=True):
                 seen.add(key)
-                dialogue.setdefault(line.after_action, []).append({"kind": "dialogue", **turn})
+                dialogue.setdefault(slot, []).append({"kind": "dialogue", **turn})
         for slot, lines in dialogue.items():
             if lead := source["cooperation"].get(str(slot)):
                 dialogue[slot] = _cooperation_exchange(lines, lead)
@@ -618,7 +618,7 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
             "có thể chuẩn bị cho câu cuối. Dành một lượt khác cho lúc họ nhận sự giúp đỡ hoặc đổi cách phối hợp. "
             "Hai người đối đáp cùng after_action hoặc cách một cử chỉ ở hai vị trí liền nhau. "
             "Khi phối hợp, giữ cả hai câu cùng vị trí. Không rải độc thoại sau từng thao tác. "
-            "Chỉ đề nghị đúng việc sắp làm, trước khi hành động đó diễn ra. "
+            "Chỉ đề nghị việc sắp làm. Chỉ nhận xét kết quả sau khi tận mắt thấy nó. "
             "Có thể để dialogue trống nếu ánh mắt hoặc khoảng lặng đã đủ. Không kể hành động, đoán kết quả, "
             "hứa làm lại việc đã qua, giải thích tình cảm hay nói hộ đoạn kết. "
             "Xưng theo speaker_self_references, gọi người kia theo speaker_addresses. "

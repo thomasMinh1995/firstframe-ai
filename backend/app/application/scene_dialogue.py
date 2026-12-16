@@ -33,6 +33,10 @@ def applies(line, start, position):
 def quiet_scene(texts, position, only_dialogue):
     for text in texts:
         for line in sentences(normalized(text)):
+            scope = SCOPE.match(line)
+            if (scope and re.fullmatch(r"[, :] *im lặng[.!]?", line[scope.end():])
+                    and applies(line, scope.end(), position)):
+                return True
             rule = SILENCE.search(line) or QUIET.search(line) or only_dialogue.search(line)
             if (rule and applies(line, rule.start(), position)
                     and not re.search(r"\b(?:có thể|không cần|không bắt buộc) $", line[:rule.start()])):
@@ -215,6 +219,58 @@ def failed_attempt(words, speaker, voice, previous_actions):
     return False
 
 
+# A comment on a visible result needs more than a mention of the tool. An
+# invitation to do the work, a question or a memory is not such a comment.
+OBSERVATION = re.compile(
+    r"^(?P<item>đường kim|đường may|mũi khâu|mũi may|nút thắt|nếp gấp)"
+    r"(?: (?:của )?(?P<owner>mẹ|ba|bố|cha|con))?(?: này)?"
+    r" (?:(?:vẫn|thật|đã|rất|còn|không|chưa) )*(?:đẹp|khéo|đều|chắc|chặt|lỏng|thẳng|lệch|gọn|ngay ngắn)\b"
+)
+
+
+def performed_by(verb, actor, beats, cast):
+    title = actor.split()[0]
+    names = [normalized(actor)]
+    if title in ("Ông", "Bà") and sum(n.split()[0] == title for n in cast) == 1:
+        names.append(normalized(title))
+    work = re.compile(rf"(?:{'|'.join(map(re.escape, names))}) (?:khẽ |chậm rãi )?(?:{verb})\b")
+    failed = re.compile(r"\b(?:không được|không thành|bất thành|chưa được|thất bại|nhưng không)\b")
+    return any(work.match(text) and not failed.search(text)
+               for beat in beats for s in sentences(beat["action"]) if (text := normalized(s)))
+
+
+def _performed(item, actor, beats, cast):
+    verb = {
+        "nút thắt": r"(?:thắt|buộc) (?:một )?nút",
+        "nếp gấp": r"gấp (?!gáp)",
+    }.get(item, r"(?:khâu|may) (?!mắn)|(?:luồn|đưa|đâm) (?:mũi )?kim (?:qua lại )?(?:xuyên )?qua (?!lỗ kim)")
+    return performed_by(verb, actor, beats, cast)
+
+
+def observation_slot(turn, slot, source, turns):
+    """Keep an optional observation or defer it over just its cause. Never cross another line."""
+    words = normalized(turn["text"])
+    match = OBSERVATION.match(words)
+    if not match or "?" in words or re.search(r"\b(?:trước kia|ngày xưa|hồi đó|hôm qua|ngày trước)\b", words):
+        return slot
+    beats = source["approved_beats"]
+    cast = source["allowed_cast"]
+    voices = source["speaker_self_references"]
+    actors = [n for n in cast if not match["owner"] or voices.get(n) == match["owner"]]
+    if any(_performed(match["item"], n, beats[:slot], cast) for n in actors):
+        return slot
+    if (slot + 1 not in source["dialogue_after_action"] or source["required_coordination_after_action"]
+            or any(str(i) in source["cooperation"] for i in (slot, slot + 1))
+            or sum(t.after_action == slot for t in turns) != 1):
+        return None
+    adjacent = [t for t in turns if t.after_action == slot + 1]
+    if len(adjacent) > 1 or any(t.speaker == turn["speaker"] or REPLY.match(normalized(t.text)) for t in adjacent):
+        return None
+    if any(_performed(match["item"], n, beats[slot:slot + 1], cast) for n in actors):
+        return slot + 1
+    return None
+
+
 def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False, prior=(), previous_actions=()):
     speaker, text = turn["speaker"], turn["text"]
     words = normalized(text)
@@ -237,7 +293,7 @@ def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False, p
         return False
     beats = source["approved_beats"]
     next_action = normalized(beats[slot]["action"])
-    work = tasks(words)
+    work = tasks(words.removeprefix("mũi khâu ") if OBSERVATION.match(words) else words)
     required = slot in source["required_coordination_after_action"]
     if required:
         action = beats[slot + 1]["action"] if coordinating else next_action

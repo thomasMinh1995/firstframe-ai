@@ -167,3 +167,7 @@ Chạy `python -B -m pytest -q tests/test_scene_development_order.py` trên nề
 Trên `a19433f`, đạt 168/168 bài Critic. Phát lại BK-07 không gọi mô hình, nhãn cùng nội dung khớp cả hai lượt chính 7/7. Lượt mở rộng còn 3/4 nhãn vì `gate-question` bị coi là chưa rõ. Đối chiếu hai phản hồi Gemini ở `01b38bb` trên cùng dữ liệu, prompt, schema và phiên bản nguồn. Các thẻ khớp 6/6 cho mỗi phim. Chưa chắc cách xưng hô ở phim của Mai và trạng thái chưa đáp ở phim của Huy. Nhận xét được giữ dưới dạng thông tin, đề xuất buộc sửa đã bị bỏ. Cả hai bản nguồn không đổi. Kiểm tiếp trên nháp mới.
 
 - Bước 10 · #297 · Nền `a19433f9c5245daa220a2064d8db7f3d1cd62212`. Đỏ 57/79 trên bản nền, sau sửa đạt 79/79 và 481/481 bài liên quan, gồm kiểm cả đường đi từ kế hoạch sang Critic và dàn cảnh. Backend đạt 3.583 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.
+
+- [PR #480](https://github.com/thomasMinh1995/firstframe-ai/pull/480) · #297 · Đã tự review, 4 kiểm tra CI đạt trên `2bbf68fec4f65509735645c0fa1b9c49ea37843c`. Squash vào `dev` tại `9fe55f2a8a2e7439e43b421bfaf15f6447279dff`.
+
+- Bước 11 · #297 · Nền `9fe55f2a8a2e7439e43b421bfaf15f6447279dff`. Đỏ 44/81 trên bản nền, sau sửa đạt 81/81 và 923/923 bài liên quan, kể cả cảnh có câu hỏi cuối, trao đổi cần giữ và im lặng. Backend đạt 3.664 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.

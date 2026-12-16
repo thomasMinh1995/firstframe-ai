@@ -2,7 +2,7 @@
 import re
 
 from app.application.review_opposition import contains, normalized
-from app.application.scene_dialogue import OBSTRUCTION
+from app.application.scene_dialogue import OBSTRUCTION, performed_by
 from app.application.screenplay_composition import sentences
 
 
@@ -39,14 +39,14 @@ PERFORMANCE = (
     "Gộp các câu của riêng nhịp đó vào cùng một chuỗi. Không dồn nhiều nhịp vào một khóa. "
     "Dành development_seconds cho phần thân. Tính cả câu kết nếu có trong cut_seconds. "
     "Dựa vào seconds để chia diễn biến. Mỗi câu khoảng 4 giây, tối đa reaction_slots câu. "
-    "Với nhịp dài hãy tách diễn biến thành những cử chỉ nối tiếp có ích. Không thể thêm gì thì để chuỗi rỗng. "
-    "Bắt đầu mỗi câu bằng nguyên văn một tên trong before_cast. Không tự thêm họ hay cách xưng hô. Mỗi câu chỉ một cử chỉ cụ thể và dấu chấm. "
-    "Mở bằng nỗi bận tâm thấy được qua cách quan sát việc còn dở. Sau vướng mắc hãy đổi cách dùng tay "
-    "hoặc tư thế. Giữa cảnh, cho responder chú ý đến thay đổi ở người kia rồi đáp lại bằng cử chỉ. "
-    "Trước câu cuối, để một chi tiết đã có ở đầu cảnh mang nghĩa mới. Không thêm câu trả lời hoặc hậu cảnh. "
-    "Cho thấy mắt dõi theo chi tiết nào, ngón tay co hoặc duỗi, cổ tay xoay, vai hạ thấp, "
-    "người nghiêng hay nhổm về phía trước. Tay đang giữ đồ có thể đổi góc cổ tay hoặc nới lực ở đầu ngón tay. "
-    "Chỉ nhìn hoặc điều chỉnh trên vật đã có ở entry_state hoặc hành động phía trước. "
+    "Với nhịp dài, dùng các câu nối tiếp có nguyên nhân. Không thể thêm gì thì để chuỗi rỗng. "
+    "Bắt đầu mỗi câu bằng nguyên văn một tên trong before_cast. Mỗi câu một cử chỉ và dấu chấm. "
+    "Mở bằng cách nhân vật để ý điều còn dở. Sau vướng mắc, cho thấy họ đổi cách làm. "
+    "Ở phần thân, ưu tiên người kia. Cho responder nhìn rõ tay hoặc nét mặt bạn diễn, "
+    "đáp bằng một cử chỉ khiến bạn diễn điều chỉnh tư thế. Trước câu cuối, gợi lại chi tiết cũ. "
+    "Viết thẳng tên rồi đến động từ như nhìn, nghiêng, cúi, nheo mắt, rướn, nhổm, nhíu mày, mím môi. "
+    "Khi chỉ có một người, cho thấy tay đổi thế hoặc tầm mắt tiến gần chi tiết đang vướng. "
+    "Chỉ dựa trên vật hoặc động tác đã thấy ở entry_state hoặc các action trước. "
     "Không thêm đạo cụ, người, tiếng động, bệnh, cảm giác, suy nghĩ hoặc mục đích. "
     "Không diễn trước hay lặp action, không đoán kết quả, không thay số lần thử. "
     "Không lặp ánh nhìn, nụ cười, hơi thở hoặc kéo dài khoảng chờ để bù thời gian. "
@@ -180,13 +180,15 @@ PHYSICAL_STATE = re.compile(r"\b(?:đau|buốt|khô khốc|lạnh|cho ấm|mồ 
 
 
 def _grip_adjustment(reaction, actor, previous):
+    if re.fullmatch(r"xoay (?:nhẹ )?cổ tay để (?:thay )?đổi điểm tì của ngón (?:cái|trỏ)\.", reaction):
+        reaction = "đổi góc cổ tay."
     match = re.fullmatch(r"đổi góc cổ tay|nới lực ở đầu ngón tay|đổi thế tay trên ([\w -]{1,50})",
                          reaction.removesuffix("."))
     if not match:
         return False
     grip = re.fullmatch(re.escape(normalized(actor)) + r" (?:đang )?(?:cầm|giữ|ghì|nắm|đỡ) ([\w -]{1,60})\.",
                         normalized(previous))
-    if not grip or EVENT.search(grip[1]) or re.search(
+    if not grip or EVENT.search(grip[1].removesuffix(" trên mặt bàn ăn")) or re.search(
         r"\b(?:rồi|và|sau|nhưng|để|khỏi|im lặng|khoảng cách|bình tĩnh|lời|bí mật)\b", grip[1]
     ):
         return False
@@ -194,10 +196,14 @@ def _grip_adjustment(reaction, actor, previous):
 
 
 RESULT = re.compile(r"\b(?:vừa|mới|hoàn thiện|hoàn tất|không còn|không sót|hết sạch|cuối cùng)\b")
-WORK_DETAIL = re.compile(r"\b(?:sợi|đường|mũi|chân|nếp) (?:chỉ|khâu|may|thêu|cúc|gấp|nhăn)\b")
+WORK_DETAIL = re.compile(
+    r"\b(?:(?:sợi|đường|mũi|chân|nếp) (?:chỉ|khâu|may|thêu|cúc|gấp|nhăn)|đường kim|nút thắt)\b"
+)
 
 
 def _established_result(reaction, known):
+    if re.search(r"\bkim (?:đang |khẽ )?(?:đâm|xuyên|luồn|đi qua)\b", reaction):
+        return False
     for part in re.split(r"\s+(?:rồi|sau đó|và)\s+", reaction.rstrip(".")):
         if RESULT.search(part):
             # A glance may show an existing result, never establish one ahead of its cause.
@@ -212,11 +218,11 @@ POSTURE = re.compile(
     r"(?:(?:xoay|nghiêng|gập) (?:nhẹ )?(?:cổ tay|đầu)|đổi trọng tâm(?: sang chân (?:trái|phải))?"
     r"|hạ (?:thấp )?(?:hai )?vai|đưa tay (?:lên )?xoa (?:gáy|trán|cổ tay)"
     r"|lật (?:ngửa|úp) bàn tay|(?:khép|xòe|co|duỗi) (?:các |mấy )?ngón tay"
-    r"|nhổm (?:người )?(?:về phía trước|lên))\."
+    r"|nhổm (?:người )?(?:(?:sát hơn )?về phía trước|lên))\."
 )
 
 
-def _safe_reaction(sentence, here, known, addresses, setup="", previous=""):
+def _safe_reaction(sentence, here, known, addresses, setup="", previous="", location=""):
     plain = normalized(sentence)
     if re.search(r"\b(?:đã|xong|hoàn thành|kết quả|thành công|dự định|đoán|tự nhủ|biết rằng|sắp)\b", plain):
         return False
@@ -226,6 +232,9 @@ def _safe_reaction(sentence, here, known, addresses, setup="", previous=""):
     if not actor:
         return False
     reaction = MODIFIER.sub("", plain[len(normalized(actor)) + 1:])
+    if re.fullmatch(r"hạ thấp (?:vai|cổ tay) (?:xuống )?sát mặt bàn\.", reaction):
+        return bool(re.search(r"\b(?:mặt bàn|bàn (?:ăn|gỗ|làm việc))\b(?! tay)",
+                              normalized(known + " " + location)))
     if POSTURE.fullmatch(reaction):
         return True
     if not _established_result(reaction, known):
@@ -236,6 +245,14 @@ def _safe_reaction(sentence, here, known, addresses, setup="", previous=""):
     zipper = re.fullmatch(r"(?:nhìn|liếc|dõi theo) (?:(?:xuống|vào) )?(đầu kéo khóa(?: [\w-]+){0,2})\.", reaction)
     if zipper and contains(known, zipper[1]):
         reaction = reaction.replace("đầu kéo khóa", "đầu khóa")
+    # A reference to the preceding action is not permission to enact it again.
+    watching = re.fullmatch(
+        r"(?:nhìn|dõi theo) động tác (luồn kim|xỏ chỉ|khâu cúc|thắt nút|giữ vải) của (mẹ|ba|bố|cha|con)"
+        r"(?: rồi (?:khẽ )?cử động ngón tay)?\.", reaction)
+    if watching and len(here) == 2 and addresses.get(actor) == watching[2]:
+        partner = next(n for n in here if n != actor)
+        verb = watching[1].replace("luồn kim", "luồn (?:mũi )?kim")
+        return performed_by(verb, partner, [{"action": previous}], here)
     if EVENT.search(reaction):
         return False
     if _grip_adjustment(reaction, actor, previous):
@@ -292,6 +309,10 @@ def gesture_key(line, cast, addresses):
             rest = re.sub(r"^(?:liếc )?nhìn (?:lại )?(?:vào )?(?=\w)", "nhìn ", rest)
             if len(cast) == 2 and addresses.get(name) and rest == "nhìn " + addresses[name]:
                 rest = "nhìn " + normalized(next(other for other in cast if other != name))
+            rest = re.sub(r"^(xoay|nghiêng|gập) nhẹ (cổ tay|đầu)\b", r"\1 \2", rest)
+            rest = re.sub(r"^(hạ thấp (?:vai|cổ tay)) (?:xuống )?sát mặt bàn$", r"\1", rest)
+            rest = re.sub(r"^nhổm người sát hơn về phía trước$", "nhổm người về phía trước", rest)
+            rest = re.sub(r"^xoay cổ tay để (?:thay )?đổi điểm tì của ngón (cái|trỏ)$", "xoay cổ tay", rest)
             if re.match(r"^thở (?:ra một hơi dài|dài)(?:$| và | rồi |,)", rest):
                 rest = "thở dài"
             return normalized(name) + " " + rest
@@ -330,7 +351,7 @@ def performance_details(data, supplied, reserved):
             if key in seen or key in kept or any(contains(line, normalized(q).strip(".!?")) for q in reserved):
                 continue
             if not _safe_reaction(line, beat["before_cast"], known, addresses, data.get("opening_context", ""),
-                                  previous):
+                                  previous, data.get("location", "")):
                 continue
             if len(kept) == limit:  # Make room for the first safe response without changing its order.
                 kept.popitem()
