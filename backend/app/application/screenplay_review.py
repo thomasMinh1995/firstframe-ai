@@ -1,11 +1,10 @@
 import json
+from dataclasses import replace
 from pathlib import Path
 from time import monotonic
 from uuid import uuid4
 
-from typing import Literal
-
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import ValidationError
 
 from app.api.schemas.projects import ScreenplayReview
 from app.api.schemas.screenplays import ReviewSource, SavedReviewNote
@@ -20,19 +19,12 @@ from app.application.language import resolve_response_language
 from app.application.progress import progress_step
 from app.application.screenplay_context import check_context_budget
 from app.application.review_opposition import literal_opposition
+from app.application.scene_review_batches import VERSION, BlockCraftReview, checked_results, scene_batches
 
 PROMPT_VERSION = "screenplay-review-v8-block-relations"
 PROMPT = (
     Path(__file__).resolve().parents[3] / "domains/short-film/prompts/screenplay_review_prompt.md"
 )
-
-
-ISSUES = Literal["none", "action_clarity", "reference", "continuity", "dialogue"]
-
-
-class BlockCraftReview(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    craft_issue: ISSUES
 
 
 PRESENTATION = {
@@ -205,6 +197,9 @@ def review_sources(review: ScreenplayReview) -> list[ReviewSource]:
 def review_scene(review: ScreenplayReview, provider: StructuredProvider) -> ScreenplayReview:
     deadline = monotonic() + 60
     context = review.source_screenplay.source_outline.source
+    gemini = provider.metadata.provider == "gemini"
+    if gemini and review.sources != review_sources(review):
+        raise MalformedProviderResponseError("Review sources do not match the selected snapshot.")
     # Short IDs belong only to this request; durable references keep their original IDs.
     sources = {}
     model_sources = []
@@ -236,20 +231,27 @@ def review_scene(review: ScreenplayReview, provider: StructuredProvider) -> Scre
                 }
             )
     language = resolve_response_language(context.context.idea, context.response_language)
-    instructions = PROMPT.read_text(encoding="utf-8")
     authors = {a: quotes[a] for a, s in sources.items() if s.category == "author_choice"}
     targets = [
         s for s in model_sources if s["is_target"] and s["field"] == "text" and s["text"].strip()
     ]
-    model = BlockCraftReview
-    # Check the whole scoped source before fan-out; large projects must not start partial AI work.
-    aggregate = StructuredRequest(
-        instructions,
-        json.dumps({"sources": model_sources}, ensure_ascii=False, separators=(",", ":")),
-        model,
-        stage="screenplay_review",
-    )
-    check_context_budget(aggregate, provider)
+    data = {"response_language": language, "author_request": review.instructions}
+    targets = [{**t, "speaker": blocks[sources[t["id"]].block_id].speaker} for t in targets]
+    if gemini:
+        if not targets:
+            raise MalformedProviderResponseError("No screenplay excerpts to review.")
+        number = next(i for i, s in enumerate(review.source_screenplay.scenes, 1) if s.id == review.target_scene_id)
+        groups = scene_batches(targets, number, data, provider)
+    else:
+        # Preserve the original preflight and wire format for single-passage models.
+        instructions = PROMPT.read_text(encoding="utf-8")
+
+        def individual(payload):
+            return StructuredRequest(instructions, json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+                                     BlockCraftReview, stage="screenplay_review")
+
+        check_context_budget(individual({"sources": model_sources}), provider)
+        groups = [([t], individual({**data, "sources": [t]}), None) for t in targets]
     target_scene = next(
         s for s in review.source_screenplay.scenes if s.id == review.target_scene_id
     )
@@ -260,27 +262,23 @@ def review_scene(review: ScreenplayReview, provider: StructuredProvider) -> Scre
     )
     conflicts, craft = [], []
     actual_model = None
-    for target in targets:
-        block = blocks[sources[target["id"]].block_id]
-        data = {
-            "response_language": language,
-            "author_request": review.instructions,
-            "sources": [{**target, "speaker": block.speaker}],
-        }
-        request = StructuredRequest(
-            instructions,
-            json.dumps(data, ensure_ascii=False, separators=(",", ":")),
-            model,
-            stage="screenplay_review",
-            timeout_seconds=remaining_review_time(deadline),
-        )
+    for group, template, rows in groups:
+        request = replace(template, timeout_seconds=remaining_review_time(deadline))
         check_context_budget(request, provider)
         with progress_step("screenplay_review"):
             result = provider.request_structured(request)
         remaining_review_time(deadline)
         with progress_step("screenplay_review_validation"):
             try:
-                output = model.model_validate(result.output.model_dump())
+                output = request.response_model.model_validate(result.output.model_dump())
+                checks = checked_results(output, rows) if gemini else [output]
+            except (ValueError, ValidationError) as error:
+                raise MalformedProviderResponseError(
+                    "Invalid screenplay review relation", raw_output=result.raw_output
+                ) from error
+            actual_model = result.model
+            for target, check in zip(group, checks, strict=True):
+                block = blocks[sources[target["id"]].block_id]
                 candidates = [
                     a
                     for a in authors
@@ -291,14 +289,9 @@ def review_scene(review: ScreenplayReview, provider: StructuredProvider) -> Scre
                         candidates, key=lambda a: not sources[a].id.startswith("intent:constraint:")
                     )
                     conflicts.append(("intent_mismatch", "conflict", [target["id"], author]))
-                elif output.craft_issue != "none":
-                    if output.craft_issue != "dialogue" or block.kind == "dialogue":
-                        craft.append(("craft", output.craft_issue, [target["id"]]))
-                actual_model = result.model
-            except (ValueError, ValidationError) as error:
-                raise MalformedProviderResponseError(
-                    "Invalid screenplay review relation", raw_output=result.raw_output
-                ) from error
+                elif check.craft_issue != "none":
+                    if check.craft_issue != "dialogue" or block.kind == "dialogue":
+                        craft.append(("craft", check.craft_issue, [target["id"]]))
     notes = []
     # Stable localized labels describe flags; generated prose cannot invent facts, numbering or fixes.
     for kind, issue, aliases in (conflicts or craft)[:6]:
@@ -316,6 +309,8 @@ def review_scene(review: ScreenplayReview, provider: StructuredProvider) -> Scre
             )
         )
     remaining_review_time(deadline)
-    return review.model_copy(
-        update={"status": "ready", "notes": notes, "question": "", "model": actual_model}
-    )
+    update = {"status": "ready", "notes": notes, "question": "", "model": actual_model}
+    if gemini:
+        update.update(provider="gemini", prompt_version=VERSION,
+                      parameters={**review.parameters, "reviewed_excerpts": len(targets), "review_groups": len(groups)})
+    return review.model_copy(update=update)
