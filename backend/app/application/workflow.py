@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, TypeVar
@@ -11,18 +11,34 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
-from app.application.ai_provider import MalformedProviderResponseError, StructuredProvider, StructuredRequest
+from app.application.ai_provider import (
+    MalformedProviderResponseError,
+    StructuredProvider,
+    StructuredRequest,
+)
 from app.application.dataset import recording_provider
-from app.application.progress import progress_step
 from app.application.knowledge_loader import KnowledgeLoader
 from app.application.language import ResponseLanguage, resolve_response_language
-from app.application.ordered_story_review import OrderedStoryReview, conflicting_cut_review, ordered_story_review_schema
-from app.application.prompt_loader import PromptLoader
-from app.application.workflow_tracing import TracedStoryProvider
-from app.application.revision_review import (
-    CardReview, DecisionCheck, GroundedDecisionCheck, feedback_messages, revision_notes, review_context,
-    compact_review_prompt, review_card_ids, validate_decision_checks, validate_feedback_for_publication,
+from app.application.ordered_story_review import (
+    OrderedStoryReview,
+    conflicting_cut_review,
+    ordered_story_review_schema,
 )
+from app.application.progress import progress_step
+from app.application.prompt_loader import PromptLoader
+from app.application.revision_review import (
+    CardReview,
+    DecisionCheck,
+    GroundedDecisionCheck,
+    compact_review_prompt,
+    feedback_messages,
+    review_card_ids,
+    review_context,
+    revision_notes,
+    validate_decision_checks,
+    validate_feedback_for_publication,
+)
+from app.application.workflow_tracing import TracedStoryProvider
 from app.core.artifacts import (
     ArtifactKind,
     ArtifactMetadata,
@@ -635,12 +651,16 @@ class StoryGenerationService:
 
 def create_story_generation_service(
     provider: StructuredProvider | None = None,
+    *,
+    prompt_overrides: Mapping[str, str] | None = None,
 ) -> StoryGenerationService:
     selected_provider = provider if provider is not None else create_provider()
     selected_provider = recording_provider(TracedStoryProvider(selected_provider))
     metadata = selected_provider.metadata
     qwen_profile = metadata.provider == "ollama" and metadata.model == "qwen2.5:3b"
-    prompt_loader = PromptLoader(variant="ollama-qwen2.5-3b" if qwen_profile else None)
+    prompt_loader = PromptLoader(
+        variant="ollama-qwen2.5-3b" if qwen_profile else None, overrides=prompt_overrides
+    )
     knowledge_loader = KnowledgeLoader()
     registry = DomainRegistry(
         [
@@ -676,7 +696,9 @@ def create_story_generation_service(
         ),
         # Compact critic trials broke intent/feedback pairing; retain its full prompt and context.
         evaluation_layer=LLMEvaluationLayer(
-            selected_provider, PromptLoader() if qwen_profile else prompt_loader, knowledge_loader
+            selected_provider,
+            PromptLoader(overrides=prompt_overrides) if qwen_profile else prompt_loader,
+            knowledge_loader,
         ),
     )
     return StoryGenerationService(harness)
@@ -1004,7 +1026,7 @@ def _observation_only(review: _TargetedRevisionReviewOutput) -> _TargetedRevisio
     directive = r"(?:^|[.!?]\s+)(?:hãy|cần|nên|phải|bổ sung|thêm|viết|please|add|write|you should)\b"
     if (selected.draft_comparison != "uncertain" or not selected.draft_quote.strip()
             or card.suggestion.casefold().rstrip(".!") in card.observation.casefold()
-            or re.search(directive, card.observation, re.I)):
+            or re.search(directive, card.observation, re.IGNORECASE)):
         return None
     # Do not change the provider response in the durable call log. Validate the
     # published view separately so findings and actionable notes stay consistent.

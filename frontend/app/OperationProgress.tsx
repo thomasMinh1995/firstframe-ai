@@ -37,7 +37,8 @@ function ProcessGroup({ group, title, index, language, finished, reading }: {
       {group.children.map(step => <li key={`${step.stage}-${step.occurrence}`} className={`process-child is-${step.status}`} data-progress-stage={step.stage} data-progress-status={step.status}>
         <span className={`process-state is-${step.status}`} aria-hidden="true">{step.status === "completed" ? "✓" : step.status === "active" ? <span className="process-spinner" /> : step.status === "failed" || step.status === "interrupted" ? "!" : "○"}</span>
         <div className="process-child-label">{copy.stages[step.stage] ?? copy.other}{step.occurrence > 1 ? ` (${step.occurrence})` : ""}
-          {step.status === "active" && <small>{ui.processing}</small>}
+          {(reading || step.status === "active") && <small aria-hidden={step.status !== "active"}
+            style={step.status === "active" ? undefined : {visibility: "hidden"}}>{ui.processing}</small>}
         </div>
         <span className="process-child-state">{step.status === "pending" ? finished ? copy.notRun : copy.waiting : step.status === "failed" ? copy.failure : step.status === "interrupted" ? ui.interrupted : copy[step.status]}</span>
       </li>)}

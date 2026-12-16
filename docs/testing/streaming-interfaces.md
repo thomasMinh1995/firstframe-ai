@@ -1,7 +1,7 @@
 # Streaming Interfaces — bằng chứng SI-01–SI-03
 
-- Ngày cập nhật: 02/11/2026. Theo dõi [issue #91](https://github.com/thomasMinh1995/firstframe-ai/issues/91), [plan](../plans/streaming-interfaces.md).
-- Runtime: `867310f65fea783e672f6263633e3417e7d762ef` trên `dev`, sau [PR #92](https://github.com/thomasMinh1995/firstframe-ai/pull/92). SI-03 ở nhánh `fix/streaming-interfaces-si03`; các kết quả dưới đây được ghi trước khi stage/commit và push theo yêu cầu tiếp theo.
+- Ngày đo lịch sử 02/11/2026. Theo dõi [issue #91](https://github.com/thomasMinh1995/firstframe-ai/issues/91) và [kế hoạch](../plans/streaming-interfaces.md).
+- Runtime tại thời điểm đo là `867310f` sau #92. SI-03 đã vào dev qua [PR #93](https://github.com/thomasMinh1995/firstframe-ai/pull/93) tại `6c181d3`. Xem [kiểm thử SI-05 ngày 09/12](streaming-interfaces-si05-2026-12-09.md) cho luồng `proposal_only=true`.
 - Phạm vi: fixture/provider giả, SQLite/dataset và profile Chrome tạm. Không gọi AI thật, chạy QA workflow toàn bộ, deploy hoặc tự đóng issue.
 - SI-03 chỉ thêm test/fixture và tài liệu; không sửa `backend/app` hoặc `frontend/app`.
 
@@ -69,4 +69,4 @@ Các file `results-*.json`, ảnh trước/sau/lỗi và logs ở `artifacts/str
 
 ## Giới hạn còn giữ nguyên
 
-Chưa chạy AI/model thật, full workflow QA, toàn bộ browser engines, thiết bị mobile/IME/VoiceOver thật, deploy hoặc pilot người dùng. Snapshot/provider/context budgets production giữ nguyên; không dùng fixture để nghiệm thu thời gian model, tiêu chí live 5 phút hoặc chất lượng sáng tác. Issue #91 chưa tự đóng; chưa tạo PR hoặc merge SI-03.
+Chưa chạy AI/model thật, full workflow QA, toàn bộ browser engines, thiết bị mobile/IME/VoiceOver thật, deploy hoặc pilot người dùng. Snapshot/provider/context budgets production giữ nguyên; không dùng fixture để nghiệm thu thời gian model, tiêu chí live 5 phút hoặc chất lượng sáng tác.

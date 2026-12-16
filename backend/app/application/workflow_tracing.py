@@ -14,9 +14,13 @@ from uuid import uuid4
 
 from pydantic_core import to_json
 
-from app.application.scene_timing import seconds_for
+from app.application.ai_provider import (
+    ProviderUnavailableError,
+    response_schema,
+    strict_json_instructions,
+)
 from app.application.film_duration import target_for
-from app.application.ai_provider import ProviderUnavailableError, response_schema, strict_json_instructions
+from app.application.scene_timing import seconds_for
 from app.application.trace_policy import allowed_endpoint, export_fields, exporter, workflow_enabled
 from app.runtime import profile, release
 
@@ -46,6 +50,44 @@ def tracing_enabled() -> bool:
     return os.getenv("FIRSTFRAME_LANGFUSE_ENABLED", "").lower() == "true"
 
 
+def _uses_proxy(url: str) -> bool:
+    from requests.utils import get_environ_proxies, select_proxy
+
+    return bool(select_proxy(url, get_environ_proxies(url)))
+
+
+def full_capture_enabled() -> bool:
+    url = os.getenv("LANGFUSE_BASE_URL", "")
+    return (
+        tracing_enabled()
+        and profile() == "local"
+        and not workflow_enabled()
+        and allowed_endpoint(url, local=True)
+        and not _uses_proxy(url)
+    )
+
+
+@contextmanager
+def workflow_trace(client, name, *, input=None, metadata=None):
+    """Scope a prompt experiment to the configured local Langfuse session."""
+    if client is None or not full_capture_enabled():
+        yield None
+        return
+    span = _start(client, name=name, input=input, metadata=metadata or {})
+    if span is None:
+        yield None
+        return
+    token = _current_trace.set(PlanTrace(client=client, span=span))
+    try:
+        yield span
+    except Exception as error:
+        update_trace(span, level="ERROR", output={"status": "failed", **_error_details(error)})
+        raise
+    finally:
+        _current_trace.reset(token)
+        _end(span)
+
+
 def workflow_client():
     global _client_to_flush
     base_url = os.getenv("LANGFUSE_BASE_URL", "")
@@ -60,9 +102,8 @@ def workflow_client():
             logger.warning("Langfuse endpoint rejected for %s", env)
             return None
         from langfuse import Langfuse
-        from requests.utils import get_environ_proxies, select_proxy
 
-        if local and select_proxy(base_url, get_environ_proxies(base_url)):
+        if local and _uses_proxy(base_url):
             logger.warning("Langfuse tracing requires a proxy bypass for the local endpoint")
             return None
         client = Langfuse(

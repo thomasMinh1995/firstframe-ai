@@ -88,6 +88,13 @@ async function plan(name,options){
    await until(()=>page.evaluate(()=>window.__si03.events.filter(e=>e.kind==='heartbeat').length),n=>n>=8);
    assert.match(await reader.getByRole('status').innerText(),/Đang góp ý/);
   }
+  const shortcut=page.getByRole('button',{name:'Đọc Story plan đã lưu',exact:true});
+  assert.equal(await shortcut.count(),1,'keyboard shortcut available while the critic runs');
+  await shortcut.focus();await page.keyboard.press('Enter');
+  assert.ok(await reader.locator('#plan-checkpoint-logline').evaluate(el=>{
+   const box=el.getBoundingClientRect(),bar=document.querySelector('.save-toolbar').getBoundingClientRect();
+   return document.activeElement===el&&box.top>=bar.bottom&&box.top<innerHeight;
+  }),'focus the logline below the toolbar');
   const handle=await reader.elementHandle(),close=reader.getByRole('button',{name:'Đóng bản đọc sớm · Xem bản đang viết và đề xuất đã lưu',exact:true});await close.focus();
   if(name==='initial-success'){
    const before=await page.evaluate(()=>scrollY);await page.keyboard.press('PageDown');
@@ -148,6 +155,36 @@ async function concurrent(late=false){
   }
   row.calls=(await state(p.id)).calls;assert.deepEqual(row.calls.map(c=>c.stage),['planning','evaluation']);row.result='passed';
  }catch(e){row.result='failed';row.error=String(e);throw e;}finally{await release(p.id);await a.context.close();}
+}
+async function saveRetryPreview(){
+ const p=await fresh({existing:true,transport:'truncate'}),{page,context,errors}=await open(p);
+ try{
+  await startPlan(page);
+  const preview=page.locator('.plan-checkpoint-reader');
+  await preview.getByRole('status').filter({hasText:'Chưa rõ kết quả góp ý'}).waitFor();
+  const handle=await preview.elementHandle();
+  await release(p.id);
+  const before=await until(()=>state(p.id),s=>s.project.plan_generations.at(-1).critic_status==='reviewed');
+  const nav=await openWorkspaceNavigation(page);
+  await nav.locator('button[aria-controls="workspace-idea"]').click();
+  const idea=p.idea+' Chất liệu riêng sau khi mất kết nối.';
+  await page.locator('#idea').fill(idea);
+  const retry=page.getByRole('button',{name:'Thử lưu lại',exact:true});
+  await retry.waitFor();
+  const checked=page.waitForResponse(r=>r.request().method()==='GET'&&r.url()===api+'/api/projects/'+p.id);
+  await retry.click();await checked;await until(()=>retry.isEnabled(),Boolean);
+  assert.equal(await page.locator('#idea').inputValue(),idea);
+  assert.equal(await handle.evaluate(el=>el.isConnected),true,'failed retry keeps the saved preview');
+  await page.getByRole('button',{name:'Đọc Story plan đã lưu',exact:true}).click();
+  await preview.locator('#plan-checkpoint-logline:focus').waitFor();
+  assert.deepEqual((await state(p.id)).project,before.project);
+  await page.locator('.save-more summary').click();page.once('dialog',dialog=>dialog.accept());
+  await page.getByRole('button',{name:'Mở lại bản đã lưu',exact:true}).click();
+  await preview.waitFor({state:'detached'});
+  assert.equal(await page.locator('#idea').inputValue(),before.project.idea);
+  assert.deepEqual((await state(p.id)).calls,before.calls);
+  assert.deepEqual(errors,[]);
+ }finally{await release(p.id);await context.close();}
 }
 async function draft(count,fault=''){
  const p=await fresh({mode:'draft',scenes:count,fault}),{page,context,errors}=await open(p);
@@ -213,6 +250,7 @@ async function draft(count,fault=''){
    ['legacy-stream',{existing:false,width:1280,transport:'legacy'}],
    ['initial-mobile-320',{existing:false,width:320}],['critic-mobile-390',{existing:false,width:390,fault:'critic_timeout'}],
   ]){if(selected(name)){await plan(name,options);console.log('PASS '+name);}}
+  if(selected('save-retry-preview')){await saveRetryPreview();console.log('PASS save retry preserves preview');}
   if(selected('two-tabs')){await concurrent();console.log('PASS two tabs preserve newer source');}
   if(selected('late-unmounted')){await concurrent(true);console.log('PASS late unmounted response');}
   if(selected('draft-2')){await draft(2);console.log('PASS draft 2');}

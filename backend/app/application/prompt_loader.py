@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from pathlib import Path
 
 from app.core.domains import DomainPlugin
@@ -10,9 +11,16 @@ class PromptNotFoundError(FileNotFoundError):
 class PromptLoader:
     """Loads and caches prompt files for the active creative domain."""
 
-    def __init__(self, domains_root: Path | None = None, *, variant: str | None = None) -> None:
+    def __init__(
+        self,
+        domains_root: Path | None = None,
+        *,
+        variant: str | None = None,
+        overrides: Mapping[str, str] | None = None,
+    ) -> None:
         self._domains_root = domains_root or Path(__file__).resolve().parents[3] / "domains"
         self._variant = variant
+        self._overrides = dict(overrides or {})
         self._cache: dict[tuple[str, str], str] = {}
 
     @property
@@ -20,6 +28,8 @@ class PromptLoader:
         return self._variant or "default"
 
     def load(self, logical_name: str, domain: DomainPlugin) -> str:
+        if logical_name in self._overrides:
+            return self._overrides[logical_name]
         domain_id = domain.metadata.domain_id
         cache_key = (domain_id, logical_name)
         if cache_key in self._cache:

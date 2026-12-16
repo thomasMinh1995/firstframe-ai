@@ -79,9 +79,18 @@ export async function importBundle(content: string, resolutions: ConflictChoices
   const body = '{"bundle":' + content + ',"resolutions":' + JSON.stringify(resolutions) + '}';
   return request("/bundle/import", {method: "POST", headers: {"Content-Type": "application/json"}, body});
 }
-export async function downloadBundle(): Promise<void> {
-  const response = await authenticatedFetch(`${datasetBase}/bundle`, {cache: "no-store"}).catch(() => {
-    throw new Error("Không kết nối được backend local.");
+export function downloadBundle(): Promise<void> {
+  return downloadDataset("bundle", "firstframe-reviewed-dataset.json");
+}
+
+export function downloadTraining(): Promise<void> {
+  return downloadDataset("training.jsonl", "approved-training.jsonl");
+}
+
+async function downloadDataset(path: "bundle" | "training.jsonl", filename: string): Promise<void> {
+  const response = await authenticatedFetch(`${datasetBase}/${path}`, {cache: "no-store"}).catch(error => {
+    if (error instanceof TypeError) throw new Error("Không kết nối được máy chủ FirstFrame.");
+    throw error;
   });
   if (!response.ok) {
     const data = await response.json().catch(() => null);
@@ -90,8 +99,8 @@ export async function downloadBundle(): Promise<void> {
   // Preserve source JSON bytes; parsing/stringifying can alter numeric fingerprints.
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement("a");
-  link.href = url; link.download = "firstframe-reviewed-dataset.json";
-  link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  link.href = url; link.download = filename;
+  try { link.click(); } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
 }
 
 export type SavedBranches = {local_token: string; branches: {

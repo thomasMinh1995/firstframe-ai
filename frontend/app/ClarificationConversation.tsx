@@ -45,7 +45,7 @@ export function ClarificationConversation({ summary, questions, answers, onChang
       </>}
       {thinking && <p role="status">FirstFrame đang đọc ý tưởng…</p>}
       <div id={`${idPrefix}clarification-complete`} tabIndex={-1} className="clarification-complete">
-        <p role="status">{questions.length
+        <p role="status">{pending > 0 && !thinking && <strong>Chờ bạn trả lời · </strong>}{questions.length
           ? `${questions.length - pending} đã quyết · ${pending} còn mở cho AI đề xuất`
           : "Đã đủ thông tin để tiếp tục."}</p>
         <div className="clarification-actions">

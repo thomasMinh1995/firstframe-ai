@@ -5,6 +5,17 @@ const base={id:'p',title:'Tên',updated_at:'now',revision:2,response_language:'v
 const draft={title:'Nguồn',logline:'Kết mở.',sections:[]},context={idea:'Ý tưởng',constraints:[],clarifications:[],pending_questions:[]};
 const s={id:randomUUID(),title:'Cảnh',action:'  Giữ khoảng trắng.  ',location:'',time:'',characters:'',goal:'',purpose:'',viewer_intent:'',keep_or_avoid:'',staging_choices:{blocking:'Chừa lối ra.'}};
 const outline={id:randomUUID(),version:1,scenes:[s],source:{id:randomUUID(),project_revision:1,version_id:'current',draft,context,response_language:'vi'}};
+require.extensions['.css']=()=>{};
+const {SceneOutlineEditor}=require(process.argv[2]+'/SceneOutlineEditor.js');
+const React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
+const savedPlan={...base,draft,updated_at:'2026-12-04T09:30:25Z',versions:[{
+ id:randomUUID(),created_at:'2026-12-03T07:15:08Z',draft:{...draft,title:'Bản trước'},
+}]};
+const picker=renderToStaticMarkup(React.createElement(SceneOutlineEditor,{project:savedPlan,saved:savedPlan}));
+assert.match(picker,/selected="">Bản đang lưu<\/option>/);
+assert.match(picker,/>Bản lịch sử 1<\/option>/);
+assert.ok(picker.includes(`<strong>${draft.title}</strong>`));
+assert.ok(picker.includes(`<time dateTime="${savedPlan.updated_at}">${new Date(savedPlan.updated_at).toLocaleString('vi-VN')}</time>`));
 (async()=>{
  const project={...base,scene_outline:outline,scene_versions:[],scene_handoff:null};
  const edit=editableProject(project);assert.deepEqual(Object.keys(edit.scene_outline).sort(),['id','scenes','version']);assert.equal('source' in edit.scene_outline,false);assert.equal('scene_versions' in edit,false);assert.equal(edit.scene_outline.scenes[0].action,s.action);
