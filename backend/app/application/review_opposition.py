@@ -3,6 +3,7 @@
 import re
 import unicodedata
 
+FINAL_QUOTE = re.compile(r'[“"]([^”"\n]+)[”"][.!?]?\s+(?:phim )?cắt (?:ngay )?sau (?:câu|lời thoại)', re.I)
 NEGATION = re.compile(
     r"\b(không|chưa|chẳng|chả|cấm|not|never|cannot|can't|mustn't|won't|forbidden)\b"
 )

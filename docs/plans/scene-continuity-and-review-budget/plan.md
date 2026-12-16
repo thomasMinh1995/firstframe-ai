@@ -251,3 +251,7 @@ Tái hiện trường hợp giữ một phần áo rồi tiếp tục giữ gầ
 Chạy `python -B -m pytest -q tests/test_continuous_support.py` trước và sau sửa. Kiểm thêm các phản ví dụ, phát lại dữ liệu đã lưu và chạy đủ các cổng chung.
 
 - Bước 15 · #352 · Nền `cb58c290165a6db36123252a9fa9903ef0d31176`. Đỏ 6/13 trên nền dev. Sau sửa đạt 13/13 và 398/398 bài liên quan. Backend đạt 3.858 bài và bỏ qua 1 bài lịch sử. Mobile 50/50.
+
+- [PR #485](https://github.com/thomasMinh1995/firstframe-ai/pull/485) · #352 · Đã tự review, 4 kiểm tra CI đạt trên `255f1f61a35343c5eb1d9da365e844f6884b0c0f`. Squash vào `dev` tại `2a52cd4e252ec7a79b5e451fef1940ed3e2276f4`.
+
+- Bước 16 · #356 · Nền `2a52cd4e252ec7a79b5e451fef1940ed3e2276f4`. Đỏ 49/85 trên nền dev. Sau sửa đạt 85/85 và 448/448 bài liên quan. Backend đạt 3.943 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.
