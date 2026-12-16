@@ -161,11 +161,44 @@ def zipper_pull_problem(actions, actor, texts):
     )
 
 
-def stopped_slider(actions, actor, texts, part):
+def _pulled_by_handle(actions, actor):
+    """An indirect grip is evidence only while both pulls refer to the same slider."""
+    if len(actions) < 3:
+        return False
+    lines = [normalized(line).rstrip(".") for line in actions[-4:]]
+    handle = r"(?:cần|tay) kéo"
+    slider = r"(?:con trượt|thanh trượt|đầu khóa)(?: khóa)?"
+    # A separate observation of the jam may sit between attempts. No other
+    # intervening sentence can carry the first grip across to the second.
+    first_index = -3
+    if len(lines) == 4 and re.fullmatch(
+            rf"{slider} (?:khựng lại|kẹt|mắc)(?: ngay)?(?: (?:ở |tại )?đoạn vải(?: gấp khúc)?)?", lines[-3]):
+        first_index = -4
+    first = re.fullmatch(
+        rf"{re.escape(actor)} (?:nắm|cầm) ({handle}) của {slider} (?:và|rồi) "
+        r"(?:kéo|giật)(?: mạnh| nhẹ)?(?: lên| xuống)?(?: phía (?:trên|dưới) mép vải)?", lines[first_index])
+    if not first:
+        return False
+    grip = first[1]
+    attempt = rf"{re.escape(actor)} (?:{HAND_USE} )?(?:kéo|giật) (?:mạnh |nhẹ )?{grip}"
+    return bool(re.fullmatch(attempt + r"(?: (?:lần (?:thứ )?(?:hai|2)|thêm một lần nữa))?", lines[-2])
+                and re.fullmatch(rf"{grip} (?:vẫn |bị )?(?:kẹt|mắc|vướng)(?: chặt)?"
+                                 r"(?: (?:vào|trong) (?:lớp |mép )?vải(?: dày)?"
+                                 r"(?: của (?:mép )?(?:va[ -]?li|túi|ba[ -]?lô))?)?", lines[-1]))
+
+
+def stopped_slider(actions, actor, texts, part=None):
     """Stronger evidence than the general cut gate, required to align a fresh proposal."""
     if not _requires_slider(actor, texts) or pull_count(actions, actor) != 2:
         return False
     pulls = list(_pull_targets(actions, actor))
+    if part is None:
+        if _pulled_by_handle(actions, actor):
+            return True
+        part = next((p for p in ("con trượt", "thanh trượt", "đầu khóa")
+                     if any(contains(t, p) for t in pulls)), None)
+        if not part:
+            return False
     same_part = rf"^(?:kéo|giật) (?:(?:mạnh|nhẹ|lại|khẽ) )*{OBJECT}{re.escape(part)}\b"
     if not pulls or not all(re.match(same_part, target) for target in pulls):
         return False
