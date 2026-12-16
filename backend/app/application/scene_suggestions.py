@@ -306,8 +306,15 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
         input_data["reserved_final_dialogue"] = quote
         response_model = create_model("SceneSuggestionWithClosingSpeaker", __base__=response_model,
                                       closing_speaker=(str, Field(min_length=1, max_length=200)))
+    instructions = PROMPT.read_text(encoding="utf-8")
+    if duration and locks and proposal.mode == "list":
+        instructions += (
+            "\nKeep the participant's action from the Story Plan if compatible with the brief. "
+            "Make simultaneous work visible. Show who steadies what as the other person works, "
+            "before either places the finished object down. Show preparation before a joint test."
+        )
     request = StructuredRequest(
-        instructions=PROMPT.read_text(encoding="utf-8"), stage="scene_generation",
+        instructions=instructions, stage="scene_generation",
         input_text=json.dumps(input_data, ensure_ascii=False), response_model=response_model,
     )
     preserved = {}
