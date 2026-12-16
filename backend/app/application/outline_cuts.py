@@ -4,6 +4,7 @@ import re
 import unicodedata
 
 from app.application.film_duration import film_duration
+from app.application.prop_location import persistent_locations
 from app.application.review_opposition import contains, normalized
 from app.application.scene_evidence import (
     HAND_USE, STOP, attempted_movement, author_observation, dependency_problem, opening_request, pull_count,
@@ -408,9 +409,15 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None):
     hand_cuts = action_cuts(locks, include_hands=True)
     if len(quotes) > 1:
         return "Brief có nhiều câu kết được khóa. Hãy chốt một câu kết trước khi sang Writer."
+    locations = persistent_locations(texts)
     for index, scene in enumerate(scenes, 1):
         if target is not None and target != index:
             continue
+        for location in locations:
+            visible = location.assess(scene.action)
+            link = (transitions or {}).get(scene.id, "")
+            if visible is False or (index == 1 and not visible) or location.assess(link) is False:
+                return f"Cảnh {index}. Giữ vị trí đã chốt trước điểm dừng: {location.state}."
         for text in texts:
             for number, who in ONLY_CAST.findall(text):
                 if (int(number) if number.isdecimal() else WORDS[number.casefold()]) == index:

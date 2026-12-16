@@ -5,6 +5,7 @@ from dataclasses import replace
 from app.application.outline_cuts import (
     CUT, NUMBERED_SCENE, STOP_BUTTON, action_cuts, author_texts, closing_quotes, cut_instructions, production_text,
 )
+from app.application.prop_location import persistent_locations
 from app.application.review_opposition import contains, normalized
 from app.application.screenplay_composition import sentences
 
@@ -123,6 +124,8 @@ def _closed_ending(ending, quote, author, completed=""):
     if (_outside(before, author) or re.search(r"\b(?:gật|lắc|đáp|trả lời|sau câu hỏi)\b", before, re.I)
             or normalized(before) in normalized(prefix)):
         before = ""
+    if any(loc.assess(before) is False for loc in persistent_locations(author)):
+        before = ""
     return " ".join(filter(None, (before, prefix + f"“{quote}”")))
 
 
@@ -133,6 +136,8 @@ def story_sections(sections, plan, context, fixed, duration):
     contents["Production Notes"] = production_text(contents["Production Notes"], context, "Vietnamese")
     if fixed or duration:
         author = list(author_texts(context))
+        for location in persistent_locations(author):
+            contents["Beginning"] = location.establish(contents["Beginning"])
         questions = closing_quotes(context)
         stops = action_cuts(cut_instructions(context), include_hands=True)
         turn = (plan.middle.turning_point or "").strip()
