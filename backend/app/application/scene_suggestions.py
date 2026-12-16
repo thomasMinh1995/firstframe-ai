@@ -22,9 +22,9 @@ from app.application.outline_cuts import (
 )
 from app.application.prop_location import persistent_locations
 from app.application.review_opposition import normalized
-from app.application.scene_evidence import restore_observation
+from app.application.scene_evidence import restore_observation, stopped_slider
 from app.application.scene_development import scene_pacing
-from app.application.short_film_beats import _split_closing, speech_cue_only
+from app.application.short_film_beats import HAND_STOPS, _split_closing, performed_hand_stop, speech_cue_only
 from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
 from app.application.scene_count import SceneCountConflict, scene_count_bounds
 
@@ -213,6 +213,31 @@ def _complete_cue(action, speaker, quote, cast=(), texts=()):
     return f"{action}: “{quote}”."
 
 
+def align_generated_hand_stop(scene, stops, author):
+    """End on the locked stop instead of depicting a subsequent release or rest."""
+    names = cast_names([scene])
+    if len(stops) != 1 or len(names) != 1 or re.search(r'[“”"‘’«»]', scene.action):
+        return
+    actor = normalized(names[0])
+    stop = re.fullmatch(
+        rf"{re.escape(actor)} (?:chịu )?((?:dừng|ngừng) tay) "
+        r"(?:vì|do) (?:khóa(?: kéo)?|con trượt|thanh trượt) (?:bị )?(?:mắc|kẹt|vướng)",
+        normalized(stops[0]))
+    if not stop:
+        return
+    lines = sentences(scene.action)
+    if len(lines) < 3 or any(performed_hand_stop(cue, line) for line in lines[:-1] for cue in HAND_STOPS):
+        return
+    release = re.fullmatch(
+        rf"{re.escape(actor)} (?:buông|thả) tay khỏi (con trượt|thanh trượt|đầu khóa)"
+        r"(?: và (?:ngồi |đứng )?(?:im lặng|lặng im|yên))?\.?", normalized(lines[-1]))
+    if not release or any(re.search(rf"\b(?:buông|thả|rời) tay (?:khỏi )?{release[1]}\b",
+                                    normalized(text)) for text in author):
+        return
+    if stopped_slider(lines[:-1], actor, author, release[1]):
+        scene.action = " ".join([*lines[:-1], f"{names[0]} {stop[1]}."])
+
+
 def _hand_action(scene, author):
     """Complete a missing instrumental verb only in new, unquoted actions."""
     def complete(match):
@@ -350,9 +375,13 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             elif attempt and cuts:
                 prepare_retry_contact(candidates, cuts, preserved)
             if language == "Vietnamese":
+                hand_cuts = action_cuts(locks, include_hands=True)
+                author = author_texts(source.source.context)
                 for index, candidate in enumerate(candidates):
                     if index not in preserved:
-                        candidate.action = _hand_action(candidate, author_texts(source.source.context))
+                        candidate.action = _hand_action(candidate, author)
+                        stops = scene_action_cuts(hand_cuts, index + 1, len(candidates))
+                        align_generated_hand_stop(candidate, stops, author)
             if candidates and 0 not in preserved:
                 for location in persistent_locations(author_texts(source.source.context)):
                     candidates[0].action = location.establish(candidates[0].action)
