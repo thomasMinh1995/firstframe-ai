@@ -18,7 +18,7 @@ PAIR = re.compile(
 STOP = re.compile(rf"(?:kết|cắt|dừng) (?:ngay )?khi {ACTOR} dừng {MOVE} {OBJECT}(\w+)\b")
 AFTER = re.compile(r"^chỉ ([\w ]+?) sau khi ([\w ]+)")
 PENDING = re.compile(r"\b(?:chưa|không|sắp|sẽ|định|chuẩn bị|muốn|nói|hỏi|chờ|dừng|để)\b")
-HAND_USE = r"dùng (?:hai tay|tay(?: kia| còn lại| trái| phải)?)"
+HAND_USE = r"dùng (?:hai tay|tay(?: kia| còn lại| trái| phải)?|(?:đầu |hai )?ngón tay(?: cái| trỏ)?)"
 ADVERB = rf"(?:(?:chậm rãi|nhẹ nhàng|khẽ|bắt đầu|vừa|liền|đã|lại|thử|{HAND_USE}|nhẹ|mạnh) )*"
 
 # A request in the opening and the following scene's explicit consent belong to different beats.
@@ -141,7 +141,7 @@ def _pull_targets(actions, actor):
                 yield re.split(r"[,;]|\b(?:rồi|và|sau đó)\b", line[start:], maxsplit=1)[0]
 
 
-def zipper_pull_problem(actions, actor, texts):
+def _requires_slider(actor, texts):
     attempts = rf"\b(?:{re.escape(actor)}|cô|anh|cậu) (?:{HAND_USE} )?(?:kéo|giật) "
     expected = re.compile(
         attempts + r"(?:(?:con trượt|thanh trượt|khóa kéo) (?:hai|2) lần\b|"
@@ -152,8 +152,33 @@ def zipper_pull_problem(actions, actor, texts):
         return False
     # An explicit instruction to move the container itself takes precedence over inference.
     source = [sentence for text in texts for sentence in sentences(text)]
-    return (not any(WRONG_PULL.match(t) for t in _pull_targets(source, actor))
-            and (pull_count(actions, actor) != 2 or any(WRONG_PULL.match(t) for t in _pull_targets(actions, actor))))
+    return not any(WRONG_PULL.match(t) for t in _pull_targets(source, actor))
+
+
+def zipper_pull_problem(actions, actor, texts):
+    return _requires_slider(actor, texts) and (
+        pull_count(actions, actor) != 2 or any(WRONG_PULL.match(t) for t in _pull_targets(actions, actor))
+    )
+
+
+def stopped_slider(actions, actor, texts, part):
+    """Stronger evidence than the general cut gate, required to align a fresh proposal."""
+    if not _requires_slider(actor, texts) or pull_count(actions, actor) != 2:
+        return False
+    pulls = list(_pull_targets(actions, actor))
+    same_part = rf"^(?:kéo|giật) (?:(?:mạnh|nhẹ|lại|khẽ) )*{OBJECT}{re.escape(part)}\b"
+    if not pulls or not all(re.match(same_part, target) for target in pulls):
+        return False
+    # The bind must still be visible after the last attempt. Do not project a
+    # previous jam onto an unrelated last beat or a subsequent successful pull.
+    line = normalized(actions[-1]).rstrip(".")
+    jam = r"(?:(?:vẫn|càng|bị) )*(?:kẹt|mắc|kẹp|vướng|dính)(?: chặt)?"
+    cloth = r"(?:mép |lớp |mảnh )?vải"
+    slider = rf"(?:{re.escape(part)}|khóa(?: kéo)?)"
+    return bool(re.fullmatch(
+        rf"(?:{slider} {jam}(?: (?:vào|trong|ở) {cloth})?|"
+        rf"{cloth} {jam} (?:vào|trong|ở) (?:rãnh (?:của )?)?{slider})"
+        r"(?: và không (?:di chuyển|nhúc nhích))?", line))
 
 
 def pull_count(actions, actor):

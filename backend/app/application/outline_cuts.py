@@ -346,7 +346,7 @@ NEXT_GESTURE = re.compile(
     r"\b(?:rồi|sau đó|tiếp đó)\b|(?:[,;]\s*|\bvà |^ (?=[A-ZĐÀ-ÖØ-ÞĂÂÊÔƠƯẠ-Ỹ]))"
     r"(?:(?:[A-ZĐÀ-ÖØ-ÞĂÂÊÔƠƯẠ-Ỹ]\w*|cô|anh|ông|bà|cậu|mẹ|cha|ba) ){0,3}"
     rf"(?:(?:{HAND_USE} )?(?<!Khóa )(?:kéo|giật)|nhìn|bước|quay|nói|đáp|hỏi|trả lời|"
-    r"thở|cười|dừng tay|buông tay|thả tay|ngẩng|cúi|gật|lắc)\b"
+    r"thở|cười|ngồi|đứng|dừng tay|buông tay|thả tay|ngẩng|cúi|gật|lắc)\b"
 )
 
 

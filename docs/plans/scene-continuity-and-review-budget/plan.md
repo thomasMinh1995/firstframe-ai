@@ -75,3 +75,37 @@ Chạy `python -B -m pytest -q tests/test_gemini_scene_review.py` trước và s
 - [PR #474](https://github.com/thomasMinh1995/firstframe-ai/pull/474) · #297 · Đã tự review, 4 kiểm tra CI đạt trên `d3088c95a2d7826ff1ff33a3d95916bec4768554`. Squash vào `dev` tại `95994d2b4b4e96372032cd00cc0d7731e645b72c`.
 
 - Bước 5 · #470 · Nền `95994d2b4b4e96372032cd00cc0d7731e645b72c`. Đỏ 29/33 bài trên nền cũ. Sau sửa đạt 33/33 và 275/275 bài liên quan. Đã kiểm phản hồi qua HTTP giả lập, API lưu kết quả, nhóm lỗi, giới hạn và dùng lại khi thử tiếp. Backend đạt 3.268 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.
+
+- [PR #475](https://github.com/thomasMinh1995/firstframe-ai/pull/475) · #470 · Đã tự review, 4 kiểm tra CI đạt trên `e1eb500974be846331cd1296ddf8cf0dd3aaed2c`. Squash vào `dev` tại `732b99a24424bc3401556884a489fab0eb527a7a`.
+
+## Kiểm lại hai lượt mới sau #475
+
+Nền `dev` tại `732b99a24424bc3401556884a489fab0eb527a7a`. Khóa kéo giữ vị trí nhưng dàn cảnh dùng cụm mô tả cách kéo, thêm hành động sau khi thả tay và bị chặn cả hai lần. Critic trích đúng 6/6 nhưng yêu cầu bổ sung cách xưng hô khi chưa chắc. Cúc áo trả trống bước ngoặt. Critic gặp HTTP 503 rồi góp ý trên chính ghi chú chờ duyệt. Hai phim chưa tới Writer. Lưu riêng cả hai lượt, không cộng điểm ở bước chưa chạy.
+
+Triển khai tuần tự 6 → 7 → 8. Chỉ mở nhánh phụ thuộc sau khi squash và xác minh SHA. Dùng lại các bước kiểm dưới đây và tiêu chí ở năm bước đầu. Chạy mới cả hai brief sau triển khai cuối, so dấu vết từng lần gửi, số lần dùng lại, số khối đã rà, điểm dừng, thứ tự, thời lượng, người nói và nội dung PDF theo metric v1. Ghi nhận riêng từ chối dịch vụ và dừng đúng để xin tác giả duyệt. Không đổi billing, không mớm lời, không xóa lượt thất bại.
+
+## 6. [#352](https://github.com/thomasMinh1995/firstframe-ai/issues/352) · Kiểm hai lần kéo và khóa đúng lúc ngừng tay
+
+`fix/verify-slider-pulls-before-hand-stop` → dev · Dự kiến 360 dòng thêm và xóa · [Phiếu 6](pr-6-body.md)
+
+Đếm thao tác qua cụm chỉ cách dùng tay, phân biệt kéo khóa với kéo va-li và kiểm người làm. Khi có bằng chứng dừng trên chính con trượt sau đủ hai lần kéo, bỏ phần ngồi chờ thừa. Giữ nguyên cảnh đúng. Chặn người sai, thiếu lần, phủ định, lần kéo mới và sai đối tượng.
+
+Chạy `python -B -m pytest -q tests/test_stopped_slider.py` trên nền trước sửa để xác nhận lỗi, sau đó kiểm các ca đối chứng và chạy lại toàn bộ kiểm thử.
+
+## 7. [#356](https://github.com/thomasMinh1995/firstframe-ai/issues/356) · Giữ đối chiếu có căn cứ khi đề xuất vượt quyền tác giả
+
+`fix/keep-evidenced-critic-checks-without-unsafe-advice` → dev · Dự kiến 380 dòng thêm và xóa · [Phiếu 7](pr-7-body.md)
+
+Tách câu gợi ý không an toàn khỏi kết luận có căn cứ. Không đổi câu hỏi chưa rõ thành yêu cầu thêm thoại. Kiểm lại đủ thẻ, trích nguyên văn và quyền tác giả. Không gửi Critic khi Story Plan còn ghi chú hệ thống yêu cầu tác giả chọn diễn biến.
+
+Chạy `python -B -m pytest -q tests/test_critic_optional_advice.py` trên nền trước sửa để xác nhận lỗi, sau đó kiểm các ca đối chứng và chạy lại toàn bộ kiểm thử.
+
+## 8. [#297](https://github.com/thomasMinh1995/firstframe-ai/issues/297) · Làm rõ phản ứng trong phần thân trước điểm dừng
+
+`fix/guide-story-turn-before-locked-actions` → dev · Dự kiến 360 dòng thêm và xóa · [Phiếu 8](pr-8-body.md)
+
+Phân biệt phản ứng có thể thực hiện bên trong hành động đã duyệt với tình tiết cần tác giả quyết định. Hướng dẫn lập kế hoạch thể hiện vai trò của người nhận trước khi thao tác kết thúc. Không chèn phản ứng sau mốc, không tự điền thay khi mô hình trả trống.
+
+Chạy `python -B -m pytest -q tests/test_story_turn_guidance.py` trên nền trước sửa để xác nhận lỗi, sau đó kiểm các ca đối chứng và chạy lại toàn bộ kiểm thử.
+
+- Bước 6 · #352 · Nền `732b99a24424bc3401556884a489fab0eb527a7a`. Đỏ 51/61 trên nền trước sửa. API lặp đề xuất rồi trả 422. Sau sửa đạt 61/61 và 343/343 bài liên quan, chỉ sinh một lần trước khi kiểm cắt trong ca API. Backend đạt 3.329 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.
