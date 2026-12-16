@@ -1,14 +1,16 @@
 "use client";
 import {useEffect,useId,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
 import {request,type Project} from './projectsApi';
 import type {ScriptScene,SceneWritingInput,ScreenplayProposal} from './screenplayTypes';
 import {ScriptSceneFields} from './ScriptSceneFields';
-import {ScreenplaySceneText} from './ScreenplayText';
+import {ScreenplayBlockText,ScreenplaySceneText} from './ScreenplayText';
 import {ScreenplayRevisionScope} from './ScreenplayRevisionScope';
 
 type RevisionTarget={kind:'scene'|'candidate'|'clarify';scene_id:string|null;message:string;affected_scene_ids:string[]};
 
-export function ScreenplayProposals({project,scene,canUse,onWrite,onInspect,onPreview,onUse,onDiscard,onUndo,onStructural,onChooseScene}: {
+export function ScreenplayProposals({project,scene,previewHost,canUse,onWrite,onInspect,onPreview,onUse,onDiscard,onUndo,onStructural,onChooseScene}: {
+  previewHost?: HTMLDivElement|null;
   project:Project;scene:ScriptScene;canUse:boolean;onWrite:(input:SceneWritingInput)=>Promise<void>;onInspect:()=>Promise<boolean>;
   onChooseScene?:(id:string)=>void;onUndo?:(id:string)=>void;onStructural?:(instructions:string)=>void;
   onPreview:(id:string,scene:ScriptScene)=>void;onUse:(id:string,scene:ScriptScene)=>void;onDiscard:(id:string)=>void;
@@ -17,6 +19,8 @@ export function ScreenplayProposals({project,scene,canUse,onWrite,onInspect,onPr
   const [blocks,setBlocks]=useState<string[]>([]),[scope,setScope]=useState<'scene'|'blocks'|'dialogue'>('scene');
   const [checked,setChecked]=useState<{revision:number;target:RevisionTarget}|null>(null),[error,setError]=useState('');
   const checkId=useRef(0);
+  const panel=useRef<HTMLElement>(null);
+  const [review,setReview]=useState<{id:string;scene:ScriptScene}|null>(null);
   const all=project.screenplay_proposals??[];
   const uncertain=sent!==null&&!all.some(p=>p.id===sent);
   const blocked=uncertain||all.length>=100||[...all,...(project.screenplay_reviews??[])].some(p=>p.status==='pending');
@@ -55,10 +59,10 @@ export function ScreenplayProposals({project,scene,canUse,onWrite,onInspect,onPr
     const request_id=crypto.randomUUID();
     setSent(request_id);
     void onWrite({request_id,target_scene_id:targetScene.id,instructions,scope:scope==='scene'?'scene':'blocks',block_ids:scope==='scene'?[]:blockIds,...(dialogueOnly?{dialogue_only:true}:{})})
-      .then(()=>{if(otherScene)onChooseScene?.(targetScene.id);});
+      .then(()=>{if(otherScene&&panel.current)onChooseScene?.(targetScene.id);});
   }
 
-  return <section className="screenplay-proposals" aria-label="FirstFrame viết thử một cảnh">
+  return <section ref={panel} className="screenplay-proposals" aria-label="FirstFrame viết thử một cảnh">
     <h3>Phương án sửa cảnh</h3>
     <p>Chọn cả cảnh hoặc các đoạn cần sửa. Bạn có thể đọc, chỉnh và quyết định dùng hay bỏ phương án.</p>
     <label htmlFor={`${id}-request`}>Bạn muốn sửa điều gì? · tùy chọn</label><textarea id={`${id}-request`} maxLength={2000} value={instructions} onChange={e=>{setInstructions(e.target.value);resetCheck();}}/>
@@ -86,18 +90,20 @@ export function ScreenplayProposals({project,scene,canUse,onWrite,onInspect,onPr
     {uncertain&&<p role="status">Chưa rõ kết quả viết thử. Kiểm tra phương án đã lưu trước khi yêu cầu lượt mới; không tự chạy lại.</p>}
     {all.length>=100&&<p role="status">Đã đủ 100 lượt viết thử; bạn vẫn tự viết và lưu được.</p>}
     {[...all].reverse().filter(p=>p.source_screenplay.id===project.screenplay?.id&&p.target_scene_id===scene.id).map(p=><Proposal key={p.id} proposal={p}
+      previewHost={previewHost} reviewed={review?.id===p.id?review.scene:null}
+      setReviewed={next=>setReview(current=>next?{id:p.id,scene:next}:current?.id===p.id?null:current)}
       value={project.pending_screenplay_previews?.[p.id]??p.preview_scene??p.scene}
       eligible={canUse&&(project.applicable_screenplay_proposal_ids??[]).includes(p.id)}
       selected={project.pending_screenplay_proposal_id===p.id} onPreview={s=>onPreview(p.id,s)} onUse={s=>onUse(p.id,s)} onDiscard={()=>onDiscard(p.id)} onUndo={onUndo?()=>onUndo(p.id):undefined}/>)}
     <p className="storage-note">Phương án mới không thay bản đang viết. Mở/đóng phần xem, chuyển cảnh và lưu không gọi lại AI. Không có điểm chứng nhận chất lượng.</p>
   </section>;
 }
-function Proposal({proposal:p,value,eligible,selected,onPreview,onUse,onDiscard,onUndo}: {
+function Proposal({proposal:p,value,eligible,selected,onPreview,onUse,onDiscard,onUndo,reviewed,setReviewed,previewHost}: {
+  reviewed:ScriptScene|null; setReviewed:(value:ScriptScene|null)=>void; previewHost?:HTMLDivElement|null;
   proposal:ScreenplayProposal;value:ScriptScene|null;eligible:boolean;selected:boolean;
   onUndo?:()=>void;onPreview:(scene:ScriptScene)=>void;onUse:(scene:ScriptScene)=>void;onDiscard:()=>void;
 }) {
   const [editing,setEditing]=useState(false);
-  const [reviewed,setReviewed]=useState<ScriptScene|null>(null);
   const reviewId=useId();
   const reviewHeading=useRef<HTMLHeadingElement>(null);
   const previewButton=useRef<HTMLButtonElement>(null);
@@ -109,10 +115,20 @@ function Proposal({proposal:p,value,eligible,selected,onPreview,onUse,onDiscard,
   const inScope=(scene:ScriptScene)=>scopedBlocks?{...scene,blocks:scene.blocks.filter(block=>scopedBlocks.includes(block.id))}:scene;
   const display=reviewed??value;
   const canConfirm=eligible&&reviewed!==null&&JSON.stringify(reviewed)===JSON.stringify(value);
+  const context=canConfirm && p.status==='ready' && !selected && <div className="scene-in-context">
+    <p role="status">Xem trước · Bản đang viết chưa thay đổi</p>
+    <h4 className="script-heading">{reviewed.heading}</h4>
+    {reviewed.blocks.map(block=><div key={block.id} data-changed={!scopedBlocks || scopedBlocks.includes(block.id)}>
+      <ScreenplayBlockText block={block}/>
+    </div>)}
+  </div>;
   const labels={pending:'đang chờ',ready:'chờ tác giả chọn',failed:'lỗi',applied:'đã dùng và lưu',discarded:'đã bỏ'};
 
   useEffect(()=>{
-    if(reviewed)reviewHeading.current?.focus();
+    if(reviewed && reviewHeading.current){
+      reviewHeading.current.focus({preventScroll:true});
+      reviewHeading.current.scrollIntoView({block:'start'});
+    }
   },[reviewed]);
 
   return <details className="screenplay-proposal" open={p.status==='ready'} onToggle={event=>{
@@ -137,6 +153,10 @@ function Proposal({proposal:p,value,eligible,selected,onPreview,onUse,onDiscard,
         <p><strong>Cảnh {sourceIndex+1} · {original?.heading||'Cảnh chưa có tiêu đề'}</strong><br/>Phạm vi · {scope}.</p>
         <p className="storage-note">Nguồn · Kịch bản phiên bản {p.source_screenplay.version}</p>
         {!canConfirm&&<p role="status">Nguồn hoặc phương án đã đổi. Quay lại và xem phần thay đổi trước khi xác nhận.</p>}
+      </>}
+      {context && <>
+        {previewHost && createPortal(context,previewHost)}
+        <details className="mobile-context"><summary>Xem trong mạch cảnh</summary>{context}</details>
       </>}
       {original&&<details key={reviewed?'review':'read'} open className="revision-before">
         <summary>Trước khi sửa · nguồn đã giữ</summary><ScreenplaySceneText scene={inScope(original)}/>

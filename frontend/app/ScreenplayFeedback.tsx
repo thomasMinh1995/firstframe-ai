@@ -49,7 +49,7 @@ function SavedFeedback({review:r,current,onNavigate,onAssess,onDiscard,onRevise,
   const sourceBlock=r.source_screenplay.scenes.find(s=>s.id===source?.scene_id)?.blocks.find(b=>b.id===source?.block_id);
   const labels={pending:'đang chờ',ready:'đã lưu góp ý',failed:'lỗi',discarded:'đã bỏ'};
   const choices:[ReviewAssessment,string][]=[['helpful','Hữu ích'],['misleading','Dẫn sai'],['uncertain','Chưa đủ căn cứ'],['dismissed','Bỏ qua']];
-  return <details className="script-review" open={r.status==='ready'}><summary>Góp ý · {labels[r.status]} · nguồn kịch bản bản {r.source_screenplay.version}</summary>
+  return <details className="script-review" data-review-id={r.id} open={r.status==='ready'}><summary>Góp ý · {labels[r.status]} · nguồn kịch bản bản {r.source_screenplay.version}</summary>
     {r.status==='ready'&&!current&&<p role="status">Góp ý thuộc nguồn trước hoặc có sửa chưa lưu; không dùng liên kết vào bản hiện tại. Nguồn cũ vẫn giữ để đối chiếu.</p>}
     {r.status==='pending'&&<p>Lượt này chưa rõ kết quả. Bỏ lượt không nhất thiết dừng model; không tự gọi lại.</p>}
     {r.error&&<p role="status">Lượt góp ý lỗi ({r.error}); bản tác giả vẫn giữ. Có thể tự sửa và lưu mà không cần nhận góp ý.</p>}
@@ -64,7 +64,7 @@ function SavedFeedback({review:r,current,onNavigate,onAssess,onDiscard,onRevise,
       const noteId=`${id}-note-${note.id}`;
       const scopeId=`${id}-scope-${note.id}`;
       const hasSuggestion=!!note.suggestion.trim();
-      return <article className="script-review-note" key={note.id} data-review-note={note.id}>
+      return <article className="script-review-note" tabIndex={-1} key={note.id} data-review-note={note.id}>
         <h4>{note.kind==='intent_mismatch'?'AI nghi có lệch ý đồ':note.kind==='craft'?'Một lựa chọn để cân nhắc':'Chưa chắc về cách hiểu'}</h4>
         <section className="script-review-part" aria-labelledby={`${noteId}-observation`}>
           <h5 id={`${noteId}-observation`}>Nhận xét</h5>

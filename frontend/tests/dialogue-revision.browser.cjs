@@ -47,7 +47,14 @@ const {randomUUID:uuid}=require('node:crypto');
     assert.deepEqual(saved.screenplay_proposals.at(-1).block_ids,[scene.blocks[1].id]);
     await proposal.getByRole('textbox').fill('Con ngồi thêm một lát.');
     await proposal.getByRole('button',{name:'Xem trước khi áp dụng',exact:true}).click();
+    const context=page.locator('.writing-preview .scene-in-context');
+    await context.waitFor();
+    assert.deepEqual(await context.locator('.script-copy').allTextContents(),
+      ['Cha vẫn giữ thư.', 'Con ngồi thêm một lát.', 'Con cứ ngồi.']);
+    assert.equal(await context.locator('[data-changed=true] .script-speaker').innerText(), 'Con gái');
+    assert.deepEqual((await req(url)).screenplay.scenes,[scene]);
     await proposal.getByRole('button',{name:'Dùng phương án và lưu'}).click();
+    await context.waitFor({state:'hidden'});
     await proposal.getByText(/đã dùng và lưu/).waitFor();
     const applied=(await req(url)).screenplay.scenes[0];
     assert.deepEqual(applied,{...scene,blocks:[scene.blocks[0],{...scene.blocks[1],text:'Con ngồi thêm một lát.'},scene.blocks[2]]});

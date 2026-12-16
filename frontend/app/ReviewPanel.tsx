@@ -2,8 +2,8 @@
 import {useEffect,useRef,useState,type ReactNode,type RefObject} from 'react';
 import {isComposingKey} from './inputEvents';
 import {revealSceneInViewport} from './sceneViewport';
-export function ReviewPanel({open,onClose,label,children,disabled=false,returnFocusTo}:{
- disabled?:boolean;open:boolean;onClose:()=>void;label:string;children:ReactNode;returnFocusTo?:RefObject<HTMLElement|null>;
+export function ReviewPanel({open,onClose,label,children,disabled=false,returnFocusTo,title}:{
+ title?:string;disabled?:boolean;open:boolean;onClose:()=>void;label:string;children:ReactNode;returnFocusTo?:RefObject<HTMLElement|null>;
 }){
  const latest=useRef({open,onClose});latest.current={open,onClose};
  const marker=useRef<HTMLSpanElement>(null);const [stageVisible,setStageVisible]=useState(false);
@@ -46,7 +46,10 @@ export function ReviewPanel({open,onClose,label,children,disabled=false,returnFo
   onKeyDownCapture={event=>{if(event.key==='Escape'&&(composing.current||isComposingKey(event))){event.preventDefault();event.stopPropagation()}}}
   onKeyDown={event=>{if(event.key==='Escape'&&!mobile&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();dismiss()}}}
   onCancel={event=>{event.preventDefault();if(!composing.current)dismiss()}}>
-  <button type="button" className="secondary review-panel-close" onClick={dismiss}>Đóng panel góp ý</button>
+  {title ? <div className="assistance-title">
+    <h3>{title}</h3>
+    <button type="button" className="secondary review-panel-close" aria-label="Đóng panel góp ý" onClick={dismiss}>×</button>
+  </div> : <button type="button" className="secondary review-panel-close" onClick={dismiss}>Đóng panel góp ý</button>}
   <div className="review-panel-body"><fieldset disabled={disabled} className="review-panel-fields">{children}</fieldset></div>
  </dialog></>;
 }

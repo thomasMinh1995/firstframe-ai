@@ -63,6 +63,12 @@ async function check(context, page, width) {
   assert.ok(await button(proof, 'Đóng nguồn góp ý').evaluate(node => node === document.activeElement));
   await page.keyboard.press('Enter');
   assert.ok(await openerProof.evaluate(node => node === document.activeElement));
+  const note = feedback.locator('.script-review-note').first();
+  await button(panel, 'Đóng panel góp ý').press('Enter');
+  await panel.waitFor({ state: 'hidden' });
+  await button(page, 'Góp ý đoạn 1').press('Enter');
+  await page.waitForFunction(() => document.activeElement?.matches('[data-review-note]'));
+  assert.ok(await note.evaluate(node => node === document.activeElement));
   await button(feedback.locator('.script-review-note').first(), 'Đề xuất cách sửa phần được trích dẫn').click();
   await button(panel, 'Xem trước khi áp dụng').first().click();
   const preview = panel.locator('.screenplay-proposal').first();
