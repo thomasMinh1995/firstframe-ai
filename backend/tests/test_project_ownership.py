@@ -95,3 +95,14 @@ def test_two_connections_can_open_the_same_legacy_store(legacy_store):
     with ThreadPoolExecutor(max_workers=2) as workers:
         reads = [workers.submit(read), workers.submit(read)]
         assert [result.result(timeout=15) for result in reads] == [original, original]
+
+
+@pytest.mark.parametrize("legacy", [True, False])
+def test_owner_lookup_uses_index_after_migration(tmp_path, legacy_store, legacy):
+    store = legacy_store[0] if legacy else ProjectStore(tmp_path / "fresh.sqlite3")
+    row = store.create(project("one"), owner_uid="alice")
+    assert store.list(owner_uid="alice") == [row]
+    assert store.list(owner_uid="bob") == []
+    with closing(sqlite3.connect(store.path)) as db:
+        query = db.execute("EXPLAIN QUERY PLAN SELECT data FROM projects WHERE owner_uid = ?", ("alice",))
+        assert "projects_owner_uid" in query.fetchone()[-1]

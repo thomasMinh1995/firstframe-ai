@@ -11,11 +11,13 @@ export function runCapabilities(run:DraftRun,candidate:Candidate|null){
  const current=!!candidate&&candidate.revision>=run.candidate_revision;
  const owned=run.adopted_revision===null;
  const resumable=['needs_input','partial','failed','interrupted'].includes(run.status);
+ const canRead=current&&!!candidate.project.screenplay?.scenes.some(s=>s.blocks.length);
  return {
+  canRead,
   canContinue:owned&&!run.cancel_requested&&resumable&&current&&run.can_continue===true,
   continueReason:resumable&&run.can_continue!==true?(run.continue_block_message??'Máy chủ chưa xác nhận có thể tiếp tục. Hãy kiểm tra tiến độ; phần đã có vẫn được giữ.'):null,
   canCancel:owned&&!run.cancel_requested&&['running','needs_input','partial','failed','interrupted'].includes(run.status),
-  canAdopt:owned&&!run.cancel_requested&&current&&['ready','partial'].includes(run.status)&&!!candidate?.project.screenplay?.scenes.some(s=>s.blocks.length),
+  canAdopt:owned&&!run.cancel_requested&&canRead&&['ready','partial'].includes(run.status),
   canEdit:owned&&current&&run.status!=='running'&&run.status!=='needs_input'&&!!candidate?.project.draft,
  };
 }

@@ -44,6 +44,13 @@ assert.match(draftReaderHeading({...run,status:'ready'},{...candidate,revision:4
 assert.match(draftReaderHeading({...run,status:'partial'},candidate),/^Nháp đã lưu một phần/);
 assert.match(draftReaderHeading({...run,adopted_revision:4},candidate),/^Nháp đã nhận/);
 const readyMarkup=renderToStaticMarkup(React.createElement(DraftWorkflow,{run:{...run,status:'ready',workflow_items:run.workflow_items.map(item=>({...item,status:'completed',children:item.children.map(child=>({...child,status:'completed'}))}))},candidate,following:true,onFollowingChange(){},onRead(){}}));
+const readingMarkup=saved=>renderToStaticMarkup(React.createElement(DraftWorkflow,{
+ run,candidate:saved,following:true,onFollowingChange(){},onRead(){},
+}));
+assert.match(readingMarkup(candidate),/data-read-opener="summary"/);
+assert.doesNotMatch(readingMarkup({...candidate,revision:2}),/data-read-opener="summary"/);
+assert.doesNotMatch(readingMarkup({revision:3,project:{screenplay:{scenes:[]}}}),/data-read-opener="summary"/);
+assert.match(readyMarkup,/Nháp AI chưa nhận/);
 assert.match(readyMarkup,/draft-workflow-current is-active/,'ready status retains its sticky anchor');
 assert.match(readyMarkup,/Đã hoàn tất 3 cảnh · Nháp đã lưu/);
 assert.match(readyMarkup,/>Đọc nháp<\/button>/);

@@ -106,6 +106,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     kind: "analyze" | "plan" | "review" | "scene-suggestions" | "scene-sketches" | "screenplay-proposals" | "screenplay-reviews"; startedAt: number; finishedAt: number | null;
   } | null>(null);
   const planning = operationTiming?.kind === "plan" && operationTiming.finishedAt === null;
+  const reviewFailed = operationTiming?.kind === "plan" && currentPlanReading?.status === "failed";
   const dirty = project !== null && saved !== null
     && JSON.stringify(editableProject(project)) !== JSON.stringify(editableProject(saved));
   const briefChanged = project !== null && saved !== null && (project.idea !== saved.idea
@@ -250,15 +251,25 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
   }, [dirty, busy, saving, saveError]);
 
-  async function run(label: string, action: () => Promise<void>, showProgress = false, {readOnly = false} = {}) {
+  function clearProgress() {
+    setPlanReading(null); setSteps([]); setOperationFailed(false); setOperationTiming(null);
+  }
+
+  async function run(label: string, action: () => Promise<void>, showProgress = false,
+    {readOnly = false, keepPreviewOnError = false} = {}) {
     if (operation.current) return;
     operation.current = true;
     if (!readOnly) autosave.setEnabled(false);
-    if (!showProgress) { streamEpoch.current++; setPlanReading(null); setSteps([]); setOperationFailed(false); setOperationTiming(null); }
+    if (!showProgress) {
+      streamEpoch.current++;
+      if (!keepPreviewOnError) clearProgress();
+    }
     setBusy(label); setError(null); setNotice(null); setLanguageSelectionRequired(false);
     try {
       if (!readOnly) { await autosave.idle(); await candidateFlush.current(); }
       await action();
+      // A rejected save must leave the last server checkpoint available for recovery.
+      if (!showProgress && keepPreviewOnError) clearProgress();
     } catch (caught) {
       setError(message(caught));
       setLanguageSelectionRequired(caught instanceof ProjectLanguageSelectionRequired);
@@ -395,6 +406,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           if (generation && generation.critic_status !== "reviewed") {
             tour.failed(tourRequest);
             setOperationFailed(true);
+            // The reader already explains the saved result. Reuse the progress row for its alert.
+            if (receivedCheckpoint && generation.critic_status === "failed") return;
             setError(generation.applied_revision === null
               ? "Đã giữ bản đề xuất; chưa có góp ý hợp lệ. Bản đang viết vẫn được giữ. Bạn có thể xem và chọn nhận bản đề xuất rồi review riêng."
               : "Đã lưu bản nháp; chưa có góp ý hợp lệ. Bạn có thể đọc, tự sửa và nhận phản hồi trên bản hiện tại mà không tạo lại.");
@@ -679,6 +692,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           </details>
           <div className="workspace-mobile-nav-slot" ref={setMobileNavigationHost} />
           <p id="save-status" role="status" tabIndex={-1}>{saving ? "Đang lưu…" : saveError ? "Chưa lưu được · Bản đang sửa vẫn được giữ" : dirty ? "Có thay đổi · Sẽ tự lưu" : "Đã lưu"}</p>
+          {visiblePlanReading && <button type="button" className="secondary" aria-controls="plan-checkpoint-logline"
+            onClick={() => openWorkspaceTarget("plan-checkpoint-logline")}>Đọc Story plan đã lưu</button>}
           {saveError && <>
             <p id="save-error" className="error" role="alert" tabIndex={-1}>{saveError}</p>
             <button type="button" aria-describedby="save-error" disabled={!!busy || saving} onClick={event => {
@@ -688,14 +703,14 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                 await persist(true);
                 setNotice("Đã lưu thay đổi.");
                 status?.focus();
-              });
+              }, false, {keepPreviewOnError: true});
             }}>Thử lưu lại</button>
           </>}
           {activeSourceTrip?.sceneId && <button type="button" className="secondary" disabled={!!busy} onClick={returnToScreenplay}>Về cảnh đang viết</button>}
           <details name="project-actions" className="save-more"><summary>Tùy chọn bản lưu</summary><div>
           <button data-tour-action="save" disabled={!!busy || saving || !dirty} onClick={() => void run("Đang lưu…", async () => {
             await persist(true); setNotice("Đã lưu thay đổi.");
-          })}>Lưu thay đổi</button>
+          }, false, {keepPreviewOnError: true})}>Lưu thay đổi</button>
           <button className="secondary" onClick={downloadBackup}>Tải bản sao JSON</button>
           <button className="secondary" disabled={!!busy || saving} onClick={() => {
             if ((dirty || saveError) && !window.confirm("Mở lại sẽ bỏ phần chưa xác nhận lưu trên màn hình. Hãy tải bản sao JSON trước nếu cần giữ. Bạn muốn mở lại bản trên máy chủ?")) return;
@@ -703,15 +718,15 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             void run("Đang mở lại bản đã lưu…", async () => {
               accept(await projectRequest(`/${project.id}`));
               setNotice("Đã mở lại bản đã lưu. Không tạo lại hoặc gọi AI.");
-            });
+            }, false, {keepPreviewOnError: true});
           }}>Mở lại bản đã lưu</button>
           </div></details>
           <details name="project-actions" className="save-project-context" key={project.id}>
             <summary title={project.title}>{project.title}</summary>
             <p>{project.title}</p>
           </details>
-          {planning && <div className="save-plan-progress">
-            <p role="status">Đang tạo Story plan</p>
+          {(planning || reviewFailed) && <div className="save-plan-progress">
+            {reviewFailed ? <p role="alert">Chưa có góp ý hợp lệ</p> : <p role="status">Đang tạo Story plan</p>}
             <button type="button" id="view-plan-progress" className="secondary" aria-controls="workspace-operation"
               onClick={() => openWorkspaceTarget("workspace-operation")}>Xem tiến độ</button>
           </div>}

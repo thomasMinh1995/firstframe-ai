@@ -98,3 +98,11 @@ Fix `fix/staging-cleanup-retain-three` → `dev` từ `e87e609dcd0a593450fda87d1
 - Dùng cùng bộ 10 test trên `cleanup.py` nguyên bản tại `e87e609` và bản sửa. Trước sửa, cả 10 test đều có lỗi, trong đó `test_prepare_blocks_before_scp_even_if_third_would_free_enough` trả 0 thay vì 1 sau khi dọn mất bản thứ ba. Sau sửa đạt 10/10. Bản ghi có thời điểm trong tương lai hoặc tệp thay đổi giữa hai lần kiểm không được thay thế bản tốt cũ.
 - Python 3.12, 3.13 và 3.15 đều đạt 59 test staging và 25 test đồng bộ. Một test Docker chạy riêng trên GitHub. Mô phỏng đạt 11 tình huống deploy, 18 lượt gọi CLI, 3.600 tổ hợp điều kiện workflow, ba deploy liên tiếp và một ngày theo đồng hồ giả. Các lượt này không tính cho #448.
 - Frontend đạt typecheck, lint, 39 bộ test và build. Bash, actionlint và ShellCheck của trình cài ghép với biến giả đều đạt. `smoke.sh` có cảnh báo SC2034 cho biến vòng lặp đã tồn tại trên dev. Không sửa workflow hoặc shell script.
+
+### Nhật ký bàn giao ngày 15/12/2026
+
+[PR #449](https://github.com/thomasMinh1995/firstframe-ai/pull/449) đã vào dev tại `25be508`. Theo bản ghi vận hành ngày 15/12, sau [#447](https://github.com/thomasMinh1995/firstframe-ai/issues/447), chế độ dọn đi cùng deploy đã được bật trên staging. Lượt kiểm lặp sau đó ghi nhận ba bản tốt `25be508`, `e87e609`, `4a04913` và không còn ứng viên dọn. Đây là số liệu lịch sử. Kiểm lại hiện trạng trước khi ra quyết định vận hành.
+
+### Bằng chứng cho [#448](https://github.com/thomasMinh1995/firstframe-ai/issues/448)
+
+Chỉ tính ba lượt deploy thật có dọn tự động sau 10:04:20 giờ Việt Nam ngày 15/12/2026. Loại lượt cài công cụ, lần chạy tay, chạy thử và mô phỏng. Với từng lượt, lưu liên kết, SHA, kết quả deploy và phục hồi, dung lượng và inode trước SCP và sau deploy, ba bản được giữ, sáu tag, tình trạng dữ liệu và kết quả HTTPS. Kiểm lần lặp không xóa thêm tài nguyên. Việc bật chế độ dọn chưa đủ để đánh dấu nghiệm thu.

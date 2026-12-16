@@ -18,6 +18,12 @@ Keep the current story-plan level of detail as the basis for validating the next
 
 The product handoff ends at screenplay export. Casting, on-set staging, shooting, editing, and post-production are a separate process with real people and actors. AI video, synthetic actors, generated footage, and production management are outside the direction. Optional author-requested reference sketches in M2 illustrate a scene; they are not generated film footage or a prerequisite for writing.
 
+### Screenwriting and scene illustrations
+
+Assess whether character choices, consequences and scene progression remain visible before the final line. Read Vietnamese dialogue aloud to check forms of address, relationship and subtext. Silence or a visible action can carry the turn. Keep the author's chosen illustration tied to its saved scene and screenplay version. Preserve a text-only PDF when images are unavailable or unwanted.
+
+See the [family film evaluation plan](plans/family-film-duration-and-story/plan.md) and [Vietnamese product scope](plans/vietnam-first-screenplay-mvp.md).
+
 ## Delivery Order and Pending Deployment/User Validation
 
 The [product plan](plans/vietnam-first-screenplay-mvp.md) and [issue #26](https://github.com/thomasMinh1995/firstframe-ai/issues/26) retain the existing product and acceptance criteria. PRs #30–#33 delivered the four MVP foundations; PR #36 delivered the approved workspace. PR #38 delivered the remaining technical #7 pairing/target/navigation work and affected tour instructions. Reuse these deliveries. Technical merge does not close #7 or establish model quality or pilot acceptance.

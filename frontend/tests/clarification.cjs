@@ -8,6 +8,8 @@ assert.doesNotMatch(render({}),/Xem lại các lựa chọn|Đồng ý/);
 const open=render({questions:['Kết ở đâu?'],answers:[''],aiSuggestions:['AI thử cảnh im lặng.']});
 assert.match(open,/Tạo story plan với phần còn để mở/);
 assert.match(open,/Gợi ý AI chưa xác nhận/);
+assert.match(open,/Chờ bạn trả lời.*0 đã quyết · 1 còn mở/);
+assert.doesNotMatch(render({questions:['Kết ở đâu?'],answers:['Trong bếp']}),/Chờ bạn trả lời/);
 assert.doesNotMatch(open,/disabled=""/);
 assert.match(open,/<textarea[^>]+id="answer-0"/);
 assert.match(render({questions:['Một câu?'],answers:[''],idPrefix:'run-a-'}),/id="run-a-answer-0"/);

@@ -10,6 +10,12 @@
 - Issue triển khai: [#26](https://github.com/thomasMinh1995/firstframe-ai/issues/26).
   Merge PR tài liệu không hoàn thành các hạng mục hoặc đóng issue triển khai.
 
+### Tiêu chí biên kịch và hình minh họa từng cảnh
+
+Khi đọc thử, ghi lại điều nhân vật muốn, quyết định, hệ quả và điều thay đổi trong quan hệ. Đối chiếu cách xưng hô, nhịp đối đáp, khoảng lặng và hành động có thể diễn. Đánh giá riêng độ tự nhiên của thoại và độ chính xác của nguồn trích dẫn. Giữ phần góp ý của AI tách khỏi nội dung tác giả đã nhận.
+
+Ảnh tác giả giữ để đọc và xuất phải khớp với nguồn cảnh đã lưu. Khi sửa kịch bản, phân biệt ảnh thuộc nguồn cũ và ảnh còn phù hợp. Giữ lựa chọn xuất PDF chỉ có chữ. Xem [lộ trình 28 bước](family-film-duration-and-story/plan.md). Tiêu chí này giữ nguyên quyết định ngày 29/11 về phạm vi pilot.
+
 ## 1. Định hướng và người dùng đầu tiên
 
 > FirstFrame giúp người Việt viết phim ngắn đầu tiên từ chất liệu của chính

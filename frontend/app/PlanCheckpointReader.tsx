@@ -40,7 +40,7 @@ export function PlanCheckpointReader({reading, onClose, firstProposal = false, o
       <PlanSourceChoices context={generation.context} />
     </>}
     <h3>{generation.draft.title}</h3>
-    <p className="preserve-lines">{generation.draft.logline}</p>
+    <p id="plan-checkpoint-logline" tabIndex={-1} className="preserve-lines">{generation.draft.logline}</p>
     {generation.draft.sections.map((section, i) => <div key={i}>
       <h3>{sectionLabels[section.title] ?? section.title}</h3>
       <p className="preserve-lines">{section.content}</p>

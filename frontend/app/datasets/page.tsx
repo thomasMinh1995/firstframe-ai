@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { datasetBase, getSample, listSamples, restoreOutputs, restoreSavedBranch, saveOutputs, saveReview, type Review, type Sample, type SampleDetail } from "../datasetApi";
+import { downloadTraining, getSample, listSamples, restoreOutputs, restoreSavedBranch, saveOutputs, saveReview, type Review, type Sample, type SampleDetail } from "../datasetApi";
 
 import SavedBranchesPanel from "./SavedBranches";
 import DatasetTransfer from "./DatasetTransfer";
@@ -73,6 +73,12 @@ export default function DatasetsPage() {
     } catch (error) { setError(message(error)); }
     finally { setSaving(false); }
   }
+  async function exportTraining() {
+    setSaving(true); setError(""); setNotice("");
+    try { await downloadTraining(); }
+    catch (error) { setError(message(error)); }
+    finally { setSaving(false); }
+  }
   async function saveOutputChanges() {
     if (!sample) return;
     setSaving(true); setError(""); setNotice("");
@@ -133,7 +139,8 @@ export default function DatasetsPage() {
       </select>
       <div className="demo-controls">
         <button className="secondary" disabled={saving || loading || dirty} onClick={() => setRefresh((n) => n + 1)}>Tải lại mẫu</button>
-        <a href={`${datasetBase}/training.jsonl`} download>Xuất JSONL đã chọn cho train</a>
+        <button type="button" className="secondary" disabled={saving || dirty || loading}
+          onClick={exportTraining}>Xuất JSONL đã chọn cho train</button>
       </div>
       <p>JSONL gồm các bước AI trong mẫu tốt đã chọn, kèm prompt, output và nguồn model.
         Đây là dữ liệu chuẩn bị; cần chia train/test theo dự án và chuyển sang định dạng provider trước khi train.</p>

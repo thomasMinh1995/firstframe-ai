@@ -4,7 +4,7 @@ const {unfinishedScriptScenes}=require(process.argv[2]+'/screenplayTypes.js');
 const {ScreenplayReading}=require(process.argv[2]+'/ScreenplayReading.js');
 const {renderToStaticMarkup}=require('react-dom/server'),React=require('react');
 const base=JSON.parse(fs.readFileSync('../docs/evaluations/m3-scene-review-qwen7b-2026-10-27/inputs.json','utf8'))[0].project;
-const selection={id:uuid(),created_at:'now',source_revision:base.revision,source_version_id:'current',screenplay:structuredClone(base.screenplay)};
+const selection={id:uuid(),created_at:'2026-10-28T09:30:25Z',source_revision:base.revision,source_version_id:'current',screenplay:structuredClone(base.screenplay)};
 const selected={...base,screenplay_selections:[selection],screenplay_handoff:selection};
 (async()=>{
  const decode=async p=>{global.fetch=async()=>new Response(JSON.stringify(p));return projectRequest('/p')};
@@ -26,6 +26,25 @@ const selected={...base,screenplay_selections:[selection],screenplay_handoff:sel
  assert.match(html,/Có sửa chưa lưu/);assert.match(html,/Chưa xuất bản|chưa xuất bản/);assert.match(html,/Kịch bản đã chọn để xuất/);
  assert.equal((html.match(/data-reading-scene=/g)||[]).length,selection.screenplay.scenes.length*2);
  assert.ok(!html.includes('<textarea'),'reader must never edit a source');
+ const current=structuredClone(base.screenplay);
+ current.source_outline.source.draft.title='Tên bản đang viết';
+ const history={id:uuid(),created_at:'2026-10-28T09:00:00Z',screenplay:{...base.screenplay,version:7}};
+ const repeated={...selection,id:uuid(),created_at:'2026-10-29T09:30:25Z'};
+ const versions=renderToStaticMarkup(React.createElement(ScreenplayReading,{...props,saved:{
+  ...selected,screenplay:current,screenplay_versions:[history],screenplay_selections:[selection,repeated],screenplay_handoff:repeated,
+ }}));
+ const [reading,pdf]=versions.split('id="workspace-export-pdf"');
+ assert.match(reading,/Đang đọc · Bản hiện tại/);
+ assert.match(reading,/>Lịch sử · Bản 7<\/option>/);
+ assert.ok(reading.includes('<strong>Tên bản đang viết</strong>'));
+ assert.ok(!pdf.includes('Tên bản đang viết'),'export details must describe the frozen PDF snapshot');
+ assert.ok(pdf.includes(new Date(repeated.created_at).toLocaleString('vi-VN')));
+ for(const i of [1,2])assert.ok(pdf.includes(`>Phiên bản ${selection.screenplay.version} · PDF ${i}</option>`));
+ const historical=renderToStaticMarkup(React.createElement(ScreenplayReading,{
+  ...props,saved:{...base,screenplay:undefined,screenplay_versions:[history]},
+ }));
+ assert.match(historical,/Đang đọc · Bản lịch sử/);
+ assert.ok(historical.includes(new Date(history.created_at).toLocaleString('vi-VN')));
  const draft=structuredClone(base);draft.screenplay.scenes[0].blocks=[];draft.screenplay.scenes[1].blocks[0].text='<script>alert(1)</script>';
  const preview=renderToStaticMarkup(React.createElement(ScreenplayReading,{...props,saved:draft}));
  assert.match(preview,/Cảnh chưa viết/);assert.match(preview,/Quay lại sửa cảnh 1/);assert.ok(!preview.includes('<script>'));assert.match(preview,/&lt;script&gt;/);

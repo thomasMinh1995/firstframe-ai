@@ -38,6 +38,9 @@ class ProjectStore:
                     if not self._has_owner_column(connection):
                         connection.execute("ALTER TABLE projects ADD COLUMN owner_uid TEXT")
                     connection.commit()
+                connection.execute(
+                    "CREATE INDEX IF NOT EXISTS projects_owner_uid ON projects(owner_uid)"
+                )
                 yield connection
         finally:
             connection.close()
