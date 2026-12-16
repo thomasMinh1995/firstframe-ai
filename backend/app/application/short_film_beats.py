@@ -12,7 +12,7 @@ from app.api.schemas.screenplays import SceneWritingResult, WrittenDialogue
 from app.application.ai_provider import StructuredRequest
 from app.application.scene_timing import seconds_for
 from app.application.film_duration import film_duration
-from app.application.review_opposition import contains, normalized
+from app.application.review_opposition import FINAL_QUOTE, contains, normalized
 from app.application.scene_count import NUMBER, WORDS
 from app.application.scene_development import (
     DIRECTION, PERFORMANCE, opening_context, performance_details, performed_seconds, scene_pacing, timed_beats,
@@ -30,7 +30,6 @@ SHORT = re.compile(r"\b(?:2|hai)\s*(?:[-–—]|đến|tới)\s*(?:3|ba)\s*phút
 NUMBERED_STOP = re.compile(rf"\bcảnh ({NUMBER})(?: chỉ có [^.!?;\n]{{1,80}}? và)? (?:dừng|kết(?: thúc)?) (?:khi|lúc|ở) ([^.!?;\n]+)", re.I)
 FINAL_ACTION_STOP = re.compile(r"^\s*(?:dừng|cắt)(?: ngay)? (?:khi|lúc|ở|tại) ([^.!?;\n]+)", re.I)
 APPROVED_CUT = re.compile(r"\b(?:cắt|dừng|kết thúc) (?:đúng |ngay )?(?:ở |tại )?(?:nhịp|mốc|hành động) cuối (?:của )?cảnh\b", re.I)
-FINAL_QUOTE = re.compile(r'[“"]([^”"\n]+)[”"][.!?]?\s+(?:phim )?cắt (?:ngay )?sau (?:câu|lời thoại)', re.I)
 HAND_STOPS = (re.compile(r"\b(?:(?:dừng|ngừng) (?:tay|lại)|khựng tay lại)\b", re.I),
               re.compile(r"\b(?:(?:thả|buông|rời) (?:nhẹ )?tay|bàn tay (?:của )?(?:\w+ ){1,3}(?:thả|buông|rời))\b", re.I))
 

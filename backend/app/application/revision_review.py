@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.application.ai_provider import MalformedProviderResponseError
+from app.application.review_opposition import FINAL_QUOTE, contains, normalized
 from app.core.artifacts import RevisionNote, RevisionTarget
 
 BROWSER_WHITESPACE = (
@@ -244,6 +245,66 @@ def _forces_dialogue(suggestion: str, context: dict) -> bool:
     return False
 
 
+_EXTEND = re.compile(
+    r"(?:(?:sau đó|hãy|nên|có nên|cần|phải|có thể|đề nghị|đề xuất|thử) )*"
+    r"(?:thêm|đặt thêm|bổ sung|chèn|cho|để|cần có|viết|kéo dài|giữ thêm|giữ (?:một )?(?:nhịp|khoảng lặng))\b"
+)
+_AFTER = re.compile(
+    r"\b(?:ngay )?sau (?:khi )?(?:(?:(?:câu|lời thoại) )?«cắt»|"
+    r"(?:câu(?: thoại| hỏi)?|lời thoại) (?:cuối(?: cùng)?|kết)\b|(?P<question>câu hỏi)\b)"
+)
+
+
+def _adds_beat(part, *, question_here, speakers, suggestion):
+    for anchor in _AFTER.finditer(part):
+        before, after = part[:anchor.start()].strip(), part[anchor.end():].strip(" ,:")
+        if re.match(r"(?:đầu|thứ|trước|khác|(?:của|ở) cảnh)\b", after):
+            continue
+        if anchor["question"]:
+            # A reference to a question may instead concern an earlier exchange.
+            owner = re.match(r"của (\w+)", after)
+            if not question_here or (owner and owner[1] not in speakers):
+                continue
+        if before:
+            if _EXTEND.match(before) and not re.search(r"\b(?:không|đừng|tránh|cắt|bỏ|xóa)\b", before):
+                return True
+        elif _EXTEND.match(after):
+            return True
+        elif (suggestion and re.match(r"(?:\w+ ){1,3}(?:gật|nhìn|đáp|bước|mỉm cười|trả lời|rời)\b", after)
+              and not re.search(r"\b(?:tránh|đừng|không|chưa|bỏ|xóa)\b", after)):
+            # The same sentence in an observation can describe an existing overrun.
+            return True
+    return False
+
+
+def _extends_final_cut(review: CardReview, context: dict) -> bool:
+    choices = [normalized(d["text"]) for d in context["decisions"]]
+    quotes = {normalized(line) for choice in choices for line in FINAL_QUOTE.findall(choice)}
+    if len(quotes) != 1:
+        return False
+    line = quotes.pop()
+    cards = {c["id"]: normalized(c["text"]) for c in context["cards"]}
+    if not any(contains(text, line) for text in cards.values()):
+        return False
+    target = cards.get(review.card_id, "")
+    question_here = line.endswith("?") and contains(target, line) and target.count("?") == 1
+    speakers = set(target.partition(line)[0].split())
+    for choice in choices:
+        if line in choice:
+            speakers.update(re.findall(r"\bdo (\w+) (?:nói|hỏi)\b", choice))
+
+    def mark(match):
+        return "«cắt»" if normalized(next(x for x in match.groups() if x)) == line else "«…»"
+
+    for suggestion, field in ((True, review.suggestion), (False, review.observation)):
+        # Mask quoted words before splitting so punctuation in the line cannot break the reference.
+        text = INLINE_QUOTE.sub(mark, normalized(field))
+        for part in re.split(r"[.!?;]+|,?\s+(?:nhưng|rồi) ", text):
+            if _adds_beat(part.strip(), question_here=question_here, speakers=speakers, suggestion=suggestion):
+                return True
+    return False
+
+
 def validate_feedback_for_publication(review: CardReview, checks: list[GroundedDecisionCheck], context: dict) -> None:
     cited = {review.card_id, review.related_card_id} - {None}
     # A comparison can quote the exact selected constraint after citing draft evidence.
@@ -260,6 +321,8 @@ def validate_feedback_for_publication(review: CardReview, checks: list[GroundedD
         if not (grounded and attributed and quote == constraint):
             raise MalformedProviderResponseError("Card review observation quotes text outside its cited draft.")
 
+    if _extends_final_cut(review, context):
+        raise MalformedProviderResponseError("A suggestion would add a beat after the author’s final cut.")
     if review.suggestion and _forces_dialogue(review.suggestion, context):
         raise MalformedProviderResponseError("A suggestion cannot require speech against the author's choice.")
     if review.comparison == "uncertain" and review.suggestion and not review.suggestion.endswith("?"):
