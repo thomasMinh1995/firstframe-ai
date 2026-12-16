@@ -41,6 +41,10 @@ class MalformedProviderResponseError(ProviderError):
         self.raw_output = raw_output
 
 
+class InvalidCompletedReview(MalformedProviderResponseError):
+    """The optional Critic returned a complete answer that failed schema validation."""
+
+
 @dataclass(frozen=True)
 class ProviderMetadata:
     provider: str
