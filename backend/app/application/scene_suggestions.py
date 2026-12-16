@@ -213,6 +213,22 @@ def _complete_cue(action, speaker, quote, cast=(), texts=()):
     return f"{action}: “{quote}”."
 
 
+def _hand_action(scene, author):
+    """Complete a missing instrumental verb only in new, unquoted actions."""
+    def complete(match):
+        if any(match[0] in text for text in author):
+            return match[0]
+        return f"{match[1]} dùng {match[2]} chạm"
+
+    action = scene.action
+    if re.search(r'[“”"‘’«»]', action):
+        return action
+    for name in cast_names([scene]):
+        action = re.sub(rf"(?:^|(?<=[.!?] ))({re.escape(name)}) ((?:ngón|bàn) tay) chạm\b",
+                        complete, action, flags=re.I)
+    return action if len(action) <= 10000 else scene.action
+
+
 def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max_scenes: int = 60) -> SceneProposal:
     source = proposal.source_outline
     language = resolve_response_language(source.source.context.idea, source.source.response_language)
@@ -333,6 +349,10 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                                    reserved_dialogue=quote)
             elif attempt and cuts:
                 prepare_retry_contact(candidates, cuts, preserved)
+            if language == "Vietnamese":
+                for index, candidate in enumerate(candidates):
+                    if index not in preserved:
+                        candidate.action = _hand_action(candidate, author_texts(source.source.context))
             if candidates and 0 not in preserved:
                 for location in persistent_locations(author_texts(source.source.context)):
                     candidates[0].action = location.establish(candidates[0].action)

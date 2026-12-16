@@ -3,7 +3,8 @@ import re
 from dataclasses import replace
 
 from app.application.outline_cuts import (
-    CUT, NUMBERED_SCENE, STOP_BUTTON, action_cuts, author_texts, closing_quotes, cut_instructions, production_text,
+    CUT, NUMBERED_SCENE, OBJECT_CLASSIFIER, PLACEMENT, STOP_BUTTON, action_cuts, author_texts,
+    closing_quotes, cut_instructions, production_text,
 )
 from app.application.prop_location import persistent_locations
 from app.application.review_opposition import contains, normalized
@@ -70,6 +71,53 @@ def _before_cut(base, beat):
 
 # Count shared work, not names or generic scene vocabulary.
 WORK = re.compile(r"\b(?:tháo|nới|gỡ|chà|khâu|xỏ|đặt|buộc|kéo|mở|đóng|trượt)\b")
+
+
+def _after_placement(line, base):
+    """Only collapse the seam between the last locked action and the first proposed response."""
+    def placement(sentence):
+        match = PLACEMENT.search(sentence)
+        if (not match or sentence[match.end():].strip(" .!")
+                or re.search(r"\b(?:lại|nữa|khác|lần|lượt|thứ hai)\b", sentence, re.I)):
+            return None
+        subject = sentence[:match.start()].strip()
+        parts = subject.split()
+        if not parts or not all(word.istitle() for word in parts[1:]):
+            return None
+        if normalized(parts[0]) in {"bà", "ông", "cô", "chú", "cậu"}:
+            names = {m[1] for m in re.finditer(rf"\b{parts[0]} (\w+)", base, re.I) if m[1].istitle()}
+            if len(names) > 1:
+                return None
+            if len(parts) == 1 and names:
+                subject += " " + next(iter(names))
+        item = OBJECT_CLASSIFIER.sub("", normalized(match[1])).removesuffix(" gọn gàng")
+        surface = normalized(match[2]).removeprefix("mặt ")
+        return normalized(subject), normalized(match[0].split()[0]), item, surface
+
+    prior = sentences(base)
+    if not prior or not (last := placement(prior[-1])):
+        return line
+    start, _, rest = line.partition(", ")
+    step = re.split(r" (?:rồi|sau đó|và) ", start, maxsplit=1)
+    next_step = placement(step[0])
+    if not next_step or next_step[:3] != last[:3]:
+        return line
+    if next_step[3] != last[3]:
+        recipient = re.fullmatch(re.escape(last[3]) + r" trước mặt (\w+)", next_step[3])
+        if not recipient or not contains(base, recipient[1]):
+            return line
+    if len(step) == 2:
+        rest = step[1] + (", " + rest if rest else "")
+    if re.fullmatch(r"chuyển từ việc [\w ]+ sang (?:một )?lời [\w ]+[.!]?", rest):
+        return ""
+    if rest and rest[0].islower():
+        if re.match(r"(?:cô|anh|chị|cậu|bà|ông|mẹ|ba|bố|cha|con|hai người)\b", rest):
+            return rest[:1].upper() + rest[1:]
+        if not re.match(r"(?:mỉm cười|cười|ngẩng|nhìn|thở|ngồi|đứng|đỡ|gật|lắc)\b", rest):
+            return line
+        actor = step[0][:PLACEMENT.search(step[0]).start()].strip()
+        return actor + " " + rest
+    return rest
 
 
 def _repeat_work(line, base):
@@ -151,7 +199,9 @@ def story_sections(sections, plan, context, fixed, duration):
         mixed = "Beginning" in fixed and "Ending" not in fixed and bool(questions)
         duplicate = False
         if mixed and turn:
-            fresh = [line for line in sentences(turn) if not _repeat_work(line, base)]
+            lines = sentences(turn)
+            lines[0] = _after_placement(lines[0], base)
+            fresh = [line for line in lines if line and not _repeat_work(line, base)]
             if fresh:
                 turn = " ".join(fresh)
             else:

@@ -167,6 +167,20 @@ def _grip_adjustment(reaction, actor, previous):
     return not match[1] or match[1] == grip[1]
 
 
+RESULT = re.compile(r"\b(?:vừa|mới|hoàn thiện|hoàn tất|không còn|không sót|hết sạch|cuối cùng)\b")
+WORK_DETAIL = re.compile(r"\b(?:sợi|đường|mũi|chân|nếp) (?:chỉ|khâu|may|thêu|cúc|gấp|nhăn)\b")
+
+
+def _established_result(reaction, known):
+    for part in re.split(r"\s+(?:rồi|sau đó|và)\s+", reaction.rstrip(".")):
+        if RESULT.search(part):
+            # A glance may show an existing result, never establish one ahead of its cause.
+            target = re.sub(r"^(?:nhìn|liếc|dõi theo|quan sát) (?:(?:xuống|vào|theo) )?", "", part)
+            if not contains(known, target):
+                return False
+    return all(contains(known, noun) for noun in WORK_DETAIL.findall(reaction))
+
+
 def _safe_reaction(sentence, here, known, addresses, setup="", previous=""):
     plain = normalized(sentence)
     if re.search(r"\b(?:đã|xong|hoàn thành|kết quả|thành công|dự định|đoán|tự nhủ|biết rằng|sắp)\b", plain):
@@ -177,6 +191,10 @@ def _safe_reaction(sentence, here, known, addresses, setup="", previous=""):
     if not actor:
         return False
     reaction = MODIFIER.sub("", plain[len(normalized(actor)) + 1:])
+    if not _established_result(reaction, known):
+        return False
+    if re.fullmatch(r"(?:nhìn|liếc|dõi theo) (?:vào )?(?:chiếc|cái) kéo\.", reaction):
+        return bool(re.search(r"\b(?:chiếc|cái) kéo\b", known, re.I))
     # "Đầu kéo khóa" is a noun only in a gaze directed at an established part.
     zipper = re.fullmatch(r"(?:nhìn|liếc|dõi theo) (?:(?:xuống|vào) )?(đầu kéo khóa(?: [\w-]+){0,2})\.", reaction)
     if zipper and contains(known, zipper[1]):
@@ -256,7 +274,6 @@ def performance_details(data, supplied, reserved):
     details = []
     previous = prior[-1] if prior else ""
     for beat, text in zip(beats, supplied, strict=True):
-        known += " " + beat["action"]
         limit = beat["reaction_slots"]
         listener = beat.get("responder")
         targets = [n for n in beat["before_cast"] if n != listener]
@@ -282,7 +299,9 @@ def performance_details(data, supplied, reserved):
                 kept.popitem()
             kept[key] = line
             answered = answered or reply
+        # lead_ins are performed before this action. Only the next beat can use its state.
         previous = beat["action"]
+        known += " " + previous
         seen.update(kept)
         detail = " ".join(kept.values())
         details.append(detail + " " if detail and len(detail) + len(beat["action"]) < 10000 else "")
