@@ -24,6 +24,7 @@ from app.application.prop_location import persistent_locations
 from app.application.review_opposition import normalized
 from app.application.scene_evidence import restore_observation, stopped_slider
 from app.application.scene_development import scene_pacing
+from app.application.shared_work import carry_support
 from app.application.short_film_beats import HAND_STOPS, _split_closing, performed_hand_stop, speech_cue_only
 from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
 from app.application.scene_count import SceneCountConflict, scene_count_bounds
@@ -394,6 +395,10 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                         candidate.action = _hand_action(candidate, author)
                         stops = scene_action_cuts(hand_cuts, index + 1, len(candidates))
                         align_generated_hand_stop(candidate, stops, author)
+                if duration and locks and len(candidates) == 2 and 1 not in preserved:
+                    middle = [s.content for s in source.source.draft.sections if s.title == "Middle"]
+                    if len(middle) == 1:
+                        carry_support(candidates[1], middle[0], quote, author)
             if candidates and 0 not in preserved:
                 for location in persistent_locations(author_texts(source.source.context)):
                     candidates[0].action = location.establish(candidates[0].action)
