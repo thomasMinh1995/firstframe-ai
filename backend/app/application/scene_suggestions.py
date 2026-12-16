@@ -2,9 +2,11 @@ import json
 import re
 from dataclasses import replace
 from pathlib import Path
+from typing import Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, Field, ValidationError, create_model
+from pydantic.json_schema import SkipJsonSchema
 
 from app.api.schemas.projects import SceneProposal
 from app.api.schemas.scenes import Scene, SuggestedScene, SceneSuggestionResult, SingleSceneSuggestionResult
@@ -260,6 +262,12 @@ def _hand_action(scene, author):
     return action if len(action) <= 10000 else scene.action
 
 
+class _DirectCutScene(SuggestedScene):
+    # No writable beat beyond a locked cut. Reject a nonempty field even if
+    # the provider returns it despite its absence from the response schema.
+    transition: SkipJsonSchema[Literal[""]] = ""
+
+
 def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max_scenes: int = 60) -> SceneProposal:
     source = proposal.source_outline
     language = resolve_response_language(source.source.context.idea, source.source.response_language)
@@ -313,12 +321,25 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
         response_model = create_model("SceneSuggestionWithClosingSpeaker", __base__=response_model,
                                       closing_speaker=(str, Field(min_length=1, max_length=200)))
     instructions = PROMPT.read_text(encoding="utf-8")
+    version = PROMPT_VERSION
     if duration and locks and proposal.mode == "list":
         instructions += (
             "\nKeep the participant's action from the Story Plan if compatible with the brief. "
             "Make simultaneous work visible. Show who steadies what as the other person works, "
             "before either places the finished object down. Show preparation before a joint test."
         )
+        if (quote and language == "Vietnamese" and bounds[0] == bounds[1] > 1
+                and provider.metadata.provider == "gemini"):
+            stops = action_cuts(locks, include_hands=True)
+            if all(len(stops.get(str(i), ())) == 1 for i in range(1, bounds[0])):
+                response_model = create_model("DirectCutList", __base__=response_model,
+                    scenes=(list[_DirectCutScene], Field(min_length=bounds[0], max_length=bounds[1])))
+                instructions += (
+                    "\nEvery scene ends at an author-locked cut. Omit transition entirely. "
+                    "Put the next entrance only in the following scene's action. "
+                    "The reserved final line will be added by the application."
+                )
+                version = "scene-suggestions-v4-direct-cuts"
         if language == "Vietnamese" and bounds == (2, 2):
             order = attempt_order(author_texts(source.source.context), requirements,
                                   action_cuts(locks, include_hands=True).get("1", []), source.source.draft.sections)
@@ -459,7 +480,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
         if not problem:
             milestone("outline_ready", attempt=attempt + 1, value=candidates)
             return proposal.model_copy(update={"scenes": candidates, "transitions": transitions,
-                "status": "ready", "model": result.model, "prompt_version": PROMPT_VERSION})
+                "status": "ready", "model": result.model, "prompt_version": version})
         milestone("cut_check", attempt=attempt + 1, status="blocked", value=candidates)
         if attempt:
             if normalized(problem) == normalized(input_data["handoff_feedback"]):
