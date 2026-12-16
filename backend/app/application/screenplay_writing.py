@@ -29,7 +29,7 @@ from app.application.screenplay_composition import (
     speaker_voices, validate_required_request,
 )
 
-PROMPT_VERSION = "screenplay-scene-v47-playable-action-time"
+PROMPT_VERSION = "screenplay-scene-v48-named-performance"
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/screenplay_scene_prompt.md"
 
 
@@ -98,7 +98,8 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
                 if issue and any(cue.search(endings[0]) for cue in HAND_STOPS):
                     raise SceneSourceConflict(issue)
                 verified_cut = not issue
-        paced = plan_short_film_scene(proposal, source, target, position, verified_cut=verified_cut)
+        paced = plan_short_film_scene(proposal, source, target, position, verified_cut=verified_cut,
+                                      named_slots=provider.metadata.provider == "gemini")
     unanswered = context.context.unanswered_questions()
     instructions = PROMPT.read_text(encoding="utf-8")
     if voices or addresses:
@@ -182,11 +183,23 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
         source_data = json.loads(request.input_text)
         optional_speech = ("dialogue" in request.response_model.model_fields
                            and not source_data["required_coordination_after_action"])
+        # A dense named schema may cost more than the positional one. Prefer retaining
+        # dialogue in either format before dropping optional context. Only send the winner.
+        named = "details" not in request.response_model.model_fields
+        variants = [(True, False)] if named else []
         if optional_speech or "opening_context" in source_data:
-            paced = plan_short_film_scene(proposal, source, target, position, verified_cut=verified_cut, optional=False)
-            request = paced.request
-            compacted = True
-            size, budget = request_context_size(request, provider)
+            if named:
+                variants.append((False, True))
+            variants.append((False, False))
+        for optional, use_names in variants:
+            candidate = plan_short_film_scene(proposal, source, target, position, verified_cut=verified_cut,
+                                              optional=optional, named_slots=use_names)
+            length, _ = request_context_size(candidate.request, provider)
+            if length < size:
+                paced, request, size = candidate, candidate.request, length
+                compacted = True
+                if size <= budget:
+                    break
     if size > budget and not (paced or composed):
         request = compact_scene_request(request, script, position)
         compacted = True
@@ -230,7 +243,9 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
                     scenes[position] = source.model_copy(update={"action": expanded})
                     return not outline_cut_problem(context.context, scenes, target=position + 1)
 
-                output = paced.render(result.output.model_dump(), preserves_cut)
+                performance = {}
+                output = paced.render(result.output.model_dump(), preserves_cut, performance)
+                parameters["performance"] = performance
             elif composed:
                 output = render_composition(request.response_model.model_validate(result.output.model_dump()), beats, language, json.loads(request.input_text))
             else:
