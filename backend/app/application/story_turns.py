@@ -7,6 +7,7 @@ from app.application.outline_cuts import (
     closing_quotes, cut_instructions, production_text,
 )
 from app.application.prop_location import persistent_locations
+from app.application.shared_work import concurrent_response, forbidden
 from app.application.review_opposition import contains, normalized
 from app.application.screenplay_composition import sentences
 
@@ -42,13 +43,8 @@ def pending_turn(draft):
         return PENDING + ". Hãy sửa phần thân trong bản đã lưu."
 
 
-def _forbidden(text, author):
-    return any(contains(text, term) for a in author for term in re.findall(
-        r"\b(?:không (?:để |cho |thêm )?|cấm |tránh )([^.!?,;]+)", normalized(a)))
-
-
 def _outside(text, author):
-    return (_forbidden(text, author) or NUMBERED_SCENE.search(text) or CUT.search(text)
+    return (forbidden(text, author) or NUMBERED_SCENE.search(text) or CUT.search(text)
             or any(not any(contains(a, normalized(event[0])) and not re.search(
                 r"\b(?:không|chưa|tránh|cấm)\b", a, re.I) for a in author)
                 for event in EXPANSION.finditer(text)))
@@ -178,6 +174,8 @@ def _with_support(base, turn, opening):
     lines = sentences(base)
     if not lines or re.search(r'[“”"?!]', turn):
         return None
+    if (response := concurrent_response(lines, turn, opening)) is not None:
+        return response
     last = lines[-1]
     joint = JOINT.search(normalized(last))
     if joint:
@@ -278,6 +276,8 @@ def story_sections(sections, plan, context, fixed, duration):
         if mixed and turn:
             if duration and len(base) + len(turn) + 12 <= 10000:
                 supported = _with_support(base, turn, fixed["Beginning"])
+                if supported and forbidden(supported, author, present=base):
+                    supported = ""
             lines = sentences(turn)
             lines[0] = _after_placement(lines[0], base)
             fresh = [line for line in lines if line and not _repeat_work(line, base)]
