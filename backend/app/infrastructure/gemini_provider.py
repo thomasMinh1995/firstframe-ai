@@ -7,6 +7,7 @@ import re
 import httpx
 
 from app.application.ai_provider import (
+    InvalidCompletedReview,
     MalformedProviderResponseError,
     MissingProviderConfigurationError,
     ProviderMetadata,
@@ -165,7 +166,6 @@ class GeminiProvider:
         return result
 
     def _parse(self, response: httpx.Response, request: StructuredRequest) -> StructuredResult:
-        text = None
         try:
             data = response.json()
             if data.get("error"):
@@ -183,8 +183,20 @@ class GeminiProvider:
                 raise ValueError
             parts = candidate["content"]["parts"]
             text = "".join(p["text"] for p in parts if not p.get("thought"))
+        except (ValueError, KeyError, TypeError, AttributeError):
+            raise MalformedProviderResponseError("Gemini returned an invalid structured response.") from None
+        try:
             output = request.response_model.model_validate_json(text)
         except (ValueError, KeyError, TypeError, AttributeError):
+            # A single, unblocked STOP with text only. Keep this adapter stopped.
+            # Drafting can proceed on an independent provider, never retry the review.
+            if (request.stage == "evaluation" and text.strip() and isinstance(parts, list)
+                    and all(set(p) <= {"text", "thought", "thoughtSignature"}
+                            and isinstance(p.get("text"), str) and isinstance(p.get("thought", False), bool)
+                            for p in parts)):
+                raise InvalidCompletedReview(
+                    "Gemini returned an invalid structured review.", raw_output=text
+                ) from None
             raise MalformedProviderResponseError(
                 "Gemini returned an invalid structured response.", raw_output=text
             ) from None

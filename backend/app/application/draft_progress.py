@@ -170,8 +170,14 @@ def confirmed_rejection(call):
     return None
 
 
+def invalid_review(call):
+    digest = call.get("invalid_review_sha256")
+    return (call.get("stage") == "evaluation" and "output" not in call and "rejection" not in call
+            and isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest) is not None)
+
+
 def unknown_call(call):
-    return "output" not in call and not confirmed_rejection(call)
+    return "output" not in call and not confirmed_rejection(call) and not invalid_review(call)
 
 
 def outline_message(run):
@@ -212,7 +218,9 @@ def continuation_block(run, config):
         "reasoning", "planning", "scene_generation", "outline_cut_review", "screenplay_generation",
     )) for c in calls):
         return "unknown_result"
-    if limits and len(calls) >= min(limits) and (run.get("call_limit_reached") or confirmed_rejection(calls[-1])):
+    if limits and len(calls) >= min(limits) and (
+        run.get("call_limit_reached") or confirmed_rejection(calls[-1]) or invalid_review(calls[-1])
+    ):
         return "call_limit"
     # A retry would replay the very same rejected responses from the durable log.
     if outline_message(run):

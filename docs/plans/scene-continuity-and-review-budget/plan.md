@@ -205,3 +205,7 @@ Tái hiện mất nhịp chuẩn bị khi con giữ vải để ba kéo và đ�
 Chạy `python -B -m pytest -q tests/test_work_response_timing.py` trước và sau sửa. Kiểm thêm các phản ví dụ, phát lại dữ liệu đã lưu và chạy đủ các cổng chung.
 
 - Bước 12 · #352 · Nền `c301fd28c94e1864e9a6aaa6577cbb3bbfe07c28`. Đỏ 30/45 trên bản nền, gồm 23 lỗi hành vi và 7 ca thiếu hàm đối chiếu. Sau sửa đạt 45/45 và 306/306 bài liên quan. Backend đạt 3.709 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.
+
+- [PR #482](https://github.com/thomasMinh1995/firstframe-ai/pull/482) · #352 · Đã tự review, 4 kiểm tra CI đạt trên `4a93a782f5b54a377610bbddbad06c20d6310340`. Squash vào `dev` tại `d2468d8f821be2b099c2a026a9c6524aa2170fa0`.
+
+- Bước 13 · #356 · Nền `d2468d8f821be2b099c2a026a9c6524aa2170fa0`. Đỏ 12/57 trên bản nền. Sau sửa đạt 57/57 và 474/474 bài liên quan. Có kiểm SQLite sau gián đoạn, lỗi 429/503, giới hạn và lọc dữ liệu trên trace. Backend đạt 3.766 bài, bỏ qua 1 bài lịch sử. Mobile 50/50.

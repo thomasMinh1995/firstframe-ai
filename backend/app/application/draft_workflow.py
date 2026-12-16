@@ -17,7 +17,9 @@ from app.api.schemas.projects import (ProjectResponse, StoryDraft, ScenePlanSour
 from app.api.schemas.story import AnalysisResponse
 from app.api.schemas.screenplays import ScriptScene
 from app.api.schemas.provenance import TextProvenance
-from app.application.ai_provider import ProviderRequestError, ProviderUnavailableError, StructuredResult
+from app.application.ai_provider import (
+    InvalidCompletedReview, ProviderRequestError, ProviderUnavailableError, StructuredResult,
+)
 from app.application.film_duration import film_duration
 from app.application.outline_cuts import outline_cut_problem
 from app.application.provenance import ai_draft, scene_fields
@@ -79,6 +81,8 @@ class RecordedProvider:
         run = self.store.get_run(self.project_id, self.run_id)
         old = next((c for c in run["calls"] if c["key"] == key and not progress.confirmed_rejection(c)), None)
         if old:
+            if progress.invalid_review(old):
+                raise InvalidCompletedReview("The saved Critic response was unusable.")
             if "output" not in old:
                 raise RuntimeError("Lần gọi AI chưa rõ kết quả; không gửi lại tự động.")
             milestone("provider_replay", status="replay", value=old["output"])
@@ -102,6 +106,17 @@ class RecordedProvider:
         self.store.change(self.project_id, self.run_id, begin)
         try:
             result = self.provider.request_structured(request)
+        except InvalidCompletedReview as error:
+            if self.metadata.provider != "gemini" or request.stage != "evaluation" or not error.raw_output:
+                raise
+            digest = sha256(error.raw_output.encode()).hexdigest()
+
+            def invalid(r):
+                r["calls"][-1]["invalid_review_sha256"] = digest
+                r["sending"] = False
+
+            self.store.change(self.project_id, self.run_id, invalid)
+            raise
         except ProviderUnavailableError as error:
             reason = error.rejection
             # Keep this attempt in the run budget. Only an explicit continue starts a new worker.
@@ -245,7 +260,8 @@ def _execute(store, project_id, run_id, providers, trace):
             if critic["status"] not in {"completed", "warning", "skipped", "unknown"}:
                 calls = [c for c in current["calls"] if c["stage"] == "evaluation"]
                 if calls:
-                    mark("plan_review", "warning", "unknown_result" if any("output" not in c for c in calls) else "review_unavailable")
+                    code = "unknown_result" if any(map(progress.unknown_call, calls)) else "review_unavailable"
+                    mark("plan_review", "warning", code)
                 else:
                     mark("plan_review", "skipped", "not_run")
         if cancelled():

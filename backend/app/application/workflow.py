@@ -463,11 +463,9 @@ class LLMEvaluationLayer(EvaluationLayer):
             elif review_context is None:
                 output = _expect_output(raw, _EvaluationOutput)
             elif not ordered and isinstance(raw, _TargetedRevisionReviewOutput):
-                review = raw
+                neutral = _observation_only(raw) if card_source else None
+                review = neutral or raw
                 output = revision_evaluation(review, review_context)
-                if card_source and (neutral := _observation_only(review)):
-                    review = neutral
-                    output = revision_evaluation(review, review_context)
                 validate_feedback_for_publication(review.reviews[0], review.decision_checks, review_context)
             else:
                 raise MalformedProviderResponseError("Card review is missing grounded decision checks.")
@@ -986,11 +984,23 @@ def revision_evaluation(review: _RevisionReviewOutput, context: dict) -> Revisio
 
 
 def _observation_only(review: _TargetedRevisionReviewOutput) -> _TargetedRevisionReviewOutput | None:
-    """After all source checks pass, omit a directive on a grounded but unresolved question."""
+    """Propose an observation without a directive. All source checks still apply before publication."""
+    if len(review.reviews) != 1:
+        return None
     card = review.reviews[0]
     if card.comparison != "uncertain" or not card.suggestion or card.suggestion.endswith("?"):
         return None
-    selected = next(check for check in review.decision_checks if check.decision_id == card.decision_id)
+    target = [check for check in review.decision_checks if check.decision_id == card.decision_id]
+    if len(target) != 1:
+        return None
+    selected = target[0]
+    # Only the discarded suggestion on this exact card may itself be uncertain.
+    for check in review.decision_checks:
+        if check.suggestion_comparison == "mismatch" or (
+            check.suggestion_comparison == "uncertain"
+            and (check is not selected or check.card_ids != [card.card_id])
+        ):
+            return None
     directive = r"(?:^|[.!?]\s+)(?:hãy|cần|nên|phải|bổ sung|thêm|viết|please|add|write|you should)\b"
     if (selected.draft_comparison != "uncertain" or not selected.draft_quote.strip()
             or card.suggestion.casefold().rstrip(".!") in card.observation.casefold()
