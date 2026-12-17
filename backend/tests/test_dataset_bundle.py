@@ -3,6 +3,7 @@ import json
 import os
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from threading import Event
 
 import pytest
@@ -97,7 +98,10 @@ def test_bundle_worker_keeps_health_responsive(portable, monkeypatch, operation,
     monkeypatch.setattr(dataset_transfer, phase, held_worker)
     with TestClient(create_app()) as client, ThreadPoolExecutor(max_workers=2) as threads:
         transfer = threads.submit(
-            client.post, path, content=raw, params={"run_id": first_id},
+            client.post,
+            path,
+            content=raw,
+            params={"run_id": first_id},
             headers={"Content-Type": "application/json"},
         )
         try:
@@ -297,6 +301,62 @@ def test_raw_content_conflicts_and_concurrent_duplicate_imports(portable, tmp_pa
     assert [response.status_code for response in responses] == [200, 200]
     assert sorted(response.json()["new_count"] for response in responses) == [0, 3]
     assert len(client.get("/api/datasets/samples").json()) == 3
+
+
+@pytest.mark.parametrize("operation", ["import", "preview"])
+@pytest.mark.parametrize("existing", [False, True], ids=["first-import", "existing-db"])
+def test_import_during_bundle_inspection(portable, tmp_path, monkeypatch, operation, existing):
+    raw, package, _, _ = portable
+    client, directory = receiver(tmp_path, monkeypatch)
+    if existing:
+        # WAL lets the writer commit while the other request holds a read snapshot.
+        ReviewStore().save("unrelated", ReviewUpdate(fingerprint="0" * 64))
+        with closing(sqlite3.connect(ReviewStore().path)) as db:
+            assert db.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+
+    read, resume = Event(), Event()
+    original = ReviewStore.reviews
+
+    def pause_after_reviews(store, *args, **kwargs):
+        reviews = original(store, *args, **kwargs)
+        if not read.is_set():
+            read.set()
+            assert resume.wait(10)
+        return reviews
+
+    monkeypatch.setattr(ReviewStore, "reviews", pause_after_reviews)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(post, client, operation, raw)
+        try:
+            assert read.wait(10)
+            assert directory.exists() == existing
+            imported = post(client, "import", raw)
+            assert imported.status_code == 200, imported.text
+            assert imported.json()["new_count"] == 3
+        finally:
+            resume.set()
+        result = pending.result(timeout=10)
+
+    assert result.status_code == 200, result.text
+    assert result.json()["conflicts"] == []
+    # Preview keeps the original snapshot. Import must recheck under the write lock.
+    assert result.json()["new_count"] == (3 if operation == "preview" else 0)
+    assert len(client.get("/api/datasets/samples").json()) == 3
+    assert client.get("/api/datasets/bundle").json()["samples"] == package["samples"]
+
+
+def test_concurrent_imports_keep_the_winning_review(portable, tmp_path, monkeypatch):
+    raw, package, _, _ = portable
+    client, _ = receiver(tmp_path, monkeypatch)
+    package["samples"][0]["review"]["feedback"] = "Different feedback"
+    bodies = [raw, encoded(package)]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda body: post(client, "import", body), bodies))
+
+    statuses = [response.status_code for response in results]
+    assert sorted(statuses) == [200, 409]
+    accepted = json.loads(bodies[statuses.index(200)])
+    assert client.get("/api/datasets/bundle").json()["samples"] == accepted["samples"]
 
 
 def test_preview_is_rechecked_and_does_not_overwrite_later_review(portable, tmp_path, monkeypatch):

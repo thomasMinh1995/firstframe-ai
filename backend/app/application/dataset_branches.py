@@ -102,7 +102,7 @@ def validate_state(state: SampleState) -> None:
 def local_states(run_id: str, connection: sqlite3.Connection | None = None) -> list[SampleState]:
     records = {
         fingerprint(record): record
-        for record in exported_values()
+        for record in exported_values(connection)
         if record.get("run_id") == run_id
     }
     store = ReviewStore()

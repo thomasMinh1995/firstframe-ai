@@ -147,25 +147,20 @@ def export_bundle() -> dict[str, Any]:
     return value
 
 
-def inspect_bundle(
-    bundle: DatasetBundle, connection: sqlite3.Connection | None = None
-) -> dict[str, Any]:
+def inspect_bundle(bundle: DatasetBundle) -> dict[str, Any]:
+    # A concurrent import must not appear between reading reviews and their history.
+    # A missing database is an empty snapshot, even if another request creates it.
+    path = ReviewStore().path
+    reader = connect_private_sqlite(path) if path.exists() else sqlite3.connect(":memory:")
+    with closing(reader), reader:
+        reader.execute("BEGIN")
+        return _inspect_bundle(bundle, reader)
+
+
+def _inspect_bundle(bundle: DatasetBundle, connection: sqlite3.Connection) -> dict[str, Any]:
     store = ReviewStore()
-    local = list(exported_values())
-    if connection is None:
-        reviews = store.reviews()
-    else:
-        has_table = connection.execute(
-            "SELECT 1 FROM sqlite_master WHERE name='reviews'"
-        ).fetchone()
-        rows = (
-            connection.execute("SELECT run_id, fingerprint, data FROM reviews").fetchall()
-            if has_table
-            else []
-        )
-        reviews = {
-            (run_id, digest): Review.model_validate_json(data) for run_id, digest, data in rows
-        }
+    local = list(exported_values(connection))
+    reviews = store.reviews(connection)
     conflicts = []
     unchanged = []
     for entry in bundle.samples:
@@ -177,12 +172,8 @@ def inspect_bundle(
             )
             continue
         current = reviews.get((run_id, entry.fingerprint))
+        versions = store._versions(connection, run_id, entry.fingerprint, current or Review())
         if current is None:
-            versions = (
-                store._versions(connection, run_id, entry.fingerprint, Review())
-                if connection is not None
-                else store.history(run_id, entry.fingerprint)
-            )
             if len(versions) > 1:
                 conflicts.append(
                     {
@@ -191,11 +182,6 @@ def inspect_bundle(
                     }
                 )
         else:
-            versions = (
-                store._versions(connection, run_id, entry.fingerprint, current)
-                if connection is not None
-                else store.history(run_id, entry.fingerprint)
-            )
             if current.model_dump(exclude={"revision", "updated_at"}) != entry.review.model_dump(
                 exclude={"revision", "updated_at"}
             ) or [v.model_dump() for v in versions] != [v.model_dump() for v in entry.history]:
@@ -265,7 +251,7 @@ def import_bundle(
     store = ReviewStore()
     with closing(connect_private_sqlite(store.path)) as connection, connection:
         connection.execute("BEGIN IMMEDIATE")
-        report = inspect_bundle(bundle, connection)
+        report = _inspect_bundle(bundle, connection)
         check_resolutions(bundle, report, resolutions)
         connection.execute(
             "CREATE TABLE IF NOT EXISTS reviews (run_id TEXT, fingerprint TEXT, data TEXT NOT NULL, PRIMARY KEY(run_id, fingerprint))"

@@ -104,15 +104,17 @@ class ReviewStore:
     def __init__(self) -> None:
         self.path = get_dataset_store().directory / "reviews.sqlite3"
 
-    def reviews(self) -> dict[tuple[str, str], Review]:
-        if not self.path.exists():
-            return {}
-        with closing(connect_private_sqlite(self.path)) as connection, connection:
-            if not connection.execute(
-                "SELECT 1 FROM sqlite_master WHERE name='reviews'"
-            ).fetchone():
+    def reviews(
+        self, connection: sqlite3.Connection | None = None
+    ) -> dict[tuple[str, str], Review]:
+        if connection is None:
+            if not self.path.exists():
                 return {}
-            rows = connection.execute("SELECT run_id, fingerprint, data FROM reviews").fetchall()
+            with closing(connect_private_sqlite(self.path)) as reader:
+                return self.reviews(reader)
+        if not connection.execute("SELECT 1 FROM sqlite_master WHERE name='reviews'").fetchone():
+            return {}
+        rows = connection.execute("SELECT run_id, fingerprint, data FROM reviews").fetchall()
         return {(run_id, digest): Review.model_validate_json(data) for run_id, digest, data in rows}
 
     @staticmethod
