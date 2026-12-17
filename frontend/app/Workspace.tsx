@@ -800,7 +800,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           </details>}
           {project.analysis && !briefChanged && <WorkspaceStage key={`${project.id}:choices:${project.analysis.artifact_id}`}
             id="workspace-choices" tourStep="choices" title={workspaceStepLabels.choices} complete={!!project.draft}
-            preview={`${project.analysis.missing_information.filter((_, i) => project.answers[i]?.trim()).length}/${project.analysis.missing_information.length} câu đã trả lời · Mở để xem hoặc sửa`}>
+            preview={project.analysis.missing_information.length===0 ? "Đã đủ thông tin để tiếp tục." :
+              `${project.analysis.missing_information.filter((_, i) => project.answers[i]?.trim()).length}/${project.analysis.missing_information.length} câu đã trả lời · Mở để xem hoặc sửa`}>
             <div>
             <ClarificationConversation key={`${project.id}:${project.analysis.artifact_id}`}
               aiSuggestions={project.analysis.ai_suggestions ?? []}

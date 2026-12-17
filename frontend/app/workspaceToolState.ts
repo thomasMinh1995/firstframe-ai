@@ -34,14 +34,24 @@ export function workspaceJourney(project:Project|null, briefChanged:boolean) {
   ];
 }
 export function workspaceNextStep(stage:string, project:Project, briefChanged:boolean, blockingRun:boolean) {
+  const noQuestions=project.analysis?.missing_information?.length===0;
   if(stage==='workspace-idea') {
     if(blockingRun)return {label:'Mở lượt tự động đang có',target:'draft-run'};
     if(!project.analysis||briefChanged)return {label:'Cùng làm rõ chất liệu',target:'analyze'};
-    return {label:`Xem các lựa chọn ở ${workspaceStepLabels.choices}`,target:'workspace-choices'};
+    const label=noQuestions?'Xem lại phần Làm rõ':`Xem các lựa chọn ở ${workspaceStepLabels.choices}`;
+    return {label,target:'workspace-choices'};
   }
-  if(stage==='workspace-choices')return project.draft
-    ?{label:`Đọc ${workspaceStepLabels.draft} đang có`,target:'workspace-draft'}
-    :{label:'Xem lựa chọn trước khi tạo khung truyện',target:'clarification-complete'};
+  if(stage==='workspace-choices') {
+    if(!project.analysis||briefChanged) return {label:'Về Chất liệu',target:'workspace-idea',
+      hint:'Xem lại chất liệu trước khi làm rõ.'};
+    if(project.draft) return {label:`Đọc ${workspaceStepLabels.draft} đang có`,target:'workspace-draft',
+      hint:'Bạn có thể đọc lại bản đã tạo hoặc tạo đề xuất mới.'};
+    if(noQuestions) return {
+      label:'Đến phần tạo khung truyện',target:'clarification-complete',
+      hint:'Ý tưởng đã đủ rõ để tạo khung truyện.'};
+    return {label:'Xem lựa chọn trước khi tạo khung truyện',target:'clarification-complete',
+      hint:'Trả lời hoặc để mở câu hỏi trước khi tạo khung truyện.'};
+  }
   if(stage==='workspace-draft')return project.draft
     ?{label:`Sang ${workspaceStepLabels.outline}`,target:'workspace-outline'}
     :{label:'Xem đề xuất đã lưu',target:'workspace-draft'};

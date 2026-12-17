@@ -33,6 +33,22 @@ assert.equal(next('idea',clarified),'workspace-choices');
 assert.equal(next('idea',planned,true),'analyze','old draft does not bypass reclarification');
 assert.equal(next('idea',saved,false,true),'draft-run','open existing run, do not request another');
 assert.equal(next('choices',clarified),'clarification-complete','navigation does not create a plan');
+const clear={...saved,analysis:{artifact_id:'a2',missing_information:[]}};
+const questions={...saved,analysis:{artifact_id:'a3',missing_information:['Mở đầu ở đâu?']}};
+const choices=(project,changed=false)=>workspaceNextStep('workspace-choices',project,changed,false);
+assert.equal(choices(clear).target,'clarification-complete');
+assert.equal(choices(clear).label,'Đến phần tạo khung truyện');
+assert.equal(choices(clear).hint,'Ý tưởng đã đủ rõ để tạo khung truyện.');
+assert.equal(choices(questions).hint,'Trả lời hoặc để mở câu hỏi trước khi tạo khung truyện.');
+assert.equal(choices(questions).label,'Xem lựa chọn trước khi tạo khung truyện');
+assert.equal(choices({...clear,draft:planned.draft}).target,'workspace-draft');
+assert.doesNotMatch(choices({...clear,draft:planned.draft}).hint,/câu hỏi/);
+assert.equal(workspaceNextStep('workspace-idea',clear,false,false).label,'Xem lại phần Làm rõ');
+assert.equal(workspaceNextStep('workspace-idea',questions,false,false).label,'Xem các lựa chọn ở Làm rõ');
+for(const step of [choices(saved),choices(clear,true)]) {
+  assert.notEqual(step.target,'clarification-complete');
+  assert.doesNotMatch(step.hint??'',/đã đủ rõ|trả lời/i);
+}
 assert.equal(next('choices'),'workspace-draft');
 assert.equal(next('draft'),'workspace-outline');
 assert.equal(next('outline',outlined),'workspace-script');

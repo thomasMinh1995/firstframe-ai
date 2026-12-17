@@ -26,8 +26,15 @@ def detect_response_language(text: str) -> str | None:
     en = [word for word in words if word in EN_WORDS]
     # Sparse shared words (French `film`, `son`) cannot establish a language.
     # Place-name tokens `Việt`, `Nam` are deliberately not Vietnamese hints.
-    if len(set(vi)) >= 2 and len(vi) > 2 * len(en) and 3 * len(vi) >= len(words):
-        return "Vietnamese"
+    if len(set(vi)) >= 2 and len(vi) > 2 * len(en):
+        if 3 * len(vi) >= len(words):
+            return "Vietnamese"
+        # Narratives may use many words outside the dictionary. Count Vietnamese
+        # spellings only with two distinct accented dictionary words as anchors.
+        accented = {word for word in vi if not word.isascii()}
+        marked = sum(1 for word in words if re.search(r"[ăđơưạ-ỹ]", word))
+        if len(accented) >= 2 and 3 * marked >= len(words):
+            return "Vietnamese"
     if len(set(en)) >= 2 and len(en) > 2 * len(vi) and 3 * len(en) >= len(words):
         return "English"
     return None

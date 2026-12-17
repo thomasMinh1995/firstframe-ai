@@ -224,7 +224,7 @@ async function checkSavedMaterialMobile(browser, width) {
     await page.goto(new URL('/workspace?project=' + project.id, endpoint).href);
     await page.getByRole('button', { name: 'Tiếp tục với Google' }).click();
     const idea = page.getByRole('textbox', { name: 'Khoảnh khắc, kỷ niệm hoặc tình huống của bạn', exact: true });
-    const next = page.getByRole('button', { name: 'Xem các lựa chọn ở Làm rõ', exact: true });
+    const next = page.getByRole('button', { name: 'Xem lại phần Làm rõ', exact: true });
     await next.waitFor();
     const bounds = await idea.evaluate(async field => {
       await document.fonts.ready;
@@ -275,6 +275,8 @@ async function checkSavedMaterialMobile(browser, width) {
     await page.keyboard.press('Enter');
     const clarification = page.locator('main[data-desktop-stage="workspace-choices"]');
     await clarification.waitFor();
+    assert.match(await clarification.locator('.workspace-next button').innerText(), /Đọc Story plan đang có/);
+    assert.doesNotMatch(await clarification.locator('.workspace-next p').textContent(), /câu hỏi/);
     assert.equal(await clarification.locator('#workspace-choices').evaluate(el => el === document.activeElement), true);
 
     async function returnToMaterial() {
