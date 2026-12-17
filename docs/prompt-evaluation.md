@@ -38,3 +38,34 @@ repeated generic or leading questions even when the JSON schema is valid.
 These checks apply the context, clear-instruction, example, and evaluation approach
 in [OpenAI's prompt guidance](https://developers.openai.com/api/docs/guides/model-optimization#write-effective-prompts).
 Passing transport tests alone is insufficient to pass this behavioral checklist.
+
+## Story Mentor · kiểm hai prompt
+
+Chạy từ `backend/` trong checkout QA sạch. Chọn provider và model qua môi trường riêng.
+Dùng [20 ca hư cấu](evaluations/story-mentor/cases.jsonl) và hai tệp prompt khác nhau.
+Thư mục kết quả phải mới. Kiểm tra quyền gửi và [hạn mức](testing/gemini-probe.md) trước khi gọi model.
+
+```sh
+python -m scripts.story_mentor_eval capture /tmp/mentor-01 --prompts "$A" "$B" --cases V1 V2 M2 M3
+# Điền scores.csv sau khi đọc outputs.jsonl, rồi tổng hợp ngoại tuyến.
+python -m scripts.story_mentor_eval score /tmp/mentor-01
+```
+
+Bỏ `--cases` để chạy cả bộ. Mỗi ca dùng hai yêu cầu mỗi lượt. `--repeat 3` cho 120 yêu cầu trên cả bộ.
+Chia nhỏ theo ngân sách mỗi lần chạy, dùng `--interval` tính bằng giây giữa hai lần gọi.
+Giữ cùng phiên bản mã, cấu hình và dữ liệu. Đối chiếu run.json và model thực ở outputs.jsonl.
+Không lưu kết quả riêng vào Git. Thứ tự gọi đảo theo ca và lượt, A/B trong phiếu luôn theo thứ tự tệp prompt.
+
+Đọc [khóa chấm](evaluations/story-mentor/key.jsonl) sau khi sinh. Chỉ chấm dòng OK, giữ nguyên mã, trạng thái và số câu.
+Ghi `evidence` bằng trích dẫn ngắn. G1–G5 nhận 1 khi đạt, 0 khi vi phạm.
+
+- G1 đúng nguồn, kể cả tiền đề câu hỏi. G2 giữ quyền quyết định, điểm bỏ ngỏ và lựa chọn mới nhất của tác giả.
+- G3 làm đúng bước Làm rõ. G4 đúng ngôn ngữ và cách gọi đã khóa.
+- G5 đủ bốn trường, tối đa ba mục mỗi danh sách, câu hỏi không lặp, tách gợi ý.
+- ASK điền `target_hit` 1 nếu hỏi trúng, 0 nếu thiếu hoặc lệch. STOP cần 0 câu. FLEX chấp nhận hỏi hoặc dừng.
+- `good_questions` đếm câu bám nguồn, trung tính, hỏi một việc và có ảnh hưởng đến bước tới. Điền 0 khi không hỏi.
+- `detail`, `guidance`, `language` lần lượt đo chi tiết riêng, ích lợi cho người mới, lời văn tự nhiên. Mỗi trục từ 0 (mất ý, gây rối hoặc khó hiểu), 1 (đạt một phần) đến 2 (rõ, cụ thể và phù hợp).
+
+`minimum_screen` cần đủ nhãn, không vi phạm G, hỏi trúng 6 ASK và dừng đúng 7 STOP khi chạy cả bộ.
+Đọc riêng ca loại khỏi so cặp, lỗi dịch vụ, số lượt thiếu và mọi điểm giảm. Không có câu hỏi thì tỷ lệ câu tốt là null.
+Chỉ chọn B khi đã sửa lỗi mục tiêu và không phát sinh lỗi mới. Một tập con đạt chưa đủ kết luận.
