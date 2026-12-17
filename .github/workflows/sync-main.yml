@@ -59,5 +59,8 @@ jobs:
     needs: preview
     if: github.event_name == 'workflow_dispatch' && inputs.confirmation != ''
     uses: ./.github/workflows/publish-main.yml
+    secrets:
+      MAIN_SYNC_TOKEN: ${{ secrets.MAIN_SYNC_TOKEN }}
+      MAIN_SYNC_BACKUP_URL: ${{ secrets.MAIN_SYNC_BACKUP_URL }}
     with:
       confirmation: ${{ inputs.confirmation }}

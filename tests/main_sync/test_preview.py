@@ -173,5 +173,8 @@ class WorkflowTest(unittest.TestCase):
         for text in ["workflow_dispatch:", "refs/heads/dev", "persist-credentials: false",
                      "fetch-depth: 0", "actions: read", "contents: read", "discover -s tests/main_sync"]:
             self.assertIn(text, source)
-        for text in [": write", "secrets.", "id-token", "ssh ", "git push", "pull_request_target"]:
+        preview, publish = source.split("\n  publish:\n")
+        self.assertNotIn("secrets", preview)
+        self.assertNotIn("secrets: inherit", publish)
+        for text in [": write", "id-token", "ssh ", "git push", "pull_request_target"]:
             self.assertNotIn(text, source)

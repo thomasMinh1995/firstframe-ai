@@ -15,7 +15,9 @@ def fixture():
     env = dict(id=31107973173, name="main-sync", can_admins_bypass=False, protection_rules=[
         dict(type="required_reviewers", reviewers=[dict(type="User", reviewer=OWNER)])])
     data = {
-        "": dict(permissions={"push": True}),
+        "/installation/repositories": dict(total_count=1, repositories=[dict(
+            id=1281908914, full_name="thomasMinh1995/firstframe-ai",
+            permissions=dict(pull=False, push=False, admin=False))]),
         "rules/branches/main?per_page=100": [dict(type=t) for t in ("deletion", "non_fast_forward", "update")],
         "environments/main-sync": env,
         "actions/runs/101/approvals": [dict(state="approved", user=OWNER, environments=[env])],
@@ -55,6 +57,28 @@ class EvidenceTest(unittest.TestCase):
         self.review["comment"] = self.issue()
         self.assertEqual(self.check(), OWNER["login"])
 
+    def test_scoped_installation_with_false_repo_role(self):
+        self.review["comment"] = self.issue()
+        role = self.data["/installation/repositories"]["repositories"][0]["permissions"]
+        self.assertFalse(role["push"])
+        self.assertFalse(role["pull"])
+        self.assertEqual(self.check(), OWNER["login"])
+
+    def test_missing_or_wrong_installation(self):
+        self.review["comment"] = self.issue()
+        scope = self.data["/installation/repositories"]
+        repo, = scope["repositories"]
+        for obj, changes in [
+            (scope, dict(total_count=2)), (scope, dict(repositories=[])),
+            (scope, dict(repositories=[repo, repo])), (repo, dict(id=42)),
+            (repo, dict(full_name="another/repo")), (repo["permissions"], dict(admin=True)),
+        ]:
+            with self.subTest(changes=changes), patch.dict(obj, changes), self.assertRaises(ValueError):
+                self.check()
+        with patch.dict(self.data), self.assertRaises((KeyError, ValueError)):
+            del self.data["/installation/repositories"]
+            self.check()
+
     def test_binding_and_expiry(self):
         for args in [(102, OLD, DEV, TAG), (101, DEV, OLD, TAG), (101, OLD, DEV, TAG[:-1]+"2")]:
             self.review["comment"] = self.issue(*args)
@@ -76,7 +100,7 @@ class EvidenceTest(unittest.TestCase):
             (self.data["environments/main-sync"], "can_admins_bypass", True),
             (self.data["environments/main-sync"], "id", 42),
             (self.data, "actions/runs/101/approvals", [self.review, self.review]),
-            (self.data[""]["permissions"], "push", False),
+            (self.data["/installation/repositories"], "total_count", 0),
             (self.data, "rules/branches/main?per_page=100", []),
             (self.data["rulesets/29775028"], "bypass_actors", [APP]),
             (self.data["rulesets/29775028"], "rules", []),

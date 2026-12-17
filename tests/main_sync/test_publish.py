@@ -1,5 +1,6 @@
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -92,6 +93,57 @@ class TransactionTest(unittest.TestCase):
         self.assertEqual(receipt["approved_by"], "thomasMinh1995")
         self.assertIn(self.dev + "\trefs/heads/main", self.refs())
         self.assertIn(receipt["oid"] + "\trefs/tags/" + self.tag, self.refs())
+
+    def test_read_only_git_stops_at_dry_run(self):
+        before = self.refs()
+        real_git, pushes = self.bot.git, []
+
+        def read_only(*args):
+            if "push" in args:
+                pushes.append(args)
+                if "--dry-run" in args:
+                    raise subprocess.CalledProcessError(128, "git push")
+            return real_git(*args)
+
+        with patch.object(self.bot, "git", read_only), self.assertRaises(ValueError):
+            self.publish()
+        self.assertEqual(len(pushes), 1)
+        self.assertIn("--dry-run", pushes[0])
+        self.assertEqual(before, self.refs())
+
+    def test_dry_run_matches_single_atomic_write(self):
+        before = self.refs()
+        real_git, pushes = self.bot.git, []
+
+        def observe(*args):
+            if "push" in args:
+                self.assertEqual(before, self.refs())
+                pushes.append(args)
+            return real_git(*args)
+
+        with patch.object(self.bot, "git", observe):
+            receipt = self.publish()
+        probe, write = pushes
+        self.assertIn("--dry-run", probe)
+        self.assertIn("--atomic", write)
+        self.assertEqual(tuple(a for a in probe if a != "--dry-run"), write)
+        self.assertEqual(write[-2:], (self.dev + ":refs/heads/main", receipt["oid"] + ":refs/tags/" + TAG))
+
+    def test_dev_moves_between_probe_and_transaction(self):
+        real_git = self.bot.git
+
+        def advance(*args):
+            output = real_git(*args)
+            if "--dry-run" in args:
+                self.commit()
+                git("push", str(self.remote), "dev")
+            return output
+
+        with patch.object(self.bot, "git", advance), self.assertRaises(ValueError):
+            self.publish()
+        self.assertIn(self.old + "\trefs/heads/main", self.refs())
+        self.assertIn(self.dev + "\trefs/heads/dev", self.refs())
+        self.assertNotIn("refs/tags/", self.refs())
 
     def test_remote_rejects_one_ref(self):
         before = self.refs()
@@ -212,17 +264,69 @@ class WorkflowTest(unittest.TestCase):
         data = fixture()
         review = data["actions/runs/101/approvals"][0]
         review["comment"] = attest(data.__getitem__, 101, OLD, DEV, PROPOSAL)
-        permissions = data[""]["permissions"]
+        permissions = data["/installation/repositories"]["repositories"][0]["permissions"]
         policy = data["rulesets/29775028"]
         with patch.object(bot, "api", data.__getitem__), patch.dict(os.environ, GITHUB_RUN_ATTEMPT="1"):
             self.assertEqual(bot.authorize(101, OLD, DEV, PROPOSAL), "thomasMinh1995")
             with patch.dict(os.environ, GITHUB_RUN_ATTEMPT="2"), self.assertRaises(ValueError):
                 bot.authorize(101, OLD, DEV, PROPOSAL)
-            for target, change in [(permissions, dict(push=False)), (review, dict(state="rejected")),
+            for target, change in [(permissions, dict(admin=True)), (review, dict(state="rejected")),
                                    (policy, dict(bypass_actors=[1])), (policy, dict(rules=[])),
                                    (data, {"rules/branches/main?per_page=100": []})]:
                 with patch.dict(target, change), self.assertRaises(ValueError):
                     bot.authorize(101, OLD, DEV, PROPOSAL)
+
+    def test_installation_endpoint_is_not_repository_relative(self):
+        from deploy import main_sync
+        with patch.object(main_sync, "command", return_value=(0, "{}")) as call:
+            main_sync.api("/installation/repositories")
+        call.assert_called_once_with("gh", "api", "/installation/repositories")
+
+    def test_git_ignores_preconfigured_helpers(self):
+        from deploy import publish_main as bot
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            gh = root / "gh"
+            gh.write_text("#!/bin/sh\nprintf 'username=fixture-app\\npassword=fixture\\n'\n")
+            gh.chmod(0o700)
+            (root / ".gitconfig").write_text("[credential]\n    helper = !echo quit=1\n")
+            with patch.dict(os.environ, {"HOME": folder, "PATH": folder + os.pathsep + os.environ["PATH"],
+                                          "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}, clear=True):
+                bot.configure_git()
+                result = subprocess.run(["git", "credential", "fill"], cwd=folder, capture_output=True,
+                                        input="protocol=https\nhost=github.com\n\n", text=True, timeout=10)
+                self.assertEqual(result.returncode, 0)
+                self.assertIn("username=fixture-app", result.stdout)
+
+    def test_named_secrets_only_in_protected_job(self):
+        source = Path(".github/workflows/sync-main.yml").read_text()
+        gate = Path(".github/workflows/publish-main.yml").read_text()
+        publish = source.split("\n  publish:\n")[1]
+        tokens = {"MAIN_SYNC_TOKEN": "GH_TOKEN", "MAIN_SYNC_BACKUP_URL": "BACKUP_URL"}
+        self.assertIn("uses: ./.github/workflows/publish-main.yml", publish)
+        self.assertIn("inputs.confirmation != ''", publish)
+        self.assertIn("github.event_name == 'workflow_dispatch'", publish)
+        self.assertIn("\n    secrets:\n", publish)
+        self.assertEqual(publish.count("secrets."), len(tokens))
+        self.assertEqual(gate.count("secrets."), len(tokens))
+        for secret, variable in tokens.items():
+            expr = "${{ secrets." + secret + " }}"
+            self.assertIn(f"      {secret}: {expr}\n", publish)
+            self.assertIn(f"      {secret}:\n", gate.split("\npermissions:")[0])
+            self.assertIn(f"          {variable}: {expr}\n", gate.split("environment: main-sync")[1])
+
+    def test_missing_settings_report_names_only(self):
+        from deploy import publish_main as bot
+        result = subprocess.run([sys.executable, "-B", "-m", "deploy.publish_main"],
+                                env={"GH_TOKEN": "", "BACKUP_URL": "sensitive-fixture"},
+                                capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("sensitive-fixture", result.stderr + result.stdout)
+        self.assertIn("MAIN_SYNC_TOKEN", result.stderr)
+        with patch.dict(os.environ, BACKUP_URL="", BACKUP_SHA256="a"*64), \
+                patch.object(bot, "command") as curl, self.assertRaisesRegex(SystemExit, "MAIN_SYNC_BACKUP_URL"):
+            bot.download(Path("."))
+        curl.assert_not_called()
 
     def test_separate_guarded_job(self):
         source = Path(".github/workflows/sync-main.yml").read_text()
