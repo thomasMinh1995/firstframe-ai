@@ -31,6 +31,46 @@
 }
 .intro .tour-notice :focus-visible { outline-color: var(--focus); }
 
+#workspace-guide {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 24px;
+  padding: 16px 24px;
+  background: var(--panel);
+  color: var(--foreground);
+  border-radius: var(--radius);
+  font-size: 14px;
+  line-height: 1.6;
+}
+#workspace-guide .guide-heading {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 40px;
+  font-size: 13px;
+  color: var(--accent);
+}
+#workspace-guide svg { background: var(--indigo); border-radius: 8px; padding: 5px; width: 30px; height: 30px; }
+#workspace-guide h2 { font: 700 18px/1.4 var(--font-interface); margin: 0 0 4px; }
+#workspace-guide p { margin: 0; max-width: 72ch; }
+#workspace-guide button { font-size: 13px; padding: 10px 14px; min-height: 44px; }
+#workspace-guide .guide-close { position: absolute; top: 8px; right: 8px; font-size: 24px; line-height: 1; width: 44px; background: transparent; }
+#workspace-guide .guide-actions, #workspace-guide .guide-questions { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+#workspace-guide .guide-questions { grid-column: 1 / -1; column-gap: 24px; }
+#workspace-guide summary { padding: 10px 0; margin: 0; color: var(--accent); min-height: 44px; }
+#workspace-guide :focus-visible, .story-workspace .workspace-content .guide-highlight:focus {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+@media (max-width: 960px) {
+  #workspace-guide { grid-template-columns: minmax(0, 1fr); padding: 14px 16px 10px; }
+}
+
 .story-workspace .save-toolbar {
   top: 0;
   border-width: 0 0 1px;

@@ -13,6 +13,7 @@ async function check(browser, width) {
   const dialog = page.getByRole('dialog');
   const click = name => dialog.getByRole('button', {name, exact: true}).click();
   await page.getByRole('button', {name: 'Hướng dẫn sử dụng', exact: true}).click();
+  await page.getByRole('button', {name: 'Xem tour 7 bước'}).click();
   for (const [i, title] of titles.entries()) {
     await dialog.getByText(`Bước ${i + 1}/7`, {exact: true}).waitFor();
     assert.equal(await dialog.getByRole('heading').innerText(), title);
@@ -48,6 +49,7 @@ async function checkClarificationPractice(browser, width) {
     const planCalls = () => mock.calls.filter(call => call.method === 'POST' && call.pathname.endsWith('/plan/stream'));
 
     await button('Bắt đầu hướng dẫn').click();
+    await button('Xem tour 7 bước').click();
     await practice();
     await page.locator('[data-tour="new-project"]').click();
     await resume().click();
