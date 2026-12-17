@@ -2,6 +2,7 @@
 
 import json
 import os
+import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
@@ -21,19 +22,25 @@ def dataset_directories() -> list[Path]:
     )
 
 
-def exported_values() -> Iterator[dict[str, Any]]:
-    database = get_dataset_store().directory / "reviews.sqlite3"
+def exported_values(connection: sqlite3.Connection | None = None) -> Iterator[dict[str, Any]]:
+    if connection is None:
+        database = get_dataset_store().directory / "reviews.sqlite3"
+        if database.exists():
+            with closing(connect_private_sqlite(database)) as reader:
+                yield from exported_values(reader)
+            return
     active = {}
-    if database.exists():
-        with closing(connect_private_sqlite(database)) as connection:
-            if connection.execute(
-                "SELECT 1 FROM sqlite_master WHERE name='dataset_active_branches'"
-            ).fetchone():
-                for run_id, data in connection.execute(
-                    "SELECT a.run_id, b.data FROM dataset_active_branches a JOIN dataset_branches b "
-                    "ON a.run_id=b.run_id AND a.branch_id=b.branch_id"
-                ):
-                    active[run_id] = json.loads(data)["recording"]
+    if (
+        connection is not None
+        and connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE name='dataset_active_branches'"
+        ).fetchone()
+    ):
+        for run_id, data in connection.execute(
+            "SELECT a.run_id, b.data FROM dataset_active_branches a JOIN dataset_branches b "
+            "ON a.run_id=b.run_id AND a.branch_id=b.branch_id"
+        ):
+            active[run_id] = json.loads(data)["recording"]
     for directory in dataset_directories():
         for path in sorted(
             {
@@ -53,15 +60,14 @@ def exported_values() -> Iterator[dict[str, Any]]:
                     continue
                 if isinstance(value, dict) and value.get("run_id") not in active:
                     yield value
-    if database.exists():
-        with closing(connect_private_sqlite(database)) as connection:
-            if connection.execute(
-                "SELECT 1 FROM sqlite_master WHERE name='imported_samples'"
-            ).fetchone():
-                for (data,) in connection.execute(
-                    "SELECT data FROM imported_samples ORDER BY run_id"
-                ):
-                    value = json.loads(data)
-                    if value["run_id"] not in active:
-                        yield value
+    if (
+        connection is not None
+        and connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE name='imported_samples'"
+        ).fetchone()
+    ):
+        for (data,) in connection.execute("SELECT data FROM imported_samples ORDER BY run_id"):
+            value = json.loads(data)
+            if value["run_id"] not in active:
+                yield value
     yield from active.values()
