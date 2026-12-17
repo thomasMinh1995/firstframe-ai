@@ -47,6 +47,7 @@ class WorkspaceProvider(FakeProvider):
     fail_scenes = False
     bad_staging = False
     empty_staging = False
+    clear_brief_summary = None
     hold_stage = None
     release_stage = threading.Event()
 
@@ -55,6 +56,9 @@ class WorkspaceProvider(FakeProvider):
             self.hold_stage = None
             if not self.release_stage.wait(30):
                 raise ProviderTimeoutError("UI fixture held stage timeout")
+        if request.stage == "reasoning" and self.clear_brief_summary is not None:
+            self.requests.append(request)
+            return StructuredResult(output=request.response_model(summary=self.clear_brief_summary), model="fixture-mentor")
         if request.stage == "staging_generation":
             self.requests.append(request)
             data = json.loads(request.input_text)
@@ -147,7 +151,7 @@ def inspect():
 
 @app.post("/__test/control")
 async def control(values: dict):
-    assert set(values) <= {"fail_critic", "hold_suffix", "lose_response_suffix", "release", "fail_scenes", "bad_staging", "empty_staging", "fail_sketch", "fail_writing", "fail_review", "bad_review", "empty_review", "review_all_fields", "hold_provider_stage"}
+    assert set(values) <= {"fail_critic", "hold_suffix", "lose_response_suffix", "release", "fail_scenes", "bad_staging", "empty_staging", "fail_sketch", "fail_writing", "fail_review", "bad_review", "empty_review", "review_all_fields", "hold_provider_stage", "clear_brief_summary"}
     if "review_all_fields" in values:
         review_provider.mode = "ui_all_fields" if values["review_all_fields"] else "valid"
     if "fail_review" in values:
@@ -160,7 +164,7 @@ async def control(values: dict):
         writing_provider.error = ProviderTimeoutError("fixture writing timeout") if values["fail_writing"] else None
     if "fail_sketch" in values:
         image_provider.error = ProviderTimeoutError("fixture image timeout") if values["fail_sketch"] else None
-    for key in ("bad_staging", "empty_staging"):
+    for key in ("bad_staging", "empty_staging", "clear_brief_summary"):
         if key in values:
             setattr(provider, key, values[key])
     if "fail_scenes" in values:

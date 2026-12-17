@@ -365,7 +365,6 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     setOperationFailed(false);
     setOperationTiming({ kind, startedAt: performance.now(), finishedAt: null });
     setSteps([{ stage: "prepare", status: "active", occurrence: 1 }]);
-    let questionDelta = 0;
     void run(labels[kind], async () => {
       try {
         const next = await persist();
@@ -390,7 +389,6 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             || JSON.stringify(editableProject(local)) !== JSON.stringify(editableProject(next))) {
           throw new Error("Kết quả đã được giữ trên máy chủ. Bản đang sửa đã thay đổi; hãy giữ hoặc tải bản sao trước khi mở lại dự án.");
         }
-        questionDelta = (result.analysis?.missing_information.length ?? 0) - (next.analysis?.missing_information.length ?? 0);
         if (kind === "analyze") {
           // Publish the result and unlock its fields in the same commit as the focus handoff.
           const finishedAt = performance.now();
@@ -400,6 +398,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             setPendingStage(next.analysis ? "workspace-choices" : "understanding-title");
             accept(result);
           });
+          if (next.analysis) {
+            const added = (result.analysis?.missing_information.length ?? 0) - next.analysis.missing_information.length;
+            setNotice(added > 0 ? `Có thêm ${added} câu hỏi.` : "Không có câu hỏi mới.");
+          }
         } else accept(result);
         if (kind === "plan") {
           const generation = result.plan_generations?.at(-1);
@@ -438,10 +440,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           setOperationTiming(timing => timing?.finishedAt === null ? { ...timing, finishedAt } : timing);
         }
       }
-      setNotice(kind === "analyze" ? questionDelta > 0 ? `Có thêm ${questionDelta} câu hỏi. Các lựa chọn trước vẫn được giữ; chưa tạo bản phát triển.`
-        : "Chưa có câu hỏi mới. Các lựa chọn vẫn được giữ; bạn có thể sửa hoặc xem lại để quyết định tạo bản phát triển."
-        : kind === "plan" ? "Đã tạo và lưu bản phát triển. Bạn có thể sửa trực tiếp bên dưới."
+      if (kind !== "analyze") {
+        setNotice(kind === "plan" ? "Đã tạo và lưu bản phát triển. Bạn có thể sửa trực tiếp bên dưới."
           : "Đã lưu phản hồi và phiên bản cho đúng nội dung hiện tại.");
+      }
     }, true);
   }
   function updateDraftField(field: DraftField, value: string) {
@@ -800,7 +802,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           </details>}
           {project.analysis && !briefChanged && <WorkspaceStage key={`${project.id}:choices:${project.analysis.artifact_id}`}
             id="workspace-choices" tourStep="choices" title={workspaceStepLabels.choices} complete={!!project.draft}
-            preview={`${project.analysis.missing_information.filter((_, i) => project.answers[i]?.trim()).length}/${project.analysis.missing_information.length} câu đã trả lời · Mở để xem hoặc sửa`}>
+            preview={project.analysis.missing_information.length===0 ? "Đã đủ thông tin để tiếp tục." :
+              `${project.analysis.missing_information.filter((_, i) => project.answers[i]?.trim()).length}/${project.analysis.missing_information.length} câu đã trả lời · Mở để xem hoặc sửa`}>
             <div>
             <ClarificationConversation key={`${project.id}:${project.analysis.artifact_id}`}
               aiSuggestions={project.analysis.ai_suggestions ?? []}

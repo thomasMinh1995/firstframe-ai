@@ -12,6 +12,20 @@ from app.application.language import (
 from app.application.workflow import create_story_generation_service
 from app.core.artifacts import PlanSection
 
+VAI_DAU_MUA = (
+    "Mẹ nhắc muốn ăn vải đầu mùa. Huy đạp xe đi mua, nhưng mua nhiều quá. "
+    "Hai túi vải cứ nghiêng sang hai bên. Cậu dừng lại, buộc lại, rồi kiên nhẫn đưa món quà về nhà."
+)
+
+
+def test_clear_vietnamese_brief_reaches_mentor_once_without_language_selection():
+    provider = FakeProvider()
+    create_story_generation_service(provider).analyze(VAI_DAU_MUA)
+    (request,) = provider.requests
+    assert "Target response language: Vietnamese" in request.input_text
+    assert VAI_DAU_MUA in request.input_text
+    assert resolve_response_language(VAI_DAU_MUA, "en") == "English"
+
 
 @pytest.mark.parametrize(
     ("text", "expected"),
@@ -22,6 +36,18 @@ from app.core.artifacts import PlanSection
         ("Hành trình học AI và làm lab coach tại VinUni, hướng dẫn các bạn làm bài build phase.", "Vietnamese"),
         ("A young tutor named Nguyễn Minh helps a learner with an AI exercise.", "English"),
         ("The film follows a character named Việt Nam.", "English"),
+        (unicodedata.normalize("NFD", VAI_DAU_MUA.upper()), "Vietnamese"),
+        (f"{VAI_DAU_MUA} {VAI_DAU_MUA}", "Vietnamese"),
+        ("Mẹ nhắc muốn ăn vải đầu mùa.", "Vietnamese"),
+        ("Nguyễn Văn Anh, Đỗ Gia Huy, Trịnh Minh Châu, Trần Minh Đức, Lê Công Nhân.", None),
+        (
+            "Hương đứng trước bến xe sắp đóng, tay siết lá thư của mẹ. "
+            "Thay vì lên xe, cô quyết định quay lại để ngồi cạnh mẹ dưới mái hiên.",
+            "Vietnamese",
+        ),
+        ("Nguyễn Thị Hương, Đỗ Hoàng Anh, Trần Gia Bảo", None),
+        ("The story follows Nguyễn Thị Hương and her mother in Hà Nội.", "English"),
+        ("Mẹ muốn về. She waits for her son.", None),
         ("Việt Nam", None),
         ("Une étudiante apprend à faire confiance à son équipe.", None),
         ("Un film court, une histoire de famille entre un père et son fils.", None),

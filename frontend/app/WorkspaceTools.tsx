@@ -159,7 +159,13 @@ export function WorkspaceTools({project,saved,dirty,busy,hasSaveError,run,steps,
   }
   const next=workspaceNextStep(stage,project,briefChanged,!!run);
   const exportNeedsRetry=next.target==='workspace-export-choice'&&hasSaveError;
-  const nextCopy=stage==='workspace-idea'?'Bắt đầu từ một quan sát, hành động hoặc chi tiết đời sống.':stage==='workspace-choices'?'Trả lời hoặc để mở câu hỏi trước khi tạo khung truyện.':stage==='workspace-draft'?'Đọc và sửa Story plan; bạn quyết định khi nào chuyển sang dàn cảnh.':stage==='workspace-outline'?'Tự dựng cảnh hoặc yêu cầu gợi ý, rồi lưu bản nguồn bạn muốn viết tiếp.':stage==='workspace-script'?'Tự viết và sửa từng cảnh; yêu cầu AI hỗ trợ khi cần.':'Đọc đúng bản đã lưu, chọn phiên bản rồi xuất PDF.';
+  const nextCopy=next.hint??(
+    stage==='workspace-idea'?'Bắt đầu từ một quan sát, hành động hoặc chi tiết đời sống.':
+    stage==='workspace-draft'?'Đọc và sửa Story plan; bạn quyết định khi nào chuyển sang dàn cảnh.':
+    stage==='workspace-outline'?'Tự dựng cảnh hoặc yêu cầu gợi ý, rồi lưu bản nguồn bạn muốn viết tiếp.':
+    stage==='workspace-script'?'Tự viết và sửa từng cảnh; yêu cầu AI hỗ trợ khi cần.':
+    'Đọc đúng bản đã lưu, chọn phiên bản rồi xuất PDF.'
+  );
   const writingWithScript=stage==='workspace-script'&&!!project.screenplay;
   const completedOutlineProgress=current==='outline'
     &&process.every(step=>step.status==='available')
@@ -187,7 +193,8 @@ export function WorkspaceTools({project,saved,dirty,busy,hasSaveError,run,steps,
   const pickerHost=stage==='workspace-idea'||writingWithScript?secondaryToolsHost:null;
   const urgent=processing||toolTiming?.failed||runSteps.some(step=>['needs_input','warning','failed','interrupted'].includes(step.status));
   const progressBelow=writingWithScript&&pickerHost&&!urgent;
-  const showNext=!writingWithScript&&next.target!=='analyze';
+  const awaitingClarification=stage==='workspace-choices'&&timing?.kind==='analyze'&&(timing.finishedAt===null||timing.failed);
+  const showNext=!writingWithScript&&!awaitingClarification&&next.target!=='analyze';
   const contents=<>
     {showNext&&<div className="workspace-next"><div><span>Bước tiếp theo</span><p>{exportNeedsRetry?'Thử lưu lại trước khi chọn bản xuất.':nextCopy}</p></div>
       <button type="button" disabled={busy} onClick={()=>openToolTarget(next.target)}>
