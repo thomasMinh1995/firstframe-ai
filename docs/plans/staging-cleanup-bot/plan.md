@@ -121,3 +121,21 @@ Fix `fix/staging-maintenance-lock-retry` → `dev` sau #448, baseline `31cc0a2ef
 - Xanh sau sửa với cùng lệnh, 5/5 trên macOS và Linux. Linux dùng Docker không mạng, Bash 5.2, Python 3.13, flock thật và sha256sum thay cho shasum. Kiểm thêm đầu ra SSH thiếu hoặc lặp. Thời gian giả lập, không kết nối VM.
 - `python3 -m unittest discover -s deploy/staging/tests` đạt 64 test, 1 ca Docker dành cho runner GitHub. actionlint 1.7.12, bash -n và ShellCheck đạt cho bước deploy và đoạn setup từ xa. Trong frontend, `npm ci --offline --no-audit --no-fund` theo package-lock và `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` đạt 40 bộ test. Không nạp dotenv hoặc dùng dữ liệu staging.
 - Job có thêm 15 phút để giữ nguyên thời gian cho build và deploy. Phạm vi thử lại dừng ở khâu cài công cụ. Sau khi công cụ sẵn sàng, prepare, SCP, install và finish giữ nguyên cơ chế bảo vệ riêng.
+
+### Task 05 · [#495](https://github.com/thomasMinh1995/firstframe-ai/issues/495) · [Mẫu PR](pr-8-body.md)
+
+Feature `feat/staging-cleanup-systemd-timer` → `dev`, baseline `39eda98a7af91d2be42fa3d032d700be6974f707` sau #494. Một PR nháp, dự toán 360 dòng thêm và xóa, giới hạn 499.
+
+1. Viết test trước và chạy `python3 -m unittest discover -s deploy/staging/tests -p test_timer.py -v`. Đỏ khi thiếu timer, lệnh chạy không qua SSH và bằng chứng về chủ gói SCP của lượt deploy thành công.
+2. Dùng systemd trên staging vào 03, 09, 15, 21 giờ Việt Nam, chạy bù sau khi máy tắt. Dùng lại cycle và khóa của QA, kiểm sổ, công cụ đã deploy, phiên bản đang chạy, chủ thư mục SCP và mode. Không lặp dọn cùng mốc, không nâng quyền xóa. Ghi kết quả gọn trong journal. Không sửa WIF, lịch Actions, main hoặc cài mã PR lên VM.
+3. Xanh khi đủ 4 mốc, đúng lượt kiểm sâu, bảo vệ ba bản tốt, hoãn nếu bận, từ chối bằng chứng sai và không xóa khi chạy thử. Kiểm bằng cùng lệnh, toàn bộ test staging, systemd-analyze trên Linux, chuỗi frontend và diff. Tự review, theo dõi CI, chỉ squash sau xác nhận. Sau deploy mới kiểm tra và kích hoạt timer. Nghiệm thu 24 giờ thuộc Task 06.
+
+#### Kết quả trước PR
+
+- RED trên `39eda98` trong thư mục cách ly với 8 test, cả 8 đều thất bại vì thiếu unit, lệnh timer, script cài và trường timer trong sổ. Ca thử thêm bản thứ tư từng trả quick dù còn việc tồn. Trên Bash của macOS, script cài ban đầu vẫn chạy khi SHA khác, đã thêm lệnh dừng tường minh.
+- GREEN cùng 8 test trên macOS và Docker Debian không mạng. systemd-analyze kiểm unit và 4 mốc. Thử script trong container với sổ giả và daemon-reload mô phỏng, từ chối sai SHA và unit khác nội dung, cài lặp thành công. Bash và ShellCheck đạt. Đọc VM qua IAP xác nhận systemd 255, Python 3.12.3, tra được tài khoản SCP và chưa có timer này. Không chạy mã PR trên VM.
+- Bộ staging đạt 72, 1 test Docker dành cho Actions. 25 test đồng bộ đạt. Frontend dùng npm ci theo package-lock, đạt typecheck, lint, 40 bộ test, build và kiểm tra diff. Đã loại các tệp Next.js tự sinh khỏi diff.
+
+#### Tự review [PR nháp #496](https://github.com/thomasMinh1995/firstframe-ai/pull/496)
+
+Tại `323349d`, dry-run chỉ đếm ứng viên nên không thể đối chiếu từng mục trước khi bật. Hai ca kiểm tra thất bại do thiếu candidate_names. Sau sửa, dry-run liệt kê đúng tên mục đủ điều kiện, journal lịch vẫn chỉ ghi số ứng viên và kết quả dọn. Từ chối cài khi VM trả deferred hoặc off. Đạt 9/9 test timer trên macOS và Linux, 73 test staging cục bộ, 1 ca Docker thuộc Actions. Kiểm lại cài lặp, từ chối sai bản và ShellCheck.

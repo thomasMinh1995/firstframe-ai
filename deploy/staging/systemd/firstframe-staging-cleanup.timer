@@ -1,0 +1,11 @@
+[Unit]
+Description=Check FirstFrame staging storage every six hours
+ConditionHost=firstframe-staging
+
+[Timer]
+OnCalendar=*-*-* 03,09,15,21:00:00 Asia/Ho_Chi_Minh
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

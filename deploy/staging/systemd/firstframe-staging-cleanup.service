@@ -1,0 +1,14 @@
+[Unit]
+Description=Run the deployed FirstFrame staging cleanup policy
+ConditionHost=firstframe-staging
+After=docker.service network-online.target
+RequiresMountsFor=/srv/firstframe-staging/data /home
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+NoNewPrivileges=yes
+ExecStart=/usr/bin/python3 -IB /srv/firstframe-staging/maintenance/cleanup.py --timer scheduled
+StandardOutput=journal
+StandardError=journal
