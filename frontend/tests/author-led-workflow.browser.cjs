@@ -120,7 +120,7 @@ const {reveal}=require('./onboarding.browser.cjs');
    for(const button of await page.locator('.workspace-stage-nav button').all()){const r=await button.boundingBox();assert.ok(r.x>=0&&r.x+r.width<=width+1)}
    await page.screenshot({path:path.join(directory,`author-led-navigation-${width}.png`)});
   }
-  await click('Hướng dẫn sử dụng');await page.locator('#tour-title').waitFor();
+  await click('Hướng dẫn sử dụng');await click('Xem tour 7 bước');await page.locator('#tour-title').waitFor();
   await click('Tiếp');await click('Tiếp');assert.equal(await page.locator('#tour-title').innerText(),'Phát triển câu chuyện');
   await click('Thực hành');await stage('workspace-draft');
   assert.deepEqual(writes(await state()),writes(reopened));assert.deepEqual(ai(await state()),ai(written));

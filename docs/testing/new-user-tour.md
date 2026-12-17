@@ -13,7 +13,14 @@ và [plan đã review](../plans/new-user-tour.md), từ `dev` sau merge PR #23.
 6. **Viết & sửa**
 7. **Lưu**
 
-**Hướng dẫn sử dụng** mở lại tour từ bước đầu. **Thực hành** đóng thẻ và
+**Hướng dẫn sử dụng** và **Bắt đầu hướng dẫn** mở Trợ lý FirstFrame.
+Trợ lý giải thích bước hiện tại, trả lời câu hỏi nhanh và chỉ vào đúng
+điều khiển. Người viết tự quyết định khi nào tạo, lưu, nhận đề xuất hay xuất.
+Chọn **Xem tour 7 bước** để bắt đầu lại hoặc **Tiếp tục hướng dẫn** khi
+có tiến độ phù hợp. Nếu chưa có cảnh để viết, **Thực hành** ở bước 6 đưa
+về trợ lý để tìm phần còn thiếu và vẫn giữ bước 6.
+
+Ở các bước khác, **Thực hành** đóng thẻ và
 chuyển focus tới vùng làm việc. Ở bước **Làm rõ**, để trống câu hỏi nào bạn
 muốn AI đề xuất. Khi sẵn sàng, dùng **Tạo khung truyện** cho dự án mới hoặc
 **Tạo đề xuất khung truyện** nếu đã có Story plan. Tour chỉ chuyển bước khi
@@ -144,9 +151,10 @@ Suite cần Google Chrome và dùng API dự án giả lập.
 ```sh
 npm install --prefix /tmp/firstframe-tour-browser-tools --no-audit --no-fund playwright@1.65.1
 NODE_PATH=/tmp/firstframe-tour-browser-tools/node_modules TOUR_TEST_URL=http://127.0.0.1:3034 node tests/onboarding-seven-steps.browser.cjs
+NODE_PATH=/tmp/firstframe-tour-browser-tools/node_modules TOUR_TEST_URL=http://127.0.0.1:3034 node tests/contextual-guide.browser.cjs
 ```
 
-Suite kiểm tra desktop 1280 px và mobile mô phỏng 390 px, gồm đi đủ bảy bước,
+Các suite kiểm tra desktop và mobile mô phỏng 320 và 390 px, gồm đi đủ bảy bước,
 hoàn tất, focus khi thực hành, và chỉ tạo Story plan sau khi người dùng bấm
 nút thật. File `onboarding.browser.cjs` vẫn cung cấp fixture dùng chung.
 Khi chạy trực tiếp, bộ ca lịch sử trong file đó còn chờ các nút thuộc

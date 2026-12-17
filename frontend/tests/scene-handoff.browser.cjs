@@ -27,6 +27,7 @@ const path=require('node:path');
  await page.getByRole('button',{name:'Bỏ qua',exact:true}).click();
  assert.equal((await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key)).status,'dismissed');
  await page.getByRole('button',{name:'Hướng dẫn sử dụng',exact:true}).click();
+ await page.getByRole('button',{name:'Xem tour 7 bước'}).click();
  await page.getByRole('button',{name:'Tiếp',exact:true}).click();
  await page.getByRole('button',{name:'Hoàn tất hướng dẫn',exact:true}).click();
  assert.equal((await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key)).status,'completed');

@@ -1,0 +1,94 @@
+"use client";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { pdfHelp, suggestNext, type GuideContext, type GuideFacts, type GuideTarget } from "./guideRules";
+import { useWorkspaceStage } from "./WorkspaceTools";
+import { revealWorkspaceTarget } from "./WorkspaceStage";
+import { revealSceneInViewport } from "./sceneViewport";
+import { isComposingKey } from "./inputEvents";
+
+// Only this adapter resolves targets. A provider cannot supply selectors or execute workspace actions.
+const selectors: Record<GuideTarget, string> = {
+  create: '[data-tour="new-project"]', idea: "#idea", analyze: '[data-tour-action="analyze"]',
+  choices: "#workspace-choices", answer: ".clarification-current textarea", plan: '[data-tour-action="plan"]',
+  draft: "#workspace-draft", outline: "#workspace-outline", source: ".scene-outline .scene-start select", add: ".scene-outline .scene-heading > button",
+  scene: ".scene-outline [data-select-scene]", prepare: ".scene-next > button", write: ".screenplay-start > summary",
+  script: ".screenplay-author-fields .script-copy-input", reader: ".screenplay-reading .screenplay-version-picker select",
+  incomplete: "#workspace-export-incomplete", status: "#save-status", retry: "#save-error", error: "#workspace-error",
+  language: "#response-language", run: "#draft-run", history: "#workspace-history",
+};
+
+function scriptFallback() {
+  // A block editor may be empty. Without a selected scene, keep the choice with the writer.
+  return document.querySelector<HTMLElement>(".screenplay-author-fields .script-heading-input")
+    ?? document.querySelector<HTMLElement>(".screenplay-scene-list:not([hidden]) [data-script-scene]")
+    ?? document.querySelector<HTMLElement>(".screenplay .scene-picker");
+}
+
+function point(target: GuideTarget, context: GuideContext) {
+  const index = target === "answer" ? context.unanswered : target === "scene" ? context.incomplete : 0;
+  const node = document.querySelectorAll<HTMLElement>(selectors[target])[index]
+    ?? (target === "script" ? scriptFallback() : null);
+  if (!node || node.closest("[inert]") || node.matches(":disabled")) return false;
+  revealWorkspaceTarget(node);
+  node.focus({ preventScroll: true });
+  if (document.activeElement !== node) return false;
+  node.classList.add("guide-highlight");
+  node.addEventListener("blur", () => node.classList.remove("guide-highlight"), { once: true });
+  revealSceneInViewport(node, "center");
+  return true;
+}
+
+// The reader owns the selected version and PDF eligibility, including historical versions.
+function observeReader(update: () => void) {
+  const reader = document.querySelector(".screenplay-export");
+  const observer = new MutationObserver(update);
+  if (reader) observer.observe(reader, { subtree: true, childList: true, attributeFilter: ["disabled"] });
+  return () => observer.disconnect();
+}
+function pdfState(): GuideContext["pdf"] {
+  if (document.getElementById("workspace-export-incomplete")) return "incomplete";
+  return document.querySelector("#workspace-export-choice:enabled") ? "ready" : "blocked";
+}
+
+export function ContextualGuide({ facts, projectId, busy, failed, close, replay, resume }: {
+  facts: GuideFacts; projectId?: string; busy: boolean; failed: boolean; close: () => void; replay: () => void; resume?: () => void;
+}) {
+  const stage = useWorkspaceStage(projectId);
+  const pdf = useSyncExternalStore(observeReader, pdfState, () => "blocked" as const);
+  const context = { ...facts, busy, failed, stage, pdf };
+  const { title, message, label, target, question, answer } = suggestNext(context);
+  const [missing, setMissing] = useState<GuideTarget | null>(null);
+  useEffect(() => {
+    function escape(e: KeyboardEvent) {
+      if (e.key !== "Escape" || isComposingKey(e) || e.defaultPrevented || document.querySelector("dialog:modal, :popover-open")) return;
+      if (e.target instanceof HTMLElement && !e.target.closest("#tour-help, #workspace-guide, .guide-highlight")) return;
+      e.preventDefault();
+      close();
+    }
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [close]);
+
+  return <section id="workspace-guide" aria-label="Trợ lý FirstFrame">
+    <div className="guide-heading">
+      <svg viewBox="0 0 28 28" aria-hidden="true"><path fill="currentColor" d="M2 3h24v18H12l-7 5v-5H2z"/>
+        <path stroke="var(--indigo)" strokeWidth="3" d="M9 9v5m10-5v5"/></svg>
+      <strong>Trợ lý FirstFrame</strong>
+    </div>
+    <div role="status" aria-atomic="true">
+      <h2>{title}</h2><p>{message}</p>
+      {target && missing === target && <p>Chưa thể mở vị trí này. Kiểm tra bước đang chọn rồi thử lại.</p>}
+    </div>
+    <div className="guide-actions">
+      {target && <button type="button" onClick={() => setMissing(point(target, context) ? null : target)}>{label}</button>}
+      {resume && <button type="button" className="secondary" disabled={busy} onClick={resume}>Tiếp tục hướng dẫn</button>}
+      <button type="button" className="secondary" disabled={busy} onClick={replay}>Xem tour 7 bước</button>
+    </div>
+    {!busy && <div className="guide-questions" key={stage}>
+      {question && <details key={question}><summary>{question}</summary><p>{answer}</p></details>}
+      {stage !== "workspace-export" && <details><summary>Làm sao để xuất PDF?</summary><p>{pdfHelp(context)}</p></details>}
+      {facts.hasPdf && <details><summary>Tải lại PDF ở đâu?</summary><p>Trong Đọc &amp; xuất, mở các bản PDF đã giữ, chọn đúng phiên bản rồi bấm Tải lại PDF bản đã chọn.</p></details>}
+    </div>}
+    <button type="button" className="guide-close secondary" aria-label="Đóng trợ lý" onClick={close}>×</button>
+  </section>;
+}

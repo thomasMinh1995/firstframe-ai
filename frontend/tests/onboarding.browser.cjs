@@ -71,6 +71,8 @@ const click = async (page, name) => {
   if (['Tạo bản phát triển từ lựa chọn của tôi', 'Tạo bản đề xuất mới (giữ bản đang viết)'].includes(name)) return confirmPlan(page);
   const button = page.getByRole('button', { name, exact: true, includeHidden: true });
   await reveal(page, button); await button.click();
+  if (['Hướng dẫn sử dụng', 'Bắt đầu hướng dẫn'].includes(name))
+    await page.getByRole('button', {name: 'Xem tour 7 bước'}).click();
 };
 const fill = async (page, selector, value) => {
   const input = page.locator(selector); await reveal(page, input); await input.fill(value);
