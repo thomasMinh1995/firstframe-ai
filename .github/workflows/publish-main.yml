@@ -29,6 +29,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /deploy/main_sync.py
+            /deploy/main_rules.py
             /deploy/publish_main.py
       - name: Recheck evidence and atomically promote
         env:

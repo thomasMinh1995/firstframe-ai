@@ -12,6 +12,8 @@ on:
       - .github/workflows/sync-main.yml
       - .github/workflows/publish-main.yml
       - deploy/main_sync.py
+      - deploy/main_rules.py
+      - deploy/verify_main_rules.py
       - deploy/publish_main.py
       - tests/main_sync/**
 permissions:
@@ -44,6 +46,10 @@ jobs:
       - run: python3 -I deploy/main_sync.py
         env:
           GH_TOKEN: ${{ github.token }}
+      - if: inputs.confirmation != '' && vars.FIRSTFRAME_MAIN_SYNC_ENABLED == 'true'
+        run: |
+          echo 'Owner: verify all four rulesets locally before approving main-sync.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Use only your own verifier output as the review comment. See docs/plans/main-sync-rule-evidence/plan.md.' >> "$GITHUB_STEP_SUMMARY"
       - if: inputs.confirmation != '' && vars.FIRSTFRAME_MAIN_SYNC_ENABLED != 'true'
         run: |
           echo "::error::Main sync disabled. Only preview is available."

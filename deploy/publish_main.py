@@ -10,39 +10,32 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from deploy.main_sync import WEB, api, command, git, preview
+from deploy.main_rules import ENVIRONMENT, OWNER, comment, require, versions
 
 MAIN, DEV = "refs/heads/main", "refs/heads/dev"
 TAG = re.compile(r"sync-\d{4}\.\d\d\.\d\d\.\d{3}", re.ASCII)
 
 
-def require(condition):
-    if not condition:
-        raise ValueError("Promotion evidence did not match")
-
-
-def authorize(run):
-    require(os.environ.get("GITHUB_RUN_ATTEMPT", "1") == "1")
+def authorize(run, old, dev, tag):
+    require(os.environ.get("GITHUB_RUN_ATTEMPT") == "1")
     require(api("")["permissions"]["push"] is True)
     listing = api("rules/branches/main?per_page=100")
     require(len(listing) < 100)
     rules = {rule["type"] for rule in listing}
     require({"deletion", "non_fast_forward", "update"} <= rules and "pull_request" not in rules)
-    for item in api("rulesets?per_page=100"):
-        if item["target"] != "tag" or item["enforcement"] != "active":
-            continue
-        policy = api(f"rulesets/{int(item['id'])}")
-        refs = policy["conditions"]["ref_name"]
-        protected = {rule["type"] for rule in policy["rules"]}
-        if ("refs/tags/sync-*" in refs["include"] and not refs["exclude"] and policy["bypass_actors"] == []
-                and {"update", "deletion"} <= protected):
-            break
-    else:
-        raise ValueError
     env = api("environments/main-sync")
-    require(any(r["type"] == "required_reviewers" for r in env["protection_rules"]))
+    require(env["id"] == ENVIRONMENT and env["can_admins_bypass"] is False)
+    reviewers, = [r["reviewers"] for r in env["protection_rules"] if r["type"] == "required_reviewers"]
+    require(any(r["type"] == "User" and r["reviewer"]["id"] == OWNER for r in reviewers))
     review, = [r for r in api(f"actions/runs/{run}/approvals")
-               if any(e["id"] == env["id"] for e in r["environments"])]
-    require(review["state"] == "approved" and review["user"]["login"])
+               if any(e["id"] == ENVIRONMENT for e in r["environments"])]
+    require(review["state"] == "approved" and review["user"]["id"] == OWNER and review["user"]["login"])
+    proof = review.get("comment") or ""
+    match = re.fullmatch(r"ff-rules-v1 [0-9]+ ([0-9]{10}) [0-9a-f]{64}", proof)
+    require(match)
+    issued = int(match[1])
+    require(proof == comment(run, old, dev, tag, issued, versions(api, owner=False)))
+    require(0 <= time.time() - issued <= 900)
     return review["user"]["login"]
 
 
@@ -125,12 +118,12 @@ def publish(remote, confirmation, expected, run):
     require(git("rev-parse", old + "^{tree}") != git("rev-parse", dev + "^{tree}"))
     print("Verifying the recovery tag or independent backup.")
     backup = recovery(remote, old)
-    print("Checking write permission, protection rules and environment approval.")
-    reviewer = authorize(run)
     print("Rechecking the approved version and staging evidence.")
     report = preview(dev, datetime.now(timezone.utc))
     require(report["decision"] == "fast-forward" and report["deployed_sha"] == dev and report["checks"])
     require((report["main"], report["dev"], report["tag"]) == (old, dev, tag))
+    print("Checking owner approval and the latest ruleset revisions.")
+    reviewer = authorize(run, old, dev, tag)
     data = dict(main=old, dev=dev, tag=tag, checks=report["checks"], approved_by=reviewer,
                 run=f"{WEB}/actions/runs/{run}", recovery=backup)
     text = (f"object {dev}\ntype commit\ntag {tag}\ntagger FirstFrame <sync@users.noreply.github.com> "

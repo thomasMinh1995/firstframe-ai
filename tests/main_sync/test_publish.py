@@ -75,6 +75,24 @@ class TransactionTest(unittest.TestCase):
         git("checkout", "-qb", "recovery", TAG)
         self.assertEqual(git("rev-parse", "HEAD"), first)
 
+    def test_owner_comment_to_local_atomic_receipt(self):
+        from deploy.verify_main_rules import attest
+        from test_main_rules import fixture
+        data = fixture()
+        data["actions/runs/101/approvals"][0]["comment"] = attest(
+            data.__getitem__, 101, self.old, self.dev, self.tag)
+        for rid in range(29775027, 29775031):
+            del data[f"rulesets/{rid}"]["bypass_actors"]
+        report = dict(decision="fast-forward", main=self.old, dev=self.dev, tag=self.tag,
+                      deployed_sha=self.dev, checks={"fixture": "passed"})
+        with patch.object(self.bot, "api", data.__getitem__), patch.dict(os.environ, GITHUB_RUN_ATTEMPT="1"), \
+                patch.object(self.bot, "download", return_value=self.backup), \
+                patch.object(self.bot, "preview", return_value=report):
+            receipt = self.bot.publish(str(self.remote), f"{self.old} {self.dev} {self.tag}", self.dev, 101)
+        self.assertEqual(receipt["approved_by"], "thomasMinh1995")
+        self.assertIn(self.dev + "\trefs/heads/main", self.refs())
+        self.assertIn(receipt["oid"] + "\trefs/tags/" + self.tag, self.refs())
+
     def test_remote_rejects_one_ref(self):
         before = self.refs()
         for ref in ("refs/heads/main", "refs/tags/" + TAG):
@@ -189,29 +207,30 @@ class TransactionTest(unittest.TestCase):
 class WorkflowTest(unittest.TestCase):
     def test_policy(self):
         from deploy import publish_main as bot
-        policy = dict(conditions={"ref_name": {"include": ["refs/tags/sync-*"], "exclude": []}},
-                      rules=[dict(type="update"), dict(type="deletion")], bypass_actors=[])
-        review = dict(state="approved", user=dict(login="approver"), environments=[dict(id=2)])
-        permissions = {"push": True}
-        data = {"": dict(permissions=permissions), "rulesets/5": policy,
-                "rulesets?per_page=100": [dict(id=5, target="tag", enforcement="active")],
-                "rules/branches/main?per_page=100": policy["rules"] + [dict(type="non_fast_forward")],
-                "environments/main-sync": dict(id=2, protection_rules=[dict(type="required_reviewers")]),
-                "actions/runs/101/approvals": [review]}
+        from test_main_rules import DEV, OLD, TAG as PROPOSAL, fixture
+        from deploy.verify_main_rules import attest
+        data = fixture()
+        review = data["actions/runs/101/approvals"][0]
+        review["comment"] = attest(data.__getitem__, 101, OLD, DEV, PROPOSAL)
+        permissions = data[""]["permissions"]
+        policy = data["rulesets/29775028"]
         with patch.object(bot, "api", data.__getitem__), patch.dict(os.environ, GITHUB_RUN_ATTEMPT="1"):
-            self.assertEqual(bot.authorize(101), "approver")
+            self.assertEqual(bot.authorize(101, OLD, DEV, PROPOSAL), "thomasMinh1995")
             with patch.dict(os.environ, GITHUB_RUN_ATTEMPT="2"), self.assertRaises(ValueError):
-                bot.authorize(101)
+                bot.authorize(101, OLD, DEV, PROPOSAL)
             for target, change in [(permissions, dict(push=False)), (review, dict(state="rejected")),
                                    (policy, dict(bypass_actors=[1])), (policy, dict(rules=[])),
                                    (data, {"rules/branches/main?per_page=100": []})]:
                 with patch.dict(target, change), self.assertRaises(ValueError):
-                    bot.authorize(101)
+                    bot.authorize(101, OLD, DEV, PROPOSAL)
 
     def test_separate_guarded_job(self):
         source = Path(".github/workflows/sync-main.yml").read_text()
-        self.assertIn("publish-main.yml", source, "No gated publication step")
         gate = Path(".github/workflows/publish-main.yml").read_text()
+        self.assertIn("/deploy/main_rules.py", gate)
+        self.assertNotIn("verify_main_rules.py", gate)
+        self.assertIn("deploy/verify_main_rules.py", source)
+        self.assertIn("publish-main.yml", source, "No gated publication step")
         for text in ("environment: main-sync", "workflow_call:", "refs/heads/dev",
                      "concurrency:", "cancel-in-progress: false", "persist-credentials: false"):
             self.assertIn(text, gate)
