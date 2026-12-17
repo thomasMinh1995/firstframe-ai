@@ -34,7 +34,7 @@ import { AuthorIntentCard, FeedbackIntent, IntentDetails } from "./AuthorIntentC
 import { OperationProgress } from "./OperationProgress";
 import {PlanCheckpointReader, PlanSourceChoices, type PlanReading} from "./PlanCheckpointReader";
 import { OnboardingTour, useOnboarding } from "./OnboardingTour";
-import type { TourStep } from "./onboardingState";
+import { guideFacts } from "./guideRules";
 import { applyProgress, progressCopy, progressLanguage, type OperationStep } from "./progressState";
 import { storyPlanActionLabel, workspaceFallbackStage, workspaceStepLabels } from "./workspaceToolState";
 import { feedbackGuidance, sectionLabels } from "./storyLabels";
@@ -659,6 +659,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         </h1>
         <p className="workspace-mode-label">{library ? "Bản đã lưu" : "Không gian viết"}</p>
         {!library && <OnboardingTour tour={tour} context={tourContext} ready={workspaceLoadState === "ready"}
+          guide={{ ...guideFacts(project, tourContext), dirty, saving, saveError: !!saveError,
+            languageRequired: !!error && languageSelectionRequired, blocked: !!projectBlockingRun }}
           empty={projectsListed && !projects.length} busy={!!busy} error={error}
           idea={project?.idea ?? ""} answers={project?.answers ?? []}
           questionCount={project?.analysis?.missing_information.length ?? 0} />}
@@ -732,7 +734,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             <button type="button" id="view-plan-progress" className="secondary" aria-controls="workspace-operation"
               onClick={() => openWorkspaceTarget("workspace-operation")}>Xem tiến độ</button>
           </div>}
-          {error && error !== saveError && <p className="error" role="alert">{error}</p>}
+          {error && error !== saveError && <p id="workspace-error" tabIndex={-1} className="error" role="alert">{error}</p>}
           {error && languageSelectionRequired && <button type="button" className="secondary"
             onClick={() => openWorkspaceTarget("response-language")}>Chọn ngôn ngữ đầu ra</button>}
         </div>}

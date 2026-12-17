@@ -25,6 +25,7 @@ Câu mới cho mẹ một lý do để kéo ghế. Người xem tự nhận ra b
 
 ### Viết thử một cảnh
 
+Nếu chưa biết làm gì tiếp theo, mở trợ lý để xem gợi ý hoặc chọn **Xem tour 7 bước**.
 1. Trên trang chủ, chọn **Bắt đầu viết** → **Dự án mới**.
 2. Trong **Chất liệu**, kể lại khoảnh khắc trên. Bạn có thể đặt tên phim và chọn thời lượng từ 2 đến 7 phút.
 3. Chọn **Cùng làm rõ ý tưởng**, rồi **Tạo khung truyện**. Đọc đề xuất và chọn **Dùng khung này** nếu thấy phù hợp.
@@ -47,6 +48,7 @@ The invitation gives her a reason to pull up the chair. The audience can see how
 
 ### Try writing the scene
 
+For help with the next step, open the workspace assistant or select **Xem tour 7 bước** for a guided walkthrough.
 1. On the homepage, select **Bắt đầu viết** (Start writing), then **Dự án mới** (New project).
 2. Describe the moment under **Chất liệu**. You can name the film and set a target length of 2–7 minutes.
 3. Choose **Cùng làm rõ ý tưởng**, then **Tạo khung truyện**. Review the proposed story plan and select **Dùng khung này** to use it.

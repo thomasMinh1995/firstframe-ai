@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useState,useId,useRef} from 'react';
+import {useEffect,useLayoutEffect,useState,useId,useRef} from 'react';
 import {createPortal} from 'react-dom';
 import type {Project} from './projectsApi';
 import type {DraftRun} from './draftRunsApi';
@@ -11,9 +11,9 @@ import './workspaceTools.css';
 
 const changedClarificationLabel='Nguồn đã thay đổi · cần làm rõ lại';
 
-function useWorkspaceStage(projectId?:string) {
+export function useWorkspaceStage(projectId?:string) {
   const [stage,setStage]=useState('workspace-idea');
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     const workspace=document.querySelector<HTMLElement>('[data-desktop-stage]');
     setStage(workspace?.dataset.desktopStage??'workspace-idea');
     const change=(e:Event)=>setStage((e as CustomEvent<string>).detail);
