@@ -115,8 +115,22 @@ async function checkResumeScreenplayScene() {
           { beforeGuide: true, beforeSource: true, firstSceneOnScreen: true, exportButtons: 1 },
           'Viết & sửa must show the scene list before secondary controls and offer one direct export button');
         await writing.getByRole('heading', { name: 'Chọn một cảnh để viết', exact: true }).waitFor();
+        await page.getByRole('button', { name: 'Hướng dẫn sử dụng' }).press('Enter');
+        const point = page.getByRole('region', { name: 'Trợ lý FirstFrame' }).getByRole('button').first();
+        await point.press('Enter');
+        assert.ok(await sceneButton(first.screenplay.scenes[0].id).evaluate(el => el === document.activeElement), 'Focus the first scene without choosing it');
+        assert.equal(await selectedScene.count(), 0);
+        const sceneList = writing.locator('.scene-picker');
+        await sceneList.press('Enter');
+        await point.press('Enter');
+        assert.ok(await sceneList.evaluate(el => el === document.activeElement && el.getAttribute('aria-expanded') === 'false'));
+        await page.keyboard.press('Enter');
         await sceneButton(wanted.id).press('Enter');
         await checkScene(wanted);
+        await point.press('Enter');
+        assert.ok(await writing.locator('.screenplay-author-fields textarea:focus').count());
+        await page.keyboard.press('Escape');
+        await page.locator('#tour-help:focus').waitFor();
         await page.reload();
         await loaded(first.id);
         await writing.waitFor();

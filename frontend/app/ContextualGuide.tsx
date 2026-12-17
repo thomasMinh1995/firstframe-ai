@@ -12,15 +12,22 @@ const selectors: Record<GuideTarget, string> = {
   choices: "#workspace-choices", answer: ".clarification-current textarea", plan: '[data-tour-action="plan"]',
   draft: "#workspace-draft", outline: "#workspace-outline", source: ".scene-outline .scene-start select", add: ".scene-outline .scene-heading > button",
   scene: ".scene-outline [data-select-scene]", prepare: ".scene-next > button", write: ".screenplay-start > summary",
-  script: ".screenplay-scene .script-copy-input", reader: ".screenplay-reading .screenplay-version-picker select",
+  script: ".screenplay-author-fields .script-copy-input", reader: ".screenplay-reading .screenplay-version-picker select",
   incomplete: "#workspace-export-incomplete", status: "#save-status", retry: "#save-error", error: "#workspace-error",
   language: "#response-language", run: "#draft-run", history: "#workspace-history",
 };
 
+function scriptFallback() {
+  // A block editor may be empty. Without a selected scene, keep the choice with the writer.
+  return document.querySelector<HTMLElement>(".screenplay-author-fields .script-heading-input")
+    ?? document.querySelector<HTMLElement>(".screenplay-scene-list:not([hidden]) [data-script-scene]")
+    ?? document.querySelector<HTMLElement>(".screenplay .scene-picker");
+}
+
 function point(target: GuideTarget, context: GuideContext) {
   const index = target === "answer" ? context.unanswered : target === "scene" ? context.incomplete : 0;
   const node = document.querySelectorAll<HTMLElement>(selectors[target])[index]
-    ?? (target === "script" ? document.getElementById("workspace-script") : null);
+    ?? (target === "script" ? scriptFallback() : null);
   if (!node || node.closest("[inert]") || node.matches(":disabled")) return false;
   revealWorkspaceTarget(node);
   node.focus({ preventScroll: true });

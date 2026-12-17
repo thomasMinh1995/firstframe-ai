@@ -39,7 +39,7 @@ export function pdfHelp(c: GuideContext) {
 
 function outlineGuide(c: GuideContext): GuideReply {
   if (c.script && c.scenes && c.incomplete < 0) return { title: "Đã có kịch bản",
-    message: "Dàn cảnh thay đổi không tự sửa kịch bản. Mở Viết & sửa để đối chiếu và tiếp tục viết.", target: "script", label: "Về cảnh đang viết" };
+    message: "Dàn cảnh thay đổi không tự sửa kịch bản. Mở Viết & sửa để đối chiếu và tiếp tục viết.", target: "script", label: "Sang Viết & sửa" };
   const why = { question: "Vì sao chưa viết được?", answer: "Cần ít nhất một cảnh. Mỗi cảnh phải có tên và diễn tiến để bắt đầu viết." };
   if (!c.outline) return { title: "Bắt đầu dàn cảnh", message: "Chọn Story plan nguồn rồi bắt đầu dàn cảnh từ bản bạn muốn dùng.",
     target: "source", label: "Chỉ chỗ chọn nguồn", ...why };
@@ -71,7 +71,7 @@ export const suggestNext: GuideProvider = c => {
       label: c.pdf === "incomplete" ? "Chỉ cảnh cần sửa" : "Mở bản đọc" };
   }
   if (c.stage === "workspace-script" && c.script) return { title: workspaceStepLabels.script,
-    message: "Chọn cảnh để viết. Chờ Đã lưu rồi sang Đọc & xuất để xem toàn văn.", target: "script", label: "Về cảnh đang viết" };
+    message: "Chọn cảnh để viết. Chờ Đã lưu rồi sang Đọc & xuất để xem toàn văn.", target: "script", label: "Chỉ chỗ viết" };
   if (["workspace-outline", "workspace-script"].includes(c.stage) && (c.draft || c.outline)) return outlineGuide(c);
   if (c.stage === "workspace-draft" && c.outline) return { title: workspaceStepLabels.draft,
     message: "Bạn đã có dàn cảnh. Kiểm tra nguồn đang dùng trước khi sửa các cảnh.", target: "outline", label: "Xem Dàn cảnh" };
