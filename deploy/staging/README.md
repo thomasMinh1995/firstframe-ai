@@ -71,6 +71,27 @@ sudo -n sh -ec '
 
 Nếu công cụ lỗi, giữ `off`, kiểm tra `cleanup.py.previous` và đối chiếu với phiên bản đã duyệt. Khôi phục qua revert ở `dev` và deploy lại. Đừng sửa sổ hoặc đổi phiên bản trong lúc còn deploy. Không đưa nội dung cấu hình hay khóa vào log.
 
+### Lịch systemd trên VM staging
+
+Chọn một nơi chạy lịch. Với systemd, giữ `FIRSTFRAME_CLEANUP_SCHEDULE_ENABLED` tắt và giữ nguyên WIF. Timer chạy tại VM vào 03, 09, 15 và 21 giờ Việt Nam. Nếu máy tắt qua mốc, systemd chạy bù một lần. Mốc 03 giờ kiểm đầy đủ. Các mốc khác kiểm nhanh và chuyển sang kiểm đầy đủ nếu lỡ lịch, có việc tồn, dư bản tốt, dùng từ 80% đĩa, dưới 4 GiB hoặc dưới 5% inode trống.
+
+Service chạy bằng root để truy cập sổ riêng, Docker và kiểm tra tệp đang mở. Khi kết thúc một deploy thành công, Bot lưu SHA, dấu kiểm SHA-256 của công cụ, UID và thư mục SCP vào sổ. Timer đối chiếu chúng với bản đang phục vụ, OS Login và chủ thư mục dưới khóa chung. Khi bằng chứng thiếu hoặc không khớp, kiểm tra lại deploy và OS Login. Không giả lập SUDO_UID hay sửa sổ.
+
+**Cài sau khi PR đã vào dev và deploy thành công.** Từ thư mục gốc checkout dev tin cậy, dùng tài khoản vận hành có gh, gcloud và IAP. Chạy `bash deploy/staging/systemd/stage-units.sh`. Script kiểm commit, kết quả deploy và lịch GitHub. Qua IAP, nó kiểm digest, chạy dry-run, xác minh hai unit và cài vào /etc/systemd/system. Script không bật lịch và từ chối ghi đè unit khác nội dung.
+
+**Kiểm và bật trên VM sau khi được duyệt.** Đọc báo cáo, xác nhận SHA và danh sách ứng viên. Chỉ bật khi sổ rảnh, dry-run thành công, mode đúng và lịch GitHub tắt. Khi mode là apply, timer có thể dọn ngay nếu có lượt chạy bù.
+
+```sh
+sudo -n /usr/bin/python3 -IB /srv/firstframe-staging/maintenance/cleanup.py --timer dry-run
+sudo -n systemctl enable --now firstframe-staging-cleanup.timer
+systemctl list-timers --all firstframe-staging-cleanup.timer
+sudo -n journalctl -u firstframe-staging-cleanup.service --since '24 hours ago' --no-pager
+```
+
+`ok` ghi độ sâu, dung lượng, inode và mục đã dọn. `duplicate` bỏ qua mốc đã hoàn tất, `deferred` nhường khóa cho QA hoặc deploy và kiểm lại ở mốc kế tiếp. `off` dừng công việc. Thiếu mode mặc định dry-run. `blocked` hoặc `failed` làm service báo lỗi. Kiểm journal và đĩa trước khi can thiệp. Chỉ chạy thử bằng lệnh dry-run, vì khởi động service trực tiếp có thể thực hiện dọn thật.
+
+Tắt riêng lịch bằng `sudo -n systemctl disable --now firstframe-staging-cleanup.timer`. Kiểm tra `systemctl is-active firstframe-staging-cleanup.service` và để lượt đang chạy kết thúc. Dọn theo deploy vẫn hoạt động. Nếu phải ngừng cả hai, đặt mode off theo hướng dẫn trên và tắt timer. Tắt timer trước khi rollback về công cụ chưa hỗ trợ `--timer`.
+
 ### Khi không nhận được báo cáo
 
 - Nếu Google Auth từ chối điều kiện WIF, kiểm tra đúng workflow và sự kiện được duyệt. Điều kiện chỉ cho phép `staging.yml` sẽ chặn `staging-cleanup.yml`. Giữ nguyên giới hạn repo, chủ sở hữu, Environment và nhánh. Biến bật lịch không cấp quyền cloud. Xác nhận riêng trước khi thay đổi WIF.

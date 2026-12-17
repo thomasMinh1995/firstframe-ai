@@ -638,6 +638,10 @@ def deploy(root, home, sha, sizes, args):
             elif action == "install" and active["phase"] == "upload":
                 return install_bundle(root, package, control, ledger, sha, scan, fd)
             elif action == "finish":
+                if active["phase"] == "served":
+                    # systemd has no SSH session. Bind its SCP inventory to this deployment.
+                    ledger["timer"] = dict(sha=sha, uid=uid, home=str(home),
+                                           tool=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
                 close_upload(control, home, ledger, False)
             else:
                 raise ValueError
@@ -681,21 +685,43 @@ def schedule_window(now):
     return start, start + (now - start) // 21600 * 21600
 
 
-def pending(control, ledger, now):
+def pending(control, ledger, now, pins=None):
     if any(PACKAGE.fullmatch(p.name) or RELEASE.fullmatch(p.name) for p in control.iterdir()):
         return True
+    if pins:
+        # A deploy may have served a fourth release but failed its final sweep.
+        retained = {path.name for path, _ in pins.values()}
+        retained.update(name for name, item in ledger["items"].items()
+                        if RELEASE.fullmatch(name) and item["status"] == "success")
+        if len(retained) > 3:
+            return True
     return any(item["status"] in ("retired", "closed")
                or (item["status"] in ("abandoned", "failed") and now - item["ended"] >= 86400)
                for item in ledger["items"].values())
 
 
-def cycle(root, home, sha, request):
+def timer_home(binding, current):
+    uid = binding["uid"]
+    if (type(uid) is not int or uid <= 0 or binding["sha"] != current
+            or binding["tool"] != hashlib.sha256(Path(__file__).read_bytes()).hexdigest()):
+        raise ValueError
+    home = Path(pwd.getpwuid(uid).pw_dir)
+    if (str(home) != binding["home"] or home.resolve(strict=True) != home
+            or not home.is_dir() or home.stat().st_uid != uid):
+        raise ValueError
+    return home
+
+
+def cycle(root, home, sha, request, *, timer=False):
     """Check the serving VM independently of an incoming deployment."""
     control = root / "maintenance"
     now = int(time.time())
     result = dict(status="failed", depth="none", workflow=sha, request=request, at=now, removed=[])
     try:
-        if not SHA.fullmatch(sha) or request not in ("scheduled", "dry-run", "apply"):
+        if timer:
+            if request not in ("scheduled", "dry-run"):
+                raise ValueError
+        elif not SHA.fullmatch(sha) or request not in ("scheduled", "dry-run", "apply"):
             raise ValueError
         scheduled = request == "scheduled"
         with locked(control):
@@ -707,23 +733,31 @@ def cycle(root, home, sha, request):
             if mode not in ("dry-run", "off", "apply"):
                 raise ValueError
             result["mode"] = mode
+            if timer and mode == "off":
+                result.update(status="off")
+                return result
             if request == "apply" and mode != "apply":
                 result.update(status="denied")
                 return result
             pins = releases(root)
             current = result["current"] = pins["current"][1]
             result["previous"] = pins["previous"][1]
+            if timer:
+                home = timer_home(ledger["timer"], current)
             daily, slot = schedule_window(now)
             last = ledger.get("schedule", {})
             full, tick = last.get("full", 0), last.get("slot", 0)
             if not (0 <= full <= now and 0 <= tick <= slot):
                 raise ValueError
+            if timer and scheduled and tick == slot:
+                result.update(status="duplicate")
+                return result
             result.update(last_full=full, depth="quick", blockers=[])
             capacity(root, home, None, result)
             result["before"] = result.pop("filesystems")
             # A missing slot includes busy deploys and failures before IAP connected.
             deep = (not scheduled or full < daily or tick < slot - 21600 or result["blockers"]
-                    or result["level"] != "normal" or pending(control, ledger, now))
+                    or result["level"] != "normal" or pending(control, ledger, now, pins if timer else None))
 
             def scan():
                 report = inventory(root, home, current, None)
@@ -764,15 +798,34 @@ def cycle(root, home, sha, request):
     return result
 
 
+def timer_cycle(root, request):
+    report = cycle(root, None, None, request, timer=True)
+    # Keep inventory and owner details out of the system journal.
+    rows = report.pop("resources", [])
+    report.pop("workflow")
+    report["candidates"] = sum(row["state"] == "candidate" for row in rows)
+    return report
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--timer", choices=("scheduled", "dry-run"))
     cli.add_argument("--deploy", nargs="+", metavar="ACTION")
     cli.add_argument("--cycle", choices=("scheduled", "dry-run", "apply"))
     cli.add_argument("--tool", help="Expected SHA256 of the installed tool")
     cli.add_argument("--apply", action="store_true", help="Require local authorization and a verified ledger")
-    cli.add_argument("--sha", required=True)
+    cli.add_argument("--sha")
     cli.add_argument("--bytes", type=int, nargs=3, metavar=("BUNDLE", "ARCHIVE", "STREAM"))
     args = cli.parse_args()
+    if args.timer:
+        if (args.deploy or args.cycle or args.apply or args.bytes or args.sha is not None or args.tool is not None
+                or socket.gethostname() != "firstframe-staging" or os.geteuid() != 0):
+            cli.error("Use --timer alone as root on firstframe-staging")
+        result = timer_cycle(Path("/srv/firstframe-staging"), args.timer)
+        print(json.dumps(result))
+        return 0 if result["status"] in ("ok", "deferred", "off", "duplicate") else 1
+    if not args.sha:
+        cli.error("--sha is required outside systemd")
     try:
         uid = int(os.environ["SUDO_UID"])
         home = Path(pwd.getpwuid(uid).pw_dir)
