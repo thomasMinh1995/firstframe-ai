@@ -42,6 +42,17 @@ async function checkClearBrief(context, page) {
   await page.locator('[data-tour-action="plan"]:focus-visible').waitFor();
   assert.deepEqual(await posts(), ['clarify/stream']);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const notice = page.locator('.workspace-content > .operation-status');
+  assert.equal(await notice.count(), 0, 'First clarification must not refer to previous choices');
+  await setSummary(clearIdea);
+  try {
+    await page.getByRole('button', { name: 'Làm rõ thêm nếu cần' }).press('Enter');
+    await notice.waitFor();
+    assert.equal(await notice.textContent(), 'Không có câu hỏi mới.');
+    assert.deepEqual(await posts(), ['clarify/stream', 'clarify/stream']);
+  } finally {
+    await setSummary(null);
+  }
 }
 
 async function checkClarificationLanguageRecovery() {
