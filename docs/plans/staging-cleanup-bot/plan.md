@@ -135,3 +135,7 @@ Feature `feat/staging-cleanup-systemd-timer` → `dev`, baseline `39eda98a7af91d
 - RED trên `39eda98` trong thư mục cách ly với 8 test, cả 8 đều thất bại vì thiếu unit, lệnh timer, script cài và trường timer trong sổ. Ca thử thêm bản thứ tư từng trả quick dù còn việc tồn. Trên Bash của macOS, script cài ban đầu vẫn chạy khi SHA khác, đã thêm lệnh dừng tường minh.
 - GREEN cùng 8 test trên macOS và Docker Debian không mạng. systemd-analyze kiểm unit và 4 mốc. Thử script trong container với sổ giả và daemon-reload mô phỏng, từ chối sai SHA và unit khác nội dung, cài lặp thành công. Bash và ShellCheck đạt. Đọc VM qua IAP xác nhận systemd 255, Python 3.12.3, tra được tài khoản SCP và chưa có timer này. Không chạy mã PR trên VM.
 - Bộ staging đạt 72, 1 test Docker dành cho Actions. 25 test đồng bộ đạt. Frontend dùng npm ci theo package-lock, đạt typecheck, lint, 40 bộ test, build và kiểm tra diff. Đã loại các tệp Next.js tự sinh khỏi diff.
+
+#### Tự review [PR nháp #496](https://github.com/thomasMinh1995/firstframe-ai/pull/496)
+
+Tại `323349d`, dry-run chỉ đếm ứng viên nên không thể đối chiếu từng mục trước khi bật. Hai ca kiểm tra thất bại do thiếu candidate_names. Sau sửa, dry-run liệt kê đúng tên mục đủ điều kiện, journal lịch vẫn chỉ ghi số ứng viên và kết quả dọn. Từ chối cài khi VM trả deferred hoặc off. Đạt 9/9 test timer trên macOS và Linux, 73 test staging cục bộ, 1 ca Docker thuộc Actions. Kiểm lại cài lặp, từ chối sai bản và ShellCheck.

@@ -31,7 +31,7 @@ report=$(/usr/bin/python3 -IB "$tool" --timer dry-run)
 /usr/bin/python3 -I -c '
 import json, sys
 r = json.load(sys.stdin)
-if (r["status"], r["current"], r["depth"], r["removed"], r["blockers"]) != ("ok", sys.argv[1], "full", [], []):
+if r.get("status") != "ok" or (r["current"], r["depth"], r["removed"], r["blockers"]) != (sys.argv[1], "full", [], []):
     sys.exit("Check the serving release and timer dry-run before installation")
 print(json.dumps(r))
 ' "$1" <<< "$report"

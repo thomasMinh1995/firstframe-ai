@@ -79,7 +79,7 @@ Service chạy bằng root để truy cập sổ riêng, Docker và kiểm tra t
 
 **Cài sau khi PR đã vào dev và deploy thành công.** Từ thư mục gốc checkout dev tin cậy, dùng tài khoản vận hành có gh, gcloud và IAP. Chạy `bash deploy/staging/systemd/stage-units.sh`. Script kiểm commit, kết quả deploy và lịch GitHub. Qua IAP, nó kiểm digest, chạy dry-run, xác minh hai unit và cài vào /etc/systemd/system. Script không bật lịch và từ chối ghi đè unit khác nội dung.
 
-**Kiểm và bật trên VM sau khi được duyệt.** Đọc báo cáo, xác nhận SHA và danh sách ứng viên. Chỉ bật khi sổ rảnh, dry-run thành công, mode đúng và lịch GitHub tắt. Khi mode là apply, timer có thể dọn ngay nếu có lượt chạy bù.
+**Kiểm và bật trên VM sau khi được duyệt.** Đọc báo cáo, xác nhận SHA và danh sách `candidate_names` của dry-run. Chỉ bật khi sổ rảnh, dry-run thành công, mode đúng và lịch GitHub tắt. Khi mode là apply, timer có thể dọn ngay nếu có lượt chạy bù.
 
 ```sh
 sudo -n /usr/bin/python3 -IB /srv/firstframe-staging/maintenance/cleanup.py --timer dry-run

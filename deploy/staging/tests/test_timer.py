@@ -127,7 +127,9 @@ gcloud() { cat > "$capture"; }
         self.assertTrue(t.package.exists())
         self.assertNotIn("resources", report)
         self.assertNotIn(str(t.home), json.dumps(report))
+        self.assertEqual(report.get("candidate_names"), [t.package.name])
         first = self.tick()
+        self.assertNotIn("candidate_names", first)
         self.assertEqual((first["status"], first["depth"]), ("ok", "full"))
         self.assertEqual(first["removed"], [t.package.name])
         self.assertFalse(t.package.exists())
@@ -153,6 +155,14 @@ gcloud() { cat > "$capture"; }
         self.assertTrue(third.exists())
         self.assertFalse(t.release.exists())
         self.assertCountEqual(t.removed, test_apply.TAGS)
+
+    def test_preview_names_only_eligible_resources(self):
+        report = self.tick(request="dry-run")
+        self.assertCountEqual(report.get("candidate_names", []),
+                              [self.t.package.name, self.t.release.name, *test_apply.TAGS])
+        self.assertNotIn("private", json.dumps(report))
+        self.assertTrue(self.t.release.exists())
+        self.assertFalse(self.t.removed)
 
     def test_refuse_unverified_context(self):
         for bad in (dict(uid=0), dict(uid=self.identity["uid"]+1), dict(sha=fixture.OLD),

@@ -803,7 +803,10 @@ def timer_cycle(root, request):
     # Keep inventory and owner details out of the system journal.
     rows = report.pop("resources", [])
     report.pop("workflow")
-    report["candidates"] = sum(row["state"] == "candidate" for row in rows)
+    names = [row["name"] for row in rows if row["state"] == "candidate"]
+    report["candidates"] = len(names)
+    if request == "dry-run":
+        report["candidate_names"] = names
     return report
 
 
