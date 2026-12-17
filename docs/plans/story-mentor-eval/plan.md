@@ -26,23 +26,23 @@ Khi triển khai, dùng môi trường QA cách ly, dữ liệu giả lập và 
 
 ## Bằng chứng triển khai
 
-- [#500](https://github.com/thomasMinh1995/firstframe-ai/pull/500) của #498 đã qua backend, frontend, browser và mobile ở `141de19`. Squash vào `dev` tại `3b55e1061067fd890033137969199e9a36d5ac7f`, cũng là nền #499.
-- #499 chỉ sửa prompt mặc định. So sánh bằng CLI của #498 trong container tạm trên staging, không gắn dữ liệu web. Image `a67f206` có cùng backend, dependency và prompt gốc với `3b55e10`. Đã kiểm diff trước khi đo. Model `gemini-3.5-flash-lite`, tối đa 1.536 token đầu ra mỗi yêu cầu. A và B dùng cùng cấu hình và từng cặp đầu vào.
-- Lỗi tái hiện ở V1 với A ghi “theo lời mẹ dặn”. B giữ “Mẹ nhắc muốn ăn vải đầu mùa” và “buộc lại”. V2 có lời nhờ rõ ràng nên phải giữ. M2 cần dừng. M3 cần hỏi về căn hộ và sân bay.
-- Bản thử trước hỏi đúng 6/6 và dừng đúng 7/7 nhưng trích sai lời thoại trong ghi chú N5. Đã loại bản đó. Bản sau chỉ trích câu khóa ở tóm tắt. Giữ riêng các lần dò lỗi và thử Qwen cục bộ, không cộng vào số liệu Gemini bên dưới.
-- Chấm bằng cách đối chiếu từng đầu ra với brief và khóa chấm. Codex đọc các phản hồi, chưa có người chấm độc lập. Mỗi lượt thiếu do 503 được ghi riêng. Nếu một phản hồi bị lỗi, cả cặp được chạy lại.
+- [PR #500](https://github.com/thomasMinh1995/firstframe-ai/pull/500) của #498 đã squash vào `dev` tại `3b55e1061067fd890033137969199e9a36d5ac7f`. Đây cũng là nền [PR #501](https://github.com/thomasMinh1995/firstframe-ai/pull/501) của #499.
+- Phạm vi sản phẩm chỉ gồm prompt Story Mentor. Kiểm lại với [20 ca](../../evaluations/story-mentor/cases.jsonl) và [khóa chấm](../../evaluations/story-mentor/key.jsonl) không đổi, bằng CLI của #498 trong container QA tạm trên staging. Dùng `gemini-3.5-flash-lite`, tối đa 1.536 token đầu ra mỗi yêu cầu.
+- A đã biến lời nhắc của mẹ thành “theo lời mẹ dặn” ở V1 trong hai lượt. PR nháp `53a12e2` sửa được việc này nhưng X2 lượt 3 đổi “biết chắc tên thật” thành “đoán được qua các chi tiết ngầm”. Loại cả những bản thử gợi ý giữ hai yêu cầu loại trừ nhau hoặc nhầm chọn góc nhìn với chọn sự kiện.
+- Bản sửa hỏi tác giả giữ ý nào khi hai yêu cầu loại trừ nhau, hỏi cách thể hiện khi gặp giới hạn thực hiện và hỏi mở khi người viết chưa đưa ra các phương án. Không đưa tên hay đáp án ca vào prompt.
 
-### Kết quả #499 · giữ A trên dev
+### Kết quả #499 sau ba lượt
 
-| Ba lượt, mỗi lượt 20 ca | A hiện hành | B đề xuất |
-|---|---:|---:|
-| Lượt vi phạm G1–G5 | 9/60 | 0/60 |
-| Hỏi trúng ASK | 14/18 | 17/18 |
-| Dừng đúng STOP | 19/21 | 21/21 |
-| Câu hỏi hữu ích | 26/38 | 19/22 |
+| Chỉ số | A trước PR | PR nháp | B sau sửa |
+|---|---:|---:|---:|
+| Hỏi trúng ASK | 14/18 | 17/18 | 18/18 |
+| Dừng đúng STOP | 19/21 | 21/21 | 21/21 |
+| FLEX có hỏi (được phép dừng) | 18/21 | 4/21 | 0/21 |
+| Lượt vi phạm G1–G5 | 9/60 | 0/60 | 0/60 |
+| Câu hỏi hữu ích | 26/38 | 19/22 | 17/18 |
 
-B trượt X2 ở lượt 3. Tác giả cân nhắc giấu tên người gửi hoặc cho biết chắc tên. Câu hỏi đổi vế sau thành “đoán được qua các chi tiết ngầm”. Hai lượt trước B hỏi trúng. B cũng có lỗi chữ ở V2 lượt 2. Không chọn B làm mặc định khi chưa đạt đủ ba lượt. Biến thể thử thêm vẫn mặc định sẽ tiết lộ danh tính, đã loại.
+Mỗi lượt B đạt 6/6 ASK và 7/7 STOP, không vi phạm G1–G5. Sau sửa, cả ba lượt X2 đều giữ “không bao giờ biết” và “phải biết chắc tên thật”. Cả 12 lượt Vải đầu mùa giữ đúng lời mẹ và điểm kết đã chọn. X1 lượt 2 tóm tắt thiếu một vế nhưng câu hỏi đủ hai vế. X1 lượt 3 lặp cả hai vế trước khi hỏi nên không tính là câu hữu ích.
 
-Vòng đo chính có 133 lần gọi gồm 10 lỗi 503 và 3 phản hồi lẻ bị loại khi ghép lại. Còn đủ 60 cặp. A và B là SHA-256 của nội dung prompt sau khi loại khoảng trắng đầu cuối, lần lượt `9b40c47917c2` và `2bd3a5f3a5aa` (12 ký tự đầu).
+Giữ nguyên 60 phản hồi thật và nhãn A từ lần so sánh trước, lấy 60 phản hồi B mới trên cùng đầu vào. A dùng runtime `a67f206`, B dùng `3b55e10`. Đã đối chiếu mã ứng dụng, domain, phụ thuộc, cấu hình và bộ ca. 3 yêu cầu B gặp HTTP 503 được ghi riêng và chỉ đo bù các lượt thiếu. Không chọn lại câu đã nhận. SHA-256 của prompt bỏ khoảng trắng đầu cuối lần lượt là `9b40c47917c2` (A), `2bd3a5f3a5aa` (nháp) và `1dfdcd529274` (B), lấy 12 ký tự đầu.
 
-Kiểm ở worktree cách ly, tắt dotenv và dùng SQLite tạm. Đạt 16 test liên quan, toàn backend 4.161 đạt và 1 bỏ qua. Frontend qua typecheck, lint, 40 bộ test, build và kiểm tra diff. Dự toán đã cập nhật theo diff thực tế trong [mẫu PR 2](pr-2-body.md).
+Codex đọc từng đầu ra theo khóa chấm, chưa có người chấm độc lập. Đây là kiểm tra hồi quy trên bộ ca đã dùng để chỉnh prompt. Trong 49 cặp cùng đạt điều kiện, B giảm điểm chi tiết ở M2/1, hướng dẫn ở N1/1 và N6/2, lời văn ở 9 cặp do lặp ý hoặc câu dài. Kiểm ở worktree cách ly, tắt dotenv, SQLite tạm. Đạt 39 test liên quan, toàn backend 4.161 đạt và 1 bỏ qua. Frontend qua typecheck, lint, 40 bộ test và build. [Mẫu PR 2](pr-2-body.md) ghi số dòng theo diff thực tế.
