@@ -78,6 +78,7 @@ def test_dialogue_only_revision_lifecycle(writing, monkeypatch, outcome):
     response = client.post(url + "/screenplay-proposals", json=request)
     if index == 0:
         assert response.status_code == 422 and "khối thoại" in response.json()["detail"]
+        assert response.json()["code"] == "revision_dialogue"
         assert not provider.requests
         return
     if outcome in ("speaker_changed", "kind_changed"):
