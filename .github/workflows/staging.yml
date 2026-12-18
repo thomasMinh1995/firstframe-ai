@@ -98,12 +98,17 @@ jobs:
           LF_PUBLIC: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
           LF_SECRET: ${{ secrets.LANGFUSE_SECRET_KEY }}
           STAGING_AI_PROVIDER: ${{ vars.STAGING_AI_PROVIDER }}
+          GEMINI_BACKEND: ${{ vars.GEMINI_BACKEND || 'developer' }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           GEMINI_TIMEOUT_SECONDS: ${{ vars.GEMINI_TIMEOUT_SECONDS }}
           GEMINI_MAX_CALLS: ${{ vars.GEMINI_MAX_CALLS }}
           GEMINI_RUN_OUTPUT_TOKENS: ${{ vars.GEMINI_RUN_OUTPUT_TOKENS }}
-          GEMINI_API_KEY: ${{ vars.STAGING_AI_PROVIDER == 'gemini' && secrets.GEMINI_API_KEY || '' }}
+          GEMINI_API_KEY: ${{ vars.STAGING_AI_PROVIDER == 'gemini' && (!vars.GEMINI_BACKEND || vars.GEMINI_BACKEND == 'developer') && secrets.GEMINI_API_KEY || '' }}
+          VERTEX_PROJECT_ID: ${{ vars.STAGING_AI_PROVIDER == 'gemini' && vars.GEMINI_BACKEND == 'vertex' && secrets.VERTEX_PROJECT_ID || '' }}
+          VERTEX_LOCATION: ${{ vars.STAGING_AI_PROVIDER == 'gemini' && vars.GEMINI_BACKEND == 'vertex' && vars.VERTEX_LOCATION || '' }}
         run: |
+          # Reject bad settings before reserving space or uploading the bundle.
+          bash deploy/staging/runtime.sh >/dev/null
           remote=".firstframe-staging-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tar"
           flags=(--quiet --project "$GCE_PROJECT" --zone "$GCE_ZONE" --tunnel-through-iap)
           connect() { gcloud compute ssh "${flags[@]}" "$GCE_VM" --command="$1"; }
