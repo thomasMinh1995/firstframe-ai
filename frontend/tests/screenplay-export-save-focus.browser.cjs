@@ -6,8 +6,8 @@ const { openScriptScene, seedScreenplay } = require('./screenplay-browser-helper
 
 const app = 'http://127.0.0.1:3034';
 const api = 'http://127.0.0.1:8034';
-const errorText = 'QA · Máy chủ đang bận, thử lưu lại sau.';
-const retryErrorText = 'QA · Lần thử lưu lại vẫn thất bại.';
+const errorText = 'Dịch vụ tạm thời chưa sẵn sàng.';
+const retryErrorText = 'Thử lại sau 5 giây.';
 async function checkVisibleFocus(target, message) {
   const state = await target.evaluate(node => {
     const { left, right, top, bottom, width, height } = node.getBoundingClientRect();
@@ -52,9 +52,9 @@ async function checkExportSaveFocus({ retryFails = false } = {}) {
         await page.route(projectUrl, route => {
           if (route.request().method() !== 'PUT') return route.continue();
           saveAttempts++;
-          const detail = retryFails && saveAttempts > 1 ? retryErrorText : errorText;
+          const params = retryFails && saveAttempts > 1 ? { retry_after: 5 } : {};
           return rejectSave ? route.fulfill({
-            status: 503, headers: { 'access-control-allow-origin': app }, json: { detail },
+            status: 503, headers: { 'access-control-allow-origin': app }, json: { detail: 'Untrusted server text', params },
           }) : route.continue();
         });
         await page.goto(app + '/?project=' + project.id);
@@ -63,6 +63,7 @@ async function checkExportSaveFocus({ retryFails = false } = {}) {
         await openScriptScene(writing);
         await writing.getByLabel('Tiêu đề cảnh', { exact: true }).fill(updatedHeading);
         await alert.waitFor();
+        assert.ok(!(await alert.innerText()).includes('Untrusted server text'));
         await writing.getByRole('button', { name: 'Đọc & xuất PDF', exact: true }).press('Enter');
         await choice.waitFor();
         assert.equal(await choice.isDisabled(), true, 'A dirty project cannot select a new export');

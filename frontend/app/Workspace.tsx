@@ -1,5 +1,6 @@
 "use client";
-import { LanguagePicker } from "./UiLanguage";
+import {UiError, problemText} from "./uiProblems";
+import { LanguagePicker, useUiLanguage } from "./UiLanguage";
 import { BriefDuration } from "./BriefDuration";
 import {selectReadScreenplay,downloadScreenplayPdf} from "./screenplayExport";
 
@@ -42,7 +43,7 @@ import { feedbackGuidance, sectionLabels } from "./storyLabels";
 import { responseLanguageLabels, type ResponseLanguage } from "./language";
 import type { EvaluationFinding, RevisionNote } from "./apiClient";
 import {
-  editableProject, listProjects, ProjectLanguageSelectionRequired, projectRequest, streamProjectOperation,
+  editableProject, listProjects, projectRequest, streamProjectOperation,
   type PlanGeneration, type Project, type ProjectSummary,
 } from "./projectsApi";
 
@@ -54,7 +55,9 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [initialLibraryVersion, setInitialLibraryVersion] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>("Đang mở dự án…");
-  const {project, saved, saving, error: saveError, autosave} = useProjectAutosave(!busy && !library);
+  const language = useUiLanguage();
+  const en = language === "en";
+  const {project, saved, saving, error: saveError, problem: saveProblem, autosave} = useProjectAutosave(!busy && !library);
   const {setProject, setSaved} = autosave;
   const operation = useRef(false);
   const streamEpoch = useRef(0);
@@ -88,7 +91,9 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const [viewedDraftRun,setViewedDraftRun] = useState<DraftRun|null>(null);
   const projectBlockingRun=blockingRun?.project_id===project?.id?blockingRun:null;
   const [draftEditorRevision, setDraftEditorRevision] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setError] = useState<string | UiError | null>(null);
+  const error = failure instanceof UiError ? failure.message : failure;
+  const displayError = failure instanceof UiError ? problemText(failure.problem, language) : error;
   const [languageSelectionRequired, setLanguageSelectionRequired] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [selectedFeedback, setSelectedFeedback] = useState<{
@@ -238,7 +243,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           setProjectsListed(true); setWorkspaceLoadState("ready");
         }
       } catch (caught) {
-        if (!cancelled) { setError(message(caught)); setWorkspaceLoadState("error"); }
+        if (!cancelled) { setError(caught instanceof UiError ? caught : message(caught)); setWorkspaceLoadState("error"); }
       } finally { if (!cancelled) setBusy(null); }
     }
     void openLastProject();
@@ -272,8 +277,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       // A rejected save must leave the last server checkpoint available for recovery.
       if (!showProgress && keepPreviewOnError) clearProgress();
     } catch (caught) {
-      setError(message(caught));
-      setLanguageSelectionRequired(caught instanceof ProjectLanguageSelectionRequired);
+      setError(caught instanceof UiError ? caught : message(caught));
+      setLanguageSelectionRequired(caught instanceof UiError && caught.problem.code === "response_language_required");
     }
     finally { operation.current = false; setBusy(null); if (!readOnly) autosave.setEnabled(!library); }
   }
@@ -681,7 +686,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       <div className="workspace-content">
       {!library && !project && projectToolbar}
       {busy && !steps.length && <p className="operation-status" role="status">{busy}</p>}
-      {!project && error && <p className="error" role="alert">{error}</p>}
+      {!project && error && <p className="error" role="alert">{displayError}</p>}
       {notice && <p className="operation-status" role="status">{notice}</p>}
       {!project && !busy && <section className="panel empty-project">
         <h2>Ghi lại khoảnh khắc của bạn</h2>
@@ -697,11 +702,13 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             {projectToolbar}
           </details>
           <div className="workspace-mobile-nav-slot" ref={setMobileNavigationHost} />
-          <p id="save-status" role="status" tabIndex={-1}>{saving ? "Đang lưu…" : saveError ? "Chưa lưu được · Bản đang sửa vẫn được giữ" : dirty ? "Có thay đổi · Sẽ tự lưu" : "Đã lưu"}</p>
+          <p id="save-status" role="status" tabIndex={-1}>{en
+            ? saving ? "Saving…" : saveError ? "Could not save · Your edits are preserved" : dirty ? "Changes will save automatically" : "Saved"
+            : saving ? "Đang lưu…" : saveError ? "Chưa lưu được · Bản đang sửa vẫn được giữ" : dirty ? "Có thay đổi · Sẽ tự lưu" : "Đã lưu"}</p>
           {visiblePlanReading && <button type="button" className="secondary" aria-controls="plan-checkpoint-logline"
             onClick={() => openWorkspaceTarget("plan-checkpoint-logline")}>Đọc Story plan đã lưu</button>}
           {saveError && <>
-            <p id="save-error" className="error" role="alert" tabIndex={-1}>{saveError}</p>
+            <p id="save-error" className="error" role="alert" tabIndex={-1}>{saveProblem ? problemText(saveProblem, language) : saveError}</p>
             <button type="button" aria-describedby="save-error" disabled={!!busy || saving} onClick={event => {
               const status = document.getElementById("save-status");
               if (event.currentTarget === document.activeElement) status?.focus();
@@ -710,22 +717,22 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                 setNotice("Đã lưu thay đổi.");
                 status?.focus();
               }, false, {keepPreviewOnError: true});
-            }}>Thử lưu lại</button>
+            }}>{en ? "Retry save" : "Thử lưu lại"}</button>
           </>}
           {activeSourceTrip?.sceneId && <button type="button" className="secondary" disabled={!!busy} onClick={returnToScreenplay}>Về cảnh đang viết</button>}
-          <details name="project-actions" className="save-more"><summary>Tùy chọn bản lưu</summary><div>
+          <details name="project-actions" className="save-more"><summary>{en ? "Save options" : "Tùy chọn bản lưu"}</summary><div>
           <button data-tour-action="save" disabled={!!busy || saving || !dirty} onClick={() => void run("Đang lưu…", async () => {
             await persist(true); setNotice("Đã lưu thay đổi.");
-          }, false, {keepPreviewOnError: true})}>Lưu thay đổi</button>
-          <button className="secondary" onClick={downloadBackup}>Tải bản sao JSON</button>
+          }, false, {keepPreviewOnError: true})}>{en ? "Save changes" : "Lưu thay đổi"}</button>
+          <button className="secondary" onClick={downloadBackup}>{en ? "Download JSON backup" : "Tải bản sao JSON"}</button>
           <button className="secondary" disabled={!!busy || saving} onClick={() => {
-            if ((dirty || saveError) && !window.confirm("Mở lại sẽ bỏ phần chưa xác nhận lưu trên màn hình. Hãy tải bản sao JSON trước nếu cần giữ. Bạn muốn mở lại bản trên máy chủ?")) return;
+            if ((dirty || saveError) && !window.confirm(en ? "Reopening discards unconfirmed edits. Download a JSON backup first if needed. Reopen the saved version?" : "Mở lại sẽ bỏ phần chưa xác nhận lưu trên màn hình. Hãy tải bản sao JSON trước nếu cần giữ. Bạn muốn mở lại bản trên máy chủ?")) return;
             tour.pause();
             void run("Đang mở lại bản đã lưu…", async () => {
               accept(await projectRequest(`/${project.id}`));
               setNotice("Đã mở lại bản đã lưu. Không tạo lại hoặc gọi AI.");
             }, false, {keepPreviewOnError: true});
-          }}>Mở lại bản đã lưu</button>
+          }}>{en ? "Reopen saved version" : "Mở lại bản đã lưu"}</button>
           </div></details>
           <details name="project-actions" className="save-project-context" key={project.id}>
             <summary title={project.title}>{project.title}</summary>
@@ -736,11 +743,11 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             <button type="button" id="view-plan-progress" className="secondary" aria-controls="workspace-operation"
               onClick={() => openWorkspaceTarget("workspace-operation")}>Xem tiến độ</button>
           </div>}
-          {error && error !== saveError && <p id="workspace-error" tabIndex={-1} className="error" role="alert">{error}</p>}
+          {error && error !== saveError && <p id="workspace-error" tabIndex={-1} className="error" role="alert">{displayError}</p>}
           {error && languageSelectionRequired && <button type="button" className="secondary"
             onClick={() => openWorkspaceTarget("response-language")}>Chọn ngôn ngữ đầu ra</button>}
         </div>}
-        {library && error && <p className="error" role="alert">{error}</p>}
+        {library && error && <p className="error" role="alert">{displayError}</p>}
         {!library && saved && <WorkspaceTools key={project.id} project={project} saved={saved} dirty={dirty} busy={!!busy} hasSaveError={!!saveError} run={projectBlockingRun} steps={steps} timing={operationTiming && {...operationTiming, failed:operationFailed}} briefChanged={briefChanged}
           storyPlanProgressHost={storyPlanProgressHost} secondaryToolsHost={secondaryToolsHost} />}
         {currentPlanReading && <div data-progress-stage="workspace-draft">
