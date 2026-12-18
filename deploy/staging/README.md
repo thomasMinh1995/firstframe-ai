@@ -43,20 +43,57 @@ Khi Summary ghi `maintenance-lock=timeout` và `deploy=blocked`, lượt này ch
 
 ## Vận hành Cleanup Bot
 
+**Cấu hình đã nghiệm thu ngày 18/12/2026** · [Bằng chứng #428](../../docs/plans/maintenance-bot-acceptance/acceptance.md) · [Quy trình đồng bộ Git riêng](../../docs/plans/staging-cleanup-bot/sync-main.md)
+
+| Khi nào | Nơi xem kết quả | Dấu hiệu cần xử lý |
+|---|---|---|
+| Push lên dev | Summary của [Staging](../../.github/workflows/staging.yml) và log bước Deploy and check HTTPS | Xem riêng `deploy`, `rollback` và `cleanup`. Một lỗi dọn cuối lượt có thể chỉ là cảnh báo dù deploy đã thành công. |
+| Mỗi 6 giờ, kể cả khi không deploy | Journal của `firstframe-staging-cleanup.service` trên VM | Thiếu lượt, `deferred` lặp lại, `blocked` hoặc `failed`. Không tính dry-run hoặc dọn theo deploy vào 4 mốc của timer. |
+| Cần chẩn đoán | IAP vào đúng VM staging, kiểm tra chỉ đọc bên dưới | Sai SHA, mode, mount hay không xác minh được bản dự phòng thì dừng trước khi dọn. |
+
+### Kiểm tra không xóa tài nguyên
+
+Trên VM qua IAP, chạy từng lệnh và kiểm tra kết quả. Nếu sai máy hoặc đĩa dữ liệu chưa gắn, dừng và kiểm tra hạ tầng. Không chạy trực tiếp service để thử.
+
+```sh
+hostname -s
+mountpoint /srv/firstframe-staging/data
+systemctl is-enabled firstframe-staging-cleanup.timer
+systemctl list-timers --all firstframe-staging-cleanup.timer
+sudo -n journalctl -u firstframe-staging-cleanup.service --since '24 hours ago' --no-pager
+sudo -n /usr/bin/python3 -IB /srv/firstframe-staging/maintenance/cleanup.py --timer dry-run
+```
+
+Máy phải là `firstframe-staging`. Đọc `status` kể cả khi mã thoát là 0. Với `ok`, so `current` với SHA phục vụ, `previous` với bản dự phòng, kiểm `blockers`, `candidate_names` và `removed`. Dry-run không được xóa gì. Bằng chứng triển khai thành công gồm `Deployed <SHA>` và probe HTTPS `/health` 200, `/` 200, `/api/auth/me` 401 khi chưa đăng nhập.
+
+### Chính sách khi triển khai
+
 Khi VM ở chế độ `apply`, workflow `Staging` kiểm tra và dọn trước SCP cũng như lúc kết thúc lượt deploy. Hai bước này dùng quyền deploy hiện có, độc lập với lịch. Nếu WIF chỉ cho phép `staging.yml`, thực hiện kiểm tra thủ công qua phiên IAP được duyệt. Không cần mở rộng WIF để dọn theo deploy.
 
 Luôn giữ `current`, `previous` và các bản thành công gần nhất cho đủ ít nhất ba SHA khác nhau khi có đủ lịch sử. Mỗi bản cần thư mục release và cả hai tag frontend/backend. Bot đối chiếu sổ, tệp, revision và ID image, giữ cả bản đồng hạng khi chưa phân biệt được thứ tự. Deploy lặp cùng SHA chỉ tính một lần. Nếu chưa đủ ba phiên bản, Bot giữ các bản tốt hiện có.
 
-Sau khi dọn các mục hợp lệ cũ hơn, nếu còn thiếu dung lượng hoặc inode, bước chuẩn bị chặn SCP. Kiểm tra `blockers`, dung lượng theo gói và lịch sử release. Không xóa bản dự phòng để vượt ngưỡng. Khi bước kết thúc báo lỗi dọn, kiểm riêng kết quả deploy và HTTPS.
+Trước SCP, [cleanup.py](cleanup.py) đo lại sau khi dọn. Cần tối thiểu `max(4 GiB, B + Z + U + 1 GiB)` trống với B là kích thước gói staging, Z là kích thước image nén và U là kích thước luồng Docker trước nén. Cảnh báo từ 80% dung lượng đã dùng. Chặn upload khi dùng từ 90%, thiếu số byte yêu cầu, còn dưới 5% inode hoặc thiếu bằng chứng an toàn.
+
+| Tình huống | Hành động |
+|---|---|
+| `deploy=blocked` | Đọc dung lượng và inode cho nơi nhận SCP, release và Docker. Không cộng dung lượng nếu dùng chung phân vùng. Xem lý do chặn, xử lý nguyên nhân và đo lại. Không xóa bản tốt thứ ba để vượt ngưỡng. |
+| SCP gián đoạn, SSH lỗi hoặc sai checksum | Ghi run ID, attempt và SHA. Đối chiếu lượt đang giữ chỗ với trạng thái Actions. Để bước `finish` hoặc lượt `prepare` kế tiếp đối chiếu sổ. Gói bỏ dở có trạng thái `abandoned` phải đủ 24 giờ và qua kiểm tra an toàn mới được dọn. Không xóa tay gói đang mở hay tự sửa `ledger.json`. |
+| Deploy lỗi | Xem `install_rc`, kết quả rollback và probe. Nếu chưa xác minh được bản đang phục vụ, giữ tài nguyên và kiểm tra theo mục Rollback. |
+| Deploy thành công nhưng dọn lỗi | Xác minh HTTPS và bản đang phục vụ, đọc cảnh báo, kiểm tra dry-run và sổ. Không chạy lại deploy chỉ để dọn. Không dùng `docker system prune`. |
+
+### Workflow dọn độc lập
+
+Staging đã chọn systemd làm lịch duy nhất. Giữ `FIRSTFRAME_CLEANUP_SCHEDULE_ENABLED` tắt. Không đổi WIF để xử lý sự cố lịch trên VM.
 
 `Staging cleanup` dùng Environment `staging` và IAP trên nhánh mặc định `dev`. Job yêu cầu `FIRSTFRAME_STAGING_ENABLED=true`. Nó dùng công cụ trong `/srv/firstframe-staging/maintenance` và so SHA-256 với bản trong checkout trước khi chạy. Nếu khác, kiểm tra lần deploy gần nhất. Không cài mã từ PR lên máy.
 
 1. Khi workflow độc lập đã được cấp quyền, mở **Actions → Staging cleanup → Run workflow**, chọn `dev` và `dry-run`. Đối chiếu SHA workflow với `current`, `previous` và mã phiên bản trong container. Xem dung lượng, inode, trạng thái và lý do giữ từng mục. `candidate` là gói, release hoặc tag qua kiểm tra tại thời điểm đo. Tag chỉ được gỡ nếu đã thu hồi hết release cùng SHA và kiểm lại ID, nhãn cùng mọi tham chiếu của container. `review` cần xác minh thêm.
 2. Khi đã thử phục hồi trên máy cách ly và được duyệt, đặt chế độ VM thành `apply`. Chạy tay với `apply` có giám sát. Kiểm HTTPS 200/200/401, các bản tốt được giữ cùng hai tag của mỗi bản, sổ và dung lượng thực. Lặp lại để xác nhận không xóa thêm khi không có thay đổi. Thiếu tệp chế độ tương đương `dry-run`. Yêu cầu `apply` vượt quyền VM sẽ bị từ chối.
-3. Chỉ khi có phê duyệt riêng cho lịch và đã kiểm tra hai lượt mới bật repository variable `FIRSTFRAME_CLEANUP_SCHEDULE_ENABLED=true`. Lịch mặc định tắt. Giờ Việt Nam gồm kiểm đầy đủ lúc 03:00 và đo nhanh lúc 09:00, 15:00, 21:00. Lịch có thể trễ. Nếu lỡ mốc, dùng từ 80%, còn dưới 4 GiB, dưới 5% inode hoặc còn việc tồn, lượt tiếp theo kiểm đầy đủ một lần. Lượt tay không thay đổi mốc lịch.
-4. Ghi URL, SHA workflow và bản phục vụ, mức dùng, inode, danh sách đã dọn và kết quả probe vào plan cho ba lần deploy và 24 giờ đầu. `deferred` nghĩa là khóa bận hoặc deploy đang giữ chỗ. Kiểm lượt tiếp theo. Nếu bị chặn, kiểm IAP, phiên bản, đĩa, mount, tiến trình và sổ. Không ép xóa hoặc xóa dấu giữ chỗ khi trạng thái chưa rõ.
+3. Ghi run ID, SHA, dung lượng và inode, tài nguyên giữ lại, mục đã dọn và kết quả probe. Khi cần chuyển cơ chế lập lịch, phải có quyết định riêng và xác nhận lịch cũ đã dừng trước khi bật lịch thay thế.
 
-Dừng khẩn cấp bằng cách đặt `off` trên VM trước, rồi tắt cờ lịch. Deploy vẫn chặn gói thiếu chỗ và tiêu thụ gói đã cài thành công. Đổi chế độ bằng lệnh sau trên VM qua IAP, thay giá trị cuối bằng chế độ đã duyệt.
+### Tạm dừng dọn
+
+Để dừng cả hai cơ chế, đặt `off` trên VM, tắt timer theo mục bên dưới và kiểm tra lịch GitHub vẫn tắt. Chờ lượt đang chạy kết thúc an toàn. Deploy vẫn kiểm tra dung lượng và tiêu thụ gói đã cài thành công. Lệnh sau đặt chế độ `off` trên VM qua IAP. Chỉ đổi sang `dry-run` hoặc `apply` theo chế độ đã duyệt.
 
 ```sh
 sudo -n sh -ec '
@@ -73,11 +110,11 @@ Nếu công cụ lỗi, giữ `off`, kiểm tra `cleanup.py.previous` và đối
 
 ### Lịch systemd trên VM staging
 
-Chọn một nơi chạy lịch. Với systemd, giữ `FIRSTFRAME_CLEANUP_SCHEDULE_ENABLED` tắt và giữ nguyên WIF. Timer chạy tại VM vào 03, 09, 15 và 21 giờ Việt Nam. Nếu máy tắt qua mốc, systemd chạy bù một lần. Mốc 03 giờ kiểm đầy đủ. Các mốc khác kiểm nhanh và chuyển sang kiểm đầy đủ nếu lỡ lịch, có việc tồn, dư bản tốt, dùng từ 80% đĩa, dưới 4 GiB hoặc dưới 5% inode trống.
+[Timer](systemd/firstframe-staging-cleanup.timer) chạy tại VM vào 03, 09, 15 và 21 giờ Việt Nam. Nếu máy tắt qua mốc, systemd chạy bù một lần. Mốc 03 giờ kiểm đầy đủ. Các mốc khác kiểm nhanh và chuyển sang kiểm đầy đủ nếu lỡ lịch, có việc tồn, dư bản tốt, dùng từ 80% đĩa, dưới 4 GiB hoặc dưới 5% inode trống.
 
 Service chạy bằng root để truy cập sổ riêng, Docker và kiểm tra tệp đang mở. Khi kết thúc một deploy thành công, Bot lưu SHA, dấu kiểm SHA-256 của công cụ, UID và thư mục SCP vào sổ. Timer đối chiếu chúng với bản đang phục vụ, OS Login và chủ thư mục dưới khóa chung. Khi bằng chứng thiếu hoặc không khớp, kiểm tra lại deploy và OS Login. Không giả lập SUDO_UID hay sửa sổ.
 
-**Cài sau khi PR đã vào dev và deploy thành công.** Từ thư mục gốc checkout dev tin cậy, dùng tài khoản vận hành có gh, gcloud và IAP. Chạy `bash deploy/staging/systemd/stage-units.sh`. Script kiểm commit, kết quả deploy và lịch GitHub. Qua IAP, nó kiểm digest, chạy dry-run, xác minh hai unit và cài vào /etc/systemd/system. Script không bật lịch và từ chối ghi đè unit khác nội dung.
+**Cài đặt lần đầu hoặc khi dựng lại VM sau một deploy thành công.** Từ thư mục gốc checkout dev tin cậy, dùng tài khoản vận hành có gh, gcloud và IAP. Chạy `bash deploy/staging/systemd/stage-units.sh`. Script kiểm commit, kết quả deploy và lịch GitHub. Qua IAP, nó kiểm digest, chạy dry-run, xác minh hai unit và cài vào /etc/systemd/system. Script không bật lịch và từ chối ghi đè unit khác nội dung.
 
 **Kiểm và bật trên VM sau khi được duyệt.** Đọc báo cáo, xác nhận SHA và danh sách `candidate_names` của dry-run. Chỉ bật khi sổ rảnh, dry-run thành công, mode đúng và lịch GitHub tắt. Khi mode là apply, timer có thể dọn ngay nếu có lượt chạy bù.
 
