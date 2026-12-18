@@ -1,4 +1,5 @@
 "use client";
+import { feedbackCopy } from "./feedbackCopy";
 import { planCopy } from "./planCopy";
 import { briefCopy } from "./briefCopy";
 import { navigationCopy } from "./navigationCopy";
@@ -52,6 +53,7 @@ import {
 } from "./projectsApi";
 
 export default function Workspace({ library = false }: { library?: boolean }) {
+  const feedbackText = useLabels(feedbackCopy);
   const planText = useLabels(planCopy);
   const briefText = useLabels(briefCopy);
   const tr = useLabels(navigationCopy);
@@ -119,7 +121,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const [sourceTrip, setSourceTrip] = useState<{ projectId: string; scriptId: string; sceneId: string | null; target: ScreenplaySourceTarget } | null>(null);
   const activeSourceTrip = sourceTrip && sourceTrip.projectId === project?.id && sourceTrip.scriptId === project.screenplay?.id ? sourceTrip : null;
   const [pendingStage, setPendingStage] = useState<string | null>(null);
-  const [selectedCard, setSelectedCard] = useState<{ id: string; label: string } | null>(null);
+  const [selectedCard, setSelectedCard] = useState<{ id: string } | null>(null);
   const [workspaceLoadState, setWorkspaceLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [projectsListed, setProjectsListed] = useState(false);
   const [steps, setSteps] = useState<OperationStep[]>([]);
@@ -489,7 +491,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     if (!targets?.some(target => target.target_id === targetId)) return;
     const target = targets.find(item => item.target_id === targetId)!;
     setSelectedFeedback(null);
-    setSelectedCard(document.querySelector(`[data-card-id="${targetId}"]`) ? { id: targetId, label: target.label } : null);
+    setSelectedCard(document.querySelector(`[data-card-id="${targetId}"]`) ? { id: targetId } : null);
     requestAnimationFrame(() => {
       const field = document.querySelector<HTMLElement>(`[data-revision-target="${targetId}"]`);
       revealWorkspaceTarget(field);
@@ -867,19 +869,18 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             && JSON.stringify(project.draft) === JSON.stringify(visiblePlanReading.generation.draft)} className="panel form-stack working-draft" data-workspace-stage="workspace-draft">
             <h2 id={visiblePlanReading ? undefined : "workspace-draft"} data-tour="draft" tabIndex={-1}>{workspaceStepLabels.draft}</h2>
             {selectedFeedback && !selectedCard && <aside className="revision-note" aria-labelledby="selected-feedback-title">
-              <h4 id="selected-feedback-title" tabIndex={-1}>Góp ý bạn đang cân nhắc</h4>
+              <h4 id="selected-feedback-title" tabIndex={-1}>{feedbackText("Góp ý bạn đang cân nhắc")}</h4>
               <p>{feedbackGuidance[language]}</p>
               <p className={currentFeedback ? "operation-status" : "form-message"} role="status">
-                {currentFeedback ? "Góp ý đọc bản hiện tại. Bạn tự chọn phần muốn sửa bên dưới."
-                  : "Góp ý này thuộc bản trước. Giữ làm tham khảo; chưa có đánh giá cho nội dung đang sửa."}</p>
+                {currentFeedback ? feedbackText("Góp ý đọc bản hiện tại. Bạn tự chọn phần muốn sửa bên dưới.")
+                  : feedbackText("Góp ý này thuộc bản trước. Giữ làm tham khảo; chưa có đánh giá cho nội dung đang sửa.")}</p>
               <p className="preserve-lines">{selectedFeedback.message}</p>
               <FeedbackIntent source={saved?.feedback_source} projectId={selectedFeedback.projectId} artifactId={selectedFeedback.artifactId} />
-              <p>Sửa trực tiếp theo ý bạn, rồi lưu và nhận phản hồi trên bản mới.
-                Khi đọc lại, hãy tự giải thích vì sao bạn sửa hoặc giữ cách kể của mình.</p>
+              <p>{feedbackText("Sửa trực tiếp theo ý bạn, rồi lưu và nhận phản hồi trên bản mới. Khi đọc lại, hãy tự giải thích vì sao bạn sửa hoặc giữ cách kể của mình.")}</p>
               <button type="button" className="secondary" onClick={() => {
                 setSelectedFeedback(null);
                 document.getElementById("draft-editor-title")?.focus();
-              }}>Bỏ chọn góp ý này</button>
+              }}>{feedbackText("Bỏ chọn góp ý này")}</button>
             </aside>}
             <StoryPlanEditor key={`${project.id}:${draftEditorRevision}`} draft={project.draft} disabled={!!busy}
               feedbackPreviews={currentFeedback && project.feedback && feedbackSource
@@ -889,7 +890,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                 setSelectedCard(card);
                 if (!card && previous) requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-card-id="${previous}"] .card-feedback-trigger`)?.focus({preventScroll: true}));
               }}
-              inspector={selectedCard && <CardFeedback cardId={selectedCard.id} label={selectedCard.label}
+              inspector={label => selectedCard && <CardFeedback cardId={selectedCard.id} label={label}
                 evaluation={project.feedback} source={feedbackSource}
                 current={!!currentFeedback} selected={selectedFeedback ? { message: selectedFeedback.message } : null}
                 onClose={() => {
@@ -897,15 +898,14 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                   requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-card-id="${id}"] .card-feedback-trigger`)?.focus());
                 }} onReview={() => action("review")} />} />
             {completedPlan && !visiblePlanReading && operationProgress}
-            {!selectedCard && <button data-tour-review onClick={() => action("review")}>Nhận phản hồi trên bản hiện tại</button>}
-        {project.feedback && <details id="workspace-feedback" tabIndex={-1} className="feedback-section" aria-label="Phản hồi"><summary>Toàn bộ góp ý</summary>
+            {!selectedCard && <button data-tour-review onClick={() => action("review")}>{feedbackText("Nhận phản hồi trên bản hiện tại")}</button>}
+        {project.feedback && <details id="workspace-feedback" tabIndex={-1} className="feedback-section" aria-label={feedbackText("Phản hồi")}><summary>{feedbackText("Toàn bộ góp ý")}</summary>
           <p className={currentFeedback ? "operation-status" : "form-message"} role="status">
-            {currentFeedback ? "Phản hồi cho đúng bản hiện tại."
-              : "Nội dung đã thay đổi. Phản hồi dưới đây thuộc bản trước; hãy nhận phản hồi mới."}
+            {currentFeedback ? feedbackText("Phản hồi cho đúng bản hiện tại.")
+              : feedbackText("Nội dung đã thay đổi. Phản hồi dưới đây thuộc bản trước; hãy nhận phản hồi mới.")}
           </p>
           <FeedbackIntent source={saved?.feedback_source} projectId={project.id} artifactId={project.feedback.artifact_id} />
-          {!selectableFeedback && !busy && <p className="storage-note">Góp ý cũ hoặc chưa có đủ nguồn chỉ để tham khảo.
-            Hãy nhận phản hồi cho đúng bản hiện tại trước khi chọn góp ý mới để tự sửa.</p>}
+          {!selectableFeedback && !busy && <p className="storage-note">{feedbackText("Góp ý cũ hoặc chưa có đủ nguồn chỉ để tham khảo. Hãy nhận phản hồi cho đúng bản hiện tại trước khi chọn góp ý mới để tự sửa.")}</p>}
           <StoryFeedback evaluation={project.feedback} uiLanguage={language} onChoose={chooseFeedback}
             onTarget={chooseTarget} source={saved?.feedback_source?.project_id === project.id ? saved.feedback_source : null}
             selectedCriterion={selectedFeedback?.criterionId} selectionDisabled={!selectableFeedback} />

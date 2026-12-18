@@ -1,7 +1,8 @@
 import type { RevisionNote } from "./apiClient";
 import type { Feedback, FeedbackSource } from "./projectsApi";
 import { splitStorySection } from "./StoryPlanEditor";
-import { sectionLabels } from "./storyLabels";
+import type {UiLanguage} from "./language";
+import { sectionNames } from "./storyLabels";
 
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -18,9 +19,10 @@ export function readRevisionNotes(feedback: Feedback): RevisionNote[] | null {
   return new Set(notes.map(n => n.note_id)).size === notes.length ? notes as RevisionNote[] : null;
 }
 
-export function validatedTargets(note: RevisionNote, source: FeedbackSource | null | undefined, artifactId?: string) {
+export function validatedTargets(note: RevisionNote, source: FeedbackSource | null | undefined, artifactId?: string, language: UiLanguage = "vi") {
   if (!source || !artifactId || source.artifact_id !== artifactId || note.artifact_id !== artifactId) return null;
   const narrative = source.draft.sections.some(s => ["Beginning", "Middle", "Ending"].includes(s.title));
+  const sectionLabels = sectionNames(language);
   const labels = source.draft.sections.map(s => sectionLabels[s.title] ?? s.title);
   let position = 0;
   const cards = source.draft.sections.flatMap((section, index) => {
@@ -31,13 +33,13 @@ export function validatedTargets(note: RevisionNote, source: FeedbackSource | nu
       if (onPath) position++;
       const duplicate = labels.filter(label => label === labels[index]).length > 1;
       let label = labels[index] + (spans.length > 1 ? ` · ${part + 1}` : "");
-      if (duplicate) label += onPath ? ` · Card ${position}` : ` · mục ${index + 1}`;
+      if (duplicate) label += onPath ? ` · Card ${position}` : language === "en" ? ` · section ${index + 1}` : ` · mục ${index + 1}`;
       return { target_id: `section-${index}${part ? `-part-${part}` : ""}`, quote: section.content.slice(span.start, span.end),
         label };
     });
   });
-  cards.push({ target_id: "draft-title", quote: source.draft.title, label: "Tên phim" },
-    { target_id: "draft-logline", quote: source.draft.logline, label: "Tóm tắt một câu" });
+  cards.push({ target_id: "draft-title", quote: source.draft.title, label: language === "en" ? "Title" : "Tên phim" },
+    { target_id: "draft-logline", quote: source.draft.logline, label: language === "en" ? "Logline" : "Tóm tắt một câu" });
   const decisions = [{ id: "idea", text: source.context.idea, question: null },
     ...source.context.constraints.map((text, i) => ({ id: `constraint-${i}`, text, question: null })),
     ...source.context.clarifications.map((item, i) => ({ id: `answer-${i}`, text: item.answer, question: item.question }))];
