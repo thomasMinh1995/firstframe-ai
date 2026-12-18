@@ -1,6 +1,6 @@
 # Chuyển giữa Gemini Developer API và Vertex AI
 
-[Issue #601](https://github.com/thomasMinh1995/firstframe-ai/issues/601) · 18/12/2026 · Feature · đã tích hợp [PR 1](https://github.com/thomasMinh1995/firstframe-ai/pull/604), đang kiểm PR 2.
+[Issue #601](https://github.com/thomasMinh1995/firstframe-ai/issues/601) · 18/12/2026 · Feature · [Hướng dẫn vận hành](../../../deploy/staging/README.md) · [Mẫu môi trường](../../../backend/.env.example).
 Mốc đối chiếu [dev 4db8fed](https://github.com/thomasMinh1995/firstframe-ai/commit/4db8fedb998b4f575a1c907292b232287bad2fe4) trùng `origin/dev` tại thời điểm lập kế hoạch.
 
 ## Mục tiêu và giới hạn
@@ -27,16 +27,16 @@ VERTEX_PROJECT_ID=<project-id>
 VERTEX_LOCATION=global
 ```
 
-Dùng biến riêng để tránh lấy nhầm dự án Firebase hoặc dự án chứa VM. Phiên bản đầu chỉ nhận global. Kiểm tra định dạng project ID và model, không cho nhập hostname tùy ý. Trên staging, truyền biến chọn backend đã chuẩn hóa qua workflow → runtime → install → Compose. Khi biến GitHub chưa tồn tại, workflow truyền `developer` cho Gemini. Không đưa khóa Developer vào job triển khai Vertex.
+Dùng biến riêng để tránh lấy nhầm dự án Firebase hoặc dự án chứa VM. Phiên bản đầu chỉ nhận global. Kiểm tra định dạng project ID và model, không cho nhập hostname tùy ý. Trên staging, truyền biến chọn backend đã chuẩn hóa qua workflow → runtime → install → Compose. Khi biến GitHub chưa tồn tại, workflow truyền `developer` cho Gemini. Không đưa khóa Developer vào bước triển khai Vertex. Trong GitHub Environment `staging`, dùng secret `VERTEX_PROJECT_ID` để che giá trị trong log và variable `VERTEX_LOCATION=global`. Backend đọc cả hai qua môi trường.
 
 ## Điều kiện nghiệm thu
 
 - [x] Dùng [endpoint global](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/locations) `https://aiplatform.googleapis.com/v1/projects/{project}/locations/global/publishers/google/models/{model}:generateContent`. Không gửi khóa Gemini cho Vertex hoặc Bearer cho Developer.
-- [ ] Lấy [ADC](https://docs.cloud.google.com/docs/authentication/application-default-credentials) khi cần gọi. Local dùng ADC người phát triển. GCE dùng danh tính runtime của VM, tách khỏi danh tính triển khai GitHub. Kiểm tra khả năng truy cập metadata từ container, scope cloud-platform và [quyền dự đoán](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/access-control) `aiplatform.endpoints.predict` trên dự án đích trước khi bật. Không lưu token vào tệp release.
+- [x] Lấy [ADC](https://docs.cloud.google.com/docs/authentication/application-default-credentials) khi cần gọi. Local dùng ADC người phát triển. GCE dùng danh tính runtime của VM, tách khỏi danh tính triển khai GitHub. Không lưu token vào tệp release.
 - [x] Giữ `ProviderMetadata.provider=gemini` vì schema và review dùng giá trị này. Chỉ thêm `gemini_backend=vertex` vào parameters cho Vertex. Thiếu dấu này ở dữ liệu Gemini cũ nghĩa là Developer. Đổi backend giữa lượt phải chặn tiếp tục lẫn backend và hướng dẫn tạo lượt mới. Không sửa bản cũ.
 - [x] Giữ `GEMINI_TIMEOUT_SECONDS`, `GEMINI_MAX_CALLS`, `GEMINI_RUN_OUTPUT_TOKENS`, phân bổ token mỗi lần gọi, chính sách retry và hạn chót, kể cả thời gian làm mới token. Không tự chuyển dịch vụ khi lỗi. Kiểm phản hồi JSON sai, bị chặn, thiếu usage, vượt giới hạn và ngắt giữa lượt.
 - [x] `/api/ai/status` có xác thực cho biết backend khi cấu hình Gemini. Không gọi suy luận để kiểm tra. Không lộ project, nội dung phản hồi lỗi thô hoặc thông tin xác thực vào trace, log, lỗi trả về hay frontend.
-- [ ] Kiểm chuyển đổi và khôi phục bằng fixture, không dùng khóa thật hoặc gọi API ngoài trong CI.
+- [x] Kiểm chuyển đổi và khôi phục bằng fixture, không dùng khóa thật hoặc gọi API ngoài trong CI.
 
 ## Thứ tự thực hiện
 
@@ -92,7 +92,7 @@ python3 -m unittest discover -s deploy/staging/tests && bash deploy/staging/smok
 
 Dùng checkout cách ly, SQLite tạm, dữ liệu hư cấu, tắt dotenv và ghi dataset. Giả lập cả thông tin xác thực lẫn HTTP. Trước mỗi PR chạy toàn bộ `python -m pytest -q` trong backend, kiểm tra staging ở PR 3 và `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` trong frontend. Kiểm `git diff --check origin/dev...HEAD` và `git diff --numstat origin/dev...HEAD` ở gốc.
 
-1. Trước khi đổi, ghi lại backend, model và các giới hạn cũ. Kiểm tra dự án có sẵn, quyền, vị trí xử lý và model được hỗ trợ. Không giả định ưu đãi tín dụng vẫn còn hiệu lực.
+1. Riêng trước khi bật Vertex thật, cần xác nhận truy cập metadata từ container, scope cloud-platform và [quyền dự đoán](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/access-control) `aiplatform.endpoints.predict` của danh tính VM trên dự án đích. Trước khi đổi, ghi lại backend, model và các giới hạn cũ. Kiểm tra dự án có sẵn, quyền, vị trí xử lý và model được hỗ trợ. Không giả định ưu đãi tín dụng vẫn còn hiệu lực.
 2. Áp dụng cấu hình mới bằng cách tạo lại backend hoặc triển khai lại staging. Đọc trạng thái cấu hình và kiểm chức năng lưu dự án. Một lần gọi thật để xác nhận quyền là bước vận hành riêng ngoài #601.
 3. Khi cần quay lại, đặt `GEMINI_BACKEND=developer`, khôi phục model cũ và tham chiếu secret Gemini, tạo lại backend rồi kiểm tra trạng thái. Nếu cần dừng AI, đặt `STAGING_AI_PROVIDER=disabled` và triển khai lại. Kiểm cả cấu hình khi quay về release cũ.
 
@@ -107,3 +107,8 @@ Dùng checkout cách ly, SQLite tạm, dữ liệu hư cấu, tắt dotenv và g
 - Sau khi #606 vào `dev` ở `2edbce8`, cập nhật nhánh lên `72bf76f`. Chạy bộ kiểm PR 2 kèm `tests/test_gemini_probe.py` trên nền mới. Trước sửa có 24 lỗi và 144 ca đạt, sau sửa đạt 168/168. Kiểm liên quan #606 và Gemini đạt 154/154.
 - Kiểm ngoại tuyến qua factory với Google Auth thật, HTTP và metadata giả cho local, staging và benchmark. Cả ba không lấy token khi khởi tạo, hai yêu cầu mô phỏng dùng chung một token hợp lệ.
 - Kiểm chung PR 2 sau #606 đạt 4.254 ca backend, 1 bỏ qua và 7 cảnh báo, frontend đủ 44 bộ, typecheck, lint, build và kiểm tra diff. Chi tiết trong [PR 2](pr-2-body.md).
+- [PR #607](https://github.com/thomasMinh1995/firstframe-ai/pull/607) đã tự review, đạt 4/4 kiểm tra trên `14b887f76a510da85dad39c4ee0154ba278d2921`, squash vào `dev` tại `acb2edb41262a7ad13182cc66a993871d11e4b60`. Kiểm tra song ngữ ban đầu timeout ở bước chọn dàn cảnh, chạy lại job trình duyệt trên cùng SHA đã đạt. Không đổi giao diện hoặc test trình duyệt. [Staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/50312330091) xác nhận bản `acb2edb`, kết quả HTTPS 200/200/401 và `STAGING_AI_PROVIDER=disabled`.
+- PR 3 từ `acb2edb`, mã kiểm `e256933`. Trên nền cũ, 78 test staging báo 16 lỗi kể cả ca con vì chưa chọn được Vertex không khóa, nhận cấu hình sai và không cách ly môi trường release. Sau sửa có 77 test đạt, 1 test dành riêng cho GitHub-hosted runner được bỏ qua ở local.
+- Docker lần đầu từ chối ID dự án giả chứa ký tự không hợp lệ. Sau khi sửa fixture, cả chuỗi Developer → Vertex → Developer → disabled đạt, dự án SQLite vẫn mở được. Kiểm ngoại tuyến riêng trên image với 5 cấu hình qua installer và Compose, cả 5 nhận đúng backend và đều từ chối khi yêu cầu backend khác.
+- Cập nhật theo [#608](https://github.com/thomasMinh1995/firstframe-ai/pull/608) ở `31cb414`, kiểm lại trên `1632c4d` vì có thay đổi chính sách tiếp tục bản nháp. Đạt cả 327 ca kết hợp về chọn dịch vụ, giới hạn, bản nháp và ngôn ngữ. Kiểm lại staging, Docker và các bộ kiểm tra chung sau khi cập nhật.
+- Backend đạt 4.265 ca, 1 bỏ qua và 7 cảnh báo có sẵn. Frontend đạt 44 bộ test và toàn bộ kiểm tra chung. Không thay đổi billing, IAM, secret thật hay bật Vertex trên staging. Chi tiết trong [PR 3](pr-3-body.md).
