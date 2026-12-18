@@ -10,6 +10,7 @@ from pydantic import ConfigDict, Field, create_model
 from app.api.schemas.provenance import TextProvenance
 from app.api.schemas.screenplays import SceneWritingResult, WrittenDialogue
 from app.application.ai_provider import StructuredRequest
+from app.application.generated_language import bilingual_ai_enabled
 from app.application.scene_timing import seconds_for
 from app.application.film_duration import film_duration
 from app.application.review_opposition import FINAL_QUOTE, contains, normalized
@@ -419,9 +420,22 @@ def matches_closing_cue(cue, speaker, verb):
             and len(re.findall(r"\b(?:hỏi|nói)\b", cue, re.I)) == 1)
 
 
+ENGLISH_CUE = re.compile(r"(.+?) (asks|says)\s*[:,]?$", re.I)
+FINAL_LINES = re.compile(r'[“"]([^”"\n]+)[”"][.!?]?\s+cut (?:right |immediately )?after (?:this|that|the) line\b', re.I)
+
+
+def final_lines(text):
+    lines = FINAL_QUOTE.findall(text)
+    if bilingual_ai_enabled():
+        lines.extend(FINAL_LINES.findall(text))
+    return lines
+
+
 def speech_cue_only(cue, cast):
     """An unfilled cue ends at a speech verb or an explicit listener."""
     cue = cue.strip(" .:")
+    if bilingual_ai_enabled() and ENGLISH_CUE.fullmatch(cue):
+        return True
     parts = re.split(r"\b(?:hỏi|nói)\b", cue, flags=re.I)
     if len(parts) < 2:
         return False
@@ -440,6 +454,10 @@ def _split_closing(action, line, cast, texts=()):
         raise SceneSourceConflict("Hãy ghi câu kết nguyên văn ở cuối diễn tiến cảnh, đúng điểm cắt đã chốt.")
     before = sentences(action[:quoted.start()])
     cue = before.pop() if before else ""
+    if bilingual_ai_enabled() and (spoken := ENGLISH_CUE.fullmatch(cue)):
+        # Normalize only the exact cue for the existing actor and punctuation checks.
+        verb = "hỏi" if spoken[2].lower() == "asks" else "nói"
+        cue = f"{spoken[1]} {verb}"
     for speaker in cast:
         if pair := prop_and_speaker(cue, speaker, "hỏi" if line.endswith("?") else "nói"):
             before.append(pair[0] + ".")
@@ -451,6 +469,15 @@ def _split_closing(action, line, cast, texts=()):
     speaker = _leading_actor(lead, cast)
     if not speaker:
         raise SceneSourceConflict("Hãy ghi tên người nói trước câu kết để khớp với nhân vật của cảnh.")
+    if bilingual_ai_enabled():
+        if len(re.findall(r'[“"]' + re.escape(line) + r'[”"]', action)) != 1:
+            raise SceneSourceConflict("Chỉ dùng câu kết một lần.")
+        for name in cast:
+            if name == speaker:
+                continue
+            cue_pattern = rf'(?:^|[.!?;\n])\s*{re.escape(name)} (?:asks|says|hỏi|nói)[:,]?\s*[“"]{re.escape(line)}[”"]'
+            if any(re.search(cue_pattern, original, re.I) for original in texts):
+                raise SceneSourceConflict("Hãy giữ đúng người nói câu kết đã chốt trong brief.")
     voices, addresses = _family_roles(cast, texts, {}, {}) if len(cast) == 2 else ({}, {})
     if before and _leading_actor(before[-1], cast) == speaker and speech_cue_only(before[-1], cast):
         raise SceneSourceConflict("Hãy bỏ lời dẫn lặp trước câu kết và giữ đúng một lời dẫn.")
@@ -486,7 +513,7 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
     duration = film_duration(context.idea, context.constraints)
     if duration is None and not any(SHORT.search(text) for text in texts):
         return None
-    quotes = {quote for text in texts for quote in FINAL_QUOTE.findall(text)}
+    quotes = {quote for text in texts for quote in final_lines(text)}
     final = position == len(script.scenes) - 1
     authored = outline.provenance.get(f"m2:{source.id}:action", TextProvenance()).is_author_choice
     rules = [unicodedata.normalize("NFC", text) for text in texts]

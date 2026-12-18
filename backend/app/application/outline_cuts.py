@@ -4,6 +4,7 @@ import re
 import unicodedata
 
 from app.application.film_duration import film_duration
+from app.application.generated_language import bilingual_ai_enabled
 from app.application.prop_location import persistent_locations
 from app.application.review_opposition import contains, normalized
 from app.application.scene_evidence import (
@@ -13,7 +14,7 @@ from app.application.scene_evidence import (
 from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
 from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
 from app.application.short_film_beats import (
-    FINAL_QUOTE, HAND_STOPS, NUMBERED_STOP, _split_closing, check_coordination, performed_hand_stop,
+    HAND_STOPS, NUMBERED_STOP, _split_closing, check_coordination, final_lines, performed_hand_stop,
 )
 
 
@@ -29,6 +30,8 @@ ONLY_CAST = re.compile(
 SCOPED_ACTION_STOP = re.compile(
     r"(?:^|(?<=[.!?;\n]))\s*(?:cảnh )?(?:cắt|dừng|kết(?: thúc)?)(?: ngay)? (?:khi|lúc|ở|tại) ([^.!?;\n]+)", re.I,
 )
+ENGLISH_STOP = re.compile(
+    rf"(?:^|(?<=[.!?;\n]))\s*(?:scene ({NUMBER}) )?(?:ends?|cuts?|stops?) (?:right )?when ([^.!?;\n]+)", re.I)
 COLLECTIVE_RELEASE = re.compile(
     r"\b(?:cả hai|hai người|hai bố con|hai cha con|hai mẹ con|họ)\s+"
     r"(?:(?:cùng|đồng thời) )?(?:buông|thả|rời) tay\b", re.I,
@@ -54,7 +57,7 @@ def author_texts(context):
 
 
 def closing_quotes(context):
-    return {quote for text in author_texts(context) for quote in FINAL_QUOTE.findall(text)}
+    return {quote for text in author_texts(context) for quote in final_lines(text)}
 
 
 def scene_requirements(context) -> dict[str, list[str]]:
@@ -97,6 +100,12 @@ def cut_instructions(context):
     locked = {}
     for original in author_texts(context):
         text = unicodedata.normalize("NFC", original)
+        if bilingual_ai_enabled():
+            for event in ENGLISH_STOP.finditer(text):
+                number = (event[1] or "final").casefold()
+                key = str(WORDS.get(number, number))
+                if event[0].strip() not in locked.setdefault(key, []):
+                    locked[key].append(event[0].strip())
         matches = list(NUMBERED_SCENE.finditer(text))
         for index, match in enumerate(matches):
             limit = matches[index + 1].start() if index + 1 < len(matches) else len(text)
@@ -106,7 +115,7 @@ def cut_instructions(context):
                 key = number if number.isdecimal() else str(WORDS[number])
                 if clause not in locked.setdefault(key, []):
                     locked[key].append(clause)
-        if not matches and (FINAL_QUOTE.search(text) or SCOPED_ACTION_STOP.search(text)):
+        if not matches and (final_lines(text) or SCOPED_ACTION_STOP.search(text)):
             locked.setdefault("final", []).append(text)
     return locked
 
@@ -116,6 +125,7 @@ def action_cuts(locks, *, include_hands=False):
     for key, clauses in locks.items():
         beats = [beat for clause in clauses for beat in (
             [stop for _, stop in NUMBERED_STOP.findall(clause)] + SCOPED_ACTION_STOP.findall(clause)
+            + ([m[2] for m in ENGLISH_STOP.finditer(clause)] if bilingual_ai_enabled() else [])
         ) if include_hands or not any(cue.search(beat) for cue in HAND_STOPS)]
         if beats:
             cuts[key] = list(dict.fromkeys(beats))
@@ -323,6 +333,21 @@ def has_cut_direction(actions):
                for action in (unicodedata.normalize("NFC", item) for item in actions))
 
 
+# Compare a complete, affirmative event, never fragments or a model's own verdict.
+# Unrecognized actions keep the exact-match requirement. No rewriting of stored text.
+_CUT_OBJECTS = {"cửa": "door", "cửa sổ": "window", "sách": "book", "hộp": "box",
+                "ngăn kéo": "drawer", "cổng": "gate", "vali": "suitcase", "phong bì": "envelope"}
+
+
+def _cut_event(text):
+    match = re.fullmatch(r"([\w -]+?) (mở|đóng) (?:(?:chiếc|cái|cuốn|quyển) )?([\w ]+)", text)
+    if match and match[3] in _CUT_OBJECTS:
+        return "vi", match[1], "opens" if match[2] == "mở" else "closes", _CUT_OBJECTS[match[3]]
+    match = re.fullmatch(r"([\w -]+?) (opens|closes) the (\w+)", text)
+    if match and match[3] in _CUT_OBJECTS.values():
+        return "en", *match.groups()
+
+
 def action_cut_problems(scenes, cuts, target):
     if not cuts:
         return []
@@ -334,10 +359,19 @@ def action_cut_problems(scenes, cuts, target):
             continue
         for stop in scene_action_cuts(cuts, index, len(scenes)):
             beat = normalized(stop)
-            if actions[-1:] != [beat] or any(repeats_cut(action, stop) or repeats_placement(action, stop, scenes[index - 1])
-                                             for action in actions[:-1]):
+            event = _cut_event(beat) if bilingual_ai_enabled() else None
+
+            def equivalent(action):
+                other = _cut_event(action) if event else None
+                return bool(other and event[0] != other[0] and event[1:] == other[1:])
+
+            matched = actions[-1:] == [beat] or (
+                actions and equivalent(actions[-1]) and event[1] in map(normalized, cast_names([scenes[index - 1]])))
+            if not matched or any(equivalent(action) or repeats_cut(action, stop)
+                                  or repeats_placement(action, stop, scenes[index - 1]) for action in actions[:-1]):
                 problems.append(f"Cảnh {index}. Hãy dùng đúng mốc kết ‘{stop}’ một lần, ở cuối diễn tiến.")
-            elif any(beat in other and beat not in assigned for other, assigned in zip(actions_by_scene, expected)):
+            elif any((beat in other or any(map(equivalent, other))) and beat not in assigned
+                     and not any(map(equivalent, assigned)) for other, assigned in zip(actions_by_scene, expected)):
                 problems.append(f"Cảnh {index}. Hãy bỏ mốc kết ‘{stop}’ khỏi cảnh khác.")
     return problems
 
