@@ -43,6 +43,13 @@ async function check(browser, width) {
   await select.selectOption("vi");
   await page.waitForFunction(()=>document.documentElement.lang==="vi");
   assert.deepEqual(errors,[]);
+  await page.goto(new URL("/tools",url).href);
+  await select.selectOption("en");
+  assert.equal(await page.locator("h1").innerText(),"Tools");
+  await page.goto(new URL("/prototype",url).href);
+  await page.getByRole("textbox",{name:"Your idea"}).fill("Bến xe {0}");
+  await select.selectOption("vi");
+  assert.equal(await page.getByRole("textbox",{name:"Ý tưởng của bạn"}).inputValue(),"Bến xe {0}");
   await context.close();
 }
 

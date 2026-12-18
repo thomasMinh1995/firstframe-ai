@@ -1,6 +1,7 @@
 import type {UiLanguage} from "./language";
 
 const issues = {
+  demo_unavailable: ["Không đọc được dữ liệu demo. Hãy tải lại danh sách.", "Unable to read the demo. Reload the list."],
   export_changed: ["Bản xuất đã đổi. Đọc lại và đối chiếu ảnh trước khi chọn.", "The export source changed. Reread it and check images before selecting."],
   pdf_download: ["Chưa tải được PDF. Bản đã chọn vẫn giữ, bạn có thể thử lại.", "PDF download failed. Your selection is saved. Try again."],
   invalid_pdf: ["Chưa nhận được tệp PDF hợp lệ. Bản đã chọn vẫn giữ.", "The PDF is invalid. Your selected version is still available."],
