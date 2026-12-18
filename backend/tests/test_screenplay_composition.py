@@ -16,7 +16,7 @@ from app.application.screenplay_composition import (
     actor_events, can_compose, composition_request, fixed_beats, render_composition, SceneSourceConflict,
 )
 from app.application.screenplay_writing import write_scene
-from test_projects import project_client, payload
+from test_projects import project_client, payload, start_project
 from test_screenplay_writing import writing, generate, adopt
 from test_draft_runs import drafting, begin, complete
 from app.api.routes import screenplays
@@ -325,7 +325,7 @@ def test_automatic_run_with_qwen_profile_keeps_count_checkpoints_and_source(draf
 def test_received_composition_can_be_revalidated_without_resending(project_client):
     from app.application.draft_run_store import DraftRunStore
     from app.application.draft_workflow import RecordedProvider
-    client,_=project_client;p=client.post('/api/projects').json()
+    client,_=project_client;p=start_project(client)
     store=DraftRunStore(screenplays.projects.get_project_store().path);rid=str(uuid4())
     store.create_run(p['id'],rid,p['revision'],{},'test')
     provider=CompositionProvider();wrapped=RecordedProvider(provider,store,p['id'],rid)

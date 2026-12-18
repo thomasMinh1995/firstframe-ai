@@ -4,6 +4,7 @@ from hashlib import sha256
 from datetime import UTC, datetime
 from app.application.project_store import ProjectStore, ProjectConflict, ProjectNotFound
 from app.application import draft_progress as progress
+from app.application.language import WritingLanguage, resolve_writing_target
 
 ACTIVE = ("running", "needs_input", "partial", "failed", "interrupted")
 MAX_RUNNING_DRAFTS = 4
@@ -61,7 +62,8 @@ class DraftRunStore(ProjectStore):
             raise ProjectNotFound
         return json.loads(row[0])
 
-    def create_run(self, project_id, run_id, revision, config, owner, revision_instructions=""):
+    def create_run(self, project_id, run_id, revision, config, owner, revision_instructions="",
+                   *, target_language: WritingLanguage | None = None):
         with self.connect() as c:
             self.setup(c)
             c.execute("BEGIN IMMEDIATE")
@@ -82,6 +84,7 @@ class DraftRunStore(ProjectStore):
             if any(active_run(r) for r in runs) or len(runs) >= 100:
                 raise ProjectConflict
             check_capacity(c)
+            target = target_language or resolve_writing_target(project.idea, project.response_language)
             # Start from the author's brief, never recycle an old generated artifact.
             candidate = project.model_copy(deep=True)
             candidate.draft = candidate.scene_outline = candidate.screenplay = None
@@ -100,6 +103,7 @@ class DraftRunStore(ProjectStore):
                 created_at=now(), updated_at=now(), candidate_revision=0,
                 completed_scenes=0, total_scenes=0, error=None, review_error=None,
                 adopted_revision=None, calls=[], candidate=candidate.model_dump(mode="json", exclude={"writing_targets"}), original=None)
+            run.update(target_language=target, writing_source_key=progress.writing_source_key(run["candidate"], target))
             run.update(progress_version=1, progress_revision=0,
                        workflow_items=[progress.new_item(k) for k in progress.BASE])
             c.execute("INSERT INTO draft_runs VALUES (?,?,?)", (run_id, project_id, json.dumps(run, ensure_ascii=False)))
@@ -164,6 +168,13 @@ class DraftRunStore(ProjectStore):
             draft = ProjectResponse.model_validate(run["candidate"])
             if not draft.screenplay or not any(s.blocks for s in draft.screenplay.scenes):
                 raise ProjectConflict
+            # Existing unlabelled ready runs stay readable without fabricating a new language.
+            if "target_language" in run or "writing_source_key" in run:
+                target = progress.run_target(run, None)
+                if (not target or draft.screenplay.writing_language != target
+                        or draft.idea != p.idea or draft.response_language != p.response_language
+                        or any(review.target_language not in (None, target) for review in draft.screenplay_reviews)):
+                    raise ProjectConflict
             add_version(p)
             if (p.analysis, p.answers, p.clarifications) != (draft.analysis, draft.answers, draft.clarifications):
                 archive_clarifications(p)

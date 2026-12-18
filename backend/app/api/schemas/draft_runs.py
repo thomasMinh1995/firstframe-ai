@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.application.language import WritingLanguage
+
 ItemStatus = Literal[
     "pending", "running", "needs_input", "completed", "warning", "failed",
     "interrupted", "cancelled", "skipped", "unknown",
@@ -41,6 +43,7 @@ class DraftRunResponse(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str
     project_id: str
+    target_language: WritingLanguage | None = Field(default=None, exclude_if=lambda v: v is None)
     source_revision: int = Field(ge=0)
     created_at: str | None = None
     updated_at: str | None = None
