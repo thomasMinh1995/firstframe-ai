@@ -1,6 +1,8 @@
 "use client";
 
-const labels: Record<string, string> = {
+import { historyCopy } from "../historyCopy";
+import { useLabels } from "../UiLanguage";
+const labels = {
   summary: "Tóm tắt", notes: "Ghi nhận", label: "Nhãn", content: "Nội dung", missing_information: "Câu hỏi làm rõ",
   story_plan: "Bản phát triển", working_title: "Tên tác phẩm", title: "Tên", logline: "Tóm tắt một câu", text: "Nội dung",
   characters: "Nhân vật", protagonist: "Nhân vật chính", supporting_characters: "Nhân vật phụ",
@@ -14,29 +16,31 @@ const labels: Record<string, string> = {
   production_feasibility: "Khả thi sản xuất",
   reviews: "Đối chiếu card", card_id: "Card", decision_id: "Lựa chọn tác giả", related_card_id: "Card liên quan (tùy chọn)",
   comparison: "Kết quả (aligned / mismatch / uncertain)", observation: "Nhận xét cụ thể", suggestion: "Bước sửa",
-};
+} as const;
 
 export default function OutputFields({value, onChange, name = "Output"}: {
   value: unknown; onChange: (value: unknown) => void; name?: string;
 }) {
-  if (Array.isArray(value)) return <div className="form-stack output-fields"><strong>{labels[name] ?? name}</strong>
+  const historyText = useLabels(historyCopy);
+  const label = Object.hasOwn(labels, name) ? historyText(labels[name as keyof typeof labels]) : name;
+  if (Array.isArray(value)) return <div className="form-stack output-fields"><strong>{label}</strong>
     {value.map((item, index) => <div className="form-stack" key={index}>
-      <OutputFields value={item} name={`${labels[name] ?? name} ${index + 1}`}
+      <OutputFields value={item} name={`${label} ${index + 1}`}
         onChange={(next) => onChange(value.map((old, i) => i === index ? next : old))} />
-      <button type="button" className="secondary" onClick={() => onChange(value.filter((_, i) => i !== index))}>Xóa mục {index + 1}</button>
+      <button type="button" className="secondary" onClick={() => onChange(value.filter((_, i) => i !== index))}>{historyText("Xóa mục")} {index + 1}</button>
     </div>)}
     <button type="button" className="secondary" onClick={() => onChange([...value, name === "notes" ? {label: "", content: ""}
-      : name === "reviews" ? {card_id: "", decision_id: "", related_card_id: null, comparison: "uncertain", observation: "", suggestion: ""} : ""])}>Thêm mục</button>
+      : name === "reviews" ? {card_id: "", decision_id: "", related_card_id: null, comparison: "uncertain", observation: "", suggestion: ""} : ""])}>{historyText("Thêm mục")}</button>
   </div>;
   if (typeof value === "object" && value !== null) return <div className="form-stack output-fields">
-    <strong>{labels[name] ?? name}</strong>
+    <strong>{label}</strong>
     {Object.entries(value).map(([key, item]) => <OutputFields key={key} name={key} value={item}
       onChange={(next) => onChange({...value, [key]: next})} />)}
   </div>;
   if (typeof value === "boolean") return <label className="review-choice"><input type="checkbox" checked={value}
-    onChange={(event) => onChange(event.target.checked)} />{labels[name] ?? name}</label>;
-  if (typeof value === "number") return <label>{labels[name] ?? name}<input type="number" min={1} max={5} step={1}
+    onChange={(event) => onChange(event.target.checked)} />{label}</label>;
+  if (typeof value === "number") return <label>{label}<input type="number" min={1} max={5} step={1}
     value={value} onChange={(event) => onChange(Number(event.target.value))} /></label>;
-  return <label>{labels[name] ?? name}<textarea rows={2} value={typeof value === "string" ? value : ""}
+  return <label>{label}<textarea rows={2} value={typeof value === "string" ? value : ""}
     onChange={(event) => onChange(value === null && !event.target.value ? null : event.target.value)} /></label>;
 }

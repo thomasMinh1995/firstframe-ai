@@ -28,9 +28,10 @@ Một PR sửa frontend độc lập sau #525, dự kiến 320–460 dòng thêm
 
 ## Kiểm tra trước PR
 
-- Worktree sạch, `npm ci --offline` theo lockfile, tắt dotenv. Chạy `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` trong frontend. Qua 42 bộ test. Đã sửa phụ thuộc hook mà lint phát hiện và bổ sung kiểu hiển thị cho fixture cuộn, giữ nguyên các kỳ vọng cũ.
+- Worktree sạch, `npm ci --offline` theo lockfile, tắt dotenv. Chạy `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` trong frontend. Qua 43 bộ test sau khi tích hợp #578. Đã sửa phụ thuộc hook mà lint phát hiện và bổ sung kiểu hiển thị cho fixture cuộn, giữ nguyên các kỳ vọng cũ.
 - Chrome với API giả lập, chạy các file `tests/{onboarding-seven-steps,contextual-guide,saved-library,feedback-target-reading}.browser.cjs` bằng Node. Chạy thêm tour, Bot và `node tests/ui-language.browser.cjs` trên build bật `NEXT_PUBLIC_ENABLE_UI_LANGUAGE`.
 - `pnpm test:browser:screenplay-mobile` qua 52/52 ca. Xác minh `backend/tests/ui_workspace_fixture.py` dùng SQLite tạm, đăng nhập local và provider giả.
 - Bản thử riêng dùng Firebase mô phỏng của `tests/authentication.browser.cjs`. Kiểm thử đăng nhập và 42/42 kiểm tra tour đều qua. Ca tải lại cần bật tùy chọn nhớ tài khoản trong fixture để giữ phiên giữa hai lượt tải. Không dùng tài khoản Google thật.
-- `git diff --check origin/dev...HEAD` và `git diff --numstat origin/dev...HEAD` cho 14 tệp, +301/−31 dòng, tổng 332. Không có file sinh từ Next.
+- `git diff --check origin/dev...HEAD` và `git diff --numstat origin/dev...HEAD` cho 14 tệp, +302/−31 dòng, tổng 333. Không có file sinh từ Next.
+- Đối chiếu với `5ad7f20` của #578. Khi xử lý xung đột Workspace, giữ nhãn chọn ngôn ngữ sáng tác theo cấu hình cùng khung ghim tiến độ. Chạy lại `node tests/ui-language.browser.cjs` khi bật và thêm `--disabled` khi tắt bộ chọn. Tour đạt 42/42 ở mỗi cấu hình.
 - PR nháp vào `dev`. Tự review và kiểm CI trên đúng SHA sau khi đẩy. Kiểm lại staging sau khi bản sửa được triển khai.

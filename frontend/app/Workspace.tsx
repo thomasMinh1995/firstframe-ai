@@ -60,6 +60,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const feedbackText = useLabels(feedbackCopy);
   const planText = useLabels(planCopy);
   const briefText = useLabels(briefCopy);
+  const [writingHelp, setWritingHelp] = useState(false);
   const tr = useLabels(navigationCopy);
   const router = useRouter();
   const [mobileNavigationHost, setMobileNavigationHost] = useState<HTMLDivElement | null>(null);
@@ -117,6 +118,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const [draftEditorRevision, setDraftEditorRevision] = useState(0);
   const [failure, setError] = useState<OperationKey | UiError | null>(null);
   const error = failure instanceof UiError ? failure.message : failure;
+  const displaySaveError = saveProblem ? problemText(saveProblem, language) : saveError;
   const displayError = failure instanceof UiError ? problemText(failure.problem, language) : failure && operationText(failure);
   const [languageSelectionRequired, setLanguageSelectionRequired] = useState(false);
   const [notice, setNotice] = useState<OperationKey | {questions: number} | {outline: number} | null>(null);
@@ -637,6 +639,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   }
 
   const showLanguages = process.env.NEXT_PUBLIC_ENABLE_UI_LANGUAGE === "true";
+  const ideaHelp = <p className="storage-note" id="idea-help">{briefText("Một cử chỉ, âm thanh hay chuyện vui/khó xử đều có thể bắt đầu câu chuyện.")}</p>;
   const writingLanguage = project && <div className="writing-language workspace-form-field">
     <label htmlFor="response-language">{showLanguages ? briefText("Ngôn ngữ sáng tác") : "Ngôn ngữ đầu ra"}</label>
     <select id="response-language" data-tour="language" aria-describedby="writing-language-hint"
@@ -645,13 +648,15 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       {Object.entries(responseLanguageLabels).map(([value, label]) =>
         <option key={value} value={value}>{en ? writingLanguageNames[value as ResponseLanguage] : label}</option>)}
     </select>
-    <p className="storage-note" id="writing-language-hint">{en
+    <button type="button" className="secondary" aria-expanded={writingHelp} aria-controls="writing-help"
+      aria-label={briefText("Về ngôn ngữ sáng tác")} title={briefText("Về ngôn ngữ sáng tác")}
+      onClick={() => setWritingHelp(open => !open)}>?</button>
+    <div id="writing-help" hidden={!writingHelp}>
+      <p className="storage-note" id="writing-language-hint">{en
       ? "For new AI work. Your current draft stays as written."
       : "Dùng cho nội dung AI tạo mới. Bản đang viết được giữ nguyên."}</p>
-    <details className="workspace-form-note">
-      <summary>{briefText("Về ngôn ngữ sáng tác")}</summary>
       <p className="storage-note">{briefText("Nếu ý tưởng quá ngắn hoặc chưa rõ tiếng, hãy chọn tiếng Việt hoặc tiếng Anh. Lựa chọn áp dụng cho lần làm rõ và lập khung tiếp theo. Cảnh viết từ dàn cảnh cũ có thể vẫn theo tiếng của nguồn. Đổi lựa chọn không tự dịch hay gọi AI.")}</p>
-    </details>
+    </div>
   </div>;
 
   const projectToolbar = (
@@ -758,7 +763,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           {visiblePlanReading && <button type="button" className="secondary" aria-controls="plan-checkpoint-logline"
             onClick={() => openWorkspaceTarget("plan-checkpoint-logline")}>{tr("Đọc Story plan đã lưu")}</button>}
           {saveError && <>
-            <p id="save-error" className="error" role="alert" tabIndex={-1}>{saveProblem ? problemText(saveProblem, language) : saveError}</p>
+            <p id="save-error" className="error" role="alert" tabIndex={-1}>{displaySaveError}</p>
             <button type="button" aria-describedby="save-error" disabled={!!busy || saving} onClick={event => {
               const status = document.getElementById("save-status");
               if (event.currentTarget === document.activeElement) status?.focus();
@@ -795,7 +800,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           </div>}
           {error && error !== saveError && <p id="workspace-error" tabIndex={-1} className="error" role="alert">{displayError}</p>}
           {error && languageSelectionRequired && <button type="button" className="secondary"
-            onClick={() => openWorkspaceTarget("response-language")}>{briefText("Chọn ngôn ngữ đầu ra")}</button>}
+            onClick={() => openWorkspaceTarget("response-language")}>{showLanguages && !en ? "Chọn ngôn ngữ sáng tác" : briefText("Chọn ngôn ngữ đầu ra")}</button>}
         </div>
         </div>}
         {library && error && <p className="error" role="alert">{displayError}</p>}
@@ -817,7 +822,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             complete={!!project.analysis && !briefChanged} preview={project.idea || briefText("Bắt đầu bằng một khoảnh khắc nhỏ.")}>
             {showLanguages && writingLanguage}
             <label htmlFor="idea">{briefText("Khoảnh khắc, kỷ niệm hoặc tình huống của bạn")}</label>
-            <p className="storage-note" id="idea-help">{briefText("Một cử chỉ, âm thanh hay chuyện vui/khó xử đều có thể bắt đầu câu chuyện.")}</p>
+            {!showLanguages && ideaHelp}
             <textarea id="idea" maxLength={5000} value={project.idea} rows={5}
               aria-describedby="idea-help"
               placeholder={briefText("Ví dụ: Tôi về muộn. Mẹ để phần cơm trên bàn, chỉ hỏi có cần hâm lại không. Tôi nhớ tiếng chiếc quạt quay trong lúc hai mẹ con ngồi ăn.")}
@@ -825,6 +830,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             {briefChanged && (project.analysis || project.draft) && <p className="form-message">{briefText("Ý tưởng đã thay đổi. Làm rõ lại trước khi tạo bản phát triển mới; bản thảo và câu trả lời trước đó sẽ được giữ trong lịch sử.")}</p>}
             {needsAnalysis && <button data-tour-action="analyze" disabled={!projectBlockingRun&&!project.idea.trim()}
               onClick={() => projectBlockingRun ? void startDraftRun(projectBlockingRun) : action("analyze")}>{ideaAction}</button>}
+            {showLanguages && ideaHelp}
             {!project.analysis && !project.draft && <SampleProjectLink />}
             <label htmlFor="constraints">{briefText("Điều bạn muốn giữ hoặc giới hạn thực hiện (tùy chọn)")}</label>
             <textarea id="constraints" className="short-textarea" rows={3}
@@ -929,7 +935,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         </details>}
             {!visiblePlanReading && storyPlanProgressSlot}
           </section>}
-          {saved && <SceneOutlineEditor key={project.id} project={project} saved={saved} dirty={dirty} error={error || saveError}
+          {saved && <SceneOutlineEditor key={project.id} project={project} saved={saved} dirty={dirty} error={displayError || displaySaveError}
             sourceTarget={activeSourceTrip?.target.kind === "outline" ? activeSourceTrip.target.target : null}
             onReturnToScreenplay={activeSourceTrip?.sceneId ? returnToScreenplay : undefined} onOpenSource={openWorkspaceSource}
             onSketch={input => {
@@ -1124,7 +1130,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             });return checked;}}
           />}
           <section className="panel workspace-local-history" data-workspace-stage="workspace-history">
-            <h2 id="workspace-history" tabIndex={-1}>Các phiên bản đã giữ</h2>
+            <h2 id="workspace-history" tabIndex={-1}>{libraryText("Các phiên bản đã giữ")}</h2>
             <ScreenplayHistory project={saved??project} onRestore={id=>void run("Đang giữ bản hiện tại và khôi phục…",async()=>{
               const next=await persist();if(!next)return;
               accept(await projectRequest(`/${next.id}/screenplay-versions/${id}/restore`,"POST",{revision:next.revision}));

@@ -61,6 +61,7 @@ def test_incomplete_drafts_save_but_cannot_replace_selected_source(written,probl
     else:scene['blocks'].append(block(text=''))
     r=client.put(url,json=body);assert r.status_code==200,r.text
     p=r.json();r,_=select(client,p);assert r.status_code==422 and '2' in r.json()['detail']
+    assert r.json()['code'] == 'incomplete_screenplay'
     assert client.get(url).json()==p and p['screenplay_handoff']==first
     # A complete saved history may be chosen without restoring or changing the incomplete current draft.
     old=next(v for v in p['screenplay_versions'] if v['screenplay']==first['screenplay'])

@@ -46,6 +46,8 @@ export type GenerateResponse = {
   };
 };
 
+import {apiProblem, UiError} from "./uiProblems";
+
 const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
 export async function generateStoryPlan(
@@ -67,8 +69,8 @@ export async function generateStoryPlan(
 
   if (!response.ok) {
     const detail: unknown = await response.json().catch(() => null);
-    throw new Error(isRecord(detail) && typeof detail.detail === "string" ? detail.detail
-      : "Chưa tạo được bản phát triển. Hãy thử lại.");
+    throw new UiError(isRecord(detail) && typeof detail.detail === "string" ? detail.detail
+      : "Chưa tạo được bản phát triển. Hãy thử lại.", apiProblem(response.status, {code:response.headers.get("X-FirstFrame-Error") ?? (isRecord(detail) ? detail.code : null)}));
   }
 
   try {

@@ -25,7 +25,8 @@ const base=JSON.parse(fs.readFileSync('../docs/evaluations/m3-scene-review-qwen7
   global.fetch=async()=>new Response(JSON.stringify({detail:'Bản đã chọn vẫn giữ'}),{status:503});
   await assert.rejects(()=>downloadScreenplayPdf(base.id,id),/Bản đã chọn vẫn giữ/);
   global.fetch=async()=>new Response('not PDF',{headers:{'Content-Type':'application/pdf'}});
-  await assert.rejects(()=>downloadScreenplayPdf(base.id,id),/PDF hợp lệ/);assert.equal(clicks.length,1);
+  await assert.rejects(()=>downloadScreenplayPdf(base.id,id),error=>
+    /PDF hợp lệ/.test(error.message) && error.problem?.code==='invalid_pdf');assert.equal(clicks.length,1);
  }finally{URL.createObjectURL=oldCreate;URL.revokeObjectURL=oldRevoke;global.setTimeout=oldTimeout;}
  console.log('PASS PDF export: exact read snapshot after flush, explicit history source, selection-ID download, errors and invalid payloads');
 })().catch(error=>{console.error(error);process.exit(1)});

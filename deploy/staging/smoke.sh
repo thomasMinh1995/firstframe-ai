@@ -13,6 +13,7 @@ trap cleanup EXIT
 mkdir -m 0777 "$scratch/data"
 cat > "$scratch/staging.env" <<CONFIG
 STAGING_HOST=localhost
+NEXT_PUBLIC_ENABLE_UI_LANGUAGE=true
 STAGING_HTTP_BIND=127.0.0.1::80
 STAGING_HTTPS_BIND=127.0.0.1::443
 STAGING_DATA_DIR=$scratch/data
@@ -57,7 +58,14 @@ for attempt in {1..10}; do
   sleep 1
 done
 test -s "$scratch/ca.crt"
-curl -4 --fail --silent --show-error --retry 8 --retry-all-errors --cacert "$scratch/ca.crt" "$url/" >/dev/null
+curl -4 --fail --silent --show-error --retry 8 --retry-all-errors --cacert "$scratch/ca.crt" "$url/" >"$scratch/default.html"
+grep -q '<html[^>]*lang="vi"' "$scratch/default.html"
+for lang in en vi en; do
+  curl -4 --fail --silent --show-error --cacert "$scratch/ca.crt" \
+    --cookie "ff_ui_language=$lang" "$url/" >"$scratch/$lang.html"
+  grep -q "<html[^>]*lang=\"$lang\"" "$scratch/$lang.html"
+  grep -q 'id="ui-language"' "$scratch/$lang.html"
+done
 curl -4 --fail --silent --show-error --retry 8 --retry-all-errors --cacert "$scratch/ca.crt" "$url/health"
 test "$(curl -4 --silent --show-error --retry 8 --retry-all-errors --cacert "$scratch/ca.crt" --output /dev/null --write-out '%{http_code}' "$url/api/auth/me")" = 401
 "${compose[@]}" exec -T backend python -c 'from app.api.routes.projects import get_project_store; get_project_store().create({"id": "staging-smoke", "revision": 0})'

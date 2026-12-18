@@ -78,10 +78,10 @@ def select_screenplay(project_id: str, request: SelectScreenplay):
             if not s.heading.strip() or not s.blocks or any(
                 not b.text.strip() or (b.kind == "dialogue" and not b.speaker.strip()) for b in s.blocks)]
         if incomplete:
-            raise HTTPException(422, "Cảnh chưa hoàn tất: " + ", ".join(incomplete)
+            raise CodedError(422, "incomplete_screenplay", "Cảnh chưa hoàn tất: " + ", ".join(incomplete)
                 + ". Cần tên cảnh, nội dung khối và người nói cho lời thoại. Bạn vẫn lưu nháp được.")
         if len(project.screenplay_selections) >= 100:
-            raise HTTPException(422, "Đã đủ 100 lần chọn nguồn; nguồn đã chọn vẫn giữ, bạn vẫn tự sửa và lưu được.")
+            raise CodedError(422, "selection_limit", "Đã đủ 100 lần chọn nguồn; nguồn đã chọn vẫn giữ, bạn vẫn tự sửa và lưu được.")
         project.screenplay_selections.append(ScreenplaySelection(id=request.request_id,
             created_at=datetime.now(UTC).isoformat(), source_revision=project.revision,
             source_version_id=request.source_version_id, screenplay=script.model_copy(deep=True),
@@ -132,7 +132,7 @@ def export_screenplay_pdf(project_id: str, selection_id: SceneId, include_images
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
         except (OSError, TTFError) as error:
-            raise HTTPException(503, "Chưa xuất được PDF. Bản đã chọn vẫn giữ; hãy kiểm tra font PDF và thử lại.") from error
+            raise CodedError(503, "pdf_download", "Chưa xuất được PDF. Bản đã chọn vẫn giữ; hãy kiểm tra font PDF và thử lại.") from error
         return Response(data, media_type="application/pdf", headers={
             "Content-Disposition": f'attachment; filename="{filename(selection, illustrated=illustrated)}"',
             "Cache-Control": "no-store",

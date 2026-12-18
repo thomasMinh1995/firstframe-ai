@@ -1,5 +1,7 @@
 import sqlite3
 
+from app.api.error_codes import CodedError
+
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import ValidationError
@@ -58,13 +60,13 @@ def update_review(run_id: str, update: ReviewUpdate):
         raise HTTPException(409, "Nội dung mẫu đã thay đổi. Hãy tải lại trước khi duyệt.")
     summary = sample_catalog({run_id: sample})[0]
     if update.status == "approved" and not summary["eligible"]:
-        raise HTTPException(422, "Chỉ duyệt mẫu đã hoàn tất, hợp lệ; mẫu lỗi chỉ được ghi góp ý.")
+        raise CodedError(422, "dataset_ineligible", "Chỉ duyệt mẫu đã hoàn tất, hợp lệ; mẫu lỗi chỉ được ghi góp ý.")
     if update.status != "approved" and (update.use_for_demo or update.use_for_training):
-        raise HTTPException(422, "Chỉ chọn mẫu tốt đã duyệt cho demo hoặc train.")
+        raise CodedError(422, "dataset_approval_required", "Chỉ chọn mẫu tốt đã duyệt cho demo hoặc train.")
     try:
         return ReviewStore().save(run_id, update).model_dump(exclude={"corrected_outputs"})
     except ReviewConflict as error:
-        raise HTTPException(409, str(error)) from error
+        raise CodedError(409, "dataset_changed", str(error)) from error
     except (OSError, sqlite3.Error) as error:
         raise HTTPException(503, "Không lưu được đánh giá trên máy. Hãy thử lại.") from error
 
@@ -92,7 +94,7 @@ def persist_output(run_id: str, update: OutputUpdate, restored_from: int | None 
         )
         raise HTTPException(422, f"Output chưa đúng cấu trúc: {details}") from error
     except ReviewConflict as error:
-        raise HTTPException(409, str(error)) from error
+        raise CodedError(409, "dataset_changed", str(error)) from error
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
     except (OSError, sqlite3.Error) as error:
