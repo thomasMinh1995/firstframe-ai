@@ -82,6 +82,8 @@ def export_fields(data):
     provider = meta.get("provider")
     if provider in options:
         safe["metadata"] = {"provider": provider}
+        if provider == "gemini" and meta.get("gemini_backend") == "vertex":
+            safe["metadata"]["gemini_backend"] = "vertex"
         for key in ("prompt_sha256", "schema_sha256"):
             if re.fullmatch("[a-f0-9]{64}", meta.get(key, "")):
                 safe["metadata"][key] = meta[key]

@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-from app.application.language import ResponseLanguage
+from app.application.language import ResponseLanguage, WritingLanguage
 from app.application.workflow import DEFAULT_DOMAIN_ID
 
 
@@ -25,6 +25,7 @@ class AnalysisNoteResponse(BaseModel):
 
 
 class AnalysisResponse(BaseModel):
+    target_language: WritingLanguage | None = Field(default=None, exclude_if=lambda v: v is None)
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     artifact_id: str
@@ -45,6 +46,7 @@ class StoryPlanSectionResponse(BaseModel):
 
 
 class StoryPlanResponse(BaseModel):
+    target_language: WritingLanguage | None = Field(default=None, exclude_if=lambda v: v is None)
     """Transport response for a future story planning endpoint."""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -91,6 +93,7 @@ class RevisionNoteResponse(BaseModel):
 
 
 class EvaluationResponse(BaseModel):
+    target_language: WritingLanguage | None = Field(default=None, exclude_if=lambda v: v is None)
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     artifact_id: str
@@ -117,6 +120,7 @@ class EvaluationResponse(BaseModel):
 
 
 class GenerateResponse(BaseModel):
+    target_language: WritingLanguage | None = Field(default=None, exclude_if=lambda v: v is None)
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     analysis: AnalysisResponse

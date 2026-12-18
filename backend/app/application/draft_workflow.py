@@ -52,7 +52,7 @@ def scene_request(context):
 
 def configuration(providers):
     prompts = Path(__file__).resolve().parents[3] / "domains/short-film/prompts"
-    config = {"providers": [asdict(p.metadata) for p in providers],
+    config = {"writing_target_policy": 1, "providers": [asdict(p.metadata) for p in providers],
         "prompts": {str(p.relative_to(prompts)): sha256(p.read_bytes()).hexdigest()
                     for p in sorted(prompts.rglob("*.md"))},
         "writer_prompt_version": WRITING_PROMPT_VERSION, "max_scenes": MAX_AUTO_SCENES}
@@ -161,7 +161,7 @@ def _execute(store, project_id, run_id, providers, trace):
     def checkpoint(step, *, completed=None, active=(), **updates):
         def keep(r):
             progress.ensure_progress(r)
-            r.update(candidate=p.model_dump(mode="json"), step=step, sending=False, **updates)
+            r.update(candidate=p.model_dump(mode="json", exclude={"writing_targets"}), step=step, sending=False, **updates)
             r["candidate_revision"] += 1
             progress.add_scenes(r, p.screenplay)
             for key, artifact_id in (completed or {}).items():
@@ -182,12 +182,21 @@ def _execute(store, project_id, run_id, providers, trace):
         return store.get_run(project_id, run_id)["cancel_requested"]
 
     try:
+        # A queued worker can outlive the prompt and language policy it was created under.
+        config = configuration(providers)
+        target = progress.run_target(run, config)
+        if config != run["config"] or not target:
+            def stop(r):
+                r.update(status="interrupted", sending=False, error=progress.CONTINUE_MESSAGES["configuration_changed"])
+                progress.end_items(r, "interrupted", "restart")
+            final = store.change(project_id, run_id, stop)
+            return
         service = create_story_generation_service(wrapped[0])
         if p.analysis is None:
             checkpoint("clarify", active=("analysis",))
             reasoning = service.analyze(
-                p.idea, _constraints(p), answers=p.creator_answers(), response_language=p.response_language)
-            p.analysis = AnalysisResponse(artifact_id=reasoning.metadata.artifact_id,
+                p.idea, _constraints(p), answers=p.creator_answers(), response_language=target)
+            p.analysis = AnalysisResponse(target_language=target, artifact_id=reasoning.metadata.artifact_id,
                 summary=next((n.content for n in reasoning.notes if n.label == "Analysis summary"), ""),
                 missing_information=list(reasoning.open_questions), ai_suggestions=list(getattr(reasoning, "ai_suggestions", ())))
             p.answers = [""] * len(p.analysis.missing_information)
@@ -221,7 +230,7 @@ def _execute(store, project_id, run_id, providers, trace):
                     raise SceneSourceConflict(reason)
 
             def planned(plan):
-                p.draft = StoryDraft(title=plan.title or "Phim ngắn", logline=plan.logline or "",
+                p.draft = StoryDraft(title=plan.title or ("Phim ngắn" if target == "vi" else "Short film"), logline=plan.logline or "",
                     sections=[dict(title=s.title, purpose=s.purpose, content=s.content) for s in plan.sections])
                 p.draft_provenance = ai_draft(p.draft)
                 checkpoint("plan_review", completed={"plan": None}, active=("plan_review",))
@@ -231,7 +240,7 @@ def _execute(store, project_id, run_id, providers, trace):
             if retry_critic:
                 require_reviewable_plan()
             try:
-                planned_run = service.plan(p.idea, p.creator_answers(), _constraints(p), p.response_language,
+                planned_run = service.plan(p.idea, p.creator_answers(), _constraints(p), target,
                     on_planned=None if retry_critic else planned, structured_review=True,
                     pending_questions=tuple(p.author_context.unanswered_questions()))
                 def save_plan_review(r):
@@ -277,7 +286,7 @@ def _execute(store, project_id, run_id, providers, trace):
             checkpoint("outline")
         if not p.scene_outline.scenes:
             checkpoint("outline", active=("outline",))
-            proposal = suggest_scenes(SceneProposal(id=str(uuid4()), created_at=now(),
+            proposal = suggest_scenes(SceneProposal(target_language=target, id=str(uuid4()), created_at=now(),
                 source_revision=p.revision, source_content=p.content_key(), source_outline=p.scene_outline,
                 mode="list", instructions=scene_request(p.scene_outline.source.context)),
                 TracedStoryProvider(wrapped[1]), max_scenes=MAX_AUTO_SCENES)
@@ -292,7 +301,7 @@ def _execute(store, project_id, run_id, providers, trace):
             milestone("cut_check", timing=p, value=p.scene_outline.scenes, status="blocked" if problem else "completed")
             if problem:
                 raise SceneSourceConflict(problem)
-            p.screenplay = Screenplay(id=str(uuid4()), version=1, source_revision=p.revision,
+            p.screenplay = Screenplay(writing_language=target, id=str(uuid4()), version=1, source_revision=p.revision,
                 source_outline=p.scene_outline.model_copy(deep=True),
                 scenes=[ScriptScene(id=str(uuid4()), source_scene_id=s.id, heading=s.title) for s in p.scene_outline.scenes])
             checkpoint("write", completed={"outline": p.scene_outline.id},
@@ -305,7 +314,7 @@ def _execute(store, project_id, run_id, providers, trace):
                 return
             checkpoint("write", active=(f"write:{scene.id}",))
             with action("writer", scene=scene.id, script=p.screenplay):
-                result = write_scene(ScreenplayProposal(id=str(uuid4()), created_at=now(),
+                result = write_scene(ScreenplayProposal(target_language=target, id=str(uuid4()), created_at=now(),
                     source_revision=p.revision, source_content=p.content_key(), source_screenplay=p.screenplay.model_copy(deep=True),
                     source_outline=p.scene_outline, target_scene_id=scene.id, prompt_version=WRITING_PROMPT_VERSION),
                     TracedStoryProvider(wrapped[2], scene.id))
@@ -327,7 +336,7 @@ def _execute(store, project_id, run_id, providers, trace):
                     continue
                 mark(f"review_scene:{scene.id}", "running")
                 try:
-                    review = ScreenplayReview(id=str(uuid4()), created_at=now(), source_revision=p.revision,
+                    review = ScreenplayReview(target_language=target, id=str(uuid4()), created_at=now(), source_revision=p.revision,
                         source_content=p.content_key(), source_screenplay=p.screenplay.model_copy(deep=True),
                         source_outline=p.scene_outline, target_scene_id=scene.id, prompt_version=REVIEW_PROMPT_VERSION)
                     review.sources = review_sources(review)

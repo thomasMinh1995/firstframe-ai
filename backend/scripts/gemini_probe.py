@@ -11,6 +11,8 @@ from app.application.scene_suggestions import OutlineCutReview
 
 
 def probe(model, post=httpx.post):
+    if os.getenv("GEMINI_BACKEND", "developer") != "developer":
+        raise ValueError("This probe requires GEMINI_BACKEND=developer.")
     key = os.getenv("GEMINI_API_KEY", "").strip()
     if not key:
         raise ValueError("Missing GEMINI_API_KEY")

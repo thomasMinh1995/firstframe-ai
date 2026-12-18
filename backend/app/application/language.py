@@ -4,6 +4,7 @@ import re
 import unicodedata
 from typing import Literal
 
+WritingLanguage = Literal["vi", "en"]
 ResponseLanguage = Literal["auto", "vi", "en"]
 
 VI_WORDS = frozenset(
@@ -40,11 +41,10 @@ def detect_response_language(text: str) -> str | None:
     return None
 
 
-def resolve_response_language(text: str, choice: ResponseLanguage = "auto") -> str:
-    if choice == "vi":
-        return "Vietnamese"
-    if choice == "en":
-        return "English"
+def resolve_writing_target(text: str, choice: ResponseLanguage = "auto") -> WritingLanguage:
+    """Resolve a command once from the author's saved choice and its actual source."""
+    if choice in ("vi", "en"):
+        return choice
     if choice != "auto":
         raise ValueError("Unsupported response language.")
     detected = detect_response_language(text)
@@ -53,4 +53,12 @@ def resolve_response_language(text: str, choice: ResponseLanguage = "auto") -> s
             "Chưa xác định chắc chắn ngôn ngữ. FirstFrame hiện hỗ trợ tiếng Việt và tiếng Anh; "
             "hãy chọn ngôn ngữ đầu ra trước khi tiếp tục. Nội dung đã lưu vẫn được giữ."
         )
-    return detected
+    return "vi" if detected == "Vietnamese" else "en"
+
+
+def writing_language_name(target: WritingLanguage) -> str:
+    return {"vi": "Vietnamese", "en": "English"}[target]
+
+
+def resolve_response_language(text: str, choice: ResponseLanguage = "auto") -> str:
+    return writing_language_name(resolve_writing_target(text, choice))

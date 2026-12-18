@@ -21,6 +21,7 @@ from app.application.ai_provider import (
     strict_json_instructions,
 )
 from app.application.screenplay_context import SCREENPLAY_OUTPUT_TOKENS
+from app.infrastructure.vertex_transport import VertexTransport
 from app.runtime import load_dotenv, profile, required
 
 TIMEOUT = 180.0
@@ -81,13 +82,18 @@ def _limit(name: str, default: int, maximum: int) -> int:
 
 
 class GeminiProvider:
-    def __init__(self, model: str, api_key: str):
+    def __init__(
+        self, model: str, api_key: str | None = None, *, vertex: VertexTransport | None = None
+    ):
         if not MODEL_ID.fullmatch(model):
             raise MissingProviderConfigurationError("Invalid GEMINI_MODEL.")
-        if not re.fullmatch(r"[A-Za-z0-9_.-]+", api_key):
+        if vertex is not None and api_key is not None:
+            raise MissingProviderConfigurationError("Vertex AI requires ADC only.")
+        if vertex is None and not re.fullmatch(r"[A-Za-z0-9_.-]+", api_key or ""):
             raise MissingProviderConfigurationError("Invalid GEMINI_API_KEY.")
         self._model = model
         self._api_key = api_key
+        self._vertex = vertex
         self._timeout = TIMEOUT
         self._limits: dict[str, int] = {}
         self._sent = 0
@@ -112,11 +118,36 @@ class GeminiProvider:
     @classmethod
     def from_env(cls) -> "GeminiProvider":
         load_dotenv()
-        return cls(required("GEMINI_MODEL"), required("GEMINI_API_KEY"))
+        backend = os.getenv("GEMINI_BACKEND", "developer")
+        if backend == "developer":
+            return cls(required("GEMINI_MODEL"), required("GEMINI_API_KEY"))
+        if backend == "vertex":
+            return cls(
+                required("GEMINI_MODEL"),
+                vertex=VertexTransport(os.getenv("VERTEX_PROJECT_ID", ""), os.getenv("VERTEX_LOCATION", "")),
+            )
+        raise MissingProviderConfigurationError("GEMINI_BACKEND must be developer or vertex.")
 
     @property
     def metadata(self) -> ProviderMetadata:
-        return ProviderMetadata("gemini", self._model, {"timeout_seconds": self._timeout, **self._limits})
+        parameters: dict[str, object] = {"timeout_seconds": self._timeout, **self._limits}
+        # Drafts compare the full configuration. Preserve the original Developer shape.
+        if self._vertex is not None:
+            parameters["gemini_backend"] = "vertex"
+        return ProviderMetadata("gemini", self._model, parameters)
+
+    def _post(self, body: dict, timeout: float) -> httpx.Response:
+        if self._vertex is not None:
+            return self._vertex.post(self._model, body, timeout)
+        assert self._api_key is not None
+        return httpx.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{self._model}:generateContent",
+            headers={"x-goog-api-key": self._api_key},
+            json=body,
+            timeout=timeout,
+            follow_redirects=False,
+            trust_env=False,
+        )
 
     def request_structured(self, request: StructuredRequest) -> StructuredResult:
         timeout = self._timeout
@@ -143,14 +174,7 @@ class GeminiProvider:
             self._sent += 1
             self._stopped = True
         try:
-            response = httpx.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{self._model}:generateContent",
-                headers={"x-goog-api-key": self._api_key},
-                json=body,
-                timeout=timeout,
-                follow_redirects=False,
-                trust_env=False,
-            )
+            response = self._post(body, timeout)
         except httpx.TimeoutException:
             raise ProviderTimeoutError("Gemini timed out.") from None
         except httpx.RequestError:

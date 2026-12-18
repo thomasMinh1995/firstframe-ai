@@ -10,6 +10,7 @@ from app.api.schemas.scenes import SceneId
 from app.application.workflow_tracing import action, TracedStoryProvider
 from app.application.dataset import capture_workflow, recording_provider
 from app.application.progress import progress_step
+from app.application.language import resolve_writing_target
 from app.application.screenplay_context import ScreenplayContextTooLarge
 from app.application.screenplay_review import PROMPT_VERSION, review_scene, review_sources
 from app.application.scene_review_batches import VERSION as GEMINI_REVIEW_VERSION
@@ -48,6 +49,7 @@ def create_review(project_id: str, request: SceneWritingRequest):
             if len(project.screenplay_reviews) >= 100:
                 raise HTTPException(422, "Đã đủ 100 lượt góp ý; bạn vẫn tự sửa và lưu được.")
             review = ScreenplayReview(id=request.request_id, created_at=datetime.now(UTC).isoformat(),
+                target_language=resolve_writing_target(script.source_outline.source.context.idea, project.response_language),
                 source_revision=project.revision, source_content=project.content_key(),
                 source_screenplay=script.model_copy(deep=True),
                 source_outline=project.scene_outline.model_copy(deep=True) if project.scene_outline else None,

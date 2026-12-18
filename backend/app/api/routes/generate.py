@@ -18,7 +18,7 @@ from app.application.ai_provider import (
     ProviderTimeoutError,
 )
 from app.application.dataset import capture_workflow
-from app.application.language import LanguageSelectionRequired
+from app.application.language import LanguageSelectionRequired, WritingLanguage, resolve_writing_target
 from app.application.workflow import HarnessRun, create_story_generation_service
 from app.core.artifacts import Constraint
 
@@ -28,9 +28,10 @@ router = APIRouter(prefix="/api", tags=["generation"])
 @router.post("/generate", response_model=GenerateResponse, dependencies=AI_REQUEST_DEPENDENCIES)
 def generate(request: IdeaRequest) -> GenerateResponse:
     try:
+        target = resolve_writing_target(request.idea, request.response_language)
         with capture_workflow("generate", request.model_dump(mode="json")) as dataset:
             run = get_story_generation_service().generate(
-                response_language=request.response_language,
+                response_language=target,
                 idea_text=request.idea,
                 domain_id=request.domain_id,
                 constraints=tuple(
@@ -38,7 +39,7 @@ def generate(request: IdeaRequest) -> GenerateResponse:
                     for index, constraint in enumerate(request.constraints)
                 ),
             )
-            response = _to_response(run)
+            response = _to_response(run, target)
             if dataset is not None:
                 dataset.complete(response.model_dump(mode="json"))
             return response
@@ -65,9 +66,11 @@ def get_story_generation_service():
     return create_story_generation_service()
 
 
-def _to_response(run: HarnessRun) -> GenerateResponse:
+def _to_response(run: HarnessRun, target: WritingLanguage) -> GenerateResponse:
     return GenerateResponse(
+        target_language=target,
         analysis=AnalysisResponse(
+            target_language=target,
             artifact_id=run.analysis.metadata.artifact_id,
             summary=_analysis_summary(run),
             notes=[
@@ -78,6 +81,7 @@ def _to_response(run: HarnessRun) -> GenerateResponse:
             ai_suggestions=list(getattr(run.analysis, "ai_suggestions", ())),
         ),
         story_plan=StoryPlanResponse(
+            target_language=target,
             request_id=run.story_plan.metadata.artifact_id,
             domain_id=run.story_plan.metadata.domain_id,
             title=run.story_plan.title,
@@ -92,6 +96,7 @@ def _to_response(run: HarnessRun) -> GenerateResponse:
             ],
         ),
         evaluation=EvaluationResponse(
+            target_language=target,
             artifact_id=run.evaluation.metadata.artifact_id,
             revision_notes=run.evaluation.revision_notes,
             passed=run.evaluation.passed,
