@@ -1,6 +1,9 @@
+import type {UiLanguage} from "./language";
+import { runCopy } from "./runCopy";
+import { labelsFor } from "./labels";
 import {validProgress,type WorkflowItem} from './draftWorkflowState';
 import {request, isProject, ProjectRequestError, type Project} from './projectsApi';
-export type DraftRun = {provider_rejection?:'rate_limited'|'unavailable'|null;progress_version?:0|1;progress_revision?:number;workflow_items?:WorkflowItem[];can_continue?:boolean;continue_block_reason?:string|null;continue_block_message?:string|null;created_at?:string|null;revision_instructions?:string;affected_scene_ids?:string[];id:string;project_id:string;source_revision:number;status:'running'|'needs_input'|'ready'|'partial'|'failed'|'interrupted'|'cancelled';step:string;sending:boolean;cancel_requested:boolean;candidate_revision:number;completed_scenes:number;total_scenes:number;error:string|null;review_error:string|null;adopted_revision:number|null};
+export type DraftRun = {review_error_code?: "invalid_anchor" | "incomplete" | null; error_code?:string|null;provider_rejection?:'rate_limited'|'unavailable'|null;progress_version?:0|1;progress_revision?:number;workflow_items?:WorkflowItem[];can_continue?:boolean;continue_block_reason?:string|null;continue_block_message?:string|null;created_at?:string|null;revision_instructions?:string;affected_scene_ids?:string[];id:string;project_id:string;source_revision:number;status:'running'|'needs_input'|'ready'|'partial'|'failed'|'interrupted'|'cancelled';step:string;sending:boolean;cancel_requested:boolean;candidate_revision:number;completed_scenes:number;total_scenes:number;error:string|null;review_error:string|null;adopted_revision:number|null};
 export type Candidate={revision:number;save_id?:string|null;project:Project;plan_review?:unknown};
 export const runPath=(projectId:string,id?:string)=>`/${projectId}/draft-runs${id?`/${id}`:''}`;
 export function isDraftRun(value:unknown):value is DraftRun {
@@ -21,11 +24,12 @@ export async function listRuns(projectId:string):Promise<DraftRun[]>{
 export function blockingDraftRun(runs:DraftRun[]):DraftRun|null {
  return runs.find(r=>r.adopted_revision===null&&['running','needs_input','partial','failed','interrupted'].includes(r.status))??null;
 }
-export function draftRunActionLabel(run:DraftRun|null) {
+export function draftRunActionLabel(run:DraftRun|null,language:UiLanguage="vi"):string|null {
+  const runText = labelsFor(runCopy, language);
  if(!run)return null;
- if(run.status==='running')return run.cancel_requested?'Xem tiến độ dừng':'Xem tiến độ';
- if(run.status==='needs_input')return 'Tiếp tục làm rõ';
- return 'Xem lượt tạo chưa hoàn tất';
+ if(run.status==='running')return run.cancel_requested?runText("Xem tiến độ dừng"):runText("Xem tiến độ");
+ if(run.status==='needs_input')return runText("Tiếp tục làm rõ");
+ return runText("Xem lượt tạo chưa hoàn tất");
 }
 export async function startOrOpenDraftRun(projectId:string,body:{revision:number;request_id:string;revision_instructions?:string}):Promise<DraftRun>{
  const existing=blockingDraftRun(await listRuns(projectId));
@@ -45,8 +49,8 @@ export async function candidateRequest(path:string,method='GET',body?:unknown):P
  const r=await request(path,method,body) as Candidate;
  if(!r||!Number.isInteger(r.revision)||!isProject(r.project)||r.project.id!==path.split('/')[1])throw Error('Bản nháp trả về không hợp lệ.');return r;
 }
-export const statusLabels:Record<DraftRun['status'],string>={
+export const statusLabels={
  running:'Đang tạo',needs_input:'Cần làm rõ',ready:'Sẵn sàng',partial:'Đã giữ một phần',
  failed:'Chưa hoàn tất',interrupted:'Gián đoạn',cancelled:'Đã hủy',
-};
-export const stepLabels:Record<string,string>={prepare:'Giữ nguồn ý tưởng',clarify:'Đọc ý tưởng',plan:'Tạo story plan',plan_review:'Đối chiếu story plan',outline:'Tạo dàn cảnh',write:'Viết nội dung cảnh',review:'Chuẩn bị góp ý',done:'Hoàn tất'};
+} as const satisfies Record<DraftRun['status'],string>;
+export const stepLabels={prepare:'Giữ nguồn ý tưởng',clarify:'Đọc ý tưởng',plan:'Tạo story plan',plan_review:'Đối chiếu story plan',outline:'Tạo dàn cảnh',write:'Viết nội dung cảnh',review:'Chuẩn bị góp ý',done:'Hoàn tất'} as const;

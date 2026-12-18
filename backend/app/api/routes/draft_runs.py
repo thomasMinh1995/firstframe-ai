@@ -51,9 +51,14 @@ def brief(run):
         rejection = progress.confirmed_rejection(run["calls"][-1])
     result["provider_rejection"] = rejection
     # Provider errors can contain prompts or raw model output. Keep them private.
+    result["error_code"] = result["review_error_code"] = None
     if message := progress.outline_message(run):
+        result["error_code"] = "outline_rejected"
         result["error"] = message
-    elif result["error"] and not run.get("source_conflict"):
+    elif result["error"] and run.get("source_conflict"):
+        result["error_code"] = "source_conflict"
+    elif result["error"]:
+        result["error_code"] = rejection or "generation_failed"
         if rejection == "rate_limited":
             result["error"] = "Gemini đã đạt hạn mức (429). Phần đã lưu vẫn được giữ."
         elif rejection == "unavailable":
@@ -61,10 +66,12 @@ def brief(run):
         else:
             result["error"] = "Lượt tạo gặp lỗi. Phần đã lưu vẫn được giữ; hãy kiểm tra trạng thái trước khi tiếp tục."
     if result["review_error"]:
+        invalid_anchor = run["review_error"] == "Card review contains an invalid anchor or missing next step."
+        result["review_error_code"] = "invalid_anchor" if invalid_anchor else "incomplete"
         result["review_error"] = (
             "Góp ý Story plan có liên kết card hoặc bước sửa không hợp lệ. "
             "Bản nháp và tiến độ đã lưu vẫn được giữ. Hệ thống không tự gọi lại AI."
-            if run["review_error"] == "Card review contains an invalid anchor or missing next step."
+            if invalid_anchor
             else "Góp ý chưa hoàn tất. Bản nháp đã lưu vẫn đọc được."
         )
     return DraftRunResponse.model_validate(result).model_dump(mode="json")

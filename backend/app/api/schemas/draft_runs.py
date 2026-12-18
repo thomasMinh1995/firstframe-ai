@@ -55,6 +55,8 @@ class DraftRunResponse(BaseModel):
     total_scenes: int = Field(ge=0)
     error: str | None
     review_error: str | None
+    review_error_code: Literal["invalid_anchor", "incomplete"] | None = None
+    error_code: Literal["rate_limited", "unavailable", "outline_rejected", "source_conflict", "generation_failed"] | None = None
     adopted_revision: int | None
     progress_version: Literal[0, 1]
     progress_revision: int = Field(ge=0)
