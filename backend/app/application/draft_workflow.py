@@ -21,6 +21,7 @@ from app.application.ai_provider import (
     InvalidCompletedReview, ProviderRequestError, ProviderUnavailableError, StructuredResult,
 )
 from app.application.film_duration import film_duration
+from app.application.generated_language import bilingual_ai_enabled
 from app.application.outline_cuts import outline_cut_problem
 from app.application.provenance import ai_draft, scene_fields
 from app.application.screenplay_composition import SceneSourceConflict
@@ -52,7 +53,8 @@ def scene_request(context):
 
 def configuration(providers):
     prompts = Path(__file__).resolve().parents[3] / "domains/short-film/prompts"
-    config = {"writing_target_policy": 1, "providers": [asdict(p.metadata) for p in providers],
+    config = {"bilingual_ai": bilingual_ai_enabled(),
+        "writing_target_policy": 1, "providers": [asdict(p.metadata) for p in providers],
         "prompts": {str(p.relative_to(prompts)): sha256(p.read_bytes()).hexdigest()
                     for p in sorted(prompts.rglob("*.md"))},
         "writer_prompt_version": WRITING_PROMPT_VERSION, "max_scenes": MAX_AUTO_SCENES}
