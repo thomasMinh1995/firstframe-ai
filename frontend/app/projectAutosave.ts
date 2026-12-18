@@ -1,10 +1,11 @@
+import {UiError, type Problem} from "./uiProblems";
 import {briefSeconds} from "./briefSeconds";
 import {editableProject, sameEditableContent, type Project} from "./projectsApi";
 
 type SaveBody = ReturnType<typeof editableProject> & {
   save_mode: "autosave" | "checkpoint"; edit_session_id: string; save_id: string;
 };
-type Snapshot = {project: Project | null; saved: Project | null; saving: boolean; error: string | null};
+type Snapshot = {project: Project | null; saved: Project | null; saving: boolean; error: string | null; problem: Problem | null};
 const content = (p: Project) => {
   const {revision: _, ...value} = editableProject(p);
   return JSON.stringify(value);
@@ -47,7 +48,7 @@ export function acknowledgeSave(current: Project, sent: Project, next: Project):
 }
 
 export class ProjectAutosave {
-  private state: Snapshot = {project: null, saved: null, saving: false, error: null};
+  private state: Snapshot = {project: null, saved: null, saving: false, error: null, problem: null};
   private listeners = new Set<() => void>();
   private enabled = false;
   private composing = false;
@@ -71,15 +72,15 @@ export class ProjectAutosave {
     this.cancelTimer();
     this.session = this.uuid();
     this.uncertain = null;
-    this.update({project, saved: project, error: null});
+    this.update({project, saved: project, error: null, problem: null});
   };
   setProject = (value: Project | null | ((current: Project | null) => Project | null)) => {
     this.update({project: typeof value === "function" ? value(this.state.project) : value});
     const current = this.state.project;
     if (current && !this.uncertain && !this.flight) {
-      const {problem} = briefSeconds(current.constraints);
-      if (problem || this.state.error?.startsWith("Thời lượng · ")) {
-        this.update({error: problem ? "Thời lượng · " + problem : null});
+      const {code, problem} = briefSeconds(current.constraints);
+      if (code || this.state.problem?.code.startsWith("duration_")) {
+        this.update({error: problem ? "Thời lượng · " + problem : null, problem: code ? {code} : null});
       }
     }
     this.schedule();
@@ -154,7 +155,7 @@ export class ProjectAutosave {
   private acknowledge(sent: Project, next: Project) {
     if (this.state.project?.id !== sent.id || next.id !== sent.id) throw new Error("Dự án trả về không khớp lần lưu.");
     this.uncertain = null;
-    this.update({project: acknowledgeSave(this.state.project, sent, next), saved: next, error: null});
+    this.update({project: acknowledgeSave(this.state.project, sent, next), saved: next, error: null, problem: null});
   }
 
   /** Retry is explicit. A read can confirm a lost acknowledgement without writing. */
@@ -165,7 +166,7 @@ export class ProjectAutosave {
       return this.flush(mode, retry);
     }
     if (this.composing) throw new Error("Hãy hoàn tất ký tự đang nhập trước khi tiếp tục.");
-    if (this.state.error && !retry) throw new Error(this.state.error);
+    if (this.state.error && !retry) throw new UiError(this.state.error, this.state.problem ?? {code:"request_failed"});
     const work = async () => {
       if (retry && this.uncertain) {
         const {sent, body} = this.uncertain;
@@ -184,12 +185,12 @@ export class ProjectAutosave {
           }
         }
       }
-      this.update({error: null});
+      this.update({error: null, problem: null});
       let allowImageRebase = mode === "autosave";
       while (this.dirty && !this.composing) {
         const sent = this.state.project!;
-        const {problem} = briefSeconds(sent.constraints);
-        if (problem) throw new Error("Thời lượng · " + problem);
+        const {code, problem} = briefSeconds(sent.constraints);
+        if (code) throw new UiError("Thời lượng · " + problem, {code});
         const body: SaveBody = {...editableProject(sent), save_mode: mode,
           edit_session_id: this.session, save_id: this.uuid()};
         this.uncertain = {sent, body};
@@ -204,7 +205,7 @@ export class ProjectAutosave {
     try {return await this.flight;}
     catch (error) {
       const detail = error instanceof Error ? error.message : "Chưa xác nhận được kết quả lưu.";
-      this.update({error: detail});
+      this.update({error: detail, problem: error instanceof UiError ? error.problem : {code:"request_failed"}});
       throw error;
     } finally {
       this.flight = null;

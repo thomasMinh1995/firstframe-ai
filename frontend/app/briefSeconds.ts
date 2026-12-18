@@ -14,17 +14,17 @@ export function briefSeconds(constraints: string[]) {
     return text.replace(/\s*(?:giây|seconds?)$/i, "");
   });
   if (rows.some(line => !/(?:phút|minutes?|giây|seconds?)\s*\.?\s*$/i.test(line))) {
-    return {value: ranges[0], problem: "Ghi đơn vị giây hoặc phút trong dòng giới hạn."};
+    return {value: ranges[0], code: "duration_units" as const, problem: "Ghi đơn vị giây hoặc phút trong dòng giới hạn."};
   }
   let low = 120, high = 420;
   for (const range of ranges) {
     const pair = range.match(/^\s*(\d{1,4})(?:\s*(?:[-–—]|đến|tới|to)\s*(\d{1,4}))?\s*$/i);
     if (!pair || Number(pair[1]) < 120 || Number(pair[2] ?? pair[1]) > 420 || Number(pair[1]) > Number(pair[2])) {
-      return {value: ranges[0], problem: "Nhập số giây hoặc khoảng tăng dần từ 120 đến 420."};
+      return {value: ranges[0], code: "duration_range" as const, problem: "Nhập số giây hoặc khoảng tăng dần từ 120 đến 420."};
     }
     low = Math.max(low, Number(pair[1]));
     high = Math.min(high, Number(pair[2] ?? pair[1]));
   }
-  if (low > high) return {value: "", problem: "Các mục tiêu khác nhau. Nhập lại một thời lượng chung."};
+  if (low > high) return {value: "", code: "duration_conflict" as const, problem: "Các mục tiêu khác nhau. Nhập lại một thời lượng chung."};
   return {value: ranges.length <= 1 ? ranges[0] ?? "" : low === high ? String(low) : low + "-" + high};
 }

@@ -2,6 +2,7 @@ import { authenticatedFetch } from "./authRequest";
 import type { GenerateResponse, StoryPlanSection } from "./apiClient";
 import { progressCopy } from "./progressState";
 import {isProvenanceMap} from './provenance';
+import {UiError, apiProblem, type Problem} from "./uiProblems";
 import type { UiLanguage } from "./language";
 import type { ResponseLanguage } from "./language";
 import { stagingLabels, type Scene, type SceneOutline, type SceneVersion, type SceneHandoff, type SceneProposal, type SceneSuggestionInput, type StagingIdea, type StagingUse, type SceneSketch, type ScreenplaySketch, type SketchAttempt } from "./sceneTypes";
@@ -66,7 +67,9 @@ export type ProgressEvent = {
   stage: string; status: "active" | "completed" | "failed";
 };
 export type PlanCheckpoint = {type: "checkpoint"; stage: "plan_checkpoint"; generation_id: string; project: Project};
-export class ProjectLanguageSelectionRequired extends Error {}
+export class ProjectLanguageSelectionRequired extends UiError {
+  constructor(message: string) { super(message, {code: "response_language_required"}); }
+}
 
 export async function streamProjectOperation(
   project: Project, kind: "analyze" | "plan" | "review" | "scene-suggestions" | "scene-sketches" | "screenplay-sketches" | "screenplay-proposals" | "screenplay-reviews",
@@ -85,14 +88,18 @@ export async function streamProjectOperation(
     const response = await authenticatedFetch(`${baseUrl}/api/projects/${project.id}/${kind === "analyze" ? "clarify" : kind}/stream${query.size ? "?" + query : ""}`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ revision: project.revision, ...input }), signal: controller.signal,
-    }).catch(() => { throw new Error(copy.connectionError); });
-    if (!response.ok || !response.body) throw new Error(copy.startError);
+    }).catch(() => { throw new UiError(copy.connectionError, {code:"connection"}); });
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      throw new UiError(copy.startError, apiProblem(response.status, data));
+    }
+    if (!response.body) throw new UiError(copy.startError, {code:"request_failed"});
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let pending = "";
     try {
       while (true) {
-        const { value, done } = await reader.read().catch(() => { throw new Error(copy.connectionError); });
+        const { value, done } = await reader.read().catch(() => { throw new UiError(copy.connectionError, {code:"connection"}); });
         clearTimeout(timer);
         timer = setTimeout(() => controller.abort(), 45_000);
         pending += decoder.decode(value, { stream: !done });
@@ -102,49 +109,49 @@ export async function streamProjectOperation(
         for (const line of lines) {
           if (!line.trim()) continue;
           let event: unknown;
-          try { event = JSON.parse(line); } catch { throw new Error(copy.invalid); }
-          if (!isRecord(event) || !["progress", "result", "error", "checkpoint"].includes(String(event.type))) throw new Error(copy.invalid);
+          try { event = JSON.parse(line); } catch { throw new UiError(copy.invalid, {code:"invalid_provider_response"}); }
+          if (!isRecord(event) || !["progress", "result", "error", "checkpoint"].includes(String(event.type))) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
           if (event.type === "checkpoint") {
             if (kind !== "plan" || !onCheckpoint || event.stage !== "plan_checkpoint" || typeof event.generation_id !== "string"
-                || !isProject(event.project) || event.project.id !== project.id || event.project.revision !== project.revision + 1) throw new Error(copy.invalid);
+                || !isProject(event.project) || event.project.id !== project.id || event.project.revision !== project.revision + 1) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
             const generation = event.project.plan_generations?.find(item => item.id === event.generation_id);
             if (!generation || generation.source_revision !== project.revision || generation.critic_status !== "pending"
                 || generation.feedback !== null || generation.feedback_source !== null
                 || generation.applied_revision !== (project.draft || proposalOnly ? null : event.project.revision)
                 || !sameJson(event.project.draft, proposalOnly ? project.draft : project.draft ?? generation.draft)
                 || project.plan_generations?.some(item => item.id === generation.id)
-                || !checkpointSourceMatches(generation, project)) throw new Error(copy.invalid);
+                || !checkpointSourceMatches(generation, project)) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
             const next = event as PlanCheckpoint;
             if (checkpoint) {
-              if (!sameJson(checkpoint, next)) throw new Error(copy.invalid);
+              if (!sameJson(checkpoint, next)) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
             } else { checkpoint = next; onCheckpoint(next); }
           }
           if (event.type === "error") {
             if (event.code === "response_language_required" && typeof event.detail === "string") {
               throw new ProjectLanguageSelectionRequired(event.detail);
             }
-            throw new Error(typeof event.detail === "string" ? event.detail : copy.invalid);
+            throw new UiError(typeof event.detail === "string" ? event.detail : copy.invalid, apiProblem(0, event));
           }
           if (event.type === "progress") {
             if (typeof event.stage !== "string" || !event.stage || typeof event.status !== "string"
               || !["active", "completed", "failed"].includes(event.status)) {
-              throw new Error(copy.invalid);
+              throw new UiError(copy.invalid, {code:"invalid_provider_response"});
             }
             onProgress({ stage: event.stage, status: event.status as ProgressEvent["status"] });
           }
           if (event.type === "result") {
-            if (!isProject(event.project) || event.project.id !== project.id) throw new Error(copy.invalid);
+            if (!isProject(event.project) || event.project.id !== project.id) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
             if (checkpoint && (event.project.revision < checkpoint.project.revision
                 || !event.project.plan_generations?.some(item => item.id === checkpoint!.generation_id
                   && item.critic_status !== "pending"
-                  && item.source_content === checkpoint!.project.plan_generations?.find(g => g.id === item.id)?.source_content))) throw new Error(copy.invalid);
+                  && item.source_content === checkpoint!.project.plan_generations?.find(g => g.id === item.id)?.source_content))) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
             return event.project;
           }
         }
         if (done) break;
       }
     } finally { reader.releaseLock(); }
-    throw new Error(copy.connectionError);
+    throw new UiError(copy.connectionError, {code:"connection"});
   } finally {
     clearTimeout(timer);
     controller.abort();
@@ -169,8 +176,10 @@ function checkpointSourceMatches(generation: PlanGeneration, project: Project): 
   } catch { return false; }
 }
 
-export class ProjectRequestError extends Error {
-  constructor(message: string, public status: number, public detail?: unknown) {super(message);}
+export class ProjectRequestError extends UiError {
+  constructor(message: string, public status: number, public detail?: unknown, problem: Problem = apiProblem(status, {detail})) {
+    super(message, problem);
+  }
 }
 
 export async function request(path: string, method = "GET", body?: unknown): Promise<unknown> {
@@ -181,7 +190,7 @@ export async function request(path: string, method = "GET", body?: unknown): Pro
       body: body === undefined ? undefined : JSON.stringify(body), cache: "no-store",
     });
   } catch {
-    throw new Error("Không kết nối được backend. Bản đang sửa vẫn được giữ trên màn hình.");
+    throw new UiError("Không kết nối được backend. Bản đang sửa vẫn được giữ trên màn hình.", {code:"connection"});
   }
   const data: unknown = await response.json().catch(() => null);
   if (!response.ok) {
@@ -189,7 +198,7 @@ export async function request(path: string, method = "GET", body?: unknown): Pro
     throw new ProjectRequestError(typeof detail === "string" ? detail
       : isRecord(detail) && typeof detail.message === "string" ? detail.message
       : response.status === 422 ? "Kiểm tra nội dung: tên và các phần không được trống hoặc vượt giới hạn."
-        : "Không hoàn tất được thao tác. Bản đang sửa vẫn được giữ; hãy thử lại.", response.status, detail);
+        : "Không hoàn tất được thao tác. Bản đang sửa vẫn được giữ; hãy thử lại.", response.status, detail, apiProblem(response.status, data));
   }
   return data;
 }

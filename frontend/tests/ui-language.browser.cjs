@@ -40,10 +40,41 @@ async function check(browser, width) {
   await context.close();
 }
 
+const {setup,project,reveal} = require("./onboarding.browser.cjs");
+
+async function workspace(browser, width) {
+  const p = {...project(),title:"Lưu thay đổi",idea:"Mẹ muốn ăn vải đầu mùa. Huy đạp xe đi mua."};
+  const {page,mock,close} = await setup(browser,{projects:[p],viewport:{width,height:900}});
+  const ui = page.locator("#ui-language");
+  const writes = () => mock.calls.filter(call=>call.method !== "GET");
+  const duration = page.locator("#brief-duration");
+  await reveal(page,duration);
+  await duration.fill("421");
+  await page.locator("#save-error").waitFor();
+  await ui.selectOption("en");
+  assert.match(await page.locator("#save-error").innerText(),/Duration.*120.*420/);
+  assert.equal(await duration.inputValue(),"421");
+  assert.equal(writes().length,0);
+  let release;
+  mock.holdSave = new Promise(resolve=>{release=resolve});
+  await duration.fill("240");
+  await page.waitForRequest(req=>req.method()==="PUT");
+  assert.equal(await page.locator("#save-status").innerText(),"Saving…");
+  await ui.selectOption("vi");
+  release();
+  await page.waitForFunction(()=>document.querySelector("#save-status").textContent==="Đã lưu");
+  assert.equal(writes().length,1);
+  assert.equal(writes()[0].body.response_language,"vi");
+  assert.equal(writes()[0].body.title,p.title);
+  assert.equal(writes()[0].body.idea,p.idea);
+  assert.deepEqual(writes()[0].body.constraints,["Thời lượng mục tiêu: 240 giây."]);
+  await close();
+}
+
 (async()=>{
   const browser=await chromium.launch({channel:"chrome"});
   try {
-    for (const width of [320,390,1440]) await check(browser,width);
+    for (const width of [320,390,1440]) {await check(browser,width); await workspace(browser,width)}
     console.log("PASS independent SSR, keyboard, in-place switching, persistence at 320/390/1440");
   } finally {await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});
