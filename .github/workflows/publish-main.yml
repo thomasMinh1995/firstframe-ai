@@ -1,6 +1,11 @@
 name: Approve main sync
 on:
   workflow_call:
+    secrets:
+      MAIN_SYNC_TOKEN:
+        required: true
+      MAIN_SYNC_BACKUP_URL:
+        required: false
     inputs:
       confirmation:
         required: true

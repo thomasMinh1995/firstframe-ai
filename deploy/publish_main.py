@@ -9,16 +9,29 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from deploy.main_sync import WEB, api, command, git, preview
+from deploy.main_sync import REPO, WEB, api, command, git, preview
 from deploy.main_rules import ENVIRONMENT, OWNER, comment, require, versions
 
 MAIN, DEV = "refs/heads/main", "refs/heads/dev"
 TAG = re.compile(r"sync-\d{4}\.\d\d\.\d\d\.\d{3}", re.ASCII)
 
 
+def configure_git():
+    # Discard any inherited helpers before using the same GH_TOKEN as the API.
+    helper = "credential.https://github.com.helper"
+    os.environ.update(GIT_TERMINAL_PROMPT="0", GIT_CONFIG_COUNT="2",
+                      GIT_CONFIG_KEY_0=helper, GIT_CONFIG_VALUE_0="",
+                      GIT_CONFIG_KEY_1=helper, GIT_CONFIG_VALUE_1="!gh auth git-credential")
+
+
 def authorize(run, old, dev, tag):
     require(os.environ.get("GITHUB_RUN_ATTEMPT") == "1")
-    require(api("")["permissions"]["push"] is True)
+    # Installation tokens can report both pull=false and push=false. Check the
+    # token's repository scope here and probe the actual Git transport in send().
+    scope = api("/installation/repositories")
+    repo, = scope["repositories"]
+    require(scope["total_count"] == 1 and repo["id"] == 1281908914 and repo["full_name"] == REPO)
+    require(repo["permissions"]["admin"] is False)
     listing = api("rules/branches/main?per_page=100")
     require(len(listing) < 100)
     rules = {rule["type"] for rule in listing}
@@ -40,6 +53,10 @@ def authorize(run, old, dev, tag):
 
 
 def download(folder):
+    if not os.environ.get("BACKUP_URL"):
+        raise SystemExit("Missing MAIN_SYNC_BACKUP_URL in main-sync for the initial recovery bundle.")
+    if not os.environ.get("BACKUP_SHA256"):
+        raise SystemExit("Missing MAIN_SYNC_BACKUP_SHA256 in main-sync.")
     path = folder / "main.bundle"
     command("curl", "--proto", "=https", "-fsS", "--max-time", "55", "-o", str(path),
             "--", os.environ["BACKUP_URL"])
@@ -85,8 +102,14 @@ def send(remote, old, dev, ref, oid):
                         f"live = subprocess.check_output(['git', 'ls-remote', sys.argv[2], '{DEV}'], timeout=20)\n"
                         f"sys.exit(live.split() != [b'{dev}', b'{DEV}'])\n")
         hook.chmod(0o700)
-        git("-c", f"core.hooksPath={directory}", "push", "--atomic", "--no-follow-tags",
-            remote, f"{dev}:{MAIN}", f"{oid}:{ref}")
+        push = ("-c", f"core.hooksPath={directory}", "push", "--atomic", "--no-follow-tags")
+        targets = (remote, f"{dev}:{MAIN}", f"{oid}:{ref}")
+        # The dry run exercises receive-pack. GitHub still enforces the App-only
+        # rules on the real transaction, with the same pre-push guard.
+        print("Checking Git write access with an atomic dry run.")
+        git(*push, "--dry-run", *targets)
+        print("Submitting the atomic update and checking the receipt.")
+        git(*push, *targets)
 
 
 def receipt(remote, state, old, dev, tag):
@@ -122,7 +145,7 @@ def publish(remote, confirmation, expected, run):
     report = preview(dev, datetime.now(timezone.utc))
     require(report["decision"] == "fast-forward" and report["deployed_sha"] == dev and report["checks"])
     require((report["main"], report["dev"], report["tag"]) == (old, dev, tag))
-    print("Checking owner approval and the latest ruleset revisions.")
+    print("Checking App scope, owner approval and the latest ruleset revisions.")
     reviewer = authorize(run, old, dev, tag)
     data = dict(main=old, dev=dev, tag=tag, checks=report["checks"], approved_by=reviewer,
                 run=f"{WEB}/actions/runs/{run}", recovery=backup)
@@ -131,7 +154,6 @@ def publish(remote, confirmation, expected, run):
     oid = subprocess.run(["git", "mktag"], input=text, capture_output=True, text=True,
                          check=True, timeout=10).stdout.strip()
     require(refs(remote, ref) == initial)
-    print("Submitting the atomic update and checking the receipt.")
     try:
         send(remote, old, dev, ref, oid)
     except subprocess.SubprocessError:
@@ -143,10 +165,9 @@ def publish(remote, confirmation, expected, run):
 
 if __name__ == "__main__":
     try:
-        require(os.environ["GH_TOKEN"])
-        os.environ.update(GIT_TERMINAL_PROMPT="0", GIT_CONFIG_COUNT="1",
-                          GIT_CONFIG_KEY_0="credential.https://github.com.helper",
-                          GIT_CONFIG_VALUE_0="!gh auth git-credential")
+        if not os.environ.get("GH_TOKEN"):
+            raise SystemExit("Missing MAIN_SYNC_TOKEN in main-sync.")
+        configure_git()
         result = publish(WEB + ".git", os.environ["CONFIRMATION"], os.environ["GITHUB_SHA"],
                          int(os.environ["GITHUB_RUN_ID"]))
         (Path(os.environ["RUNNER_TEMP"]) / "receipt.json").write_text(json.dumps(result, indent=2))

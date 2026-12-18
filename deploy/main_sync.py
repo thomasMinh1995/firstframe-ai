@@ -33,7 +33,8 @@ def git(*args):
 def api(path):
     log = path.endswith("/logs")
     options = ["--allow-escape-sequences"] if log else []
-    data = command("gh", "api", *options, f"repos/{REPO}/{path}".rstrip("/"))[1]
+    endpoint = path if path == "/installation/repositories" else f"repos/{REPO}/{path}".rstrip("/")
+    data = command("gh", "api", *options, endpoint)[1]
     return data if log else json.loads(data)
 
 
