@@ -1,4 +1,5 @@
 "use client";
+import { LanguagePicker } from "./UiLanguage";
 import { BriefDuration } from "./BriefDuration";
 import {selectReadScreenplay,downloadScreenplayPdf} from "./screenplayExport";
 
@@ -664,6 +665,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           empty={projectsListed && !projects.length} busy={!!busy} error={error}
           idea={project?.idea ?? ""} answers={project?.answers ?? []}
           questionCount={project?.analysis?.missing_information.length ?? 0} />}
+        <LanguagePicker />
         <a className="workspace-page-link" href={library ? "/workspace" : "/library"} onClick={event => {
           event.preventDefault();
           openWorkspacePage(library ? "/workspace" : "/library");

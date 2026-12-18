@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { LanguagePicker } from "./UiLanguage";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { authenticatedFetch, googleAuthEnabled, setAuthSession } from "./authRequest";
@@ -19,8 +20,11 @@ function isAccount(value: unknown, uid: string): value is Account {
 export default function AuthGate({ children }: { children: ReactNode }) {
   const path = usePathname();
   if (path === "/") return children;
-  return googleAuthEnabled() ? <GoogleGate path={path}>{children}</GoogleGate>
-    : <>{children}<ToolsFooter path={path} /></>;
+  const header = path === "/workspace" || path === "/library" ? null
+    : <div className="language-bar"><LanguagePicker /></div>;
+  const content = <>{header}{children}</>;
+  return googleAuthEnabled() ? <GoogleGate path={path}>{content}</GoogleGate>
+    : <>{content}<ToolsFooter path={path} /></>;
 }
 
 function ToolsFooter({ path }: { path: string }) {
@@ -113,8 +117,9 @@ function GoogleGate({ children, path }: { children: ReactNode; path: string }) {
     finally { setBusy(false); }
   }
 
-  if (loading) return <main className="panel google-sign-in"><p role="status">Đang kiểm tra đăng nhập…</p></main>;
+  if (loading) return <main className="panel google-sign-in"><LanguagePicker /><p role="status">Đang kiểm tra đăng nhập…</p></main>;
   if (!account) return <main className="panel google-sign-in" aria-labelledby="google-sign-in-title">
+    <LanguagePicker />
     <h1 id="google-sign-in-title">Đăng nhập FirstFrame</h1>
     <p>Đăng nhập để tạo và mở lại kịch bản của bạn.</p>
     {googleConfigured ? <button type="button" disabled={busy || !client.current} onClick={() => void login()}>Tiếp tục với Google</button>
