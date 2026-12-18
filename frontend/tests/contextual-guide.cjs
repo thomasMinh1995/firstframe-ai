@@ -3,6 +3,10 @@ const {guideFacts, suggestNext, pdfHelp} = require(process.argv[2] + '/guideRule
 const project = {id:'private-id', idea:'private-text', answers:['Có', '  '], analysis:{missing_information:['Ai?', 'Ở đâu?']}};
 const facts = guideFacts(project, {hasAnalysis:true});
 assert.ok(!JSON.stringify(facts).includes('private-'));
+const english = suggestNext({...facts,stage:'workspace-idea',hasProject:false}, 'en');
+assert.equal(english.title, 'Start a story');
+assert.equal(english.target, 'create');
+assert.match(pdfHelp({...facts,script:false},'en'),/saved screenplay/);
 const stage = (name, overrides = {}) => suggestNext({...facts, stage:'workspace-' + name, ...overrides});
 assert.equal(stage('idea', {hasProject:false}).target, 'create');
 assert.equal(stage('idea', {hasIdea:false}).target, 'idea');

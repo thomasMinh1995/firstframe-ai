@@ -1,4 +1,6 @@
 "use client";
+import { guideCopy } from "./guideCopy";
+import { useLabels, useUiLanguage } from "./UiLanguage";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { pdfHelp, suggestNext, type GuideContext, type GuideFacts, type GuideTarget } from "./guideRules";
 import { useWorkspaceStage } from "./WorkspaceTools";
@@ -53,10 +55,12 @@ function pdfState(): GuideContext["pdf"] {
 export function ContextualGuide({ facts, projectId, busy, failed, close, replay, resume }: {
   facts: GuideFacts; projectId?: string; busy: boolean; failed: boolean; close: () => void; replay: () => void; resume?: () => void;
 }) {
+  const guideText = useLabels(guideCopy);
+  const language = useUiLanguage();
   const stage = useWorkspaceStage(projectId);
   const pdf = useSyncExternalStore(observeReader, pdfState, () => "blocked" as const);
   const context = { ...facts, busy, failed, stage, pdf };
-  const { title, message, label, target, question, answer } = suggestNext(context);
+  const { title, message, label, target, question, answer } = suggestNext(context, language);
   const [missing, setMissing] = useState<GuideTarget | null>(null);
   useEffect(() => {
     function escape(e: KeyboardEvent) {
@@ -69,26 +73,26 @@ export function ContextualGuide({ facts, projectId, busy, failed, close, replay,
     return () => document.removeEventListener("keydown", escape);
   }, [close]);
 
-  return <section id="workspace-guide" aria-label="Trợ lý FirstFrame">
+  return <section id="workspace-guide" aria-label={guideText("Trợ lý FirstFrame")}>
     <div className="guide-heading">
       <svg viewBox="0 0 28 28" aria-hidden="true"><path fill="currentColor" d="M2 3h24v18H12l-7 5v-5H2z"/>
         <path stroke="var(--indigo)" strokeWidth="3" d="M9 9v5m10-5v5"/></svg>
-      <strong>Trợ lý FirstFrame</strong>
+      <strong>{guideText("Trợ lý FirstFrame")}</strong>
     </div>
     <div role="status" aria-atomic="true">
       <h2>{title}</h2><p>{message}</p>
-      {target && missing === target && <p>Chưa thể mở vị trí này. Kiểm tra bước đang chọn rồi thử lại.</p>}
+      {target && missing === target && <p>{guideText("Chưa thể mở vị trí này. Kiểm tra bước đang chọn rồi thử lại.")}</p>}
     </div>
     <div className="guide-actions">
       {target && <button type="button" onClick={() => setMissing(point(target, context) ? null : target)}>{label}</button>}
-      {resume && <button type="button" className="secondary" disabled={busy} onClick={resume}>Tiếp tục hướng dẫn</button>}
-      <button type="button" className="secondary" disabled={busy} onClick={replay}>Xem tour 7 bước</button>
+      {resume && <button type="button" className="secondary" disabled={busy} onClick={resume}>{guideText("Tiếp tục hướng dẫn")}</button>}
+      <button type="button" className="secondary" disabled={busy} onClick={replay}>{guideText("Xem tour 7 bước")}</button>
     </div>
     {!busy && <div className="guide-questions" key={stage}>
-      {question && <details key={question}><summary>{question}</summary><p>{answer}</p></details>}
-      {stage !== "workspace-export" && <details><summary>Làm sao để xuất PDF?</summary><p>{pdfHelp(context)}</p></details>}
-      {facts.hasPdf && <details><summary>Tải lại PDF ở đâu?</summary><p>Trong Đọc &amp; xuất, mở các bản PDF đã giữ, chọn đúng phiên bản rồi bấm Tải lại PDF bản đã chọn.</p></details>}
+      {question && <details key={target}><summary>{question}</summary><p>{answer}</p></details>}
+      {stage !== "workspace-export" && <details><summary>{guideText("Làm sao để xuất PDF?")}</summary><p>{pdfHelp(context, language)}</p></details>}
+      {facts.hasPdf && <details><summary>{guideText("Tải lại PDF ở đâu?")}</summary><p>{guideText("Trong Đọc & xuất, mở các bản PDF đã giữ, chọn đúng phiên bản rồi bấm Tải lại PDF bản đã chọn.")}</p></details>}
     </div>}
-    <button type="button" className="guide-close secondary" aria-label="Đóng trợ lý" onClick={close}>×</button>
+    <button type="button" className="guide-close secondary" aria-label={guideText("Đóng trợ lý")} onClick={close}>×</button>
   </section>;
 }
