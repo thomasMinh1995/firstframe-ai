@@ -11,6 +11,13 @@ const React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
 const savedPlan={...base,draft,updated_at:'2026-12-04T09:30:25Z',versions:[{
  id:randomUUID(),created_at:'2026-12-03T07:15:08Z',draft:{...draft,title:'Bản trước'},
 }]};
+const {UiLanguageProvider}=require(process.argv[2]+'/UiLanguage.js');
+const first=JSON.stringify(savedPlan);
+const pickerEn=renderToStaticMarkup(React.createElement(UiLanguageProvider,{initial:'en',enabled:true},
+ React.createElement(SceneOutlineEditor,{project:savedPlan,saved:savedPlan})));
+assert.ok(pickerEn.includes('Source story plan') && pickerEn.includes('History version 1'));
+assert.ok(pickerEn.includes(draft.title) && !pickerEn.includes('Bản đang lưu'));
+assert.equal(JSON.stringify(savedPlan),first);
 const picker=renderToStaticMarkup(React.createElement(SceneOutlineEditor,{project:savedPlan,saved:savedPlan}));
 assert.match(picker,/selected="">Bản đang lưu<\/option>/);
 assert.match(picker,/>Bản lịch sử 1<\/option>/);

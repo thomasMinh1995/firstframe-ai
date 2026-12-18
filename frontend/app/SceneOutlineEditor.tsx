@@ -1,4 +1,6 @@
 "use client";
+import { outlineCopy } from "./outlineCopy";
+import { useLabels, useUiLanguage } from "./UiLanguage";
 import {isComposingKey} from './inputEvents';
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -12,14 +14,15 @@ import { IntentDetails } from "./AuthorIntentCard";
 import { SceneHint } from "./SceneHint";
 import { revealSceneInViewport } from "./sceneViewport";
 import { revealWorkspaceTarget } from "./WorkspaceStage";
-import { workspaceStepLabels } from "./workspaceToolState";
+import { stepsFor } from "./workspaceToolState";
 import type { OutlineSourceTarget, ScreenplaySourceTarget } from "./screenplaySourceNavigation";
 import { storySourceChanges } from "./sourceChanges";
 import { SourceComparison } from "./SourceComparison";
 import "./sceneOutline.css";
 
 type Tab = "content" | "staging" | "sketch";
-const tabs: [Tab, string][] = [["content", "Nội dung"], ["staging", "Dàn cảnh"], ["sketch", "Phác hình"]];
+type StaticLabel = Exclude<keyof typeof outlineCopy, `${string}{${number}}${string}`>;
+const tabs: [Tab, StaticLabel][] = [["content", "Nội dung"], ["staging", "Dàn cảnh"], ["sketch", "Phác hình"]];
 const groups = stagingGroups;
 
 export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, onChange, onStart, onPrepare, onSave, onSuggest, onInspect, onDiscard, onPreviewChange, canUseProposal, onStagingEdit, onDiscardIdea, onSketch, onSketchDecision, sourceTarget, onReturnToScreenplay, onOpenSource }: {
@@ -34,6 +37,8 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
   error: string | null; canUseProposal: boolean; onPreviewChange: (id: string, scenes: Scene[]) => void;
   onSuggest: (input: SceneSuggestionInput) => Promise<void>; onInspect: () => Promise<boolean>; onDiscard: (id: string) => void;
 }) {
+  const outlineText = useLabels(outlineCopy);
+  const language = useUiLanguage();
   const outline = project.scene_outline;
   const changes = outline ? storySourceChanges(project, outline.source) : [];
   const needsComparison = changes.length > 0 || (!sourceDirty && project.scene_source_is_current === false);
@@ -42,7 +47,9 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("content");
   const [editingChoice, setEditingChoice] = useState<StagingKey | null>(null);
-  const [notice, setNotice] = useState("");
+  const workspaceStepLabels = stepsFor(language);
+  const [noticeKey, setNotice] = useState<StaticLabel | "">("");
+  const notice = noticeKey && outlineText(noticeKey);
   const [undo, setUndo] = useState<{ before: Scene[]; after: string; proposalId?: string; stagingUse?: StagingUse; removedIndex?: number } | null>(null);
   const dialog = useRef<HTMLDivElement>(null);
   const sourceFocus = useRef<OutlineSourceTarget | null>(null);
@@ -109,7 +116,7 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
   function changeScene(patch: Partial<Scene>) {
     if (outline && selected) onChange({ ...outline, scenes: outline.scenes.map(s => s.id === selected ? { ...s, ...patch } : s) });
   }
-  function replace(scenes: Scene[], message: string, removedIndex?: number) {
+  function replace(scenes: Scene[], message: StaticLabel | "", removedIndex?: number) {
     if (!outline) return;
     setUndo({ before: structuredClone(outline.scenes), after: JSON.stringify(scenes), proposalId: project.pending_scene_proposal_id, stagingUse: project.pending_staging_use, removedIndex });
     onChange({ ...outline, scenes }); setNotice(message);
@@ -151,87 +158,85 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
   const removedIndex = undo?.removedIndex;
   const removedScene = removedIndex === undefined ? undefined : undo?.before[removedIndex];
   const removalUndo = removedScene && <div className="scene-removal-undo">
-    <p id={`${id}-removal`} role="status">{notice || (removedScene.title ? `Đã xóa cảnh “${removedScene.title}”.` : "Đã xóa cảnh chưa đặt tên.")}</p>
+    <p id={`${id}-removal`} role="status">{notice || (removedScene.title ? outlineText("Đã xóa cảnh “{0}”.", removedScene.title) : outlineText("Đã xóa cảnh chưa đặt tên."))}</p>
     <button type="button" className="secondary" ref={undoButton} aria-describedby={`${id}-removal`}
-      onClick={undoChange}>Hoàn tác thao tác cảnh</button>
+      onClick={undoChange}>{outlineText("Hoàn tác thao tác cảnh")}</button>
   </div>;
 
-  const guide = <SceneHint title="Bắt đầu từ đâu?">
-      <ol aria-label="Ba bước dàn cảnh">
-        <li>Chọn một story plan đã lưu. Tự thêm cảnh, hoặc nhờ FirstFrame gợi ý danh sách khi chưa có cảnh.</li>
-        <li>Mở card để viết diễn tiến ở Nội dung. Sang Dàn cảnh nếu muốn cân nhắc cách thể hiện; hai câu hỏi đều tùy chọn.
-          Đọc nguồn và lý do trước khi dùng, chỉnh hoặc bỏ từng góp ý. Góp ý có thể sai; bạn tự quyết định.</li>
-        <li>Lưu thay đổi rồi đối chiếu bản đã lưu để viết tiếp. Đóng card hoặc Xong giữ phần đang viết, chưa lưu.
-          Bạn không cần dùng AI hoặc có ảnh để hoàn tất dàn cảnh.</li>
+  const guide = <SceneHint title={outlineText("Bắt đầu từ đâu?")}>
+      <ol aria-label={outlineText("Ba bước dàn cảnh")}>
+        <li>{outlineText("Chọn một story plan đã lưu. Tự thêm cảnh, hoặc nhờ FirstFrame gợi ý danh sách khi chưa có cảnh.")}</li>
+        <li>{outlineText("Mở card để viết diễn tiến ở Nội dung. Sang Dàn cảnh nếu muốn cân nhắc cách thể hiện; hai câu hỏi đều tùy chọn. Đọc nguồn và lý do trước khi dùng, chỉnh hoặc bỏ từng góp ý. Góp ý có thể sai; bạn tự quyết định.")}</li>
+        <li>{outlineText("Lưu thay đổi rồi đối chiếu bản đã lưu để viết tiếp. Đóng card hoặc Xong giữ phần đang viết, chưa lưu. Bạn không cần dùng AI hoặc có ảnh để hoàn tất dàn cảnh.")}</li>
       </ol>
-      {!outline && <p>Tạo bản dàn cảnh rỗng và giữ nguồn trên máy; không tự tạo cảnh hoặc gọi AI.</p>}
-      <p>Gợi ý AI sẽ lưu các sửa đang chờ trước khi gửi yêu cầu. Nếu lỗi, kiểm tra góp ý đã lưu; không tự chạy lại.</p>
+      {!outline && <p>{outlineText("Tạo bản dàn cảnh rỗng và giữ nguồn trên máy; không tự tạo cảnh hoặc gọi AI.")}</p>}
+      <p>{outlineText("Gợi ý AI sẽ lưu các sửa đang chờ trước khi gửi yêu cầu. Nếu lỗi, kiểm tra góp ý đã lưu; không tự chạy lại.")}</p>
     </SceneHint>;
 
   return <section className="scene-outline panel" data-workspace-stage="workspace-outline" aria-labelledby="workspace-outline">
     <header className="scene-heading">
       <h2 id="workspace-outline" data-tour="outline" tabIndex={-1}>{workspaceStepLabels.outline}</h2>
-      {outline && <button type="button" onClick={add} disabled={outline.scenes.length >= 60}>Tự thêm cảnh</button>}</header>
+      {outline && <button type="button" onClick={add} disabled={outline.scenes.length >= 60}>{outlineText("Tự thêm cảnh")}</button>}</header>
     {!outline && guide}
     {!outline ? <div className="scene-start">
-      <label htmlFor={`${id}-source`}>Story plan nguồn</label>
+      <label htmlFor={`${id}-source`}>{outlineText("Story plan nguồn")}</label>
       <select id={`${id}-source`} value={sourceVersion?.id ?? "current"} onChange={e => setSource(e.target.value)}
         aria-describedby={sourceDraft ? `${id}-source-info` : undefined}>
-        <option value="current" disabled={!saved.draft}>Bản đang lưu</option>
-        {[...saved.versions].reverse().map((v, i) => <option key={v.id} value={v.id}>{`Bản lịch sử ${saved.versions.length - i}`}</option>)}
+        <option value="current" disabled={!saved.draft}>{outlineText("Bản đang lưu")}</option>
+        {[...saved.versions].reverse().map((v, i) => <option key={v.id} value={v.id}>{outlineText("Bản lịch sử {0}", saved.versions.length - i)}</option>)}
       </select>
       {sourceDraft && <div className="scene-start-source" id={`${id}-source-info`} role="status">
-        <p><strong>{sourceDraft.title.trim() || "Chưa có tên phim"}</strong></p>
-        <p>{sourceVersion ? `Bản lịch sử ${sourceIndex + 1}` : "Bản đang lưu"}</p>
-        <p>{!sourceVersion && "Dự án cập nhật · "}<time dateTime={sourceTime}>{new Date(sourceTime).toLocaleString("vi-VN")}</time></p>
+        <p><strong>{sourceDraft.title.trim() || outlineText("Chưa có tên phim")}</strong></p>
+        <p>{sourceVersion ? (outlineText("Bản lịch sử {0}", sourceIndex + 1)) : outlineText("Bản đang lưu")}</p>
+        <p>{!sourceVersion && (outlineText("Dự án cập nhật ·") + " ")}<time dateTime={sourceTime}>{new Date(sourceTime).toLocaleString(language === "vi" ? "vi-VN" : "en-US")}</time></p>
       </div>}
-      {!saved.draft && !saved.versions.length && <p>Chưa có story plan đã lưu để chọn làm nguồn.</p>}
+      {!saved.draft && !saved.versions.length && <p>{outlineText("Chưa có story plan đã lưu để chọn làm nguồn.")}</p>}
       <button type="button" disabled={!sourceDraft} onClick={() => onStart(sourceVersion?.id ?? "current")}>
-        {dirty ? "Lưu thay đổi và bắt đầu dàn cảnh" : "Bắt đầu dàn cảnh từ bản đã chọn"}</button>
+        {dirty ? outlineText("Lưu thay đổi và bắt đầu dàn cảnh") : outlineText("Bắt đầu dàn cảnh từ bản đã chọn")}</button>
     </div> : <>
       {saved.scene_target_changed && <div className="scene-start">
-        <p>Thời lượng của dàn cảnh khác Chất liệu. {saved.draft
-          ? "Bạn có thể bắt đầu lại từ Story plan đang lưu." : "Hãy tạo Story plan cho thời lượng mới."}</p>
+        <p>{outlineText("Thời lượng của dàn cảnh khác Chất liệu.")} {saved.draft
+          ? outlineText("Bạn có thể bắt đầu lại từ Story plan đang lưu.") : outlineText("Hãy tạo Story plan cho thời lượng mới.")}</p>
         {saved.draft && <button type="button" disabled={dirty} onClick={() => {
-          if (window.confirm("Giữ dàn cảnh và kịch bản cũ trong lịch sử, rồi mở dàn cảnh trống theo thời lượng mới?")) {
+          if (window.confirm(outlineText("Giữ dàn cảnh và kịch bản cũ trong lịch sử, rồi mở dàn cảnh trống theo thời lượng mới?"))) {
             onStart("current", outline.id);
           }
-        }}>Tạo lại dàn cảnh theo thời lượng mới</button>}
+        }}>{outlineText("Tạo lại dàn cảnh theo thời lượng mới")}</button>}
       </div>}
-      {needsComparison && <SourceComparison summary="Cần đối chiếu · Cả bản dàn cảnh" changes={changes} onOpen={onOpenSource} />}
+      {needsComparison && <SourceComparison summary={outlineText("Cần đối chiếu · Cả bản dàn cảnh")} changes={changes} onOpen={onOpenSource} />}
       <div className="scene-heading scene-list-heading">
-        <h3>Danh sách cảnh {!!outline.scenes.length && <small>{outline.scenes.length} cảnh</small>}</h3>
+        <h3>{outlineText("Danh sách cảnh")} {!!outline.scenes.length && <small>{outline.scenes.length} {language === "en" && outline.scenes.length === 1 ? "scene" : outlineText("cảnh")}</small>}</h3>
         {hasSketches && <button type="button" className="secondary" aria-pressed={showSketches}
-          onClick={() => setShowSketches(!showSketches)}>Hiện hình phác</button>}
+          onClick={() => setShowSketches(!showSketches)}>{outlineText("Hiện hình phác")}</button>}
       </div>
       <div className="scene-canvas"><StoryPath list={list} count={outline.scenes.length} orderKey={outline.scenes.map(s => s.id).join()} />
-        <ol ref={list} className="scene-path" aria-label="Danh sách cảnh">
+        <ol ref={list} className="scene-path" aria-label={outlineText("Danh sách cảnh")}>
           {outline.scenes.map((s, i) => <li key={s.id} data-scene-id={s.id}>
             {removedIndex === i && removalUndo}
             <button type="button" className="scene-select" data-select-scene={s.id} aria-haspopup="dialog"
               aria-expanded={selected === s.id} onClick={() => choose(s.id)}>
-              <span className="story-card-number"><span className="scene-sr-only">Cảnh </span>{i + 1}</span>
-              <strong>{s.title || "Cảnh chưa đặt tên"}</strong>
-              <span className="scene-excerpt">{s.goal?.trim() ? <><b>Mục tiêu</b> · {s.goal}</>
-                : s.purpose?.trim() ? <><b>Đóng góp của cảnh</b> · {s.purpose}</>
-                : s.action || "Chọn để viết diễn tiến cảnh."}</span>
-              {s.keep_or_avoid?.trim() && <span className="scene-excerpt"><b>Giữ hoặc tránh</b> · {s.keep_or_avoid}</span>}
+              <span className="story-card-number"><span className="scene-sr-only">{outlineText("Cảnh")} </span>{i + 1}</span>
+              <strong>{s.title || outlineText("Cảnh chưa đặt tên")}</strong>
+              <span className="scene-excerpt">{s.goal?.trim() ? <><b>{outlineText("Mục tiêu")}</b> · {s.goal}</>
+                : s.purpose?.trim() ? <><b>{outlineText("Đóng góp của cảnh")}</b> · {s.purpose}</>
+                : s.action || outlineText("Chọn để viết diễn tiến cảnh.")}</span>
+              {s.keep_or_avoid?.trim() && <span className="scene-excerpt"><b>{outlineText("Giữ hoặc tránh")}</b> · {s.keep_or_avoid}</span>}
               {showSketches && project.selected_scene_sketches?.[s.id] &&
-                <><SketchImage key={project.selected_scene_sketches[s.id]} projectId={project.id} sketchId={project.selected_scene_sketches[s.id]} alt={`Hình phác đã giữ: ${s.title}`} />
-                  {(dirty || !(project.applicable_sketch_ids ?? []).includes(project.selected_scene_sketches[s.id])) && <span>Hình phác cần đối chiếu với nguồn hiện tại.</span>}</>}
+                <><SketchImage key={project.selected_scene_sketches[s.id]} projectId={project.id} sketchId={project.selected_scene_sketches[s.id]} alt={outlineText("Hình phác đã giữ: {0}", s.title)} />
+                  {(dirty || !(project.applicable_sketch_ids ?? []).includes(project.selected_scene_sketches[s.id])) && <span>{outlineText("Hình phác cần đối chiếu với nguồn hiện tại.")}</span>}</>}
             </button>
-            <button type="button" className="secondary" onClick={() => remove(s.id)} aria-label={`Xóa cảnh ${i + 1}: ${s.title || "chưa đặt tên"}`}>Xóa cảnh</button>
+            <button type="button" className="secondary" onClick={() => remove(s.id)} aria-label={(outlineText("Xóa cảnh {0}: {1}", i + 1, s.title || outlineText("chưa đặt tên")))}>{outlineText("Xóa cảnh")}</button>
             {i === outline.scenes.length - 1 && removedIndex === outline.scenes.length && removalUndo}
           </li>)}
         </ol>
       </div>
-      {!outline.scenes.length && <p className="storage-note">Chưa có cảnh nào. Chọn Tự thêm cảnh để bắt đầu; không cần đủ một số lượng cảnh cố định.</p>}
+      {!outline.scenes.length && <p className="storage-note">{outlineText("Chưa có cảnh nào. Chọn Tự thêm cảnh để bắt đầu; không cần đủ một số lượng cảnh cố định.")}</p>}
       {!outline.scenes.length && removalUndo}
       {!removedScene && <div className="scene-heading"><p role="status">{notice}</p>
-        {undo && <button type="button" className="secondary" onClick={undoChange}>Hoàn tác thao tác cảnh</button>}
+        {undo && <button type="button" className="secondary" onClick={undoChange}>{outlineText("Hoàn tác thao tác cảnh")}</button>}
       </div>}
-      <details className="scene-source"><summary>Story plan và ý đồ nguồn · Dàn cảnh phiên bản {outline.version}</summary>
-        <p>Nguồn {outline.source.version_id === "current" ? "bản hiện tại khi bắt đầu" : "bản lịch sử đã chọn"}, revision dự án {outline.source.project_revision}.</p>
+      <details className="scene-source"><summary>{outlineText("Story plan và ý đồ nguồn · Dàn cảnh phiên bản")} {outline.version}</summary>
+        <p>{outlineText("Nguồn")} {outline.source.version_id === "current" ? outlineText("bản hiện tại khi bắt đầu") : outlineText("bản lịch sử đã chọn")}{outlineText(", revision dự án")} {outline.source.project_revision}.</p>
         <p className="preserve-lines">{outline.source.draft.title}{"\n"}{outline.source.draft.logline}</p>
         <IntentDetails context={outline.source.context} />
         {outline.source.draft.sections.map((s, i) => <div key={i}><h4>{s.title}</h4><p className="preserve-lines">{s.content}</p></div>)}
@@ -246,18 +251,18 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
       {guide}
       {selectedScene && <div ref={dialog} popover="auto" className="scene-popover" role="dialog" aria-labelledby={`${id}-dialog-title`}
         onToggle={e => { if (e.target === e.currentTarget && (e.nativeEvent as ToggleEvent).newState === "closed") { setSelected(null); setEditingChoice(null); } }}>
-        <header className="scene-heading"><SceneHint title={`Chi tiết cảnh ${outline.scenes.findIndex(s => s.id === selected) + 1}`} heading="h3" titleId={`${id}-dialog-title`}>Đóng hoặc Esc giữ phần đang sửa.</SceneHint>
-          <button type="button" data-close-scene className="secondary" onClick={close}>Đóng</button>
+        <header className="scene-heading"><SceneHint title={(outlineText("Chi tiết cảnh {0}", outline.scenes.findIndex(s => s.id === selected) + 1))} heading="h3" titleId={`${id}-dialog-title`}>{outlineText("Đóng hoặc Esc giữ phần đang sửa.")}</SceneHint>
+          <button type="button" data-close-scene className="secondary" onClick={close}>{outlineText("Đóng")}</button>
           {onReturnToScreenplay && sourceTarget?.sceneId === selected && <button type="button" className="secondary" onClick={() => {
             close();
             onReturnToScreenplay();
-          }}>Về cảnh đang viết</button>}</header>
+          }}>{outlineText("Về cảnh đang viết")}</button>}</header>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="scene-heading"><div className="scene-order">
-          <button type="button" disabled={outline.scenes[0].id === selected} onClick={() => move(-1)}>Lên trước</button>
-          <button type="button" disabled={outline.scenes.at(-1)?.id === selected} onClick={() => move(1)}>Xuống sau</button></div></div>
-        {fields("title", "Tên cảnh", 200)}
-        <div className="scene-tabs" role="tablist" aria-label="Các phần nội dung cảnh" onKeyDown={e => {
+          <button type="button" disabled={outline.scenes[0].id === selected} onClick={() => move(-1)}>{outlineText("Lên trước")}</button>
+          <button type="button" disabled={outline.scenes.at(-1)?.id === selected} onClick={() => move(1)}>{outlineText("Xuống sau")}</button></div></div>
+        {fields("title", outlineText("Tên cảnh"), 200)}
+        <div className="scene-tabs" role="tablist" aria-label={outlineText("Các phần nội dung cảnh")} onKeyDown={e => {
           if (isComposingKey(e)) return;
           if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
           e.preventDefault(); const index = tabs.findIndex(([key]) => key === tab);
@@ -265,15 +270,14 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
           setTab(tabs[next][0]); document.getElementById(`${id}-tab-${tabs[next][0]}`)?.focus();
         }}>{tabs.map(([key, label]) => <button key={key} type="button" role="tab" id={`${id}-tab-${key}`}
           aria-controls={`${id}-panel-${key}`} aria-selected={tab === key} tabIndex={tab === key ? 0 : -1}
-          onClick={() => setTab(key)}>{label}</button>)}</div>
+          onClick={() => setTab(key)}>{outlineText(label)}</button>)}</div>
         {tabs.map(([key]) => <div key={key} role="tabpanel" id={`${id}-panel-${key}`} aria-labelledby={`${id}-tab-${key}`} hidden={tab !== key}>
-          {key === "content" && <>{fields("action", "Chuyện gì xảy ra trong cảnh này?", 10000, 5)}
-            <div className="scene-pair">{fields("location", "Địa điểm", 500)}{fields("time", "Thời điểm", 200)}</div>
-            {fields("characters", "Nhân vật xuất hiện")}{fields("goal", "Nhân vật muốn gì?")}{fields("purpose", "Cảnh đóng góp gì cho câu chuyện?")}</>}
-          {key === "staging" && <><SceneHint title="Kể cảnh này bằng hình ảnh">Không cần điền thuật ngữ điện ảnh.
-            Hai câu hỏi dưới đây đều tùy chọn; FirstFrame dựa vào cảnh và ý đồ đã lưu để gợi ý, bạn tự quyết định.</SceneHint>
-            {fields("viewer_intent", "Bạn muốn người xem cảm nhận điều gì? · tùy chọn")}
-            {fields("keep_or_avoid", "Có chi tiết nào muốn giữ hoặc tránh? · tùy chọn")}
+          {key === "content" && <>{fields("action", outlineText("Chuyện gì xảy ra trong cảnh này?"), 10000, 5)}
+            <div className="scene-pair">{fields("location", outlineText("Địa điểm"), 500)}{fields("time", outlineText("Thời điểm"), 200)}</div>
+            {fields("characters", outlineText("Nhân vật xuất hiện"))}{fields("goal", outlineText("Nhân vật muốn gì?"))}{fields("purpose", outlineText("Cảnh đóng góp gì cho câu chuyện?"))}</>}
+          {key === "staging" && <><SceneHint title={outlineText("Kể cảnh này bằng hình ảnh")}>{outlineText("Không cần điền thuật ngữ điện ảnh. Hai câu hỏi dưới đây đều tùy chọn; FirstFrame dựa vào cảnh và ý đồ đã lưu để gợi ý, bạn tự quyết định.")}</SceneHint>
+            {fields("viewer_intent", outlineText("Bạn muốn người xem cảm nhận điều gì? · tùy chọn"))}
+            {fields("keep_or_avoid", outlineText("Có chi tiết nào muốn giữ hoặc tránh? · tùy chọn"))}
             <SceneStagingSuggestions project={project} scene={selectedScene} canUse={canUseProposal}
               onSuggest={onSuggest} onInspect={onInspect} onEdit={onStagingEdit} onDiscard={onDiscardIdea} onDiscardBatch={onDiscard}
               onUse={(use, field) => {
@@ -283,38 +287,38 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
                   proposalId: project.pending_scene_proposal_id, stagingUse: project.pending_staging_use });
                 onChange({ ...outline, scenes }, null, use); setNotice("Đã dùng một ý trong bản chưa lưu; chỉ thay mục đã nêu.");
               }} />
-            <details className="scene-choices"><summary>Các lựa chọn đang giữ · xem hoặc tự chỉnh</summary>
-              {groups.map(group => <section key={group.title}><h4>{group.title}</h4>{group.keys.map(choice => <div className="scene-choice" key={choice}>
-                <div className="scene-heading"><span>{stagingLabels[choice]}</span>
-                  <button type="button" className="secondary" onClick={() => setEditingChoice(editingChoice === choice ? null : choice)}>{editingChoice === choice ? "Xong" : "Tự chỉnh"}</button></div>
-                {editingChoice === choice ? <textarea id={`${id}-staging:${choice}`} aria-label={stagingLabels[choice]} maxLength={2000} rows={2}
+            <details className="scene-choices"><summary>{outlineText("Các lựa chọn đang giữ · xem hoặc tự chỉnh")}</summary>
+              {groups.map(group => <section key={group.title}><h4>{outlineText(group.title)}</h4>{group.keys.map(choice => <div className="scene-choice" key={choice}>
+                <div className="scene-heading"><span>{outlineText(stagingLabels[choice])}</span>
+                  <button type="button" className="secondary" onClick={() => setEditingChoice(editingChoice === choice ? null : choice)}>{editingChoice === choice ? outlineText("Xong") : outlineText("Tự chỉnh")}</button></div>
+                {editingChoice === choice ? <textarea id={`${id}-staging:${choice}`} aria-label={outlineText(stagingLabels[choice])} maxLength={2000} rows={2}
                   value={selectedScene.staging_choices[choice] ?? ""} onChange={e => changeScene({ staging_choices: {
                     ...selectedScene.staging_choices, [choice]: e.target.value,
-                  } })} /> : <p className="preserve-lines">{selectedScene.staging_choices[choice] || "Chưa quyết định"}</p>}
+                  } })} /> : <p className="preserve-lines">{selectedScene.staging_choices[choice] || outlineText("Chưa quyết định")}</p>}
               </div>)}</section>)}
             </details></>}
           {key === "sketch" && <SceneSketchPanel key={selectedScene.id} project={project} scene={selectedScene} dirty={dirty}
             onGenerate={onSketch} onInspect={onInspect} onDecide={onSketchDecision} />}
         </div>)}
-        <div className="scene-heading">{dirty && <p className="storage-note">Có thay đổi chưa lưu trong dự án.</p>}
-          <button type="button" onClick={onSave}>Lưu thay đổi dàn cảnh</button></div>
+        <div className="scene-heading">{dirty && <p className="storage-note">{outlineText("Có thay đổi chưa lưu trong dự án.")}</p>}
+          <button type="button" onClick={onSave}>{outlineText("Lưu thay đổi dàn cảnh")}</button></div>
       </div>}
       <div className="scene-next"><button type="button" disabled={!outline.scenes.length || outline.scenes.some(s => !s.title.trim() || !s.action.trim())}
-        onClick={onPrepare}>Lưu bản dàn cảnh để viết tiếp</button>
-        <SceneHint title="Viết tiếp từ bản đã lưu">Thao tác này lưu bản nguồn để đối chiếu. Sang {workspaceStepLabels.script} để viết từng cảnh, rồi sang {workspaceStepLabels.export} để đọc và chọn bản PDF. Bạn có thể đi hết đường viết tay, không cần AI hay ảnh. Chọn nguồn chưa phải xuất bản.</SceneHint>
+        onClick={onPrepare}>{outlineText("Lưu bản dàn cảnh để viết tiếp")}</button>
+        <SceneHint title={outlineText("Viết tiếp từ bản đã lưu")}>{outlineText("Thao tác này lưu bản nguồn để đối chiếu. Sang")} {workspaceStepLabels.script} {outlineText("để viết từng cảnh, rồi sang")} {workspaceStepLabels.export} {outlineText("để đọc và chọn bản PDF. Bạn có thể đi hết đường viết tay, không cần AI hay ảnh. Chọn nguồn chưa phải xuất bản.")}</SceneHint>
         {saved.scene_handoff && <details className="scene-handoff">
-          <summary>Đối chiếu bản dàn cảnh đã lưu để viết tiếp</summary>
-          <p className="storage-note">Bản nguồn đã lưu: Dàn cảnh phiên bản {saved.scene_handoff.version}, revision dự án {saved.scene_handoff.project_revision} · {saved.scene_handoff.scenes.length} cảnh.</p>
-          {dirty && <p role="status">Có sửa chưa lưu. Bản dưới đây chỉ gồm nội dung đã lưu, chưa nhận các sửa trên màn hình.</p>}
-          <p className="preserve-lines">Story plan nguồn: {saved.scene_outline?.source.draft.title || "Chưa đặt tên"}</p>
-          {!saved.scene_source_is_current && <p role="status">Story plan hoặc ý đồ hiện tại khác nguồn này; bản bàn giao vẫn giữ nguồn đã chọn, không tự đồng bộ.</p>}
-          <ol aria-label="Các cảnh trong bản đã lưu">{saved.scene_handoff.scenes.map(s => <li key={s.id} data-handoff-scene={s.id}>
+          <summary>{outlineText("Đối chiếu bản dàn cảnh đã lưu để viết tiếp")}</summary>
+          <p className="storage-note">{outlineText("Bản nguồn đã lưu: Dàn cảnh phiên bản")} {saved.scene_handoff.version}{outlineText(", revision dự án")} {saved.scene_handoff.project_revision} · {saved.scene_handoff.scenes.length} {language === "en" && saved.scene_handoff.scenes.length === 1 ? "scene." : outlineText("cảnh.")}</p>
+          {dirty && <p role="status">{outlineText("Có sửa chưa lưu. Bản dưới đây chỉ gồm nội dung đã lưu, chưa nhận các sửa trên màn hình.")}</p>}
+          <p className="preserve-lines">{outlineText("Story plan nguồn:")} {saved.scene_outline?.source.draft.title || outlineText("Chưa đặt tên")}</p>
+          {!saved.scene_source_is_current && <p role="status">{outlineText("Story plan hoặc ý đồ hiện tại khác nguồn này; bản bàn giao vẫn giữ nguồn đã chọn, không tự đồng bộ.")}</p>}
+          <ol aria-label={outlineText("Các cảnh trong bản đã lưu")}>{saved.scene_handoff.scenes.map(s => <li key={s.id} data-handoff-scene={s.id}>
             <h4>{s.title}</h4><p className="preserve-lines">{s.action}</p>
             {(["location", "time", "characters", "goal", "purpose", "viewer_intent", "keep_or_avoid"] as const).map((key, i) => s[key] && <p key={key} className="preserve-lines">
-              <strong>{["Địa điểm", "Thời điểm", "Nhân vật", "Nhân vật muốn gì", "Đóng góp của cảnh", "Cảm nhận người xem", "Điều muốn giữ/tránh"][i]}: </strong>{s[key]}</p>)}
-            {Object.entries(s.staging_choices).map(([key, text]) => text && <p key={key} className="preserve-lines"><strong>{stagingLabels[key as StagingKey]}: </strong>{text}</p>)}
+              <strong>{[outlineText("Địa điểm"), outlineText("Thời điểm"), outlineText("Nhân vật"), outlineText("Nhân vật muốn gì"), outlineText("Đóng góp của cảnh"), outlineText("Cảm nhận người xem"), outlineText("Điều muốn giữ/tránh")][i]}: </strong>{s[key]}</p>)}
+            {Object.entries(s.staging_choices).map(([key, text]) => text && <p key={key} className="preserve-lines"><strong>{outlineText(stagingLabels[key as StagingKey])}: </strong>{text}</p>)}
           </li>)}</ol>
-          <SceneHint title="Cách dùng bản nguồn">Chỉ những lựa chọn đã đưa vào cảnh và lưu mới có trong bản này; đề xuất riêng không được tự nhận. Sang phần Kịch bản để tự viết hoặc chủ động chọn phương án AI, rồi lưu và đọc toàn bản trước khi chọn bản để xuất kịch bản.</SceneHint>
+          <SceneHint title={outlineText("Cách dùng bản nguồn")}>{outlineText("Chỉ những lựa chọn đã đưa vào cảnh và lưu mới có trong bản này; đề xuất riêng không được tự nhận. Sang phần Kịch bản để tự viết hoặc chủ động chọn phương án AI, rồi lưu và đọc toàn bản trước khi chọn bản để xuất kịch bản.")}</SceneHint>
         </details>}
       </div>
 
@@ -323,20 +327,23 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
 }
 
 export function SceneHistory({ project, onRestore }: {project: Project; onRestore: (id: string) => void}) {
+  const outlineText = useLabels(outlineCopy);
+  const language = useUiLanguage();
   return <>
-    {project.scene_versions?.length ? <details open className="scene-history"><summary>Lịch sử dàn cảnh ({project.scene_versions.length})</summary>
-        <p className="storage-note">Khôi phục sẽ lưu mọi sửa đang chờ trước; chỉ thay dàn cảnh, giữ story plan hiện tại.</p>
-        {[...project.scene_versions].reverse().map(v => <div key={v.id}><p>Phiên bản {v.outline.version} · {new Date(v.created_at).toLocaleString("vi-VN")} · {v.outline.scenes.length} cảnh</p>
-          <details><summary>Đọc phiên bản này</summary><SavedOutline outline={v.outline} /></details>
-          <button type="button" className="secondary" onClick={() => onRestore(v.id)}>Khôi phục dàn cảnh phiên bản {v.outline.version}</button></div>)}
-      </details> : <p>Chưa có bản lịch sử dàn cảnh.</p>}
+    {project.scene_versions?.length ? <details open className="scene-history"><summary>{outlineText("Lịch sử dàn cảnh (")}{project.scene_versions.length})</summary>
+        <p className="storage-note">{outlineText("Khôi phục sẽ lưu mọi sửa đang chờ trước; chỉ thay dàn cảnh, giữ story plan hiện tại.")}</p>
+        {[...project.scene_versions].reverse().map(v => <div key={v.id}><p>{outlineText("Phiên bản")} {v.outline.version} · {new Date(v.created_at).toLocaleString(language === "vi" ? "vi-VN" : "en-US")} · {v.outline.scenes.length} {language === "en" && v.outline.scenes.length === 1 ? "scene" : outlineText("cảnh")}</p>
+          <details><summary>{outlineText("Đọc phiên bản này")}</summary><SavedOutline outline={v.outline} /></details>
+          <button type="button" className="secondary" onClick={() => onRestore(v.id)}>{outlineText("Khôi phục dàn cảnh phiên bản")} {v.outline.version}</button></div>)}
+      </details> : <p>{outlineText("Chưa có bản lịch sử dàn cảnh.")}</p>}
   </>;
 }
 
 export function SavedOutline({outline}: {outline: SceneOutline}) {
-  return <ol>{outline.scenes.map(scene => <li key={scene.id}><h4>{scene.title || "Cảnh chưa đặt tên"}</h4>
+  const outlineText = useLabels(outlineCopy);
+  return <ol>{outline.scenes.map(scene => <li key={scene.id}><h4>{scene.title || outlineText("Cảnh chưa đặt tên")}</h4>
     <p className="preserve-lines">{scene.action}</p>
     {(["location", "time", "characters", "goal", "purpose", "viewer_intent", "keep_or_avoid"] as const).map(key => scene[key] && <p className="preserve-lines" key={key}>{scene[key]}</p>)}
-    {Object.entries(scene.staging_choices).map(([key, value]) => <p key={key}>{stagingLabels[key as StagingKey]}: {value}</p>)}
+    {Object.entries(scene.staging_choices).map(([key, value]) => <p key={key}>{outlineText(stagingLabels[key as StagingKey])}: {value}</p>)}
   </li>)}</ol>;
 }
