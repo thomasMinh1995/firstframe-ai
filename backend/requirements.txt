@@ -5,7 +5,7 @@ pydantic~=2.13
 
 # AI provider client
 openai~=3.63
-httpx~=0.28
+httpx~=0.29
 google-auth>=2.45,<3
 requests>=2.32,<3
 
