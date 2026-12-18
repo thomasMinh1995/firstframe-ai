@@ -12,6 +12,12 @@ export function useUiLanguage() {
   return useContext(UiContext).language;
 }
 
+// The source label is a typed key. Call only for interface copy, never for project text.
+export function useLabels<T extends Record<string, string>>(catalog: T) {
+  const language = useUiLanguage();
+  return (key: keyof T & string) => language === "en" ? catalog[key] ?? key : key;
+}
+
 export function UiLanguageProvider({ initial, enabled, children }: {
   initial: UiLanguage; enabled: boolean; children: ReactNode;
 }) {
