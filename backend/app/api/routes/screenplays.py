@@ -17,6 +17,7 @@ from app.application.ai_provider import ProviderRequestError
 from app.application.workflow_tracing import TRACE_ID_HEADER, action, milestone, TracedStoryProvider
 from app.application.dataset import capture_workflow, recording_provider
 from app.application.progress import progress_step
+from app.application.language import resolve_writing_target
 from app.application.screenplay_writing import PROMPT_VERSION, ScreenplayContextTooLarge, write_scene
 from app.application.outline_cuts import outline_cut_problem
 from app.application.screenplay_composition import SceneSourceConflict
@@ -164,6 +165,7 @@ def start_screenplay(project_id: str, request: StartScreenplay):
             raise HTTPException(422, problem)
         projects.archive_screenplay(project)
         project.screenplay = Screenplay(
+            writing_language=project.writing_targets.outline,
             id=request.request_id, version=1, source_revision=project.revision,
             source_outline=project.scene_outline.model_copy(deep=True),
             scenes=[ScriptScene(id=str(uuid4()), source_scene_id=s.id, heading=s.title)
@@ -215,6 +217,7 @@ def propose_scene(project_id: str, request: SceneWritingRequest):
             projects.require_duration(project, script.source_outline.source)
             instructions = validate_request(project, request)
             proposal = ScreenplayProposal(id=request.request_id, created_at=datetime.now(UTC).isoformat(),
+                target_language=resolve_writing_target(script.source_outline.source.context.idea, project.response_language),
                 source_revision=project.revision, source_content=project.content_key(),
                 source_screenplay=script.model_copy(deep=True),
                 source_outline=project.scene_outline.model_copy(deep=True) if project.scene_outline else None,
@@ -330,6 +333,8 @@ def undo_proposal(project_id: str, proposal_id: SceneId, request: RevisionReques
         p.screenplay.provenance = {**{k:v for k,v in p.screenplay.provenance.items() if k not in affected},
             **{k:v for k,v in proposal.source_screenplay.provenance.items() if k in affected}}
         p.screenplay.scenes = [before.model_copy(deep=True) if s.id == before.id else s for s in p.screenplay.scenes]
+        if p.screenplay.scenes == proposal.source_screenplay.scenes:
+            p.screenplay.writing_language = proposal.source_screenplay.writing_language
         p.screenplay.version += 1
         try:
             p.screenplay = Screenplay.model_validate(p.screenplay.model_dump())

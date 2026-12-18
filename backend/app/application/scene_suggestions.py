@@ -270,7 +270,7 @@ class _DirectCutScene(SuggestedScene):
 
 def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max_scenes: int = 60) -> SceneProposal:
     source = proposal.source_outline
-    language = resolve_response_language(source.source.context.idea, source.source.response_language)
+    language = resolve_response_language(source.source.context.idea, proposal.target_language or source.source.response_language)
     response_model = SceneSuggestionResult if proposal.mode == "list" else SingleSceneSuggestionResult
     count_context = source.source.context.model_copy(update={
         "constraints": [*source.source.context.constraints, proposal.instructions]})

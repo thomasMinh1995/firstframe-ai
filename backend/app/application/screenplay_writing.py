@@ -71,7 +71,7 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
     source = next(s for s in script.source_outline.scenes if s.id == target.source_scene_id)
     context = script.source_outline.source
     scoped = proposal.scope == "blocks"
-    language = resolve_response_language(context.context.idea, context.response_language)
+    language = resolve_response_language(context.context.idea, proposal.target_language or context.response_language)
     position = next(i for i, s in enumerate(script.scenes) if s.id == target.id)
     duration = film_duration(context.context.idea, context.context.constraints)
     scene_seconds = seconds_for(script, position, duration) if duration else None

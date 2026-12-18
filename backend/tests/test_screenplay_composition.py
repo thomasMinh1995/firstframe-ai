@@ -298,11 +298,17 @@ def test_api_ambiguous_source_conflict_returns_422_before_model(qwen_api):
     scene['action']='Cha đứng bên cạnh, đặt chìa khóa lên bàn.';scene['characters']='Cha, Con gái'
     outline['provenance'][f"m2:{scene['id']}:action"]={'origin':'ai_proposal','author_confirmed':False}
     store.save(raw,raw['revision']);p=client.get(url).json()
+    unresolved,_=generate(client,p)
+    assert unresolved.status_code==422 and unresolved.json()['code']=='response_language_required'
+    assert client.get(url).json()==p and not provider.requests
+    # Resolve the language first so this test actually reaches the conflicting actors check.
+    p=client.put(url,json={**payload(p),'response_language':'vi'}).json()
     result,_=generate(client,p)
     assert result.status_code==422,result.text
     assert not provider.requests
     failed=client.get(url).json()
     assert failed['screenplay']==p['screenplay'] and failed['screenplay_proposals'][-1]['status']=='failed'
+    assert failed['screenplay_proposals'][-1]['error']=='SceneSourceConflict'
 
 
 @pytest.mark.parametrize('count',[1,2,6])

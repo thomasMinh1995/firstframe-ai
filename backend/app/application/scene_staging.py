@@ -50,7 +50,7 @@ def suggest_staging(proposal: SceneProposal, provider: StructuredProvider) -> Sc
     result = provider.request_structured(StructuredRequest(
         stage="staging_generation", instructions=PROMPT.read_text(encoding="utf-8"),
         input_text=json.dumps({
-            "response_language": resolve_response_language(context.idea, proposal.source_outline.source.response_language),
+            "response_language": resolve_response_language(context.idea, proposal.target_language or proposal.source_outline.source.response_language),
             "target_scene_id": proposal.target_scene_id, "author_request": proposal.instructions,
             "sources": [s.model_dump() for s in sources],
         }, ensure_ascii=False), response_model=StagingResult,
