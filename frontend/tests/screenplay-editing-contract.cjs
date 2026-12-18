@@ -43,3 +43,13 @@ assert.throws(() => checkScriptSceneEdit(scene, 1), /số khối/);
 checkScriptSceneEdit({...scene, blocks: [{...dialogue, text: ''}]});
 assert.deepEqual(scene, original);
 console.log('PASS continuous editor contract: exact split/merge, stable IDs, no mutation, dialogue mapping, incompatible merge rejection, draft and Unicode limits');
+
+const React=require('react'), {renderToStaticMarkup}=require('react-dom/server');
+require.extensions['.css']=()=>{};
+const {ContinuousSceneEditor}=require(process.argv[2]+'/ContinuousSceneEditor.js');
+const {UiLanguageProvider}=require(process.argv[2]+'/UiLanguage.js');
+const html=renderToStaticMarkup(React.createElement(UiLanguageProvider,{enabled:true,initial:'en'},
+  React.createElement(ContinuousSceneEditor,{scene,onChange:()=>assert.fail('read only')})));
+assert.ok(html.includes('Scene heading') && html.includes('Add dialogue'));
+assert.ok(html.includes(scene.heading) && html.includes(dialogue.speaker));
+assert.deepEqual(scene,original);

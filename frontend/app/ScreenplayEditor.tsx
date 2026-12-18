@@ -1,5 +1,8 @@
 "use client";
 
+import { writerCopy } from "./writerCopy";
+import { outlineCopy } from "./outlineCopy";
+import { useLabels, useUiLanguage } from "./UiLanguage";
 import {openWorkspaceTarget,revealWorkspaceTarget} from "./WorkspaceStage";
 import {revealSceneInViewport} from "./sceneViewport";
 import {ReviewPanel} from "./ReviewPanel";
@@ -8,7 +11,7 @@ import {sampleIdea} from "./sampleProject";
 import Image from "next/image";
 import {ScreenplaySceneText} from "./ScreenplayText";
 import {reviewNoteSupported, sameReviewScript} from "./screenplayReviewTypes";
-import {workspaceStepLabels,type WorkspaceToolSelection} from "./workspaceToolState";
+import {stepsFor,type WorkspaceToolSelection} from "./workspaceToolState";
 import {useEffect,useId,useMemo,useRef,useState} from "react";
 import type {Project} from "./projectsApi";
 import type {Screenplay, ScriptScene, SceneWritingInput, ScreenplaySelectionInput} from "./screenplayTypes";
@@ -49,6 +52,10 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
   onSketchGenerate: (input: SketchInput) => void; onSketchInspect: () => void;
   onSketchDecision: (id: string, decision: "keep" | "discard") => void;
 }) {
+  const writerText = useLabels(writerCopy);
+  const language = useUiLanguage();
+  const workspaceStepLabels = stepsFor(language);
+  const outlineText = useLabels(outlineCopy);
   const editorId=useId();
   const [toolsOpen,setToolsOpen]=useState(false);
   const [focused,setFocused]=useState(false);
@@ -83,7 +90,7 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
   const [received,setReceived]=useState<{scriptId:string;count:number}|null>(null);
   const [useBlockEditor, setUseBlockEditor] = useState(false);
   const [replace, setReplace] = useState(false);
-  const [undo, setUndo] = useState<{before: Screenplay; after: string; label:string} | null>(null);
+  const [undo, setUndo] = useState<{before: Screenplay; after: string; label:"Hoàn tác xóa khối" | "Hoàn tác dùng phương án"} | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const script = project.screenplay;
   const scriptId = script?.id;
@@ -257,7 +264,7 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
   return <><section className="panel screenplay" data-focus={focused && !!scene}
     onKeyDown={event=>{
       if(focused && event.key==='Escape' && !event.defaultPrevented && !isComposingKey(event))toggleFocus();
-    }} data-workspace-stage="workspace-script" aria-label="Kịch bản"
+    }} data-workspace-stage="workspace-script" aria-label={writerText("Kịch bản")}
     onFocus={event => {
       const node = event.target;
       if (node.matches(":focus-visible") && !node.closest(".review-sheet")) revealSceneInViewport(node);
@@ -265,18 +272,18 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
     <header className="screenplay-heading">
       <div>
         <h2 id="workspace-script" data-tour="script" tabIndex={-1}>{workspaceStepLabels.script}</h2>
-        {script && <p>Kịch bản · Phiên bản {script.version}{dirty&&" · Có sửa chưa lưu trong dự án"}</p>}
+        {script && <p>{writerText("Kịch bản · Phiên bản")} {script.version}{dirty&&(" " + writerText("· Có sửa chưa lưu trong dự án"))}</p>}
       </div>
       <div className="screenplay-actions">
-        <button ref={toolsButton} type="button" className="secondary" disabled={!scene} aria-expanded={toolsOpen&&!focused&&!!scene} aria-haspopup="dialog" aria-controls={scene?`${editorId}-support`:undefined} onClick={e=>openSupport("feedback",e.currentTarget)}>Dàn cảnh &amp; góp ý</button>
+        <button ref={toolsButton} type="button" className="secondary" disabled={!scene} aria-expanded={toolsOpen&&!focused&&!!scene} aria-haspopup="dialog" aria-controls={scene?`${editorId}-support`:undefined} onClick={e=>openSupport("feedback",e.currentTarget)}>{writerText("Dàn cảnh & góp ý")}</button>
         {scene&&<button type="button" className="secondary" aria-haspopup="dialog" aria-controls={`${editorId}-support`}
-          onClick={e=>openSupport("writing",e.currentTarget)}>Phương án sửa</button>}
-        <button type="button" className="secondary" disabled={savedProject.id!==project.id||!savedProject.screenplay} onClick={()=>openWorkspaceTarget('workspace-export')}>Đọc &amp; xuất PDF</button>
+          onClick={e=>openSupport("writing",e.currentTarget)}>{writerText("Phương án sửa")}</button>}
+        <button type="button" className="secondary" disabled={savedProject.id!==project.id||!savedProject.screenplay} onClick={()=>openWorkspaceTarget('workspace-export')}>{writerText("Đọc & xuất PDF")}</button>
       </div>
     </header>
     {script && <>
       {comparison && (comparison.changes.length > 0 || fallbackComparison) && <SourceComparison changes={comparison.changes}
-        summary={`Cần đối chiếu · ${comparison.whole ? "Cả bản kịch bản" : comparison.affectedSceneIds.size ? `${comparison.affectedSceneIds.size} cảnh kịch bản` : "Nguồn kịch bản"}`}
+        summary={writerText("Cần đối chiếu · {0}", comparison.whole ? writerText("Cả bản kịch bản") : comparison.affectedSceneIds.size ? writerText("{0} cảnh kịch bản", comparison.affectedSceneIds.size) : writerText("Nguồn kịch bản"))}
         onOpen={(target, sourceSceneId) => {
           const origin = script.scenes.find(item => item.source_scene_id === sourceSceneId) ?? scene ?? script.scenes[0];
           openSource(origin?.id ?? null, target);
@@ -289,17 +296,17 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
         </div>
         <button type="button" className="secondary scene-picker" aria-expanded={!collapsed}
           aria-controls={editorId+'-scenes'} onClick={()=>setCollapsed(!collapsed)}>
-          Danh sách cảnh ({script.scenes.length}) <span aria-hidden="true">{collapsed?'▾':'▴'}</span>
+          {writerText("Danh sách cảnh (")}{script.scenes.length}) <span aria-hidden="true">{collapsed?'▾':'▴'}</span>
         </button>
-      <nav id={editorId+'-scenes'} className="screenplay-scene-list" hidden={collapsed} aria-label="Các cảnh kịch bản"><ol>{script.scenes.map((s,i)=><li key={s.id}>
+      <nav id={editorId+'-scenes'} className="screenplay-scene-list" hidden={collapsed} aria-label={writerText("Các cảnh kịch bản")}><ol>{script.scenes.map((s,i)=><li key={s.id}>
         {i>0&&<span className="screenplay-scene-arrow" aria-hidden="true">→</span>}
         <button type="button" aria-pressed={s.id===scene?.id} aria-controls={editorId} data-script-scene={s.id}
           onFocus={e=>e.currentTarget.scrollIntoView({block:'nearest',inline:'nearest'})} onClick={()=>chooseScene(s.id)}>
-          <span>Cảnh {i+1}</span>
-          {sketches[s.source_scene_id]?.matches ? <SketchImage key={sketches[s.source_scene_id].sketch.id} projectId={project.id} sketchId={sketches[s.source_scene_id].sketch.id} alt={`Phác họa dàn cảnh tham khảo cho cảnh ${i+1}`}/> : sketches[s.source_scene_id] && <span>Ảnh dàn cảnh khác nguồn</span>}
-          <strong>{s.heading || "Cảnh chưa đặt tiêu đề"}</strong>
-          <span>{s.blocks.some(b=>b.text.trim())?'Đang viết':'Chưa viết'}
-            {comparison?.affectedSceneIds.has(s.id) && <b> · Cần đối chiếu</b>}</span>
+          <span>{writerText("Cảnh")} {i+1}</span>
+          {sketches[s.source_scene_id]?.matches ? <SketchImage key={sketches[s.source_scene_id].sketch.id} projectId={project.id} sketchId={sketches[s.source_scene_id].sketch.id} alt={writerText("Phác họa dàn cảnh tham khảo cho cảnh {0}", i+1)}/> : sketches[s.source_scene_id] && <span>{writerText("Ảnh dàn cảnh khác nguồn")}</span>}
+          <strong>{s.heading || writerText("Cảnh chưa đặt tiêu đề")}</strong>
+          <span>{s.blocks.some(b=>b.text.trim())?writerText("Đang viết"):writerText("Chưa viết")}
+            {comparison?.affectedSceneIds.has(s.id) && <b> {writerText("· Cần đối chiếu")}</b>}</span>
         </button>
       </li>)}</ol></nav>
       </div>
@@ -307,21 +314,21 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
         <div className="screenplay-scene" id={editorId} data-scene={sceneId}>
           {scene ? <>
             <div className="screenplay-writing-heading">
-              <h3>Cảnh {position+1} / {script.scenes.length}</h3>
+              <h3>{writerText("Cảnh")} {position+1} / {script.scenes.length}</h3>
               <button type="button" className="focus-writing" aria-pressed={focused} onClick={toggleFocus}>
                 <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
                   <path d={focused?'M2 7h5V2m6 0v5h5M2 13h5v5m6 0v-5h5':'M2 7V2h5m6 0h5v5M2 13v5h5m6 0h5v-5'}/>
-                </svg>{focused?'Thoát tập trung':'Tập trung'}
+                </svg>{focused?writerText("Thoát tập trung"):writerText("Tập trung")}
               </button>
               {source && sourceLink(`m2:${source.id}:action`)}
             </div>
-            {received?.scriptId===script.id&&<p role="status" className="operation-status">Đã nhận toàn bộ {received.count} cảnh vào workspace · Đang sửa “{scene.heading||`Cảnh ${script.scenes.indexOf(scene)+1}`}”.</p>}
+            {received?.scriptId===script.id&&<p role="status" className="operation-status">{writerText("Đã nhận toàn bộ")} {received.count} {writerText("cảnh vào workspace · Đang sửa “")}{scene.heading||writerText("Cảnh {0}", script.scenes.indexOf(scene)+1)}”.</p>}
             <div className="writing-preview" ref={setPreviewHost}/>
             <div className="screenplay-author-fields" onFocus={event=>{
               if(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)lastField.current=event.target;
             }}>
             <button type="button" aria-pressed={useBlockEditor} onClick={()=>setUseBlockEditor(!useBlockEditor)}>
-              {useBlockEditor?'Dùng editor liền mạch':'Dùng editor dạng khối'}
+              {useBlockEditor?writerText("Dùng editor liền mạch"):writerText("Dùng editor dạng khối")}
             </button>
             {useBlockEditor
               ? <ScriptSceneFields key={`${script.id}:${scene.id}`} scene={scene} onChange={edit} onDelete={remove}/>
@@ -330,22 +337,22 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
                   blockLimit={Math.min(200,1000-script.scenes.filter(s=>s.id!==scene.id).reduce((total,s)=>total+s.blocks.length,0))} onChange={edit}/>}
             </div>
             <footer className="writing-footer">
-              <button type="button" className="secondary" disabled={!position} onClick={()=>chooseScene(script.scenes[position-1].id)}>Cảnh trước</button>
-              <span>{words} từ</span>
-              <button type="button" className="secondary" disabled={position===script.scenes.length-1} onClick={()=>chooseScene(script.scenes[position+1].id)}>Cảnh sau</button>
+              <button type="button" className="secondary" disabled={!position} onClick={()=>chooseScene(script.scenes[position-1].id)}>{writerText("Cảnh trước")}</button>
+              <span>{words} {writerText("từ")}</span>
+              <button type="button" className="secondary" disabled={position===script.scenes.length-1} onClick={()=>chooseScene(script.scenes[position+1].id)}>{writerText("Cảnh sau")}</button>
             </footer>
-            <button type="button" onClick={onSave}>Lưu kịch bản</button>
-            <p>Chuyển cảnh giữ phần đang viết. Thay đổi tự lưu khi dừng gõ; bản nháp không cần đủ mọi cảnh.</p>
+            <button type="button" onClick={onSave}>{writerText("Lưu kịch bản")}</button>
+            <p>{writerText("Chuyển cảnh giữ phần đang viết. Thay đổi tự lưu khi dừng gõ; bản nháp không cần đủ mọi cảnh.")}</p>
             {savedProject.id === project.id && savedProject.screenplay?.id === script.id &&
               <ScreenplaySketchPanel key={`${project.id}:${script.id}:${scene.id}`} saved={savedProject} scriptId={script.id}
                 scene={scene} dirty={dirty} progress={sketchProgress} onGenerate={onSketchGenerate}
                 onDecide={onSketchDecision} onInspect={onSketchInspect}/>}
-            <ReviewPanel disabled={busy} open={toolsOpen&&!focused} onClose={closeTools} title="Trợ lý AI" returnFocusTo={toolsOpener} label="Góp ý và phương án sửa"><div className="screenplay-tools" id={`${editorId}-support`} aria-label="Hỗ trợ cảnh đang viết">
-              <section aria-label="Cảnh và bản kịch bản đang viết" className="screenplay-assistance-context">
-                <strong>Cảnh {script.scenes.indexOf(scene)+1} · {scene.heading||"Cảnh chưa đặt tên"}</strong>
-                <p>Bản đang viết · Phiên bản {script.version}{dirty&&" · Có sửa chưa lưu"}</p>
+            <ReviewPanel disabled={busy} open={toolsOpen&&!focused} onClose={closeTools} title={writerText("Trợ lý AI")} returnFocusTo={toolsOpener} label={writerText("Góp ý và phương án sửa")}><div className="screenplay-tools" id={`${editorId}-support`} aria-label={writerText("Hỗ trợ cảnh đang viết")}>
+              <section aria-label={writerText("Cảnh và bản kịch bản đang viết")} className="screenplay-assistance-context">
+                <strong>{writerText("Cảnh")} {script.scenes.indexOf(scene)+1} · {scene.heading||writerText("Cảnh chưa đặt tên")}</strong>
+                <p>{writerText("Bản đang viết · Phiên bản")} {script.version}{dirty&&(" " + writerText("· Có sửa chưa lưu"))}</p>
               </section>
-            <details name={editorId} className="screenplay-feedback-tools"><summary>Góp ý</summary>
+            <details name={editorId} className="screenplay-feedback-tools"><summary>{writerText("Góp ý")}</summary>
             <ScreenplayFeedback key={`review:${script.id}:${scene.id}`} project={project} scene={scene} canNavigate={canNavigateReview}
               sourceLink={sourceLink}
               onRevise={async input=>{
@@ -357,7 +364,7 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
               }} onReview={onReview} onInspect={onReviewInspect} onDiscard={onReviewDiscard} onAssess={onReviewAssess}
               onNavigate={source=>{if(canNavigateReview&&source.scene_id){chooseScene(source.scene_id,false);setUseBlockEditor(true);setToolsOpen(false);setPendingReference(source);}}}/>
             </details>
-            <details name={editorId} className="screenplay-writing-tools"><summary>Sửa</summary>
+            <details name={editorId} className="screenplay-writing-tools"><summary>{writerText("Sửa")}</summary>
             <ScreenplayProposals previewHost={previewHost} key={`${script.id}:${scene.id}`} project={project} scene={scene} canUse={canUse}
               onChooseScene={id=>chooseScene(id)} onWrite={onWrite} onUndo={onUndoProposal} onStructural={onStructural} onInspect={onProposalInspect} onPreview={onPreview} onDiscard={onDiscard}
               onUse={(id,replacement)=>{
@@ -366,80 +373,79 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
                 setUndo({before:structuredClone(script),after:undoContent(next),label:"Hoàn tác dùng phương án"});onChange(next,id);
               }}/>
             </details>
-              <details name={editorId} className="screenplay-source"><summary>Nguồn</summary>
-                <p>Đây là nguồn được giữ lúc bắt đầu, không phải bản soạn.</p>
+              <details name={editorId} className="screenplay-source"><summary>{writerText("Nguồn")}</summary>
+                <p>{writerText("Đây là nguồn được giữ lúc bắt đầu, không phải bản soạn.")}</p>
                 {source && <><h3>{source.title}</h3><p className="preserve-lines">{source.action}</p>
-                  {(["location","time","characters","goal","purpose","viewer_intent","keep_or_avoid"] as const).map((key,i)=>source[key]&&<p key={key} className="preserve-lines"><strong>{["Địa điểm","Thời điểm","Nhân vật","Mục tiêu","Đóng góp","Cảm nhận","Giữ/tránh"][i]}: </strong>{source[key]}</p>)}
-                  {Object.entries(source.staging_choices).map(([key,value])=><p key={key} className="preserve-lines"><strong>{stagingLabels[key as StagingKey]}: </strong>{value}</p>)}
+                  {(["location","time","characters","goal","purpose","viewer_intent","keep_or_avoid"] as const).map((key,i)=>source[key]&&<p key={key} className="preserve-lines"><strong>{[writerText("Địa điểm"),writerText("Thời điểm"),writerText("Nhân vật"),writerText("Mục tiêu"),writerText("Đóng góp"),writerText("Cảm nhận"),writerText("Giữ/tránh")][i]}: </strong>{source[key]}</p>)}
+                  {Object.entries(source.staging_choices).map(([key,value])=><p key={key} className="preserve-lines"><strong>{outlineText(stagingLabels[key as StagingKey])}: </strong>{value}</p>)}
                 </>}
-                <p>Ảnh tham khảo theo lựa chọn dàn cảnh đang lưu, có thể đổi khi bạn chọn ảnh khác. Ảnh không được giữ riêng cùng phiên bản kịch bản và có thể sai chi tiết.</p>
+                <p>{writerText("Ảnh tham khảo theo lựa chọn dàn cảnh đang lưu, có thể đổi khi bạn chọn ảnh khác. Ảnh không được giữ riêng cùng phiên bản kịch bản và có thể sai chi tiết.")}</p>
                 {sketch ? sketch.matches ? <figure className="screenplay-sketch">
-                  <SketchImage key={`${project.id}:${sketch.sketch.id}:${sketch.sketch.asset_id}`} projectId={project.id} sketchId={sketch.sketch.id} alt="Phác họa dàn cảnh khớp nguồn kịch bản"/>
-                  <figcaption>Ảnh dàn cảnh đang giữ · nguồn dàn cảnh bản {sketch.sketch.source_outline.version} · {sketch.sketch.model}</figcaption>
-                </figure> : <details className="screenplay-sketch-other"><summary>Đối chiếu ảnh dàn cảnh khác nguồn</summary>
-                  <p role="status">Ảnh này không khớp nguồn kịch bản. Không dùng làm minh họa xác nhận cho cảnh đang viết.</p>
-                  <SketchImage key={`${project.id}:${sketch.sketch.id}:${sketch.sketch.asset_id}`} projectId={project.id} sketchId={sketch.sketch.id} alt="Ảnh dàn cảnh khác nguồn, chỉ để đối chiếu"/>
-                  <p>Nguồn ảnh: dàn cảnh bản {sketch.sketch.source_outline.version} · {sketch.sketch.source_outline.scenes.find(s=>s.id===sketch.sketch.scene_id)?.action}</p>
-                </details> : <p>Chưa có ảnh phù hợp. Bạn vẫn viết và lưu bình thường.</p>}
-                <details><summary>Story plan và ý đồ đi cùng nguồn</summary>
+                  <SketchImage key={`${project.id}:${sketch.sketch.id}:${sketch.sketch.asset_id}`} projectId={project.id} sketchId={sketch.sketch.id} alt={writerText("Phác họa dàn cảnh khớp nguồn kịch bản")}/>
+                  <figcaption>{writerText("Ảnh dàn cảnh đang giữ · nguồn dàn cảnh bản")} {sketch.sketch.source_outline.version} · {sketch.sketch.model}</figcaption>
+                </figure> : <details className="screenplay-sketch-other"><summary>{writerText("Đối chiếu ảnh dàn cảnh khác nguồn")}</summary>
+                  <p role="status">{writerText("Ảnh này không khớp nguồn kịch bản. Không dùng làm minh họa xác nhận cho cảnh đang viết.")}</p>
+                  <SketchImage key={`${project.id}:${sketch.sketch.id}:${sketch.sketch.asset_id}`} projectId={project.id} sketchId={sketch.sketch.id} alt={writerText("Ảnh dàn cảnh khác nguồn, chỉ để đối chiếu")}/>
+                  <p>{writerText("Nguồn ảnh: dàn cảnh bản")} {sketch.sketch.source_outline.version} · {sketch.sketch.source_outline.scenes.find(s=>s.id===sketch.sketch.scene_id)?.action}</p>
+                </details> : <p>{writerText("Chưa có ảnh phù hợp. Bạn vẫn viết và lưu bình thường.")}</p>}
+                <details><summary>{writerText("Story plan và ý đồ đi cùng nguồn")}</summary>
                   <h4>{script.source_outline.source.draft.title}</h4><p className="preserve-lines">{script.source_outline.source.draft.logline}</p>
                   {sourceLink("plan:logline")}
                   {script.source_outline.source.draft.sections.map((s,i)=><div key={i}><p className="preserve-lines">{s.title}: {s.content}</p>{sourceLink(`plan:section:${i}`)}</div>)}
                   <p className="preserve-lines">{script.source_outline.source.context.idea}</p>
                   {sourceLink("intent:idea")}
                   {script.source_outline.source.context.constraints.map((c,i)=><div key={i}><p className="preserve-lines">{c}</p>{sourceLink(`intent:constraint:${i}`)}</div>)}
-                  {script.source_outline.source.context.pending_questions.map((q,i)=><p key={i}>Chưa quyết định: {q.question}</p>)}
+                  {script.source_outline.source.context.pending_questions.map((q,i)=><p key={i}>{writerText("Chưa quyết định:")} {q.question}</p>)}
                   {script.source_outline.source.context.clarifications.map((c,i)=><div key={i}><p className="preserve-lines">{c.question} — {c.answer}</p>{sourceLink(`intent:answer:${i}`)}</div>)}
                 </details>
               </details>
             <details name={editorId} className="scene-history">
-              <summary>Lịch sử</summary>
-              <h3>Bản đã giữ của cảnh {position+1}</h3>
+              <summary>{writerText("Lịch sử")}</summary>
+              <h3>{writerText("Bản đã giữ của cảnh")} {position+1}</h3>
               {pastScenes.map(({version:v,scene:past})=><details key={v.id}>
-                <summary>Bản {v.screenplay.version} · {new Date(v.created_at).toLocaleString('vi-VN')}</summary>
+                <summary>{writerText("Bản")} {v.screenplay.version} · {new Date(v.created_at).toLocaleString(language === "en" ? "en-US" : "vi-VN")}</summary>
                 <ScreenplaySceneText scene={past}/>
               </details>)}
-              {!pastScenes.length && <p>Chưa có phiên bản trước của cảnh này.</p>}
+              {!pastScenes.length && <p>{writerText("Chưa có phiên bản trước của cảnh này.")}</p>}
             </details>
             <div className="assistant-start">
               {notes.length ? <>
-                <h4>Góp ý gần nhất</h4>
+                <h4>{writerText("Góp ý gần nhất")}</h4>
                 <blockquote>{notes[0].evidence[0].quote}</blockquote>
                 <p>{notes[0].observation}</p>
-                <button type="button" onClick={e=>openNote(e.currentTarget,notes[0].id)}>Đọc góp ý này</button>
+                <button type="button" onClick={e=>openNote(e.currentTarget,notes[0].id)}>{writerText("Đọc góp ý này")}</button>
               </> : <>
-                <h4>Đọc lại cảnh cùng AI</h4>
-                <p>Bạn có thể xem nguồn, yêu cầu góp ý hoặc thử cách viết khác trước khi quyết định.</p>
-                <button type="button" onClick={e=>openSupport("feedback",e.currentTarget)}>Mở phần góp ý</button>
+                <h4>{writerText("Đọc lại cảnh cùng AI")}</h4>
+                <p>{writerText("Bạn có thể xem nguồn, yêu cầu góp ý hoặc thử cách viết khác trước khi quyết định.")}</p>
+                <button type="button" onClick={e=>openSupport("feedback",e.currentTarget)}>{writerText("Mở phần góp ý")}</button>
               </>}
             </div>
-            {undo && undoContent(script)===undo.after && <button type="button" onClick={()=>{onChange({...script,scenes:undo.before.scenes});setUndo(null);}}>{undo.label}</button>}
+            {undo && undoContent(script)===undo.after && <button type="button" onClick={()=>{onChange({...script,scenes:undo.before.scenes});setUndo(null);}}>{writerText(undo.label)}</button>}
             </div></ReviewPanel>
-          </> : <div className="screenplay-empty" role="status"><h3>Chọn một cảnh để viết</h3><p>Chọn cảnh trong danh sách để bắt đầu viết. Bản đối chiếu chưa có những thay đổi bạn chưa lưu.</p></div>}
+          </> : <div className="screenplay-empty" role="status"><h3>{writerText("Chọn một cảnh để viết")}</h3><p>{writerText("Chọn cảnh trong danh sách để bắt đầu viết. Bản đối chiếu chưa có những thay đổi bạn chưa lưu.")}</p></div>}
         </div>
-        <details className="screenplay-saved" aria-label="Kịch bản đã lưu để đối chiếu"><summary>Đối chiếu bản đã lưu khi cần</summary>
-          <h3>Kịch bản đã lưu</h3>
+        <details className="screenplay-saved" aria-label={writerText("Kịch bản đã lưu để đối chiếu")}><summary>{writerText("Đối chiếu bản đã lưu khi cần")}</summary>
+          <h3>{writerText("Kịch bản đã lưu")}</h3>
           {savedProject.id===project.id&&savedProject.screenplay?.id===script.id ? <>
-            <p>Phiên bản {savedProject.screenplay.version} · {savedProject.screenplay.scenes.length} cảnh.</p>
-            {dirty&&<p role="status">Có sửa chưa lưu trong dự án. Cột này vẫn giữ bản server đã xác nhận.</p>}
+            <p>{writerText("Phiên bản")} {savedProject.screenplay.version} · {savedProject.screenplay.scenes.length} {writerText("cảnh.")}</p>
+            {dirty&&<p role="status">{writerText("Có sửa chưa lưu trong dự án. Cột này vẫn giữ bản server đã xác nhận.")}</p>}
             <SavedScript script={savedProject.screenplay} activeSceneId={scene?.id}/>
-          </> : <p>Chưa có bản đã lưu tương ứng để đối chiếu. Phần đang viết vẫn được giữ.</p>}
+          </> : <p>{writerText("Chưa có bản đã lưu tương ứng để đối chiếu. Phần đang viết vẫn được giữ.")}</p>}
         </details>
       </div>
       </div>
     </>}
-    <SceneHint title="Bắt đầu viết từ đâu?">Chọn cảnh → viết và sửa → đợi tự lưu; mở bản đã lưu để đối chiếu khi cần.
-      Không bắt buộc có lời thoại hoặc hình phác. Mở nguồn, ảnh và góp ý khi cần; bạn có thể tự viết hoặc nhờ AI viết thử một cảnh. Quyết định vẫn thuộc về bạn.</SceneHint>
-    <details className="screenplay-start"><summary>Bắt đầu từ dàn cảnh nào?</summary>
-      <p>Lưu mọi sửa đang chờ trước khi bắt đầu. Nguồn dàn cảnh được giữ riêng; sửa dàn cảnh sau đó không tự thay kịch bản. Muốn đổi cấu trúc cảnh, sửa dàn cảnh rồi chủ động bắt đầu bản khác.</p>
-      {project.scene_handoff ? <p>Dàn cảnh phiên bản {project.scene_handoff.version} · {project.scene_handoff.scenes.length} cảnh · {project.scene_outline?.source.draft.title}</p>
-        : <p>Cần lưu tên và diễn tiến cho mọi cảnh trong dàn cảnh trước khi bắt đầu. Bạn vẫn lưu nháp dàn cảnh được.</p>}
+    <SceneHint title={writerText("Bắt đầu viết từ đâu?")}>{writerText("Chọn cảnh → viết và sửa → đợi tự lưu; mở bản đã lưu để đối chiếu khi cần. Không bắt buộc có lời thoại hoặc hình phác. Mở nguồn, ảnh và góp ý khi cần; bạn có thể tự viết hoặc nhờ AI viết thử một cảnh. Quyết định vẫn thuộc về bạn.")}</SceneHint>
+    <details className="screenplay-start"><summary>{writerText("Bắt đầu từ dàn cảnh nào?")}</summary>
+      <p>{writerText("Lưu mọi sửa đang chờ trước khi bắt đầu. Nguồn dàn cảnh được giữ riêng; sửa dàn cảnh sau đó không tự thay kịch bản. Muốn đổi cấu trúc cảnh, sửa dàn cảnh rồi chủ động bắt đầu bản khác.")}</p>
+      {project.scene_handoff ? <p>{writerText("Dàn cảnh phiên bản")} {project.scene_handoff.version} · {project.scene_handoff.scenes.length} {writerText("cảnh ·")} {project.scene_outline?.source.draft.title}</p>
+        : <p>{writerText("Cần lưu tên và diễn tiến cho mọi cảnh trong dàn cảnh trước khi bắt đầu. Bạn vẫn lưu nháp dàn cảnh được.")}</p>}
       {project.scene_outline?.scenes.map((s,i)=><p key={s.id} className="preserve-lines">{i+1}. {s.title}: {s.action}</p>)}
-    {script && <label><input type="checkbox" checked={replace} onChange={e=>setReplace(e.target.checked)} />Tôi muốn bắt đầu bản khác từ dàn cảnh đã lưu; bản kịch bản hiện tại sẽ giữ trong lịch sử.</label>}
+    {script && <label><input type="checkbox" checked={replace} onChange={e=>setReplace(e.target.checked)} />{writerText("Tôi muốn bắt đầu bản khác từ dàn cảnh đã lưu; bản kịch bản hiện tại sẽ giữ trong lịch sử.")}</label>}
     <button id="workspace-script-start" type="button" disabled={uncertain || (!!script&&!replace) || !project.scene_outline?.scenes.length || project.scene_outline.scenes.some(s=>!s.title.trim()||!s.action.trim())}
-      onClick={()=>{const id=crypto.randomUUID();setSent(id);setReplace(false);void onStart(id);}}>{script?"Bắt đầu bản kịch bản khác":"Bắt đầu viết từ bản dàn cảnh này"}</button>
-    <button type="button" className="secondary" onClick={async()=>{if(await onInspect())setSent(null);}}>Kiểm tra kịch bản đã lưu</button>
-    {uncertain && <p role="status">Chưa rõ kết quả bắt đầu bản mới. Kiểm tra bản đã lưu trước; không tự gửi lại.</p>}
+      onClick={()=>{const id=crypto.randomUUID();setSent(id);setReplace(false);void onStart(id);}}>{script?writerText("Bắt đầu bản kịch bản khác"):writerText("Bắt đầu viết từ bản dàn cảnh này")}</button>
+    <button type="button" className="secondary" onClick={async()=>{if(await onInspect())setSent(null);}}>{writerText("Kiểm tra kịch bản đã lưu")}</button>
+    {uncertain && <p role="status">{writerText("Chưa rõ kết quả bắt đầu bản mới. Kiểm tra bản đã lưu trước; không tự gửi lại.")}</p>}
     </details>
   </section><section className="panel screenplay-export" data-workspace-stage="workspace-export" aria-labelledby="workspace-export">
     <h2 id="workspace-export" data-tour="export" tabIndex={-1}>{workspaceStepLabels.export}</h2><ScreenplayReading saved={savedProject} dirty={dirty} onSelect={onSelectSource} onDownload={onDownloadPdf} onInspect={onSourceInspect} onOpenSavedVersion={onOpenSavedVersion}
@@ -449,12 +455,13 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
 }
 
 export function ScreenplayHistory({ project, onRestore }: {project: Project; onRestore: (id: string) => void}) {
+  const writerText = useLabels(writerCopy);
   return <>
-    {project.screenplay_versions?.length ? <details open className="screenplay-history"><summary>Lịch sử kịch bản ({project.screenplay_versions.length})</summary>
-      <p>Khôi phục sẽ lưu mọi sửa đang chờ trước, giữ bản hiện tại trong lịch sử; không thay Story plan và Dàn cảnh.</p>
-      {[...project.screenplay_versions].reverse().map(v=><div key={v.id}><span>Bản {v.screenplay.version} · {v.created_at} · nguồn dàn cảnh {v.screenplay.source_outline.version}</span>
-        <details><summary>Đọc phiên bản này</summary>{v.screenplay.scenes.map(s=><div key={s.id}><h4>{s.heading}</h4>{s.blocks.map(b=><p key={b.id} className="preserve-lines">{b.kind==="dialogue"&&<strong>{b.speaker}: </strong>}{b.text}</p>)}</div>)}</details>
-        <button type="button" onClick={()=>onRestore(v.id)}>Khôi phục kịch bản này</button></div>)}
-    </details> : <p>Chưa có bản lịch sử kịch bản.</p>}
+    {project.screenplay_versions?.length ? <details open className="screenplay-history"><summary>{writerText("Lịch sử kịch bản (")}{project.screenplay_versions.length})</summary>
+      <p>{writerText("Khôi phục sẽ lưu mọi sửa đang chờ trước, giữ bản hiện tại trong lịch sử; không thay Story plan và Dàn cảnh.")}</p>
+      {[...project.screenplay_versions].reverse().map(v=><div key={v.id}><span>{writerText("Bản")} {v.screenplay.version} · {v.created_at} {writerText("· nguồn dàn cảnh")} {v.screenplay.source_outline.version}</span>
+        <details><summary>{writerText("Đọc phiên bản này")}</summary>{v.screenplay.scenes.map(s=><div key={s.id}><h4>{s.heading}</h4>{s.blocks.map(b=><p key={b.id} className="preserve-lines">{b.kind==="dialogue"&&<strong>{b.speaker}: </strong>}{b.text}</p>)}</div>)}</details>
+        <button type="button" onClick={()=>onRestore(v.id)}>{writerText("Khôi phục kịch bản này")}</button></div>)}
+    </details> : <p>{writerText("Chưa có bản lịch sử kịch bản.")}</p>}
   </>;
 }
