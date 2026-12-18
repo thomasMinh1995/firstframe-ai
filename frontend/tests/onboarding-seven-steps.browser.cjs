@@ -356,6 +356,11 @@ async function checkSave(browser, width, height, wideLabel = false) {
       assert.ok(r.x >= light.x && r.y >= light.y && r.x + r.width <= light.x + light.width && r.y + r.height <= light.y + light.height);
       assert.ok(r.y + r.height <= card.y || r.y >= card.y + card.height || r.x + r.width <= card.x || r.x >= card.x + card.width);
     }
+    if (height >= 568) {
+      for (const name of ['Hoàn tất hướng dẫn', 'Trước', 'Bỏ qua hướng dẫn']) {
+        await assertUncovered(button(name), name);
+      }
+    }
     await tabAndActivate(page, 'Hoàn tất hướng dẫn');
     await page.waitForFunction(() => document.activeElement?.id === 'save-status');
     assert.ok(mock.calls.every(c => c.method === 'GET'));
@@ -372,6 +377,10 @@ test('Tour 7 bước', async t => {
     for (const [w, h] of [[320,568], [390,844], [1470,780], [320,260], [568,320]]) {
       await t.test(`Tiếp tục tour sau khi mở lượt dở ${w}×${h}`, () => checkOpenRun(browser, w, h));
     }
+    for (const [w,h] of [[568,320], [640,360], [667,375], [844,390]]) {
+      await t.test(`Xoay sau khi mở lượt dở ${w}×${h}`, () => checkOpenRun(browser, w, h, {rotate: true}));
+    }
+    await t.test('Xoay với cuộn tự động của Chrome mobile', () => checkOpenRun(browser, 568, 320, {rotate: true, mobile: true}));
     await t.test('Thông báo mở lượt nháp ngoài tour', () => checkOpenRun(browser, 390, 844, {direct: true}));
     await t.test('Ô nhập ý tưởng trên màn hình thấp', () => practiceViewport(browser, 320, 260, 2, false));
     await t.test('Bot cập nhật khi tải xong mà không cần mở lại', () => checkRunLookup(browser, 'ready'));
@@ -384,7 +393,7 @@ test('Tour 7 bước', async t => {
     await t.test('Lượt dở sau khi làm rõ', () => checkIdea(browser, {...fruit, analysis: analysis()}, 'Mở lượt tự động đang có', partial));
     await t.test('Chờ tạo khung và tải lại', () => checkWaiting(browser));
     for (const step of [2, 3]) await t.test(`Chờ, lỗi và thử lại ở bước ${step}`, () => checkRetry(browser, step));
-    for (const [w,h] of [[1470,780], [390,844], [320,640], [320,260]]) {
+    for (const [w,h] of [[1470,780], [390,844], [320,640], [320,568], [320,260]]) {
       await t.test(`Thanh lưu ${w}×${h}`, () => checkSave(browser, w, h));
     }
     await t.test('Thanh lưu xuống dòng ở 320×260', () => checkSave(browser, 320, 260, true));

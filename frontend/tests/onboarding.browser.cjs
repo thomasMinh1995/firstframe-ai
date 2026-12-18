@@ -96,7 +96,10 @@ const focused = (page, selector) => page.waitForFunction(selector => document.ac
 const status = (page, expected) => page.waitForFunction(({ key, expected }) => JSON.parse(localStorage.getItem(key))?.status === expected, { key, expected });
 
 async function setup(browser, options = {}) {
-  const context = await browser.newContext({ viewport: options.viewport || { width: 1280, height: 900 }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({
+    viewport: options.viewport || { width: 1280, height: 900 }, reducedMotion: 'reduce',
+    ...(options.mobile && {isMobile: true, hasTouch: true}),
+  });
   context.setDefaultTimeout(10000);
   const mock = { projects: clone(options.projects || []), calls: [], failList: false, failSave: false, failAI: false, hold: null, ...options.mock };
   const errors = [];
