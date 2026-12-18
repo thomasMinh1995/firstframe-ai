@@ -140,6 +140,18 @@ async function checkGoogleLoginMobile(browser, width) {
       { waiting, notice: '', error: 'Trình duyệt đã chặn cửa sổ Google. Hãy cho phép cửa sổ bật lên rồi thử lại.' },
       { waiting, notice: '', error: 'Chưa đăng nhập được. Hãy thử lại.' },
     ], 'Show progress and distinguish a canceled popup, a blocked popup and a sign-in error');
+    const ui = page.locator('#ui-language');
+    if (await ui.count()) {
+      await ui.selectOption('en');
+      assert.equal(await main.getByRole('alert').innerText(),'Sign-in failed. Try again.');
+      assert.equal(await main.getByRole('button').innerText(),'Continue with Google');
+      await main.getByRole('button').press('Enter');
+      await page.waitForFunction(() => typeof window.rejectTestGooglePopup === 'function');
+      await ui.selectOption('vi');
+      assert.equal(await main.getByRole('status').innerText(),waiting);
+      await page.evaluate(()=>window.rejectTestGooglePopup('auth/popup-closed-by-user'));
+      await main.getByText('Bạn đã đóng cửa sổ Google. Bạn có thể thử lại.').waitFor();
+    }
     assert.ok(bounds.left >= 16 && bounds.right >= 16 && bounds.titleSize <= 36 && bounds.gap >= 12 && bounds.actionHeight >= 44, JSON.stringify(bounds));
     await main.getByText('Đăng nhập để tạo và mở lại kịch bản của bạn.').waitFor();
     await main.getByRole('link', { name: 'Quay lại trang giới thiệu' }).click();

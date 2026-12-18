@@ -92,7 +92,7 @@ async function readerHierarchy(browser, width) {
    await context.route('**/screenplay-versions/*/restore',route=>{
     const body=route.request().postDataJSON(),project=mock.projects.find(x=>x.id===p.id);
     mock.calls.push({method:'POST',pathname:new URL(route.request().url()).pathname,body});
-    if(failRestore)return route.fulfill({status:409,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({detail:'Bản đã thay đổi; chưa khôi phục.'})});
+    if(failRestore)return route.fulfill({status:409,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({detail:'Private server message'})});
     assert.equal(body.revision,project.revision);
     project.screenplay_versions.push({id:uuid(),created_at:project.updated_at,screenplay:structuredClone(project.screenplay)});
     project.screenplay=structuredClone(old);project.screenplay.version=4;project.revision++;

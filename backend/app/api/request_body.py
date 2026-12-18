@@ -48,12 +48,12 @@ class RequestBodyLimit:
         except ValueError:
             announced = -1
         if announced < 0:
-            await JSONResponse({"detail": "Content-Length không hợp lệ."}, status_code=400)(
+            await JSONResponse({"detail": "Content-Length không hợp lệ.", "code": "invalid_request"}, status_code=400)(
                 scope, receive, send,
             )
             return
         if announced > limit:
-            await JSONResponse({"detail": detail}, status_code=413)(scope, receive, send)
+            await JSONResponse({"detail": detail, "code": "request_too_large"}, status_code=413)(scope, receive, send)
             return
 
         total = 0

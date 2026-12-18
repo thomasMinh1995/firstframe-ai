@@ -1,7 +1,12 @@
 # Hướng dẫn sử dụng giai đoạn 1 · sửa trải nghiệm tour
 
 [Issue #518](https://github.com/thomasMinh1995/firstframe-ai/issues/518) · `fix/contextual-tour-ux` → `dev` · nền PR `d48142e2b1c8f72a9e6d7eb1f48b4e26e240726a`.
-Một PR độc lập, dự kiến 230–350 dòng thêm và xóa, tối đa 499. Giữ nguyên bảy bước, dữ liệu dự án và quyền chủ động của tác giả.
+Một PR độc lập, dự kiến 380–450 dòng thêm và xóa sau tích hợp song ngữ, tối đa 499. Giữ nguyên bảy bước, dữ liệu dự án và quyền chủ động của tác giả.
+
+## Rà soát trước squash
+
+- `dev` tại `5b855918f13bf1fe0c859063c2cf75b809dfd72f` đã nhận #539, xung đột trong OnboardingTour và Workspace. Giữ bản dịch, thao tác đúng theo dự án và toàn bộ cách tính vùng lưu. Không đổi ngôn ngữ sáng tác.
+- Kiểm tra thêm `node tests/ui-language.browser.cjs` khi bật `NEXT_PUBLIC_ENABLE_UI_LANGUAGE=true`. Đỏ nếu bước 2 mời làm rõ lại sau khi có kết quả hoặc thông báo không theo tiếng giao diện. Xanh khi đổi tiếng và tải lại giữ đúng bước, đúng ngôn ngữ sáng tác, không gửi thêm yêu cầu ghi.
 
 ## Thứ tự và tiêu chí nghiệm thu
 

@@ -13,10 +13,22 @@ const acknowledge = (sent,body) => ({...structuredClone(sent),revision:sent.revi
  duration.setProject(p=>({...p,constraints:['Thời lượng mục tiêu: 421 giây.']}));
  await assert.rejects(duration.flush(),/120/);
  assert.equal(duration.getSnapshot().saved.revision,1);
+ assert.equal(duration.getSnapshot().problem?.code,'duration_range');
+ const {problemText}=require(process.argv[2] + '/uiProblems.js');
+ assert.match(problemText(duration.getSnapshot().problem,'en'), /120.*420/);
+ assert.match(problemText(duration.getSnapshot().problem,'vi'), /Thời lượng/);
+ assert.equal(duration.getSnapshot().saved.revision,1);
  duration.setProject(p=>({...p,constraints:['Thời lượng mục tiêu: 120–420 giây.']}));
  await duration.flush();
  assert.equal(duration.getSnapshot().saved.revision,2);
  assert.equal(duration.getSnapshot().error,null);
+ assert.equal(duration.getSnapshot().problem,null);
+ const prefix = new ProjectAutosave(async()=>{throw Object.assign(new Error('Thời lượng · server'), {status:422})},async()=>project(),5,randomUUID);
+ prefix.accept(project());
+ prefix.setProject(p=>({...p,title:'A'}));
+ await assert.rejects(prefix.flush());
+ prefix.setProject(p=>({...p,title:'B'}));
+ assert.equal(prefix.getSnapshot().error,'Thời lượng · server','A message prefix cannot control autosave');
 
  // One in-flight write, with new text queued while its acknowledgement is delayed.
  const first=deferred(),writes=[];let remote=project(),active=0,maxActive=0;

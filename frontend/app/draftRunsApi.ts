@@ -21,7 +21,7 @@ export async function listRuns(projectId:string):Promise<DraftRun[]>{
 export function blockingDraftRun(runs:DraftRun[]):DraftRun|null {
  return runs.find(r=>r.adopted_revision===null&&['running','needs_input','partial','failed','interrupted'].includes(r.status))??null;
 }
-export function draftRunActionLabel(run:DraftRun|null):string|null {
+export function draftRunActionLabel(run:DraftRun|null) {
  if(!run)return null;
  if(run.status==='running')return run.cancel_requested?'Xem tiến độ dừng':'Xem tiến độ';
  if(run.status==='needs_input')return 'Tiếp tục làm rõ';

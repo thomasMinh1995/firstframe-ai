@@ -34,16 +34,131 @@ async function check(browser, width) {
   })]);
   assert.match(await en.text(), /<html[^>]*lang="en"/);
   assert.match(vi, /<html[^>]*lang="vi"/);
+  assert.match(await page.locator("h1").innerText(),/short screenplay/);
+  assert.match(await page.locator("#vai-dau-mua").innerText(),/Sit down and have some with me/);
+  assert.ok(await page.getByText("Start writing",{exact:false}).count() >= 2);
+  await page.goto(new URL("/sample",url).href);
+  assert.match(await page.locator("main").innerText(),/MORNING/);
+  assert.doesNotMatch(await page.locator("main").innerText(),/Sit down and have some with me/);
   await select.selectOption("vi");
   await page.waitForFunction(()=>document.documentElement.lang==="vi");
   assert.deepEqual(errors,[]);
   await context.close();
 }
 
+const {setup,project,reveal,analysis} = require("./onboarding.browser.cjs");
+
+async function workspace(browser, width) {
+  const p = {...project(),title:"Lưu thay đổi",idea:"Mẹ muốn ăn vải đầu mùa. Huy đạp xe đi mua."};
+  const {page,mock,close} = await setup(browser,{projects:[p],viewport:{width,height:900}});
+  const ui = page.locator("#ui-language");
+  const writes = () => mock.calls.filter(call=>call.method !== "GET");
+  const duration = page.locator("#brief-duration");
+  await reveal(page,duration);
+  await duration.fill("421");
+  await page.locator("#save-error").waitFor();
+  await ui.selectOption("en");
+  assert.match(await page.locator("#save-error").innerText(),/Duration.*120.*420/);
+  assert.equal(await page.locator('[data-tour="new-project"]').textContent(),"New project");
+  assert.equal(await page.locator("#workspace-idea").textContent(),"Story idea");
+  assert.equal(await page.getByRole("combobox",{name:"Writing language"}).count(),1);
+  assert.equal(await page.locator("#response-language").inputValue(),"vi");
+  assert.equal(await page.locator("#response-language option:checked").textContent(),"Vietnamese");
+  assert.ok(await page.locator("#response-language").evaluate(el=>
+    !!(el.compareDocumentPosition(document.querySelector('[data-tour-action="analyze"]')) & Node.DOCUMENT_POSITION_FOLLOWING)));
+  assert.equal(await page.locator('#project-picker option:checked').textContent(),p.title);
+  assert.equal(await page.locator('nav[aria-label="Story journey"]').count(),1);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.equal(await duration.inputValue(),"421");
+  assert.equal(writes().length,0);
+  let release;
+  mock.holdSave = new Promise(resolve=>{release=resolve});
+  await duration.fill("240");
+  await page.waitForRequest(req=>req.method()==="PUT");
+  assert.equal(await page.locator("#save-status").innerText(),"Saving…");
+  await ui.selectOption("vi");
+  release();
+  await page.waitForFunction(()=>document.querySelector("#save-status").textContent==="Đã lưu");
+  assert.equal(writes().length,1);
+  assert.equal(writes()[0].body.response_language,"vi");
+  assert.equal(writes()[0].body.title,p.title);
+  assert.equal(writes()[0].body.idea,p.idea);
+  assert.deepEqual(writes()[0].body.constraints,["Thời lượng mục tiêu: 240 giây."]);
+  const trigger = page.locator('[data-tour-action="analyze"]');
+  await reveal(page,trigger);
+  let finish;
+  mock.hold = new Promise(resolve=>{finish=resolve});
+  await trigger.click();
+  const operation = page.locator("#workspace-operation");
+  await operation.waitFor({state:"attached"});
+  await operation.evaluate(node=>{window.originalProgress=node});
+  await ui.selectOption("en");
+  const title = await operation.getAttribute("aria-label");
+  finish();
+  assert.equal(title,"Operation progress");
+  await page.waitForFunction(()=>document.querySelector("#workspace-operation")?.querySelector("h2")?.textContent==="Completed and saved");
+  assert.ok(await operation.evaluate(node=>node===window.originalProgress));
+  assert.equal(writes().filter(call=>call.method==="POST").length,1);
+  assert.equal(mock.projects[0].response_language,"vi");
+  await ui.selectOption("vi");
+  assert.equal(await operation.getAttribute("aria-label"),"Tiến trình xử lý");
+  assert.equal(writes().length,2);
+  await ui.selectOption("en");
+  await page.locator("#tour-help").press("Enter");
+  const guide = page.locator("#workspace-guide");
+  assert.equal(await guide.getAttribute("aria-label"),"FirstFrame guide");
+  await ui.selectOption("vi");
+  assert.equal(await guide.getAttribute("aria-label"),"Trợ lý FirstFrame");
+  await ui.selectOption("en");
+  await guide.getByRole("button",{name:"Take the 7-step tour"}).click();
+  const tour = page.getByRole("dialog");
+  await tour.waitFor();
+  assert.equal(await tour.locator("h2").innerText(),"New project");
+  await tour.getByRole("button",{name:"Next",exact:true}).click();
+  await tour.getByRole("heading",{name:"Story idea",exact:true}).waitFor();
+  assert.match(await tour.innerText(), /Review choices in Clarify/);
+  assert.doesNotMatch(await tour.innerText(), /Clarify my idea/);
+  await page.keyboard.press("Escape");
+  await tour.waitFor({state:"hidden"});
+  assert.equal(writes().length,2);
+  await close();
+}
+
+async function practice(browser, width) {
+  const data = {...project(), analysis: analysis(), response_language: "vi"};
+  const {page,mock,close} = await setup(browser,{projects:[data],viewport:{width,height:844}});
+  try {
+    const language = page.locator("#ui-language");
+    const tour = page.getByRole("dialog");
+    const button = name => page.getByRole("button",{name,exact:true});
+    await language.selectOption("en");
+    await button("Review your answers").waitFor();
+    await button("Help").click();
+    await page.locator("#workspace-guide").getByRole("button",{name:/7/}).click();
+    await button("Next").click();
+    assert.match(await tour.innerText(), /Review your answers/);
+    await button("Next").click();
+    await button("Practice").click();
+    const progress = page.locator("#tour-progress");
+    assert.ok(await button("Resume tour").isDisabled());
+    assert.match(await progress.innerText(), /Create story plan/);
+    await language.selectOption("vi");
+    assert.match(await progress.innerText(), /Tạo khung truyện/);
+    await language.selectOption("en");
+    await page.reload();
+    await progress.filter({hasText:/Clarify/}).waitFor();
+    await button("Resume tour").click();
+    await tour.getByText("Step 3/7",{exact:true}).waitFor();
+    assert.equal(await button("Next").count(),0);
+    assert.deepEqual(mock.projects,[data]);
+    assert.ok(mock.calls.every(c => c.method === "GET"));
+  } finally { await close(); }
+}
+
 (async()=>{
   const browser=await chromium.launch({channel:"chrome"});
   try {
-    for (const width of [320,390,1440]) await check(browser,width);
+    for (const width of [320,390,1440]) {await check(browser,width); await workspace(browser,width); await practice(browser,width)}
     console.log("PASS independent SSR, keyboard, in-place switching, persistence at 320/390/1440");
   } finally {await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});

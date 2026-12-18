@@ -1,5 +1,9 @@
 "use client";
-import { LanguagePicker } from "./UiLanguage";
+import { briefCopy } from "./briefCopy";
+import { navigationCopy } from "./navigationCopy";
+import { useLabels } from "./UiLanguage";
+import {UiError, problemText} from "./uiProblems";
+import { LanguagePicker, useUiLanguage } from "./UiLanguage";
 import { BriefDuration } from "./BriefDuration";
 import {selectReadScreenplay,downloadScreenplayPdf} from "./screenplayExport";
 
@@ -36,17 +40,19 @@ import { OperationProgress } from "./OperationProgress";
 import {PlanCheckpointReader, PlanSourceChoices, type PlanReading} from "./PlanCheckpointReader";
 import { OnboardingTour, useOnboarding } from "./OnboardingTour";
 import { guideFacts } from "./guideRules";
-import { applyProgress, progressCopy, progressLanguage, type OperationStep } from "./progressState";
-import { storyPlanActionLabel, workspaceFallbackStage, workspaceNextStep, workspaceStepLabels } from "./workspaceToolState";
+import { applyProgress, progressCopy, type OperationStep } from "./progressState";
+import { storyPlanActionLabel, workspaceFallbackStage, workspaceNextStep, stepsFor } from "./workspaceToolState";
 import { feedbackGuidance, sectionLabels } from "./storyLabels";
-import { responseLanguageLabels, type ResponseLanguage } from "./language";
+import { writingLanguageNames, responseLanguageLabels, type ResponseLanguage } from "./language";
 import type { EvaluationFinding, RevisionNote } from "./apiClient";
 import {
-  editableProject, listProjects, ProjectLanguageSelectionRequired, projectRequest, streamProjectOperation,
+  editableProject, listProjects, projectRequest, streamProjectOperation,
   type PlanGeneration, type Project, type ProjectSummary,
 } from "./projectsApi";
 
 export default function Workspace({ library = false }: { library?: boolean }) {
+  const briefText = useLabels(briefCopy);
+  const tr = useLabels(navigationCopy);
   const router = useRouter();
   const [mobileNavigationHost, setMobileNavigationHost] = useState<HTMLDivElement | null>(null);
   const [secondaryToolsHost, setSecondaryToolsHost] = useState<HTMLDivElement | null>(null);
@@ -54,7 +60,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [initialLibraryVersion, setInitialLibraryVersion] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>("Đang mở dự án…");
-  const {project, saved, saving, error: saveError, autosave} = useProjectAutosave(!busy && !library);
+  const language = useUiLanguage();
+  const en = language === "en";
+  const workspaceStepLabels = stepsFor(language);
+  const {project, saved, saving, error: saveError, problem: saveProblem, autosave} = useProjectAutosave(!busy && !library);
   const {setProject, setSaved} = autosave;
   const operation = useRef(false);
   const streamEpoch = useRef(0);
@@ -76,7 +85,14 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     });
     return () => cancelAnimationFrame(frame);
   }, [readingGeneration]);
-  const [sketchProgress, setSketchProgress] = useState<ScreenplaySketchProgress | null>(null);
+  const [sketchStatus, setSketchProgress] = useState<(Omit<ScreenplaySketchProgress, "label"> & {
+    stage: string;
+  }) | null>(null);
+  const sketchProgress = sketchStatus && {...sketchStatus, label:
+    sketchStatus.stage === "starting" ? (en ? "Sketching from the screenplay…" : "Đang phác hình từ kịch bản…")
+    : sketchStatus.stage === "received" ? (en ? "Result received. Check the saved image." : "Đã nhận kết quả. Kiểm tra ảnh đã lưu.")
+    : sketchStatus.stage === "unknown" ? (en ? "Outcome unknown. Check before retrying." : "Chưa rõ kết quả. Hãy kiểm tra trước khi thử lại.")
+    : progressCopy[language].stages[sketchStatus.stage] ?? progressCopy[language].other};
   const sketchRequest = useRef<string | null>(null);
   useEffect(() => { streamEpoch.current++; sketchRequest.current = null; setPlanReading(null); setSketchProgress(null); }, [project?.id]);
   useEffect(() => () => { streamEpoch.current++; sketchRequest.current = null; }, []);
@@ -88,7 +104,9 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const [viewedDraftRun,setViewedDraftRun] = useState<DraftRun|null>(null);
   const projectBlockingRun=blockingRun?.project_id===project?.id?blockingRun:null;
   const [draftEditorRevision, setDraftEditorRevision] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setError] = useState<string | UiError | null>(null);
+  const error = failure instanceof UiError ? failure.message : failure;
+  const displayError = failure instanceof UiError ? problemText(failure.problem, language) : error;
   const [languageSelectionRequired, setLanguageSelectionRequired] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [selectedFeedback, setSelectedFeedback] = useState<{
@@ -114,8 +132,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     || JSON.stringify(project.constraints) !== JSON.stringify(saved.constraints));
   const needsAnalysis = !project?.analysis || briefChanged;
   const ideaAction = needsAnalysis
-    ? draftRunActionLabel(projectBlockingRun) ?? "Cùng làm rõ ý tưởng"
-    : workspaceNextStep("workspace-idea", project, briefChanged, !!projectBlockingRun).label;
+    ? briefText(draftRunActionLabel(projectBlockingRun) ?? "Cùng làm rõ ý tưởng")
+    : workspaceNextStep("workspace-idea", project, briefChanged, !!projectBlockingRun, language).label;
   const feedbackChanged = project !== null && saved !== null && JSON.stringify({
     response_language: project.response_language,
     idea: project.idea, constraints: project.constraints, answers: project.answers, draft: project.draft,
@@ -242,7 +260,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           setProjectsListed(true); setWorkspaceLoadState("ready");
         }
       } catch (caught) {
-        if (!cancelled) { setError(message(caught)); setWorkspaceLoadState("error"); }
+        if (!cancelled) { setError(caught instanceof UiError ? caught : message(caught)); setWorkspaceLoadState("error"); }
       } finally { if (!cancelled) setBusy(null); }
     }
     void openLastProject();
@@ -276,8 +294,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       // A rejected save must leave the last server checkpoint available for recovery.
       if (!showProgress && keepPreviewOnError) clearProgress();
     } catch (caught) {
-      setError(message(caught));
-      setLanguageSelectionRequired(caught instanceof ProjectLanguageSelectionRequired);
+      setError(caught instanceof UiError ? caught : message(caught));
+      setLanguageSelectionRequired(caught instanceof UiError && caught.problem.code === "response_language_required");
     }
     finally { operation.current = false; setBusy(null); if (!readOnly) autosave.setEnabled(!library); }
   }
@@ -329,28 +347,27 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         throw new Error("Hãy kiểm tra lượt ảnh đang chờ hoặc giới hạn 20 lượt của dự án.");
       }
       prepared.source = source;
-      setSketchProgress({sceneId, receiving: true, label: "Đang phác hình từ kịch bản…"});
+      setSketchProgress({sceneId, receiving: true, stage: "starting"});
     });
     if (!current()) return;
     const source = prepared.source;
     if (!source) { sketchRequest.current = null; return; }
 
-    const language = progressLanguage(source.response_language);
     const labels: Record<string, string> = progressCopy[language].stages;
     try {
       const result = await streamProjectOperation(source, "screenplay-sketches", event => {
         if (current() && event.status === "active" && labels[event.stage]) {
-          setSketchProgress({sceneId, receiving: true, label: labels[event.stage]});
+          setSketchProgress({sceneId, receiving: true, stage: event.stage});
         }
       }, language, input);
       if (!current()) return;
       const sketch = result.screenplay_sketches?.find(item => item.id === input.request_id);
       if (sketch?.source.target_scene_id !== sceneId || sketch.source.source_revision !== source.revision
         || sketch.source.source_screenplay.id !== scriptId) throw new Error("Kết quả ảnh không khớp yêu cầu.");
-      setSketchProgress({sceneId, receiving: false, label: "Đã nhận kết quả. Kiểm tra ảnh đã lưu."});
+      setSketchProgress({sceneId, receiving: false, stage: "received"});
       await inspectScreenplaySketches();
-    } catch (caught) {
-      if (current()) setSketchProgress({sceneId, receiving: false, label: `Chưa rõ kết quả. ${message(caught)}`});
+    } catch {
+      if (current()) setSketchProgress({sceneId, receiving: false, stage: "unknown"});
     }
   }
 
@@ -379,7 +396,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         setSteps((items) => items.map((step) => step.stage === "prepare" ? { ...step, status: "completed" } : step));
         const result = await streamProjectOperation(next, kind, (event) => {
           if (current()) setSteps((items) => applyProgress(items, event));
-        }, progressLanguage(next.response_language), undefined, kind === "plan" ? event => {
+        }, language, undefined, kind === "plan" ? event => {
           if (!current()) return;
           receivedCheckpoint = true;
           setPlanReading({projectId: next.id, generation: event.project.plan_generations!.find(g => g.id === event.generation_id)!, status: "pending", open: true});
@@ -606,9 +623,27 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     };
   }
 
+  const showLanguages = process.env.NEXT_PUBLIC_ENABLE_UI_LANGUAGE === "true";
+  const writingLanguage = project && <div className="writing-language workspace-form-field">
+    <label htmlFor="response-language">{showLanguages ? briefText("Ngôn ngữ sáng tác") : "Ngôn ngữ đầu ra"}</label>
+    <select id="response-language" data-tour="language" aria-describedby="writing-language-hint"
+      value={project.response_language} onChange={event =>
+        setProject({ ...project, response_language: event.target.value as ResponseLanguage })}>
+      {Object.entries(responseLanguageLabels).map(([value, label]) =>
+        <option key={value} value={value}>{en ? writingLanguageNames[value as ResponseLanguage] : label}</option>)}
+    </select>
+    <p className="storage-note" id="writing-language-hint">{en
+      ? "For new AI work. Your current draft stays as written."
+      : "Dùng cho nội dung AI tạo mới. Bản đang viết được giữ nguyên."}</p>
+    <details className="workspace-form-note">
+      <summary>{briefText("Về ngôn ngữ sáng tác")}</summary>
+      <p className="storage-note">{briefText("Nếu ý tưởng quá ngắn hoặc chưa rõ tiếng, hãy chọn tiếng Việt hoặc tiếng Anh. Lựa chọn áp dụng cho lần làm rõ và lập khung tiếp theo. Cảnh viết từ dàn cảnh cũ có thể vẫn theo tiếng của nguồn. Đổi lựa chọn không tự dịch hay gọi AI.")}</p>
+    </details>
+  </div>;
+
   const projectToolbar = (
-      <nav className="project-toolbar panel" aria-label="Dự án">
-        <label htmlFor="project-picker">Dự án của bạn</label>
+      <nav className="project-toolbar panel" aria-label={tr("Dự án")}>
+        <label htmlFor="project-picker">{tr("Dự án của bạn")}</label>
         <select id="project-picker" aria-describedby="project-storage" value={project?.id ?? ""} disabled={!!busy}
           onChange={(event) => {
             const id = event.target.value;
@@ -620,7 +655,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               close();
             });
           }}>
-          <option value="" disabled>Chọn dự án</option>
+          <option value="" disabled>{tr("Chọn dự án")}</option>
           {projects.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
         </select>
         {!library && <button data-tour="new-project" disabled={!!busy} onClick={event => {
@@ -634,10 +669,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               close();
             } catch (caught) { tour.failed(ticket); throw caught; }
           });
-        }}>Dự án mới</button>}
+        }}>{tr("Dự án mới")}</button>}
         <p className="storage-note" id="project-storage">{googleAuthEnabled()
-          ? "Dự án lưu theo tài khoản Google."
-          : "Dự án lưu trên máy đang chạy FirstFrame."}</p>
+          ? tr("Dự án lưu theo tài khoản Google.")
+          : tr("Dự án lưu trên máy đang chạy FirstFrame.")}</p>
       </nav>
   );
 
@@ -646,23 +681,25 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const operationProgress = !!steps.length && operationTiming && <details className="operation-details"
     open={operationTiming.finishedAt === null || operationFailed}
     data-progress-stage={`workspace-${operationTiming.kind === "analyze" ? "choices" : ["plan", "review"].includes(operationTiming.kind) ? "draft" : operationTiming.kind.startsWith("scene-") ? "outline" : "script"}`}>
-    <summary>{operationTiming.finishedAt === null ? "Đang xử lý…" : operationFailed ? "Xem lỗi và phần đã giữ" : "Xem tiến trình lần vừa hoàn tất"}</summary>
+    <summary>{en
+      ? operationTiming.finishedAt === null ? "Working…" : operationFailed ? "See the error and saved work" : "See the last operation"
+      : operationTiming.finishedAt === null ? "Đang xử lý…" : operationFailed ? "Xem lỗi và phần đã giữ" : "Xem tiến trình lần vừa hoàn tất"}</summary>
     <OperationProgress steps={steps} failed={operationFailed}
-      timing={operationTiming} dirty={dirty} language={progressLanguage(project?.response_language ?? "auto")} reading={!!visiblePlanReading} />
+      timing={operationTiming} dirty={dirty} language={language} reading={!!visiblePlanReading} />
   </details>;
 
   return (
     <main className={`page-shell story-workspace${library ? " library-workspace" : ""}`} data-desktop-stage="workspace-idea"
       onCompositionStartCapture={() => autosave.setComposing(true)} onCompositionEndCapture={() => autosave.setComposing(false)}><div className="workspace">
       <header className="intro">
-        <p className="eyebrow">Câu chuyện của bạn. Kịch bản đầu tiên của bạn.</p>
+        <p className="eyebrow">{tr("Câu chuyện của bạn. Kịch bản đầu tiên của bạn.")}</p>
         <h1 id="workspace-title" tabIndex={-1}>
           <svg width="28" height="28" viewBox="0 0 36 36" aria-hidden="true">
             <path fill="currentColor" d="M1 3h23v6H7v21H1zM11 13h23v6H17v14h-6zM21 23h10v6H21z" />
           </svg>
           FirstFrame
         </h1>
-        <p className="workspace-mode-label">{library ? "Bản đã lưu" : "Không gian viết"}</p>
+        <p className="workspace-mode-label">{library ? tr("Bản đã lưu") : tr("Không gian viết")}</p>
         {!library && <OnboardingTour tour={tour} context={tourContext} ready={workspaceLoadState === "ready"}
           guide={{ ...guideFacts(project, tourContext), dirty, saving, saveError: !!saveError,
             languageRequired: !!error && languageSelectionRequired, blocked: !!projectBlockingRun }}
@@ -673,10 +710,9 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         <a className="workspace-page-link" href={library ? "/workspace" : "/library"} onClick={event => {
           event.preventDefault();
           openWorkspacePage(library ? "/workspace" : "/library");
-        }}>{library ? "← Quay lại viết" : "Bản đã lưu"}</a>
-        <p className="tagline">Một khoảnh khắc nhỏ cũng đủ để bắt đầu.</p>
-        <p className="summary">Ghi lại điều bạn thấy, nghe hoặc nhớ. Cùng làm rõ điều muốn kể,
-          đọc bản phác thảo câu chuyện rồi tự sửa theo ý bạn.</p>
+        }}>{library ? tr("← Quay lại viết") : tr("Bản đã lưu")}</a>
+        <p className="tagline">{tr("Một khoảnh khắc nhỏ cũng đủ để bắt đầu.")}</p>
+        <p className="summary">{tr("Ghi lại điều bạn thấy, nghe hoặc nhớ. Cùng làm rõ điều muốn kể, đọc bản phác thảo câu chuyện rồi tự sửa theo ý bạn.")}</p>
         {library && projectToolbar}
       </header>
       <div className="workspace-layout">
@@ -685,27 +721,28 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       <div className="workspace-content">
       {!library && !project && projectToolbar}
       {busy && !steps.length && <p className="operation-status" role="status">{busy}</p>}
-      {!project && error && <p className="error" role="alert">{error}</p>}
+      {!project && error && <p className="error" role="alert">{displayError}</p>}
       {notice && <p className="operation-status" role="status">{notice}</p>}
       {!project && !busy && <section className="panel empty-project">
-        <h2>Ghi lại khoảnh khắc của bạn</h2>
-        <p>Chọn “Dự án mới”, kể một khoảnh khắc bạn nhớ rồi lưu để quay lại viết tiếp.
-          Chưa cần biết toàn bộ câu chuyện sẽ đi tới đâu.</p>
+        <h2>{tr("Ghi lại khoảnh khắc của bạn")}</h2>
+        <p>{tr("Chọn “Dự án mới”, kể một khoảnh khắc bạn nhớ rồi lưu để quay lại viết tiếp. Chưa cần biết toàn bộ câu chuyện sẽ đi tới đâu.")}</p>
         {!library && !error && <SampleProjectLink />}
-        {error && <button onClick={() => window.location.reload()}>Thử kết nối lại</button>}
+        {error && <button onClick={() => window.location.reload()}>{tr("Thử kết nối lại")}</button>}
       </section>}
       {project && <>
         {!library && <div className="save-toolbar" data-tour="save" tabIndex={-1}>
           <details name="project-actions" className="project-switcher">
-            <summary><span className="save-project-title" title={project.title}>{project.title}</span><span aria-hidden="true"> · </span>Đổi hoặc tạo dự án</summary>
+            <summary><span className="save-project-title" title={project.title}>{project.title}</span><span aria-hidden="true"> · </span>{tr("Đổi hoặc tạo dự án")}</summary>
             {projectToolbar}
           </details>
           <div className="workspace-mobile-nav-slot" ref={setMobileNavigationHost} />
-          <p id="save-status" role="status" tabIndex={-1}>{saving ? "Đang lưu…" : saveError ? "Chưa lưu được · Bản đang sửa vẫn được giữ" : dirty ? "Có thay đổi · Sẽ tự lưu" : "Đã lưu"}</p>
+          <p id="save-status" role="status" tabIndex={-1}>{en
+            ? saving ? "Saving…" : saveError ? "Could not save · Your edits are preserved" : dirty ? "Changes will save automatically" : "Saved"
+            : saving ? "Đang lưu…" : saveError ? "Chưa lưu được · Bản đang sửa vẫn được giữ" : dirty ? "Có thay đổi · Sẽ tự lưu" : "Đã lưu"}</p>
           {visiblePlanReading && <button type="button" className="secondary" aria-controls="plan-checkpoint-logline"
-            onClick={() => openWorkspaceTarget("plan-checkpoint-logline")}>Đọc Story plan đã lưu</button>}
+            onClick={() => openWorkspaceTarget("plan-checkpoint-logline")}>{tr("Đọc Story plan đã lưu")}</button>}
           {saveError && <>
-            <p id="save-error" className="error" role="alert" tabIndex={-1}>{saveError}</p>
+            <p id="save-error" className="error" role="alert" tabIndex={-1}>{saveProblem ? problemText(saveProblem, language) : saveError}</p>
             <button type="button" aria-describedby="save-error" disabled={!!busy || saving} onClick={event => {
               const status = document.getElementById("save-status");
               if (event.currentTarget === document.activeElement) status?.focus();
@@ -714,37 +751,37 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                 setNotice("Đã lưu thay đổi.");
                 status?.focus();
               }, false, {keepPreviewOnError: true});
-            }}>Thử lưu lại</button>
+            }}>{en ? "Retry save" : "Thử lưu lại"}</button>
           </>}
-          {activeSourceTrip?.sceneId && <button type="button" className="secondary" disabled={!!busy} onClick={returnToScreenplay}>Về cảnh đang viết</button>}
-          <details name="project-actions" className="save-more"><summary>Tùy chọn bản lưu</summary><div>
+          {activeSourceTrip?.sceneId && <button type="button" className="secondary" disabled={!!busy} onClick={returnToScreenplay}>{tr("Về cảnh đang viết")}</button>}
+          <details name="project-actions" className="save-more"><summary>{en ? "Save options" : "Tùy chọn bản lưu"}</summary><div>
           <button data-tour-action="save" disabled={!!busy || saving || !dirty} onClick={() => void run("Đang lưu…", async () => {
             await persist(true); setNotice("Đã lưu thay đổi.");
-          }, false, {keepPreviewOnError: true})}>Lưu thay đổi</button>
-          <button className="secondary" onClick={downloadBackup}>Tải bản sao JSON</button>
+          }, false, {keepPreviewOnError: true})}>{en ? "Save changes" : "Lưu thay đổi"}</button>
+          <button className="secondary" onClick={downloadBackup}>{en ? "Download JSON backup" : "Tải bản sao JSON"}</button>
           <button className="secondary" disabled={!!busy || saving} onClick={() => {
-            if ((dirty || saveError) && !window.confirm("Mở lại sẽ bỏ phần chưa xác nhận lưu trên màn hình. Hãy tải bản sao JSON trước nếu cần giữ. Bạn muốn mở lại bản trên máy chủ?")) return;
+            if ((dirty || saveError) && !window.confirm(en ? "Reopening discards unconfirmed edits. Download a JSON backup first if needed. Reopen the saved version?" : "Mở lại sẽ bỏ phần chưa xác nhận lưu trên màn hình. Hãy tải bản sao JSON trước nếu cần giữ. Bạn muốn mở lại bản trên máy chủ?")) return;
             tour.pause();
             void run("Đang mở lại bản đã lưu…", async () => {
               accept(await projectRequest(`/${project.id}`));
               setNotice("Đã mở lại bản đã lưu. Không tạo lại hoặc gọi AI.");
             }, false, {keepPreviewOnError: true});
-          }}>Mở lại bản đã lưu</button>
+          }}>{en ? "Reopen saved version" : "Mở lại bản đã lưu"}</button>
           </div></details>
           <details name="project-actions" className="save-project-context" key={project.id}>
             <summary title={project.title}>{project.title}</summary>
             <p>{project.title}</p>
           </details>
           {(planning || reviewFailed) && <div className="save-plan-progress">
-            {reviewFailed ? <p role="alert">Chưa có góp ý hợp lệ</p> : <p role="status">Đang tạo Story plan</p>}
+            {reviewFailed ? <p role="alert">{en ? "No valid feedback yet" : "Chưa có góp ý hợp lệ"}</p> : <p role="status">{en ? "Creating the story plan" : "Đang tạo Story plan"}</p>}
             <button type="button" id="view-plan-progress" className="secondary" aria-controls="workspace-operation"
-              onClick={() => openWorkspaceTarget("workspace-operation")}>Xem tiến độ</button>
+              onClick={() => openWorkspaceTarget("workspace-operation")}>{en ? "View progress" : "Xem tiến độ"}</button>
           </div>}
-          {error && error !== saveError && <p id="workspace-error" tabIndex={-1} className="error" role="alert">{error}</p>}
+          {error && error !== saveError && <p id="workspace-error" tabIndex={-1} className="error" role="alert">{displayError}</p>}
           {error && languageSelectionRequired && <button type="button" className="secondary"
-            onClick={() => openWorkspaceTarget("response-language")}>Chọn ngôn ngữ đầu ra</button>}
+            onClick={() => openWorkspaceTarget("response-language")}>{briefText("Chọn ngôn ngữ đầu ra")}</button>}
         </div>}
-        {library && error && <p className="error" role="alert">{error}</p>}
+        {library && error && <p className="error" role="alert">{displayError}</p>}
         {!library && saved && <WorkspaceTools key={project.id} project={project} saved={saved} dirty={dirty} busy={!!busy} hasSaveError={!!saveError} run={projectBlockingRun} steps={steps} timing={operationTiming && {...operationTiming, failed:operationFailed}} briefChanged={briefChanged}
           storyPlanProgressHost={storyPlanProgressHost} secondaryToolsHost={secondaryToolsHost} />}
         {currentPlanReading && <div data-progress-stage="workspace-draft">
@@ -753,65 +790,52 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             onUse={canUsePlan(visiblePlanReading.generation) ? () => adoptPlan(visiblePlanReading.generation) : undefined}
             onEditIntent={() => openWorkspaceTarget("idea")} />}
           <button type="button" className="secondary" id="workspace-reopen-plan-reading" hidden={!!visiblePlanReading}
-            onClick={() => setPlanReaderOpen(true)}>Mở bản đọc sớm</button>
+            onClick={() => setPlanReaderOpen(true)}>{tr("Mở bản đọc sớm")}</button>
         </div>}
         {(!completedPlan || visiblePlanReading || !project.draft) && operationProgress}
         {visiblePlanReading && storyPlanProgressSlot}
         {/* Modal dialogs escape inert ancestors; their own fieldset locks edits while Close stays usable. */}
         {!library && <fieldset inert={!!busy} aria-busy={!!busy} className="project-fields">
           <WorkspaceStage key={`${project.id}:idea`} id="workspace-idea" tourStep="idea" title={workspaceStepLabels.idea}
-            complete={!!project.analysis && !briefChanged} preview={project.idea || "Bắt đầu bằng một khoảnh khắc nhỏ."}>
-            <label htmlFor="idea">Khoảnh khắc, kỷ niệm hoặc tình huống của bạn</label>
-            <p className="storage-note" id="idea-help">Một cử chỉ, âm thanh hay chuyện vui/khó xử đều có thể bắt đầu câu chuyện.</p>
+            complete={!!project.analysis && !briefChanged} preview={project.idea || briefText("Bắt đầu bằng một khoảnh khắc nhỏ.")}>
+            {showLanguages && writingLanguage}
+            <label htmlFor="idea">{briefText("Khoảnh khắc, kỷ niệm hoặc tình huống của bạn")}</label>
+            <p className="storage-note" id="idea-help">{briefText("Một cử chỉ, âm thanh hay chuyện vui/khó xử đều có thể bắt đầu câu chuyện.")}</p>
             <textarea id="idea" maxLength={5000} value={project.idea} rows={5}
               aria-describedby="idea-help"
-              placeholder="Ví dụ: Tôi về muộn. Mẹ để phần cơm trên bàn, chỉ hỏi có cần hâm lại không. Tôi nhớ tiếng chiếc quạt quay trong lúc hai mẹ con ngồi ăn."
+              placeholder={briefText("Ví dụ: Tôi về muộn. Mẹ để phần cơm trên bàn, chỉ hỏi có cần hâm lại không. Tôi nhớ tiếng chiếc quạt quay trong lúc hai mẹ con ngồi ăn.")}
               onChange={(event) => setProject({ ...project, idea: event.target.value })} />
-            {briefChanged && (project.analysis || project.draft) && <p className="form-message">Ý tưởng đã thay đổi. Làm rõ lại trước khi tạo
-              bản phát triển mới; bản thảo và câu trả lời trước đó sẽ được giữ trong lịch sử.</p>}
+            {briefChanged && (project.analysis || project.draft) && <p className="form-message">{briefText("Ý tưởng đã thay đổi. Làm rõ lại trước khi tạo bản phát triển mới; bản thảo và câu trả lời trước đó sẽ được giữ trong lịch sử.")}</p>}
             {needsAnalysis && <button data-tour-action="analyze" disabled={!projectBlockingRun&&!project.idea.trim()}
               onClick={() => projectBlockingRun ? void startDraftRun(projectBlockingRun) : action("analyze")}>{ideaAction}</button>}
             {!project.analysis && !project.draft && <SampleProjectLink />}
-            <label htmlFor="constraints">Điều bạn muốn giữ hoặc giới hạn thực hiện (tùy chọn)</label>
+            <label htmlFor="constraints">{briefText("Điều bạn muốn giữ hoặc giới hạn thực hiện (tùy chọn)")}</label>
             <textarea id="constraints" className="short-textarea" rows={3}
               value={project.constraints.join("\n")}
-              placeholder="Mỗi dòng một ý, ví dụ: giữ sự lặng lẽ; chưa cần kết thúc rõ; chỉ hai nhân vật."
+              placeholder={briefText("Mỗi dòng một ý, ví dụ: giữ sự lặng lẽ; chưa cần kết thúc rõ; chỉ hai nhân vật.")}
               onChange={(event) => setProject({ ...project, constraints: event.target.value.split("\n") })} />
-            <details className="idea-settings"><summary>Tên dự án, ngôn ngữ và thời lượng (tùy chọn)</summary>
+            <details className="idea-settings"><summary>{showLanguages ? briefText("Tên dự án và thời lượng (tùy chọn)") : "Tên dự án, ngôn ngữ và thời lượng (tùy chọn)"}</summary>
             <div className="workspace-form-fields">
             <div className="workspace-form-field">
-            <label htmlFor="project-title">Tên dự án</label>
+            <label htmlFor="project-title">{briefText("Tên dự án")}</label>
             <input id="project-title" maxLength={200} value={project.title}
               onChange={(event) => setProject({ ...project, title: event.target.value })} />
             </div>
-            <div className="workspace-form-field">
-            <label htmlFor="response-language">Ngôn ngữ đầu ra</label>
-            <select id="response-language" data-tour="language" value={project.response_language} onChange={(event) =>
-              setProject({ ...project, response_language: event.target.value as ResponseLanguage })}>
-              {Object.entries(responseLanguageLabels).map(([value, label]) =>
-                <option key={value} value={value}>{label}</option>)}
-            </select>
-            </div>
+            {!showLanguages && writingLanguage}
             <BriefDuration constraints={project.constraints}
               onChange={constraints => setProject({ ...project, constraints })} />
-            <details className="workspace-form-note">
-              <summary>Về ngôn ngữ đầu ra</summary>
-              <p className="storage-note">Hỗ trợ tiếng Việt và tiếng Anh. Với ý tưởng quá ngắn,
-                không dấu hoặc chưa rõ ngôn ngữ, hãy chọn ngôn ngữ đầu ra.
-                Lựa chọn áp dụng cho lần làm rõ, phát triển hoặc góp ý tiếp theo;
-                không tự dịch bản đang viết hay gọi AI.</p>
-            </details>
+
             </div>
             </details>
           </WorkspaceStage>
           {saved && <details className="workspace-author-context">
-            <summary>Ý đồ và lựa chọn đã lưu{dirty && <span>Có thay đổi chưa lưu</span>}</summary>
+            <summary>{briefText("Ý đồ và lựa chọn đã lưu")}{dirty && <span>{briefText("Có thay đổi chưa lưu")}</span>}</summary>
             <AuthorIntentCard context={saved.author_context} revision={saved.revision} dirty={dirty} canEditAnswers={!briefChanged} />
           </details>}
           {project.analysis && !briefChanged && <WorkspaceStage key={`${project.id}:choices:${project.analysis.artifact_id}`}
             id="workspace-choices" tourStep="choices" title={workspaceStepLabels.choices} complete={!!project.draft}
-            preview={project.analysis.missing_information.length===0 ? "Đã đủ thông tin để tiếp tục." :
-              `${project.analysis.missing_information.filter((_, i) => project.answers[i]?.trim()).length}/${project.analysis.missing_information.length} câu đã trả lời · Mở để xem hoặc sửa`}>
+            preview={project.analysis.missing_information.length===0 ? briefText("Đã đủ thông tin để tiếp tục.") :
+              briefText("{0}/{1} câu đã trả lời · Mở để xem hoặc sửa", project.analysis.missing_information.filter((_, i) => project.answers[i]?.trim()).length, project.analysis.missing_information.length)}>
             <div>
             <ClarificationConversation key={`${project.id}:${project.analysis.artifact_id}`}
               aiSuggestions={project.analysis.ai_suggestions ?? []}
@@ -819,7 +843,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               summary={project.analysis.summary} questions={project.analysis.missing_information} answers={project.answers}
               thinking={!!busy && operationTiming?.kind === "analyze"} confirmationKey={decisionKey} idea={project.idea} constraints={project.constraints} hasDraft={!!project.draft}
               retained={saved?.author_context?.clarifications.filter(item => item.input_index === null) ?? []}
-              confirmLabel={storyPlanActionLabel(!!project.draft)}
+              confirmLabel={storyPlanActionLabel(!!project.draft, language)}
               onAskMore={() => action("analyze")} onConfirm={() => action("plan", decisionKey)}
               onChange={(index, value) => setProject(current => {
                 if (!current) return current;
@@ -900,7 +924,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                 try {
                   const next=await persist();if(!next)return;
                   setSteps(items=>applyProgress(items,{stage:"prepare",status:"completed"}));
-                  accept(await streamProjectOperation(next,"scene-sketches",event=>setSteps(items=>applyProgress(items,event)),progressLanguage(next.response_language),input));
+                  accept(await streamProjectOperation(next,"scene-sketches",event=>setSteps(items=>applyProgress(items,event)),language,input));
                   setNotice("Đã giữ ảnh xem trước riêng; chưa thay ảnh đã chọn. Hãy đối chiếu nguồn rồi chọn giữ hoặc bỏ.");
                 } catch(caught){setOperationFailed(true);throw caught;}
                 finally{setOperationTiming(t=>t?{...t,finishedAt:performance.now()}:t);}
@@ -944,7 +968,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                   const next = await persist(); if (!next) return;
                   setSteps(items => applyProgress(items, { stage: "prepare", status: "completed" }));
                   const result = await streamProjectOperation(next, "scene-suggestions",
-                    event => setSteps(items => applyProgress(items, event)), progressLanguage(next.response_language), input);
+                    event => setSteps(items => applyProgress(items, event)), language, input);
                   accept(result); setNotice("Đã giữ đề xuất riêng. Hãy đọc, tự chỉnh rồi chọn dùng; cảnh đang viết chưa đổi.");
                 } catch (caught) {
                   setOperationFailed(true); setSteps(items => items.map(s => s.status === "active" ? { ...s, status: "failed" } : s));
@@ -1037,7 +1061,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               return run("Đang đọc cảnh đã lưu để góp ý…",async()=>{
                 try{const next=await persist();if(!next)return;
                   setSteps(items=>applyProgress(items,{stage:"prepare",status:"completed"}));
-                  accept(await streamProjectOperation(next,"screenplay-reviews",event=>setSteps(items=>applyProgress(items,event)),progressLanguage(next.response_language),input));
+                  accept(await streamProjectOperation(next,"screenplay-reviews",event=>setSteps(items=>applyProgress(items,event)),language,input));
                   setNotice("Đã lưu góp ý riêng. Trích dẫn khớp nguồn không xác nhận nhận xét đúng; bạn tự cân nhắc và sửa.");
                 }catch(caught){setOperationFailed(true);throw caught;}
                 finally{setOperationTiming(t=>t?{...t,finishedAt:performance.now()}:t);}
@@ -1061,7 +1085,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               return run("Đang viết thử một cảnh…",async()=>{
                 try{const next=await persist();if(!next)return;
                   setSteps(items=>applyProgress(items,{stage:"prepare",status:"completed"}));
-                  accept(await streamProjectOperation(next,"screenplay-proposals",event=>setSteps(items=>applyProgress(items,event)),progressLanguage(next.response_language),input));
+                  accept(await streamProjectOperation(next,"screenplay-proposals",event=>setSteps(items=>applyProgress(items,event)),language,input));
                   setNotice("Đã giữ phương án riêng; bản tác giả chưa thay. Đọc, chỉnh rồi tự chọn dùng hoặc bỏ.");
                 }catch(caught){setOperationFailed(true);throw caught;}
                 finally{setOperationTiming(t=>t?{...t,finishedAt:performance.now()}:t);}
@@ -1177,13 +1201,15 @@ function message(error: unknown) {
 }
 
 function PastAnswers({ questions, answers }: { questions: string[]; answers: string[] }) {
+  const tr = useLabels(navigationCopy);
   return <dl>{questions.map((question, index) => <div key={index}>
     <dt>{question}</dt>
-    <dd className="preserve-lines">{answers[index] || "Chưa trả lời"}</dd>
+    <dd className="preserve-lines">{answers[index] || tr("Chưa trả lời")}</dd>
   </div>)}</dl>;
 }
 
 function SampleProjectLink() {
+  const tr = useLabels(navigationCopy);
   return <a className="sample-project-link" href="/sample" target="_blank" rel="noopener"
-    aria-label="Xem dự án mẫu (mở trong thẻ mới)">Xem dự án mẫu</a>;
+    aria-label={tr("Xem dự án mẫu (mở trong thẻ mới)")}>{tr("Xem dự án mẫu")}</a>;
 }
