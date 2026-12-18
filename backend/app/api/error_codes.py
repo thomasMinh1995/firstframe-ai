@@ -42,7 +42,8 @@ def error_payload(error: HTTPException) -> dict:
         return {
             "code": "generated_language_mismatch",
             "detail": "Generated text does not match the requested language.",
-            "params": {"stage": cause.stage, "target": cause.target, "field": cause.field},
+            "params": {"stage": cause.stage, "target": cause.target, "field": cause.field,
+                       **({"scene": cause.scene} if cause.scene is not None else {})},
         }
     if error.status_code == 502 and isinstance(cause, ReviewEvidenceError):
         return {"code": cause.code, "detail": "Review evidence or advice is invalid."}

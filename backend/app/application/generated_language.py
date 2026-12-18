@@ -50,7 +50,8 @@ def classify(text: str) -> Signal:
 
 
 class GeneratedLanguageMismatch(MalformedProviderResponseError):
-    def __init__(self, stage: str, target: WritingLanguage, field: str):
+    def __init__(self, stage: str, target: WritingLanguage, field: str, scene: int | None = None):
+        self.scene = scene
         self.stage = stage
         self.target = target
         self.field = field
@@ -58,7 +59,7 @@ class GeneratedLanguageMismatch(MalformedProviderResponseError):
 
 
 def check_generated(target: WritingLanguage, stage: str, fields: dict[str, Iterable[str]], *,
-                    sources: Iterable[str] = ()) -> dict[str, Signal]:
+                    sources: Iterable[str] = (), scene: int | None = None) -> dict[str, Signal]:
     """Pass only new values grouped by role. Never pass serialized schemas or user fields."""
     if target not in {"vi", "en"}:
         raise ValueError("A resolved writing language is required.")
@@ -80,6 +81,9 @@ def check_generated(target: WritingLanguage, stage: str, fields: dict[str, Itera
             if not value or (field == "dialogue" and value.strip() in locked):
                 continue
             text = QUOTES.sub(remove_quote, value)
+            if stage == "scene_generation" and field == "action":
+                # Check beats separately only after excluding complete, verified quotations.
+                text = re.sub(r"(?<=[.!?])\s+", "\n", text)
             parts.extend(line for line in text.splitlines() if line.strip())
         signals = [classify(t) for t in parts]
         if len(parts) > 1:
@@ -89,6 +93,6 @@ def check_generated(target: WritingLanguage, stage: str, fields: dict[str, Itera
             if 1 < len(short) < len(parts):
                 signals.append(classify(" ".join(short)))
         if any(s not in {"unknown", target} for s in signals):
-            raise GeneratedLanguageMismatch(stage, target, field)
+            raise GeneratedLanguageMismatch(stage, target, field, scene)
         results[field] = target if target in signals else "unknown"
     return results
