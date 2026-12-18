@@ -37,7 +37,7 @@ import { OperationProgress } from "./OperationProgress";
 import {PlanCheckpointReader, PlanSourceChoices, type PlanReading} from "./PlanCheckpointReader";
 import { OnboardingTour, useOnboarding } from "./OnboardingTour";
 import { guideFacts } from "./guideRules";
-import { applyProgress, progressCopy, progressLanguage, type OperationStep } from "./progressState";
+import { applyProgress, progressCopy, type OperationStep } from "./progressState";
 import { storyPlanActionLabel, workspaceFallbackStage, workspaceStepLabels } from "./workspaceToolState";
 import { feedbackGuidance, sectionLabels } from "./storyLabels";
 import { responseLanguageLabels, type ResponseLanguage } from "./language";
@@ -79,7 +79,14 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     });
     return () => cancelAnimationFrame(frame);
   }, [readingGeneration]);
-  const [sketchProgress, setSketchProgress] = useState<ScreenplaySketchProgress | null>(null);
+  const [sketchStatus, setSketchProgress] = useState<(Omit<ScreenplaySketchProgress, "label"> & {
+    stage: string;
+  }) | null>(null);
+  const sketchProgress = sketchStatus && {...sketchStatus, label:
+    sketchStatus.stage === "starting" ? (en ? "Sketching from the screenplay…" : "Đang phác hình từ kịch bản…")
+    : sketchStatus.stage === "received" ? (en ? "Result received. Check the saved image." : "Đã nhận kết quả. Kiểm tra ảnh đã lưu.")
+    : sketchStatus.stage === "unknown" ? (en ? "Outcome unknown. Check before retrying." : "Chưa rõ kết quả. Hãy kiểm tra trước khi thử lại.")
+    : progressCopy[language].stages[sketchStatus.stage] ?? progressCopy[language].other};
   const sketchRequest = useRef<string | null>(null);
   useEffect(() => { streamEpoch.current++; sketchRequest.current = null; setPlanReading(null); setSketchProgress(null); }, [project?.id]);
   useEffect(() => () => { streamEpoch.current++; sketchRequest.current = null; }, []);
@@ -330,28 +337,27 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         throw new Error("Hãy kiểm tra lượt ảnh đang chờ hoặc giới hạn 20 lượt của dự án.");
       }
       prepared.source = source;
-      setSketchProgress({sceneId, receiving: true, label: "Đang phác hình từ kịch bản…"});
+      setSketchProgress({sceneId, receiving: true, stage: "starting"});
     });
     if (!current()) return;
     const source = prepared.source;
     if (!source) { sketchRequest.current = null; return; }
 
-    const language = progressLanguage(source.response_language);
     const labels: Record<string, string> = progressCopy[language].stages;
     try {
       const result = await streamProjectOperation(source, "screenplay-sketches", event => {
         if (current() && event.status === "active" && labels[event.stage]) {
-          setSketchProgress({sceneId, receiving: true, label: labels[event.stage]});
+          setSketchProgress({sceneId, receiving: true, stage: event.stage});
         }
       }, language, input);
       if (!current()) return;
       const sketch = result.screenplay_sketches?.find(item => item.id === input.request_id);
       if (sketch?.source.target_scene_id !== sceneId || sketch.source.source_revision !== source.revision
         || sketch.source.source_screenplay.id !== scriptId) throw new Error("Kết quả ảnh không khớp yêu cầu.");
-      setSketchProgress({sceneId, receiving: false, label: "Đã nhận kết quả. Kiểm tra ảnh đã lưu."});
+      setSketchProgress({sceneId, receiving: false, stage: "received"});
       await inspectScreenplaySketches();
-    } catch (caught) {
-      if (current()) setSketchProgress({sceneId, receiving: false, label: `Chưa rõ kết quả. ${message(caught)}`});
+    } catch {
+      if (current()) setSketchProgress({sceneId, receiving: false, stage: "unknown"});
     }
   }
 
@@ -380,7 +386,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         setSteps((items) => items.map((step) => step.stage === "prepare" ? { ...step, status: "completed" } : step));
         const result = await streamProjectOperation(next, kind, (event) => {
           if (current()) setSteps((items) => applyProgress(items, event));
-        }, progressLanguage(next.response_language), undefined, kind === "plan" ? event => {
+        }, language, undefined, kind === "plan" ? event => {
           if (!current()) return;
           receivedCheckpoint = true;
           setPlanReading({projectId: next.id, generation: event.project.plan_generations!.find(g => g.id === event.generation_id)!, status: "pending", open: true});
@@ -647,9 +653,11 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const operationProgress = !!steps.length && operationTiming && <details className="operation-details"
     open={operationTiming.finishedAt === null || operationFailed}
     data-progress-stage={`workspace-${operationTiming.kind === "analyze" ? "choices" : ["plan", "review"].includes(operationTiming.kind) ? "draft" : operationTiming.kind.startsWith("scene-") ? "outline" : "script"}`}>
-    <summary>{operationTiming.finishedAt === null ? "Đang xử lý…" : operationFailed ? "Xem lỗi và phần đã giữ" : "Xem tiến trình lần vừa hoàn tất"}</summary>
+    <summary>{en
+      ? operationTiming.finishedAt === null ? "Working…" : operationFailed ? "See the error and saved work" : "See the last operation"
+      : operationTiming.finishedAt === null ? "Đang xử lý…" : operationFailed ? "Xem lỗi và phần đã giữ" : "Xem tiến trình lần vừa hoàn tất"}</summary>
     <OperationProgress steps={steps} failed={operationFailed}
-      timing={operationTiming} dirty={dirty} language={progressLanguage(project?.response_language ?? "auto")} reading={!!visiblePlanReading} />
+      timing={operationTiming} dirty={dirty} language={language} reading={!!visiblePlanReading} />
   </details>;
 
   return (
@@ -739,9 +747,9 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             <p>{project.title}</p>
           </details>
           {(planning || reviewFailed) && <div className="save-plan-progress">
-            {reviewFailed ? <p role="alert">Chưa có góp ý hợp lệ</p> : <p role="status">Đang tạo Story plan</p>}
+            {reviewFailed ? <p role="alert">{en ? "No valid feedback yet" : "Chưa có góp ý hợp lệ"}</p> : <p role="status">{en ? "Creating the story plan" : "Đang tạo Story plan"}</p>}
             <button type="button" id="view-plan-progress" className="secondary" aria-controls="workspace-operation"
-              onClick={() => openWorkspaceTarget("workspace-operation")}>Xem tiến độ</button>
+              onClick={() => openWorkspaceTarget("workspace-operation")}>{en ? "View progress" : "Xem tiến độ"}</button>
           </div>}
           {error && error !== saveError && <p id="workspace-error" tabIndex={-1} className="error" role="alert">{displayError}</p>}
           {error && languageSelectionRequired && <button type="button" className="secondary"
@@ -903,7 +911,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                 try {
                   const next=await persist();if(!next)return;
                   setSteps(items=>applyProgress(items,{stage:"prepare",status:"completed"}));
-                  accept(await streamProjectOperation(next,"scene-sketches",event=>setSteps(items=>applyProgress(items,event)),progressLanguage(next.response_language),input));
+                  accept(await streamProjectOperation(next,"scene-sketches",event=>setSteps(items=>applyProgress(items,event)),language,input));
                   setNotice("Đã giữ ảnh xem trước riêng; chưa thay ảnh đã chọn. Hãy đối chiếu nguồn rồi chọn giữ hoặc bỏ.");
                 } catch(caught){setOperationFailed(true);throw caught;}
                 finally{setOperationTiming(t=>t?{...t,finishedAt:performance.now()}:t);}
@@ -947,7 +955,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                   const next = await persist(); if (!next) return;
                   setSteps(items => applyProgress(items, { stage: "prepare", status: "completed" }));
                   const result = await streamProjectOperation(next, "scene-suggestions",
-                    event => setSteps(items => applyProgress(items, event)), progressLanguage(next.response_language), input);
+                    event => setSteps(items => applyProgress(items, event)), language, input);
                   accept(result); setNotice("Đã giữ đề xuất riêng. Hãy đọc, tự chỉnh rồi chọn dùng; cảnh đang viết chưa đổi.");
                 } catch (caught) {
                   setOperationFailed(true); setSteps(items => items.map(s => s.status === "active" ? { ...s, status: "failed" } : s));
@@ -1040,7 +1048,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               return run("Đang đọc cảnh đã lưu để góp ý…",async()=>{
                 try{const next=await persist();if(!next)return;
                   setSteps(items=>applyProgress(items,{stage:"prepare",status:"completed"}));
-                  accept(await streamProjectOperation(next,"screenplay-reviews",event=>setSteps(items=>applyProgress(items,event)),progressLanguage(next.response_language),input));
+                  accept(await streamProjectOperation(next,"screenplay-reviews",event=>setSteps(items=>applyProgress(items,event)),language,input));
                   setNotice("Đã lưu góp ý riêng. Trích dẫn khớp nguồn không xác nhận nhận xét đúng; bạn tự cân nhắc và sửa.");
                 }catch(caught){setOperationFailed(true);throw caught;}
                 finally{setOperationTiming(t=>t?{...t,finishedAt:performance.now()}:t);}
@@ -1064,7 +1072,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               return run("Đang viết thử một cảnh…",async()=>{
                 try{const next=await persist();if(!next)return;
                   setSteps(items=>applyProgress(items,{stage:"prepare",status:"completed"}));
-                  accept(await streamProjectOperation(next,"screenplay-proposals",event=>setSteps(items=>applyProgress(items,event)),progressLanguage(next.response_language),input));
+                  accept(await streamProjectOperation(next,"screenplay-proposals",event=>setSteps(items=>applyProgress(items,event)),language,input));
                   setNotice("Đã giữ phương án riêng; bản tác giả chưa thay. Đọc, chỉnh rồi tự chọn dùng hoặc bỏ.");
                 }catch(caught){setOperationFailed(true);throw caught;}
                 finally{setOperationTiming(t=>t?{...t,finishedAt:performance.now()}:t);}

@@ -68,6 +68,25 @@ async function workspace(browser, width) {
   assert.equal(writes()[0].body.title,p.title);
   assert.equal(writes()[0].body.idea,p.idea);
   assert.deepEqual(writes()[0].body.constraints,["Thời lượng mục tiêu: 240 giây."]);
+  const trigger = page.locator('[data-tour-action="analyze"]');
+  await reveal(page,trigger);
+  let finish;
+  mock.hold = new Promise(resolve=>{finish=resolve});
+  await trigger.click();
+  const operation = page.locator("#workspace-operation");
+  await operation.waitFor({state:"attached"});
+  await operation.evaluate(node=>{window.originalProgress=node});
+  await ui.selectOption("en");
+  const title = await operation.getAttribute("aria-label");
+  finish();
+  assert.equal(title,"Operation progress");
+  await page.waitForFunction(()=>document.querySelector("#workspace-operation")?.querySelector("h2")?.textContent==="Completed and saved");
+  assert.ok(await operation.evaluate(node=>node===window.originalProgress));
+  assert.equal(writes().filter(call=>call.method==="POST").length,1);
+  assert.equal(mock.projects[0].response_language,"vi");
+  await ui.selectOption("vi");
+  assert.equal(await operation.getAttribute("aria-label"),"Tiến trình xử lý");
+  assert.equal(writes().length,2);
   await close();
 }
 
