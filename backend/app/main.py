@@ -3,6 +3,10 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException
+
+from app.api.error_codes import http_error, validation_error
 from app.api.routes.draft_runs import router as draft_runs_router, lifespan as draft_lifespan
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware import Middleware
@@ -46,6 +50,8 @@ def create_app() -> FastAPI:
         description="Backend foundation for the FirstFrame AI Creative Reasoning Harness.",
         version="0.1.0",
     )
+    app.add_exception_handler(HTTPException, http_error)
+    app.add_exception_handler(RequestValidationError, validation_error)
     app.state.ai_request_quota = AIRequestQuota()
     app.add_middleware(AuthenticationMiddleware)
     app.add_middleware(
@@ -54,7 +60,7 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
-        expose_headers=["Content-Disposition", "Retry-After", TRACE_ID_HEADER],
+        expose_headers=["Content-Disposition", "Retry-After", "X-FirstFrame-Error", TRACE_ID_HEADER],
     )
     app.include_router(auth_router)
     app.include_router(draft_runs_router)

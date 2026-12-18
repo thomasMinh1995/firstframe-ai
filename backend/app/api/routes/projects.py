@@ -49,6 +49,7 @@ from app.application.scene_suggestions import PROMPT_VERSION, suggest_scenes
 from app.application.provenance import attribute_edits, scene_fields, draft_fields, ai_draft
 from app.infrastructure.provider_factory import create_provider
 from app.application.clarification import MAX_CHOICES, conversation_questions
+from app.api.error_codes import error_payload
 from app.application.language import LanguageSelectionRequired, resolve_response_language
 from app.application.progress import checkpoint_listener, progress_listener, report_progress, progress_step
 from app.application.project_store import ProjectConflict, ProjectNotFound, ProjectStore
@@ -98,13 +99,10 @@ def project_stream(action, *, checkpoints: bool = False, trace_id: str | None = 
             result = action()
             publish({"type": "result", "project": result.model_dump(mode="json")})
         except HTTPException as error:
-            event = {"type": "error", "detail": error.detail}
-            if isinstance(error.__cause__, LanguageSelectionRequired):
-                event["code"] = "response_language_required"
-            publish(event)
+            publish({"type": "error", **error_payload(error)})
         except Exception:
             logging.getLogger(__name__).exception("Streamed project operation failed")
-            publish({"type": "error", "detail": "Không hoàn tất được thao tác. Hãy mở lại dự án để kiểm tra nội dung đã lưu."})
+            publish({"type": "error", "code": "request_failed", "detail": "Không hoàn tất được thao tác. Hãy mở lại dự án để kiểm tra nội dung đã lưu."})
         finally:
             checkpoint_listener.reset(checkpoint_token)
             progress_listener.reset(token)
