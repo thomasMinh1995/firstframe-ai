@@ -1,0 +1,308 @@
+"""Measure fixed bilingual journeys outside CI. Only --mode live calls local Ollama."""
+import argparse
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from contextlib import ExitStack
+from pathlib import Path
+from unittest.mock import patch
+from uuid import uuid4
+
+ROOT = Path(__file__).resolve().parents[2]
+SAMPLES = ROOT / "docs/evaluations/writing-language/cases.json"
+MODEL = "qwen2.5:3b"
+DIGEST = "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b"
+sys.path.insert(0, str(ROOT / "backend"))
+
+
+def cases():
+    paragraphs = (ROOT / "README.md").read_text().split("\n\n")
+    for source, prefix in [("vi", "Mẹ nhắc muốn ăn vải"), ("en", "Huy’s mother mentions")]:
+        yield dict(id=f"B0-{source}", source=source, target="en", route="diagnostic",
+                   idea=next(p for p in paragraphs if p.startswith(prefix)))
+    if hashlib.sha256(SAMPLES.read_bytes()).hexdigest() != "c7d1731cd4d054309d6ae934ce8d88e6ff18127d172a188bd2f53da725a2f651":
+        raise ValueError("Verify the frozen sample set before continuing")
+    for key, sample in json.loads(SAMPLES.read_text()).items():
+        for source in ("vi", "en"):
+            for target in ("vi", "en"):
+                yield dict(id=f"{key}-{source}-{target}", source=source, target=target,
+                           route=sample["route"], idea=sample[source])
+
+
+def save(file, data):
+    file.write_text(json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def words(data):
+    if isinstance(data, dict):
+        for key, value in data.items():
+            if key not in {"quote", "source", "decision_quote", "speaker", "expected", "id", "kind"}:
+                yield from words(value)
+    elif isinstance(data, list):
+        for item in data:
+            yield from words(item)
+    elif isinstance(data, str):
+        yield from re.findall(r"[^\W\d_]+", data.casefold())
+
+
+def hints(output):
+    # Descriptive counts for readers, never an acceptance test.
+    from app.application.language import EN_WORDS, VI_WORDS
+    tokens = list(words(output))
+    return {key: sum(w in vocab for w in tokens) for key, vocab in [("vi", VI_WORDS), ("en", EN_WORDS)]}
+
+
+def chain(error):
+    result = []
+    while error and len(result) < 5:
+        result.append([type(error).__name__, str(error)[:400]])
+        error = error.__cause__
+    return result
+
+
+class Capture:
+    def __init__(self, report, folder, replay):
+        from app.infrastructure.ollama_provider import OllamaProvider, OllamaProviderConfig
+        self.report, self.folder, self.replay = report, folder, replay
+        self.model = OllamaProvider(OllamaProviderConfig(MODEL))
+        self.metadata = self.model.metadata
+
+    def request_structured(self, request):
+        from app.application.ai_provider import ProviderTimeoutError, StructuredResult, MalformedProviderResponseError
+        n = len(self.report["steps"])
+        if n >= self.report["budget"]:
+            self.report["budget_reached"] = True
+            raise ProviderTimeoutError("Journey budget reached")
+        step = dict(stage=request.stage, prompt=request.prompt_name, variant=request.prompt_variant,
+                    instructions=hashlib.sha256(request.instructions.encode()).hexdigest(),
+                    schema=request.response_model.__name__, timeout=request.timeout_seconds)
+        self.report["steps"].append(step)
+        now = time.monotonic()
+        raw = {}
+        try:
+            if self.report["mode"] == "live":
+                self.report["real_calls"] += 1
+                result = self.model.request_structured(request)
+            elif self.replay:
+                old = json.loads((self.replay / f"step-{n}.json").read_text())
+                if (old["stage"], old["schema"]) != (request.stage, step["schema"]) or "output" not in old:
+                    raise MalformedProviderResponseError("Replay mismatch or missing output")
+                result = StructuredResult(request.response_model.model_validate(old["output"]), "replay")
+            else:
+                # A deliberately incomplete journey tests accounting for missing stages.
+                if request.stage != "reasoning":
+                    raise ProviderTimeoutError("Simulated interruption after analysis")
+                result = StructuredResult(request.response_model(summary="The author keeps the ending open."), "fake")
+            output = result.output.model_dump(mode="json")
+            raw.update(output=output, raw=result.raw_output)
+            step.update(model=result.model, language_evidence=hints(output))
+            return result
+        except Exception as error:
+            step["error"] = type(error).__name__
+            raw.update(error_chain=chain(error), raw=getattr(error, "raw_output", None))
+            raise
+        finally:
+            step["seconds"] = round(time.monotonic() - now, 3)
+            save(self.folder / f"step-{n}.json", {**step, **raw, "input": request.input_text,
+                                                  "instructions_text": request.instructions})
+
+
+def uid():
+    return str(uuid4())
+
+
+def journey(client, case, report, folder):
+    p = client.post("/api/projects").json()
+    base = "/api/projects/" + p["id"]
+
+    def request(path, body=None, method="POST"):
+        result = client.request(method, base + path, json=body)
+        report["http"].append([method, path, result.status_code])
+        if not result.is_success:
+            save(folder / "error.json", result.json())
+            raise RuntimeError(f"{method} {path} HTTP {result.status_code}")
+        return result.json()
+
+    def post(path, **values):
+        return request(path, dict(revision=p["revision"], **values))
+
+    def update(**changes):
+        fields = ("title", "idea", "constraints", "answers", "draft", "response_language", "revision")
+        return request("", {**{key: p[key] for key in fields}, **changes}, "PUT")
+
+    def propose(scene, **options):
+        nonlocal p
+        rid = uid()
+        p = post("/screenplay-proposals", request_id=rid, target_scene_id=scene["id"], **options)
+        if p["screenplay_proposals"][-1]["status"] != "ready":
+            raise RuntimeError("No ready preview")
+        p = post(f"/screenplay-proposals/{rid}/apply")
+
+    try:
+        p = update(idea=case["idea"], response_language=case["target"])
+        if case["route"] == "draft":
+            rid = uid()
+            url = "/draft-runs/" + rid
+            post("/draft-runs", request_id=rid)
+            run = request(url, method="GET")
+            if run["status"] == "needs_input":
+                candidate = request(url + "/candidate", method="GET")
+                request(url + "/continue", dict(candidate_revision=candidate["revision"],
+                                                answers=[""] * len(candidate["project"]["answers"])))
+                run = request(url, method="GET")
+            candidate = request(url + "/candidate", method="GET")
+            save(folder / "draft.json", [run, candidate])
+            reviews = [i for i in run["workflow_items"] if i["kind"] in ("plan_review", "review")]
+            plan = next((item for item in reviews if item["kind"] == "plan_review"), {})
+            report["critic"] = plan.get("status")
+            report["review_status"] = [item["status"] for item in reviews]
+            report.update(run=run["status"], review_error=run["review_error"],
+                          checkpoint=bool(candidate["project"]["draft"]))
+            if run["status"] != "ready":
+                raise RuntimeError(run.get("error") or run["status"])
+            p = post(url + "/adopt", candidate_revision=candidate["revision"])
+        else:
+            p = post("/analyze")
+            p = post("/plan")
+            generation = p["plan_generations"][-1]
+            report.update(checkpoint=bool(generation["draft"]), critic=generation["critic_status"])
+            p = post("/scene-outline")
+            if case["route"] == "diagnostic":
+                vi = case["source"] == "vi"
+                scenes = [dict(id=uid(), title="Bếp" if vi else "Kitchen",
+                               characters="Huy, Mẹ" if vi else "Huy, Mother",
+                               action="Huy đặt vải lên bàn. Mẹ thấy vết hằn trên tay cậu và kéo ghế lại gần."
+                               if vi else "Huy sets the lychees on the table. His mother notices the marks on his hands and pulls up a chair.")]
+                choice = {}
+            else:
+                p = post("/scene-suggestions", mode="list", request_id=uid())
+                proposal = p["scene_proposals"][-1]
+                scenes = proposal["scenes"]
+                choice = dict(scene_proposal_id=proposal["id"])
+            outline = p["scene_outline"]
+            p = update(scene_outline=dict(id=outline["id"], version=outline["version"], scenes=scenes), **choice)
+            p = post("/screenplay", request_id=uid())
+            if case["route"] == "diagnostic":
+                post("/screenplay-proposals", request_id=uid(), target_scene_id=p["screenplay"]["scenes"][0]["id"],
+                     instructions="Mẹ mời Huy ngồi ăn vải cùng." if vi else "Mother invites Huy to sit down and share the lychees.")
+                return
+            for scene in p["screenplay"]["scenes"]:
+                propose(scene)
+                p = post("/screenplay-reviews", request_id=uid(), target_scene_id=scene["id"])
+        if not case["id"].startswith("H1-"):
+            for scene in p["screenplay"]["scenes"]:
+                line = next((b for b in scene["blocks"] if b["kind"] == "dialogue" and b["text"] not in case["idea"]), None)
+                if line:
+                    propose(scene, scope="blocks", dialogue_only=True, block_ids=[line["id"]],
+                            instructions="Nói ngắn hơn." if case["source"] == "vi" else "Make this line shorter.")
+                    p = post("/screenplay-reviews", request_id=uid(), target_scene_id=scene["id"])
+                    report["dialogue"] = "revised"
+                    break
+            else:
+                report["dialogue"] = "none_unlocked"
+    finally:
+        current = client.get(base).json()
+        save(folder / "project.json", current)
+        if current.get("plan_generations"):
+            last = current["plan_generations"][-1]
+            report.update(checkpoint=bool(last["draft"]), critic=last["critic_status"])
+
+
+def run(case, folder, mode, budget, replay=None):
+    if not 1 <= budget <= 32 or mode not in {"live", "fake", "replay"} or (mode == "replay") != bool(replay):
+        raise ValueError("Invalid mode, input directory or call limit")
+    if mode == "live" and (folder.resolve().is_relative_to(ROOT) or not (ROOT / ".git").exists()):
+        raise ValueError("Use a Git checkout and an external results directory")
+    if case not in list(cases()):
+        raise ValueError("Use only frozen public cases")
+    folder.mkdir(mode=0o700, parents=True, exist_ok=False)
+    started = time.monotonic()
+    report = dict(id=case["id"], source=case["source"], target=case["target"], route=case["route"],
+                  budget=budget, mode=mode, model=MODEL if mode == "live" else mode, seed=None,
+                  real_calls=0, steps=[], http=[], critic=None, error=None, checkpoint=False,
+                  complete=False, quality="unscored", seconds_target=None,
+                  samples_sha256=hashlib.sha256(SAMPLES.read_bytes()).hexdigest())
+    if replay:
+        original = json.loads((replay / "report.json").read_text())
+        if original["id"] != case["id"] or original["samples_sha256"] != report["samples_sha256"]:
+            raise ValueError("Wrong replay case")
+    if (ROOT / ".git").exists():
+        report["sha"] = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    with ExitStack() as stack:
+        data = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="firstframe-language-")))
+        stack.enter_context(patch.dict(os.environ, dict(AUTH_MODE="local", DATASET_DIR=str(data / "dataset"),
+                            FIRSTFRAME_ENV="local", PYTHON_DOTENV_DISABLED="1", AI_PROVIDER="ollama"), clear=True))
+        from fastapi.testclient import TestClient
+        from app.api.routes import projects, draft_runs, screenplays, screenplay_reviews
+        from app.application import draft_workflow, workflow
+        from app.application.project_store import ProjectStore
+        from app.main import create_app
+
+        provider = Capture(report, folder, replay)
+        providers = [provider] * 4
+        report["config"] = draft_workflow.configuration(providers)
+        report["runner"] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+        db = data / "projects.sqlite3"
+        stack.enter_context(patch.object(projects, "get_project_store", lambda: ProjectStore(db)))
+        stack.enter_context(patch.object(draft_workflow, "launch", draft_workflow.execute))
+        stack.enter_context(patch.object(draft_runs, "providers", lambda: providers))
+        for module, name in [(workflow, "create_provider"), (projects, "get_scene_provider"),
+                             (screenplays, "get_screenplay_provider"), (screenplay_reviews, "get_review_provider")]:
+            stack.enter_context(patch.object(module, name, lambda: provider))
+        trace = projects.trace_step
+
+        def record(stage, *args, **kwargs):
+            if stage == "plan_critic_failed" and kwargs.get("error"):
+                save(folder / "critic.json", chain(kwargs["error"]))
+                report["critic_error"] = type(kwargs["error"]).__name__
+            return trace(stage, *args, **kwargs)
+
+        stack.enter_context(patch.object(projects, "trace_step", record))
+        try:
+            if mode == "live":
+                import httpx
+                with httpx.Client(base_url="http://127.0.0.1:11434", trust_env=False) as local:
+                    report["provider_version"] = local.get("/api/version").json()["version"]
+                    report["digest"] = next(item["digest"] for item in local.get("/api/tags").json()["models"]
+                                            if item["name"] == MODEL)
+                if report["digest"] != DIGEST:
+                    raise RuntimeError("Model version changed")
+            with TestClient(create_app()) as client:
+                journey(client, case, report, folder)
+            report["complete"] = not (report.get("review_error") or report["critic"] not in {"reviewed", "completed"}
+                                      or any(s != "completed" for s in report.get("review_status", []))
+                                      or report.get("budget_reached"))
+        except Exception as error:
+            report["error"] = type(error).__name__
+            save(folder / "exception.json", chain(error))
+        report.update(calls=len(report["steps"]), seconds=round(time.monotonic() - started, 3))
+        save(folder / "report.json", report)
+        return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mode", required=True, choices=("fake", "replay", "live"))
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--case", choices=[c["id"] for c in cases()] + ["all", "diagnostic", "matrix"], required=True)
+    parser.add_argument("--max-calls", type=int, required=True, choices=range(1, 33))
+    parser.add_argument("--replay", type=Path)
+    args = parser.parse_args()
+    if args.out.resolve().is_relative_to(ROOT) or (args.mode == "replay") != bool(args.replay):
+        parser.error("Use a new directory outside the repository. Only replay needs --replay.")
+    args.out.mkdir(mode=0o700, parents=True, exist_ok=False)
+    for case in cases():
+        group = "diagnostic" if case["route"] == "diagnostic" else "matrix"
+        if args.case in {"all", group, case["id"]}:
+            run(case, args.out / case["id"], args.mode, args.max_calls,
+                args.replay / case["id"] if args.replay else None)
+            print(case["id"], flush=True)
+
+
+if __name__ == "__main__":
+    main()
