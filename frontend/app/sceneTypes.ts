@@ -1,3 +1,4 @@
+import type { WritingLanguage } from "./language";
 import type { AuthorContext, StoryDraft } from "./projectsApi";
 import type { Screenplay } from "./screenplayTypes";
 
@@ -30,6 +31,7 @@ export function emptyScene(): Scene {
 export type SceneSuggestionInput = { request_id: string; mode: "list" | "append" | "develop" | "staging";
   target_scene_id: string | null; instructions: string };
 export type SceneProposal = {
+  target_language?: WritingLanguage;
   id: string; created_at: string; source_revision: number; source_content: string; source_outline: SceneOutline;
   mode: SceneSuggestionInput["mode"]; target_scene_id: string | null; instructions: string;
   status: "pending" | "ready" | "failed" | "applied" | "discarded";

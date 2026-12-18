@@ -28,7 +28,7 @@ export function storySourceChanges(project: Project, source: SceneOutline["sourc
   if (!sameOrder(project.constraints ?? [], source.context.constraints))
     brief("constraints", sourceText("Chất liệu · Điều muốn giữ"), sourceText("Mở điều muốn giữ trong Chất liệu"));
   if (project.response_language && project.response_language !== source.response_language)
-    brief("response-language", sourceText("Chất liệu · Ngôn ngữ đầu ra"), sourceText("Mở ngôn ngữ đầu ra"));
+    brief("response-language", sourceText("Chất liệu · Ngôn ngữ sáng tác"), sourceText("Mở ngôn ngữ sáng tác"));
 
   if (project.author_context || project.analysis) {
     const previous = savedQuestions(source.context);

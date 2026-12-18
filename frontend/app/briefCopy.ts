@@ -16,7 +16,7 @@ export const briefCopy = {
   "Tên dự án": "Project title",
   "Ngôn ngữ sáng tác": "Writing language",
   "Về ngôn ngữ sáng tác": "About writing language",
-  "Nếu ý tưởng quá ngắn hoặc chưa rõ tiếng, hãy chọn tiếng Việt hoặc tiếng Anh. Lựa chọn áp dụng cho lần làm rõ và lập khung tiếp theo. Cảnh viết từ dàn cảnh cũ có thể vẫn theo tiếng của nguồn. Đổi lựa chọn không tự dịch hay gọi Firstframe.": "Vietnamese and English are supported. For a short or ambiguous idea, select a language. It applies to new clarification and planning requests. Existing outlines can still determine the language of a scene. Changing this preference does not translate your work or send a request to Firstframe.",
+  "Chọn tiếng Việt hoặc tiếng Anh để dùng cho mọi yêu cầu mới. Khi tự nhận diện, Firstframe dựa vào ý tưởng hiện tại, riêng khi làm việc với cảnh sẽ dựa vào ý tưởng của bản nguồn. Lượt tạo nháp đang chạy giữ tiếng đã chọn lúc bắt đầu.": "Select Vietnamese or English for all new requests. Automatic uses your current idea. Existing outlines and screenplays use their original idea in Automatic mode. A draft in progress keeps its starting language.",
   "Ý đồ và lựa chọn đã lưu": "Saved intent and choices",
   "Có thay đổi chưa lưu": "Unsaved changes",
   "Đã đủ thông tin để tiếp tục.": "You have enough information to continue.",

@@ -76,14 +76,15 @@ async function checkClarificationLanguageRecovery() {
         await analyze.press('Enter');
         const error = page.locator('.save-toolbar').getByRole('alert').filter({ hasText: 'Chưa xác định chắc chắn ngôn ngữ' });
         await error.waitFor();
-        const recover = page.locator('.save-toolbar').getByRole('button', { name: 'Chọn ngôn ngữ đầu ra', exact: true });
+        const recover = page.locator('.save-toolbar').getByRole('button', { name: await page.locator('#ui-language').count() ? 'Chọn ngôn ngữ sáng tác' : 'Chọn ngôn ngữ đầu ra', exact: true });
         assert.equal(await recover.count(), 1, 'A language selection error must offer direct recovery');
         await recover.press('Enter');
         await page.waitForFunction(() => {
           const choice = document.querySelector('#response-language');
           if (choice !== document.activeElement || !choice.closest('details')?.open) return false;
           const rect = choice.getBoundingClientRect();
-          return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === choice;
+          return [rect.top + 4, rect.top + rect.height / 2, rect.bottom - 4].every(y =>
+            document.elementFromPoint(rect.left + rect.width / 2, y) === choice);
         });
         assert.equal(await page.locator('#idea').inputValue(), idea);
         const calls = async () => (await (await context.request.get(api + '/__test/state')).json())

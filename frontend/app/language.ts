@@ -1,5 +1,13 @@
 export type UiLanguage = "en" | "vi";
 export type ResponseLanguage = "auto" | "vi" | "en";
+export type WritingLanguage = Exclude<ResponseLanguage, "auto">;
+export type WritingTargets = Record<"project" | "outline" | "screenplay", WritingLanguage | null>;
+export function isWritingLanguage(value: unknown): value is WritingLanguage {
+  return value === "vi" || value === "en";
+}
+export const validTarget = (code: unknown) => code === undefined || isWritingLanguage(code);
+export const validChoice = (code: unknown) => code === "auto" || isWritingLanguage(code);
+
 export const responseLanguageLabels: Record<ResponseLanguage, string> = {
   auto: "Tự nhận diện (Việt / Anh)", vi: "Tiếng Việt", en: "Tiếng Anh",
 };
