@@ -7,6 +7,7 @@ let slots, cursor, effects, changed;
 const same = (a, b) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
 const hooks = {
   ...React,
+  useContext: () => ({ language: "vi" }),
   useId: () => 'qa-editor',
   useState(initial) {
     const index = cursor++;
