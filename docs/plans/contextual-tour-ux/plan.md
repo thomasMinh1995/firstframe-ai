@@ -1,7 +1,7 @@
 # Hướng dẫn sử dụng giai đoạn 1 · sửa trải nghiệm tour
 
-[Issue #518](https://github.com/thomasMinh1995/firstframe-ai/issues/518) · `fix/contextual-tour-ux` → `dev` · nền PR `d48142e2b1c8f72a9e6d7eb1f48b4e26e240726a`.
-Một PR độc lập, dự kiến 380–450 dòng thêm và xóa sau tích hợp song ngữ, tối đa 499. Giữ nguyên bảy bước, dữ liệu dự án và quyền chủ động của tác giả.
+[Issue #518](https://github.com/thomasMinh1995/firstframe-ai/issues/518) · `fix/contextual-tour-ux` → `dev` · nền ban đầu `d48142e2b1c8f72a9e6d7eb1f48b4e26e240726a`.
+Một PR độc lập, tối đa 499 dòng thêm và xóa. Giữ nguyên bảy bước, dữ liệu dự án và quyền chủ động của tác giả.
 
 ## Rà soát trước squash
 
@@ -29,4 +29,6 @@ Một PR độc lập, dự kiến 380–450 dòng thêm và xóa sau tích hợ
 - Chrome với Google và API giả lập, dùng thêm mẫu Lá thư từ fixture đăng nhập. Ở 1470 × 780, 1470 × 960, 390 × 844, 320 × 640 và 320 × 260, vùng sáng bước 7 chứa trạng thái và tùy chọn lưu. Không bị thẻ che hoặc tràn ngang, kể cả khi bật bộ chọn ngôn ngữ. Ở 390 × 844 trước sửa, thẻ che cả hai điều khiển.
 - Đi từ Bot tới bước 7 bằng Tab, Shift+Tab, Enter và Space. Thứ tự đúng, viền rõ, đóng bằng Escape, hoàn tất trả tiêu điểm về trạng thái lưu. Tương phản trên nền thực ở 390 px đạt 5,95∶1 cho thông báo, 6,80∶1 cho hướng dẫn, 9,84∶1 cho nút chính hoạt động và ít nhất 5,66∶1 cho hai viền tiêu điểm đã đo.
 - Chuỗi kiểm frontend đạt với 42 bộ test. Kiểm tra thêm Bot ngữ cảnh, thư viện, đọc góp ý, đăng nhập mô phỏng, chuyển ngôn ngữ và 52 ca kịch bản mobile. Đã kiểm thêm thao tác thử lại với lỗi chọn ngôn ngữ và giới hạn lượt gọi theo #524.
-- [PR nháp #525](https://github.com/thomasMinh1995/firstframe-ai/pull/525) giữ nguyên sáu tệp trong phạm vi #518. Trạng thái CI theo từng SHA có trong [danh sách kiểm tra](https://github.com/thomasMinh1995/firstframe-ai/pull/525/checks). Chưa squash vào `dev`.
+- Tích hợp bản dịch ở #539, #541 và #543 đến `e3826e20c3c7aca3f39dd91de6de4ec630a26723`. Ở `583d39c`, bộ test tiếng Anh bắt được lỗi bước 2 mời làm rõ lại sau khi đã có kết quả. Dùng cùng nhãn dịch với Workspace và kiểm tra cả lời nhắc khi tạm dừng.
+- Đã chạy lại chuỗi kiểm frontend và 52/52 ca mobile. Tour đạt 21/21 khi bật và 21/21 khi tắt bộ chọn ngôn ngữ. Đổi tiếng, tải lại và tiếp tục đúng bước, giữ tiếng sáng tác và số lượt ghi. Kiểm thêm năm trạng thái lượt tạo nháp ở cả hai tiếng và đi đủ bảy bước bằng bàn phím tiếng Anh ở 320 × 260, 390 × 844 và 1470 × 780.
+- [PR #525](https://github.com/thomasMinh1995/firstframe-ai/pull/525) ghi nhận SHA của nhánh sửa và commit squash khi hợp nhất. Xem [kết quả CI](https://github.com/thomasMinh1995/firstframe-ai/pull/525/checks) theo từng SHA.

@@ -1,4 +1,5 @@
 "use client";
+import { planCopy } from "./planCopy";
 import { briefCopy } from "./briefCopy";
 import { navigationCopy } from "./navigationCopy";
 import { useLabels } from "./UiLanguage";
@@ -42,7 +43,7 @@ import { OnboardingTour, useOnboarding } from "./OnboardingTour";
 import { guideFacts } from "./guideRules";
 import { applyProgress, progressCopy, type OperationStep } from "./progressState";
 import { storyPlanActionLabel, workspaceFallbackStage, workspaceNextStep, stepsFor } from "./workspaceToolState";
-import { feedbackGuidance, sectionLabels } from "./storyLabels";
+import { feedbackGuidance, sectionNames } from "./storyLabels";
 import { writingLanguageNames, responseLanguageLabels, type ResponseLanguage } from "./language";
 import type { EvaluationFinding, RevisionNote } from "./apiClient";
 import {
@@ -51,6 +52,7 @@ import {
 } from "./projectsApi";
 
 export default function Workspace({ library = false }: { library?: boolean }) {
+  const planText = useLabels(planCopy);
   const briefText = useLabels(briefCopy);
   const tr = useLabels(navigationCopy);
   const router = useRouter();
@@ -63,6 +65,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const language = useUiLanguage();
   const en = language === "en";
   const workspaceStepLabels = stepsFor(language);
+  const sectionLabels = sectionNames(language);
   const {project, saved, saving, error: saveError, problem: saveProblem, autosave} = useProjectAutosave(!busy && !library);
   const {setProject, setSaved} = autosave;
   const operation = useRef(false);
@@ -562,17 +565,17 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   }
 
   const proposals = project && <>
-        {!!project.plan_generations?.length && <section className="panel version-history" aria-label="Các bản do AI tạo">
-          <h2>Các bản do AI tạo</h2>
-          <p>Đọc đề xuất và ý đồ đi cùng. Khi bạn chọn dùng, đề xuất trở thành bản đang viết.</p>
+        {!!project.plan_generations?.length && <section className="panel version-history" aria-label={planText("Các bản do AI tạo")}>
+          <h2>{planText("Các bản do AI tạo")}</h2>
+          <p>{planText("Đọc đề xuất và ý đồ đi cùng. Khi bạn chọn dùng, đề xuất trở thành bản đang viết.")}</p>
           {[...project.plan_generations].reverse().filter(g => g.id !== visiblePlanReading?.generation.id).map(generation => <details key={generation.id}>
-            <summary>{generation.draft.title} · {generation.applied_revision === null ? "Bản đề xuất" : "Đã dùng làm bản nháp"}
-              {generation.critic_status === "pending" ? " · Đang góp ý"
-                : generation.critic_status !== "reviewed" || !generation.feedback_source ? " · Chưa có góp ý hợp lệ" : " · Có góp ý riêng"}</summary>
-            <p className="storage-note preserve-lines">Lượt tạo {generation.id} · nguồn revision {generation.source_revision}.
-              {generation.applied_revision !== null && ` Đã nhận tại revision ${generation.applied_revision}. Bản đang viết có thể đã được sửa hoặc review sau đó.`}</p>
+            <summary>{generation.draft.title} · {generation.applied_revision === null ? planText("Bản đề xuất") : planText("Đã dùng làm bản nháp")}
+              {generation.critic_status === "pending" ? (" " + planText("· Đang góp ý"))
+                : generation.critic_status !== "reviewed" || !generation.feedback_source ? (" " + planText("· Chưa có góp ý hợp lệ")) : (" " + planText("· Có góp ý riêng"))}</summary>
+            <p className="storage-note preserve-lines">{planText("Lượt tạo")} {generation.id} {planText("· nguồn revision")} {generation.source_revision}.
+              {generation.applied_revision !== null && (" " + planText("Đã nhận tại revision {0}. Bản đang viết có thể đã được sửa hoặc review sau đó.", generation.applied_revision))}</p>
             {generation.critic_status === "pending" ? <>
-              <p role="status">Đang góp ý. Bạn có thể đọc đề xuất đã lưu.</p>
+              <p role="status">{planText("Đang góp ý. Bạn có thể đọc đề xuất đã lưu.")}</p>
               <button type="button" className="secondary" disabled={!!busy} onClick={event => {
                 const summary = event.currentTarget.closest("details")?.querySelector("summary");
                 void run("Đang cập nhật góp ý đã lưu…", async () => {
@@ -581,13 +584,12 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                     if (document.activeElement === document.body && summary?.isConnected) summary.focus();
                   });
                 }, true, {readOnly: true});
-              }}>Cập nhật góp ý đã lưu</button>
+              }}>{planText("Cập nhật góp ý đã lưu")}</button>
             </> : (generation.critic_status !== "reviewed" || !generation.feedback_source) && <p className="form-message">
-              Bản phác thảo đã được giữ; lượt tạo này chưa có góp ý hợp lệ. Bạn có thể dùng bản này,
-              tự sửa và nhận phản hồi riêng mà không cần tạo lại.</p>}
+              {planText("Bản phác thảo đã được giữ; lượt tạo này chưa có góp ý hợp lệ. Bạn có thể dùng bản này, tự sửa và nhận phản hồi riêng mà không cần tạo lại.")}</p>}
             {!project.draft && generation.applied_revision === null ? <PlanSourceChoices context={generation.context} />
               : <details className="feedback-context">
-                <summary>Ý đồ khi tạo bản này</summary>
+                <summary>{planText("Ý đồ khi tạo bản này")}</summary>
                 <IntentDetails context={generation.context} />
               </details>}
             <p className="preserve-lines">{generation.draft.logline}</p>
@@ -597,14 +599,14 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             </div>)}
             {generation.feedback && generation.feedback_source && <>
               <FeedbackIntent source={generation.feedback_source} projectId={project.id} artifactId={generation.feedback.artifact_id} />
-              <StoryFeedback evaluation={generation.feedback} uiLanguage="vi" source={generation.feedback_source} />
+              <StoryFeedback evaluation={generation.feedback} uiLanguage={language} source={generation.feedback_source} />
             </>}
             {generation.applied_revision === null && <>
               {!project.applicable_plan_ids?.includes(generation.id) && <p className="form-message">
-                Nguồn hoặc bản đang viết đã thay đổi; đề xuất này chỉ để tham khảo.</p>}
-              {dirty && <p className="form-message">Có sửa chưa lưu. Chưa thể nhận đề xuất để bảo vệ bản đang viết.</p>}
+                {planText("Nguồn hoặc bản đang viết đã thay đổi; đề xuất này chỉ để tham khảo.")}</p>}
+              {dirty && <p className="form-message">{planText("Có sửa chưa lưu. Chưa thể nhận đề xuất để bảo vệ bản đang viết.")}</p>}
               <button disabled={!canUsePlan(generation)} onClick={() => adoptPlan(generation)}>
-                {project.draft ? "Dùng bản đề xuất này" : "Dùng khung này"}</button>
+                {project.draft ? planText("Dùng bản đề xuất này") : planText("Dùng khung này")}</button>
             </>}
           </details>)}
         </section>}
@@ -870,7 +872,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             <h2 id={visiblePlanReading ? undefined : "workspace-draft"} data-tour="draft" tabIndex={-1}>{workspaceStepLabels.draft}</h2>
             {selectedFeedback && !selectedCard && <aside className="revision-note" aria-labelledby="selected-feedback-title">
               <h4 id="selected-feedback-title" tabIndex={-1}>Góp ý bạn đang cân nhắc</h4>
-              <p>{feedbackGuidance.vi}</p>
+              <p>{feedbackGuidance[language]}</p>
               <p className={currentFeedback ? "operation-status" : "form-message"} role="status">
                 {currentFeedback ? "Góp ý đọc bản hiện tại. Bạn tự chọn phần muốn sửa bên dưới."
                   : "Góp ý này thuộc bản trước. Giữ làm tham khảo; chưa có đánh giá cho nội dung đang sửa."}</p>
@@ -908,7 +910,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           <FeedbackIntent source={saved?.feedback_source} projectId={project.id} artifactId={project.feedback.artifact_id} />
           {!selectableFeedback && !busy && <p className="storage-note">Góp ý cũ hoặc chưa có đủ nguồn chỉ để tham khảo.
             Hãy nhận phản hồi cho đúng bản hiện tại trước khi chọn góp ý mới để tự sửa.</p>}
-          <StoryFeedback evaluation={project.feedback} uiLanguage="vi" onChoose={chooseFeedback}
+          <StoryFeedback evaluation={project.feedback} uiLanguage={language} onChoose={chooseFeedback}
             onTarget={chooseTarget} source={saved?.feedback_source?.project_id === project.id ? saved.feedback_source : null}
             selectedCriterion={selectedFeedback?.criterionId} selectionDisabled={!selectableFeedback} />
         </details>}
@@ -1176,7 +1178,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             </div>)}
             {version.feedback && <>
               <FeedbackIntent source={version.feedback_source} projectId={project.id} artifactId={version.feedback.artifact_id} />
-              <StoryFeedback evaluation={version.feedback} uiLanguage="vi" source={version.feedback_source} />
+              <StoryFeedback evaluation={version.feedback} uiLanguage={language} source={version.feedback_source} />
             </>}
             <button disabled={!!busy} onClick={() => void run("Đang giữ bản hiện tại và khôi phục…", async () => {
               const next = await persist();
