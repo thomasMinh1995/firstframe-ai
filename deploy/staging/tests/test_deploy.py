@@ -47,8 +47,16 @@ tar() {
 }
 docker() {
   case "$*" in
+    *"exec -T backend python -c"*)
+      if [[ -f "$root/app/api/routes/health.py" ]]; then
+        while [[ $1 != python ]]; do shift; done
+        shift
+        FIRSTFRAME_RELEASE="$(cat "$root/running")" python3 "$@"
+      fi ;;
     *"image load"*) [[ $fault != load ]] || return 13 ;;
     *" up "*)
+      [[ -z "${STAGING_AI_PROVIDER:-}${STAGING_GEMINI_BACKEND:-}${STAGING_GEMINI_API_KEY:-}" ]] || return 16
+      [[ -z "${STAGING_VERTEX_PROJECT_ID:-}${STAGING_VERTEX_LOCATION:-}" ]] || return 16
       if [[ "$*" == *release.aaaaaa* ]]; then
         [[ $fault != rollback ]] || return 15
         printf '%040d' 0 | tr 0 a > "$root/running"
@@ -74,6 +82,94 @@ curl() {
         self.output = out.getvalue()
         self.assertNotIn("secret42", self.output)
         return rc
+
+    def runtime(self, **changes):
+        env = {
+            "PATH": "/usr/bin:/bin:/sbin", "STAGING_AI_PROVIDER": "gemini",
+            "GEMINI_API_KEY": "fixture-key-601", "GEMINI_MODEL": "gemini-test",
+            "GEMINI_TIMEOUT_SECONDS": "45", "GEMINI_MAX_CALLS": "2", "GEMINI_RUN_OUTPUT_TOKENS": "4001",
+            "VERTEX_PROJECT_ID": "fixture-vertex-601", "VERTEX_LOCATION": "global",
+        }
+        env.update(changes)
+        return subprocess.run(
+            ["bash", "deploy/staging/runtime.sh"], capture_output=True, text=True, check=False,
+            env={k: v for k, v in env.items() if v is not None},
+        )
+
+    def test_invalid_gemini_selection_emits_no_commands(self):
+        for changes in (
+            {"GEMINI_BACKEND": ""}, {"GEMINI_BACKEND": "other"}, {"GEMINI_BACKEND": "vertex\ngemini_key=x"},
+            {"VERTEX_LOCATION": None}, {"VERTEX_LOCATION": "us-east1"}, {"VERTEX_PROJECT_ID": None},
+            {"VERTEX_PROJECT_ID": "bad/host"}, {"VERTEX_PROJECT_ID": "fixture\ncommand"},
+            {"VERTEX_PROJECT_ID": "123456789"}, {"GEMINI_MODEL": "gemini-$(id)"},
+            {"GEMINI_MAX_CALLS": "0"}, {"GEMINI_RUN_OUTPUT_TOKENS": "1"},
+            {"GEMINI_BACKEND": "developer", "GEMINI_API_KEY": None},
+        ):
+            with self.subTest(changes=changes):
+                result = self.runtime(**{"GEMINI_BACKEND": "vertex", **changes})
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+                self.assertNotIn("fixture", result.stderr)
+
+    def install_runtime(self, suffix, reported_backend, **changes):
+        output = self.runtime(**changes)
+        self.assertEqual(output.returncode, 0, output.stderr)
+        release = self.vm.releases / ("release." + suffix)
+        release.mkdir()
+        # Execute the actual Python probe in the stubbed container. Old releases lack the marker.
+        routes = self.root / "app/api/routes"
+        routes.mkdir(parents=True, exist_ok=True)
+        legacy = {"status": "configured", "provider": "gemini"}
+        status = {**legacy, "gemini_backend": reported_backend} if reported_backend else {"status": "disabled"}
+        (routes / "health.py").write_text(
+            "import os\ndef ai_status():\n"
+            f"    return {status!r} if os.environ['FIRSTFRAME_RELEASE'] == '{SHA}' else {legacy!r}\n"
+        )
+        result = subprocess.run(
+            ["bash", "-s", "--", "bundle", str(release), SHA], cwd=self.root,
+            input=output.stdout + self.installer(), capture_output=True, text=True, check=False,
+            env={
+                "PATH": "/usr/bin:/bin:/sbin", "STAGING_AI_PROVIDER": "gemini",
+                "STAGING_GEMINI_API_KEY": "stale-key", "STAGING_GEMINI_BACKEND": "wrong",
+                "STAGING_VERTEX_PROJECT_ID": "stale-project", "STAGING_VERTEX_LOCATION": "stale",
+            },
+        )
+        for marker in ("fixture-key-601", "fixture-vertex-601", "stale-key"):
+            self.assertNotIn(marker, result.stdout + result.stderr)
+        path = release / "staging.env"
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        return result, dict(line.split("=", 1) for line in path.read_text().splitlines())
+
+    def test_gemini_runtime_keeps_only_the_selected_release_settings(self):
+        for suffix, backend, changes in (
+            ("111111", "developer", {}), ("222222", "vertex", {"GEMINI_BACKEND": "vertex"}),
+            ("333333", "vertex", {"GEMINI_BACKEND": "vertex", "GEMINI_API_KEY": None}),
+            ("444444", "developer", {"GEMINI_BACKEND": "developer"}),
+            ("555555", None, {"STAGING_AI_PROVIDER": "disabled", "GEMINI_BACKEND": "vertex"}),
+        ):
+            with self.subTest(backend=backend):
+                result, env = self.install_runtime(suffix, backend, **changes)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                expected = {"FIRSTFRAME_SHA": SHA, "STAGING_HOST": "test.invalid"}
+                if backend:
+                    expected.update(STAGING_AI_PROVIDER="gemini", STAGING_GEMINI_BACKEND=backend,
+                                    GEMINI_MODEL="gemini-test", GEMINI_TIMEOUT_SECONDS="45",
+                                    GEMINI_MAX_CALLS="2", GEMINI_RUN_OUTPUT_TOKENS="4001")
+                if backend == "developer":
+                    expected["STAGING_GEMINI_API_KEY"] = "fixture-key-601"
+                elif backend == "vertex":
+                    expected.update(STAGING_VERTEX_PROJECT_ID="fixture-vertex-601", STAGING_VERTEX_LOCATION="global")
+                self.assertEqual(env, expected)
+
+    def test_backend_mismatch_rolls_back_to_legacy_developer(self):
+        previous = self.root / "current/staging.env"
+        previous.write_text(previous.read_text() + "STAGING_AI_PROVIDER=gemini\n")
+        before = previous.read_bytes()
+        result, _ = self.install_runtime("666666", "developer", GEMINI_BACKEND="vertex")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("rollback=success", result.stdout)
+        self.assertEqual(self.running.read_text().strip(), fixture.CURRENT)
+        self.assertEqual((self.root / "current/staging.env").read_bytes(), before)
 
     def test_redirect_is_not_a_successful_https_probe(self):
         self.fault = "probe"

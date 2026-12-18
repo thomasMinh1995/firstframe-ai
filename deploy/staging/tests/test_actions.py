@@ -38,6 +38,23 @@ class ActionsTest(unittest.TestCase):
         self.assertNotIn("secret42", json.dumps(result))
         return result
 
+    def test_gemini_routing_only_after_build(self):
+        flow = Path(".github/workflows/staging.yml").read_text()
+        build, deploy = flow.split("      - name: Deploy and check HTTPS")
+        for field in ("GEMINI_API_KEY", "GEMINI_BACKEND", "VERTEX_PROJECT_ID", "VERTEX_LOCATION"):
+            self.assertNotIn(field, build)
+        self.assertIn("vars.GEMINI_BACKEND || 'developer'", deploy)
+        common = "vars.STAGING_AI_PROVIDER == 'gemini' && "
+        for field, condition, source in (
+            ("GEMINI_API_KEY", "(!vars.GEMINI_BACKEND || vars.GEMINI_BACKEND == 'developer')", "secrets"),
+            ("VERTEX_PROJECT_ID", "vars.GEMINI_BACKEND == 'vertex'", "secrets"),
+            ("VERTEX_LOCATION", "vars.GEMINI_BACKEND == 'vertex'", "vars"),
+        ):
+            expected = common + condition + " && " + source + "." + field + " || ''"
+            self.assertIn(field + ": ${{ " + expected + " }}", deploy)
+            self.assertEqual(flow.count(source + "." + field), 1)
+        self.assertLess(deploy.index("bash deploy/staging/runtime.sh"), deploy.index("cat deploy/staging/install.sh"))
+
     def test_schedule_and_privilege_boundary(self):
         self.assertIn("      - .github/workflows/staging-cleanup.yml", Path(".github/workflows/staging.yml").read_text())
         flow = WORKFLOW.read_text()
