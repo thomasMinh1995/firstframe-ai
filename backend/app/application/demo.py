@@ -164,7 +164,7 @@ def _initial_steps(root: Recording, records: dict[str, Recording]) -> list[DemoS
         output = GenerateResponse.model_validate(root.output)
         idea, constraints, analysis = brief.idea, brief.constraints, output.analysis
         draft = StoryDraft.model_validate(
-            output.story_plan.model_dump(exclude={"request_id", "domain_id"})
+            output.story_plan.model_dump(include={"title", "logline", "sections"})
         )
         feedback, answers = output.evaluation, []
         analysis_record = root
