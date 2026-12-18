@@ -108,8 +108,27 @@ jobs:
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/first-story-plan-adoption.browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/mobile-workspace-project-context.browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/draft-reader-screenplay-typography.browser.cjs
+      - name: Check rollback with the selector disabled
+        run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/ui-language.browser.cjs --disabled
+      - name: Check both interface languages with isolated projects
+        env:
+          NEXT_PUBLIC_ENABLE_UI_LANGUAGE: 'true'
+          TOUR_TEST_URL: http://127.0.0.1:3035
+        run: |
+          npm run build
+          node node_modules/next/dist/bin/next start --port 3035 > "$RUNNER_TEMP/languages.log" 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent "$TOUR_TEST_URL" > /dev/null; then
+              NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/ui-language.browser.cjs
+              exit $?
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/languages.log"
+          exit 1
       - name: Check Google login with synthetic accounts
         env:
+          NEXT_PUBLIC_ENABLE_UI_LANGUAGE: 'true'
           NEXT_PUBLIC_AUTH_MODE: google
           NEXT_PUBLIC_FIREBASE_API_KEY: fixture
           NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: fixture.example

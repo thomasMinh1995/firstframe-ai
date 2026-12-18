@@ -412,7 +412,7 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
             <div className="assistant-start">
               {notes.length ? <>
                 <h4>{writerText("Góp ý gần nhất")}</h4>
-                <blockquote>{notes[0].evidence[0].quote}</blockquote>
+                <blockquote lang="">{notes[0].evidence[0].quote}</blockquote>
                 <p>{notes[0].observation}</p>
                 <button type="button" onClick={e=>openNote(e.currentTarget,notes[0].id)}>{writerText("Đọc góp ý này")}</button>
               </> : <>

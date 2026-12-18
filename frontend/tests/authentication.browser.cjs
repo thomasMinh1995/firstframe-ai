@@ -194,7 +194,7 @@ async function checkMobileLanding(browser, width) {
     assert.ok(excerpt.fontSize >= 16 && excerpt.whiteSpace === 'pre-wrap');
     if (width === 320) assert.ok(excerpt.textWidth >= 262, JSON.stringify(excerpt));
     const actions = hero.getByRole('link');
-    for (const action of await actions.all()) {
+    for (const action of await actions.or(hero.getByRole('combobox')).all()) {
       await page.keyboard.press('Tab');
       assert.ok(await action.evaluate(link => link === document.activeElement
         && link.getBoundingClientRect().height >= 44 && getComputedStyle(link).outlineStyle === 'solid'));

@@ -99,9 +99,14 @@
   display: grid;
   align-items: center;
   gap: 6px 16px;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) 44px;
 }
-.workspace-stage .writing-language :is(p, details) { grid-column: 1 / -1; }
+.workspace-stage .writing-language button { padding: 8px; width: 44px; min-height: 44px; }
+.workspace-stage #writing-help { grid-column: 1 / -1; }
 @media (max-width: 540px) {
-  .workspace-stage .writing-language { grid-template-columns: minmax(0, 1fr); }
+  .workspace-stage .writing-language {
+    grid-template-columns: minmax(0, 1fr) 44px;
+    gap: 4px 8px;
+  }
+  .workspace-stage .writing-language label { grid-column: 1 / -1; }
 }

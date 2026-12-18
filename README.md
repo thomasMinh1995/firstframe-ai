@@ -55,6 +55,12 @@ These steps use the Vietnamese labels shown in the demo. To open the workspace a
 6. Select **Lưu kịch bản** (Save screenplay). Once you see **Đã lưu** (Saved), open **Đọc & xuất** (Read & export), review the version you want and select **Chọn bản đã đọc & tải PDF** to download it.
 
 <a id="local"></a>
+## Ngôn ngữ / Languages
+
+**Ngôn ngữ giao diện** đổi nhãn, trợ giúp và lỗi ngay trong trang. Trình duyệt giữ lựa chọn bằng cookie `ff_ui_language`. Mặc định là tiếng Việt. **Ngôn ngữ sáng tác** trong Chất liệu thuộc từng dự án. Bạn có thể chọn tự nhận diện, tiếng Việt hoặc tiếng Anh. Đổi giao diện không dịch nội dung, sửa dự án hay gọi AI. Cảnh viết tiếp từ dàn cảnh cũ vẫn có thể theo ngôn ngữ của nguồn.
+
+**Interface language** changes labels, help and errors in place. The browser remembers your choice in the `ff_ui_language` cookie and defaults to Vietnamese. **Writing language** in Story idea is saved per project. Choose automatic detection, Vietnamese or English. Switching the interface leaves your writing intact and makes no AI requests. Scenes based on an existing outline may still follow its source language.
+
 ## Chạy trên máy / Run locally
 
 Cài Python 3.13, Node.js 24 và Ollama. Chạy Ollama rồi tải mô hình bằng `ollama pull qwen2.5:3b`.<br>
@@ -78,10 +84,16 @@ AUTH_MODE=local CORS_ORIGINS=http://127.0.0.1:3000 uvicorn app.main:app --host 1
 ```sh
 cd frontend
 npm ci
-NEXT_PUBLIC_AUTH_MODE=local NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000 npm run dev -- --hostname 127.0.0.1
+NEXT_PUBLIC_ENABLE_UI_LANGUAGE=true NEXT_PUBLIC_AUTH_MODE=local NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000 npm run dev -- --hostname 127.0.0.1
 ```
 
 Mở [FirstFrame](http://127.0.0.1:3000) trên máy của bạn. Chỉ dùng chế độ local trên máy cá nhân.<br>
 Open [FirstFrame](http://127.0.0.1:3000) in your browser. Use local mode only on your own machine.
 
 [Đăng nhập Google / Google sign-in](docs/setup/google-login-release.md) · [Triển khai / Staging](deploy/staging/README.md)
+
+### Cấu hình giao diện / Interface configuration
+
+Staging bật bộ chọn khi dựng frontend. Các bản dựng khác cần đặt `NEXT_PUBLIC_ENABLE_UI_LANGUAGE=true` trước `npm run build`. Để tắt, đặt `false` và dựng lại frontend, bao gồm cả ảnh Docker khi dùng Compose. Việc này giữ nguyên cookie và lựa chọn sáng tác. Chỉ đổi biến khi khởi động lại máy chủ sẽ không có hiệu lực.
+
+Staging enables the selector at build time. For other builds, set `NEXT_PUBLIC_ENABLE_UI_LANGUAGE=true` before `npm run build`. To roll back, set it to `false` and rebuild the frontend, including the Docker image when using Compose. The UI returns to Vietnamese and preserves the cookie and each project's writing language.

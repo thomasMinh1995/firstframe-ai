@@ -171,7 +171,7 @@ export default function Prototype() {
             <textarea id="prototype-idea" placeholder={toolsText("Ví dụ: Mẹ nhắc muốn ăn vải đầu mùa. Tôi đạp xe đi mua, nhưng mua nhiều quá…")} value={idea} maxLength={5000} rows={5} onChange={event => { setIdea(event.target.value); setClarifying(false); setEnding(""); }} />
             <div className={styles.inputMeta}><button className={styles.textButton} onClick={() => { setIdea(originalIdea); setClarifying(false); setEnding(""); document.getElementById("prototype-idea")?.focus(); }}>{toolsText("Điền ý tưởng mẫu")} <span>↗</span></button><span>{idea.length} / 5.000</span></div>
           </div> : <>
-            <EditableText label="Ý tưởng" text={idea} onSave={value => { const old = idea; setIdea(value); announceEdit(() => setIdea(old)); }} />
+            <EditableText label={toolsText("Ý tưởng")} text={idea} onSave={value => { const old = idea; setIdea(value); announceEdit(() => setIdea(old)); }} />
             <div className={styles.intent} id="prototype-choice-summary"><span>{toolsText("Lựa chọn của bạn")}</span> {endings.find(option => option.value === ending)?.title} <span className={styles.intentCheck}><Icon name="check" size={12} /> {toolsText("Đã giữ")}</span></div>
           </>}
         </section>
@@ -186,7 +186,7 @@ export default function Prototype() {
           <details className={styles.whyQuestion}><summary>{toolsText("Vì sao hỏi điều này?")}</summary><p>{toolsText("Điểm dừng quyết định hình ảnh cuối câu chuyện. Chọn trước giúp bạn giữ quyền quyết định; nếu chưa chắc, bạn có thể để mở.")}</p></details>
         </section>}
 
-        {stage === 0 && !clarifying && <div className={styles.upcoming}><span className={styles.overline}>{toolsText("TIẾP THEO")}</span><p>{toolsText("Làm rõ một lựa chọn")} <span>→</span> {toolsText("Phác thảo chữ S")} <span>→</span> Dàn cảnh <span>→</span> Kịch bản</p><small>{toolsText("Bản thử dùng câu chuyện “Vải đầu mùa” để minh họa, không gọi AI.")}</small></div>}
+        {stage === 0 && !clarifying && <div className={styles.upcoming}><span className={styles.overline}>{toolsText("TIẾP THEO")}</span><p>{toolsText("Làm rõ một lựa chọn")} <span>→</span> {toolsText("Phác thảo chữ S")} <span>→</span> {toolsText("Dàn cảnh")} <span>→</span> {toolsText("Kịch bản")}</p><small>{toolsText("Bản thử dùng câu chuyện “Vải đầu mùa” để minh họa, không gọi AI.")}</small></div>}
 
         {stage > 0 && <section className={`${styles.storySection} ${styles.reveal}`} aria-labelledby="prototype-stage-1">
           <div className={styles.sectionHeading}><div><span className={styles.overline}>{toolsText("03 · PHÁC THẢO CÂU CHUYỆN")}</span><h2 id="prototype-stage-1" tabIndex={-1}>{toolsText("Một mạch kể, từ đầu đến cuối.")}</h2></div><span className={styles.count}>{beats.length} {toolsText("nhịp · theo đường nối")}</span></div>
@@ -219,7 +219,7 @@ export default function Prototype() {
 
         {stage >= 3 && <section className={styles.storySection} aria-labelledby="prototype-stage-3">
           <div className={styles.sectionHeading}><div><span className={styles.overline}>{toolsText("05 · KỊCH BẢN MẪU")}</span><h2 id="prototype-stage-3" tabIndex={-1}>{toolsText("Những gì ta thấy và nghe.")}</h2></div><span className={styles.count}>{toolsText("Bản nháp 01")}</span></div>
-          <div className={styles.scriptPaper}><div className={styles.scriptTitle}>VẢI ĐẦU MÙA<small>{toolsText("KỊCH BẢN PHIM NGẮN · BẢN THỬ")}</small></div>{script.map(scene => <article className={styles.scriptScene} key={scene.id}><h3>{scene.heading}</h3><EditableText large label={scene.heading} text={scene.text} onSave={value => { const old = script; setScript(script.map(item => item.id === scene.id ? { ...item, text: value } : item)); announceEdit(() => setScript(old)); }} /></article>)}</div>
+          <div className={styles.scriptPaper}><div className={styles.scriptTitle}>VẢI ĐẦU MÙA<small>{toolsText("KỊCH BẢN PHIM NGẮN · BẢN THỬ")}</small></div>{script.map(scene => <article className={styles.scriptScene} lang="vi" key={scene.id}><h3>{scene.heading}</h3><EditableText large label={scene.heading} text={scene.text} onSave={value => { const old = script; setScript(script.map(item => item.id === scene.id ? { ...item, text: value } : item)); announceEdit(() => setScript(old)); }} /></article>)}</div>
         </section>}
 
         <div className={styles.bottomSpace} />

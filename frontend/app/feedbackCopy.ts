@@ -1,4 +1,6 @@
 export const feedbackCopy = {
+  "Xem cạnh bản thảo": "Show beside draft",
+  "Chọn {0} {1} để tự sửa": "Choose {0} {1} to revise yourself",
   "Góp ý cạnh {0}": "Feedback on {0}",
   "FirstFrame góp ý · tham khảo": "FirstFrame feedback · For reference",
   "Đóng góp ý cạnh card": "Close card feedback",
