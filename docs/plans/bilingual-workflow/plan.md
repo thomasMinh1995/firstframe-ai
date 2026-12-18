@@ -1,6 +1,6 @@
 # Firstframe song ngữ Việt – Anh
 
-**Kế hoạch triển khai hai giai đoạn · 18/12/2026 · Đang triển khai giai đoạn 1 · #519**
+**Kế hoạch triển khai hai giai đoạn · 18/12/2026 · Giai đoạn 1 hoàn tất ở [#578](https://github.com/thomasMinh1995/firstframe-ai/pull/578) · Giai đoạn 2 từ #580**
 
 Tác giả có thể dùng giao diện tiếng Việt để viết một phim tiếng Anh, hoặc dùng giao diện tiếng Anh để viết một phim tiếng Việt. Đổi giao diện giữa lúc viết chỉ thay cách ứng dụng giao tiếp với tác giả. Đổi ngôn ngữ sáng tác xác định tiếng dùng cho phần AI tạo mới.
 
@@ -9,9 +9,9 @@ Tác giả có thể dùng giao diện tiếng Việt để viết một phim ti
 | 1A · Nền tảng | Đổi giao diện tại chỗ, kể cả lúc lưu hoặc AI đang chạy. Lỗi và tiến trình dùng ngôn ngữ giao diện. | [Giai đoạn 1, PR 01–05](giai-doan-1.md) | 4–6 |
 | 1B · Luồng tác giả | Từ trang chủ, đăng nhập, trợ lý, sáu bước viết đến thư viện và tải PDF đều có nhãn Việt và Anh. | [PR 06–23](giai-doan-1.md) | 13–19 |
 | 1C · Phủ giao diện | Hoàn tất công cụ nội bộ, kiểm bản dịch và nghiệm thu giao diện trước khi bật rộng. | [PR 24–27](giai-doan-1.md) | 3–5 |
-| 2A · Ngôn ngữ của từng lượt | Chọn tiếng sáng tác cho lượt mới, thấy tiếng sắp dùng, giữ đúng phiên bản cũ và lượt đang chạy. | Giai đoạn 2, PR 28–33 · `giai-doan-2.md` (dự kiến) | 5–8 |
-| 2B · Chất lượng AI | Làm rõ, khung truyện, dàn cảnh, viết, sửa và góp ý theo tiếng đã chốt, giữ tên, trích dẫn và ý đồ. | PR 34–40 · `giai-doan-2.md` (dự kiến) | 10–18 |
-| 2C · Xuất và nghiệm thu | PDF mới có nhãn đúng, PDF đã chọn giữ nguyên. Đối chiếu từng hướng ngôn ngữ và từng mô hình trước phát hành. | PR 41–44 · `giai-doan-2.md` (dự kiến) | 5–9 |
+| 2A · Ngôn ngữ của từng lượt | Chọn tiếng sáng tác cho lượt mới, thấy tiếng sắp dùng, giữ đúng phiên bản cũ và lượt đang chạy. | [Giai đoạn 2, PR 28–33](giai-doan-2.md) | 5–8 |
+| 2B · Chất lượng AI | Làm rõ, khung truyện, dàn cảnh, viết, sửa và góp ý theo tiếng đã chốt, giữ tên, trích dẫn và ý đồ. | [PR 34–40](giai-doan-2.md) | 10–18 |
+| 2C · Xuất và nghiệm thu | PDF mới có nhãn đúng, PDF đã chọn giữ nguyên. Đối chiếu từng hướng ngôn ngữ và từng mô hình trước phát hành. | [PR 41–44](giai-doan-2.md) | 5–9 |
 
 **Phạm vi.** Tác giả có thể soạn, lưu và xuất nội dung chủ ý dùng cả hai tiếng trong một kịch bản. Dịch toàn bộ bản đã lưu, duy trì hai bản dịch tương ứng từng cảnh, PDF hai cột, tiếng thứ ba và tuỳ chọn riêng cho ngôn ngữ góp ý nằm ngoài đợt này. Mọi quyết định mặc định và ngưỡng chất lượng dưới đây là đề xuất để triển khai.
 
