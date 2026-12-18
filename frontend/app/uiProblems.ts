@@ -1,6 +1,10 @@
 import type {UiLanguage} from "./language";
 
 const issues = {
+  dataset_invalid: ["Dữ liệu chưa hợp lệ. Kiểm tra gói hoặc tải lại mẫu.", "Invalid dataset. Check the bundle or reload the example."],
+  dataset_changed: ["Dữ liệu đã đổi. Hãy so sánh và chọn lại.", "Data changed. Compare the versions and choose again."],
+  bundle_limit: ["Gói vượt giới hạn 25 MiB.", "Bundle exceeds 25 MiB."],
+  import_rollback: ["Nhập thất bại. Đã hoàn tác giao dịch.", "Import failed. The transaction was rolled back."],
   demo_unavailable: ["Không đọc được dữ liệu demo. Hãy tải lại danh sách.", "Unable to read the demo. Reload the list."],
   export_changed: ["Bản xuất đã đổi. Đọc lại và đối chiếu ảnh trước khi chọn.", "The export source changed. Reread it and check images before selecting."],
   pdf_download: ["Chưa tải được PDF. Bản đã chọn vẫn giữ, bạn có thể thử lại.", "PDF download failed. Your selection is saved. Try again."],

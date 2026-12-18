@@ -2,6 +2,7 @@ import json
 import sqlite3
 
 from fastapi import APIRouter, HTTPException, Request
+from app.api.error_codes import CodedError
 from fastapi.responses import Response
 from pydantic import TypeAdapter, ValidationError
 from starlette.concurrency import run_in_threadpool
@@ -45,7 +46,7 @@ async def read_bundle(request: Request, *, with_resolutions: bool = False):
     content = bytearray()
     async for chunk in request.stream():
         if len(content) + len(chunk) > MAX_BUNDLE_BYTES + (MAX_RESOLUTION_BYTES if with_resolutions else 0):
-            raise HTTPException(413, "Gói vượt giới hạn 25 MiB.")
+            raise CodedError(413, "bundle_limit", "Gói vượt giới hạn 25 MiB.")
         content.extend(chunk)
     return await run_in_threadpool(parse_bundle, content, with_resolutions=with_resolutions)
 
@@ -65,8 +66,8 @@ def parse_bundle(content: bytearray, *, with_resolutions: bool):
         bundle = validate_bundle(value)
         return (bundle, {}) if with_resolutions else bundle
     except ValidationError as error:
-        raise HTTPException(
-            422, "Gói không đúng định dạng, schema hoặc lịch sử output. Hãy xuất lại từ FirstFrame."
+        raise CodedError(
+            422, "dataset_invalid", "Gói không đúng định dạng, schema hoặc lịch sử output. Hãy xuất lại từ FirstFrame."
         ) from error
     except (ValueError, RecursionError) as error:
         raise HTTPException(
@@ -94,10 +95,10 @@ async def upload_bundle(request: Request):
             422, "Không thể bảo toàn dữ liệu local hiện tại: " + str(error)
         ) from error
     except ReviewConflict as error:
-        raise HTTPException(409, str(error)) from error
+        raise CodedError(409, "dataset_changed", str(error)) from error
     except (OSError, sqlite3.Error) as error:
-        raise HTTPException(
-            503, "Không nhập được gói. Giao dịch đã được hoàn tác; hãy thử lại."
+        raise CodedError(
+            503, "import_rollback", "Không nhập được gói. Giao dịch đã được hoàn tác; hãy thử lại."
         ) from error
 
 
