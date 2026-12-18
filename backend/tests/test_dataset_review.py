@@ -112,7 +112,9 @@ def test_failed_and_conflicting_records_cannot_be_selected(demo_exports):
     path.write_text(json.dumps(record))
     failed = client.get(f"/api/datasets/samples/{sample['run_id']}").json()
     assert not failed["eligible"]
-    assert annotate(client, failed, status="approved").status_code == 422
+    rejected = annotate(client, failed, status="approved")
+    assert rejected.status_code == 422
+    assert rejected.json()["code"] == "dataset_ineligible"
     assert (
         annotate(client, failed, status="needs_revision", feedback="Model trả lỗi").status_code
         == 200

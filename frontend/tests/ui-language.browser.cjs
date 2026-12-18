@@ -50,6 +50,20 @@ async function check(browser, width) {
   await page.getByRole("textbox",{name:"Your idea"}).fill("Bến xe {0}");
   await select.selectOption("vi");
   assert.equal(await page.getByRole("textbox",{name:"Ý tưởng của bạn"}).inputValue(),"Bến xe {0}");
+  let reads = 0;
+  await page.route("**/api/datasets/**",route=>{
+    reads++;
+    return route.fulfill({json:[], headers:{"access-control-allow-origin":"*"}});
+  });
+  await page.goto(new URL("/datasets",url).href);
+  await page.getByText(/Chưa có dataset\./).waitFor();
+  const beforeSwitch = reads;
+  assert.ok(beforeSwitch > 0);
+  await page.locator("#review-filter").selectOption("approved");
+  await select.selectOption("en");
+  await page.getByText("No dataset yet.",{exact:false}).waitFor({timeout:3000});
+  assert.equal(await page.locator("#review-filter").inputValue(),"approved");
+  assert.equal(reads,beforeSwitch,"changing language must not refetch the dataset");
   await context.close();
 }
 
