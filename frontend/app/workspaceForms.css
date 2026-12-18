@@ -92,3 +92,16 @@
   }
   .workspace-form-fields { grid-template-columns: minmax(0, 1fr); }
 }
+
+.writing-language select { width: 100%; max-width: 100%; min-width: 0; }
+.writing-language .storage-note { margin: 0; }
+.workspace-stage .writing-language {
+  display: grid;
+  align-items: center;
+  gap: 6px 16px;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.workspace-stage .writing-language :is(p, details) { grid-column: 1 / -1; }
+@media (max-width: 540px) {
+  .workspace-stage .writing-language { grid-template-columns: minmax(0, 1fr); }
+}
