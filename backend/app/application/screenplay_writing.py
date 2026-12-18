@@ -10,6 +10,7 @@ from app.api.schemas.projects import ScreenplayProposal
 from app.api.schemas.screenplays import SceneWritingResult, ScriptScene, BlockRevisionResult
 from app.api.schemas.provenance import TextProvenance
 from app.application.ai_provider import MalformedProviderResponseError, StructuredProvider, StructuredRequest
+from app.application.bilingual_continuity import validate_continuity
 from app.application.bilingual_story import target_code, writing_instructions
 from app.application.generated_language import QUOTES, bilingual_ai_enabled, check_generated
 from app.application.language import resolve_response_language
@@ -102,6 +103,7 @@ def _check_written(proposal, target, source, scene, language, position, *, addit
                     scene.blocks[-1].model_dump(exclude={"id"}) != locked.model_dump()):
                 raise MalformedProviderResponseError("Preserve the last line, speaker and cut.")
 
+    validate_continuity(proposal, source, position, blocks, originals, texts, language)
     if additions is not None:
         fields = additions
     else:
