@@ -81,6 +81,28 @@
   gap: 8px 16px;
 }
 .story-workspace .save-toolbar:has(.project-switcher[open]) { max-height: 80dvh; overflow-y: auto; padding-inline: 6px; }
+.workspace-controls { display: contents; }
+.workspace-controls:has(> .tour-notice) { display: block; position: sticky; top: 0; z-index: 7; background: var(--background); }
+.workspace-controls:has(> .tour-notice) > .save-toolbar { position: relative; }
+.workspace-controls > .tour-notice {
+  margin: 0;
+  padding: 6px 10px;
+  gap: 4px 8px;
+}
+.workspace-controls .tour-notice p { flex-basis: 220px; margin: 0; font-size: 13px; line-height: 1.45; }
+.tour-notice > .tour-notice-actions { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: 4px 8px; }
+.story-workspace .workspace-controls .tour-notice button { min-height: 44px; padding: 10px 12px; font-size: 13px; }
+.tour-notice-actions button:disabled, .tour-footer button:disabled {
+  opacity: 1;
+  color: var(--muted);
+  background: var(--line);
+}
+/* On short screens only the prompt stays pinned. Leave space for the focused field. */
+@media (max-height: 440px) {
+  .workspace-controls:has(> .tour-notice) { display: contents; }
+  .workspace-controls > .tour-notice { position: sticky; top: 0; z-index: 7; }
+  .story-workspace:has(.workspace-controls > .tour-notice) .form-stack > #idea { min-height: 112px; height: 50dvh; }
+}
 .project-switcher { min-width: 0; }
 .project-switcher > summary, .save-more > summary {
   font-size: 13px;

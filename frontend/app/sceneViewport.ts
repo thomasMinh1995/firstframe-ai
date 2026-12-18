@@ -20,10 +20,13 @@ export function revealSceneInViewport(target:HTMLElement,align:'start'|'nearest'
   if(delta)parent.scrollBy({top:delta,behavior:'instant'});
  }
  let inset=margin;
- for(const bar of document.querySelectorAll<HTMLElement>('.save-toolbar,.draft-workflow-current.is-active')){
+ for(const bar of document.querySelectorAll<HTMLElement>('.save-toolbar,.workspace-controls,.workspace-controls > .tour-notice,.draft-workflow-current.is-active')){
   const style=getComputedStyle(bar),box=bar.getBoundingClientRect();
   if(!box.height||!box.width||!['sticky','fixed'].includes(style.position))continue;
-  if(style.position==='sticky'&&(!bar.parentElement?.contains(target)||!(bar.compareDocumentPosition(target)&Node.DOCUMENT_POSITION_FOLLOWING)))continue;
+  // A display:contents wrapper does not constrain its sticky children.
+  let container=bar.parentElement;
+  while(container&&getComputedStyle(container).display==='contents')container=container.parentElement;
+  if(style.position==='sticky'&&(!container?.contains(target)||!(bar.compareDocumentPosition(target)&Node.DOCUMENT_POSITION_FOLLOWING)))continue;
   const top=Number.parseFloat(style.top);
   if(Number.isFinite(top))inset=Math.max(inset,top+box.height+margin);
  }

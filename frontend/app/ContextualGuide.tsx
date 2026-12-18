@@ -52,7 +52,8 @@ function pdfState(): GuideContext["pdf"] {
   return document.querySelector("#workspace-export-choice:enabled") ? "ready" : "blocked";
 }
 
-export function ContextualGuide({ facts, projectId, busy, failed, close, replay, resume }: {
+export function ContextualGuide({ facts, projectId, busy, failed, close, replay, resume, onRetryRuns }: {
+  onRetryRuns: () => void;
   facts: GuideFacts; projectId?: string; busy: boolean; failed: boolean; close: () => void; replay: () => void; resume?: () => void;
 }) {
   const guideText = useLabels(guideCopy);
@@ -60,7 +61,7 @@ export function ContextualGuide({ facts, projectId, busy, failed, close, replay,
   const stage = useWorkspaceStage(projectId);
   const pdf = useSyncExternalStore(observeReader, pdfState, () => "blocked" as const);
   const context = { ...facts, busy, failed, stage, pdf };
-  const { title, message, label, target, question, answer } = suggestNext(context, language);
+  const { title, message, label, target, question, answer, retryRuns } = suggestNext(context, language);
   const [missing, setMissing] = useState<GuideTarget | null>(null);
   useEffect(() => {
     function escape(e: KeyboardEvent) {
@@ -84,6 +85,7 @@ export function ContextualGuide({ facts, projectId, busy, failed, close, replay,
       {target && missing === target && <p>{guideText("Chưa thể mở vị trí này. Kiểm tra bước đang chọn rồi thử lại.")}</p>}
     </div>
     <div className="guide-actions">
+      {retryRuns && <button type="button" onClick={onRetryRuns}>{guideText("Thử tải lại lượt nháp")}</button>}
       {target && <button type="button" onClick={() => setMissing(point(target, context) ? null : target)}>{label}</button>}
       {resume && <button type="button" className="secondary" disabled={busy} onClick={resume}>{guideText("Tiếp tục hướng dẫn")}</button>}
       <button type="button" className="secondary" disabled={busy} onClick={replay}>{guideText("Xem tour 7 bước")}</button>

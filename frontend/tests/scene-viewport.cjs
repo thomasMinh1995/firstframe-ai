@@ -15,7 +15,7 @@ let offset=0,innerOffset=0;
 const root={parentElement:null};
 const list={parentElement:root,scrollHeight:900,clientHeight:250,clientTop:1,style:{overflowY:'auto'},getBoundingClientRect:()=>({top:400-offset}),scrollBy:({top,behavior})=>{assert.equal(behavior,'instant');innerOffset+=top}};
 const row={parentElement:list,getBoundingClientRect:()=>({top:1080-offset-innerOffset,bottom:1180-offset-innerOffset})};
-const bar={style:{position:'sticky',top:'76px'},parentElement:{contains:t=>t===row},getBoundingClientRect:()=>({width:700,height:64}),compareDocumentPosition:()=>4};
+const bar={style:{position:'sticky',top:'76px'},parentElement:{style:{display:'block'},contains:t=>t===row},getBoundingClientRect:()=>({width:700,height:64}),compareDocumentPosition:()=>4};
 global.Node={DOCUMENT_POSITION_FOLLOWING:4};global.document={scrollingElement:root,querySelectorAll:()=>[bar]};global.getComputedStyle=el=>el.style;
 global.window={innerHeight:780,scrollBy:({top,behavior})=>{assert.equal(behavior,'instant');offset+=top}};
 revealSceneInViewport(row);
@@ -30,4 +30,8 @@ global.window.scrollBy=({top,behavior})=>{assert.equal(behavior,'instant');moves
 revealSceneInViewport(below,'center');
 assert.equal((below.getBoundingClientRect().top+below.getBoundingClientRect().bottom)/2,460,'center below both sticky bars');
 revealSceneInViewport(below,'center');assert.equal(moves,1,'checkpoint updates do not scroll an already visible row');
+offset=0;
+bar.parentElement={style:{display:'contents'},parentElement:bar.parentElement,contains:()=>false};
+revealSceneInViewport(below,'start');
+assert.equal(below.getBoundingClientRect().top,152,'clear a sticky prompt inside a display:contents wrapper');
 console.log('PASS inner list scrolling, centered follow, no repeated movement, sticky bar clearance and unchanged editor landing');
