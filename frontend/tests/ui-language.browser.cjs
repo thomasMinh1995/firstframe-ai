@@ -105,7 +105,12 @@ async function workspace(browser, width) {
   assert.equal(writes().length,2);
   await ui.selectOption("en");
   await page.locator("#tour-help").press("Enter");
-  await page.locator("#workspace-guide").getByRole("button",{name:/7/}).click();
+  const guide = page.locator("#workspace-guide");
+  assert.equal(await guide.getAttribute("aria-label"),"FirstFrame guide");
+  await ui.selectOption("vi");
+  assert.equal(await guide.getAttribute("aria-label"),"Trợ lý FirstFrame");
+  await ui.selectOption("en");
+  await guide.getByRole("button",{name:"Take the 7-step tour"}).click();
   const tour = page.getByRole("dialog");
   await tour.waitFor();
   assert.equal(await tour.locator("h2").innerText(),"New project");
