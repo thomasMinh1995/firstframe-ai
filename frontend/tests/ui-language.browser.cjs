@@ -34,6 +34,12 @@ async function check(browser, width) {
   })]);
   assert.match(await en.text(), /<html[^>]*lang="en"/);
   assert.match(vi, /<html[^>]*lang="vi"/);
+  assert.match(await page.locator("h1").innerText(),/short screenplay/);
+  assert.match(await page.locator("#vai-dau-mua").innerText(),/Sit down and have some with me/);
+  assert.ok(await page.getByText("Start writing",{exact:false}).count() >= 2);
+  await page.goto(new URL("/sample",url).href);
+  assert.match(await page.locator("main").innerText(),/MORNING/);
+  assert.doesNotMatch(await page.locator("main").innerText(),/Sit down and have some with me/);
   await select.selectOption("vi");
   await page.waitForFunction(()=>document.documentElement.lang==="vi");
   assert.deepEqual(errors,[]);
