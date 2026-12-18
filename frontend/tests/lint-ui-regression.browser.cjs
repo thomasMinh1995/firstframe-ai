@@ -45,6 +45,7 @@ const {randomUUID: uuid} = require('node:crypto');
     await image.dispatchEvent('error');
     await area.locator('.screenplay-scene-list').getByRole('status').waitFor();
     await page.getByRole('button', {name: 'Hướng dẫn sử dụng', exact: true}).click();
+    await page.getByRole('button', {name: 'Xem tour 7 bước'}).click();
     await page.getByRole('dialog').waitFor();
     await page.keyboard.press('Escape');
     await page.getByRole('dialog').waitFor({state: 'hidden'});
@@ -67,6 +68,7 @@ const {randomUUID: uuid} = require('node:crypto');
     for (let i = 0; i < 3; i++) {
       await panel.locator('details').first().locator('summary').click();
       await page.getByRole('button', {name: 'Hướng dẫn sử dụng', exact: true}).click();
+      await page.getByRole('button', {name: 'Xem tour 7 bước'}).click();
       await page.getByRole('dialog').waitFor(); await page.keyboard.press('Escape');
       await page.getByRole('dialog').waitFor({state: 'hidden'});
     }

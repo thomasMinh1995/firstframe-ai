@@ -1,0 +1,84 @@
+import type {UiLanguage} from "./language";
+
+const issues = {
+  sketch_source: ["Hãy chọn cảnh và lưu diễn tiến trước khi phác hình.", "Select a scene and save its action before sketching."],
+  sketch_limit: ["Đã đủ 20 lượt phác. Bạn vẫn có thể viết và lưu.", "Sketch limit reached (20). You can still write and save."],
+  sketch_pending: ["Hãy kiểm tra hoặc bỏ lượt ảnh đang chờ trước.", "Check or dismiss the pending image request first."],
+  sketch_runtime_unavailable: ["Chưa sẵn sàng dịch vụ phác hình. Hãy kiểm tra ảnh đã lưu.", "The sketch service is unavailable. Check saved images."],
+  sketch_timeout: ["Phác hình vượt 180 giây. Hãy kiểm tra ảnh đã lưu.", "Sketching exceeded 180 seconds. Check saved images."],
+  sketch_generation_failed: ["Chưa tạo được ảnh. Chữ và ảnh đã giữ không đổi.", "Could not create an image. Text and saved images are unchanged."],
+  sketch_stale: ["Ảnh chưa sẵn sàng hoặc nguồn đã đổi. Hãy kiểm tra lại.", "The image is unavailable or its source changed. Check again."],
+  sketch_missing: ["Tệp ảnh thiếu hoặc lỗi. Nội dung cảnh vẫn được giữ.", "Image missing or damaged. Your scene is unchanged."],
+  revision_target: ["Hãy kiểm tra lại cảnh đích trước khi gửi.", "Check the target scene before submitting."],
+  revision_dialogue: ["Hãy chọn các khối thoại trong cảnh đích.", "Choose dialogue blocks from the selected scene."],
+  revision_blocks: ["Phạm vi khối không khớp cảnh đã chọn.", "The blocks do not match the selected scene."],
+  revision_stale: ["Góp ý không còn khớp nguồn hoặc chưa đủ bằng chứng để nối thành phương án sửa.", "The feedback no longer matches its source or lacks enough evidence to create a proposal."],
+  revision_pending: ["Có lượt viết chưa rõ kết quả. Kiểm tra hoặc bỏ lượt đó trước; không tự chạy lại.", "Check or dismiss the pending request before drafting again."],
+  revision_limit: ["Đã đủ 100 lượt viết thử; vẫn tự viết và lưu kịch bản được.", "You have reached 100 attempts. You can still write and save."],
+  revision_undo: ["Cảnh hoặc nguồn đã sửa sau khi nhận; không ghi đè để hoàn tác.", "The scene or source changed. Undo would overwrite your edits."],
+  scene_source_required: ["Chọn nguồn story plan trước khi nhận gợi ý cảnh.", "Choose a source story plan before requesting scenes."],
+  scene_list_not_empty: ["Chỉ gợi ý danh sách ban đầu khi dàn cảnh chưa có cảnh.", "An initial list is only available for an empty outline."],
+  scene_limit: ["Dàn cảnh đã có tối đa 60 cảnh.", "The outline already has 60 scenes."],
+  scene_missing: ["Không tìm thấy cảnh đích trong bản nguồn.", "The scene is missing from the source version."],
+  scene_pending: ["Đang có yêu cầu chưa rõ kết quả; mở lại đề xuất, không tự chạy thêm.", "A request is still pending. Check the saved proposals before requesting another."],
+  duration_range: ["Thời lượng · Nhập số giây hoặc khoảng tăng dần từ 120 đến 420.",
+    "Duration · Enter a number of seconds or an increasing range from 120 to 420."],
+  duration_units: ["Thời lượng · Ghi đơn vị giây hoặc phút trong dòng giới hạn.",
+    "Duration · Include seconds or minutes in the constraint."],
+  duration_conflict: ["Thời lượng · Các mục tiêu khác nhau. Nhập lại một thời lượng chung.",
+    "Duration · The targets conflict. Enter a single duration."],
+  response_language_required: ["Chưa xác định chắc chắn ngôn ngữ. Hãy chọn ngôn ngữ sáng tác rồi thử lại.",
+    "Choose a writing language, then try again. Your draft is unchanged."],
+  sign_in_required: ["Hãy đăng nhập lại để tiếp tục.", "Sign in again to continue."],
+  access_denied: ["Bạn không có quyền thực hiện thao tác này.", "You do not have access to this action."],
+  not_found: ["Không tìm thấy nội dung đã chọn.", "The selected item could not be found."],
+  invalid_request: ["Kiểm tra nội dung và giới hạn trước khi thử lại.", "Check the required fields and limits, then try again."],
+  request_too_large: ["Nội dung yêu cầu vượt giới hạn kích thước.", "The request exceeds the size limit."],
+  restore_conflict: ["Bản đã thay đổi; chưa khôi phục.", "The version has changed. Nothing was restored."],
+  conflict: ["Bản lưu đã thay đổi ở cửa sổ khác. Hãy tải bản sao trước khi mở lại dự án.",
+    "The saved version has changed. Download a backup before reopening the project."],
+  active_draft_run: ["Đang có lượt tạo nháp. Hãy mở lại lượt đó.", "A draft is already in progress. Open the existing run."],
+  rate_limited: ["Đã đạt giới hạn yêu cầu. Vui lòng chờ.", "Request limit reached. Please wait."],
+  temporarily_unavailable: ["Dịch vụ tạm thời chưa sẵn sàng.", "The service is temporarily unavailable."],
+  provider_not_configured: ["Chưa cấu hình AI. Bạn vẫn có thể viết tay.", "AI is not configured. You can still write manually."],
+  provider_timeout: ["AI phản hồi quá lâu. Hãy kiểm tra tiến trình trước khi thử lại.",
+    "AI timed out. Check progress before trying again."],
+  invalid_provider_response: ["Chưa nhận được phản hồi hợp lệ từ AI.", "AI did not return a valid response."],
+  connection: ["Kết nối bị gián đoạn. Bản đang sửa vẫn được giữ. Hãy kiểm tra trạng thái trước khi thử lại.",
+    "Connection interrupted. Your edits are preserved. Check the status before retrying."],
+  request_failed: ["Chưa hoàn tất thao tác. Bản đang sửa vẫn được giữ.",
+    "The operation did not finish. Your edits are preserved."],
+} as const;
+export type Problem = {code: keyof typeof issues; seconds?: number};
+const byStatus: Partial<Record<number, Problem["code"]>> = {
+  401:"sign_in_required",403:"access_denied",404:"not_found",409:"conflict",413:"request_too_large",
+  422:"invalid_request",429:"rate_limited",502:"invalid_provider_response",503:"temporarily_unavailable",504:"provider_timeout",
+};
+
+export function apiProblem(status: number, data: unknown): Problem {
+  const body = data as {code?:unknown; detail?:{code?:unknown}; params?:{retry_after?:unknown}} | null;
+  const id = body?.code ?? body?.detail?.code;
+  const code = typeof id === "string" && Object.hasOwn(issues, id) && !id.startsWith("duration_")
+    ? id as Problem["code"] : byStatus[status] ?? "request_failed";
+  const seconds = body?.params?.retry_after;
+  return typeof seconds === "number" && Number.isInteger(seconds) && seconds > 0 && seconds <= 999999
+    ? {code, seconds} : {code};
+}
+
+export class UiError extends Error {
+  constructor(message: string, readonly problem: Problem) { super(message); }
+}
+
+export function problemText(problem: Problem, language: UiLanguage) {
+  const {code, seconds} = problem;
+  const message = issues[code][language === "en" ? 1 : 0];
+  if (!seconds) return message;
+  return message + (language === "vi" ? ` Thử lại sau ${seconds} giây.`
+    : ` Try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`);
+}
+
+export function sketchFailure(diagnostic: string | undefined, language: UiLanguage) {
+  const code = diagnostic === "timeout" ? "sketch_timeout" :
+    diagnostic === "runtime_unavailable" ? "sketch_runtime_unavailable" : "sketch_generation_failed";
+  return problemText({code}, language);
+}

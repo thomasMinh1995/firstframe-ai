@@ -51,3 +51,9 @@ assert.equal(changedBrief.changes.find(change => change.label.startsWith('Làm r
 const removedSection = storySourceChanges({ ...project, draft: { ...draft, sections: [] } }, source);
 assert.ok(removedSection.some(change => change.label === 'Story plan · Mở đầu đã bỏ' && !change.target));
 console.log('PASS source changes: stable scene IDs, add/remove/reorder, staging, current and expired author answers, section removal and metadata');
+
+const edit = {...project, scene_outline: {...outline, scenes: [{...terminal, action:'Chờ tàu.'}, bus]}};
+const englishChanges = screenplaySourceChanges(edit, script, 'en');
+assert.equal(englishChanges.changes[0].label, 'Outline · Bến xe · Action');
+assert.deepEqual(englishChanges.affectedSceneIds, screenplaySourceChanges(edit,script).affectedSceneIds);
+assert.equal(englishChanges.changes[0].target.target.sceneId, 'terminal');

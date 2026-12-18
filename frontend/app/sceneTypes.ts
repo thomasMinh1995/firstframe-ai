@@ -38,7 +38,7 @@ export type SceneProposal = {
   parameters: Record<string, unknown>; prompt_version: string; error: string | null; applied_revision: number | null;
 };
 
-export const stagingGroups: { title: string; keys: StagingKey[] }[] = [
+export const stagingGroups: { title: "Hành động & diễn xuất" | "Không gian & chi tiết" | "Cách nhìn qua máy quay"; keys: StagingKey[] }[] = [
   { title: "Hành động & diễn xuất", keys: ["blocking", "performance"] },
   { title: "Không gian & chi tiết", keys: ["setting", "lighting", "color", "costume"] },
   { title: "Cách nhìn qua máy quay", keys: ["composition", "shot", "angle", "moment"] },
@@ -52,6 +52,7 @@ export type StagingIdea = {
 export type StagingUse = { proposal_id: string; idea_id: string; value: string };
 
 export type SketchAttempt = {
+  diagnostic?: string;
   id: string; created_at: string; instructions: string; prompt: string; prompt_version: string;
   provider: string; model: string; parameters: Record<string, unknown>;
   status: "pending" | "ready" | "failed" | "discarded"; asset_id: string | null;

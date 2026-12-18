@@ -102,7 +102,8 @@ for (const suggestion of ['', 'Bạn muốn dừng ở đâu?']) {
     }));
     assert.ok(html.includes(language === 'vi' ? 'Chưa đủ căn cứ' : 'Not enough evidence'));
     assert.ok(!html.includes('Ưu tiên cân nhắc sửa') && !html.includes('Possible conflicts'));
-    assert.ok(html.includes('Xem phần này') && !html.includes('Sửa phần này'));
+    assert.ok(html.includes(language === 'vi' ? 'Xem phần này' : 'View passage'));
+    assert.ok(!html.includes('Sửa phần này') && !html.includes('Edit passage'));
     assert.ok(html.includes('Anh buông tay.') && html.includes('Dừng khi bắt máy.'));
     assert.equal(html.includes(language === 'vi' ? 'Gợi ý tùy chọn:' : 'Optional suggestion:'), !!suggestion);
     for (const revision_notes of [null, undefined]) {
@@ -128,3 +129,8 @@ const mixedHtml = renderToStaticMarkup(React.createElement(StoryFeedback, {
 assert.ok(mixedHtml.includes('Điều có thể trái lựa chọn của bạn (1)'));
 assert.ok(mixedHtml.includes('Chưa đủ căn cứ — cần làm rõ (1)'));
 console.log('Neutral feedback checks passed: empty/optional suggestions, old notes, separate groups, source binding and read-only rendering.');
+
+const englishTargets = validatedTargets(note, source, 'f1', 'en');
+assert.equal(englishTargets[0].label, 'Ending · 2');
+assert.deepEqual(englishTargets.map(({target_id, quote}) => ({target_id, quote})), note.targets);
+assert.equal(validatedTargets(note, { ...source, artifact_id: 'f2' }, 'f1', 'en'), null);

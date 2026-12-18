@@ -16,11 +16,17 @@ const draft = { title: 'Cơm tối', logline: 'Một cử chỉ nhỏ.', section
   section('Characters', 'Nhân vật giữ nguyên.'), section('Beginning', 'Bắt đầu im lặng.'),
   section('Middle', 'Con kéo ghế.'), section('Ending', 'Mẹ đẩy bát cơm.'),
 ] };
+const {UiLanguageProvider}=require(process.argv[2]+'/UiLanguage.js');
+const english=renderToStaticMarkup(React.createElement(UiLanguageProvider,{initial:'en',enabled:true},
+  React.createElement(StoryPlanEditor,{draft, dirty:false, onChange:()=>assert.fail('No edits')})));
+assert.ok(english.includes('Working title'), 'Translate the editor labels');
+assert.match(english,/Beginning/);
+for(const original of [draft.title,draft.logline,...draft.sections.map(s=>s.content)]) assert.ok(english.includes(original));
 let html = render(draft);
 for (const disabled of [true, false]) {
   const panel = renderToStaticMarkup(React.createElement(StoryPlanEditor, {
     draft, dirty:false, onChange:()=>assert.fail('Rendering must not edit'), disabled,
-    inspector:React.createElement('button', null, 'Review action'),
+    selectedCardId:"section-1", inspector:() => React.createElement('button', null, 'Review action'),
   })).split('<dialog')[1].split('</dialog>')[0];
   assert.equal(/<fieldset[^>]*disabled/.test(panel), disabled, 'Busy locks inspector actions even when a modal escapes the workspace inert ancestor');
   assert.doesNotMatch(panel.split('<fieldset')[0], /disabled/, 'Close stays outside the disabled inspector fields');

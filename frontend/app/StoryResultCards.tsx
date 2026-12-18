@@ -1,5 +1,7 @@
 "use client";
 
+import { feedbackCopy } from "./feedbackCopy";
+import { labelsFor } from "./labels";
 import { AnalysisNote, GenerateResponse, StoryPlanSection, type EvaluationFinding } from "./apiClient";
 import type { UiLanguage } from "./language";
 import { feedbackGuidance, rubricLabels } from "./storyLabels";
@@ -117,6 +119,7 @@ export function StoryFeedback({ evaluation, uiLanguage, onChoose, onTarget, sour
   selectedCriterion?: string;
   selectionDisabled?: boolean;
 }) {
+  const feedbackText = labelsFor(feedbackCopy, uiLanguage);
   const copy = resultCopy[uiLanguage];
   const shaped = shapeEvaluation({ evaluation }, uiLanguage);
   const weaknesses = evaluation.findings.filter(item => item.criterion_id.startsWith("weakness-"));
@@ -132,35 +135,33 @@ export function StoryFeedback({ evaluation, uiLanguage, onChoose, onTarget, sour
     <ReportCard eyebrow={copy.evaluation} title={uiLanguage === "vi" ? "Góp ý cho lần sửa tiếp theo" : copy.evaluationTitle}
       icon="✍️" delayClass="reveal-1">
       <p>{feedbackGuidance[uiLanguage]}</p>
-      {onChoose && <p>Chọn một góp ý để xem cạnh bản thảo và tự quyết định phần muốn sửa.
-        Đối chiếu với ý đồ của bạn: điều trái dữ kiện hoặc lựa chọn rõ, điều còn để mở và đề xuất sáng tạo cần được cân nhắc khác nhau.
-        Bạn có thể bỏ qua góp ý không phù hợp; không cần sửa tất cả.</p>}
+      {onChoose && <p>{feedbackText("Chọn một góp ý để xem cạnh bản thảo và tự quyết định phần muốn sửa. Đối chiếu với ý đồ của bạn: điều trái dữ kiện hoặc lựa chọn rõ, điều còn để mở và đề xuất sáng tạo cần được cân nhắc khác nhau. Bạn có thể bỏ qua góp ý không phù hợp; không cần sửa tất cả.")}</p>}
       <div className="feedback-grid">
         <SectionList title={copy.strengths} items={shaped.strengths} emptyText={copy.emptyStrengths} />
         {notes !== null ? <>
-          {!notes.length && <p>Không có ưu tiên sửa được trả về. Bạn vẫn quyết định có giữ cách kể này hay không.</p>}
+          {!notes.length && <p>{feedbackText("Không có ưu tiên sửa được trả về. Bạn vẫn quyết định có giữ cách kể này hay không.")}</p>}
           {noteGroups.filter(group => group.notes.length).map(group => <section key={group.comparison} className="list-section">
           <h3>{group.title} ({group.notes.length})</h3>
           {group.comparison === "uncertain" && <p>{uiLanguage === "vi"
             ? "Chưa xác định đây là lỗi. Bạn có thể giữ nguyên hoặc làm rõ ý định."
             : "This has not been established as a problem. You can keep the draft or clarify your intent."}</p>}
           {group.notes.map(note => {
-            const targets = validatedTargets(note, source, evaluation.artifact_id);
+            const targets = validatedTargets(note, source, evaluation.artifact_id, uiLanguage);
             return <article key={note.note_id} className="card-feedback-item">
               <p className="preserve-lines">{note.observation}</p>
               {note.suggestion.trim() && <p className="preserve-lines"><strong>{uiLanguage === "vi" ? "Gợi ý tùy chọn: " : "Optional suggestion: "}</strong>{note.suggestion}</p>}
-              <details><summary>Xem nguồn đối chiếu</summary>
+              <details><summary>{feedbackText("Xem nguồn đối chiếu")}</summary>
                 {note.decision_question && <p>{note.decision_question}</p>}
                 <p className="preserve-lines">{note.decision_quote}</p>
                 {note.targets.map(target => <blockquote key={target.target_id} className="preserve-lines">{target.quote}</blockquote>)}
-                <p>Trích dẫn đúng chữ chưa chứng minh nhận xét đúng nghĩa. Bạn có thể giữ bản hiện tại.</p>
+                <p>{feedbackText("Trích dẫn đúng chữ chưa chứng minh nhận xét đúng nghĩa. Bạn có thể giữ bản hiện tại.")}</p>
               </details>
               {onTarget && targets && !selectionDisabled ? <div>
-                {targets.length > 1 && <p>{note.comparison === "uncertain" ? "Chọn phần bạn muốn đối chiếu:" : "Chọn phần bạn muốn tự sửa:"}</p>}
+                {targets.length > 1 && <p>{note.comparison === "uncertain" ? feedbackText("Chọn phần bạn muốn đối chiếu:") : feedbackText("Chọn phần bạn muốn tự sửa:")}</p>}
                 {targets.map(target => <button key={target.target_id} type="button" className="secondary"
-                  onClick={() => onTarget(note, target.target_id)}>{note.comparison === "uncertain" ? "Xem phần này" : "Sửa phần này"}: {target.label}</button>)}
-              </div> : <p className="storage-note">{!targets ? "Chưa xác minh được nguồn và mục tiêu; góp ý này chỉ để đọc."
-                : "Góp ý thuộc bản trước hoặc đang chỉ đọc."}</p>}
+                  onClick={() => onTarget(note, target.target_id)}>{note.comparison === "uncertain" ? feedbackText("Xem phần này") : feedbackText("Sửa phần này")}: {target.label}</button>)}
+              </div> : <p className="storage-note">{!targets ? feedbackText("Chưa xác minh được nguồn và mục tiêu; góp ý này chỉ để đọc.")
+                : feedbackText("Góp ý thuộc bản trước hoặc đang chỉ đọc.")}</p>}
             </article>;
           })}
         </section>)}

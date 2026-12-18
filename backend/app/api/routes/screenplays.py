@@ -20,6 +20,7 @@ from app.application.progress import progress_step
 from app.application.screenplay_writing import PROMPT_VERSION, ScreenplayContextTooLarge, write_scene
 from app.application.outline_cuts import outline_cut_problem
 from app.application.screenplay_composition import SceneSourceConflict
+from app.api.error_codes import CodedError
 from app.application.screenplay_revisions import validate_request
 from app.application.screenplay_image_source import screenplay_image_source_matches
 from app.infrastructure.provider_factory import create_provider
@@ -208,9 +209,9 @@ def propose_scene(project_id: str, request: SceneWritingRequest):
             if script is None or not any(s.id == request.target_scene_id for s in script.scenes):
                 raise HTTPException(422, "Chọn cảnh trong bản kịch bản đã lưu trước khi viết thử.")
             if any(p.status == "pending" for p in [*project.screenplay_proposals, *project.screenplay_reviews]):
-                raise HTTPException(409, "Có lượt viết chưa rõ kết quả. Kiểm tra hoặc bỏ lượt đó trước; không tự chạy lại.")
+                raise CodedError(409, "revision_pending", "Có lượt viết chưa rõ kết quả. Kiểm tra hoặc bỏ lượt đó trước; không tự chạy lại.")
             if len(project.screenplay_proposals) >= 100:
-                raise HTTPException(422, "Đã đủ 100 lượt viết thử; vẫn tự viết và lưu kịch bản được.")
+                raise CodedError(422, "revision_limit", "Đã đủ 100 lượt viết thử; vẫn tự viết và lưu kịch bản được.")
             projects.require_duration(project, script.source_outline.source)
             instructions = validate_request(project, request)
             proposal = ScreenplayProposal(id=request.request_id, created_at=datetime.now(UTC).isoformat(),
@@ -322,7 +323,7 @@ def undo_proposal(project_id: str, proposal_id: SceneId, request: RevisionReques
             raise projects.ProjectConflict
         current = next((s for s in p.screenplay.scenes if s.id == proposal.target_scene_id), None)
         if current != proposal.applied_scene or p.screenplay.source_outline != proposal.source_screenplay.source_outline:
-            raise HTTPException(409, "Cảnh hoặc nguồn đã sửa sau khi nhận; không ghi đè để hoàn tác.")
+            raise CodedError(409, "revision_undo", "Cảnh hoặc nguồn đã sửa sau khi nhận; không ghi đè để hoàn tác.")
         before = next(s for s in proposal.source_screenplay.scenes if s.id == proposal.target_scene_id)
         projects.archive_screenplay(p)
         affected = set(scene_fields([current,before], True))

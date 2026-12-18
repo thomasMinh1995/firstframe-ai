@@ -1,10 +1,12 @@
 "use client";
+import { planCopy } from "./planCopy";
+import { useLabels, useUiLanguage } from "./UiLanguage";
 import {isComposingKey} from './inputEvents';
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {ReviewPanel} from "./ReviewPanel";
 import type { StoryDraft } from "./projectsApi";
-import { sectionLabels } from "./storyLabels";
+import { sectionNames } from "./storyLabels";
 
 export type DraftField = "title" | "logline" | number;
 const narrativeTitles = new Set(["Beginning", "Middle", "Ending"]);
@@ -49,44 +51,51 @@ export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSele
   draft: StoryDraft;
   dirty: boolean;
   onChange: (field: DraftField, value: string) => void;
-  selectedCardId?: string; onSelectCard?: (card: { id: string; label: string } | null) => void; inspector?: ReactNode;
+  selectedCardId?: string; onSelectCard?: (card: { id: string } | null) => void; inspector?: (label: string) => ReactNode;
   feedbackPreviews?: ReadonlyMap<string, string>;
 }) {
+  const planText = useLabels(planCopy);
+  const language = useUiLanguage();
+  const sectionLabels = sectionNames(language);
   const [layout, setLayout] = useState(() => draft.sections.map(section => splitStorySection(section.content)));
   const path = useRef<HTMLOListElement>(null);
   const sections = draft.sections.map((section, index) => ({ section, index }));
   const narrative = sections.filter(({ section }) => narrativeTitles.has(section.title));
   const cards = (narrative.length ? narrative : sections).flatMap(({ section, index }) =>
     layout[index].map((span, part) => ({ section, index, part, span })));
+  const active = cards.findIndex(({index, part}) => selectedCardId === `section-${index}${part ? `-part-${part}` : ""}`);
+  function cardLabel({section, index, part}: typeof cards[number]) {
+    return `${sectionLabels[section.title] ?? section.title}${layout[index].length > 1 ? ` · ${part + 1}` : ""}`;
+  }
   const context = narrative.length ? sections.filter(({ section }) => !narrativeTitles.has(section.title)) : [];
 
   function changePart(index: number, part: number, value: string) {
     const next = replaceStoryBeat(draft.sections[index].content, layout[index], part, value);
-    if (!next) return "Phần này đã đủ 10.000 ký tự. Rút ngắn một card rồi thử lại.";
+    if (!next) return planText("Phần này đã đủ 10.000 ký tự. Rút ngắn một card rồi thử lại.");
     setLayout(layout.map((spans, i) => i === index ? next.spans : spans));
     onChange(index, next.content);
   }
 
-  return <div className="story-draft-editor" aria-label="Phác thảo đang viết">
+  return <div className="story-draft-editor" aria-label={planText("Phác thảo đang viết")}>
     <div className="story-draft-intro">
       <p id="draft-editor-title" tabIndex={-1} className="storage-note">
-        <strong>Bản đang viết</strong>{dirty && " · Có thay đổi chưa lưu"}
+        <strong>{planText("Bản đang viết")}</strong>{dirty && (" " + planText("· Có thay đổi chưa lưu"))}
       </p>
-      <p className="storage-note">Sửa từng mốc. Thay đổi tự lưu khi bạn dừng gõ.</p>
+      <p className="storage-note">{planText("Sửa từng mốc. Thay đổi tự lưu khi bạn dừng gõ.")}</p>
     </div>
     <div className="story-draft-overview">
-      <Field id="draft-title" label="Tên phim tạm thời" value={draft.title} maxLength={200}
+      <Field id="draft-title" label={planText("Tên phim tạm thời")} value={draft.title} maxLength={200}
         onChange={value => onChange("title", value)} />
-      <Field id="draft-logline" label="Tóm tắt câu chuyện trong một câu" value={draft.logline} maxLength={2000}
+      <Field id="draft-logline" label={planText("Tóm tắt câu chuyện trong một câu")} value={draft.logline} maxLength={2000}
         onChange={value => onChange("logline", value)} />
     </div>
-    <div className="story-draft-caption"><span>Mạch truyện</span><span>{cards.length} mốc</span></div>
+    <div className="story-draft-caption"><span>{planText("Mạch truyện")}</span><span>{cards.length} {language === "en" && cards.length === 1 ? "beat" : planText("mốc")}</span></div>
     <div className="story-workbench"><div className="story-path-canvas">
     <StoryPath list={path} count={cards.length} />
-    <ol ref={path} className="story-draft-path" aria-label="Các phần câu chuyện theo số thứ tự">
+    <ol ref={path} className="story-draft-path" aria-label={planText("Các phần câu chuyện theo số thứ tự")}>
       {cards.map(({ section, index, part, span }, position) => {
         const id = `section-${index}${part ? `-part-${part}` : ""}`;
-        const label = `${sectionLabels[section.title] ?? section.title}${layout[index].length > 1 ? ` · ${part + 1}` : ""}`;
+        const label = cardLabel(cards[position]);
         const preview = feedbackPreviews?.get(id);
         return <li data-card-id={id} className={selectedCardId === id ? "is-selected" : undefined} key={`${index}:${part}`}>
           <span className="story-card-number" aria-hidden="true">{position + 1}</span>
@@ -95,18 +104,20 @@ export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSele
             value={section.content.slice(span.start, span.end)}
             maxLength={10000 - section.content.length + span.end - span.start}
             onChange={value => changePart(index, part, value)} />
-          {preview && <p className="story-card-feedback-summary"><strong>Góp ý AI</strong> · {preview}</p>}
+          {preview && <p className="story-card-feedback-summary"><strong>{planText("Góp ý AI")}</strong> · {preview}</p>}
           {onSelectCard && <button type="button" className="secondary card-feedback-trigger"
-            aria-pressed={selectedCardId === id} aria-label={`Xem góp ý cho card ${position + 1}`}
-            onClick={() => onSelectCard({ id, label: `Card ${position + 1} · ${label}` })}>Xem góp ý</button>}
+            aria-pressed={selectedCardId === id} aria-label={(planText("Xem góp ý cho card {0}", position + 1))}
+            onClick={() => onSelectCard({ id })}>{planText("Xem góp ý")}</button>}
         </li>;
       })}
     </ol>
     </div></div>
-    {inspector && <ReviewPanel disabled={disabled} open onClose={()=>onSelectCard?.(null)} label="Góp ý cho card">{inspector}</ReviewPanel>}
-    {!cards.length && <p className="storage-note">Chưa có nội dung phác thảo.</p>}
+    {inspector && active >= 0 && <ReviewPanel disabled={disabled} open onClose={()=>onSelectCard?.(null)} label={planText("Góp ý cho card")}>
+      {inspector(`Card ${active + 1} · ${cardLabel(cards[active])}`)}
+    </ReviewPanel>}
+    {!cards.length && <p className="storage-note">{planText("Chưa có nội dung phác thảo.")}</p>}
     {!!context.length && <details className="story-draft-context">
-      <summary>Nhân vật, chủ đề và các chi tiết khác ({context.length})</summary>
+      <summary>{planText("Nhân vật, chủ đề và các chi tiết khác (")}{context.length})</summary>
       {context.map(({ section, index }) => <Field key={index} id={`section-${index}`}
         label={sectionLabels[section.title] ?? section.title} value={section.content}
         maxLength={10000} onChange={value => onChange(index, value)} />)}
@@ -150,6 +161,8 @@ export function StoryPath({ list, count, orderKey = "" }: {
 function Field({ id, label, value, maxLength, onChange }: {
   id: string; label: string; value: string; maxLength: number; onChange: (value: string) => void | string;
 }) {
+  const planText = useLabels(planCopy);
+  const language = useUiLanguage();
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
   const previous = useRef(value);
@@ -174,9 +187,9 @@ function Field({ id, label, value, maxLength, onChange }: {
       <h3 id={`${id}-label`}>{label}</h3>
       {!editing && <button ref={editButton} type="button" className="story-edit-button"
         data-draft-open={id === "draft-logline" ? "logline" : undefined}
-        aria-label={`Sửa ${label.toLocaleLowerCase("vi")}`} onClick={() => {
+        aria-label={planText("Sửa {0}", label.toLocaleLowerCase(language))} onClick={() => {
           previous.current = value; setError(""); setEditing(true);
-        }}>Sửa <span aria-hidden="true">↗</span></button>}
+        }}>{planText("Sửa")} <span aria-hidden="true">↗</span></button>}
     </div>
     {editing ? <>
       {id === "draft-title" ? <input id={id} autoFocus aria-labelledby={`${id}-label`}
@@ -184,8 +197,8 @@ function Field({ id, label, value, maxLength, onChange }: {
         : <textarea id={id} autoFocus aria-labelledby={`${id}-label`} rows={id === "draft-logline" ? 3 : 6}
           value={value} maxLength={maxLength} onChange={event => change(event.target.value)} onKeyDown={keyDown} />}
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="story-field-actions"><button type="button" onClick={() => close()} title="Đóng ô sửa; xem trạng thái tự lưu ở thanh lưu">Xong</button>
-        <button type="button" className="secondary" onClick={() => close(true)}>Hủy</button></div>
-    </> : <p className="story-field-value preserve-lines">{value || "Chưa có nội dung."}</p>}
+      <div className="story-field-actions"><button type="button" onClick={() => close()} title={planText("Đóng ô sửa; xem trạng thái tự lưu ở thanh lưu")}>{language === "en" ? "Done" : "Xong"}</button>
+        <button type="button" className="secondary" onClick={() => close(true)}>{planText("Hủy")}</button></div>
+    </> : <p className="story-field-value preserve-lines">{value || planText("Chưa có nội dung.")}</p>}
   </div>;
 }

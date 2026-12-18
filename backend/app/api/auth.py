@@ -15,6 +15,8 @@ from requests.exceptions import RequestException
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
+
+from app.api.error_codes import error_payload
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 load_dotenv()
@@ -110,7 +112,7 @@ class AuthenticationMiddleware:
             scope.setdefault("state", {}).update(user=user, owner_uid=owner_uid)
         except HTTPException as error:
             error_headers = {"WWW-Authenticate": "Bearer"} if error.status_code == 401 else None
-            await JSONResponse({"detail": error.detail}, status_code=error.status_code, headers=error_headers)(
+            await JSONResponse(error_payload(error), status_code=error.status_code, headers=error_headers)(
                 scope, receive, send,
             )
             return

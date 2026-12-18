@@ -71,6 +71,8 @@ const click = async (page, name) => {
   if (['Tạo bản phát triển từ lựa chọn của tôi', 'Tạo bản đề xuất mới (giữ bản đang viết)'].includes(name)) return confirmPlan(page);
   const button = page.getByRole('button', { name, exact: true, includeHidden: true });
   await reveal(page, button); await button.click();
+  if (['Hướng dẫn sử dụng', 'Bắt đầu hướng dẫn'].includes(name))
+    await page.getByRole('button', {name: 'Xem tour 7 bước'}).click();
 };
 const fill = async (page, selector, value) => {
   const input = page.locator(selector); await reveal(page, input); await input.fill(value);
@@ -126,7 +128,12 @@ async function setup(browser, options = {}) {
       const created = { ...project(`p${mock.projects.length + 1}`), idea: '' };
       mock.projects.push(created); return reply(created);
     }
-    if (method === 'GET' && parts[3] === 'draft-runs') return reply([]);
+    if (method === 'GET' && parts[3] === 'draft-runs') {
+      const run = mock.draftRun;
+      if (!run || run.project_id !== id) return reply([]);
+      if (parts[5] === 'candidate') return reply({revision: run.candidate_revision, project: mock.projects.find(p => p.id === id)});
+      return reply(parts[4] ? run : [run]);
+    }
     const p = mock.projects.find(p => p.id === id);
     if (!p) return reply({ detail: 'missing' }, 404);
     if (method === 'GET') return reply(p);

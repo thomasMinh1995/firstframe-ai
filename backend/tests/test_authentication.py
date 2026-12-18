@@ -331,7 +331,9 @@ def test_screenplay_sketch_conflict_timeout_and_replay(screenplay_sketch_request
     assert not provider.requests and not client.get(url).json()["screenplay_sketches"]
 
     provider.error = ProviderTimeoutError("Synthetic timeout")
-    assert "180" in sketch_events(client.post(path, json=body))[-1]["detail"]
+    failure = sketch_events(client.post(path, json=body))[-1]
+    assert failure["code"] == "sketch_timeout"
+    assert "180" in failure["detail"]
     latest = client.get(url).json()
     entry, = latest["screenplay_sketches"]
     assert entry["status"] == "failed" and entry["asset_id"] is None

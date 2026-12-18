@@ -26,6 +26,7 @@ const {setup,fullProject,answer,confirmPlan}=require('./onboarding.browser.cjs')
    assert.deepEqual(mock.calls,calls);
    // Tour reveals every hidden stage without writing to the project API.
    await page.getByRole('button',{name:'Hướng dẫn sử dụng',exact:true}).click();
+   await page.getByRole('button',{name:'Xem tour 7 bước'}).click();
    await page.getByText('Bước 1/7',{exact:true}).waitFor();
    for(let n=2;n<=6;n++){
     await page.getByRole('button',{name:'Tiếp',exact:true}).click();

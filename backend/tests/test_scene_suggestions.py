@@ -175,7 +175,10 @@ def test_single_scene_modes_and_no_regeneration(setup):
     url = f"/api/projects/{project['id']}"
     original = {**scene(), "viewer_intent": "Còn xa cách", "keep_or_avoid": "Không nói tha thứ"}
     project = client.put(url, json=update(project, [original])).json()
-    assert suggest(client, project)[0].status_code == 422
+    invalid, _ = suggest(client, project)
+    assert invalid.status_code == 422
+    assert invalid.json()["code"] == "scene_list_not_empty"
+    assert invalid.json()["detail"] == "Chỉ gợi ý danh sách ban đầu khi dàn cảnh chưa có cảnh."
     assert not provider.requests
     provider.count = 1
     result, _ = suggest(client, project, "develop", original["id"])

@@ -1,11 +1,14 @@
 "use client";
 
+import { sketchCopy } from "./sketchCopy";
+import { sketchFailure } from "./uiProblems";
+import { useLabels, useUiLanguage } from "./UiLanguage";
 import {useState} from "react";
 import type {Project} from "./projectsApi";
 import type {ScriptScene} from "./screenplayTypes";
 import {SketchImage, type SketchInput} from "./SceneSketchPanel";
 
-const statusLabels = {ready: "Xem thử", pending: "Đang chờ", failed: "Lượt tạo ảnh lỗi", discarded: "Đã bỏ"};
+const statusLabels = {ready: "Xem thử", pending: "Đang chờ", failed: "Lượt tạo ảnh lỗi", discarded: "Đã bỏ"} as const;
 
 export type ScreenplaySketchProgress = {sceneId: string; receiving: boolean; label: string};
 
@@ -16,6 +19,8 @@ export function ScreenplaySketchPanel({saved, scriptId, scene, dirty, progress, 
   onDecide: (id: string, decision: "keep" | "discard") => void;
   onInspect: () => void;
 }) {
+  const sketchText = useLabels(sketchCopy);
+  const language = useUiLanguage();
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [instructions, setInstructions] = useState("");
   const sceneId = scene.id;
@@ -27,23 +32,23 @@ export function ScreenplaySketchPanel({saved, scriptId, scene, dirty, progress, 
   const selectedId = saved.selected_screenplay_sketches?.[sceneId];
   if (!attempts.length && !hasAction && progress?.sceneId !== sceneId) return null;
 
-  return <section className="scene-sketches" aria-label="Phác hình từ kịch bản">
+  return <section className="scene-sketches" aria-label={sketchText("Phác hình từ kịch bản")}>
     <details onToggle={event => { if (!event.currentTarget.open) setPreviewId(null); }}>
-      <summary>Phác hình từ kịch bản</summary>
-      <label>Khoảnh khắc muốn phác · tùy chọn
+      <summary>{sketchText("Phác hình từ kịch bản")}</summary>
+      <label>{sketchText("Khoảnh khắc muốn phác · tùy chọn")}
         <textarea rows={2} maxLength={1000} value={instructions} onChange={event => setInstructions(event.target.value)} />
       </label>
       <div className="scene-order">
         <button type="button" disabled={!hasAction || !!progress || pending || all.length >= 20}
           onClick={() => onGenerate({request_id: crypto.randomUUID(), scene_id: sceneId, instructions})}>
-          Tạo một hình phác
+          {sketchText("Tạo một hình phác")}
         </button>
-        <button type="button" className="secondary" disabled={progress?.receiving} onClick={onInspect}>Kiểm tra ảnh đã lưu</button>
+        <button type="button" className="secondary" disabled={progress?.receiving} onClick={onInspect}>{sketchText("Kiểm tra ảnh đã lưu")}</button>
       </div>
       {progress && <p role="status">{progress.sceneId === sceneId ? progress.label
-        : progress.receiving ? "Đang phác hình cho cảnh khác." : "Hãy kiểm tra lượt ảnh đã yêu cầu ở cảnh khác."}</p>}
-      {pending && !progress && <p role="status">Có lượt ảnh đang chờ. Bạn có thể kiểm tra hoặc bỏ lượt đó.</p>}
-      {all.length >= 20 && <p role="status">Đã đủ 20 lượt phác hình từ kịch bản.</p>}
+        : progress.receiving ? sketchText("Đang phác hình cho cảnh khác.") : sketchText("Hãy kiểm tra lượt ảnh đã yêu cầu ở cảnh khác.")}</p>}
+      {pending && !progress && <p role="status">{sketchText("Có lượt ảnh đang chờ. Bạn có thể kiểm tra hoặc bỏ lượt đó.")}</p>}
+      {all.length >= 20 && <p role="status">{sketchText("Đã đủ 20 lượt phác hình từ kịch bản.")}</p>}
       {[...attempts].reverse().map(sketch => {
         const source = sketch.source.source_screenplay;
         const scene = source.scenes.find(item => item.id === sceneId);
@@ -52,21 +57,22 @@ export function ScreenplaySketchPanel({saved, scriptId, scene, dirty, progress, 
         const selected = selectedId === sketch.id;
         const preview = canPreview && previewId === sketch.id;
         return <article key={sketch.id} data-screenplay-sketch={sketch.id}>
-          <p>Kịch bản bản {source.version} · {selected ? "Đang giữ" : statusLabels[sketch.status]}
-            {canPreview && !applicable && " · Nguồn đã đổi"}</p>
+          <p>{sketchText("Kịch bản bản")} {source.version} · {selected ? sketchText("Đang giữ") : sketchText(statusLabels[sketch.status])}
+            {canPreview && !applicable && (" " + sketchText("· Nguồn đã đổi"))}</p>
           <div className="scene-order">
+            {sketch.status === "failed" && <p role="status">{sketchFailure(sketch.diagnostic, language)}</p>}
             {canPreview && <button type="button" aria-expanded={preview} onClick={() => setPreviewId(preview ? null : sketch.id)}>
-              {preview ? "Đóng hình phác" : "Xem hình phác"}
+              {preview ? sketchText("Đóng hình phác") : sketchText("Xem hình phác")}
             </button>}
             {preview && <button type="button" disabled={dirty || selected || !applicable} onClick={() => onDecide(sketch.id, "keep")}>
-              Giữ hình phác này
+              {sketchText("Giữ hình phác này")}
             </button>}
             {sketch.status !== "discarded" && <button type="button" className="secondary" onClick={() => onDecide(sketch.id, "discard")}>
-              {selected ? "Bỏ hình đang giữ" : canPreview ? "Bỏ hình phác này" : "Bỏ lượt ảnh"}
+              {selected ? sketchText("Bỏ hình đang giữ") : canPreview ? sketchText("Bỏ hình phác này") : sketchText("Bỏ lượt ảnh")}
             </button>}
           </div>
           {preview && <figure className="screenplay-sketch">
-            <SketchImage projectId={saved.id} sketchId={sketch.id} kind="screenplay-sketches" alt="Hình phác từ cảnh kịch bản đã lưu" />
+            <SketchImage projectId={saved.id} sketchId={sketch.id} kind="screenplay-sketches" alt={sketchText("Hình phác từ cảnh kịch bản đã lưu")} />
             <figcaption>
               {scene?.heading && <strong>{scene.heading}</strong>}
               {scene?.blocks.filter(block => block.kind === "action" && block.text.trim()).map(block =>
