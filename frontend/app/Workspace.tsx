@@ -637,6 +637,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   }
 
   const showLanguages = process.env.NEXT_PUBLIC_ENABLE_UI_LANGUAGE === "true";
+  const ideaHelp = <p className="storage-note" id="idea-help">{briefText("Một cử chỉ, âm thanh hay chuyện vui/khó xử đều có thể bắt đầu câu chuyện.")}</p>;
   const writingLanguage = project && <div className="writing-language workspace-form-field">
     <label htmlFor="response-language">{showLanguages ? briefText("Ngôn ngữ sáng tác") : "Ngôn ngữ đầu ra"}</label>
     <select id="response-language" data-tour="language" aria-describedby="writing-language-hint"
@@ -815,7 +816,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             complete={!!project.analysis && !briefChanged} preview={project.idea || briefText("Bắt đầu bằng một khoảnh khắc nhỏ.")}>
             {showLanguages && writingLanguage}
             <label htmlFor="idea">{briefText("Khoảnh khắc, kỷ niệm hoặc tình huống của bạn")}</label>
-            <p className="storage-note" id="idea-help">{briefText("Một cử chỉ, âm thanh hay chuyện vui/khó xử đều có thể bắt đầu câu chuyện.")}</p>
+            {!showLanguages && ideaHelp}
             <textarea id="idea" maxLength={5000} value={project.idea} rows={5}
               aria-describedby="idea-help"
               placeholder={briefText("Ví dụ: Tôi về muộn. Mẹ để phần cơm trên bàn, chỉ hỏi có cần hâm lại không. Tôi nhớ tiếng chiếc quạt quay trong lúc hai mẹ con ngồi ăn.")}
@@ -823,6 +824,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             {briefChanged && (project.analysis || project.draft) && <p className="form-message">{briefText("Ý tưởng đã thay đổi. Làm rõ lại trước khi tạo bản phát triển mới; bản thảo và câu trả lời trước đó sẽ được giữ trong lịch sử.")}</p>}
             {needsAnalysis && <button data-tour-action="analyze" disabled={!projectBlockingRun&&!project.idea.trim()}
               onClick={() => projectBlockingRun ? void startDraftRun(projectBlockingRun) : action("analyze")}>{ideaAction}</button>}
+            {showLanguages && ideaHelp}
             {!project.analysis && !project.draft && <SampleProjectLink />}
             <label htmlFor="constraints">{briefText("Điều bạn muốn giữ hoặc giới hạn thực hiện (tùy chọn)")}</label>
             <textarea id="constraints" className="short-textarea" rows={3}
