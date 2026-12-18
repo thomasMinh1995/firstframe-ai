@@ -20,6 +20,7 @@ from app.application.language import (
 )
 from app.application.film_duration import EXPLICIT, film_duration, target_for
 from app.application.clarification import MAX_CHOICES
+from app.application.review_failure import CriticCode
 from app.api.schemas.provenance import TextProvenance
 
 from app.api.schemas.screenplays import ScreenplayEdit, ScriptScene, ReviewSource, SavedReviewNote
@@ -218,6 +219,7 @@ class PlanGeneration(BaseModel):
     context: AuthorContext
     draft: StoryDraft
     critic_status: Literal["pending", "failed", "reviewed"] = "pending"
+    critic_error_code: CriticCode | None = Field(default=None, exclude_if=lambda v: v is None)
     applied_revision: int | None = Field(default=None, ge=0)
     feedback: EvaluationResponse | None = None
     feedback_source: FeedbackSource | None = None
@@ -226,6 +228,8 @@ class PlanGeneration(BaseModel):
 
     @model_validator(mode="after")
     def check_source(self) -> "PlanGeneration":
+        if self.critic_error_code is not None and self.critic_status != "failed":
+            raise ValueError("Only a failed critic can have a diagnostic code.")
         source = self.feedback_source
         if source and (not source.matches(self.feedback) or source.draft != self.draft
                        or source.context != self.context):

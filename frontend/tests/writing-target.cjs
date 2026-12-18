@@ -34,6 +34,14 @@ assert.ok(isProject({...p,screenplay:{...p.screenplay,writing_language:"en"}}));
   const snapshot=(code,done)=>({...start,revision:done?5:4,draft,plan_generations:[{id:"g",created_at:"now",
     source_revision:3,applied_revision:4,context,draft,source_content:JSON.stringify(source),target_language:code,
     critic_status:done?"failed":"pending",feedback:null,feedback_source:null}]});
+  const withCode=(code,done=true)=>{
+    const project=snapshot("vi",done);
+    project.plan_generations[0].critic_error_code=code;
+    return isProject(project);
+  };
+  assert.ok(withCode("unsafe_suggestion"));
+  assert.equal(withCode("timeout",false),false);
+  for(const bad of [null,42,["timeout"],"private input"])assert.equal(withCode(bad),false);
   for(const [first,last] of [["vi","vi"],["en","vi"],["vi","en"],["auto","auto"],["vi",undefined]]){
     const events=[{type:"checkpoint",stage:"plan_checkpoint",generation_id:"g",project:snapshot(first,false)},
       {type:"result",project:snapshot(last,true)}];

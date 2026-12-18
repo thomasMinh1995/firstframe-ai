@@ -32,7 +32,11 @@ export type ClarificationVersion = {
 export type DraftVersion = ClarificationVersion & {
   draft: StoryDraft; feedback: Feedback | null; feedback_source?: FeedbackSource | null;
 };
+const criticErrors = ["invalid_card", "invalid_decision", "invalid_quote", "unsafe_suggestion",
+  "generated_language_mismatch", "invalid_schema", "timeout", "configuration", "rate_limited",
+  "unavailable", "provider_error", "unknown"] as const;
 export type PlanGeneration = {
+  critic_error_code?: typeof criticErrors[number];
   target_language?: WritingLanguage;
   id: string; created_at: string; source_revision: number; source_content: string;
   context: AuthorContext; draft: StoryDraft; critic_status: "pending" | "failed" | "reviewed";
@@ -439,7 +443,9 @@ function isPlanGeneration(value: unknown): value is PlanGeneration {
   return isRecord(value) && validTarget(value.target_language) && typeof value.id === "string" && typeof value.created_at === "string"
     && typeof value.source_revision === "number" && Number.isInteger(value.source_revision) && value.source_revision >= 0
     && typeof value.source_content === "string" && isAuthorContext(value.context) && isDraft(value.draft)
-    && ["pending", "failed", "reviewed"].includes(String(value.critic_status))
+    && (value.critic_status === "pending" || value.critic_status === "failed" || value.critic_status === "reviewed")
+    && (value.critic_error_code === undefined || (value.critic_status === "failed"
+      && criticErrors.some(code => code === value.critic_error_code)))
     && (value.applied_revision === null || (typeof value.applied_revision === "number"
       && Number.isInteger(value.applied_revision) && value.applied_revision >= 0))
     && (value.feedback === null || (isFeedback(value.feedback) && value.feedback.target_language === value.target_language)) && isFeedbackSource(value.feedback_source);
