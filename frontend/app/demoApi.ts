@@ -16,6 +16,8 @@ export type DemoSummary = {
   review_status: string; models_used: ModelUse[]; step_count: number;
 };
 export type DemoScenario = DemoSummary & { steps: DemoStep[] };
+import {apiProblem, UiError} from "./uiProblems";
+
 const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
 async function request(path: string): Promise<unknown> {
@@ -27,8 +29,8 @@ async function request(path: string): Promise<unknown> {
   }
   const data: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(isRecord(data) && typeof data.detail === "string" ? data.detail
-      : "Không đọc được kịch bản demo. Hãy tải lại danh sách.");
+    throw new UiError(isRecord(data) && typeof data.detail === "string" ? data.detail
+      : "Không đọc được kịch bản demo. Hãy tải lại danh sách.", apiProblem(response.status,data));
   }
   return data;
 }
