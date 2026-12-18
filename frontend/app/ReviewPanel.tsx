@@ -4,7 +4,8 @@ import { useLabels } from "./UiLanguage";
 import {useEffect,useRef,useState,type ReactNode,type RefObject} from 'react';
 import {isComposingKey} from './inputEvents';
 import {revealSceneInViewport} from './sceneViewport';
-export function ReviewPanel({open,onClose,label,children,disabled=false,returnFocusTo,title}:{
+export function ReviewPanel({open,onClose,label,children,disabled=false,returnFocusTo,title,progress,minimizeLabel}:{
+ progress?:ReactNode;minimizeLabel?:string;
  title?:string;disabled?:boolean;open:boolean;onClose:()=>void;label:string;children:ReactNode;returnFocusTo?:RefObject<HTMLElement|null>;
 }){
   const feedbackText = useLabels(feedbackCopy);
@@ -30,29 +31,34 @@ export function ReviewPanel({open,onClose,label,children,disabled=false,returnFo
    if(switching&&latest.current.open&&node.contains(document.activeElement))resizeFocus.current=document.activeElement as HTMLElement;
    const preferred=preferredReturn.current;
    preferredReturn.current=null;
+   const readingPosition=window.scrollY;
    node.close();
    if(!switching&&(mobile||preferred)){
     const origin=preferred??opener;
-    const target=!node.closest('[inert]')&&origin instanceof HTMLElement&&origin!==document.body&&origin.isConnected&&origin.getClientRects().length&&!origin.closest('[inert]')?origin:document.getElementById('workspace-operation');
+    const mini=node.parentElement?.querySelector<HTMLButtonElement>('.scene-progress-mini[data-active=true]');
+    // Native dialog close refocuses the original trigger, which can be several screens above the scene.
+    if(mini && window.scrollY!==readingPosition)window.scrollTo({top:readingPosition,behavior:'instant'});
+    const target=mini ?? (!node.closest('[inert]')&&origin instanceof HTMLElement&&origin!==document.body&&origin.isConnected&&origin.getClientRects().length&&!origin.closest('[inert]')?origin:document.getElementById('workspace-operation'));
     const afterClose=document.activeElement;
     requestAnimationFrame(()=>{
      if(document.activeElement!==afterClose||document.querySelector('dialog:modal')||!target?.isConnected||!target.getClientRects().length)return;
-     if(preferred)revealSceneInViewport(target);
+     if(preferred && !mini)revealSceneInViewport(target);
      target.focus({preventScroll:true});
     });
    }
   };
  },[mobile,open,stageVisible]);
  // Keep one host across breakpoints: reparenting a portal remounts uncontrolled draft state.
- return <><span hidden ref={marker}/><dialog ref={dialog} className={mobile?'review-sheet':'review-side-panel'} aria-label={label}
+ return <><span hidden ref={marker}/>{!open&&progress}<dialog ref={dialog} className={mobile?'review-sheet':'review-side-panel'} aria-label={label}
   onCompositionStartCapture={()=>{composing.current=true}} onCompositionEndCapture={()=>{composing.current=false}}
   onKeyDownCapture={event=>{if(event.key==='Escape'&&(composing.current||isComposingKey(event))){event.preventDefault();event.stopPropagation()}}}
   onKeyDown={event=>{if(event.key==='Escape'&&!mobile&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();dismiss()}}}
   onCancel={event=>{event.preventDefault();if(!composing.current)dismiss()}}>
   {title ? <div className="assistance-title">
     <h3>{title}</h3>
-    <button type="button" className="secondary review-panel-close" aria-label={feedbackText("Đóng panel góp ý")} onClick={dismiss}>×</button>
+    <button type="button" className="secondary review-panel-close" aria-label={progress && disabled ? minimizeLabel : feedbackText("Đóng panel góp ý")} onClick={dismiss}>{progress && disabled ? "⌄" : "×"}</button>
   </div> : <button type="button" className="secondary review-panel-close" onClick={dismiss}>{feedbackText("Đóng panel góp ý")}</button>}
+  {open&&progress}
   <div className="review-panel-body"><fieldset disabled={disabled} className="review-panel-fields">{children}</fieldset></div>
  </dialog></>;
 }

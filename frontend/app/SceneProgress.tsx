@@ -1,0 +1,103 @@
+import {useId, useLayoutEffect, useRef, useState} from "react";
+import type {Project} from "./projectsApi";
+import type {SceneWritingInput} from "./screenplayTypes";
+import {sameReviewScript} from "./screenplayReviewTypes";
+import {useLabels, useUiLanguage} from "./UiLanguage";
+import {problemText, type Problem} from "./uiProblems";
+import {writerCopy} from "./writerCopy";
+
+export type SceneTask = {
+  tool: "feedback" | "writing";
+  input: SceneWritingInput;
+  scriptId: string;
+  projectId: string;
+  status: "running" | "checking" | "lost" | "pending" | "failed" | "ready" | "absent";
+  stage: string;
+  recovered?: boolean;
+  retryRevision?: number;
+  problem?: Problem;
+};
+
+export function resolveSceneTask(task: SceneTask, project: Project): SceneTask | null {
+  const items = task.tool === "feedback" ? project.screenplay_reviews : project.screenplay_proposals;
+  const result = items?.find(r => r.id === task.input.request_id && r.target_scene_id === task.input.target_scene_id
+    && r.source_screenplay.id === task.scriptId);
+  if (!result) return {...task, status:task.status === "checking" ? "absent" : "lost"};
+  if (result.status === "applied" || result.status === "discarded") return null;
+  const retry = result.status === "failed" && project.screenplay && sameReviewScript(result.source_screenplay, project.screenplay);
+  return {...task, status:result.status, recovered:task.status === "checking", retryRevision:retry ? project.revision : undefined};
+}
+
+export function SceneProgress({task, number, folded, onOpen, onCheck, onRetry}: {
+  task: SceneTask; number: number; folded: boolean;
+  onOpen: () => void; onCheck: () => void; onRetry?: () => void;
+}) {
+  const t = useLabels(writerCopy);
+  const language = useUiLanguage();
+  const id = useId();
+  const [expanded, setExpanded] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const review = task.tool === "feedback";
+  const {status, stage} = task;
+  const running = status === "running";
+  const checking = status === "checking";
+  const active = running || checking;
+  const steps = review ? [t("Đọc cảnh đã gửi"), t("Đối chiếu trích dẫn"), t("Lưu góp ý")]
+    : [t("Viết thử phần đã chọn"), t("Kiểm tra phạm vi sửa"), t("Lưu phương án riêng")];
+  const current = stage.endsWith("_save") ? 2 : stage.endsWith("_validation") ? 1
+    : ["screenplay_generation","screenplay_review"].includes(stage) ? 0 : -1;
+  const reading = review ? t("Đang đọc Cảnh {0}…",number) : t("Đang viết thử Cảnh {0}…",number);
+  const heading = {
+    running: current === 2 ? (review ? t("Đang lưu góp ý…") : t("Đang lưu phương án…"))
+      : current === 1 ? (review ? t("Đang đối chiếu trích dẫn…") : t("Đang kiểm tra phạm vi sửa…"))
+      : stage === "prepare" ? t("Đang chuẩn bị cảnh…") : stage === "submitted" ? t("Đang gửi yêu cầu…")
+      : current === 0 ? reading : t("Đã nhận yêu cầu"),
+    checking: t("Đang kiểm tra kết quả…"),
+    lost: t("Mất kết nối"),
+    pending: t("Đang chờ kết quả"),
+    absent: t("Chưa tìm thấy lượt đã gửi"),
+    failed: review ? t("Chưa tạo được góp ý") : t("Chưa tạo được phương án"),
+    ready: task.recovered ? (review ? t("Đã tìm thấy góp ý cho Cảnh {0}",number) : t("Đã tìm thấy phương án cho Cảnh {0}",number))
+      : review ? t("Đã có góp ý cho Cảnh {0}",number) : t("Đã có phương án cho Cảnh {0}",number),
+  }[status];
+  const label = review ? t("Góp ý") : t("Sửa");
+  const view = review ? t("Xem góp ý") : t("Xem phương án");
+  const summary = label + " · " + t("Cảnh {0}",number);
+  useLayoutEffect(() => {
+    const panel = button.current?.closest("dialog");
+    if (panel?.open && active && panel.contains(document.activeElement)) {
+      panel.scrollTop = 0;
+      button.current?.focus({preventScroll:true});
+    }
+  }, [active, task.input.request_id]);
+  if (folded) return <button type="button" className="secondary scene-progress-mini" data-active={active} onClick={onOpen}>
+    <span role="status">{summary} · {heading}</span><strong>{status === "ready" ? view : t("Mở trợ lý")} ↑</strong>
+  </button>;
+  return <section className="scene-progress" data-state={status} data-active={active}
+    onKeyDown={event=>{
+      if (expanded && event.key === "Escape" && !event.nativeEvent.isComposing) {
+        event.stopPropagation(); event.preventDefault(); setExpanded(false);
+      }
+    }}>
+    <span>{summary}</span>
+    <strong role="status" aria-atomic="true">{heading}</strong>
+    {running && <>
+      <div className="scene-progress-track" aria-hidden="true">{steps.map((step,i)=>
+        <i key={i} data-filled={i <= current}/>)}</div>
+      {!expanded && <p>{t("Bạn có thể thu gọn trợ lý để đọc tiếp.")}</p>}
+    </>}
+    {status === "lost" && <p>{t("Bản viết vẫn được giữ. Kiểm tra lượt vừa gửi trước khi thử lại.")}</p>}
+    {status === "failed" && <p>{task.problem ? problemText(task.problem,language) : onRetry ? t("Bản đang viết vẫn được giữ nguyên.") : t("Hãy kiểm tra lại nguồn và phạm vi trước khi gửi.")}</p>}
+    <button ref={button} type="button" className={active ? "secondary" : undefined}
+      aria-expanded={running ? expanded : undefined} aria-controls={running ? id : undefined}
+      onClick={running ? ()=>setExpanded(!expanded) : checking ? undefined : status === "ready" ? onOpen
+        : status === "failed" ? onRetry : onCheck} hidden={status === "failed" && !onRetry} aria-disabled={checking}>
+      {running ? expanded ? t("Thu gọn chi tiết") : t("Xem chi tiết") : checking ? t("Đang kiểm tra kết quả…")
+        : status === "ready" ? view : status === "failed" ? t("Thử lại") : t("Kiểm tra kết quả")}
+    </button>
+    {running && <ol id={id} hidden={!expanded}>{steps.map((step,i)=>
+      <li key={i} aria-current={i === current ? "step" : undefined}>
+        <span aria-hidden="true">{i < current ? "✓" : i === current ? "◉" : "○"}</span> <span>{step}</span>
+      </li>)}</ol>}
+  </section>;
+}

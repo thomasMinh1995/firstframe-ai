@@ -22,7 +22,7 @@ import { googleAuthEnabled } from "./authRequest";
 import { WorkspaceStage, openWorkspaceTarget, revealWorkspaceTarget } from "./WorkspaceStage";
 import { revealSceneInViewport } from "./sceneViewport";
 import type { ScreenplaySourceTarget } from "./screenplaySourceNavigation";
-import {WorkspaceNavigation,WorkspaceTools} from "./WorkspaceTools";
+import {WorkspaceNavigation,WorkspaceTools,useWorkspaceStage} from "./WorkspaceTools";
 import { SavedLibrary } from "./SavedLibrary";
 import { CardFeedback, storyFeedbackPreviews } from "./CardFeedback";
 import { readRevisionNotes, validatedTargets } from "./revisionNotes";
@@ -31,6 +31,7 @@ import { StoryPlanEditor, type DraftField } from "./StoryPlanEditor";
 import type { Scene, SceneSuggestionInput } from "./sceneTypes";
 import {sceneAfterAdoption} from "./draftWorkflowActions";
 import { ScreenplayEditor, ScreenplayHistory } from "./ScreenplayEditor";
+import { resolveSceneTask, type SceneTask } from "./SceneProgress";
 import type { SketchInput } from "./SceneSketchPanel";
 import type { ScreenplaySketchProgress } from "./ScreenplaySketchPanel";
 import { SceneHistory, SavedOutline, SceneOutlineEditor } from "./SceneOutlineEditor";
@@ -299,10 +300,13 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   }
 
   async function run(label: OperationKey, action: () => Promise<void>, showProgress = false,
-    {readOnly = false, keepPreviewOnError = false} = {}) {
+    {readOnly = false, keepPreviewOnError = false, onFailure}: {
+      readOnly?: boolean; keepPreviewOnError?: boolean; onFailure?: (error: unknown) => Promise<void>;
+    } = {}) {
     if (operation.current) return;
     operation.current = true;
     if (!readOnly) autosave.setEnabled(false);
+    if (!onFailure && sceneTask && !["lost","pending"].includes(sceneTask.status)) setSceneTask(null);
     if (!showProgress) {
       streamEpoch.current++;
       if (!keepPreviewOnError) clearProgress();
@@ -314,6 +318,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       // A rejected save must leave the last server checkpoint available for recovery.
       if (!showProgress && keepPreviewOnError) clearProgress();
     } catch (caught) {
+      if (onFailure) { await onFailure(caught); return; }
       setError(operationFailure(caught));
       setLanguageSelectionRequired(caught instanceof UiError && caught.problem.code === "response_language_required");
     }
@@ -342,6 +347,58 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   }
   const persist = (retry = false) => autosave.flush("autosave", retry);
   const currentRevision = () => autosave.getSnapshot().project!.revision;
+  const [lastSceneTask, setSceneTask] = useState<SceneTask | null>(null);
+  const sceneTask = lastSceneTask && lastSceneTask.projectId === project?.id && lastSceneTask.scriptId === project.screenplay?.id
+    ? lastSceneTask : null;
+  const assisting = sceneTask?.status === "running" || sceneTask?.status === "checking";
+  const currentStage = useWorkspaceStage(project?.id);
+  const lockFields = !!busy && !(currentStage === "workspace-script" && assisting);
+
+  function startSceneTask(tool: SceneTask["tool"], input: SceneTask["input"]) {
+    if (!project?.screenplay || operation.current) return Promise.resolve();
+    const review = tool === "feedback";
+    const task: SceneTask = {tool, input, projectId:project.id, scriptId:project.screenplay.id, status:"running", stage:"prepare"};
+    setSceneTask(task);
+    let sent = false, failed = false;
+    return run(review ? "Đang đọc cảnh đã lưu để góp ý…" : "Đang viết thử một cảnh…", async () => {
+      const source = await persist();
+      if (!source || source.screenplay?.id !== task.scriptId) throw new UiError("", {code:"revision_stale"});
+      sent = true;
+      setSceneTask({...task, stage:"submitted"});
+      const result = await streamProjectOperation(source, review ? "screenplay-reviews" : "screenplay-proposals", event => {
+        if (event.status === "failed") failed = true;
+        if (event.status === "active") setSceneTask({...task, stage:event.stage});
+      }, language, input);
+      accept(result);
+      setSceneTask(resolveSceneTask(task, result));
+    }, false, {onFailure: async caught => {
+      const problem = caught instanceof UiError ? caught.problem : undefined;
+      if (!sent || (problem && ["invalid_request","conflict","response_language_required","access_denied","sign_in_required","rate_limited"].includes(problem.code))) {
+        setSceneTask({...task, status:"failed", problem});
+        if (problem?.code === "response_language_required") { setError(operationFailure(caught)); setLanguageSelectionRequired(true); }
+        return;
+      }
+      // A failed provider call can advance the server revision. Reconcile before offering retry.
+      const latest = failed ? await inspectProject().catch(() => null) : null;
+      setSceneTask(latest ? resolveSceneTask(task, latest) : {...task, status:"lost"});
+    }});
+  }
+
+  async function inspectSceneTask() {
+    if (operation.current) return false;
+    let checked = false;
+    const checking = sceneTask && {...sceneTask, status:"checking" as const};
+    if (checking) setSceneTask(checking);
+    await run(sceneTask?.tool === "writing" ? "Đang kiểm tra phương án đã lưu…" : "Đang kiểm tra góp ý đã lưu…", async () => {
+      const latest = await inspectProject();
+      checked = !!latest;
+      if (checking) setSceneTask(latest ? resolveSceneTask(checking, latest) : {...checking, status:"lost"});
+    }, false, {onFailure: async caught => {
+      if (sceneTask) setSceneTask({...sceneTask, status:"lost"});
+      else setError(operationFailure(caught));
+    }});
+    return checked;
+  }
 
   async function inspectScreenplaySketches() {
     const request = sketchRequest.current;
@@ -757,7 +814,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         tourStep={tour.state.record?.status === "active" && !busy ? tour.state.record.stepId : undefined} />}
       <div className="workspace-content">
       {!library && !project && projectToolbar}
-      {busy && !steps.length && <p className="operation-status" role="status">{operationText(busy)}</p>}
+      {busy && !assisting && !steps.length && <p className="operation-status" role="status">{operationText(busy)}</p>}
       {!project && error && <p className="error" role="alert">{displayError}</p>}
       {notice && <p className="operation-status" role="status">{noticeText}</p>}
       {!project && !busy && <section className="panel empty-project">
@@ -834,7 +891,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         {(!completedPlan || visiblePlanReading || !project.draft) && operationProgress}
         {visiblePlanReading && storyPlanProgressSlot}
         {/* Modal dialogs escape inert ancestors; their own fieldset locks edits while Close stays usable. */}
-        {!library && <fieldset inert={!!busy} aria-busy={!!busy} className="project-fields">
+        {!library && <fieldset inert={lockFields} aria-busy={lockFields} className="project-fields">
           <WorkspaceStage key={`${project.id}:idea`} id="workspace-idea" tourStep="idea" title={workspaceStepLabels.idea}
             complete={!!project.analysis && !briefChanged} preview={project.idea || briefText("Bắt đầu bằng một khoảnh khắc nhỏ.")}>
             {showLanguages && writingLanguage}
@@ -1038,7 +1095,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               setNotice({outline: next.scene_handoff.version});
               const target=document.getElementById("workspace-script");revealWorkspaceTarget(target);target?.scrollIntoView({block:"start"});target?.focus({preventScroll:true});
             })} />}
-          {saved && <ScreenplayEditor targetHint={targetHint("screenplay")} initialScene={adoptedScene} onInitialSceneOpened={()=>setAdoptedScene(null)} busy={!!busy} key={`script:${project.id}`} project={project} savedProject={saved} dirty={dirty}
+          {saved && <ScreenplayEditor task={sceneTask} targetHint={targetHint("screenplay")} initialScene={adoptedScene} onInitialSceneOpened={()=>setAdoptedScene(null)} busy={!!busy} key={`script:${project.id}`} project={project} savedProject={saved} dirty={dirty}
             onOpenSource={openScreenplaySource} onOpenSavedVersion={openWorkspacePage}
             sketchProgress={sketchProgress} onSketchGenerate={createScreenplaySketch} onSketchInspect={inspectScreenplaySketches}
             onSketchDecision={(id, decision) => void run("Đang lưu lựa chọn hình phác kịch bản…", async () => {
@@ -1095,48 +1152,22 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               &&JSON.stringify(project.screenplay)===JSON.stringify(saved.screenplay)&&JSON.stringify(project.scene_outline)===JSON.stringify(saved.scene_outline)}
             onPreview={(id,scene)=>setProject(current=>current?{...current,pending_screenplay_previews:{...current.pending_screenplay_previews,[id]:scene}}:current)}
             canNavigateReview={!feedbackChanged&&JSON.stringify(project.screenplay)===JSON.stringify(saved.screenplay)&&JSON.stringify(project.scene_outline)===JSON.stringify(saved.scene_outline)}
-            onReview={input=>{
-              setSteps([{stage:"prepare",status:"active",occurrence:1}]);setOperationFailed(false);
-              setOperationTiming({kind:"screenplay-reviews",startedAt:performance.now(),finishedAt:null});
-              return run("Đang đọc cảnh đã lưu để góp ý…",async()=>{
-                try{const next=await persist();if(!next)return;
-                  setSteps(items=>applyProgress(items,{stage:"prepare",status:"completed"}));
-                  accept(await streamProjectOperation(next,"screenplay-reviews",event=>setSteps(items=>applyProgress(items,event)),language,input));
-                  setNotice("Đã lưu góp ý riêng. Trích dẫn khớp nguồn không xác nhận nhận xét đúng; bạn tự cân nhắc và sửa.");
-                }catch(caught){setOperationFailed(true);throw caught;}
-                finally{setOperationTiming(t=>t?{...t,finishedAt:performance.now()}:t);}
-              },true);
-            }}
-            onReviewInspect={async()=>{let checked=false;await run("Đang kiểm tra góp ý đã lưu…",async()=>{
-              await inspectProject(false);checked=true;
-            });return checked;}}
+            onReview={input=>startSceneTask("feedback",input)} onReviewInspect={inspectSceneTask}
             onReviewDiscard={id=>void run("Đang lưu và bỏ lượt góp ý…",async()=>{
               const next=await persist();if(!next)return;
               accept(await projectRequest(`/${next.id}/screenplay-reviews/${id}/discard`,"POST",{revision:next.revision}));
+              if (sceneTask?.input.request_id===id) setSceneTask(null);
             })}
             onReviewAssess={(reviewId,noteId,assessment)=>void run("Đang lưu ghi nhận về góp ý…",async()=>{
               const next=await projectRequest(`/${project.id}/screenplay-reviews/${reviewId}/notes/${noteId}/assessment`,"POST",{revision:currentRevision(),assessment});
               setSaved(next);setProject(current=>current?{...current,revision:next.revision,screenplay_reviews:next.screenplay_reviews,current_screenplay_review_ids:next.current_screenplay_review_ids}:current);
               setNotice("Đã lưu ghi nhận về góp ý; không sửa hoặc tự lưu kịch bản đang viết.");
             })}
-            onWrite={input=>{
-              setSteps([{stage:"prepare",status:"active",occurrence:1}]);setOperationFailed(false);
-              setOperationTiming({kind:"screenplay-proposals",startedAt:performance.now(),finishedAt:null});
-              return run("Đang viết thử một cảnh…",async()=>{
-                try{const next=await persist();if(!next)return;
-                  setSteps(items=>applyProgress(items,{stage:"prepare",status:"completed"}));
-                  accept(await streamProjectOperation(next,"screenplay-proposals",event=>setSteps(items=>applyProgress(items,event)),language,input));
-                  setNotice("Đã giữ phương án riêng; bản tác giả chưa thay. Đọc, chỉnh rồi tự chọn dùng hoặc bỏ.");
-                }catch(caught){setOperationFailed(true);throw caught;}
-                finally{setOperationTiming(t=>t?{...t,finishedAt:performance.now()}:t);}
-              },true);
-            }}
-            onProposalInspect={async()=>{let checked=false;await run("Đang kiểm tra phương án đã lưu…",async()=>{
-              await inspectProject(false);checked=true;
-            });return checked;}}
+            onWrite={input=>startSceneTask("writing",input)} onProposalInspect={inspectSceneTask}
             onDiscard={id=>void run("Đang lưu và bỏ phương án…",async()=>{
               const next=await persist();if(!next)return;
               accept(await projectRequest(`/${next.id}/screenplay-proposals/${id}/discard`,"POST",{revision:next.revision}));
+              if (sceneTask?.input.request_id===id) setSceneTask(null);
             })}
             onSave={()=>void run("Đang lưu kịch bản…",async()=>{await persist();setNotice("Đã lưu kịch bản và mọi sửa đang chờ.");})}
             onStart={request_id=>run("Đang giữ nguồn dàn cảnh cho kịch bản…",async()=>{
