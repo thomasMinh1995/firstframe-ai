@@ -230,7 +230,7 @@ def review_scene(review: ScreenplayReview, provider: StructuredProvider) -> Scre
                     "block_kind": block.kind if block else None,
                 }
             )
-    language = resolve_response_language(context.context.idea, context.response_language)
+    language = resolve_response_language(context.context.idea, review.target_language or context.response_language)
     authors = {a: quotes[a] for a, s in sources.items() if s.category == "author_choice"}
     targets = [
         s for s in model_sources if s["is_target"] and s["field"] == "text" and s["text"].strip()

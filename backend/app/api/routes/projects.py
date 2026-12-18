@@ -286,6 +286,11 @@ def get_project(project_id: str):
         return load_project(project_id)
 
 
+def _screenplay_text(scenes):
+    # Changing block IDs or inserting an empty editor row doesn't change the written text.
+    return [(s.heading, [(b.speaker, b.text) for b in s.blocks if b.speaker or b.text]) for s in scenes]
+
+
 @router.put("/{project_id}", response_model=ProjectResponse)
 def update_project(project_id: str, request: ProjectUpdate):
     with project_errors():
@@ -298,6 +303,9 @@ def update_project(project_id: str, request: ProjectUpdate):
             return project
         if project.revision != request.revision:
             raise ProjectConflict
+        # Keep the fingerprint of the original request for idempotent retries by older clients.
+        if "response_language" not in request.model_fields_set:
+            request = request.model_copy(update={"response_language": project.response_language})
         if request.save_mode == "autosave" and request.edit_session_id is None:
             raise HTTPException(422, "Lưu tự động cần mã phiên chỉnh sửa.")
         boundary = bool(request.scene_proposal_id or request.staging_use
@@ -432,16 +440,22 @@ def update_project(project_id: str, request: ProjectUpdate):
                     raise HTTPException(422, "Không chuyển ID khối sang cảnh khác.")
                 if checkpoint("screenplay"):
                     archive_screenplay(project)
+                language = current.writing_language
+                if request.screenplay_proposal_id:
+                    language = proposal.target_language or language
+                elif _screenplay_text(edit.scenes) != _screenplay_text(current.scenes):
+                    try:
+                        language = resolve_writing_target(current.source_outline.source.context.idea, request.response_language)
+                    except LanguageSelectionRequired:
+                        pass  # Ambiguous auto does not prevent manual editing or erase the last known language.
                 project.screenplay = current.model_copy(update={"scenes": edit.scenes, "version": current.version + 1,
+                    "writing_language": language,
                     "provenance": attribute_edits(current.provenance, scene_fields(current.scenes, True),
                         scene_fields(edit.scenes, True), ai_script_fields)})
         brief_changed = project.idea != request.idea or project.constraints != request.constraints
         if brief_changed:
             archive_clarifications(project, request.answers)
-        language_changed = (
-            "response_language" in request.model_fields_set
-            and project.response_language != request.response_language
-        )
+        language_changed = project.response_language != request.response_language
         new_target = brief_changed and target_for(project) != target_for(request)
         archive_plan = new_target and project.draft is not None and request.draft == project.draft
         if new_target:
@@ -460,8 +474,7 @@ def update_project(project_id: str, request: ProjectUpdate):
             # The old plan remains selectable by version, never silently retarget it.
             project.draft = project.feedback = project.feedback_source = project.reviewed_content = None
             project.draft_provenance = {}
-        if "response_language" in request.model_fields_set:
-            project.response_language = request.response_language
+        project.response_language = request.response_language
         if brief_changed:
             project.workflow_trace_id = uuid4().hex if workflow_enabled() else None
             project.analysis = None
@@ -605,6 +618,7 @@ def scene_suggestions(project_id: str, request: SceneSuggestionRequest):
             if any(p.status == "pending" for p in [*project.scene_proposals, *project.staging_proposals]):
                 raise CodedError(409, "scene_pending", "Đang có yêu cầu chưa rõ kết quả; mở lại đề xuất, không tự chạy thêm.")
             proposal = SceneProposal(
+                target_language=resolve_writing_target(outline.source.context.idea, project.response_language),
                 id=request.request_id, created_at=datetime.now(UTC).isoformat(),
                 prompt_version=STAGING_PROMPT_VERSION if request.mode == "staging" else PROMPT_VERSION,
                 source_revision=project.revision, source_content=project.content_key(),

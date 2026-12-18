@@ -297,7 +297,7 @@ def can_compose(proposal, language=None, *, preserve_actions=False):
     if pair and proposal.instructions.strip():
         return False  # A scene-specific refinement needs the full writer's scope handling.
     if pair:
-        lang = language or resolve_response_language(script.source_outline.source.context.idea, script.source_outline.source.response_language)
+        lang = language or resolve_response_language(script.source_outline.source.context.idea, proposal.target_language or script.source_outline.source.response_language)
         if not reaction_options(proposal, pair, lang):
             return False
     if not pair and any(re.search(
