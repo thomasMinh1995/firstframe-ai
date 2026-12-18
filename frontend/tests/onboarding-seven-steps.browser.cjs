@@ -66,7 +66,7 @@ async function checkClarificationPractice(browser, width) {
 
     await dialog.getByText('Bước 3/7', {exact: true}).waitFor();
     const instructions = dialog.getByRole('list', {name: 'Cách thực hiện'});
-    assert.match(await instructions.innerText(), /Bỏ trống để AI đề xuất/);
+    assert.match(await instructions.innerText(), /Bỏ trống để Firstframe đề xuất/);
     assert.match(await instructions.innerText(), /Chọn Tạo khung truyện/);
     await practice();
     await page.waitForFunction(() => document.activeElement?.id === 'answer-0');

@@ -135,7 +135,7 @@ export function WorkspaceTools({project,saved,dirty,busy,hasSaveError,run,steps,
     {id:'plan',label:workspaceStepLabels.draft,target:'workspace-draft',available:!!project.draft||!!project.plan_generations?.length},
     {id:'outline',label:workspaceStepLabels.outline,target:'workspace-outline',available:!!project.draft||!!project.scene_outline},
     {id:'write',label:workspaceStepLabels.script,target:'workspace-script',available:!!project.scene_outline||!!project.screenplay},
-    {id:'review',label:tr("Góp ý AI"),target:project.screenplay?'workspace-script':'workspace-draft',available:!!project.draft||!!project.screenplay},
+    {id:'review',label:tr("Góp ý của Firstframe"),target:project.screenplay?'workspace-script':'workspace-draft',available:!!project.draft||!!project.screenplay},
     {id:'history',label:tr("Phiên bản"),target:'workspace-history',available:true},
   ];
   const temporaryReview=!wideLayout&&!!project.screenplay&&selected?.tool==='review';
@@ -172,7 +172,7 @@ export function WorkspaceTools({project,saved,dirty,busy,hasSaveError,run,steps,
     stage==='workspace-idea'?tr("Bắt đầu từ một quan sát, hành động hoặc chi tiết đời sống."):
     stage==='workspace-draft'?tr("Đọc và sửa Story plan; bạn quyết định khi nào chuyển sang dàn cảnh."):
     stage==='workspace-outline'?tr("Tự dựng cảnh hoặc yêu cầu gợi ý, rồi lưu bản nguồn bạn muốn viết tiếp."):
-    stage==='workspace-script'?tr("Tự viết và sửa từng cảnh; yêu cầu AI hỗ trợ khi cần."):
+    stage==='workspace-script'?tr("Tự viết và sửa từng cảnh; yêu cầu Firstframe hỗ trợ khi cần."):
     tr("Đọc đúng bản đã lưu, chọn phiên bản rồi xuất PDF.")
   );
   const writingWithScript=stage==='workspace-script'&&!!project.screenplay;

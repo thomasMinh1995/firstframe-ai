@@ -23,12 +23,12 @@ export function SceneStagingSuggestions({ project, scene, canUse, onSuggest, onI
   const batches = (project.staging_proposals ?? []).filter(p => p.mode === "staging" && p.target_scene_id === scene.id);
   const uncertain = sent !== null && !all.some(p => p.id === sent);
   return <section className="staging-feedback" aria-label={suggestionText("Góp ý dàn cảnh có căn cứ")}>
-    <SceneHint title={suggestionText("Thử cách thể hiện bằng hình ảnh")}><p>{suggestionText("FirstFrame đưa phương án để bạn cân nhắc. Trích đoạn khớp nguồn không chứng minh cách diễn giải hoặc phương án là đúng. Chỉ dùng điều có ích; bạn vẫn tự viết và lưu được khi AI lỗi.")}</p><p>{suggestionText("Các phương án được giữ riêng, chưa tự thay cảnh.")}</p></SceneHint>
+    <SceneHint title={suggestionText("Thử cách thể hiện bằng hình ảnh")}><p>{suggestionText("Các phương án chỉ để bạn cân nhắc. Trích đoạn khớp nguồn không chứng minh cách diễn giải hoặc phương án là đúng. Chỉ dùng điều có ích; bạn vẫn tự viết và lưu được khi Firstframe gặp lỗi.")}</p><p>{suggestionText("Các phương án được giữ riêng, chưa tự thay cảnh.")}</p></SceneHint>
     <div className="scene-heading"><button type="button" disabled={uncertain || all.some(p => p.status === "pending")}
       onClick={() => { const request_id = crypto.randomUUID(); setSent(request_id);
         void onSuggest({ request_id, mode: "staging", target_scene_id: scene.id, instructions: "" }); }}>{suggestionText("Gợi ý cách dàn cảnh")}</button>
       <button type="button" className="secondary" onClick={async () => { if (await onInspect()) setSent(null); }}>{suggestionText("Kiểm tra góp ý đã lưu")}</button></div>
-    {uncertain && <p role="status">{suggestionText("Chưa rõ kết quả yêu cầu. Kiểm tra góp ý đã lưu; không tự gọi AI lại.")}</p>}
+    {uncertain && <p role="status">{suggestionText("Chưa rõ kết quả yêu cầu. Kiểm tra góp ý đã lưu; không tự gọi Firstframe lại.")}</p>}
     {[...batches].reverse().map(p => <details key={p.id} className="scene-proposal" open={p.status === "ready"}>
       <summary>{suggestionText("Góp ý cảnh · nguồn dàn cảnh phiên bản")} {p.source_outline.version} · {p.status === "pending" ? suggestionText("đang chờ") : p.status === "failed" ? suggestionText("lỗi") : p.status === "discarded" ? suggestionText("đã bỏ") : suggestionText("đã giữ kết quả")}</summary>
       {p.status === "pending" && <div><p role="status">{suggestionText("Chưa rõ kết quả. Bỏ yêu cầu chỉ dừng chờ; model có thể vẫn chạy, kết quả đến sau sẽ không được dùng.")}</p>

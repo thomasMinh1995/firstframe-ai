@@ -804,7 +804,7 @@ if (require.main === module) (async () => {
       feedback: existing ? revisionFeedback : null, feedback_source: existing ? recoverySource : null,
       feedback_is_current: existing, plan_generations: [generation(existing)], applicable_plan_ids: existing ? ['g1'] : [] });
     const recoveredProject = existing => ({ ...recoveryBase, ...recoveryPatch(existing) });
-    const proposals = page => page.getByRole('region', { name: 'Các bản do AI tạo', exact: true, includeHidden: true });
+    const proposals = page => page.getByRole('region', { name: 'Các bản do Firstframe tạo', exact: true, includeHidden: true });
     for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
       for (const existing of [false, true]) {
         const initial = { ...recoveryBase, ...(existing ? {} : { draft: null, feedback: null, feedback_source: null, feedback_is_current: false }) };
@@ -839,7 +839,7 @@ if (require.main === module) (async () => {
           assert.deepEqual(mock.projects, accepted, 'duplicate acceptance cannot save again');
           assert.deepEqual(await buffer(page), before);
           await click(page, 'Mở lại bản đã lưu');
-          await page.getByText('Đã mở lại bản đã lưu. Không tạo lại hoặc gọi AI.', { exact: true }).waitFor();
+          await page.getByText('Đã mở lại bản đã lưu. Không tạo lại hoặc gọi Firstframe.', { exact: true }).waitFor();
           assert.equal(await (await edit(page, 'draft-title')).inputValue(), recoveredDraft.title);
           assert.equal(await page.locator('.feedback-section').count(), 0, 'old feedback is not attached to accepted unreviewed draft');
           assert.ok(mock.projects[0].versions.some(v => v.draft.title === revisionDraft.title));
@@ -883,7 +883,7 @@ if (require.main === module) (async () => {
     assert.deepEqual(await buffer(page), before); assert.deepEqual(mock.projects, peerStored);
     assert.equal(mock.calls.filter(c => c.pathname.endsWith('/accept')).length, 1);
     await click(page, 'Mở lại bản đã lưu');
-    await page.getByText('Đã mở lại bản đã lưu. Không tạo lại hoặc gọi AI.', { exact: true }).waitFor();
+    await page.getByText('Đã mở lại bản đã lưu. Không tạo lại hoặc gọi Firstframe.', { exact: true }).waitFor();
     assert.equal(await (await edit(page, 'draft-logline')).inputValue(), 'Bản mới từ cửa sổ khác.');
     assert.equal(await page.getByRole('button', { name: 'Dùng bản đề xuất này', exact: true }).isDisabled(), true);
     assert.match(await proposals(page).innerText(), /chỉ để tham khảo/);

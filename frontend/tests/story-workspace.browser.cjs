@@ -16,12 +16,12 @@ const click = async (page, name) => {
 };
 const readTitle = page => page.locator('.story-field-title .story-field-value').innerText();
 const overview = page => page.locator('.story-draft-overview');
-const proposals = page => page.getByRole('region', { name: 'Các bản do AI tạo', exact: true });
+const proposals = page => page.getByRole('region', { name: 'Các bản do Firstframe tạo', exact: true });
 const history = page => page.locator('section.version-history').filter({ has: page.getByRole('heading', { name: 'Các phiên bản đã giữ', exact: true }) });
 const input = page => page.locator('#draft-logline');
 const open = page => click(page, 'Sửa tóm tắt câu chuyện trong một câu');
 const saved = page => page.waitForFunction(() => document.querySelector('#save-status').textContent === 'Đã lưu');
-const reopened = page => page.getByText('Đã mở lại bản đã lưu. Không tạo lại hoặc gọi AI.', { exact: true }).waitFor();
+const reopened = page => page.getByText('Đã mở lại bản đã lưu. Không tạo lại hoặc gọi Firstframe.', { exact: true }).waitFor();
 const failed = page => page.locator('.error[role="alert"]').waitFor();
 const returnedFocus = (page, label) => page.waitForFunction(label => document.activeElement?.getAttribute('aria-label') === label, label, { timeout: 3000 });
 const writes = mock => mock.calls.filter(c => c.method !== 'GET');
@@ -233,7 +233,7 @@ async function noOverflow(page) {
         await overview(page).getByRole('button', { name: 'Hủy', exact: true }).click();
         mock.loseAcceptResponse = true; await click(page, 'Dùng bản đề xuất này'); await failed(page);
         assert.equal(await readTitle(page), original.title); assert.deepEqual(mock.projects[0].draft, proposed);
-        await click(page, 'Mở lại bản đã lưu'); await page.getByText('Đã mở lại bản đã lưu. Không tạo lại hoặc gọi AI.', { exact: true }).waitFor();
+        await click(page, 'Mở lại bản đã lưu'); await page.getByText('Đã mở lại bản đã lưu. Không tạo lại hoặc gọi Firstframe.', { exact: true }).waitFor();
         assert.equal(await readTitle(page), proposed.title);
         assert.deepEqual(mock.projects[0].feedback_source, before.plan_generations[0].feedback_source);
         assert.deepEqual(mock.projects[0].versions.at(-1).draft, original);

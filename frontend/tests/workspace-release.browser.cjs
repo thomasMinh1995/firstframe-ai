@@ -101,7 +101,7 @@ const editableKeys = ['answers', 'constraints', 'draft', 'idea', 'response_langu
     await notice(page, 'Đã giữ bản đề xuất cùng góp ý riêng. Bản đang viết chỉ thay khi bạn chọn nhận.');
     p = await stored(); assert.deepEqual(p.draft, beforeProposal.draft);
     const generation = p.plan_generations.at(-1); assert.equal(generation.applied_revision, null);
-    const proposal = page.getByRole('region', { name: 'Các bản do AI tạo', exact: true }).locator(':scope > details').first();
+    const proposal = page.getByRole('region', { name: 'Các bản do Firstframe tạo', exact: true }).locator(':scope > details').first();
     await proposal.locator(':scope > summary').click(); await proposal.getByRole('button', { name: 'Dùng bản đề xuất này', exact: true }).click();
     await notice(page, 'Đã nhận bản đề xuất. Bản trước được giữ trong lịch sử; có thể sửa và nhận phản hồi riêng.');
     p = await stored(); assert.deepEqual(p.draft, generation.draft);

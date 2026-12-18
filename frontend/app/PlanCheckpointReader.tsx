@@ -22,7 +22,7 @@ export function PlanSourceChoices({context}: {context: AuthorContext}) {
     {context.clarifications.length ? <ul>{context.clarifications.map((item, index) => <li key={index} className="preserve-lines">
       <strong>{item.question}</strong><br /><span>{item.answer}</span>
     </li>)}</ul> : <p>{planText("Chưa chốt câu trả lời nào.")}</p>}
-    <h4>{planText("AI được đề xuất")}</h4>
+    <h4>{planText("Để Firstframe đề xuất")}</h4>
     {context.pending_questions.length ? <ul>{context.pending_questions.map(item => <li key={item.input_index}>{item.question}</li>)}</ul>
       : <p>{planText("Không có câu hỏi để mở.")}</p>}
   </section>;
@@ -42,7 +42,7 @@ export function PlanCheckpointReader({reading, onClose, firstProposal = false, o
     <p role="status" aria-live="polite">{label}</p>
     <button type="button" className="secondary" onClick={onClose}>{planText("Đóng bản đọc sớm · Xem bản đang viết và đề xuất đã lưu")}</button>
     <p className="storage-note">{planText("Bản đọc theo nguồn lúc tạo. Đọc không nhận đề xuất, lưu sửa hoặc chọn bản xuất PDF.")}</p>
-    {firstProposal && <><p className="storage-note">{planText("Đề xuất AI · Chờ bạn chọn")}</p>
+    {firstProposal && <><p className="storage-note">{planText("Đề xuất của Firstframe · Chờ bạn chọn")}</p>
       <PlanSourceChoices context={generation.context} />
     </>}
     <h3>{generation.draft.title}</h3>

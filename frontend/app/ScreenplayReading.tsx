@@ -93,7 +93,7 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
       <SavedScript script={chosen.screenplay} illustrations={showImages&&chosen.screenplay_sketch_ids
         ?{project:saved,ids:chosen.screenplay_sketch_ids}:undefined}/>
     </details>}
-    <p className="storage-note">{readingText("Chờ trạng thái Đã lưu rồi chọn bản cần tải. Bạn không cần ảnh, góp ý hay điểm số. Thao tác này không gọi AI.")}</p>
+    <p className="storage-note">{readingText("Chờ trạng thái Đã lưu rồi chọn bản cần tải. Bạn không cần ảnh, góp ý hay điểm số. Thao tác này không gọi Firstframe.")}</p>
   </section>;
 }
 export function SavedScript({script,activeSceneId,illustrations}:{

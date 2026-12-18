@@ -48,7 +48,7 @@ async function check(context, page) {
     await reader.getByText('Đang góp ý', { exact: true }).waitFor();
     await visit(reopened, project.id);
     await step(reopened, 'draft');
-    const saved = reopened.getByRole('region', { name: 'Các bản do AI tạo', exact: true });
+    const saved = reopened.getByRole('region', { name: 'Các bản do Firstframe tạo', exact: true });
     await saved.locator(':scope > details > summary').first().click();
     assert.equal(await saved.getByRole('status').filter({ hasText: 'Đang góp ý' }).count(), 1,
       'Opening the saved proposal during review must show that review is still in progress');
@@ -70,7 +70,7 @@ async function check(context, page) {
   assert.ok(before.applicable_plan_ids.includes(candidate.id));
   await reader.getByText('Lá thư vẫn chưa mở.', { exact: true }).waitFor();
   await reader.getByText('Bạn đã quyết', { exact: true }).waitFor();
-  await reader.getByText('AI được đề xuất', { exact: true }).waitFor();
+  await reader.getByText('Để Firstframe đề xuất', { exact: true }).waitFor();
   await page.reload();
   await step(page, 'draft');
   await page.locator('summary').filter({ hasText: candidate.draft.title + ' · Bản đề xuất' }).first().click();

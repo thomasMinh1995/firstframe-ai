@@ -40,7 +40,7 @@ const resultCopy = {
     storyPlan: "Story Plan",
     storyPlanTitle: "First structured pass",
     workingTitle: "Working Title",
-    evaluation: "AI feedback",
+    evaluation: "Firstframe feedback",
     evaluationTitle: "Points to consider",
     strengths: "Strengths",
     weaknesses: "Weaknesses",
@@ -78,7 +78,7 @@ const resultCopy = {
     storyPlan: "Bản phát triển",
     storyPlanTitle: "Bản phát triển đầu tiên",
     workingTitle: "Tên tạm thời",
-    evaluation: "Góp ý AI",
+    evaluation: "Góp ý của Firstframe",
     evaluationTitle: "Những điều cần cân nhắc",
     strengths: "Điểm mạnh",
     weaknesses: "Điểm yếu",
@@ -231,7 +231,7 @@ export function StoryResultCards({ result, uiLanguage }: StoryResultCardsProps) 
         <p>{feedbackGuidance[uiLanguage]}</p>
 
         {evaluation.scores.length > 0 ? (
-          <div className="score-grid" aria-label={uiLanguage === "vi" ? "Điểm tham khảo" : "AI reference scores"}>
+          <div className="score-grid" aria-label={uiLanguage === "vi" ? "Điểm tham khảo" : "Firstframe reference scores"}>
             {evaluation.scores.map((score) => (
               <article key={score.label} className="score-card">
                 <div className="score-row">

@@ -89,7 +89,7 @@ export const runCopy = {
   "Tiến độ đã lưu": "Saved progress",
   "Theo dõi cảnh đang chạy": "Follow the current scene",
   "Đã tạm dừng theo dõi để giữ vị trí đang xem.": "Following paused to keep your reading position.",
-  "Nháp AI chưa nhận": "Unaccepted AI draft",
+  "Nháp Firstframe chưa nhận": "Unaccepted Firstframe draft",
   "Góp ý chưa hoàn tất; bạn vẫn có thể đọc bản nháp đã lưu.": "Feedback is incomplete. You can still read and accept the draft.",
   "Đến phần cần làm rõ": "Go to clarification",
   "Đến bước đang chạy": "Go to the current step",

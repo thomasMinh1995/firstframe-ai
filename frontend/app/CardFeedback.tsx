@@ -111,7 +111,7 @@ export function CardFeedback({ cardId, label, evaluation, source, current, selec
         ? feedbackText("Đoạn này thể hiện ý tưởng đã lưu như thế nào?")
         : feedbackText("Đoạn này cho thấy điều gì về quyết định đã lưu?")}</p>
       <details>
-        <summary>{feedbackText("Xem nhận xét AI")}</summary>
+        <summary>{feedbackText("Xem nhận xét của Firstframe")}</summary>
         <p>{note.comparison === "uncertain" ? feedbackText("Chưa đủ căn cứ — cần làm rõ") : feedbackText("Điều có thể trái lựa chọn của bạn")}</p>
         <p className="preserve-lines">{note.observation}</p>
         {note.comparison === "uncertain" && <p>{feedbackText("Chưa xác định đây là lỗi. Bạn có thể giữ nguyên hoặc làm rõ ý định.")}</p>}
@@ -130,6 +130,6 @@ export function CardFeedback({ cardId, label, evaluation, source, current, selec
     {!current && selected && <details><summary>{feedbackText("Góp ý trước đó đang tham khảo")}</summary><p className="preserve-lines">{selected.message}</p></details>}
     <p>{feedbackGuidance[language]}</p>
     <button type="button" data-tour-review onClick={onReview}>{feedbackText("Nhận phản hồi trên bản hiện tại")}</button>
-    <p className="storage-note">{feedbackText("Bạn quyết định sửa hay giữ. Thao tác này lưu nội dung hiện tại trước khi gửi AI.")}</p>
+    <p className="storage-note">{feedbackText("Bạn quyết định sửa hay giữ. Thao tác này lưu nội dung hiện tại trước khi gửi đến Firstframe.")}</p>
   </aside>;
 }

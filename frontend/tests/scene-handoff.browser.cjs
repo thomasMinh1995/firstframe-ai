@@ -94,7 +94,7 @@ const path=require('node:path');
  await page.reload();await handoff.locator('summary').click();
  assert.deepEqual(await handoff.locator('[data-handoff-scene]').evaluateAll(items=>items.map(n=>n.dataset.handoffScene)),saved.scene_handoff.scenes.map(s=>s.id));
  assert.match(await handoff.innerText(),/Cha lùi một bước/);assert.doesNotMatch(await handoff.innerText(),/Ý tự chỉnh chưa dùng/);
- await handoff.getByRole('button',{name:'Thông tin: Cách dùng bản nguồn',exact:true}).click();assert.match(await handoff.innerText(),/Sang phần Kịch bản để tự viết hoặc chủ động chọn phương án AI/);
+ await handoff.getByRole('button',{name:'Thông tin: Cách dùng bản nguồn',exact:true}).click();assert.match(await handoff.innerText(),/Sang phần Kịch bản để tự viết hoặc chủ động chọn phương án của Firstframe/);
  for(const width of [1280,390,320]){
    await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  }

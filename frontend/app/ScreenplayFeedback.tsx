@@ -21,8 +21,8 @@ export function ScreenplayFeedback({project,scene,canNavigate,onReview,onInspect
   const all=project.screenplay_reviews??[],uncertain=sent!==null&&!all.some(r=>r.id===sent);
   return <section className="screenplay-feedback" aria-label={sourceText("Góp ý kịch bản có nguồn")}>
     <h3>{sourceText("Góp ý cho cảnh đang chọn")}</h3>
-    <p>{sourceText("AI có thể hiểu sai; trích dẫn khớp không chứng minh nhận xét đúng. Bạn tự chọn giữ, sửa hoặc bỏ qua.")}</p>
-    <details><summary>{sourceText("Nhắc AI điều cần chú ý · tùy chọn")}</summary><label htmlFor={`${id}-request`}>{sourceText("Bạn muốn góp ý chú ý điều gì? · tùy chọn")}</label><textarea id={`${id}-request`} maxLength={2000} value={instructions} onChange={e=>setInstructions(e.target.value)}/></details>
+    <p>{sourceText("Firstframe có thể hiểu sai; trích dẫn khớp không chứng minh nhận xét đúng. Bạn tự chọn giữ, sửa hoặc bỏ qua.")}</p>
+    <details><summary>{sourceText("Nhắc Firstframe điều cần chú ý · tùy chọn")}</summary><label htmlFor={`${id}-request`}>{sourceText("Bạn muốn góp ý chú ý điều gì? · tùy chọn")}</label><textarea id={`${id}-request`} maxLength={2000} value={instructions} onChange={e=>setInstructions(e.target.value)}/></details>
     <button type="button" disabled={uncertain||all.length>=100||[...all,...(project.screenplay_proposals??[])].some(r=>r.status==='pending')||!scene.blocks.some(b=>b.text.trim())}
       onClick={()=>{const request_id=crypto.randomUUID();setSent(request_id);void onReview({request_id,target_scene_id:scene.id,instructions});}}>{sourceText("Nhận góp ý cảnh này")}</button>
     <button type="button" className="secondary" onClick={async()=>{if(await onInspect())setSent(null);}}>{sourceText("Kiểm tra góp ý đã lưu")}</button>
@@ -32,7 +32,7 @@ export function ScreenplayFeedback({project,scene,canNavigate,onReview,onInspect
       current={canNavigate&&!!project.screenplay&&sameReviewScript(r.source_screenplay,project.screenplay)&&(project.current_screenplay_review_ids??[]).includes(r.id)} onNavigate={onNavigate}
       onRevise={onRevise} sourceLink={sourceLink}
       onAssess={(noteId,value)=>onAssess(r.id,noteId,value)} onDiscard={()=>onDiscard(r.id)}/>)}
-    <p className="storage-note">{sourceText("Tự sửa ở phần kịch bản rồi lưu; nếu cần, chủ động nhận góp ý mới. Chuyển cảnh hoặc lưu không gọi AI. Bạn có thể giữ nguyên bản của mình.")}</p>
+    <p className="storage-note">{sourceText("Tự sửa ở phần kịch bản rồi lưu; nếu cần, chủ động nhận góp ý mới. Chuyển cảnh hoặc lưu không gọi Firstframe. Bạn có thể giữ nguyên bản của mình.")}</p>
   </section>;
 }
 
@@ -74,7 +74,7 @@ function SavedFeedback({review:r,current,onNavigate,onAssess,onDiscard,onRevise,
     {r.status==='ready'&&!current&&<p role="status">{sourceText("Góp ý thuộc nguồn trước hoặc có sửa chưa lưu; không dùng liên kết vào bản hiện tại. Nguồn cũ vẫn giữ để đối chiếu.")}</p>}
     {r.status==='pending'&&<p>{sourceText("Lượt này chưa rõ kết quả. Bỏ lượt không nhất thiết dừng model; không tự gọi lại.")}</p>}
     {r.error&&<p role="status">{sourceText("Lượt góp ý lỗi (")}{proposalFailure(r.error,language)}{sourceText("); bản tác giả vẫn giữ. Có thể tự sửa và lưu mà không cần nhận góp ý.")}</p>}
-    {r.status==='ready'&&!r.notes.length&&<p>{sourceText("AI không đưa thêm nhận xét trong lượt này. Điều đó không chứng minh cảnh đúng ý hoặc hay.")}</p>}
+    {r.status==='ready'&&!r.notes.length&&<p>{sourceText("Firstframe không đưa thêm nhận xét trong lượt này. Điều đó không chứng minh cảnh đúng ý hoặc hay.")}</p>}
     {r.question&&<p className="preserve-lines">{sourceText("Điều cần làm rõ:")} {r.question}</p>}
     {r.notes.map(note=>{
       const supported=reviewNoteSupported(r,note);
@@ -86,7 +86,7 @@ function SavedFeedback({review:r,current,onNavigate,onAssess,onDiscard,onRevise,
       const scopeId=`${id}-scope-${note.id}`;
       const hasSuggestion=!!note.suggestion.trim();
       return <article className="script-review-note" tabIndex={-1} key={note.id} data-review-note={note.id}>
-        <h4>{note.kind==='intent_mismatch'?sourceText("AI nghi có lệch ý đồ"):note.kind==='craft'?sourceText("Một lựa chọn để cân nhắc"):sourceText("Chưa chắc về cách hiểu")}</h4>
+        <h4>{note.kind==='intent_mismatch'?sourceText("Firstframe nhận thấy có thể lệch ý đồ"):note.kind==='craft'?sourceText("Một lựa chọn để cân nhắc"):sourceText("Chưa chắc về cách hiểu")}</h4>
         <section className="script-review-part" aria-labelledby={`${noteId}-observation`}>
           <h5 id={`${noteId}-observation`}>{sourceText("Nhận xét")}</h5>
           <p className="preserve-lines">{note.observation}</p>

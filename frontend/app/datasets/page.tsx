@@ -125,7 +125,7 @@ export default function DatasetsPage() {
     <header className="intro">
       <p className="eyebrow">{datasetText("FirstFrame · Chất lượng dataset")}</p>
       <h1>{datasetText("Duyệt mẫu trước khi dùng lại.")}</h1>
-      <p className="summary">{datasetText("Đọc đầu vào, kết quả và model đã dùng; ghi nhận đánh giá của bạn. Điểm của AI trong workflow không tự quyết định chất lượng mẫu.")}</p>
+      <p className="summary">{datasetText("Đọc đầu vào, kết quả và model đã dùng; ghi nhận đánh giá của bạn. Điểm của Firstframe trong workflow không tự quyết định chất lượng mẫu.")}</p>
       <div className="demo-controls"><Link href="/workspace">{datasetText("Về không gian viết")}</Link><a href="/demo?curated=true">{datasetText("Mở demo đã duyệt")}</a></div>
     </header>
     <section className="panel form-stack">
@@ -147,7 +147,7 @@ export default function DatasetsPage() {
         <button type="button" className="secondary" disabled={saving || dirty || loading}
           onClick={exportTraining}>{datasetText("Xuất JSONL đã chọn cho train")}</button>
       </div>
-      <p>{datasetText("JSONL gồm các bước AI trong mẫu tốt đã chọn, kèm prompt, output và nguồn model. Đây là dữ liệu chuẩn bị; cần chia train/test theo dự án và chuyển sang định dạng provider trước khi train.")}</p>
+      <p>{datasetText("JSONL gồm các bước Firstframe trong mẫu tốt đã chọn, kèm prompt, output và nguồn model. Đây là dữ liệu chuẩn bị; cần chia train/test theo dự án và chuyển sang định dạng provider trước khi train.")}</p>
     </section>
     <DatasetTransfer disabled={saving || dirty || loading} onBusy={setSaving} onImported={() => setRefresh((n) => n + 1)} />
     {loading && <p role="status">{datasetText("Đang đọc dataset…")}</p>}
@@ -182,7 +182,7 @@ export default function DatasetsPage() {
       </section>
       <section className="panel form-stack" aria-label={datasetText("Lưu bản sửa output")}>
         <h2>{datasetText("Lưu bản sửa output")}</h2>
-        <p>{datasetText("Bản gốc luôn được giữ nguyên. Lưu thay đổi sẽ bỏ duyệt và bỏ chọn demo/train để bạn duyệt lại. Không gọi AI; phản hồi cũ không tự đánh giá lại nội dung đã sửa.")}</p>
+        <p>{datasetText("Bản gốc luôn được giữ nguyên. Lưu thay đổi sẽ bỏ duyệt và bỏ chọn demo/train để bạn duyệt lại. Không gọi Firstframe; phản hồi cũ không tự đánh giá lại nội dung đã sửa.")}</p>
         <p>{datasetText("Khi sửa một bước, bản xuất train chỉ lấy đến bước đó trong mẫu này; các bước sau vẫn dùng ngữ cảnh gốc nên không được xuất cùng bản sửa.")}</p>
         <div className="demo-controls"><button disabled={saving || !outputsDirty} onClick={saveOutputChanges}>{datasetText("Lưu bản sửa output")}</button>
           <button className="secondary" disabled={saving || !outputsDirty} onClick={() => setOutputs(effectiveOutputs(sample))}>{datasetText("Bỏ thay đổi output")}</button></div>

@@ -35,7 +35,7 @@ export function IntentDetails({ context, editAnswers = false }: { context: Autho
       </div>)}
     </dd></div>
     {!!context.pending_questions.length && <div><dt>{feedbackText("Câu hỏi chưa trả lời")}</dt><dd>
-      <p className="storage-note">{feedbackText("Bạn có thể tiếp tục với phần này để mở. Câu hỏi không phải lựa chọn tác giả; phương án AI sẽ được giữ là đề xuất.")}</p>
+      <p className="storage-note">{feedbackText("Bạn có thể tiếp tục với phần này để mở. Câu hỏi không phải lựa chọn tác giả; phương án của Firstframe sẽ được giữ là đề xuất.")}</p>
       {context.pending_questions.map(item => <div className="intent-answer" key={item.input_index}>
         <p className="preserve-lines">{item.question}</p>
         {editAnswers && <button type="button" className="secondary"
@@ -60,7 +60,7 @@ export function AuthorIntentCard({ context, revision, dirty, canEditAnswers }: {
         <button type="button" className="secondary" onClick={() => focusInput("constraints")}>{feedbackText("Chỉnh điều muốn giữ")}</button>
       </div>
       <p className="storage-note">{feedbackText("Đổi khoảnh khắc hoặc giới hạn rồi lưu sẽ yêu cầu làm rõ lại; các lựa chọn trước đó được giữ trong lịch sử. Lựa chọn giữ từ lượt cũ chưa có ô sửa riêng.")}</p>
-    </> : <p>{feedbackText("Chưa có đủ thông tin nguồn từ backend. Không suy ý đồ từ bản tóm tắt của AI.")}</p>}
+    </> : <p>{feedbackText("Chưa có đủ thông tin nguồn từ backend. Không suy ý đồ từ bản tóm tắt của Firstframe.")}</p>}
   </section>;
 }
 

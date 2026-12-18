@@ -348,7 +348,7 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
               <ScreenplaySketchPanel key={`${project.id}:${script.id}:${scene.id}`} saved={savedProject} scriptId={script.id}
                 scene={scene} dirty={dirty} progress={sketchProgress} onGenerate={onSketchGenerate}
                 onDecide={onSketchDecision} onInspect={onSketchInspect}/>}
-            <ReviewPanel disabled={busy} open={toolsOpen&&!focused} onClose={closeTools} title={writerText("Trợ lý AI")} returnFocusTo={toolsOpener} label={writerText("Góp ý và phương án sửa")}><div className="screenplay-tools" id={`${editorId}-support`} aria-label={writerText("Hỗ trợ cảnh đang viết")}>
+            <ReviewPanel disabled={busy} open={toolsOpen&&!focused} onClose={closeTools} title={writerText("Trợ lý Firstframe")} returnFocusTo={toolsOpener} label={writerText("Góp ý và phương án sửa")}><div className="screenplay-tools" id={`${editorId}-support`} aria-label={writerText("Hỗ trợ cảnh đang viết")}>
               <section aria-label={writerText("Cảnh và bản kịch bản đang viết")} className="screenplay-assistance-context">
                 <strong>{writerText("Cảnh")} {script.scenes.indexOf(scene)+1} · {scene.heading||writerText("Cảnh chưa đặt tên")}</strong>
                 <p>{writerText("Bản đang viết · Phiên bản")} {script.version}{dirty&&(" " + writerText("· Có sửa chưa lưu"))}</p>
@@ -416,7 +416,7 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
                 <p>{notes[0].observation}</p>
                 <button type="button" onClick={e=>openNote(e.currentTarget,notes[0].id)}>{writerText("Đọc góp ý này")}</button>
               </> : <>
-                <h4>{writerText("Đọc lại cảnh cùng AI")}</h4>
+                <h4>{writerText("Đọc lại cảnh cùng Firstframe")}</h4>
                 <p>{writerText("Bạn có thể xem nguồn, yêu cầu góp ý hoặc thử cách viết khác trước khi quyết định.")}</p>
                 <button type="button" onClick={e=>openSupport("feedback",e.currentTarget)}>{writerText("Mở phần góp ý")}</button>
               </>}
@@ -436,7 +436,7 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
       </div>
       </div>
     </>}
-    <SceneHint title={writerText("Bắt đầu viết từ đâu?")}>{writerText("Chọn cảnh → viết và sửa → đợi tự lưu; mở bản đã lưu để đối chiếu khi cần. Không bắt buộc có lời thoại hoặc hình phác. Mở nguồn, ảnh và góp ý khi cần; bạn có thể tự viết hoặc nhờ AI viết thử một cảnh. Quyết định vẫn thuộc về bạn.")}</SceneHint>
+    <SceneHint title={writerText("Bắt đầu viết từ đâu?")}>{writerText("Chọn cảnh → viết và sửa → đợi tự lưu; mở bản đã lưu để đối chiếu khi cần. Không bắt buộc có lời thoại hoặc hình phác. Mở nguồn, ảnh và góp ý khi cần; bạn có thể tự viết hoặc nhờ Firstframe viết thử một cảnh. Quyết định vẫn thuộc về bạn.")}</SceneHint>
     <details className="screenplay-start"><summary>{writerText("Bắt đầu từ dàn cảnh nào?")}</summary>
       <p>{writerText("Lưu mọi sửa đang chờ trước khi bắt đầu. Nguồn dàn cảnh được giữ riêng; sửa dàn cảnh sau đó không tự thay kịch bản. Muốn đổi cấu trúc cảnh, sửa dàn cảnh rồi chủ động bắt đầu bản khác.")}</p>
       {project.scene_handoff ? <p>{writerText("Dàn cảnh phiên bản")} {project.scene_handoff.version} · {project.scene_handoff.scenes.length} {writerText("cảnh ·")} {project.scene_outline?.source.draft.title}</p>

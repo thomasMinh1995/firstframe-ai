@@ -8,6 +8,7 @@ import Link from "next/link";
 import { StoryFeedback } from "../StoryResultCards";
 import { getDemoScenario, listDemoScenarios, type DemoScenario, type DemoStep, type DemoSummary } from "../demoApi";
 import { sectionNames } from "../storyLabels";
+import { systemMessage } from "../systemMessage";
 
 const reviewLabels = {
   approved: "Đã duyệt chất lượng", unreviewed: "Chưa duyệt chất lượng",
@@ -95,7 +96,7 @@ export default function DemoPage() {
     {!busy && scenario && step && <>
       <section className="panel demo-overview">
         <div className="demo-badges">
-          <span className="result-pill">{toolsText("Đang phát lại · không gọi AI")}</span>
+          <span className="result-pill">{toolsText("Đang phát lại · không gọi Firstframe")}</span>
           <span>{toolsText(reviewLabels[scenario.review_status as keyof typeof reviewLabels] ?? "Chưa duyệt chất lượng")}</span>
         </div>
         <h2>{scenario.title}</h2>
@@ -125,7 +126,7 @@ export default function DemoPage() {
 
       <section className="panel form-stack demo-content" aria-labelledby="demo-step-title">
         <h2 id="demo-step-title">{step.title}</h2>
-        {step.description && <p>{step.description}</p>}
+        {step.description && <p>{systemMessage(step.description)}</p>}
         {!!step.models_used.length && <p className="demo-source">{toolsText("Kết quả đã ghi từ")} {step.models_used.map((model) =>
           `${providerLabel(model.provider)} · ${model.model}`).join("; ")}.</p>}
         <StepContent step={step} />

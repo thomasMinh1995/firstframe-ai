@@ -39,7 +39,7 @@ function fixture(){
     assert.equal(await panel.getByText('Một nhận xét cục bộ.',{exact:true}).isVisible(),false);
     assert.equal(await panel.getByText('Cân nhắc giữ khoảng dừng.',{exact:false}).isVisible(),false);
     await page.screenshot({path:`${output}/neighbor-${width}.png`});
-    await panel.getByText('Xem nhận xét AI',{exact:true}).click();
+    await panel.getByText('Xem nhận xét của Firstframe',{exact:true}).click();
     await panel.getByText('Một nhận xét cục bộ.',{exact:true}).waitFor();
     await panel.getByText('Cân nhắc giữ khoảng dừng.',{exact:false}).waitFor();
     await panel.getByRole('button',{name:'Đóng góp ý cạnh card',exact:true}).click();

@@ -51,7 +51,7 @@ async function checkDraftReaderContentFirst() {
         const script = reader.locator('.candidate-scenes');
         await script.waitFor();
         await comparison.waitFor();
-        for (const label of ['Bản nháp AI', 'Bản đang viết']) {
+        for (const label of ['Bản nháp Firstframe', 'Bản đang viết']) {
           await comparison.getByText(label, { exact: true }).waitFor();
         }
         assert.match(await comparison.innerText(), /Phiên bản .*Bản đã lưu/s);

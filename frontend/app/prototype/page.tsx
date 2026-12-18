@@ -129,7 +129,7 @@ export default function Prototype() {
   function revealNext() {
     const next = stage + 1;
     setStage(next);
-    setNotice(next === 2 ? "Đã mở dàn cảnh mẫu. Nội dung không được AI tạo lại." : "Đã mở kịch bản mẫu. Bạn có thể sửa từng cảnh.");
+    setNotice(next === 2 ? "Đã mở dàn cảnh mẫu. Nội dung không được Firstframe tạo lại." : "Đã mở kịch bản mẫu. Bạn có thể sửa từng cảnh.");
     requestAnimationFrame(() => {
       const heading = document.getElementById(`prototype-stage-${next}`);
       heading?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -157,7 +157,7 @@ export default function Prototype() {
             <span className={styles.stageNumber}>{index < step - 1 ? <Icon name="check" size={14} /> : `0${index + 1}`}</span><span>{label}<small>{index < step - 1 ? toolsText("Đã qua bước này") : index === step - 1 ? toolsText("Đang làm việc") : toolsText("Bước tiếp theo")}</small></span>
           </button>)}
         </nav></div>
-        <div className={styles.sidebarBottom}><Icon name="leaf" size={23} /><p>{toolsText("Một câu chuyện nhỏ.")}<br />{toolsText("Một cách kể của riêng bạn.")}</p><div className={styles.prototypeNote}>{toolsText("Bản thử tương tác · Không gọi AI.")}<br />{toolsText("Thay đổi chỉ giữ đến khi tải lại trang.")}</div></div>
+        <div className={styles.sidebarBottom}><Icon name="leaf" size={23} /><p>{toolsText("Một câu chuyện nhỏ.")}<br />{toolsText("Một cách kể của riêng bạn.")}</p><div className={styles.prototypeNote}>{toolsText("Bản thử tương tác · Không gọi Firstframe.")}<br />{toolsText("Thay đổi chỉ giữ đến khi tải lại trang.")}</div></div>
       </aside>
 
       <main className={styles.canvas}>
@@ -186,11 +186,11 @@ export default function Prototype() {
           <details className={styles.whyQuestion}><summary>{toolsText("Vì sao hỏi điều này?")}</summary><p>{toolsText("Điểm dừng quyết định hình ảnh cuối câu chuyện. Chọn trước giúp bạn giữ quyền quyết định; nếu chưa chắc, bạn có thể để mở.")}</p></details>
         </section>}
 
-        {stage === 0 && !clarifying && <div className={styles.upcoming}><span className={styles.overline}>{toolsText("TIẾP THEO")}</span><p>{toolsText("Làm rõ một lựa chọn")} <span>→</span> {toolsText("Phác thảo chữ S")} <span>→</span> Dàn cảnh <span>→</span> Kịch bản</p><small>{toolsText("Bản thử dùng câu chuyện “Vải đầu mùa” để minh họa, không gọi AI.")}</small></div>}
+        {stage === 0 && !clarifying && <div className={styles.upcoming}><span className={styles.overline}>{toolsText("TIẾP THEO")}</span><p>{toolsText("Làm rõ một lựa chọn")} <span>→</span> {toolsText("Phác thảo chữ S")} <span>→</span> Dàn cảnh <span>→</span> Kịch bản</p><small>{toolsText("Bản thử dùng câu chuyện “Vải đầu mùa” để minh họa, không gọi Firstframe.")}</small></div>}
 
         {stage > 0 && <section className={`${styles.storySection} ${styles.reveal}`} aria-labelledby="prototype-stage-1">
           <div className={styles.sectionHeading}><div><span className={styles.overline}>{toolsText("03 · PHÁC THẢO CÂU CHUYỆN")}</span><h2 id="prototype-stage-1" tabIndex={-1}>{toolsText("Một mạch kể, từ đầu đến cuối.")}</h2></div><span className={styles.count}>{beats.length} {toolsText("nhịp · theo đường nối")}</span></div>
-          {submittedIdea.trim() !== originalIdea && <p className={styles.warning}>{toolsText("Phác thảo minh họa của “Vải đầu mùa”, chưa phải kết quả AI cho ý tưởng bạn nhập.")}</p>}
+          {submittedIdea.trim() !== originalIdea && <p className={styles.warning}>{toolsText("Phác thảo minh họa của “Vải đầu mùa”, chưa phải kết quả do Firstframe tạo từ ý tưởng bạn nhập.")}</p>}
           {ending === "later" && <p className={styles.clarificationNote}>{toolsText("Phần kết là một đề xuất tạm. Bạn chưa chốt lựa chọn này.")}</p>}
           <ol className={styles.timeline} aria-label={toolsText("Phác thảo chữ S, đọc theo số thứ tự từ 1 đến 6")}>
             {beats.map((beat, index) => {
@@ -199,7 +199,7 @@ export default function Prototype() {
               return <li key={beat.id} className={styles.beat} style={{ gridRow: row + 1, gridColumn: column }}>
               <span className={styles.beatNumber}>{index + 1}</span>
               <article className={styles.storyCard}>
-                <div className={styles.cardEyebrow}><span>{beat.label}</span><span className={beat.added ? styles.aiTag : styles.sourceTag}>{beat.added ? toolsText("Có chi tiết AI đề xuất") : submittedIdea.trim() === originalIdea ? toolsText("Từ ý tưởng của bạn") : toolsText("Từ ý tưởng mẫu")}</span></div>
+                <div className={styles.cardEyebrow}><span>{beat.label}</span><span className={beat.added ? styles.aiTag : styles.sourceTag}>{beat.added ? toolsText("Có chi tiết do Firstframe đề xuất") : submittedIdea.trim() === originalIdea ? toolsText("Từ ý tưởng của bạn") : toolsText("Từ ý tưởng mẫu")}</span></div>
                 <h3>{beat.title}</h3>
                 <EditableText label={beat.title} text={beat.text} onSave={value => { const old = beats; setBeats(beats.map(item => item.id === beat.id ? { ...item, text: value } : item)); announceEdit(() => setBeats(old)); }} />
                 <button className={`${styles.textButton} ${styles.reasonButton}`} aria-label={toolsText("Vì sao đề xuất: {0}", beat.title)} aria-expanded={openReason === beat.id} aria-controls={`reason-${beat.id}`} onClick={() => setOpenReason(openReason === beat.id ? null : beat.id)}><Icon name="spark" size={14} /> {toolsText("Vì sao?")} <span>{openReason === beat.id ? "−" : "+"}</span></button>

@@ -69,7 +69,7 @@ export const guideCopy = {
   "Chỉ chỗ làm rõ": "Show how to clarify",
   "Xem điều FirstFrame đã hiểu và các lựa chọn trước khi tạo khung truyện.": "Review what FirstFrame understood and the choices you’ve made before planning.",
   "Sang Làm rõ": "Go to Clarify",
-  "Trả lời phần bạn muốn quyết định. Bỏ trống để AI đề xuất rồi chọn": "Answer the questions you want to settle. Leave the others open for suggestions, then select",
+  "Trả lời phần bạn muốn quyết định. Bỏ trống để Firstframe đề xuất rồi chọn": "Answer the questions you want to settle. Let Firstframe suggest answers for the rest, then select",
   "Chỉ câu còn mở": "Show an open question",
   "Có cần trả lời hết?": "Do I have to answer everything?",
   "Bạn có thể để mở cả những câu chưa chắc chắn.": "No. Leave anything you’re unsure of open.",
