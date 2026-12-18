@@ -13,7 +13,7 @@ import {selectReadScreenplay,downloadScreenplayPdf} from "./screenplayExport";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import {DraftRunPanel} from "./DraftRunPanel";
+import {DraftRunPanel, type DraftRunLookup} from "./DraftRunPanel";
 import {confirmedAdoption} from "./draftWorkflowActions";
 import {draftRunActionLabel,startOrOpenDraftRun,runRequest,runPath,type DraftRun} from "./draftRunsApi";
 import {useProjectAutosave} from "./useProjectAutosave";
@@ -63,6 +63,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const tr = useLabels(navigationCopy);
   const router = useRouter();
   const [mobileNavigationHost, setMobileNavigationHost] = useState<HTMLDivElement | null>(null);
+  const [tourProgressHost, setTourProgressHost] = useState<HTMLDivElement | null>(null);
   const [secondaryToolsHost, setSecondaryToolsHost] = useState<HTMLDivElement | null>(null);
   const [storyPlanProgressHost, setStoryPlanProgressHost] = useState<HTMLDivElement | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
@@ -109,9 +110,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const registerCandidateFlush=useCallback((fn:()=>Promise<void>)=>{candidateFlush.current=fn;return()=>{if(candidateFlush.current===fn)candidateFlush.current=async()=>{}}},[]);
   const draftStart = useRef<{projectId:string;revision:number;request_id:string}|null>(null);
   const [openedRun,setOpenedRun] = useState<DraftRun|null>(null);
-  const [blockingRun,setBlockingRun] = useState<DraftRun|null>(null);
+  const [runLookup,setRunLookup] = useState<DraftRunLookup|null>(null);
   const [viewedDraftRun,setViewedDraftRun] = useState<DraftRun|null>(null);
-  const projectBlockingRun=blockingRun?.project_id===project?.id?blockingRun:null;
+  const lookup = runLookup?.projectId === project?.id ? runLookup : null;
+  const projectBlockingRun = lookup?.blocking ?? null;
   const [draftEditorRevision, setDraftEditorRevision] = useState(0);
   const [failure, setError] = useState<OperationKey | UiError | null>(null);
   const error = failure instanceof UiError ? failure.message : failure;
@@ -712,7 +714,9 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         </h1>
         <p className="workspace-mode-label">{library ? tr("Bản đã lưu") : tr("Không gian viết")}</p>
         {!library && <OnboardingTour tour={tour} context={tourContext} ready={workspaceLoadState === "ready"}
+          progressHost={tourProgressHost} retryRuns={lookup?.retry}
           guide={{ ...guideFacts(project, tourContext), dirty, saving, saveError: !!saveError,
+            runStatus: project ? lookup?.status ?? "loading" : "ready",
             languageRequired: !!error && languageSelectionRequired, blocked: !!projectBlockingRun }}
           empty={projectsListed && !projects.length} busy={!!busy} error={error}
           ideaAction={ideaAction} answers={project?.answers ?? []}
@@ -741,7 +745,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         {error && <button onClick={() => window.location.reload()}>{tr("Thử kết nối lại")}</button>}
       </section>}
       {project && <>
-        {!library && <div className="save-toolbar" data-tour="save" tabIndex={-1}>
+        {!library && <div className="workspace-controls" ref={setTourProgressHost}>
+        <div className="save-toolbar" data-tour="save" tabIndex={-1}>
           <details name="project-actions" className="project-switcher">
             <summary><span className="save-project-title" title={project.title}>{project.title}</span><span aria-hidden="true"> · </span>{tr("Đổi hoặc tạo dự án")}</summary>
             {projectToolbar}
@@ -791,6 +796,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           {error && error !== saveError && <p id="workspace-error" tabIndex={-1} className="error" role="alert">{displayError}</p>}
           {error && languageSelectionRequired && <button type="button" className="secondary"
             onClick={() => openWorkspaceTarget("response-language")}>{briefText("Chọn ngôn ngữ đầu ra")}</button>}
+        </div>
         </div>}
         {library && error && <p className="error" role="alert">{displayError}</p>}
         {!library && saved && <WorkspaceTools key={project.id} project={project} saved={saved} dirty={dirty} busy={!!busy} hasSaveError={!!saveError} run={projectBlockingRun} steps={steps} timing={operationTiming && {...operationTiming, failed:operationFailed}} briefChanged={briefChanged}
@@ -864,7 +870,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               })} />
             </div>
           </WorkspaceStage>}
-          <DraftRunPanel key={`draft-run:${project.id}`} project={project} opened={openedRun?.project_id===project.id?openedRun:null} onStart={startDraftRun} onBlockingRun={setBlockingRun} onViewedRun={setViewedDraftRun}
+          <DraftRunPanel key={`draft-run:${project.id}`} project={project} opened={openedRun?.project_id===project.id?openedRun:null} onStart={startDraftRun} onLookup={setRunLookup} onViewedRun={setViewedDraftRun}
             registerFlush={registerCandidateFlush}
             onAdopt={async(selected,revision,sceneId)=>{await run("Đang giữ bản hiện tại và nhận bản nháp…",async()=>{
               const next=await persist();if(!next)return;const adopted=await confirmedAdoption(

@@ -70,6 +70,8 @@ async function checkClarificationPractice(browser, width) {
     assert.match(await instructions.innerText(), /Chọn Tạo khung truyện/);
     await practice();
     await page.waitForFunction(() => document.activeElement?.id === 'answer-0');
+    await assertUncovered(page.locator('#tour-progress'), 'Lời nhắc khi trả lời');
+    await assertUncovered(resume(), 'Tiếp tục khi trả lời');
     await page.locator('#answer-0').fill('Người thợ sửa xe và bạn cũ.');
     assert.equal(await page.locator('#answer-1').inputValue(), '');
     assert.ok(await resume().isDisabled());
@@ -93,6 +95,8 @@ async function checkClarificationPractice(browser, width) {
     assert.match(await dialog.innerText(), /Dùng khung này/);
     await practice();
     await page.waitForFunction(() => document.activeElement?.id === 'workspace-draft');
+    await assertUncovered(page.locator('#tour-progress'), 'Lời nhắc đọc đề xuất');
+    await assertUncovered(resume(), 'Tiếp tục khi đọc đề xuất');
     assert.ok(await resume().isDisabled(), 'the author must choose before continuing to scene outline');
     assert.equal(mock.calls.filter(c => c.pathname.endsWith('/accept')).length, 0);
     await page.locator('summary').filter({hasText: 'Khung đầu tay · Bản đề xuất'}).click();
@@ -168,6 +172,115 @@ async function checkIdea(browser, data, label, draftRun) {
   } finally { await close(); }
 }
 
+async function assertUncovered(locator, name) {
+  const box = await locator.evaluate(el => {
+    const {left, right, top, bottom} = el.getBoundingClientRect();
+    const clear = [top + 3, (top + bottom) / 2, bottom - 3].every(y =>
+      [0.1, 0.3, 0.5, 0.7, 0.9].every(x => el.contains(document.elementFromPoint(left + (right - left) * x, y))));
+    return {top, bottom, visible: clear && left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight};
+  });
+  assert.ok(box.visible, name + ' bị che hoặc ngoài màn hình ' + JSON.stringify(box));
+}
+
+async function practiceViewport(browser, width, height, step, unfinished = step === 2) {
+  const data = step === 2 ? fruit : {...fruit, analysis: analysis()};
+  const {page, mock, close} = await setup(browser, {
+    projects: [data], viewport: {width, height}, mock: {draftRun: unfinished ? partial : null},
+  });
+  try {
+    const button = name => page.getByRole('button', {name, exact: true});
+    const label = step === 3 ? 'Tạo khung truyện' : unfinished ? 'Xem lượt tạo chưa hoàn tất' : 'Cùng làm rõ ý tưởng';
+    await button(step === 2 ? label : 'Xem lại phần Làm rõ').waitFor();
+    await button('Hướng dẫn sử dụng').press('Enter');
+    await button('Xem tour 7 bước').press('Enter');
+    await waitForStep(page, 1);
+    assert.equal(await page.locator('.project-switcher[open]').count(), 1);
+    for (let i = 2; i <= step; i++) {
+      await tabAndActivate(page, 'Tiếp');
+      await waitForStep(page, i);
+    }
+    await tabAndActivate(page, 'Thực hành');
+    const focus = step === 3 ? '#clarification-complete' : unfinished ? '[data-tour-action="analyze"]' : '#idea';
+    await page.locator(focus + ':focus').waitFor();
+    // Inspect before any locator action can scroll the page on our behalf.
+    await assertUncovered(focus === '#idea' ? page.locator(focus) : button(label), label);
+    const progress = page.locator('#tour-progress');
+    assert.ok((await progress.innerText()).includes(label));
+    await assertUncovered(progress, 'Lời nhắc');
+    await assertUncovered(button('Tiếp tục hướng dẫn'), 'Tiếp tục');
+    assert.ok(await button('Tiếp tục hướng dẫn').isDisabled());
+    assert.equal(await page.locator('.project-switcher[open]').count(), 0);
+    assert.ok(mock.calls.every(c => c.method === 'GET'));
+  } finally { await close(); }
+}
+
+async function checkRunLookup(browser, scenario) {
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  let attempts = 0;
+  const projects = [project('other'), fruit];
+  const {page, mock, close} = await setup(browser, {
+    projects, viewport: {width: 390, height: 844},
+    mock: {draftRun: partial, beforeRuns: async id => {
+      if (id === fruit.id && ++attempts === 1) return pending;
+    }},
+  });
+  try {
+    const guide = page.locator('#workspace-guide');
+    const choose = async id => {
+      if (!await page.locator('#project-picker').isVisible()) await page.locator('.project-switcher > summary').press('Enter');
+      const requested = page.waitForRequest(r => r.url().endsWith('/' + id + '/draft-runs'));
+      await page.locator('#project-picker').selectOption(id);
+      await requested;
+      await page.locator('#tour-help:enabled').waitFor();
+    };
+    await choose(fruit.id);
+    await page.locator('#tour-help').press('Enter');
+    assert.doesNotMatch(await guide.innerText(), /Cùng làm rõ ý tưởng|Chỉ chỗ làm rõ/);
+    assert.match(await guide.innerText(), /Đang kiểm tra lượt tạo nháp/);
+    if (scenario === 'tour') {
+      await guide.getByRole('button', {name: 'Xem tour 7 bước'}).press('Enter');
+      await waitForStep(page, 1);
+      await tabAndActivate(page, 'Tiếp');
+      await waitForStep(page, 2);
+      const tour = page.getByRole('dialog');
+      assert.match(await tour.innerText(), /Đang kiểm tra lượt tạo nháp/);
+      assert.doesNotMatch(await tour.innerText(), /Cùng làm rõ ý tưởng/);
+      assert.ok(await tour.getByRole('button', {name: 'Thực hành'}).isDisabled());
+      release('error');
+      await tour.getByRole('button', {name: 'Thử tải lại lượt nháp'}).press('Enter');
+      await tour.getByText(/Xem lượt tạo chưa hoàn tất/).waitFor();
+      await tabAndActivate(page, 'Thực hành');
+      await page.locator('[data-tour-action="analyze"]:focus').waitFor();
+      assert.equal(attempts, 2);
+    } else if (scenario === 'ready') {
+      release();
+      await guide.getByRole('button', {name: 'Xem lượt tạo nháp'}).waitFor();
+      assert.equal(attempts, 1);
+    } else if (scenario === 'error') {
+      release('error');
+      const retry = guide.getByRole('button', {name: 'Thử tải lại lượt nháp'});
+      await retry.waitFor();
+      assert.doesNotMatch(await guide.innerText(), /Cùng làm rõ ý tưởng/);
+      await retry.press('Enter');
+      await guide.getByRole('button', {name: 'Xem lượt tạo nháp'}).waitFor();
+      assert.equal(attempts, 2);
+    } else {
+      await choose('other');
+      await guide.getByText('Chỉ chỗ làm rõ', {exact: true}).waitFor();
+      const done = page.waitForResponse(r => r.url().endsWith('/fruit/draft-runs'));
+      release();
+      await done;
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.match(await guide.innerText(), /Chỉ chỗ làm rõ/);
+      await choose(fruit.id);
+      await guide.getByRole('button', {name: 'Xem lượt tạo nháp'}).waitFor();
+    }
+    assert.deepEqual(mock.projects, projects);
+    assert.ok(mock.calls.every(c => c.method === 'GET'));
+  } finally { release(); await close(); }
+}
+
 async function checkWaiting(browser) {
   const {page, mock, close} = await setup(browser, {projects: [{...fruit, analysis: analysis()}]});
   try {
@@ -214,6 +327,8 @@ async function checkRetry(browser, step) {
     assert.ok(await resume.isDisabled());
     release();
     await notice.filter({hasText: /xem lại/i}).waitFor();
+    await assertUncovered(notice, 'Lời nhắc sau khi lỗi');
+    await assertUncovered(resume, 'Tiếp tục sau khi lỗi');
     assert.deepEqual(mock.projects, [data]);
     await resume.click();
     await waitForStep(page, step);
@@ -265,6 +380,15 @@ async function checkSave(browser, width, height, wideLabel = false) {
 test('Tour 7 bước', async t => {
   const browser = await chromium.launch({channel: 'chrome', headless: true});
   try {
+    for (const [w, h] of [[320,568], [360,600], [320,640], [375,667], [390,844], [1470,780], [320,260], [568,320]]) {
+      await t.test(`Thực hành lượt dở ${w}×${h}`, () => practiceViewport(browser, w, h, 2));
+      await t.test(`Lời nhắc tạo khung ${w}×${h}`, () => practiceViewport(browser, w, h, 3));
+    }
+    await t.test('Ô nhập ý tưởng trên màn hình thấp', () => practiceViewport(browser, 320, 260, 2, false));
+    await t.test('Bot cập nhật khi tải xong mà không cần mở lại', () => checkRunLookup(browser, 'ready'));
+    await t.test('Bot đợi lượt nháp và bỏ phản hồi từ dự án cũ', () => checkRunLookup(browser, 'switch'));
+    await t.test('Bot cho thử lại khi lỗi tải lượt nháp', () => checkRunLookup(browser, 'error'));
+    await t.test('Bước 2 chờ lượt nháp và cho thử lại', () => checkRunLookup(browser, 'tour'));
     await t.test('Đã làm rõ', () => checkIdea(browser, {...fruit, analysis: analysis()}, 'Xem lại phần Làm rõ'));
     await t.test('Có câu hỏi', () => checkIdea(browser, {...fruit, analysis: {...analysis(), missing_information: ['Huy đi đâu?']}}, 'Xem các lựa chọn ở Làm rõ'));
     await t.test('Lượt dở', () => checkIdea(browser, fruit, 'Xem lượt tạo chưa hoàn tất', partial));

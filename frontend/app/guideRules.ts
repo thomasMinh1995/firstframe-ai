@@ -19,6 +19,7 @@ export function guideFacts(project: Project | null, tour: TourContext) {
 }
 
 export type GuideFacts = ReturnType<typeof guideFacts> & {
+  runStatus: "loading" | "ready" | "error";
   blocked: boolean; dirty: boolean; saving: boolean; saveError: boolean; languageRequired: boolean;
 };
 export type GuideContext = Readonly<GuideFacts & {
@@ -28,7 +29,7 @@ export type GuideTarget = "create" | "idea" | "analyze" | "choices" | "answer" |
   | "outline" | "add" | "scene" | "prepare" | "write" | "script" | "reader" | "incomplete" | "status" | "retry"
   | "language" | "error" | "run" | "history";
 export type GuideReply = {
-  title: string; message: string; question?: string; answer?: string;
+  title: string; message: string; question?: string; answer?: string; retryRuns?: boolean;
 } & ({target: GuideTarget; label: string} | {target?: never; label?: never});
 export type GuideProvider = (context: GuideContext, language?: UiLanguage) => GuideReply;
 
@@ -59,6 +60,14 @@ function outlineGuide(c: GuideContext, language: UiLanguage): GuideReply {
     target: "write", label: guideText("Chỉ chỗ bắt đầu viết") };
 }
 
+export function runLookupHelp(status: GuideFacts["runStatus"], language: UiLanguage): GuideReply | undefined {
+  const text = labelsFor(guideCopy, language);
+  if (status === "loading") return { title: text("Đang kiểm tra lượt tạo nháp…"),
+    message: text("Trợ lý sẽ gợi ý bước tiếp theo khi tải xong.") };
+  if (status === "error") return { title: text("Chưa tải được danh sách lượt nháp."), retryRuns: true,
+    message: text("Thử tải lại để kiểm tra xem dự án có lượt nháp đang dở không.") };
+}
+
 export const suggestNext: GuideProvider = (c, language = "vi") => {
   const workspaceStepLabels = stepsFor(language);
   const guideText = labelsFor(guideCopy, language);
@@ -70,6 +79,10 @@ export const suggestNext: GuideProvider = (c, language = "vi") => {
     target: "create", label: guideText("Chỉ chỗ tạo dự án") };
   if (c.failed) return { title: guideText("Kiểm tra thao tác vừa rồi"), message: guideText("Đọc thông báo và kiểm tra phần đã lưu trước khi thử lại."),
     target: "error", label: guideText("Xem thông báo") };
+  if (c.stage === "workspace-idea" || c.stage === "draft-run") {
+    const lookup = runLookupHelp(c.runStatus, language);
+    if (lookup) return lookup;
+  }
   if (c.stage === "draft-run" || (c.blocked && c.stage === "workspace-idea"))
     return { title: guideText("Tạo nháp tự động"), message: guideText("Xem tiến độ và phần cần bạn quyết định trước khi tiếp tục."), target: "run", label: guideText("Xem lượt tạo nháp") };
   if (c.stage === "workspace-history") return { title: guideText("Các phiên bản đã giữ"), message: guideText("Đọc lại bản cũ trước khi quyết định khôi phục."), target: "history", label: guideText("Xem phiên bản") };

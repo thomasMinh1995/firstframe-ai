@@ -1,4 +1,9 @@
 export const guideCopy = {
+  "Đang kiểm tra lượt tạo nháp…": "Checking draft runs…",
+  "Trợ lý sẽ gợi ý bước tiếp theo khi tải xong.": "The guide will suggest your next step when the list is ready.",
+  "Chưa tải được danh sách lượt nháp.": "Couldn’t load draft runs.",
+  "Thử tải lại để kiểm tra xem dự án có lượt nháp đang dở không.": "Try again to check this project for unfinished draft runs.",
+  "Thử tải lại lượt nháp": "Retry loading draft runs",
   "Cần có kịch bản đã lưu. Hoàn thành Dàn cảnh, viết cảnh trong Viết & sửa rồi mở Đọc & xuất.": "You need a saved screenplay. Finish Scene outline, write a scene in Write & revise and open Read & export.",
   "Chờ Đã lưu trước khi chọn bản xuất mới. Các PDF đã giữ vẫn tải lại được.": "Wait for Saved before selecting a new export. Existing PDFs are still available.",
   "Bản đang đọc còn thiếu tên cảnh, nội dung hoặc người nói. Xem danh sách cảnh cần sửa trước khi xuất.": "This version has missing scene headings, content or speakers. Review the list of scenes to fix before exporting.",
