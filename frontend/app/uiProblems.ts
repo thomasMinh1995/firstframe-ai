@@ -1,6 +1,13 @@
 import type {UiLanguage} from "./language";
 
 const issues = {
+  revision_target: ["Hãy kiểm tra lại cảnh đích trước khi gửi.", "Check the target scene before submitting."],
+  revision_dialogue: ["Hãy chọn các khối thoại trong cảnh đích.", "Choose dialogue blocks from the selected scene."],
+  revision_blocks: ["Phạm vi khối không khớp cảnh đã chọn.", "The blocks do not match the selected scene."],
+  revision_stale: ["Góp ý không còn khớp nguồn hoặc chưa đủ bằng chứng để nối thành phương án sửa.", "The feedback no longer matches its source or lacks enough evidence to create a proposal."],
+  revision_pending: ["Có lượt viết chưa rõ kết quả. Kiểm tra hoặc bỏ lượt đó trước; không tự chạy lại.", "Check or dismiss the pending request before drafting again."],
+  revision_limit: ["Đã đủ 100 lượt viết thử; vẫn tự viết và lưu kịch bản được.", "You have reached 100 attempts. You can still write and save."],
+  revision_undo: ["Cảnh hoặc nguồn đã sửa sau khi nhận; không ghi đè để hoàn tác.", "The scene or source changed. Undo would overwrite your edits."],
   scene_source_required: ["Chọn nguồn story plan trước khi nhận gợi ý cảnh.", "Choose a source story plan before requesting scenes."],
   scene_list_not_empty: ["Chỉ gợi ý danh sách ban đầu khi dàn cảnh chưa có cảnh.", "An initial list is only available for an empty outline."],
   scene_limit: ["Dàn cảnh đã có tối đa 60 cảnh.", "The outline already has 60 scenes."],
