@@ -6,6 +6,7 @@ import {isComposingKey} from './inputEvents';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { revealWorkspaceTarget } from "./WorkspaceStage";
+import { useWorkspaceStage } from "./WorkspaceTools";
 import { revealSceneInViewport } from "./sceneViewport";
 import { ContextualGuide } from "./ContextualGuide";
 import { runLookupHelp, type GuideFacts } from "./guideRules";
@@ -80,6 +81,7 @@ type Tour = ReturnType<typeof useOnboarding>;
 type Props = {
   guide: GuideFacts;
   progressHost: HTMLDivElement | null;
+  openingRun: string | null;
   retryRuns?: () => void;
   tour: Tour; context: TourContext; ready: boolean; empty: boolean; busy: boolean; error: string | null;
   ideaAction: string; answers: string[]; questionCount: number;
@@ -119,6 +121,7 @@ function practiceMessage(p: Props, resumeLabel: string | null, language: UiLangu
   const text = labelsFor(tourCopy, language);
   const { state } = p.tour;
   if (!p.ready) return p.error ? text("Chưa tải được dự án. Hãy tải lại trang để thử lại.") : text("Đang tải dự án…");
+  if (p.openingRun) return p.openingRun;
   if (p.busy) return state.request?.kind === "plan"
     ? text("Đang tạo khung truyện. Theo dõi tiến trình bên dưới và tiếp tục khi có kết quả.")
     : text("Đang xử lý. Bạn có thể tiếp tục hướng dẫn khi thao tác hoàn tất.");
@@ -164,6 +167,7 @@ export function OnboardingTour(props: Props) {
     : { "new-project": "New project", ...stepsFor(language), save: "Save" };
   const tourText = useLabels(tourCopy);
   const { tour, context, ready, empty, busy, error } = props;
+  const stage = useWorkspaceStage(context.projectId ?? undefined);
   const [guiding, setGuiding] = useState(false);
   const help = useRef<HTMLButtonElement>(null);
   const closeGuide = useCallback(() => {
@@ -250,15 +254,19 @@ export function OnboardingTour(props: Props) {
   }, [welcome, resumable, dismiss, guiding]);
 
   const progress = !guiding && resumable && <section className="tour-notice" aria-label={tourText("Tiến độ hướng dẫn")}>
-    <p id="tour-progress" role="status">{practiceMessage(props, resumeStep ? labels[resumeStep] : null, language)}</p>
+    {/* The workspace already announces the same operation while loading the saved run. */}
+    <p id="tour-progress" role="status" aria-live={props.openingRun ? "off" : undefined}>
+      {practiceMessage(props, resumeStep ? labels[resumeStep] : null, language)}
+    </p>
     <div className="tour-notice-actions">
       <button aria-describedby="tour-progress" disabled={!ready || busy || !resumeStep}
         onClick={event => open(event.currentTarget, true)}>{tourText("Tiếp tục hướng dẫn")}</button>
       <button className="secondary" onClick={dismiss}>{tourText("Bỏ qua")}</button>
     </div>
   </section>;
-  const practicing = record && record.stepId !== "new-project" && record.projectId === context.projectId
-    && (record.status === "waiting" || !!error);
+  const viewingRun = record?.stepId === "idea" && (!!props.openingRun || stage === "draft-run");
+  const pinProgress = record && record.stepId !== "new-project" && record.projectId === context.projectId
+    && (record.status === "waiting" || viewingRun || !!error);
 
   return <>
     <button id="tour-help" className="secondary tour-help" ref={help} disabled={!ready || busy || !state.initialized}
@@ -276,7 +284,7 @@ export function OnboardingTour(props: Props) {
       <button onClick={event => showGuide(event.currentTarget)}>{tourText("Bắt đầu hướng dẫn")}</button>
       <button className="secondary" onClick={dismiss}>{tourText("Bỏ qua")}</button>
     </section>}
-    {progress && practicing && props.progressHost ? createPortal(progress, props.progressHost) : progress}
+    {progress && pinProgress && props.progressHost ? createPortal(progress, props.progressHost) : progress}
     {active && createPortal(<TourDialog targetStep={record.stepId} step={record.stepId} title={labels[record.stepId]} description={copy(record.stepId, props, language)}
       onMissing={() => tour.pause("Chưa thể mở bước này. Bạn có thể thử lại hoặc bỏ qua.")}
       onDismiss={dismiss}>
