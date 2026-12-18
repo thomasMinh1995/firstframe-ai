@@ -329,9 +329,10 @@ async function checkRetry(browser, step) {
   } finally { release(); await close(); }
 }
 
-async function checkSave(browser, width, height, wideLabel = false) {
+async function checkSave(browser, width, height, {wideLabel = false, largeText = false} = {}) {
   const {page, close, mock} = await setup(browser, {projects: [fullProject('fruit')], viewport: {width, height}});
   try {
+    if (largeText) await page.addStyleTag({content: 'html { font-size: 200%; }'});
     if (wideLabel) await page.addStyleTag({content: '.project-switcher > summary { letter-spacing: .12em; }'});
     const button = name => page.getByRole('button', {name, exact: true});
     await button('Hướng dẫn sử dụng').press('Enter');
@@ -360,6 +361,17 @@ async function checkSave(browser, width, height, wideLabel = false) {
       for (const name of ['Hoàn tất hướng dẫn', 'Trước', 'Bỏ qua hướng dẫn']) {
         await assertUncovered(button(name), name);
       }
+    }
+    if (largeText) {
+      await page.keyboard.press('End');
+      await page.waitForFunction(() => {
+        const body = document.querySelector('.tour-body');
+        return body.scrollTop > 0 && body.scrollTop + body.clientHeight >= body.scrollHeight - 1;
+      });
+      await assertUncovered(button('Khám phá dàn cảnh'), 'Cuối phần hướng dẫn');
+      await page.keyboard.press('Home');
+      await page.waitForFunction(() => document.querySelector('.tour-body').scrollTop === 0);
+      await assertUncovered(page.locator('#tour-title'), 'Tiêu đề sau khi đọc');
     }
     await tabAndActivate(page, 'Hoàn tất hướng dẫn');
     await page.waitForFunction(() => document.activeElement?.id === 'save-status');
@@ -396,7 +408,8 @@ test('Tour 7 bước', async t => {
     for (const [w,h] of [[1470,780], [390,844], [320,640], [320,568], [320,260]]) {
       await t.test(`Thanh lưu ${w}×${h}`, () => checkSave(browser, w, h));
     }
-    await t.test('Thanh lưu xuống dòng ở 320×260', () => checkSave(browser, 320, 260, true));
+    await t.test('Thanh lưu xuống dòng ở 320×260', () => checkSave(browser, 320, 260, {wideLabel: true}));
+    await t.test('Nút cuối tour với chữ 200% ở 320×568', () => checkSave(browser, 320, 568, {largeText: true}));
     for (const width of [320, 390, 1280, 1440]) {
       await t.test(`Đủ 7 bước ${width}`, () => check(browser, width));
       await t.test(`Thực hành ${width}`, () => checkClarificationPractice(browser, width));

@@ -78,10 +78,11 @@ const {openWorkspaceNavigation} = require("./workspace-browser-helpers.cjs");
 
 const { checkOpenRun, assertUncovered, fruit } = require('./guide-draft-run-browser-helpers.cjs');
 
-async function checkFinishTour(browser) {
+async function checkFinishTour(browser, largeText = false) {
   const data = {...fullProject(fruit.id), title: fruit.title, idea: fruit.idea};
   const {page, mock, close} = await setup(browser, {projects: [data], viewport: {width: 320, height: 568}});
   try {
+    if (largeText) await page.addStyleTag({content: 'html { font-size: 200%; }'});
     const button = name => page.getByRole('button', {name, exact: true});
     await page.locator('#ui-language').selectOption('en');
     await page.locator('#tour-help').press('Space');
@@ -383,6 +384,7 @@ async function preferences(browser) {
   try {
     if (process.argv.includes("--disabled")) {await disabled(browser);return}
     await checkFinishTour(browser);
+    await checkFinishTour(browser, true);
     await checkOpenRun(browser, 568, 320, {en: true, rotate: true});
     await checkOpenRun(browser, 568, 320, {en: true, rotate: true, mobile: true});
     for (const width of [320,390,1440]) {
