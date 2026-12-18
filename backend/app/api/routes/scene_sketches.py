@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
+from app.api.error_codes import CodedError
 from fastapi.responses import Response
 
 from app.application.workflow_tracing import action, update_trace
@@ -62,7 +63,7 @@ def create_sketch(project_id: str, request: SketchRequest):
         outline = project.scene_outline
         scene = next((s for s in outline.scenes if s.id == request.scene_id), None) if outline else None
         if scene is None or not scene.action.strip():
-            raise HTTPException(422, "Cần chọn cảnh và lưu diễn tiến trước khi phác hình.")
+            raise CodedError(422, "sketch_source", "Cần chọn cảnh và lưu diễn tiến trước khi phác hình.")
         check_sketch_slots(project.scene_sketches)
         provider = get_image_provider()
         sketch = SceneSketch(id=request.request_id, scene_id=scene.id, created_at=datetime.now(UTC).isoformat(),
@@ -78,9 +79,9 @@ def create_sketch(project_id: str, request: SketchRequest):
 
 def check_sketch_slots(sketches):
     if len(sketches) >= 20:
-        raise HTTPException(422, "Đã có 20 lượt phác trong dự án; vẫn có thể lưu và viết tiếp không cần ảnh.")
+        raise CodedError(422, "sketch_limit", "Đã có 20 lượt phác trong dự án; vẫn có thể lưu và viết tiếp không cần ảnh.")
     if any(s.status == "pending" for s in sketches):
-        raise HTTPException(409, "Có yêu cầu ảnh chưa rõ kết quả. Kiểm tra hoặc bỏ yêu cầu đó trước; không tự chạy lại.")
+        raise CodedError(409, "sketch_pending", "Có yêu cầu ảnh chưa rõ kết quả. Kiểm tra hoặc bỏ yêu cầu đó trước; không tự chạy lại.")
 
 
 def complete_sketch(project_id: str, sketch: SketchAttempt, provider, collection: str) -> ProjectResponse:
@@ -123,11 +124,11 @@ def complete_sketch(project_id: str, sketch: SketchAttempt, provider, collection
             result = ProjectResponse.model_validate(projects.get_project_store().update(project_id, keep_result))
         if failure:
             if isinstance(failure, MissingProviderConfigurationError):
-                raise HTTPException(503, "Chưa sẵn sàng MFLUX local/model cache. Bản đang viết vẫn giữ; kiểm tra lượt ảnh đã lưu.") from failure
+                raise CodedError(503, "sketch_runtime_unavailable", "Chưa sẵn sàng MFLUX local/model cache. Bản đang viết vẫn giữ; kiểm tra lượt ảnh đã lưu.") from failure
             if isinstance(failure, ProviderTimeoutError):
-                raise HTTPException(504, "Phác hình vượt 180 giây. Kiểm tra lượt ảnh đã lưu; không tự retry.") from failure
+                raise CodedError(504, "sketch_timeout", "Phác hình vượt 180 giây. Kiểm tra lượt ảnh đã lưu; không tự retry.") from failure
             if isinstance(failure, (ProviderError, OSError)):
-                raise HTTPException(502, "Chưa tạo/lưu được ảnh hợp lệ. Text và ảnh đã giữ vẫn nguyên; kiểm tra lượt ảnh đã lưu.") from failure
+                raise CodedError(502, "sketch_generation_failed", "Chưa tạo/lưu được ảnh hợp lệ. Text và ảnh đã giữ vẫn nguyên; kiểm tra lượt ảnh đã lưu.") from failure
             raise failure
         return result
 
@@ -145,7 +146,7 @@ def keep_sketch(project_id: str, sketch_id: SceneId, request: RevisionRequest):
         project = projects.load_project(project_id, request.revision)
         sketch = find_sketch(project.scene_sketches, sketch_id)
         if sketch.id not in project.applicable_sketch_ids or not sketch.asset_id:
-            raise HTTPException(409, "Ảnh chưa sẵn sàng, đã bỏ hoặc nguồn đã đổi; không chọn kết quả cũ.")
+            raise CodedError(409, "sketch_stale", "Ảnh chưa sẵn sàng, đã bỏ hoặc nguồn đã đổi; không chọn kết quả cũ.")
         verify_image_for_keep(project.id, sketch.asset_id)
         project.selected_scene_sketches[sketch.scene_id] = sketch.id
         return projects.save_project(project)
@@ -174,7 +175,7 @@ def verify_image_for_keep(project_id: str, asset_id: SceneId):
     try:
         get_image_store().read(project_id, asset_id)
     except (OSError, ProviderError) as error:
-        raise HTTPException(409, "Tệp ảnh thiếu hoặc lỗi; text và ảnh đã giữ vẫn nguyên.") from error
+        raise CodedError(409, "sketch_missing", "Tệp ảnh thiếu hoặc lỗi; text và ảnh đã giữ vẫn nguyên.") from error
 
 
 def image_response(project_id: str, asset_id: SceneId | None):
@@ -205,7 +206,7 @@ def create_screenplay_sketch(project_id: str, request: SketchRequest) -> Project
         try:
             source = capture_screenplay_image_source(project, request.revision, request.scene_id)
         except ValueError as error:
-            raise HTTPException(422, "Cần chọn cảnh hợp lệ có hành động đã lưu trong kịch bản.") from error
+            raise CodedError(422, "sketch_source", "Cần chọn cảnh hợp lệ có hành động đã lưu trong kịch bản.") from error
         check_sketch_slots(project.screenplay_sketches)
         screenplay = source.source_screenplay
         scene = next(s for s in screenplay.scenes if s.id == source.target_scene_id)
@@ -236,7 +237,7 @@ def keep_screenplay_sketch(project_id: str, sketch_id: SceneId, request: Revisio
         project = projects.load_project(project_id, request.revision)
         sketch = find_sketch(project.screenplay_sketches, sketch_id)
         if sketch.id not in project.applicable_screenplay_sketch_ids or not sketch.asset_id:
-            raise HTTPException(409, "Ảnh chưa sẵn sàng, đã bỏ hoặc nguồn kịch bản đã đổi.")
+            raise CodedError(409, "sketch_stale", "Ảnh chưa sẵn sàng, đã bỏ hoặc nguồn kịch bản đã đổi.")
         verify_image_for_keep(project.id, sketch.asset_id)
         project.selected_screenplay_sketches[sketch.source.target_scene_id] = sketch.id
         return projects.save_project(project)

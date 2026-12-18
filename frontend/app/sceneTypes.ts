@@ -52,6 +52,7 @@ export type StagingIdea = {
 export type StagingUse = { proposal_id: string; idea_id: string; value: string };
 
 export type SketchAttempt = {
+  diagnostic?: string;
   id: string; created_at: string; instructions: string; prompt: string; prompt_version: string;
   provider: string; model: string; parameters: Record<string, unknown>;
   status: "pending" | "ready" | "failed" | "discarded"; asset_id: string | null;

@@ -149,7 +149,10 @@ def test_failure_keeps_previous_image_and_manual_work(sketches,error,status,diag
     client,provider,project,_=sketches
     ready=generate(client,project)[0].json();first=ready["scene_sketches"][-1]
     kept=decide(client,ready,first["id"],"keep").json();provider.error=error
-    assert generate(client,kept)[0].status_code==status
+    failed = generate(client,kept)[0]
+    assert failed.status_code == status
+    assert failed.json()["code"] == f"sketch_{diagnostic}"
+    assert str(error) not in failed.text
     url=f"/api/projects/{project['id']}";latest=client.get(url).json()
     assert latest["selected_scene_sketches"]==kept["selected_scene_sketches"]
     assert latest["scene_sketches"][-1]["status"]=="failed"
