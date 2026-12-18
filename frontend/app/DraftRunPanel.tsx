@@ -72,12 +72,12 @@ export function DraftRunPanel(props:Props){
  const createdDate=createdAt?new Date(createdAt):null;
  return <section id="draft-run" data-tour="draft-run" className="panel draft-run-panel" data-workspace-stage="draft-run" tabIndex={-1}>
    <h2>{candidateText("Tạo bản nháp")}</h2>
+   {!activeRun&&<p>{candidateText("Một lượt tạo story plan, dàn cảnh và nội dung từng cảnh. Bản nháp AI được giữ riêng để bạn đọc, sửa và chọn dùng. Phạm vi hiện tại tối đa 6 cảnh.")}</p>}
+   {(!blocking||blocking.id!==active)&&<button type="button" disabled={!blocking&&!props.project.idea.trim()} onClick={()=>void props.onStart(blocking)}>{draftRunActionLabel(blocking,language)??candidateText("Tạo bản nháp mới")}</button>}
    {typeof list!=='string'&&<div role="alert">
      <p className="error">{problemText(list,language)}</p>
      <button type="button" onClick={retry}>{guideText("Thử tải lại lượt nháp")}</button>
    </div>}
-   {!activeRun&&<p>{candidateText("Một lượt tạo story plan, dàn cảnh và nội dung từng cảnh. Bản nháp AI được giữ riêng để bạn đọc, sửa và chọn dùng. Phạm vi hiện tại tối đa 6 cảnh.")}</p>}
-   {(!blocking||blocking.id!==active)&&<button type="button" disabled={!blocking&&!props.project.idea.trim()} onClick={()=>void props.onStart(blocking)}>{draftRunActionLabel(blocking,language)??candidateText("Tạo bản nháp mới")}</button>}
    {!!runs.length&&<label className="draft-run-picker">{candidateText("Lượt tạo đã lưu")}
      <select value={active??''} aria-describedby={activeRun?createdAtId:undefined} onChange={e=>{
        const id=e.target.value;
