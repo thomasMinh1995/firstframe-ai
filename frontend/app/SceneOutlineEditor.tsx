@@ -40,7 +40,7 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
   const outlineText = useLabels(outlineCopy);
   const language = useUiLanguage();
   const outline = project.scene_outline;
-  const changes = outline ? storySourceChanges(project, outline.source) : [];
+  const changes = outline ? storySourceChanges(project, outline.source, language) : [];
   const needsComparison = changes.length > 0 || (!sourceDirty && project.scene_source_is_current === false);
   const [source, setSource] = useState("current");
   const [showSketches, setShowSketches] = useState(false);

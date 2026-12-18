@@ -1334,7 +1334,9 @@ const cases = [
       await failed.locator(':scope > summary').waitFor();
       if (!await failed.evaluate(e => e.open))
         await failed.locator(':scope > summary').click();
-      await wait(failed.getByText(/ProviderTimeoutError/));
+      assert.equal((await apiRequest(projectPath)).screenplay_reviews.at(-1).error, 'ProviderTimeoutError');
+      await wait(failed.getByText(/Lượt góp ý lỗi \(quá thời gian\)/));
+      assert.doesNotMatch(await failed.innerText(), /ProviderTimeoutError/);
       assert.equal(await failed.locator('.script-review-note').count(), 0);
       assert.deepEqual((await apiRequest(projectPath)).screenplay, project.screenplay);
       assert.equal((await fixtureState()).review_requests, older.review_requests + 1);
