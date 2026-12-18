@@ -9,6 +9,7 @@ from starlette.responses import JSONResponse
 
 from app.application.ai_provider import MissingProviderConfigurationError
 from app.application.language import LanguageSelectionRequired
+from app.application.generated_language import GeneratedLanguageMismatch
 
 
 STATUS_CODES = {
@@ -35,6 +36,13 @@ class CodedError(RouteError):
 
 
 def error_payload(error: HTTPException) -> dict:
+    cause = error.__cause__
+    if error.status_code == 502 and isinstance(cause, GeneratedLanguageMismatch):
+        return {
+            "code": "generated_language_mismatch",
+            "detail": "Generated text does not match the requested language.",
+            "params": {"stage": cause.stage, "target": cause.target, "field": cause.field},
+        }
     code = STATUS_CODES.get(error.status_code, "request_failed")
     if isinstance(error, CodedError):
         code = error.code

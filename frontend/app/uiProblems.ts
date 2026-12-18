@@ -60,6 +60,8 @@ const issues = {
   provider_not_configured: ["Chưa cấu hình Firstframe. Bạn vẫn có thể viết tay.", "Firstframe is not configured. You can still write manually."],
   provider_timeout: ["Firstframe phản hồi quá lâu. Hãy kiểm tra tiến trình trước khi thử lại.",
     "Firstframe timed out. Check progress before trying again."],
+  generated_language_mismatch: ["Phần mới viết khác ngôn ngữ sáng tác đã chọn. Bản trước vẫn được giữ.",
+    "New text was written in another language. Your previous work is preserved."],
   invalid_provider_response: ["Chưa nhận được phản hồi hợp lệ từ Firstframe.", "Firstframe did not return a valid response."],
   connection: ["Kết nối bị gián đoạn. Bản đang sửa vẫn được giữ. Hãy kiểm tra trạng thái trước khi thử lại.",
     "Connection interrupted. Your edits are preserved. Check the status before retrying."],

@@ -213,7 +213,7 @@ def journey(client, case, report, folder):
             report.update(checkpoint=bool(last["draft"]), critic=last["critic_status"])
 
 
-def run(case, folder, mode, budget, replay=None):
+def run(case, folder, mode, budget, replay=None, *, bilingual=False):
     if not 1 <= budget <= 32 or mode not in {"live", "fake", "replay"} or (mode == "replay") != bool(replay):
         raise ValueError("Invalid mode, input directory or call limit")
     if mode == "live" and (folder.resolve().is_relative_to(ROOT) or not (ROOT / ".git").exists()):
@@ -236,6 +236,7 @@ def run(case, folder, mode, budget, replay=None):
     with ExitStack() as stack:
         data = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="firstframe-language-")))
         stack.enter_context(patch.dict(os.environ, dict(AUTH_MODE="local", DATASET_DIR=str(data / "dataset"),
+                            FIRSTFRAME_BILINGUAL_AI="true" if bilingual else "false",
                             FIRSTFRAME_ENV="local", PYTHON_DOTENV_DISABLED="1", AI_PROVIDER="ollama"), clear=True))
         from fastapi.testclient import TestClient
         from app.api.routes import projects, draft_runs, screenplays, screenplay_reviews
@@ -292,6 +293,7 @@ def main():
     parser.add_argument("--case", choices=[c["id"] for c in cases()] + ["all", "diagnostic", "matrix"], required=True)
     parser.add_argument("--max-calls", type=int, required=True, choices=range(1, 33))
     parser.add_argument("--replay", type=Path)
+    parser.add_argument("--bilingual", action="store_true", help="Use the trial prompts and language checks")
     args = parser.parse_args()
     if args.out.resolve().is_relative_to(ROOT) or (args.mode == "replay") != bool(args.replay):
         parser.error("Use a new directory outside the repository. Only replay needs --replay.")
@@ -300,7 +302,7 @@ def main():
         group = "diagnostic" if case["route"] == "diagnostic" else "matrix"
         if args.case in {"all", group, case["id"]}:
             run(case, args.out / case["id"], args.mode, args.max_calls,
-                args.replay / case["id"] if args.replay else None)
+                args.replay / case["id"] if args.replay else None, bilingual=args.bilingual)
             print(case["id"], flush=True)
 
 
