@@ -1,3 +1,4 @@
+import { LanguagePicker } from "./UiLanguage";
 import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -19,6 +20,7 @@ export default function LandingPage({ opening, example, screenplay }: {
         </p>
         <a href="#vai-dau-mua">Vải đầu mùa</a>
         <a href="#kich-ban-mau">Kịch bản mẫu</a>
+        <LanguagePicker />
         <Link href="/workspace">
           {process.env.NEXT_PUBLIC_AUTH_MODE === "google" ? "Đăng nhập" : "Không gian viết"}
           <span aria-hidden="true">↗</span>

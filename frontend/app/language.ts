@@ -3,3 +3,24 @@ export type ResponseLanguage = "auto" | "vi" | "en";
 export const responseLanguageLabels: Record<ResponseLanguage, string> = {
   auto: "Tự nhận diện (Việt / Anh)", vi: "Tiếng Việt", en: "Tiếng Anh",
 };
+
+export const uiCookie = "ff_ui_language";
+export function readUiLanguage(value?: string): UiLanguage {
+  return value === "en" ? "en" : "vi";
+}
+export const interfaceCopy = {
+  vi: {
+    label: "Ngôn ngữ giao diện",
+    title: "FirstFrame AI",
+    description: "Phát triển và sửa câu chuyện đầu tiên của bạn cùng FirstFrame.",
+    changed: "Giao diện đã chuyển sang tiếng Việt.",
+    temporary: "Trình duyệt không lưu được lựa chọn. Tiếng Việt chỉ áp dụng trong thẻ này.",
+  },
+  en: {
+    label: "Interface language",
+    title: "FirstFrame AI · Writing workspace",
+    description: "Develop and revise your first story with FirstFrame.",
+    changed: "The interface is now in English.",
+    temporary: "Your browser could not save this setting. English applies to this tab only.",
+  },
+} satisfies Record<UiLanguage, Record<"label" | "title" | "description" | "changed" | "temporary", string>>;
