@@ -2,11 +2,12 @@
 
 Closes #584
 
-Giai đoạn 2 · [Công việc 32](giai-doan-2.md) · `fix/draft-run-writing-target` → `dev` · nền thực hiện `___` · sau PR 30, 31 · dự toán 435 dòng.
+Giai đoạn 2 · [Công việc 32](giai-doan-2.md) · `fix/draft-run-writing-target` → `dev` · nền thực hiện `2edbce8fdec9261951a14ad1013e7631af9ab476` · sau PR 30, 31 · dự toán 435 dòng.
 
 Lưu `target_language` khi tạo lượt, dùng cho bản tạm, từng cảnh, góp ý và tiếp tục. Khi nhận nháp, lấy đích đã lưu làm `writing_language` của phiên bản. Đưa phiên bản chính sách vào cấu hình tương thích. Giữ khoá phát lại và điều kiện chặn nhận nháp đã lỗi thời. Phạm vi chính gồm api/routes/draft_runs.py, application/draft_run_store.py, draft_workflow.py, draft_progress.py.
 
 - Kiểm thử theo [quy ước](giai-doan-1.md) — P · test_draft_runs.py, test_draft_progress.py, test_provider_checkpoint_recovery.py, test_completed_critic_failures.py.
 - **RED dự kiến** — Lượt auto đang chờ có thể đổi tiếng khi mở lại hoặc mất dấu đích trong bước viết.
 - **GREEN cần đạt** — Đổi UI hay thiết lập của bản làm việc không đổi lượt đã tạo. Giữ được dữ liệu cũ khi cấu hình lệch, không phát lại lượt chưa rõ và không nhận nhầm nháp.
-- [ ] Bằng chứng `___` · [kiểm tra chung](plan.md) `___` · thực tế `+___ / −___`, tổng ≤ 499 · tự rà soát và xác nhận CI trên SHA `___`.
+- [x] RED trên `2edbce8` với `pytest -q tests/test_draft_writing_target.py` có 11 ca lỗi. GREEN chạy lại cùng 12 tệp liên quan đạt 298 ca, gồm phục hồi SQLite, timeout, 429/503, mức trần cuộc gọi, gián đoạn, xung đột khởi tạo và nhận bản. Nguồn đã chốt được kiểm qua ID, revision, ý tưởng, lựa chọn và đích. Thử xóa mã đích, đổi cấu hình khi đang xếp hàng, sửa câu trả lời và chuyển tiếng ở thẻ khác. Không tự gán mã qua GET, không chạy lại khi thiếu bằng chứng, không đưa khóa kiểm nguồn ra API.
+- [x] Đã chạy `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` trong worktree cách ly, không nạp .env. Chrome kiểm tra bộ chọn bằng bàn phím ở 320, 390, 1440 px. `pnpm test:browser:screenplay-mobile` qua với SQLite tạm và provider giả, đổi cổng thử thành 3267/8267. Tổng +236 / −23. Xem SHA và kiểm tra CI tại PR.
