@@ -90,7 +90,7 @@ class ShortFilmBeats:
     reported: dict[int, tuple[str, WrittenDialogue]]
     previous_actions: tuple[str, ...] = ()
 
-    def render(self, response, preserves_cut=None, performance=None):
+    def render(self, response, preserves_cut=None, performance=None, *, new_fields=None):
         source = json.loads(self.request.input_text)
         keyed = "details" not in self.request.response_model.model_fields
         beats = source["approved_beats"]
@@ -150,7 +150,11 @@ class ShortFilmBeats:
             if standalone and room > 0 and details[index].strip():
                 blocks.append({"kind": "action", "text": details[index].strip()})
                 room -= 1
+                if new_fields is not None:
+                    new_fields["action"].append(details[index].strip())
             blocks.extend(dialogue.get(index, []))
+            if new_fields is not None:
+                new_fields["dialogue"].extend(turn["text"] for turn in dialogue.get(index, []))
             if index in self.authored_speech:
                 blocks.append(self.authored_speech[index].model_dump())
                 continue
@@ -169,9 +173,13 @@ class ShortFilmBeats:
                 prefix, line = self.reported[index]
                 if prefix:
                     blocks.append({"kind": "action", "text": detail + prefix})
+                    if new_fields is not None:
+                        new_fields["action"].append(detail)
                 blocks.append(line.model_dump())
             else:
                 blocks.append({"kind": "action", "text": detail + action})
+                if new_fields is not None:
+                    new_fields["action"].append(detail)
         if self.closing:
             blocks.append(self.closing.model_dump())
         scene = SceneWritingResult(scene={"heading": self.heading, "blocks": blocks}).scene
