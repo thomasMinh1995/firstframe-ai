@@ -1,3 +1,4 @@
+import {UiError} from "./uiProblems";
 import type {Candidate,DraftRun} from './draftRunsApi';
 import type {Project} from './projectsApi';
 
@@ -26,10 +27,10 @@ export function continuationBody(run:DraftRun,candidate:Candidate|null,displayed
  // Another tab's newer refusal needs its own explicit decision, even if inspect refreshed the candidate.
  if(displayed&&(displayed.provider_rejection||run.provider_rejection)&&
     (displayed.candidate_revision!==run.candidate_revision||displayed.provider_rejection!==run.provider_rejection)){
-  throw Error('Bản nháp đã đổi. Hãy kiểm tra tiến độ trước khi thử lại.');
+  throw new UiError('Bản nháp đã đổi. Hãy kiểm tra tiến độ trước khi thử lại.', {code:"candidate_changed"});
  }
  if(!runCapabilities(run,candidate).canContinue)throw Error(run.continue_block_message??'Lượt này chưa được xác nhận có thể tiếp tục. Hãy kiểm tra tiến độ.');
- if(!candidate||candidate.revision!==run.candidate_revision)throw Error('Bản nháp đã đổi. Hãy kiểm tra tiến độ trước khi tiếp tục.');
+ if(!candidate||candidate.revision!==run.candidate_revision)throw new UiError('Bản nháp đã đổi. Hãy kiểm tra tiến độ trước khi tiếp tục.', {code:"candidate_changed"});
  return {candidate_revision:candidate.revision,...(run.status==='needs_input'?{answers:candidate.project.answers}:{})};
 }
 

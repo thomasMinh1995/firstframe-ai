@@ -1,9 +1,10 @@
+import {UiError, problemOf, type Problem} from "./uiProblems";
 import type {Candidate} from './draftRunsApi';
 import type {Project} from './projectsApi';
 const editable=(p:Project)=>({draft:p.draft,answers:p.answers,screenplay:p.screenplay?{id:p.screenplay.id,version:p.screenplay.version,scenes:p.screenplay.scenes}:null});
 const text=(p:Project)=>JSON.stringify({draft:p.draft,answers:p.answers,scenes:p.screenplay?.scenes});
 export class CandidateAutosave {
- private state:{local:Candidate|null;saved:Candidate|null;saving:boolean;error:string|null}={local:null,saved:null,saving:false,error:null};
+ private state:{local:Candidate|null;saved:Candidate|null;saving:boolean;error:Problem|null}={local:null,saved:null,saving:false,error:null};
  private listeners=new Set<()=>void>();
  private timer:ReturnType<typeof setTimeout>|undefined;
  private flight:Promise<void>|null=null;
@@ -28,8 +29,8 @@ export class CandidateAutosave {
  }
  flush=async(retry=false):Promise<void>=>{
    this.stop();if(this.flight){await this.flight;return this.flush(retry)}
-   if(this.composing)throw Error('Hãy hoàn tất ký tự đang nhập.');
-   if(this.state.error&&!retry)throw Error(this.state.error);
+   if(this.composing)throw new UiError('Hãy hoàn tất ký tự đang nhập.', {code:'composing'});
+   if(this.state.error&&!retry)throw new UiError('Candidate save unconfirmed',this.state.error);
    const send=async(sent:Candidate,body:unknown,id:string)=>{
      let next:Candidate;
      try{next=await this.write(body)}catch(error){
@@ -38,7 +39,7 @@ export class CandidateAutosave {
        if(!remote||remote.save_id!==id||remote.revision!==sent.revision+1)throw error;
        next=remote;
      }
-     if(next.save_id!==id||next.revision!==sent.revision+1)throw Error('Candidate đã đổi ở cửa sổ khác. Bản đang sửa vẫn giữ.');
+     if(next.save_id!==id||next.revision!==sent.revision+1)throw new UiError('Candidate đã đổi ở cửa sổ khác. Bản đang sửa vẫn giữ.',{code:'candidate_changed'});
      this.ack(sent,next);
    };
    const work=async()=>{
@@ -53,7 +54,7 @@ export class CandidateAutosave {
      }
    };
    this.update({saving:true});this.flight=work();
-   try{await this.flight}catch(error){this.update({error:error instanceof Error?error.message:'Chưa xác nhận được lần lưu candidate.'});throw error}
+   try{await this.flight}catch(error){this.update({error:problemOf(error,'candidate_save')});throw error}
    finally{this.flight=null;this.update({saving:false});this.schedule()}
  };
 }

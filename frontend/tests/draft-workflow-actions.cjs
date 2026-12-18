@@ -42,3 +42,10 @@ console.log('PASS workflow actions: authoritative capabilities, open answers, un
  await assert.rejects(confirmedAdoption(lost,async()=>{throw Error('offline')},async()=>result,3),/lost response/);
  console.log('PASS adoption acknowledgement: confirmed exact revision only, no POST retry, conflicts/unknown remain errors');
 })().catch(e=>{console.error(e);process.exit(1)});
+
+try {
+ continuationBody(run,{...candidate,revision:4});
+ assert.fail('Unseen candidate must stay blocked');
+} catch (error) {
+ assert.equal(error.problem?.code,'candidate_changed');
+}

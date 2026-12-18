@@ -1,6 +1,10 @@
 import type {UiLanguage} from "./language";
 
 const issues = {
+  candidate_changed: ["Bản nháp đã đổi. Hãy kiểm tra và đọc lại bản đã lưu.", "The draft changed. Check and reread the saved version."],
+  candidate_unconfirmed: ["Chưa xác nhận nhận bản nháp. Phần đang sửa vẫn được giữ.", "Acceptance is unconfirmed. Your edits are still available."],
+  candidate_save: ["Chưa xác nhận được lần lưu bản nháp. Hãy giữ bản sao trước khi mở lại.", "Draft save unconfirmed. Keep a backup before reopening."],
+  composing: ["Hãy hoàn tất ký tự đang nhập.", "Finish entering the current character first."],
   sketch_source: ["Hãy chọn cảnh và lưu diễn tiến trước khi phác hình.", "Select a scene and save its action before sketching."],
   sketch_limit: ["Đã đủ 20 lượt phác. Bạn vẫn có thể viết và lưu.", "Sketch limit reached (20). You can still write and save."],
   sketch_pending: ["Hãy kiểm tra hoặc bỏ lượt ảnh đang chờ trước.", "Check or dismiss the pending image request first."],
@@ -81,4 +85,8 @@ export function sketchFailure(diagnostic: string | undefined, language: UiLangua
   const code = diagnostic === "timeout" ? "sketch_timeout" :
     diagnostic === "runtime_unavailable" ? "sketch_runtime_unavailable" : "sketch_generation_failed";
   return problemText({code}, language);
+}
+
+export function problemOf(error: unknown, fallback: Problem["code"] = "request_failed"): Problem {
+  return error instanceof UiError ? error.problem : {code: fallback};
 }
