@@ -50,3 +50,11 @@ const selected={...base,screenplay_selections:[selection],screenplay_handoff:sel
  assert.match(preview,/Cảnh chưa viết/);assert.match(preview,/Quay lại sửa cảnh 1/);assert.ok(!preview.includes('<script>'));assert.match(preview,/&lt;script&gt;/);
  console.log('PASS M3 selection: legacy, immutable payload, explicit author choice, source completeness/IDs/latest pointer, saved reader, missing scenes and escaped text');
 })().catch(e=>{console.error(e);process.exit(1)});
+
+const {UiLanguageProvider:LocaleProvider}=require(process.argv[2]+'/UiLanguage.js');
+const {ScreenplayVersionInfo}=require(process.argv[2]+'/ScreenplayVersions.js');
+const versionEN=renderToStaticMarkup(React.createElement(LocaleProvider,{enabled:true,initial:'en'},
+ React.createElement(ScreenplayVersionInfo,{version:{...selection,id:'current',screenplay:base.screenplay}})));
+assert.ok(versionEN.includes('Current version') && versionEN.includes('Project updated'));
+assert.ok(versionEN.includes(new Date(selection.created_at).toLocaleString('en-US')));
+assert.ok(versionEN.includes(base.screenplay.source_outline.source.draft.title));

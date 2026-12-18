@@ -1,4 +1,5 @@
 "use client";
+import { formatUiTime } from "./language";
 import { outlineCopy } from "./outlineCopy";
 import { useLabels, useUiLanguage } from "./UiLanguage";
 import {isComposingKey} from './inputEvents';
@@ -188,7 +189,7 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
       {sourceDraft && <div className="scene-start-source" id={`${id}-source-info`} role="status">
         <p><strong>{sourceDraft.title.trim() || outlineText("Chưa có tên phim")}</strong></p>
         <p>{sourceVersion ? (outlineText("Bản lịch sử {0}", sourceIndex + 1)) : outlineText("Bản đang lưu")}</p>
-        <p>{!sourceVersion && (outlineText("Dự án cập nhật ·") + " ")}<time dateTime={sourceTime}>{new Date(sourceTime).toLocaleString(language === "vi" ? "vi-VN" : "en-US")}</time></p>
+        <p>{!sourceVersion && (outlineText("Dự án cập nhật ·") + " ")}<time dateTime={sourceTime}>{formatUiTime(sourceTime, language)}</time></p>
       </div>}
       {!saved.draft && !saved.versions.length && <p>{outlineText("Chưa có story plan đã lưu để chọn làm nguồn.")}</p>}
       <button type="button" disabled={!sourceDraft} onClick={() => onStart(sourceVersion?.id ?? "current")}>
@@ -332,7 +333,7 @@ export function SceneHistory({ project, onRestore }: {project: Project; onRestor
   return <>
     {project.scene_versions?.length ? <details open className="scene-history"><summary>{outlineText("Lịch sử dàn cảnh (")}{project.scene_versions.length})</summary>
         <p className="storage-note">{outlineText("Khôi phục sẽ lưu mọi sửa đang chờ trước; chỉ thay dàn cảnh, giữ story plan hiện tại.")}</p>
-        {[...project.scene_versions].reverse().map(v => <div key={v.id}><p>{outlineText("Phiên bản")} {v.outline.version} · {new Date(v.created_at).toLocaleString(language === "vi" ? "vi-VN" : "en-US")} · {v.outline.scenes.length} {language === "en" && v.outline.scenes.length === 1 ? "scene" : outlineText("cảnh")}</p>
+        {[...project.scene_versions].reverse().map(v => <div key={v.id}><p>{outlineText("Phiên bản")} {v.outline.version} · {formatUiTime(v.created_at, language)} · {v.outline.scenes.length} {language === "en" && v.outline.scenes.length === 1 ? "scene" : outlineText("cảnh")}</p>
           <details><summary>{outlineText("Đọc phiên bản này")}</summary><SavedOutline outline={v.outline} /></details>
           <button type="button" className="secondary" onClick={() => onRestore(v.id)}>{outlineText("Khôi phục dàn cảnh phiên bản")} {v.outline.version}</button></div>)}
       </details> : <p>{outlineText("Chưa có bản lịch sử dàn cảnh.")}</p>}
