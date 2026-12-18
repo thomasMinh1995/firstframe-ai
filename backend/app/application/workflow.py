@@ -16,6 +16,8 @@ from app.application.ai_provider import (
     StructuredProvider,
     StructuredRequest,
 )
+from app.application.bilingual_story import check_analysis, checked_title, has_vietnamese_source, source_texts
+from app.application.generated_language import bilingual_ai_enabled
 from app.application.dataset import recording_provider
 from app.application.knowledge_loader import KnowledgeLoader
 from app.application.language import ResponseLanguage, resolve_response_language
@@ -312,7 +314,7 @@ class LLMReasoningLayer(ReasoningLayer):
         with progress_step("reasoning_context"):
             target_language = _target_response_language(idea)
             request = StructuredRequest(
-                instructions=self._prompt_loader.load("story_mentor", domain),
+                instructions=self._prompt_loader.writing_prompt("story_mentor", domain, target_language),
                 input_text=_idea_input(idea),
                 response_model=_ReasoningOutput,
                 stage="reasoning",
@@ -320,10 +322,13 @@ class LLMReasoningLayer(ReasoningLayer):
         result = self._provider.request_structured(request)
         with progress_step("reasoning_validation"):
             output = _expect_output(result.output, _ReasoningOutput)
+            creator = _creator_input(idea.text, idea.constraints, idea.clarifications)
+            if bilingual_ai_enabled():
+                check_analysis(output, target_language, source_texts(creator))
             return _LLMReasoningArtifact(
                 metadata=_metadata(idea.metadata.domain_id, "reasoning"),
                 source_idea_id=idea.metadata.artifact_id,
-                creator_context=_creator_input(idea.text, idea.constraints, idea.clarifications),
+                creator_context=creator,
                 notes=(
                     ReasoningNote(label="Original idea", content=idea.text),
                     ReasoningNote(label="Target response language", content=target_language),
@@ -353,6 +358,7 @@ class LLMPlanningLayer(PlanningLayer):
         from app.application.outline_cuts import authored_plan_sections
         from app.application.story_turns import GUIDANCE, SHARED_WORK, story_sections
 
+        language = _find_note(reasoning, "Target response language")
         author = _vietnamese_author(reasoning)
         locked_sections = authored_plan_sections(author) if author else {}
         duration = _planning_duration(reasoning)
@@ -387,7 +393,7 @@ class LLMPlanningLayer(PlanningLayer):
                     "For a solo scene, let the obstacle change how the person proceeds. Keep the author's "
                     "order and stop. A suggestion must not close an unanswered question."
                 )
-        instructions = self._prompt_loader.load("story_planner", domain)
+        instructions = self._prompt_loader.writing_prompt("story_planner", domain, language)
         if duration and locked_sections:
             instructions += SHARED_WORK
         result = self._provider.request_structured(
@@ -406,13 +412,18 @@ class LLMPlanningLayer(PlanningLayer):
         with progress_step("planning_structure"):
             output = _expect_output(result.output, _PlanningOutput)
             story_plan = output.story_plan
-            sections = tuple(_structured_plan_sections(story_plan))
-            if author:
+            sections = tuple(_structured_plan_sections(story_plan, language))
+            # Vietnamese cuts can inform an English request. Only assemble them verbatim in Vietnamese.
+            if author and _is_vietnamese_language(language):
                 sections = story_sections(sections, story_plan, author, locked_sections, duration)
+            title = story_plan.working_title.title
+            if bilingual_ai_enabled():
+                sources = source_texts(getattr(reasoning, "creator_context", ""))
+                title = checked_title(story_plan, sections, language, sources)
             context = None
             if getattr(reasoning, "review_initial", False):
                 context = review_context(
-                    {"title": story_plan.working_title.title, "logline": story_plan.logline.text,
+                    {"title": title, "logline": story_plan.logline.text,
                      "sections": [{"title": s.title, "content": s.content} for s in sections]},
                     None, json.loads(reasoning.creator_context),
                     _is_vietnamese_language(_find_note(reasoning, "Target response language")),
@@ -421,10 +432,10 @@ class LLMPlanningLayer(PlanningLayer):
             return _LLMPlanningArtifact(
                 metadata=_metadata(reasoning.metadata.domain_id, "planning"),
                 source_reasoning_id=reasoning.metadata.artifact_id,
-                title=story_plan.working_title.title,
+                title=title,
                 logline=story_plan.logline.text,
                 sections=sections,
-                target_response_language=_find_note(reasoning, "Target response language"),
+                target_response_language=language,
                 creator_context=getattr(reasoning, "creator_context", ""),
                 review_context=context,
             )
@@ -774,9 +785,11 @@ def _story_language_header(target_language: str) -> str:
 
 def _idea_input(idea: IdeaArtifact) -> str:
     target_language = _target_response_language(idea)
+    domain = f"Domain ID: {idea.metadata.domain_id}\n\n"
+    header = _story_language_header(target_language)
+    order = header + domain if bilingual_ai_enabled() else domain + header
     return (
-        f"Domain ID: {idea.metadata.domain_id}\n\n"
-        f"{_story_language_header(target_language)}"
+        f"{order}"
         f"Creator brief (JSON data):\n"
         f"{_creator_input(idea.text, idea.constraints, idea.clarifications)}"
     )
@@ -794,7 +807,8 @@ def _planning_duration(reasoning):
 
 def _vietnamese_author(reasoning):
     author = getattr(reasoning, "creator_context", "")
-    if author and _is_vietnamese_language(_find_note(reasoning, "Target response language")):
+    if author and (has_vietnamese_source(author) if bilingual_ai_enabled()
+                   else _is_vietnamese_language(_find_note(reasoning, "Target response language"))):
         from app.api.schemas.projects import AuthorContext
         return AuthorContext(**json.loads(author), pending_questions=[])
 
@@ -805,6 +819,11 @@ def _reasoning_input(
 ) -> str:
     notes = "\n".join(f"- {note.label}: {note.content}" for note in reasoning.notes)
     questions = "\n".join(f"- {question}" for question in reasoning.open_questions)
+    if bilingual_ai_enabled():
+        # The creator JSON already contains every decision. Never replay answers as instructions.
+        notes = json.dumps([n.content for n in reasoning.notes if n.label == "Analysis summary"],
+                           ensure_ascii=False)
+        questions = json.dumps(list(reasoning.open_questions), ensure_ascii=False)
     target_language = _find_note(reasoning, "Target response language")
     context = (
         f"{_story_language_header(target_language)}"
@@ -824,7 +843,7 @@ def compact_qwen_planning_input(input_text: str) -> str:
     return context if separator else input_text
 
 
-def _structured_plan_sections(story_plan: _StructuredStoryPlanOutput) -> list[PlanSection]:
+def _structured_plan_sections(story_plan: _StructuredStoryPlanOutput, language="English") -> list[PlanSection]:
     section_specs = [
         (
             "Core idea",
@@ -864,7 +883,7 @@ def _structured_plan_sections(story_plan: _StructuredStoryPlanOutput) -> list[Pl
         (
             "Visual Style",
             "Capture the visual approach and recurring motifs.",
-            _visual_style_text(story_plan.visual_style),
+            _visual_style_text(story_plan.visual_style, language),
         ),
         (
             "Tone",
@@ -924,12 +943,14 @@ def _ending_text(ending: Ending) -> str:
     return ending.resolution
 
 
-def _visual_style_text(visual_style: VisualStyle) -> str:
+def _visual_style_text(visual_style: VisualStyle, language="English") -> str:
     details: list[str] = []
     if visual_style.description:
         details.append(visual_style.description)
     if visual_style.visual_motifs:
         details.append(", ".join(visual_style.visual_motifs))
+    if not details and bilingual_ai_enabled() and _is_vietnamese_language(language):
+        return "Dùng hình ảnh giản dị, rõ ràng để thể hiện cảm xúc."
     return " ".join(details) or "Use simple, readable visual choices that support the emotion."
 
 
