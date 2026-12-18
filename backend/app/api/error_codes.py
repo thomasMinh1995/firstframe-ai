@@ -1,0 +1,57 @@
+"""Localizable API error metadata, independent of client locale and user text."""
+from fastapi.encoders import jsonable_encoder
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+
+from app.application.ai_provider import MissingProviderConfigurationError
+from app.application.language import LanguageSelectionRequired
+
+
+STATUS_CODES = {
+    400: "invalid_request",
+    401: "sign_in_required",
+    403: "access_denied",
+    404: "not_found",
+    409: "conflict",
+    413: "request_too_large",
+    422: "invalid_request",
+    429: "rate_limited",
+    502: "invalid_provider_response",
+    503: "temporarily_unavailable",
+    504: "provider_timeout",
+}
+
+
+def error_payload(error: HTTPException) -> dict:
+    code = STATUS_CODES.get(error.status_code, "request_failed")
+    if isinstance(error.__cause__, LanguageSelectionRequired):
+        code = "response_language_required"
+    elif isinstance(error.__cause__, MissingProviderConfigurationError):
+        code = "provider_not_configured"
+    elif isinstance(error.detail, dict) and error.detail.get("code") == "active_draft_run":
+        code = "active_draft_run"
+    result = {"detail": error.detail, "code": code}
+    retry = (error.headers or {}).get("Retry-After", "")
+    if retry.isascii() and retry.isdigit() and len(retry) <= 6:
+        result["params"] = {"retry_after": int(retry)}
+    return result
+
+
+async def http_error(request: Request, exc: HTTPException):
+    if exc.status_code < 400:
+        return await http_exception_handler(request, exc)
+    payload = error_payload(exc)
+    # Standalone generate clients compare the complete legacy provider error JSON.
+    if request.url.path == "/api/generate" and exc.status_code in (502, 503, 504):
+        response = await http_exception_handler(request, exc)
+        response.headers["X-FirstFrame-Error"] = payload["code"]
+        return response
+    return JSONResponse(payload, status_code=exc.status_code, headers=exc.headers)
+
+
+async def validation_error(_: Request, exc: RequestValidationError):
+    return JSONResponse({"code": "invalid_request", "detail": jsonable_encoder(exc.errors())},
+                        status_code=422)
