@@ -1,10 +1,13 @@
+import type { WritingLanguage } from "./language";
 import type {StagingKey} from './sceneTypes';
 import type {Screenplay} from './screenplayTypes';
 import {isTextProvenance, unknownProvenance, type TextProvenance} from './provenance';
 export type ReviewSource={id:string;label:string;text:string;category:'screenplay'|'author_choice'|'context';scene_id:string|null;block_id:string|null;field:'text'|'speaker'|'heading'|'choice'|'context';provenance?:TextProvenance|null};
 export type ReviewAssessment='helpful'|'misleading'|'uncertain'|'dismissed';
 export type ReviewNote={id:string;kind:'intent_mismatch'|'craft'|'uncertain';observation:string;impact:string;suggestion:string;evidence:{source_id:string;quote:string}[];assessment:ReviewAssessment|null};
-export type ScreenplayReview={id:string;created_at:string;source_revision:number;source_content:string;source_screenplay:Screenplay;source_outline:Screenplay['source_outline']|null;target_scene_id:string;instructions:string;status:'pending'|'ready'|'failed'|'discarded';sources:ReviewSource[];notes:ReviewNote[];question:string;provider:string|null;model:string|null;parameters:Record<string,unknown>;prompt_version:string;error:string|null};
+export type ScreenplayReview={
+  target_language?: WritingLanguage;
+  id:string;created_at:string;source_revision:number;source_content:string;source_screenplay:Screenplay;source_outline:Screenplay['source_outline']|null;target_scene_id:string;instructions:string;status:'pending'|'ready'|'failed'|'discarded';sources:ReviewSource[];notes:ReviewNote[];question:string;provider:string|null;model:string|null;parameters:Record<string,unknown>;prompt_version:string;error:string|null};
 
 export function reviewSourceMatches(script:Screenplay,s:ReviewSource,allowLegacy=false):boolean {
   let expected:string|undefined;let category:ReviewSource['category']='context';let field:ReviewSource['field']='context';let sceneId:string|null=null,blockId:string|null=null;

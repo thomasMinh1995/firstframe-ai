@@ -47,6 +47,7 @@ import { guideFacts } from "./guideRules";
 import { applyProgress, progressCopy, type OperationStep } from "./progressState";
 import { storyPlanActionLabel, workspaceFallbackStage, workspaceNextStep, stepsFor } from "./workspaceToolState";
 import { feedbackGuidance, sectionNames } from "./storyLabels";
+import { WritingTarget } from "./WritingTarget";
 import { formatUiTime, writingLanguageNames, responseLanguageLabels, type ResponseLanguage } from "./language";
 import type { EvaluationFinding, RevisionNote } from "./apiClient";
 import {
@@ -640,22 +641,26 @@ export default function Workspace({ library = false }: { library?: boolean }) {
 
   const showLanguages = process.env.NEXT_PUBLIC_ENABLE_UI_LANGUAGE === "true";
   const ideaHelp = <p className="storage-note" id="idea-help">{briefText("Một cử chỉ, âm thanh hay chuyện vui/khó xử đều có thể bắt đầu câu chuyện.")}</p>;
+  const targetHint = (source: "project" | "outline" | "screenplay", id?: string) => project &&
+    <WritingTarget project={project} saved={saved} source={source} id={id} failed={!!saveError} saving={saving} />;
   const writingLanguage = project && <div className="writing-language workspace-form-field">
     <label htmlFor="response-language">{showLanguages ? briefText("Ngôn ngữ sáng tác") : "Ngôn ngữ đầu ra"}</label>
-    <select id="response-language" data-tour="language" aria-describedby="writing-language-hint"
+    <select id="response-language" data-tour="language" aria-describedby="writing-target writing-language-hint"
       value={project.response_language} onChange={event =>
         setProject({ ...project, response_language: event.target.value as ResponseLanguage })}>
       {Object.entries(responseLanguageLabels).map(([value, label]) =>
-        <option key={value} value={value}>{en ? writingLanguageNames[value as ResponseLanguage] : label}</option>)}
+        <option key={value} value={value}>{value === "auto" ? (en ? "Automatic" : "Tự nhận diện") :
+          en ? writingLanguageNames[value as ResponseLanguage] : label}</option>)}
     </select>
     <button type="button" className="secondary" aria-expanded={writingHelp} aria-controls="writing-help"
       aria-label={briefText("Về ngôn ngữ sáng tác")} title={briefText("Về ngôn ngữ sáng tác")}
       onClick={() => setWritingHelp(open => !open)}>?</button>
+    {targetHint("project", "writing-target")}
     <div id="writing-help" hidden={!writingHelp}>
       <p className="storage-note" id="writing-language-hint">{en
       ? "For new content created by Firstframe. Your current draft stays as written."
       : "Dùng cho nội dung Firstframe tạo mới. Bản đang viết được giữ nguyên."}</p>
-      <p className="storage-note">{briefText("Nếu ý tưởng quá ngắn hoặc chưa rõ tiếng, hãy chọn tiếng Việt hoặc tiếng Anh. Lựa chọn áp dụng cho lần làm rõ và lập khung tiếp theo. Cảnh viết từ dàn cảnh cũ có thể vẫn theo tiếng của nguồn. Đổi lựa chọn không tự dịch hay gọi Firstframe.")}</p>
+      <p className="storage-note">{briefText("Chọn tiếng Việt hoặc tiếng Anh để dùng cho mọi yêu cầu mới. Khi tự nhận diện, Firstframe dựa vào ý tưởng hiện tại, riêng khi làm việc với cảnh sẽ dựa vào ý tưởng của bản nguồn. Lượt tạo nháp đang chạy giữ tiếng đã chọn lúc bắt đầu.")}</p>
     </div>
   </div>;
 
@@ -860,6 +865,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             preview={project.analysis.missing_information.length===0 ? briefText("Đã đủ thông tin để tiếp tục.") :
               briefText("{0}/{1} câu đã trả lời · Mở để xem hoặc sửa", project.analysis.missing_information.filter((_, i) => project.answers[i]?.trim()).length, project.analysis.missing_information.length)}>
             <div>
+            {targetHint("project")}
             <ClarificationConversation key={`${project.id}:${project.analysis.artifact_id}`}
               aiSuggestions={project.analysis.ai_suggestions ?? []}
               onEditBrief={() => { const input=document.getElementById("idea"); revealWorkspaceTarget(input); input?.focus(); input?.scrollIntoView({block:"center"}); }}
@@ -876,7 +882,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               })} />
             </div>
           </WorkspaceStage>}
-          <DraftRunPanel key={`draft-run:${project.id}`} project={project} opened={openedRun?.project_id===project.id?openedRun:null} onStart={startDraftRun} onLookup={setRunLookup} onViewedRun={setViewedDraftRun}
+          <DraftRunPanel targetHint={targetHint("project")} key={`draft-run:${project.id}`} project={project} opened={openedRun?.project_id===project.id?openedRun:null} onStart={startDraftRun} onLookup={setRunLookup} onViewedRun={setViewedDraftRun}
             registerFlush={registerCandidateFlush}
             onAdopt={async(selected,revision,sceneId)=>{await run("Đang giữ bản hiện tại và nhận bản nháp…",async()=>{
               const next=await persist();if(!next)return;const adopted=await confirmedAdoption(
@@ -921,6 +927,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                   requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-card-id="${id}"] .card-feedback-trigger`)?.focus());
                 }} onReview={() => action("review")} />} />
             {completedPlan && !visiblePlanReading && operationProgress}
+            {targetHint("project")}
             {!selectedCard && <button data-tour-review onClick={() => action("review")}>{feedbackText("Nhận phản hồi trên bản hiện tại")}</button>}
         {project.feedback && <details id="workspace-feedback" tabIndex={-1} className="feedback-section" aria-label={feedbackText("Phản hồi")}><summary>{feedbackText("Toàn bộ góp ý")}</summary>
           <p className={currentFeedback ? "operation-status" : "form-message"} role="status">
@@ -935,7 +942,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         </details>}
             {!visiblePlanReading && storyPlanProgressSlot}
           </section>}
-          {saved && <SceneOutlineEditor key={project.id} project={project} saved={saved} dirty={dirty} error={displayError || displaySaveError}
+          {saved && <SceneOutlineEditor targetHint={targetHint("outline")} key={project.id} project={project} saved={saved} dirty={dirty} error={displayError || displaySaveError}
             sourceTarget={activeSourceTrip?.target.kind === "outline" ? activeSourceTrip.target.target : null}
             onReturnToScreenplay={activeSourceTrip?.sceneId ? returnToScreenplay : undefined} onOpenSource={openWorkspaceSource}
             onSketch={input => {
@@ -1019,7 +1026,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               setNotice({outline: next.scene_handoff.version});
               const target=document.getElementById("workspace-script");revealWorkspaceTarget(target);target?.scrollIntoView({block:"start"});target?.focus({preventScroll:true});
             })} />}
-          {saved && <ScreenplayEditor initialScene={adoptedScene} onInitialSceneOpened={()=>setAdoptedScene(null)} busy={!!busy} key={`script:${project.id}`} project={project} savedProject={saved} dirty={dirty}
+          {saved && <ScreenplayEditor targetHint={targetHint("screenplay")} initialScene={adoptedScene} onInitialSceneOpened={()=>setAdoptedScene(null)} busy={!!busy} key={`script:${project.id}`} project={project} savedProject={saved} dirty={dirty}
             onOpenSource={openScreenplaySource} onOpenSavedVersion={openWorkspacePage}
             sketchProgress={sketchProgress} onSketchGenerate={createScreenplaySketch} onSketchInspect={inspectScreenplaySketches}
             onSketchDecision={(id, decision) => void run("Đang lưu lựa chọn hình phác kịch bản…", async () => {

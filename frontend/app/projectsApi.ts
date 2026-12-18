@@ -3,8 +3,10 @@ import type { GenerateResponse, StoryPlanSection } from "./apiClient";
 import { progressCopy } from "./progressState";
 import {isProvenanceMap} from './provenance';
 import {UiError, apiProblem, type Problem} from "./uiProblems";
-import type { UiLanguage } from "./language";
-import type { ResponseLanguage } from "./language";
+import {
+  validChoice, validTarget, isWritingLanguage, type UiLanguage, type ResponseLanguage,
+  type WritingTargets, type WritingLanguage,
+} from "./language";
 import { stagingLabels, type Scene, type SceneOutline, type SceneVersion, type SceneHandoff, type SceneProposal, type SceneSuggestionInput, type StagingIdea, type StagingUse, type SceneSketch, type ScreenplaySketch, type SketchAttempt } from "./sceneTypes";
 
 import {unfinishedScriptScenes,type Screenplay, type ScreenplayVersion, type ScreenplayProposal, type ScriptScene, type SceneWritingInput, type ScreenplaySelection} from "./screenplayTypes";
@@ -31,11 +33,13 @@ export type DraftVersion = ClarificationVersion & {
   draft: StoryDraft; feedback: Feedback | null; feedback_source?: FeedbackSource | null;
 };
 export type PlanGeneration = {
+  target_language?: WritingLanguage;
   id: string; created_at: string; source_revision: number; source_content: string;
   context: AuthorContext; draft: StoryDraft; critic_status: "pending" | "failed" | "reviewed";
   applied_revision: number | null; feedback: Feedback | null; feedback_source: FeedbackSource | null;
 };
 export type Project = {
+  writing_targets?: WritingTargets;
   last_save_id?: string | null;
   last_save_revision?: number | null;
   response_language: ResponseLanguage;
@@ -141,10 +145,12 @@ export async function streamProjectOperation(
           }
           if (event.type === "result") {
             if (!isProject(event.project) || event.project.id !== project.id) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
+            const initial = checkpoint?.project.plan_generations?.find(item => item.id === checkpoint?.generation_id);
             if (checkpoint && (event.project.revision < checkpoint.project.revision
                 || !event.project.plan_generations?.some(item => item.id === checkpoint!.generation_id
                   && item.critic_status !== "pending"
-                  && item.source_content === checkpoint!.project.plan_generations?.find(g => g.id === item.id)?.source_content))) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
+                  && item.target_language === initial?.target_language
+                  && item.source_content === initial?.source_content))) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
             return event.project;
           }
         }
@@ -168,6 +174,8 @@ function checkpointSourceMatches(generation: PlanGeneration, project: Project): 
   try {
     const source = JSON.parse(generation.source_content);
     if (!isRecord(source)) return false;
+    if (project.writing_targets && generation.target_language !== project.writing_targets.project) return false;
+    if (generation.target_language && project.response_language !== "auto" && generation.target_language !== project.response_language) return false;
     return source.idea === project.idea && (source.response_language ?? "auto") === project.response_language
       && sameJson(source.constraints, project.constraints) && sameJson(source.answers, project.answers)
       && sameJson(source.questions, project.analysis?.missing_information ?? [])
@@ -297,7 +305,7 @@ export function isDraft(value: unknown): value is StoryDraft {
       && typeof section.content === "string");
 }
 export function isFeedback(value: unknown): value is Feedback {
-  return isRecord(value) && (value.passed === null || typeof value.passed === "boolean")
+  return isRecord(value) && validTarget(value.target_language) && (value.passed === null || typeof value.passed === "boolean")
     && (value.artifact_id === undefined || typeof value.artifact_id === "string")
     && isRecord(value.rubric_scores)
     && Object.values(value.rubric_scores).every((score) => typeof score === "number")
@@ -308,10 +316,14 @@ export function isFeedback(value: unknown): value is Feedback {
 export function isProject(value: unknown): value is Project {
   if (!isSummary(value) || !isRecord(value)) return false;
   const analysis = value.analysis;
-  return ["auto", "vi", "en"].includes(String(value.response_language))
+  const targets = value.writing_targets;
+  return validChoice(value.response_language)
+    && (targets === undefined || (isRecord(targets) && ["project", "outline", "screenplay"]
+      .every(key => targets[key] === null || (isWritingLanguage(targets[key])
+        && (value.response_language === "auto" || value.response_language === targets[key])))))
     && Number.isInteger(value.revision) && typeof value.idea === "string"
     && strings(value.constraints) && strings(value.answers)
-    && (analysis === null || (isRecord(analysis) && typeof analysis.artifact_id === "string" && typeof analysis.summary === "string"
+    && (analysis === null || (isRecord(analysis) && validTarget(analysis.target_language) && typeof analysis.artifact_id === "string" && typeof analysis.summary === "string"
       && strings(analysis.missing_information) && (analysis.ai_suggestions === undefined || strings(analysis.ai_suggestions)) && Array.isArray(analysis.notes)))
     && (value.draft === null || isDraft(value.draft))
     && (value.feedback === null || isFeedback(value.feedback))
@@ -373,10 +385,10 @@ function isSceneOutline(v: unknown): v is SceneOutline {
     && isProvenanceMap(v.provenance) && isProvenanceMap(v.source.draft_provenance)
     && uuid(v.source.id) && Number.isInteger(v.source.project_revision) && Number(v.source.project_revision) >= 0
     && typeof v.source.version_id === "string" && isDraft(v.source.draft) && isAuthorContext(v.source.context)
-    && ["auto", "vi", "en"].includes(String(v.source.response_language));
+    && validChoice(v.source.response_language);
 }
 function isSceneProposal(v: unknown): v is SceneProposal {
-  return isRecord(v) && uuid(v.id) && typeof v.created_at === "string"
+  return isRecord(v) && validTarget(v.target_language) && uuid(v.id) && typeof v.created_at === "string"
     && Number.isInteger(v.source_revision) && Number(v.source_revision) >= 0 && typeof v.source_content === "string"
     && isSceneOutline(v.source_outline) && ["list", "append", "develop", "staging"].includes(String(v.mode))
     && (v.target_scene_id === null || uuid(v.target_scene_id)) && typeof v.instructions === "string"
@@ -424,16 +436,17 @@ function isScreenplaySketch(v: unknown): v is ScreenplaySketch {
     && source.source_screenplay.scenes.some(scene => scene.id === source.target_scene_id);
 }
 function isPlanGeneration(value: unknown): value is PlanGeneration {
-  return isRecord(value) && typeof value.id === "string" && typeof value.created_at === "string"
+  return isRecord(value) && validTarget(value.target_language) && typeof value.id === "string" && typeof value.created_at === "string"
     && typeof value.source_revision === "number" && Number.isInteger(value.source_revision) && value.source_revision >= 0
     && typeof value.source_content === "string" && isAuthorContext(value.context) && isDraft(value.draft)
     && ["pending", "failed", "reviewed"].includes(String(value.critic_status))
     && (value.applied_revision === null || (typeof value.applied_revision === "number"
       && Number.isInteger(value.applied_revision) && value.applied_revision >= 0))
-    && (value.feedback === null || isFeedback(value.feedback)) && isFeedbackSource(value.feedback_source);
+    && (value.feedback === null || (isFeedback(value.feedback) && value.feedback.target_language === value.target_language)) && isFeedbackSource(value.feedback_source);
 }
 function isClarificationVersion(value: unknown): value is ClarificationVersion & Record<string, unknown> {
   return isRecord(value) && typeof value.id === "string" && typeof value.created_at === "string"
+    && (value.response_language === undefined || validChoice(value.response_language))
     && typeof value.idea === "string" && strings(value.constraints) && strings(value.questions)
     && strings(value.answers);
 }
@@ -447,7 +460,7 @@ function isScriptScene(v:unknown):v is ScriptScene {
     &&Array.from(v.heading).length+v.blocks.reduce((n,b)=>n+Array.from(b.text).length+Array.from(b.speaker).length,0)<=200000;
 }
 function isScreenplay(v: unknown): v is Screenplay {
-  if(!isRecord(v)||!isProvenanceMap(v.provenance)||!uuid(v.id)||!positive(v.version)||!Number.isInteger(v.source_revision)||Number(v.source_revision)<0
+  if(!isRecord(v)||!validTarget(v.writing_language)||!isProvenanceMap(v.provenance)||!uuid(v.id)||!positive(v.version)||!Number.isInteger(v.source_revision)||Number(v.source_revision)<0
     ||!isSceneOutline(v.source_outline)||!Array.isArray(v.scenes)||!v.scenes.length||v.scenes.length>60||!v.scenes.every(isScriptScene))return false;
   const scenes=v.scenes,outline=v.source_outline;
   const ids=scenes.flatMap(s=>[s.id,...s.blocks.map(b=>b.id)]);
@@ -456,7 +469,7 @@ function isScreenplay(v: unknown): v is Screenplay {
     &&scenes.reduce((n,s)=>n+Array.from(s.heading).length+s.blocks.reduce((n,b)=>n+Array.from(b.text).length+Array.from(b.speaker).length,0),0)<=200000;
 }
 function isScreenplayProposal(v:unknown):v is ScreenplayProposal {
-  if(!isRecord(v)||!uuid(v.id)||typeof v.created_at!=='string'||!Number.isInteger(v.source_revision)||Number(v.source_revision)<0
+  if(!isRecord(v)||!validTarget(v.target_language)||!uuid(v.id)||typeof v.created_at!=='string'||!Number.isInteger(v.source_revision)||Number(v.source_revision)<0
     ||typeof v.source_content!=='string'||!isScreenplay(v.source_screenplay)||(v.source_outline!==null&&!isSceneOutline(v.source_outline))
     ||!uuid(v.target_scene_id)||typeof v.instructions!=='string'||!['pending','ready','failed','applied','discarded'].includes(String(v.status))
     ||typeof v.prompt_version!=='string'||!isRecord(v.parameters)||(v.provider!==null&&typeof v.provider!=='string')
@@ -494,7 +507,7 @@ function isScreenplaySelection(v:unknown):v is ScreenplaySelection {
 }
 
 function isScreenplayReview(v:unknown):v is ScreenplayReview {
-  if(!isRecord(v)||!uuid(v.id)||typeof v.created_at!=='string'||!Number.isInteger(v.source_revision)||Number(v.source_revision)<0
+  if(!isRecord(v)||!validTarget(v.target_language)||!uuid(v.id)||typeof v.created_at!=='string'||!Number.isInteger(v.source_revision)||Number(v.source_revision)<0
     ||typeof v.source_content!=='string'||!isScreenplay(v.source_screenplay)||(v.source_outline!==null&&!isSceneOutline(v.source_outline))
     ||!uuid(v.target_scene_id)||!v.source_screenplay.scenes.some(s=>s.id===v.target_scene_id)||typeof v.instructions!=='string'
     ||!['pending','ready','failed','discarded'].includes(String(v.status))||typeof v.question!=='string'||typeof v.prompt_version!=='string'
