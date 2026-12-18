@@ -1,4 +1,5 @@
 "use client";
+import { operationCopy } from "./operationCopy";
 import { feedbackCopy } from "./feedbackCopy";
 import { planCopy } from "./planCopy";
 import { briefCopy } from "./briefCopy";
@@ -53,6 +54,7 @@ import {
 } from "./projectsApi";
 
 export default function Workspace({ library = false }: { library?: boolean }) {
+  const operationText = useLabels(operationCopy);
   const feedbackText = useLabels(feedbackCopy);
   const planText = useLabels(planCopy);
   const briefText = useLabels(briefCopy);
@@ -63,7 +65,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const [storyPlanProgressHost, setStoryPlanProgressHost] = useState<HTMLDivElement | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [initialLibraryVersion, setInitialLibraryVersion] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>("Đang mở dự án…");
+  const [busy, setBusy] = useState<OperationKey | null>("Đang mở dự án…");
   const language = useUiLanguage();
   const en = language === "en";
   const workspaceStepLabels = stepsFor(language);
@@ -109,11 +111,14 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const [viewedDraftRun,setViewedDraftRun] = useState<DraftRun|null>(null);
   const projectBlockingRun=blockingRun?.project_id===project?.id?blockingRun:null;
   const [draftEditorRevision, setDraftEditorRevision] = useState(0);
-  const [failure, setError] = useState<string | UiError | null>(null);
+  const [failure, setError] = useState<OperationKey | UiError | null>(null);
   const error = failure instanceof UiError ? failure.message : failure;
-  const displayError = failure instanceof UiError ? problemText(failure.problem, language) : error;
+  const displayError = failure instanceof UiError ? problemText(failure.problem, language) : failure && operationText(failure);
   const [languageSelectionRequired, setLanguageSelectionRequired] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<OperationKey | {questions: number} | {outline: number} | null>(null);
+  const noticeText = !notice ? null : typeof notice === "string" ? operationText(notice)
+    : "questions" in notice ? operationText("Có thêm {0} câu hỏi.", notice.questions)
+    : operationText("Đã lưu bản dàn cảnh phiên bản {0}. Mở {1} để bắt đầu soạn từng cảnh.", notice.outline, workspaceStepLabels.script);
   const [selectedFeedback, setSelectedFeedback] = useState<{
     projectId: string; artifactId: string; criterionId: string; message: string;
   } | null>(null);
@@ -265,7 +270,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           setProjectsListed(true); setWorkspaceLoadState("ready");
         }
       } catch (caught) {
-        if (!cancelled) { setError(caught instanceof UiError ? caught : message(caught)); setWorkspaceLoadState("error"); }
+        if (!cancelled) { setError(operationFailure(caught)); setWorkspaceLoadState("error"); }
       } finally { if (!cancelled) setBusy(null); }
     }
     void openLastProject();
@@ -283,7 +288,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     setPlanReading(null); setSteps([]); setOperationFailed(false); setOperationTiming(null);
   }
 
-  async function run(label: string, action: () => Promise<void>, showProgress = false,
+  async function run(label: OperationKey, action: () => Promise<void>, showProgress = false,
     {readOnly = false, keepPreviewOnError = false} = {}) {
     if (operation.current) return;
     operation.current = true;
@@ -299,7 +304,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       // A rejected save must leave the last server checkpoint available for recovery.
       if (!showProgress && keepPreviewOnError) clearProgress();
     } catch (caught) {
-      setError(caught instanceof UiError ? caught : message(caught));
+      setError(operationFailure(caught));
       setLanguageSelectionRequired(caught instanceof UiError && caught.problem.code === "response_language_required");
     }
     finally { operation.current = false; setBusy(null); if (!readOnly) autosave.setEnabled(!library); }
@@ -346,10 +351,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       const scene = source?.screenplay?.scenes.find(item => item.id === sceneId);
       if (!source || source.id !== project.id || source.screenplay?.id !== scriptId || autosave.dirty
         || !scene?.blocks.some(block => block.kind === "action" && block.text.trim())) {
-        throw new Error("Hãy lưu hành động của cảnh trước khi phác hình.");
+        throw new OperationError("Hãy lưu hành động của cảnh trước khi phác hình.");
       }
       if ((source.screenplay_sketches?.length ?? 0) >= 20 || source.screenplay_sketches?.some(item => item.status === "pending")) {
-        throw new Error("Hãy kiểm tra lượt ảnh đang chờ hoặc giới hạn 20 lượt của dự án.");
+        throw new OperationError("Hãy kiểm tra lượt ảnh đang chờ hoặc giới hạn 20 lượt của dự án.");
       }
       prepared.source = source;
       setSketchProgress({sceneId, receiving: true, stage: "starting"});
@@ -368,7 +373,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       if (!current()) return;
       const sketch = result.screenplay_sketches?.find(item => item.id === input.request_id);
       if (sketch?.source.target_scene_id !== sceneId || sketch.source.source_revision !== source.revision
-        || sketch.source.source_screenplay.id !== scriptId) throw new Error("Kết quả ảnh không khớp yêu cầu.");
+        || sketch.source.source_screenplay.id !== scriptId) throw new OperationError("Kết quả ảnh không khớp yêu cầu.");
       setSketchProgress({sceneId, receiving: false, stage: "received"});
       await inspectScreenplaySketches();
     } catch {
@@ -388,14 +393,14 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     setPlanReading(null);
     const tourRequest = kind === "review" ? null : tour.begin(kind);
     const labels = { analyze: project?.analysis && !briefChanged ? "Đang đọc câu trả lời và tìm câu hỏi tiếp theo…" : "Đang tìm câu hỏi cần làm rõ…", plan: "Đang phát triển câu chuyện…",
-      review: "Đang đọc và góp ý bản đã sửa…" };
+      review: "Đang đọc và góp ý bản đã sửa…" } as const;
     setOperationFailed(false);
     setOperationTiming({ kind, startedAt: performance.now(), finishedAt: null });
     setSteps([{ stage: "prepare", status: "active", occurrence: 1 }]);
     void run(labels[kind], async () => {
       try {
         const next = await persist();
-        if (!next) throw new Error("Hãy mở dự án trước khi tiếp tục.");
+        if (!next) throw new OperationError("Hãy mở dự án trước khi tiếp tục.");
         const current = () => streamEpoch.current === epoch && activeProjectId.current === next.id;
         let receivedCheckpoint = false;
         setSteps((items) => items.map((step) => step.stage === "prepare" ? { ...step, status: "completed" } : step));
@@ -414,7 +419,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         const local = autosave.getSnapshot().project;
         if (!local || local.id !== next.id || local.revision !== next.revision
             || JSON.stringify(editableProject(local)) !== JSON.stringify(editableProject(next))) {
-          throw new Error("Kết quả đã được giữ trên máy chủ. Bản đang sửa đã thay đổi; hãy giữ hoặc tải bản sao trước khi mở lại dự án.");
+          throw new OperationError("Kết quả đã được giữ trên máy chủ. Bản đang sửa đã thay đổi; hãy giữ hoặc tải bản sao trước khi mở lại dự án.");
         }
         if (kind === "analyze") {
           // Publish the result and unlock its fields in the same commit as the focus handoff.
@@ -427,7 +432,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           });
           if (next.analysis) {
             const added = (result.analysis?.missing_information.length ?? 0) - next.analysis.missing_information.length;
-            setNotice(added > 0 ? `Có thêm ${added} câu hỏi.` : "Không có câu hỏi mới.");
+            setNotice(added > 0 ? {questions: added} : "Không có câu hỏi mới.");
           }
         } else accept(result);
         if (kind === "plan") {
@@ -724,9 +729,9 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         tourStep={tour.state.record?.status === "active" && !busy ? tour.state.record.stepId : undefined} />}
       <div className="workspace-content">
       {!library && !project && projectToolbar}
-      {busy && !steps.length && <p className="operation-status" role="status">{busy}</p>}
+      {busy && !steps.length && <p className="operation-status" role="status">{operationText(busy)}</p>}
       {!project && error && <p className="error" role="alert">{displayError}</p>}
-      {notice && <p className="operation-status" role="status">{notice}</p>}
+      {notice && <p className="operation-status" role="status">{noticeText}</p>}
       {!project && !busy && <section className="panel empty-project">
         <h2>{tr("Ghi lại khoảnh khắc của bạn")}</h2>
         <p>{tr("Chọn “Dự án mới”, kể một khoảnh khắc bạn nhớ rồi lưu để quay lại viết tiếp. Chưa cần biết toàn bộ câu chuyện sẽ đi tới đâu.")}</p>
@@ -996,8 +1001,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             })}
             onPrepare={() => void run("Đang lưu bản nguồn viết tiếp…", async () => {
               const next = await persist();
-              if (!next?.scene_handoff) throw new Error("Cần tên và diễn tiến cho từng cảnh trước khi chuẩn bị bản viết tiếp.");
-              setNotice(`Đã lưu bản dàn cảnh phiên bản ${next.scene_handoff.version}. Mở ${workspaceStepLabels.script} để bắt đầu soạn từng cảnh.`);
+              if (!next?.scene_handoff) throw new OperationError("Cần tên và diễn tiến cho từng cảnh trước khi chuẩn bị bản viết tiếp.");
+              setNotice({outline: next.scene_handoff.version});
               const target=document.getElementById("workspace-script");revealWorkspaceTarget(target);target?.scrollIntoView({block:"start"});target?.focus({preventScroll:true});
             })} />}
           {saved && <ScreenplayEditor initialScene={adoptedScene} onInitialSceneOpened={()=>setAdoptedScene(null)} busy={!!busy} key={`script:${project.id}`} project={project} savedProject={saved} dirty={dirty}
@@ -1007,11 +1012,11 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               const baseline = autosave.getSnapshot().saved;
               if (baseline?.id !== project.id || baseline.screenplay?.id !== project.screenplay?.id) return;
               if (decision === "keep" && (autosave.dirty || !baseline.applicable_screenplay_sketch_ids?.includes(id))) {
-                throw new Error("Hãy lưu kịch bản và kiểm tra nguồn ảnh trước khi giữ.");
+                throw new OperationError("Hãy lưu kịch bản và kiểm tra nguồn ảnh trước khi giữ.");
               }
               const next = await projectRequest(`/${baseline.id}/screenplay-sketches/${id}/${decision}`, "POST", {revision: baseline.revision});
               if (next.id !== baseline.id || next.revision !== baseline.revision + 1 || autosave.getSnapshot().saved !== baseline) {
-                throw new Error("Bản đang xem đã đổi. Hãy kiểm tra ảnh đã lưu.");
+                throw new OperationError("Bản đang xem đã đổi. Hãy kiểm tra ảnh đã lưu.");
               }
               setSaved(next);
               setProject(current => current?.id === next.id ? {...current, revision: next.revision,
@@ -1196,6 +1201,17 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       </>}
     </div></div></div></main>
   );
+}
+
+type OperationKey = Exclude<keyof typeof operationCopy, `${string}{${number}}${string}`>;
+class OperationError extends Error {
+  constructor(readonly key: OperationKey) { super(key); }
+}
+
+function operationFailure(error: unknown) {
+  if (error instanceof UiError) return error;
+  if (error instanceof OperationError) return error.key;
+  return new UiError(message(error), {code:"request_failed"});
 }
 
 function message(error: unknown) {
