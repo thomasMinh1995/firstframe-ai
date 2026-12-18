@@ -7,6 +7,13 @@ os.environ["PYTHON_DOTENV_DISABLED"] = "1"
 
 
 @pytest.fixture(autouse=True)
+def isolate_gemini_backend(monkeypatch):
+    # Developer fixtures stub httpx.post only. Never discover ADC from the test runner.
+    for name in ("GEMINI_BACKEND", "VERTEX_PROJECT_ID", "VERTEX_LOCATION"):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
 def local_dataset_directory(tmp_path, monkeypatch):
     """Record synthetic samples only in the test's isolated dataset."""
     directory = tmp_path / "datasets"

@@ -310,6 +310,8 @@ class TracedStoryProvider:
         schema_json = json.dumps(schema, ensure_ascii=False, sort_keys=True)
         linked = workflow_enabled()
         keys = fingerprints(input=request.input_text, scene=self.scene, prompt=instructions, schema=schema_json) if linked else {}
+        if metadata.provider == "gemini" and metadata.parameters.get("gemini_backend") == "vertex":
+            keys["gemini_backend"] = "vertex"
         span = _start(
             trace.span,
             name=request.stage,
