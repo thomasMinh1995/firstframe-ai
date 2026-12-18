@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { LanguagePicker } from "./UiLanguage";
+import { accountCopy } from "./accountCopy";
+import { LanguagePicker, useLabels } from "./UiLanguage";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { authenticatedFetch, googleAuthEnabled, setAuthSession } from "./authRequest";
@@ -28,17 +29,19 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 }
 
 function ToolsFooter({ path }: { path: string }) {
-  return (path === "/workspace" || path === "/library") && <nav className="tools-footer" aria-label="Công cụ phụ">
-    <a href="/tools">Công cụ</a>
+  const t = useLabels(accountCopy);
+  return (path === "/workspace" || path === "/library") && <nav className="tools-footer" aria-label={t("Công cụ phụ")}>
+    <a href="/tools">{t("Công cụ")}</a>
   </nav>;
 }
 
 function GoogleGate({ children, path }: { children: ReactNode; path: string }) {
+  const t = useLabels(accountCopy);
   const [account, setAccount] = useState<Account | null>(null);
   const [loading, setLoading] = useState(googleConfigured);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [error, setError] = useState<keyof typeof accountCopy | "">("");
+  const [notice, setNotice] = useState<keyof typeof accountCopy | "">("");
   const [expired, setExpired] = useState(false);
   const client = useRef<GoogleAuth | null>(null);
   const refresh = useRef<((user: GoogleUser | null) => Promise<void>) | null>(null);
@@ -117,27 +120,27 @@ function GoogleGate({ children, path }: { children: ReactNode; path: string }) {
     finally { setBusy(false); }
   }
 
-  if (loading) return <main className="panel google-sign-in"><LanguagePicker /><p role="status">Đang kiểm tra đăng nhập…</p></main>;
+  if (loading) return <main className="panel google-sign-in"><LanguagePicker /><p role="status">{t("Đang kiểm tra đăng nhập…")}</p></main>;
   if (!account) return <main className="panel google-sign-in" aria-labelledby="google-sign-in-title">
     <LanguagePicker />
-    <h1 id="google-sign-in-title">Đăng nhập FirstFrame</h1>
-    <p>Đăng nhập để tạo và mở lại kịch bản của bạn.</p>
-    {googleConfigured ? <button type="button" disabled={busy || !client.current} onClick={() => void login()}>Tiếp tục với Google</button>
-      : <p role="status">Đăng nhập Google chưa được cấu hình.</p>}
-    <p className="google-sign-in-notice" role="status">{busy ? "Đang chờ xác thực với Google…" : notice}</p>
-    {error && <p role="alert">{error}</p>}
-    <Link href="/">Quay lại trang giới thiệu</Link>
+    <h1 id="google-sign-in-title">{t("Đăng nhập FirstFrame")}</h1>
+    <p>{t("Đăng nhập để tạo và mở lại kịch bản của bạn.")}</p>
+    {googleConfigured ? <button type="button" disabled={busy || !client.current} onClick={() => void login()}>{t("Tiếp tục với Google")}</button>
+      : <p role="status">{t("Đăng nhập Google chưa được cấu hình.")}</p>}
+    <p className="google-sign-in-notice" role="status">{busy ? t("Đang chờ xác thực với Google…") : notice && t(notice)}</p>
+    {error && <p role="alert">{t(error)}</p>}
+    <Link href="/">{t("Quay lại trang giới thiệu")}</Link>
   </main>;
   return <>
-    <aside className="account-bar" aria-label="Tài khoản">
+    <aside className="account-bar" aria-label={t("Tài khoản")}>
       <span>{account.name}</span>
-      <button className="secondary" type="button" disabled={busy} onClick={() => void logout()}>Đăng xuất</button>
-      {expired && <p role="status">Phiên đăng nhập cần xác nhận lại. Nội dung đang sửa vẫn được giữ.{" "}
-        <button type="button" disabled={busy} onClick={() => void login()}>Đăng nhập lại với cùng tài khoản</button></p>}
-      {error && <p role="alert">{error}</p>}
+      <button className="secondary" type="button" disabled={busy} onClick={() => void logout()}>{t("Đăng xuất")}</button>
+      {expired && <p role="status">{t("Phiên đăng nhập cần xác nhận lại. Nội dung đang sửa vẫn được giữ.")}{" "}
+        <button type="button" disabled={busy} onClick={() => void login()}>{t("Đăng nhập lại với cùng tài khoản")}</button></p>}
+      {error && <p role="alert">{t(error)}</p>}
     </aside>
     {["/datasets", "/demo", "/tools"].includes(path) && !account.is_admin
-      ? <main className="panel"><h1>Trang dành cho quản trị viên</h1><Link href="/workspace">Về không gian viết</Link></main>
+      ? <main className="panel"><LanguagePicker /><h1>{t("Trang dành cho quản trị viên")}</h1><Link href="/workspace">{t("Về không gian viết")}</Link></main>
       : <div key={account.uid}>{children}</div>}
     {account.is_admin && <ToolsFooter path={path} />}
   </>;
