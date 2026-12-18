@@ -103,6 +103,17 @@ async function workspace(browser, width) {
   await ui.selectOption("vi");
   assert.equal(await operation.getAttribute("aria-label"),"Tiến trình xử lý");
   assert.equal(writes().length,2);
+  await ui.selectOption("en");
+  await page.locator("#tour-help").press("Enter");
+  await page.locator("#workspace-guide").getByRole("button",{name:/7/}).click();
+  const tour = page.getByRole("dialog");
+  await tour.waitFor();
+  assert.equal(await tour.locator("h2").innerText(),"New project");
+  await tour.getByRole("button",{name:"Next",exact:true}).click();
+  await tour.getByRole("heading",{name:"Story idea",exact:true}).waitFor();
+  await page.keyboard.press("Escape");
+  await tour.waitFor({state:"hidden"});
+  assert.equal(writes().length,2);
   await close();
 }
 

@@ -1,11 +1,16 @@
 "use client";
+import { tourCopy } from "./tourCopy";
+import { useLabels } from "./UiLanguage";
+import { labelsFor } from "./labels";
 import {isComposingKey} from './inputEvents';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { revealWorkspaceTarget } from "./WorkspaceStage";
 import { ContextualGuide } from "./ContextualGuide";
 import type { GuideFacts } from "./guideRules";
-import { storyPlanActionLabel, workspaceStepLabels } from "./workspaceToolState";
+import type {UiLanguage} from "./language";
+import {useUiLanguage} from "./UiLanguage";
+import { storyPlanActionLabel, stepsFor, workspaceStepLabels } from "./workspaceToolState";
 import { createPortal } from "react-dom";
 import {
   available, continuation, initialTour, nextStep, previousStep, reduceTour, tourSteps, tourStorageKey,
@@ -83,31 +88,33 @@ const targetLabels: Record<TourStep, string> = {
   draft: `Vùng ${workspaceStepLabels.draft}`, outline: `Vùng ${workspaceStepLabels.outline}`,
   script: `Vùng ${workspaceStepLabels.script}`, save: "Thanh lưu",
 };
-function copy(step: TourStep, p: Props) {
+function copy(step: TourStep, p: Props, language: UiLanguage) {
+  const tourText = labelsFor(tourCopy, language);
   switch (step) {
-    case "new-project": return p.context.projectId ? "Tạo câu chuyện mới; thay đổi hiện tại sẽ được lưu trước." : "Tạo nơi viết cho câu chuyện của bạn.";
-    case "idea": return "Ghi lại khoảnh khắc, điều muốn giữ và giới hạn nếu có.";
-    case "choices": return p.questionCount ? "Chọn điều bạn muốn quyết định cho câu chuyện." : "Đã đủ thông tin để tiếp tục.";
-    case "draft": return p.context.hasDraft ? "Đọc và sửa trực tiếp trên từng card." : "Đọc Story plan AI vừa đề xuất.";
-    case "outline": return "Chia Story plan thành các cảnh. Tự viết trước; AI là tùy chọn.";
-    case "script": return canWrite(p.guide) ? "Chọn một cảnh để viết và lưu kịch bản." : "Hoàn thiện dàn cảnh trước khi viết.";
-    case "save": return "Lưu thay đổi trước khi rời đi hoặc mở lại dự án.";
+    case "new-project": return p.context.projectId ? tourText("Tạo câu chuyện mới; thay đổi hiện tại sẽ được lưu trước.") : tourText("Tạo nơi viết cho câu chuyện của bạn.");
+    case "idea": return tourText("Ghi lại khoảnh khắc, điều muốn giữ và giới hạn nếu có.");
+    case "choices": return p.questionCount ? tourText("Chọn điều bạn muốn quyết định cho câu chuyện.") : tourText("Đã đủ thông tin để tiếp tục.");
+    case "draft": return p.context.hasDraft ? tourText("Đọc và sửa trực tiếp trên từng card.") : tourText("Đọc Story plan AI vừa đề xuất.");
+    case "outline": return tourText("Chia Story plan thành các cảnh. Tự viết trước; AI là tùy chọn.");
+    case "script": return canWrite(p.guide) ? tourText("Chọn một cảnh để viết và lưu kịch bản.") : tourText("Hoàn thiện dàn cảnh trước khi viết.");
+    case "save": return tourText("Lưu thay đổi trước khi rời đi hoặc mở lại dự án.");
   }
 }
 
-function instructions(step: TourStep, hasDraft: boolean, questionCount: number): string[] {
+function instructions(step: TourStep, hasDraft: boolean, questionCount: number, language: UiLanguage): string[] {
+  const tourText = labelsFor(tourCopy, language);
   switch (step) {
-    case "new-project": return ["Chọn Dự án mới để bắt đầu."];
-    case "idea": return ["Viết ý tưởng, rồi chọn Cùng làm rõ ý tưởng."];
+    case "new-project": return [tourText("Chọn Dự án mới để bắt đầu.")];
+    case "idea": return [tourText("Viết ý tưởng, rồi chọn Cùng làm rõ ý tưởng.")];
     case "choices": {
-      const action = `Chọn ${storyPlanActionLabel(hasDraft)} khi đã sẵn sàng.`;
-      return questionCount ? ["Trả lời phần bạn muốn quyết định. Bỏ trống để AI đề xuất.", action] : [action];
+      const action = tourText("Chọn {0} khi đã sẵn sàng.", storyPlanActionLabel(hasDraft, language));
+      return questionCount ? [tourText("Trả lời phần bạn muốn quyết định. Bỏ trống để AI đề xuất."), action] : [action];
     }
-    case "draft": return [hasDraft ? "Sửa từng card; Xong để giữ, Lưu thay đổi để lưu."
-      : "Mở đề xuất. Chọn Dùng khung này nếu bạn muốn lấy đề xuất làm bản đang viết."];
-    case "outline": return ["Chọn nguồn, thêm cảnh, rồi lưu dàn cảnh."];
-    case "script": return ["Chọn cảnh, viết và lưu kịch bản. Sang Đọc & xuất để tải PDF của bản đã chọn."];
-    case "save": return ["Chờ trạng thái Đã lưu trước khi đóng hoặc chuyển dự án. Mở Tùy chọn bản lưu để lưu ngay hoặc tải bản sao JSON."];
+    case "draft": return [hasDraft ? tourText("Sửa từng card; Xong để giữ, Lưu thay đổi để lưu.")
+      : tourText("Mở đề xuất. Chọn Dùng khung này nếu bạn muốn lấy đề xuất làm bản đang viết.")];
+    case "outline": return [tourText("Chọn nguồn, thêm cảnh, rồi lưu dàn cảnh.")];
+    case "script": return [tourText("Chọn cảnh, viết và lưu kịch bản. Sang Đọc & xuất để tải PDF của bản đã chọn.")];
+    case "save": return [tourText("Chờ trạng thái Đã lưu trước khi đóng hoặc chuyển dự án. Mở Tùy chọn bản lưu để lưu ngay hoặc tải bản sao JSON.")];
   }
 }
 
@@ -116,6 +123,10 @@ function canWrite(g: GuideFacts) {
 }
 
 export function OnboardingTour(props: Props) {
+  const language = useUiLanguage();
+  const labels: Record<TourStep, string> = language === "vi" ? titles
+    : { "new-project": "New project", ...stepsFor(language), save: "Save" };
+  const tourText = useLabels(tourCopy);
   const { tour, context, ready, empty, busy, error } = props;
   const [guiding, setGuiding] = useState(false);
   const help = useRef<HTMLButtonElement>(null);
@@ -203,58 +214,58 @@ export function OnboardingTour(props: Props) {
   return <>
     <button id="tour-help" className="secondary tour-help" ref={help} disabled={!ready || busy || !state.initialized}
       aria-expanded={guiding} aria-controls={guiding ? "workspace-guide" : undefined}
-      onClick={event => guiding ? closeGuide() : showGuide(event.currentTarget)} aria-label="Hướng dẫn sử dụng" title="Hướng dẫn sử dụng">
-      <span aria-hidden="true">?</span><span>Hướng dẫn sử dụng</span>
+      onClick={event => guiding ? closeGuide() : showGuide(event.currentTarget)} aria-label={tourText("Hướng dẫn sử dụng")} title={tourText("Hướng dẫn sử dụng")}>
+      <span aria-hidden="true">?</span><span>{tourText("Hướng dẫn sử dụng")}</span>
     </button>
     {guiding && <ContextualGuide key={context.projectId} projectId={context.projectId ?? undefined}
       facts={props.guide} busy={busy} failed={!!error} close={closeGuide}
       resume={resumable && continuation(state, context) ? () => { setGuiding(false); tour.open(true); } : undefined}
       replay={() => { setGuiding(false); tour.open(); }} />}
-    {!guiding && welcome && <section className="tour-notice" aria-label="Chào mừng đến với FirstFrame">
-      <div><strong>Bắt đầu cùng FirstFrame</strong><p>Nhờ trợ lý chỉ bước tiếp theo hoặc xem tour 7 bước.</p></div>
-      <button onClick={event => showGuide(event.currentTarget)}>Bắt đầu hướng dẫn</button>
-      <button className="secondary" onClick={dismiss}>Bỏ qua</button>
+    {!guiding && welcome && <section className="tour-notice" aria-label={tourText("Chào mừng đến với FirstFrame")}>
+      <div><strong>{tourText("Bắt đầu cùng FirstFrame")}</strong><p>{tourText("Nhờ trợ lý chỉ bước tiếp theo hoặc xem tour 7 bước.")}</p></div>
+      <button onClick={event => showGuide(event.currentTarget)}>{tourText("Bắt đầu hướng dẫn")}</button>
+      <button className="secondary" onClick={dismiss}>{tourText("Bỏ qua")}</button>
     </section>}
-    {!guiding && resumable && <section className="tour-notice" aria-label="Tiến độ hướng dẫn">
-      <p role="status">{state.hint ?? (busy && record.stepId === "choices" ? "Theo dõi tiến trình ngay bên dưới: chuẩn bị lựa chọn → phát triển Story plan → đối chiếu và giữ kết quả. Mỗi nhóm có các bước con; khi hoàn tất, bạn có thể tiếp tục hướng dẫn."
+    {!guiding && resumable && <section className="tour-notice" aria-label={tourText("Tiến độ hướng dẫn")}>
+      <p role="status">{state.hint ? (language === "vi" ? state.hint : "Tour paused. Check the current step before resuming.") : (busy && record.stepId === "choices" ? tourText("Theo dõi tiến trình ngay bên dưới: chuẩn bị lựa chọn → phát triển Story plan → đối chiếu và giữ kết quả. Mỗi nhóm có các bước con; khi hoàn tất, bạn có thể tiếp tục hướng dẫn.")
         : record.status === "waiting" && record.stepId === "draft" && !context.hasDraft
-          ? "Đọc đề xuất và chọn Dùng khung này khi bạn muốn tiếp tục sang Dàn cảnh."
-        : record.status === "paused" ? "Hướng dẫn đang tạm dừng. Bạn có thể tiếp tục khi sẵn sàng."
-        : "Bạn đang thực hành. Tiếp tục hướng dẫn khi sẵn sàng, hoặc bỏ qua để tự khám phá.")}</p>
-      <button disabled={!ready || busy || !continuation(state, context)} onClick={event => open(event.currentTarget, true)}>Tiếp tục hướng dẫn</button>
-      <button className="secondary" onClick={dismiss}>Bỏ qua</button>
+          ? tourText("Đọc đề xuất và chọn Dùng khung này khi bạn muốn tiếp tục sang Dàn cảnh.")
+        : record.status === "paused" ? tourText("Hướng dẫn đang tạm dừng. Bạn có thể tiếp tục khi sẵn sàng.")
+        : tourText("Bạn đang thực hành. Tiếp tục hướng dẫn khi sẵn sàng, hoặc bỏ qua để tự khám phá."))}</p>
+      <button disabled={!ready || busy || !continuation(state, context)} onClick={event => open(event.currentTarget, true)}>{tourText("Tiếp tục hướng dẫn")}</button>
+      <button className="secondary" onClick={dismiss}>{tourText("Bỏ qua")}</button>
     </section>}
-    {active && createPortal(<TourDialog targetStep={record.stepId} step={record.stepId} title={titles[record.stepId]} description={copy(record.stepId, props)}
+    {active && createPortal(<TourDialog targetStep={record.stepId} step={record.stepId} title={labels[record.stepId]} description={copy(record.stepId, props, language)}
       onMissing={() => tour.pause("Chưa thể mở bước này. Bạn có thể thử lại hoặc bỏ qua.")}
       onDismiss={dismiss}>
-      <ol aria-label="Cách thực hiện" className="tour-instructions">
+      <ol aria-label={tourText("Cách thực hiện")} className="tour-instructions">
         {record.stepId === "script" && !canWrite(props.guide)
-          ? <li>Chọn Thực hành để trợ lý chỉ phần còn thiếu, hoặc Tiếp để xem cách lưu.</li>
-          : instructions(record.stepId, context.hasDraft, props.questionCount).map(instruction => <li key={instruction}>{instruction}</li>)}
+          ? <li>{tourText("Chọn Thực hành để trợ lý chỉ phần còn thiếu, hoặc Tiếp để xem cách lưu.")}</li>
+          : instructions(record.stepId, context.hasDraft, props.questionCount, language).map(instruction => <li key={instruction}>{instruction}</li>)}
       </ol>
       {record.stepId === "draft" && context.hasDraft && <button className="secondary" onClick={() => {
         tour.practice();
         focusAfter(document.querySelector(".card-feedback-trigger") ? ".card-feedback-trigger" : "[data-tour-review]");
-      }}>Thử xem góp ý</button>}
+      }}>{tourText("Thử xem góp ý")}</button>}
       {record.stepId === "save" && <button className="secondary" onClick={() => {
         tour.pause(); focusAfter(".workspace-library > summary");
-      }}>Khám phá đề xuất và lịch sử</button>}
+      }}>{tourText("Khám phá đề xuất và lịch sử")}</button>}
       {record.stepId === "save" && <button className="secondary" onClick={() => {
         tour.pause();
         const guide = document.querySelector<HTMLButtonElement>('.scene-outline .scene-info');
         if (guide?.getAttribute("aria-expanded") === "false") guide.click();
         focusAfter(guide ?? "#workspace-outline");
-      }}>Khám phá dàn cảnh</button>}
+      }}>{tourText("Khám phá dàn cảnh")}</button>}
       <div className="tour-footer">
-        <span>Bước {tourSteps.indexOf(record.stepId) + 1}/{tourSteps.length}</span>
-        <button className="secondary" disabled={!previous} onClick={() => previous && tour.navigate(previous)}>Trước</button>
-        {record.stepId !== "save" && <button className={next ? "secondary" : ""} onClick={practice}>Thực hành</button>}
-        {next && <button onClick={() => tour.navigate(next)}>Tiếp</button>}
+        <span>{tourText("Bước")} {tourSteps.indexOf(record.stepId) + 1}/{tourSteps.length}</span>
+        <button className="secondary" disabled={!previous} onClick={() => previous && tour.navigate(previous)}>{tourText("Trước")}</button>
+        {record.stepId !== "save" && <button className={next ? "secondary" : ""} onClick={practice}>{tourText("Thực hành")}</button>}
+        {next && <button onClick={() => tour.navigate(next)}>{tourText("Tiếp")}</button>}
         {record.stepId === "save" && <button onClick={() => {
           tour.complete(); focusAfter(document.querySelector('[data-tour-action="save"]:enabled') ? '[data-tour-action="save"]' : "#save-status");
-        }}>Hoàn tất hướng dẫn</button>}
+        }}>{tourText("Hoàn tất hướng dẫn")}</button>}
       </div>
-      <button className="tour-skip" onClick={dismiss}>Bỏ qua hướng dẫn</button>
+      <button className="tour-skip" onClick={dismiss}>{tourText("Bỏ qua hướng dẫn")}</button>
     </TourDialog>, document.body)}
   </>;
 }
@@ -263,6 +274,9 @@ type Placement = { left: number; top: number; width: number; maxHeight: number; 
 function TourDialog({ step, targetStep, title, description, onMissing, onDismiss, children }: {
   step: TourStep; targetStep:string; title: string; description: string; onMissing: () => void; onDismiss: () => void; children: React.ReactNode;
 }) {
+  const tourText = useLabels(tourCopy);
+  const targetName = useUiLanguage() === "vi" ? targetLabels[step]
+    : step === "save" ? "Save toolbar" : step === "new-project" ? "New project" : title + " section";
   const dialog = useRef<HTMLDialogElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const missing = useRef(onMissing);
@@ -338,10 +352,10 @@ function TourDialog({ step, targetStep, title, description, onMissing, onDismiss
     }}>
     {placement?.hole ? <div className="tour-spotlight" aria-hidden="true" style={placement.hole} /> : <div className="tour-dim" aria-hidden="true" />}
     <div ref={card} className="tour-card" style={placement ? { left: placement.left, top: placement.top, width: placement.width, maxHeight: placement.maxHeight } : { visibility: "hidden" }}>
-      <button className="tour-close" aria-label="Đóng hướng dẫn" onClick={onDismiss}>×</button>
-      <p className="eyebrow">FirstFrame · Hướng dẫn</p>
+      <button className="tour-close" aria-label={tourText("Đóng hướng dẫn")} onClick={onDismiss}>×</button>
+      <p className="eyebrow">{tourText("FirstFrame · Hướng dẫn")}</p>
       <h2 id="tour-title" tabIndex={-1}>{title}</h2>
-      <p id="tour-description"><strong>{targetLabels[step]}.</strong> {description}</p>
+      <p id="tour-description"><strong>{targetName}.</strong> {description}</p>
       {children}
     </div>
   </dialog>;
