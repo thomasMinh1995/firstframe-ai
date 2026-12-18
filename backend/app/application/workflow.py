@@ -530,7 +530,10 @@ class LLMEvaluationLayer(EvaluationLayer):
                     item = review.reviews[0]
                     sources = [card["text"] for card in review_context["cards"]
                                if card["id"] in {item.card_id, item.related_card_id}]
-                    fields = {"observation": [item.observation], "suggestions": [item.suggestion]}
+                    # Both grounded paths have already checked every observation quote, including
+                    # an explicitly attributed constraint and excerpts spanning adjacent cards.
+                    fields = {"observation": [INLINE_QUOTE.sub(" ", item.observation)],
+                              "suggestions": [item.suggestion]}
                 _check_feedback(target_language, fields, sources)
         metadata = _metadata(planning.metadata.domain_id, "evaluation")
         return EvaluationArtifact(

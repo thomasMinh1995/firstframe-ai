@@ -168,3 +168,39 @@ def test_english_question_about_two_conflicting_vietnamese_choices(monkeypatch):
     note, = output.revision_notes
     assert note.suggestion == "Which cutoff would you like to keep?"
     assert all(choice in note.observation for choice in choices)
+
+
+@pytest.mark.parametrize("english,attribution,ok", [
+    (True, "following the constraint", True),
+    (True, "and says", False),
+    (False, "theo giới hạn", True),
+])
+def test_exact_foreign_constraint_needs_a_cited_card_first(monkeypatch, english, attribution, ok):
+    from test_generate_workflow import FakeProvider
+    from app.application.revision_review import review_context
+    from app.application.review_failure import ReviewEvidenceError
+    from app.application.workflow import create_story_generation_service
+    from app.core.artifacts import PlanSection
+
+    monkeypatch.setenv("FIRSTFRAME_BILINGUAL_AI", "true")
+    provider = FakeProvider()
+    service = create_story_generation_service(provider)
+    rule = PRIVATE if english else "She puts the letter on the table and waits in the kitchen."
+    draft = {"title": "A", "logline": "B", "sections": [dict(title="Ending", content="Lan.")]}
+    section = PlanSection(section_id="end", title="Ending", purpose="Image", content="Lan.")
+    author = {"idea": "C", "constraints": [rule], "clarifications": []}
+    context = review_context(draft, None, author, not english)
+    original = provider.request_structured
+
+    def cite(req):
+        result = original(req)
+        result.output.reviews[0].observation = f'“Lan.” {attribution} “{rule}”'
+        return result
+
+    provider.request_structured = cite
+    args = ("C", "A", "B", (section,), json.dumps(author), "en" if english else "vi", context)
+    if ok:
+        assert any(rule in item.message for item in service.review(*args).findings)
+    else:
+        with pytest.raises(ReviewEvidenceError, match="outside its cited draft"):
+            service.review(*args)

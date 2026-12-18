@@ -319,7 +319,8 @@ def validate_feedback_for_publication(review: CardReview, checks: list[GroundedD
         if _quote_matches_cards(quote, cited, context):
             grounded = True
             continue
-        attributed = re.search(r"\b(?:theo|với) giới hạn\s*$", review.observation[:match.start()], re.I)
+        attributed = re.search(r"\b(?:(?:theo|với) giới hạn|(?:following|with|under) the constraint)\s*$",
+                               review.observation[:match.start()], re.I)
         if not (grounded and attributed and quote == constraint):
             raise ReviewEvidenceError("invalid_quote", "Card review observation quotes text outside its cited draft.")
 
