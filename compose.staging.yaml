@@ -5,6 +5,7 @@ services:
       context: .
       dockerfile: deploy/staging/frontend.Dockerfile
       args:
+        NEXT_PUBLIC_ENABLE_UI_LANGUAGE: "${NEXT_PUBLIC_ENABLE_UI_LANGUAGE:-true}"
         NEXT_PUBLIC_API_BASE_URL: https://${STAGING_HOST:?Set the HTTPS hostname}
         NEXT_PUBLIC_FIREBASE_API_KEY: ${FIREBASE_API_KEY:?Set the Firebase web API key}
         NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${FIREBASE_AUTH_DOMAIN:?Set the Firebase auth domain}

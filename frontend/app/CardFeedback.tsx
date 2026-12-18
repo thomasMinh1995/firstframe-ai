@@ -92,18 +92,18 @@ export function CardFeedback({ cardId, label, evaluation, source, current, selec
         <div>
           <p><strong>{note.decision_id === "idea" ? feedbackText("Ý tưởng đã lưu") : feedbackText("Quyết định đã lưu")}</strong></p>
           {note.decision_question && <p className="preserve-lines">{note.decision_question}</p>}
-          <blockquote className="preserve-lines">{note.decision_quote}</blockquote>
+          <blockquote lang="" className="preserve-lines">{note.decision_quote}</blockquote>
         </div>
         <div>
           <p><strong>{feedbackText("Bản thảo đang đối chiếu")}</strong></p>
           <div data-review-target={targets[0].target_id}>
             <p><strong>{feedbackText("Đoạn được nhận xét:")} </strong>{targets[0].label}</p>
-            <blockquote className="preserve-lines">{targets[0].quote}</blockquote>
+            <blockquote lang="" className="preserve-lines">{targets[0].quote}</blockquote>
           </div>
           {targets[0].target_id !== cardId && <p className="storage-note">{feedbackText("Card đang mở là ngữ cảnh đối chiếu; nhận xét chính thuộc")} {targets[0].label}.</p>}
           {targets.slice(1).map(target => <div key={target.target_id}>
             <p><strong>{feedbackText("Ngữ cảnh đối chiếu:")} </strong>{target.label}</p>
-            <blockquote className="preserve-lines">{target.quote}</blockquote>
+            <blockquote lang="" className="preserve-lines">{target.quote}</blockquote>
           </div>)}
         </div>
       </div>

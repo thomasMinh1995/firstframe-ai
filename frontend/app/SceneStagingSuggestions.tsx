@@ -62,7 +62,7 @@ function StagingIdeaCard({ outline, idea, scene, text, sources, editable, eligib
   const [editing, setEditing] = useState(false); const id = useId();
   return <article className="staging-idea" aria-label={suggestionText("Ý góp ý: {0}", outlineText(stagingLabels[idea.field]))}>
     <h5>{outlineText(stagingLabels[idea.field])}{idea.status === "applied" ? (" " + suggestionText("· đã dùng và lưu")) : idea.status === "discarded" ? (" " + suggestionText("· đã bỏ")) : ""}</h5>
-    <div>{idea.evidence.map((e, i) => <blockquote key={i}><p className="preserve-lines">“{e.quote}”</p>
+    <div>{idea.evidence.map((e, i) => <blockquote key={i}><p className="preserve-lines" lang="">“{e.quote}”</p>
       <cite>{stagingSourceLabel(sources.find(s => s.id === e.source_id), scene.id, language, outline) ?? suggestionText("Nguồn đã lưu")}</cite></blockquote>)}</div>
     <p className="preserve-lines"><strong>{suggestionText("Vì sao gợi ý:")} </strong>{idea.reason}</p>
     <p className="preserve-lines"><strong>{suggestionText("Tác động dự kiến:")} </strong>{idea.purpose}</p>

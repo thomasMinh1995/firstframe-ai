@@ -98,7 +98,7 @@ function SavedFeedback({review:r,current,onNavigate,onAssess,onDiscard,onRevise,
             const s=r.sources.find(s=>s.id===e.source_id);
             const block=supported&&s?.field==='text'?r.source_screenplay.scenes.find(scene=>scene.id===s.scene_id)?.blocks.find(b=>b.id===s.block_id):undefined;
             return <div key={i}>
-              <blockquote className="preserve-lines">{block?<ScreenplayBlockText block={{...block,text:e.quote}}/>:e.quote}</blockquote>
+              <blockquote lang="" className="preserve-lines">{block?<ScreenplayBlockText block={{...block,text:e.quote}}/>:e.quote}</blockquote>
               <p>{s?sourceLabel(s):sourceText("Nguồn không xác định")}{s&&<> · {sourceText(provenanceLabel(s.provenance))}</>}</p>
               {supported&&s&&<>
                 <button type="button" className="secondary" onClick={event => {

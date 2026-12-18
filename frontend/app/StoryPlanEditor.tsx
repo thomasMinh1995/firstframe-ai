@@ -71,7 +71,7 @@ export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSele
 
   function changePart(index: number, part: number, value: string) {
     const next = replaceStoryBeat(draft.sections[index].content, layout[index], part, value);
-    if (!next) return planText("Phần này đã đủ 10.000 ký tự. Rút ngắn một card rồi thử lại.");
+    if (!next) return "limit" as const;
     setLayout(layout.map((spans, i) => i === index ? next.spans : spans));
     onChange(index, next.content);
   }
@@ -159,18 +159,18 @@ export function StoryPath({ list, count, orderKey = "" }: {
 }
 
 function Field({ id, label, value, maxLength, onChange }: {
-  id: string; label: string; value: string; maxLength: number; onChange: (value: string) => void | string;
+  id: string; label: string; value: string; maxLength: number; onChange: (value: string) => void | "limit";
 }) {
   const planText = useLabels(planCopy);
   const language = useUiLanguage();
   const [editing, setEditing] = useState(false);
-  const [error, setError] = useState("");
+  const [atLimit, setAtLimit] = useState(false);
   const previous = useRef(value);
   const editButton = useRef<HTMLButtonElement>(null);
   function change(value: string) {
-    const error = onChange(value);
-    const message = typeof error === "string" ? error : "";
-    setError(message); return !message;
+    const rejected = onChange(value) === "limit";
+    setAtLimit(rejected);
+    return !rejected;
   }
   function close(cancel = false) {
     if (cancel && !change(previous.current)) return;
@@ -188,7 +188,7 @@ function Field({ id, label, value, maxLength, onChange }: {
       {!editing && <button ref={editButton} type="button" className="story-edit-button"
         data-draft-open={id === "draft-logline" ? "logline" : undefined}
         aria-label={planText("Sửa {0}", label.toLocaleLowerCase(language))} onClick={() => {
-          previous.current = value; setError(""); setEditing(true);
+          previous.current = value; setAtLimit(false); setEditing(true);
         }}>{planText("Sửa")} <span aria-hidden="true">↗</span></button>}
     </div>
     {editing ? <>
@@ -196,7 +196,7 @@ function Field({ id, label, value, maxLength, onChange }: {
         value={value} maxLength={maxLength} onChange={event => change(event.target.value)} onKeyDown={keyDown} />
         : <textarea id={id} autoFocus aria-labelledby={`${id}-label`} rows={id === "draft-logline" ? 3 : 6}
           value={value} maxLength={maxLength} onChange={event => change(event.target.value)} onKeyDown={keyDown} />}
-      {error && <p className="error" role="alert">{error}</p>}
+      {atLimit && <p className="error" role="alert">{planText("Phần này đã đủ 10.000 ký tự. Rút ngắn một card rồi thử lại.")}</p>}
       <div className="story-field-actions"><button type="button" onClick={() => close()} title={planText("Đóng ô sửa; xem trạng thái tự lưu ở thanh lưu")}>{language === "en" ? "Done" : "Xong"}</button>
         <button type="button" className="secondary" onClick={() => close(true)}>{planText("Hủy")}</button></div>
     </> : <p className="story-field-value preserve-lines">{value || planText("Chưa có nội dung.")}</p>}

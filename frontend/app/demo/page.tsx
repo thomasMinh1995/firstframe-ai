@@ -60,7 +60,7 @@ export default function DemoPage() {
 
   return <main className="page-shell"><div className="workspace demo-workspace">
     <header className="intro">
-      <p className="eyebrow">FirstFrame · Demo local</p>
+      <p className="eyebrow">{toolsText("FirstFrame · Demo local")}</p>
       <h1>{toolsText("Một ý tưởng, từng bước thành câu chuyện.")}</h1>
       <p className="summary">{toolsText("Chọn một kịch bản có sẵn rồi đi qua những lựa chọn và bản sửa đã ghi. Demo phát lại dữ liệu trên máy, không gọi OpenAI hay Ollama.")}</p>
       <Link className="demo-entry secondary" href="/workspace">{toolsText("Về không gian viết")}</Link>
