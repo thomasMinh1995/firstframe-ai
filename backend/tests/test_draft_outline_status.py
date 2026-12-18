@@ -79,6 +79,7 @@ def test_no_offer_to_export_a_nonexistent_screenplay(drafting, monkeypatch):
     _, _, _, saved = pause(drafting, monkeypatch, SceneCountConflict("Cảnh 1. " + PRIVATE))
     saved["review_error"] = "Card review contains an invalid anchor or missing next step."
     report = api.brief(saved)
+    assert report["review_error_code"] == "invalid_anchor"
     assert "liên kết card" in report["review_error"] and "PDF" not in report["review_error"]
 
 
