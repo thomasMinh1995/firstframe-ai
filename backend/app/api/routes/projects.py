@@ -53,6 +53,7 @@ from app.api.error_codes import CodedError, error_payload
 from app.application.language import LanguageSelectionRequired, resolve_writing_target, writing_language_name
 from app.application.progress import checkpoint_listener, progress_listener, report_progress, progress_step
 from app.application.project_store import ProjectConflict, ProjectNotFound, ProjectStore
+from app.application.review_failure import critic_error_code
 from app.application.revision_review import review_context
 from app.application.film_duration import target_for
 from app.application.workflow_tracing import (
@@ -815,6 +816,7 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
                 raise
             trace_step("plan_critic_failed", error=error)
             project.plan_generations[-1].critic_status = "failed"
+            project.plan_generations[-1].critic_error_code = critic_error_code(error)
             # Use only the checkpoint revision: a late critic must not overwrite a newer save.
             project = save_project(project, "plan_save")
             trace_saved_plan(project.plan_generations[-1])

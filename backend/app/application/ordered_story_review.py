@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
-from app.application.ai_provider import MalformedProviderResponseError
+from app.application.review_failure import ReviewEvidenceError
 from app.application.revision_review import CardReview, GroundedDecisionCheck, review_card_ids
 
 
@@ -43,13 +43,13 @@ def _check_explicit_action(decision: str, text: str) -> None:
     text = " ".join(text.casefold().split())
     if re.fullmatch(r"(?:phim )?(?:không (?:có )?(?:lời )?thoại|im lặng suốt cảnh)", decision):
         if re.search(r'\b(?:nói|hỏi|đáp|gọi|bảo)\s*[:,]?\s*["“‘]', text):
-            raise MalformedProviderResponseError("The revision adds spoken text to a silent draft.")
+            raise ReviewEvidenceError("unsafe_suggestion", "The revision adds spoken text to a silent draft.")
     ban = re.fullmatch(r"(?:không (?:nhân vật nào|người nào|ai)|(?:cảnh|phim) (?:dừng|kết thúc) trước khi) ([\w ]+)", decision)
     if ban:
         performed = re.sub(r"\b(?:đã|đang|vừa) ", "", text)
         for match in re.finditer(rf"\b{re.escape(ban[1])}\b", performed):
             if not re.search(r"\b(?:chưa|không|đừng|trước khi|định|muốn) $", performed[:match.start()]):
-                raise MalformedProviderResponseError("The cited passage still performs the forbidden action.")
+                raise ReviewEvidenceError("invalid_decision", "The cited passage still performs the forbidden action.")
 
 
 def _narrow_removal(before: str, decision: str) -> str:
@@ -66,7 +66,7 @@ def _narrow_removal(before: str, decision: str) -> str:
     else:
         departure = None
     if len(parts) != 2 or not (tail == action or departure and re.fullmatch(departure, tail)):
-        raise MalformedProviderResponseError("Cannot remove multiple actions without isolating the violation.")
+        raise ReviewEvidenceError("unsafe_suggestion", "Cannot remove multiple actions without isolating the violation.")
     return parts[0].rstrip(", ") + (before[-1] if before.endswith((".", "!")) else "")
 
 
@@ -77,7 +77,7 @@ def _source_edit(edit: dict, text: str, choices: list[dict], decision_id: str) -
     source = text.translate(quotes)
     start = source.find(target)
     if start < 0 or start != source.rfind(target) or target == after.translate(quotes):
-        raise MalformedProviderResponseError("The proposed edit must change one exact source span.")
+        raise ReviewEvidenceError("invalid_quote", "The proposed edit must change one exact source span.")
     before = text[start:start + len(target)]
     if not after:
         decision = next(d["text"] for d in choices if d["id"] == decision_id)
@@ -91,7 +91,7 @@ def _source_edit(edit: dict, text: str, choices: list[dict], decision_id: str) -
         action = re.split(r"\s+(?:cho tới|cho đến|trước khi|đến khi)\b", hidden[1].casefold())[0].strip()
         statements = re.sub(rf"\bai (?:đã )?{re.escape(action)}\s*\?", "", edited)
         if re.search(rf"\b{re.escape(action)}\b", statements):
-            raise MalformedProviderResponseError("Proposed edit can still disclose the protected action.")
+            raise ReviewEvidenceError("unsafe_suggestion", "Proposed edit can still disclose the protected action.")
     return f"Đổi “{before}” thành “{after}”." if after else f"Bỏ “{before}”."
 
 
@@ -137,14 +137,14 @@ class OrderedStoryReview(_Strict):
             suggestion = _source_edit(suggestion, cards[primary], context["decisions"], fields["decision_id"])
         review = CardReview(**fields, card_id=primary, related_card_id=neighbor or None, suggestion=suggestion)
         if review.comparison == "mismatch" and edits.keys() != draft_checks.keys():
-            raise MalformedProviderResponseError("The proposed edit did not check each author choice.")
+            raise ReviewEvidenceError("invalid_decision", "The proposed edit did not check each author choice.")
         effects = {"preserves_choice": "aligned", "breaks_choice": "mismatch",
                    "cannot_tell": "uncertain", "unaffected": "not_applicable"}
         checks = []
         for key, check in draft_checks.items():
             evidence = check.pop("evidence_card_id")
             if evidence is not None and (evidence not in check["card_ids"] or evidence not in cards):
-                raise MalformedProviderResponseError("Draft evidence is outside the cited cards.")
+                raise ReviewEvidenceError("invalid_quote", "Draft evidence is outside the cited cards.")
             edit = edits.get(key)
             checks.append(GroundedDecisionCheck(
                 decision_id=key, draft_quote=cards.get(evidence, ""), **check,
@@ -184,7 +184,7 @@ def ordered_story_review_schema(context: dict) -> type[OrderedStoryReview]:
                         assessment=(aligned | uncertain | mismatch, ...))
 
 
-def conflicting_cut_review(context: dict) -> CardReview | None:
+def conflicting_cut_review(context: dict, *, english: bool = False) -> CardReview | None:
     scope = set(review_card_ids(context))
     endings = [card["id"] for card in context["cards"]
                if card["id"] in scope and card["section"] == "Ending" and card["text"].strip()]
@@ -205,6 +205,12 @@ def conflicting_cut_review(context: dict) -> CardReview | None:
         return None
     primary, other = pair
     pair = next((item for item in context["neighbor_checks"] if set(item.values()).intersection(endings)), None)
+    if english:
+        return CardReview(card_id=pair["card_id"] if pair else endings[0], decision_id=primary["id"],
+                          related_card_id=pair["related_card_id"] if pair else None, comparison="uncertain",
+                          observation=f'{primary["label"]} and {other["label"]} require different cutoffs.\n'
+                                      f'{primary["label"]}: “{primary["text"]}”\n{other["label"]}: “{other["text"]}”',
+                          suggestion="Which cutoff would you like to keep?")
     return CardReview(card_id=pair["card_id"] if pair else endings[0], decision_id=primary["id"],
                       related_card_id=pair["related_card_id"] if pair else None,
                       comparison="uncertain",

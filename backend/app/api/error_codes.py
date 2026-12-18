@@ -10,6 +10,7 @@ from starlette.responses import JSONResponse
 from app.application.ai_provider import MissingProviderConfigurationError
 from app.application.language import LanguageSelectionRequired
 from app.application.generated_language import GeneratedLanguageMismatch
+from app.application.review_failure import ReviewEvidenceError
 
 
 STATUS_CODES = {
@@ -43,6 +44,8 @@ def error_payload(error: HTTPException) -> dict:
             "detail": "Generated text does not match the requested language.",
             "params": {"stage": cause.stage, "target": cause.target, "field": cause.field},
         }
+    if error.status_code == 502 and isinstance(cause, ReviewEvidenceError):
+        return {"code": cause.code, "detail": "Review evidence or advice is invalid."}
     code = STATUS_CODES.get(error.status_code, "request_failed")
     if isinstance(error, CodedError):
         code = error.code

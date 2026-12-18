@@ -17,7 +17,9 @@ from app.application.ai_provider import (
     StructuredRequest,
 )
 from app.application.bilingual_story import check_analysis, checked_title, has_vietnamese_source, source_texts
-from app.application.generated_language import bilingual_ai_enabled
+from app.application.bilingual_story import target_code
+from app.application.generated_language import bilingual_ai_enabled, check_generated
+from app.application.revision_review import INLINE_QUOTE
 from app.application.dataset import recording_provider
 from app.application.knowledge_loader import KnowledgeLoader
 from app.application.language import ResponseLanguage, resolve_response_language
@@ -463,8 +465,10 @@ class LLMEvaluationLayer(EvaluationLayer):
         provider = self._provider.metadata
         ordered = (review_context is not None and _is_vietnamese_language(target_language)
                    and provider.provider == "ollama" and provider.model == "qwen3.5:9b-q4_K_M")
-        conflict = (conflicting_cut_review(review_context)
-                    if review_context is not None and _is_vietnamese_language(target_language) else None)
+        trial = bilingual_ai_enabled()
+        english = not _is_vietnamese_language(target_language)
+        conflict = (conflicting_cut_review(review_context, english=english)
+                    if review_context is not None and (trial or not english) else None)
         if conflict:
             with progress_step("evaluation"):
                 review = _RevisionReviewOutput(reviews=[conflict], passed=False)
@@ -475,7 +479,27 @@ class LLMEvaluationLayer(EvaluationLayer):
                 prompt_name = "card_review_compact_vi"
             else:
                 schema = _card_review_schema(review_context) if review_context is not None else _EvaluationOutput
-            instructions = self._prompt_loader.load(prompt_name, domain)
+            instructions = self._prompt_loader.writing_prompt(prompt_name, domain, target_language)
+            if trial and review_context is not None and not ordered:
+                instructions += (
+                    "\nRead actions in context. A paraphrase or a different language is not a contradiction. "
+                    "Keep author decisions fixed. Edit only the draft. Pick one main card and set related_card_id "
+                    "to null unless citing a distinct second card. "
+                    "Check two states. draft_comparison describes the cited text BEFORE the edit. "
+                    "For suggestion_comparison imagine applying just your proposed edit. Check the result "
+                    "AFTER it against each choice independently. Do not copy a draft mismatch into this field. "
+                    "Propose a minimal fix that resolves the violation without violating any other decision. "
+                    "Report any remaining conflict honestly. With no suggestion use not_applicable throughout."
+                    if english else
+                    "\nXét nghĩa trong ngữ cảnh. Không coi khác cách diễn đạt hay khác ngôn ngữ là mâu thuẫn. "
+                    "Chỉ sửa bản thảo, giữ lựa chọn tác giả. Đặt related_card_id là null trừ khi cần dẫn "
+                    "một thẻ thứ hai khác thẻ chính. "
+                    "Tách hai lần kiểm. draft_comparison xét bản gốc TRƯỚC khi sửa. "
+                    "Để điền suggestion_comparison, hình dung kết quả SAU khi chỉ áp dụng đúng đề xuất. "
+                    "Đối chiếu lại từng lựa chọn. Không chép mismatch của bản gốc sang phần này. "
+                    "Đề xuất sửa tối thiểu, khắc phục vi phạm và giữ các lựa chọn khác. Báo đúng nếu vẫn "
+                    "còn mâu thuẫn. Khi không có đề xuất, mọi suggestion_comparison đều là not_applicable."
+                )
             card_source = review_context is not None and provider.provider == "gemini"
             if ordered:
                 instructions = compact_review_prompt(instructions, review_context)
@@ -496,6 +520,18 @@ class LLMEvaluationLayer(EvaluationLayer):
                 validate_feedback_for_publication(review.reviews[0], review.decision_checks, review_context)
             else:
                 raise MalformedProviderResponseError("Card review is missing grounded decision checks.")
+            if trial:
+                if review_context is None:
+                    sources = [getattr(planning, "title", None), getattr(planning, "logline", None),
+                               *(section.content for section in planning.sections)]
+                    fields = {"strengths": output.strengths, "weaknesses": output.weaknesses,
+                              "suggestions": output.suggestions}
+                else:
+                    item = review.reviews[0]
+                    sources = [card["text"] for card in review_context["cards"]
+                               if card["id"] in {item.card_id, item.related_card_id}]
+                    fields = {"observation": [item.observation], "suggestions": [item.suggestion]}
+                _check_feedback(target_language, fields, sources)
         metadata = _metadata(planning.metadata.domain_id, "evaluation")
         return EvaluationArtifact(
             metadata=metadata,
@@ -985,6 +1021,15 @@ def _feedback_language_header(target_language: str) -> str:
         "quotations from the CURRENT draft in their original language. Newly invented examples "
         "are not quotations from the draft. Preserve JSON field names in English.\n\n"
     )
+
+
+def _check_feedback(language, fields, sources):
+    # A new line of dialogue can be embedded in a much longer instruction.
+    # Only verbatim excerpts from the cited draft can be ignored.
+    samples = [m.group(m.lastindex) for group in fields.values() for text in group
+               for m in INLINE_QUOTE.finditer(text)
+               if not any(source and m.group(m.lastindex) in source for source in sources)]
+    check_generated(target_code(language), "evaluation", {**fields, "example": samples}, sources=sources)
 
 
 def _evaluation_input(planning: PlanningArtifact, rubric: object, *, card_source: bool = False) -> str:
