@@ -49,7 +49,7 @@ from app.application.scene_suggestions import PROMPT_VERSION, suggest_scenes
 from app.application.provenance import attribute_edits, scene_fields, draft_fields, ai_draft
 from app.infrastructure.provider_factory import create_provider
 from app.application.clarification import MAX_CHOICES, conversation_questions
-from app.api.error_codes import error_payload
+from app.api.error_codes import CodedError, error_payload
 from app.application.language import LanguageSelectionRequired, resolve_response_language
 from app.application.progress import checkpoint_listener, progress_listener, report_progress, progress_step
 from app.application.project_store import ProjectConflict, ProjectNotFound, ProjectStore
@@ -591,18 +591,18 @@ def scene_suggestions(project_id: str, request: SceneSuggestionRequest):
                 raise ProjectConflict
             outline = project.scene_outline
             if outline is None:
-                raise HTTPException(422, "Chọn nguồn story plan trước khi nhận gợi ý cảnh.")
+                raise CodedError(422, "scene_source_required", "Chọn nguồn story plan trước khi nhận gợi ý cảnh.")
             require_duration(project, outline.source)
             if request.mode == "list" and (outline.scenes or request.target_scene_id is not None):
-                raise HTTPException(422, "Chỉ gợi ý danh sách ban đầu khi dàn cảnh chưa có cảnh.")
+                raise CodedError(422, "scene_list_not_empty", "Chỉ gợi ý danh sách ban đầu khi dàn cảnh chưa có cảnh.")
             if request.mode == "append" and len(outline.scenes) >= 60:
-                raise HTTPException(422, "Dàn cảnh đã có tối đa 60 cảnh.")
+                raise CodedError(422, "scene_limit", "Dàn cảnh đã có tối đa 60 cảnh.")
             if (request.target_scene_id is not None or request.mode in {"develop", "staging"}) and not any(
                 s.id == request.target_scene_id for s in outline.scenes
             ):
-                raise HTTPException(422, "Không tìm thấy cảnh đích trong bản nguồn.")
+                raise CodedError(422, "scene_missing", "Không tìm thấy cảnh đích trong bản nguồn.")
             if any(p.status == "pending" for p in [*project.scene_proposals, *project.staging_proposals]):
-                raise HTTPException(409, "Đang có yêu cầu chưa rõ kết quả; mở lại đề xuất, không tự chạy thêm.")
+                raise CodedError(409, "scene_pending", "Đang có yêu cầu chưa rõ kết quả; mở lại đề xuất, không tự chạy thêm.")
             proposal = SceneProposal(
                 id=request.request_id, created_at=datetime.now(UTC).isoformat(),
                 prompt_version=STAGING_PROMPT_VERSION if request.mode == "staging" else PROMPT_VERSION,

@@ -1,6 +1,11 @@
 import type {UiLanguage} from "./language";
 
 const issues = {
+  scene_source_required: ["Chọn nguồn story plan trước khi nhận gợi ý cảnh.", "Choose a source story plan before requesting scenes."],
+  scene_list_not_empty: ["Chỉ gợi ý danh sách ban đầu khi dàn cảnh chưa có cảnh.", "An initial list is only available for an empty outline."],
+  scene_limit: ["Dàn cảnh đã có tối đa 60 cảnh.", "The outline already has 60 scenes."],
+  scene_missing: ["Không tìm thấy cảnh đích trong bản nguồn.", "The scene is missing from the source version."],
+  scene_pending: ["Đang có yêu cầu chưa rõ kết quả; mở lại đề xuất, không tự chạy thêm.", "A request is still pending. Check the saved proposals before requesting another."],
   duration_range: ["Thời lượng · Nhập số giây hoặc khoảng tăng dần từ 120 đến 420.",
     "Duration · Enter a number of seconds or an increasing range from 120 to 420."],
   duration_units: ["Thời lượng · Ghi đơn vị giây hoặc phút trong dòng giới hạn.",
