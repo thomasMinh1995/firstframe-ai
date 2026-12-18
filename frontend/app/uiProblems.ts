@@ -1,6 +1,9 @@
 import type {UiLanguage} from "./language";
 
 const issues = {
+  dataset_ineligible: ["Chỉ duyệt mẫu hợp lệ đã hoàn tất. Bạn vẫn có thể góp ý.", "Only complete, valid examples can be approved. You can still add feedback."],
+  dataset_approval_required: ["Chỉ chọn mẫu đã duyệt cho demo hoặc train.", "Only approved examples can be selected for demo or training."],
+  branch_rollback: ["Không khôi phục được nhánh. Đã hoàn tác giao dịch.", "Branch restore failed. The transaction was rolled back."],
   dataset_invalid: ["Dữ liệu chưa hợp lệ. Kiểm tra gói hoặc tải lại mẫu.", "Invalid dataset. Check the bundle or reload the example."],
   dataset_changed: ["Dữ liệu đã đổi. Hãy so sánh và chọn lại.", "Data changed. Compare the versions and choose again."],
   bundle_limit: ["Gói vượt giới hạn 25 MiB.", "Bundle exceeds 25 MiB."],

@@ -3,6 +3,7 @@ import sqlite3
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from app.api.error_codes import CodedError
 from app.api.routes.datasets import get_sample
 from app.application.dataset_branches import (
     compare_states,
@@ -60,9 +61,9 @@ def use_saved_branch(run_id: str, branch_id: str, request: BranchRestore):
     try:
         restore_branch(run_id, branch_id, request.local_token)
     except ReviewConflict as error:
-        raise HTTPException(409, str(error)) from error
+        raise CodedError(409, "dataset_changed", str(error)) from error
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
     except (OSError, sqlite3.Error) as error:
-        raise HTTPException(503, "Không khôi phục được nhánh; giao dịch đã hoàn tác.") from error
+        raise CodedError(503, "branch_rollback", "Không khôi phục được nhánh; giao dịch đã hoàn tác.") from error
     return get_sample(run_id)
