@@ -15,7 +15,9 @@ from pydantic import (
 
 from app.api.schemas.story import AnalysisResponse, EvaluationResponse
 from app.api.schemas.scenes import Scene, SceneId, SceneOutlineEdit, SceneText, StagingIdea, StagingSource, StagingUse
-from app.application.language import ResponseLanguage
+from app.application.language import (
+    LanguageSelectionRequired, ResponseLanguage, WritingLanguage, resolve_writing_target,
+)
 from app.application.film_duration import EXPLICIT, film_duration, target_for
 from app.application.clarification import MAX_CHOICES
 from app.api.schemas.provenance import TextProvenance
@@ -208,6 +210,7 @@ class DraftVersion(ClarificationVersion):
 
 
 class PlanGeneration(BaseModel):
+    target_language: WritingLanguage | None = Field(default=None, exclude_if=lambda v: v is None)
     id: str
     created_at: str
     source_revision: int = Field(ge=0)
@@ -263,6 +266,7 @@ class SceneOutline(SceneOutlineEdit):
 
 
 class Screenplay(ScreenplayEdit):
+    writing_language: WritingLanguage | None = Field(default=None, exclude_if=lambda v: v is None)
     source_revision: int
     source_outline: SceneOutline
     provenance: dict[str, TextProvenance] = Field(default_factory=dict)
@@ -276,7 +280,7 @@ class Screenplay(ScreenplayEdit):
 
 
 def screenplay_content(script: Screenplay) -> dict:
-    data = script.model_dump(exclude={"version", "source_revision"})
+    data = script.model_dump(exclude={"version", "source_revision", "writing_language"})
     data["source_outline"].pop("version", None)
     return data
 
@@ -431,6 +435,12 @@ class ScreenplaySketch(SketchAttempt):
     source: ScreenplayImageSource
 
 
+class WritingTargets(BaseModel):
+    project: WritingLanguage | None
+    outline: WritingLanguage | None
+    screenplay: WritingLanguage | None
+
+
 class ProjectResponse(BaseModel):
     workflow_trace_id: str | None = Field(default=None, pattern="^[0-9a-f]{32}$", exclude_if=lambda v: v is None)
     last_save_id: SceneId | None = None
@@ -468,6 +478,24 @@ class ProjectResponse(BaseModel):
     selected_scene_sketches: dict[SceneId, SceneId] = Field(default_factory=dict)
     screenplay_sketches: list[ScreenplaySketch] = Field(default_factory=list)
     selected_screenplay_sketches: dict[SceneId, SceneId] = Field(default_factory=dict)
+
+    @computed_field
+    @property
+    def writing_targets(self) -> WritingTargets:
+        """Preview the next command without mutating historical language choices."""
+        def preview(idea: str) -> WritingLanguage | None:
+            if not idea.strip():
+                return None
+            try:
+                return resolve_writing_target(idea, self.response_language)
+            except LanguageSelectionRequired:
+                return None
+
+        return WritingTargets(
+            project=preview(self.idea),
+            outline=preview(self.scene_outline.source.context.idea) if self.scene_outline else None,
+            screenplay=preview(self.screenplay.source_outline.source.context.idea) if self.screenplay else None,
+        )
 
     @computed_field
     @property

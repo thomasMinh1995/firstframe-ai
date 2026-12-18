@@ -161,7 +161,7 @@ def _execute(store, project_id, run_id, providers, trace):
     def checkpoint(step, *, completed=None, active=(), **updates):
         def keep(r):
             progress.ensure_progress(r)
-            r.update(candidate=p.model_dump(mode="json"), step=step, sending=False, **updates)
+            r.update(candidate=p.model_dump(mode="json", exclude={"writing_targets"}), step=step, sending=False, **updates)
             r["candidate_revision"] += 1
             progress.add_scenes(r, p.screenplay)
             for key, artifact_id in (completed or {}).items():

@@ -33,7 +33,7 @@ def source_key(project):
     return sha256(json.dumps({"brief": project.content_key(),
         "draft_provenance": {k:v.model_dump() for k,v in project.draft_provenance.items()},
         "outline": project.scene_outline.model_dump() if project.scene_outline else None,
-        "screenplay": project.screenplay.model_dump() if project.screenplay else None,
+        "screenplay": project.screenplay.model_dump(exclude={"writing_language"}) if project.screenplay else None,
     }, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -99,7 +99,7 @@ class DraftRunStore(ProjectStore):
                 status="running", step="prepare", sending=False, cancel_requested=False,
                 created_at=now(), updated_at=now(), candidate_revision=0,
                 completed_scenes=0, total_scenes=0, error=None, review_error=None,
-                adopted_revision=None, calls=[], candidate=candidate.model_dump(mode="json"), original=None)
+                adopted_revision=None, calls=[], candidate=candidate.model_dump(mode="json", exclude={"writing_targets"}), original=None)
             run.update(progress_version=1, progress_revision=0,
                        workflow_items=[progress.new_item(k) for k in progress.BASE])
             c.execute("INSERT INTO draft_runs VALUES (?,?,?)", (run_id, project_id, json.dumps(run, ensure_ascii=False)))
