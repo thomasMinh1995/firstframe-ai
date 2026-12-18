@@ -50,7 +50,7 @@ from app.application.provenance import attribute_edits, scene_fields, draft_fiel
 from app.infrastructure.provider_factory import create_provider
 from app.application.clarification import MAX_CHOICES, conversation_questions
 from app.api.error_codes import CodedError, error_payload
-from app.application.language import LanguageSelectionRequired, resolve_response_language
+from app.application.language import LanguageSelectionRequired, resolve_writing_target, writing_language_name
 from app.application.progress import checkpoint_listener, progress_listener, report_progress, progress_step
 from app.application.project_store import ProjectConflict, ProjectNotFound, ProjectStore
 from app.application.revision_review import review_context
@@ -192,6 +192,7 @@ def save_project(project: ProjectResponse, stage: str = "saving") -> ProjectResp
 
 def dataset_snapshot(project: ProjectResponse) -> dict[str, object]:
     return project.model_dump(mode="json", exclude={
+        "writing_targets",
         "last_save_id", "last_save_revision", "last_save_fingerprint", "edit_sessions",
         "versions", "clarification_history", "plan_generations", "applicable_plan_ids",
         "scene_proposals", "staging_proposals", "applicable_scene_proposal_ids",
@@ -690,16 +691,18 @@ def _analyze_project(project_id: str, request: RevisionRequest, conversation: bo
         existing = list(project.analysis.missing_information) if conversation and project.analysis else []
         if len(existing) >= MAX_CHOICES:
             raise HTTPException(422, "Đã có đủ 20 lượt làm rõ. Bạn có thể sửa các lựa chọn trước khi xác nhận.")
+        target = resolve_writing_target(project.idea, project.response_language)
         with action("clarification", project.workflow_trace_id), capture_workflow("analyze", dataset_snapshot(project)) as dataset:
             known_answers = project.creator_answers()
             reasoning = get_story_generation_service().analyze(
                 project.idea, constraints_for(project), answers=known_answers,
-                response_language=project.response_language,
+                response_language=target,
             )
             previous_answers = dict(known_answers)
             archive_clarifications(project)
             project.clarifications = previous_answers
             project.analysis = AnalysisResponse(
+                target_language=target,
                 artifact_id=reasoning.metadata.artifact_id,
                 ai_suggestions=list(getattr(reasoning, "ai_suggestions", ())),
                 summary=next(
@@ -710,7 +713,7 @@ def _analyze_project(project_id: str, request: RevisionRequest, conversation: bo
                     for note in reasoning.notes
                 ],
                 missing_information=conversation_questions(reasoning.open_questions, existing, previous_answers,
-                    resolve_response_language(project.idea, project.response_language)) if conversation else list(reasoning.open_questions[:3]),
+                    writing_language_name(target)) if conversation else list(reasoning.open_questions[:3]),
             )
             project.answers = [
                 previous_answers.get(question, "") for question in project.analysis.missing_information
@@ -732,11 +735,13 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
             questions = project.analysis.missing_information
             if len(questions) != len(project.answers):
                 raise HTTPException(422, "Câu trả lời phải khớp với bộ câu hỏi hiện tại.")
+        target = resolve_writing_target(project.idea, project.response_language)
         generation_id = None
 
         def keep_plan(plan: StoryPlanArtifact) -> None:
             nonlocal project, generation_id
             generation = PlanGeneration(
+                target_language=target,
                 id=plan.metadata.artifact_id, created_at=datetime.now(UTC).isoformat(),
                 source_revision=project.revision, source_content=project.content_key(),
                 context=project.author_context,
@@ -744,7 +749,7 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
                     title=plan.title or "Phim ngắn chưa đặt tên", logline=plan.logline or "",
                     sections=[{"title": section.title, "purpose": section.purpose,
                                "content": section.content} for section in plan.sections],
-                ), project.author_context, resolve_response_language(project.idea, project.response_language)),
+                ), project.author_context, writing_language_name(target)),
             )
             if project.draft is None and not proposal_only:
                 project.draft = generation.draft.model_copy(deep=True)
@@ -766,12 +771,12 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
             with capture_workflow("plan", dataset_snapshot(project)) as dataset:
                 run = get_story_generation_service().plan(
                     project.idea, project.creator_answers(), constraints_for(project),
-                    response_language=project.response_language, on_planned=keep_plan,
+                    response_language=target, on_planned=keep_plan,
                     structured_review=True,
                     pending_questions=tuple(project.author_context.unanswered_questions()),
                 )
                 generation = project.plan_generations[-1]
-                generation.feedback = _to_response(run).evaluation
+                generation.feedback = _to_response(run, target).evaluation
                 generation.critic_status = "reviewed"
                 # A proposal's critic reads its draft, never the working draft it may replace.
                 reviewed = project.model_copy(deep=True)
@@ -835,6 +840,7 @@ def review_project(project_id: str, request: RevisionRequest):
             raise HTTPException(422, "Chưa có bản phát triển để nhận phản hồi.")
         if not any(section.content.strip() for section in project.draft.sections):
             raise HTTPException(422, "Hãy viết ít nhất một phần trước khi nhận phản hồi.")
+        target = resolve_writing_target(project.idea, project.response_language)
         with action("plan_review", project.workflow_trace_id), capture_workflow("review", dataset_snapshot(project)) as dataset:
             context = project.author_context
             previous_draft = project.feedback_source.draft if project.feedback_source else None
@@ -855,16 +861,17 @@ def review_project(project_id: str, request: RevisionRequest):
                     for i, section in enumerate(project.draft.sections)
                 ),
                 json.dumps(context.ai_context(), ensure_ascii=False),
-                response_language=project.response_language,
+                response_language=target,
                 review_context=review_context(
                     project.draft.model_dump(),
                     previous_draft.model_dump() if previous_draft else None,
                     context.model_dump(),
-                    resolve_response_language(project.idea, project.response_language) == "Vietnamese",
+                    target == "vi",
                     open_questions=context.unanswered_questions(),
                 ),
             )
             project.feedback = EvaluationResponse(
+                target_language=target,
                 artifact_id=evaluation.metadata.artifact_id,
                 revision_notes=evaluation.revision_notes,
                 passed=evaluation.passed,

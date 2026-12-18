@@ -218,7 +218,7 @@ def edit_candidate(project_id: str, run_id: SceneId, request: CandidateEdit):
                     b.text.strip() and (b.kind != "dialogue" or b.speaker.strip()) for b in s.blocks)) for s in script.scenes)
                 if r["status"] == "ready" and r["completed_scenes"] != r["total_scenes"]:
                     r["status"] = "partial"
-            r["candidate"] = p.model_dump(mode="json")
+            r["candidate"] = p.model_dump(mode="json", exclude={"writing_targets"})
             r["candidate_revision"] += 1
             r.update(last_candidate_save_id=request.save_id, candidate_fingerprint=fingerprint)
             progress.candidate_edited(r, previous)
@@ -244,7 +244,7 @@ def resume(project_id: str, run_id: SceneId, request: Continue):
                 if r["status"] != "needs_input" or p.analysis is None or len(request.answers) != len(p.analysis.missing_information) or any(len(a) > 2000 for a in request.answers):
                     raise HTTPException(422, "Câu trả lời không khớp câu hỏi của lượt này.")
                 p.answers = request.answers
-                r["candidate"] = p.model_dump(mode="json")
+                r["candidate"] = p.model_dump(mode="json", exclude={"writing_targets"})
             r.update(status="running", owner=workflow.OWNER, sending=False, error=None)
             r["candidate_revision"] += 1
         s = store()
