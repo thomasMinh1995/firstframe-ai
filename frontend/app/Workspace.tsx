@@ -54,6 +54,8 @@ import {
   type PlanGeneration, type Project, type ProjectSummary,
 } from "./projectsApi";
 
+const openingSavedRun = "Đang mở lượt nháp đã lưu…";
+
 export default function Workspace({ library = false }: { library?: boolean }) {
   const libraryText = useLabels(libraryCopy);
   const operationText = useLabels(operationCopy);
@@ -201,11 +203,12 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     if (!pendingStage || busy) return;
     function focusStage(id: string) {
       const target = document.getElementById(id);
-      if (target) {
+      if (id === "draft-run") openWorkspaceTarget(id);
+      else if (target) {
         revealWorkspaceTarget(target);
         const focus = id === "workspace-choices"
           ? document.querySelector<HTMLElement>(".clarification-current textarea") ?? target : target;
-        focus.scrollIntoView({ block: ["workspace-draft", "draft-run"].includes(id) ? "start" : "center" });
+        focus.scrollIntoView({ block: id === "workspace-draft" ? "start" : "center" });
         focus.focus({ preventScroll: true });
       }
       setPendingStage(null);
@@ -316,14 +319,22 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     finally { operation.current = false; setBusy(null); if (!readOnly) autosave.setEnabled(!library); }
   }
   async function startDraftRun(existing?:DraftRun|null) {
-    tour.pause("Theo dõi bản nháp trong công đoạn Tạo bản nháp; bản đang viết vẫn được giữ.");
-    await run("Đang giữ nguồn và khởi động tạo bản nháp…",async()=>{
-      const next=await persist();if(!next)return;
-      if(draftStart.current?.projectId!==next.id||draftStart.current.revision!==next.revision)draftStart.current={projectId:next.id,revision:next.revision,request_id:crypto.randomUUID()};
-      const opened=existing?.project_id===next.id?await runRequest(runPath(next.id,existing.id))
-        :await startOrOpenDraftRun(next.id,{revision:next.revision,request_id:draftStart.current.request_id});
+    if (!project || (existing && existing.project_id !== project.id)) return;
+    tour.pause(existing ? undefined : "Theo dõi bản nháp trong công đoạn Tạo bản nháp; bản đang viết vẫn được giữ.");
+    await run(existing ? openingSavedRun : "Đang giữ nguồn và khởi động tạo bản nháp…", async () => {
+      const next = await persist();
+      if (!next || next.id !== project.id) return;
+      let opened: DraftRun;
+      if (existing) {
+        opened = await runRequest(runPath(next.id, existing.id));
+      } else {
+        if (draftStart.current?.projectId !== next.id || draftStart.current.revision !== next.revision) {
+          draftStart.current = {projectId: next.id, revision: next.revision, request_id: crypto.randomUUID()};
+        }
+        opened = await startOrOpenDraftRun(next.id, {revision: next.revision, request_id: draftStart.current.request_id});
+      }
       setOpenedRun(opened);
-      if(opened.id!==draftStart.current.request_id)setNotice("Đã mở lượt đang có theo nguồn đã giữ. Ý tưởng, tiến độ và bản đang viết vẫn được giữ; chưa gửi yêu cầu mới đến Firstframe.");
+      if (existing || opened.id !== draftStart.current?.request_id) setNotice("Đã mở lượt đang có theo nguồn đã giữ. Ý tưởng, tiến độ và bản đang viết vẫn được giữ; chưa gửi yêu cầu mới đến Firstframe.");
       draftStart.current=null;
       setPendingStage("draft-run");
     });
@@ -720,6 +731,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         <p className="workspace-mode-label">{library ? tr("Bản đã lưu") : tr("Không gian viết")}</p>
         {!library && <OnboardingTour tour={tour} context={tourContext} ready={workspaceLoadState === "ready"}
           progressHost={tourProgressHost} retryRuns={lookup?.retry}
+          openingRun={busy === openingSavedRun ? operationText(busy) : null}
           guide={{ ...guideFacts(project, tourContext), dirty, saving, saveError: !!saveError,
             runStatus: project ? lookup?.status ?? "loading" : "ready",
             languageRequired: !!error && languageSelectionRequired, blocked: !!projectBlockingRun }}

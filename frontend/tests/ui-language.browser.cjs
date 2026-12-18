@@ -76,6 +76,8 @@ async function check(browser, width) {
 const {setup,project,reveal,analysis} = require("./onboarding.browser.cjs");
 const {openWorkspaceNavigation} = require("./workspace-browser-helpers.cjs");
 
+const { checkOpenRun } = require('./guide-draft-run-browser-helpers.cjs');
+
 async function guideSuggestions(browser, width) {
   const data = {...project(), idea:"Huy học AI.", analysis:{...analysis(),missing_information:["Huy mua vải ở đâu?"]}};
   const {page,mock,close} = await setup(browser,{projects:[data],viewport:{width,height:844}});
@@ -353,6 +355,8 @@ async function preferences(browser) {
     for (const width of [320,390,1440]) {
       await check(browser,width); await workspace(browser,width); await practice(browser,width);
       await guideSuggestions(browser,width);
+      await checkOpenRun(browser, width, width === 320 ? 568 : 844, {en: true});
+      if (width === 320) await checkOpenRun(browser, width, 568, {en: true, direct: true});
     }
     await preferences(browser);
     await recovery(browser);
