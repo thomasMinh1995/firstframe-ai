@@ -1,6 +1,11 @@
 import type {UiLanguage} from "./language";
 
 const issues = {
+  export_changed: ["Bản xuất đã đổi. Đọc lại và đối chiếu ảnh trước khi chọn.", "The export source changed. Reread it and check images before selecting."],
+  pdf_download: ["Chưa tải được PDF. Bản đã chọn vẫn giữ, bạn có thể thử lại.", "PDF download failed. Your selection is saved. Try again."],
+  invalid_pdf: ["Chưa nhận được tệp PDF hợp lệ. Bản đã chọn vẫn giữ.", "The PDF is invalid. Your selected version is still available."],
+  incomplete_screenplay: ["Cần tên cảnh, nội dung và người nói cho lời thoại. Bạn vẫn lưu nháp được.", "Add scene headings, text and speakers for dialogue. You can still save a draft."],
+  selection_limit: ["Đã đủ 100 lần chọn nguồn. Bạn vẫn có thể sửa và lưu.", "You’ve reached 100 selections. You can still edit and save."],
   candidate_changed: ["Bản nháp đã đổi. Hãy kiểm tra và đọc lại bản đã lưu.", "The draft changed. Check and reread the saved version."],
   candidate_unconfirmed: ["Chưa xác nhận nhận bản nháp. Phần đang sửa vẫn được giữ.", "Acceptance is unconfirmed. Your edits are still available."],
   candidate_save: ["Chưa xác nhận được lần lưu bản nháp. Hãy giữ bản sao trước khi mở lại.", "Draft save unconfirmed. Keep a backup before reopening."],
