@@ -26,7 +26,8 @@ const {downloadTraining, datasetBase} = require(process.argv[2] + '/datasetApi.j
   assert.equal(download, 'approved-training.jsonl');
   assert.equal(payload, 'blob:test');
   status = 403;
-  await assert.rejects(downloadTraining(), /Từ chối truy cập/);
+  await assert.rejects(downloadTraining(), error =>
+    /Từ chối truy cập/.test(error.message) && error.problem?.code === 'access_denied');
   assert.equal(clicks, 1);
   console.log('PASS training download preserves bytes and checks authorization');
 })().catch(error => {console.error(error); process.exitCode = 1;});

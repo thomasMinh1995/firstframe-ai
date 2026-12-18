@@ -1,3 +1,4 @@
+import { apiProblem, UiError, type Problem } from "./uiProblems";
 import { authenticatedFetch } from "./authRequest";
 export type Review = {
   revision: number; status: "unreviewed" | "approved" | "needs_revision";
@@ -14,12 +15,18 @@ export type SampleDetail = Sample & {corrected_outputs: Record<string, Record<st
     output: unknown; request?: unknown; error_type?: string}[];
 }};
 export const datasetBase = `${process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000"}/api/datasets`;
+function datasetProblem(status: number, data: unknown): Problem {
+  const problem = apiProblem(status,data);
+  if (problem.code === "conflict") return {code:"dataset_changed"};
+  if (problem.code === "invalid_request") return {code:"dataset_invalid"};
+  return problem;
+}
 async function request(path: string, init?: RequestInit) {
   const response = await authenticatedFetch(datasetBase + path, {cache: "no-store", ...init}).catch(() => {
-    throw new Error("Không kết nối được backend local.");
+    throw new UiError("Không kết nối được backend local.", {code:"connection"});
   });
   const data = await response.json();
-  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Dữ liệu đánh giá không hợp lệ.");
+  if (!response.ok) throw new UiError(typeof data?.detail === "string" ? data.detail : "Dữ liệu đánh giá không hợp lệ.", datasetProblem(response.status,data));
   return data;
 }
 export async function listSamples(): Promise<Sample[]> { return request("/samples"); }
@@ -89,12 +96,12 @@ export function downloadTraining(): Promise<void> {
 
 async function downloadDataset(path: "bundle" | "training.jsonl", filename: string): Promise<void> {
   const response = await authenticatedFetch(`${datasetBase}/${path}`, {cache: "no-store"}).catch(error => {
-    if (error instanceof TypeError) throw new Error("Không kết nối được máy chủ FirstFrame.");
+    if (error instanceof TypeError) throw new UiError("Không kết nối được máy chủ FirstFrame.", {code:"connection"});
     throw error;
   });
   if (!response.ok) {
     const data = await response.json().catch(() => null);
-    throw new Error(typeof data?.detail === "string" ? data.detail : "Không xuất được gói dataset.");
+    throw new UiError(typeof data?.detail === "string" ? data.detail : "Không xuất được gói dataset.", datasetProblem(response.status,data));
   }
   // Preserve source JSON bytes; parsing/stringifying can alter numeric fingerprints.
   const url = URL.createObjectURL(await response.blob());
