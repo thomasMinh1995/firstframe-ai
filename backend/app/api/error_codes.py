@@ -1,4 +1,5 @@
 """Localizable API error metadata, independent of client locale and user text."""
+from fastapi import HTTPException as RouteError
 from fastapi.encoders import jsonable_encoder
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
@@ -25,9 +26,19 @@ STATUS_CODES = {
 }
 
 
+class CodedError(RouteError):
+    """A route can supply a stable, public code while retaining legacy detail."""
+
+    def __init__(self, status: int, code: str, detail: str):
+        super().__init__(status, detail)
+        self.code = code
+
+
 def error_payload(error: HTTPException) -> dict:
     code = STATUS_CODES.get(error.status_code, "request_failed")
-    if isinstance(error.__cause__, LanguageSelectionRequired):
+    if isinstance(error, CodedError):
+        code = error.code
+    elif isinstance(error.__cause__, LanguageSelectionRequired):
         code = "response_language_required"
     elif isinstance(error.__cause__, MissingProviderConfigurationError):
         code = "provider_not_configured"

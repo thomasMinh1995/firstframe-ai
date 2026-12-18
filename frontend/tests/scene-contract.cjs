@@ -82,3 +82,9 @@ assert.ok(picker.includes(`<time dateTime="${savedPlan.updated_at}">${new Date(s
  assert.equal(sameEditableContent(project,{...project,scene_sketches:[sketch]}),true,'new unselected image is metadata');
  console.log('PASS M2 transport: legacy compatibility, read-only source/history/images excluded, text preserved, invalid sources/IDs/fields/images rejected');
 })().catch(e=>{console.error(e);process.exit(1)});
+
+const {stagingSourceLabel}=require(process.argv[2]+'/sceneSourceLabels.js');
+const cite=(id,label)=>stagingSourceLabel({id,label},s.id,'en',outline);
+assert.equal(cite('scene:'+s.id+':action','Diễn tiến'),'Action');
+assert.equal(cite('intent:answer:0','Diễn tiến'),'Diễn tiến');
+assert.equal(cite('intent:constraint:1','Giới hạn 2'),'Constraint 2');
