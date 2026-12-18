@@ -13,9 +13,10 @@ Closes #599
 - Kiểm bàn phím bằng Tab, Shift+Tab, Enter, Space và Escape trên Vải đầu mùa với 320 × 568, 390 × 844, 1470 × 780, 568 × 320 và 320 × 260. Tiêu điểm tới bảng nháp và quay lại đúng Chất liệu khi tiếp tục. Kiểm lỗi tải rồi thử lại, tải lại trang, đổi dự án và bỏ qua. Ứng dụng chỉ gửi GET khi xem lượt có sẵn. Khi tạo mới, API giả lập nhận đúng một POST.
 - Worktree riêng, tắt dotenv, `npm ci --offline`, `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` qua với 44 bộ unit. Chạy `node tests/contextual-guide.browser.cjs` và hai cấu hình của `ui-language.browser.cjs`, gồm `--disabled`.
 - `pnpm test:browser:screenplay-mobile` đạt 52/52 với SQLite tạm và provider giả. Kiểm thêm trình đọc nháp, ngữ cảnh dự án trên mobile và đăng nhập Google giả lập. Tour sau đăng nhập đạt 48/48. Cả bốn ca chạm ở 320 và 390 px đều quay lại được bước 2 dù nút của lượt nháp bị khóa. Không dùng dữ liệu staging.
+- Khi review #602, cả CI của `dev` và PR cùng báo hết thời gian chờ Dàn cảnh. Đã đợi tiêu điểm về nút Sửa sau Escape trước khi thao tác tiếp. Ca mô phỏng trên Chrome chuyển từ lỗi sang đạt ở 320 và 390 px. Bộ song ngữ đạt ở cả ba kích thước, gồm 1440 px.
 
 ## Phạm vi
 
-`fix/guide-draft-resume` → `dev` tại `4db8fed`, cùng cây frontend với bản gốc. `git diff --check origin/dev...HEAD` và `git diff --numstat origin/dev...HEAD` cho **9 tệp, +198/−31 dòng, tổng 229**. Không thêm phụ thuộc hoặc thay API.
+`fix/guide-draft-resume` → `dev` tại `fa60c67` sau khi đồng bộ lại. `git diff --check origin/dev...HEAD` và `git diff --numstat origin/dev...HEAD` cho **9 tệp, +207/−31 dòng, tổng 238**. Không thêm phụ thuộc hoặc thay API.
 
 [Chi tiết kiểm thử](https://github.com/thomasMinh1995/firstframe-ai/blob/fix/guide-draft-resume/docs/plans/guide-draft-resume/plan.md)

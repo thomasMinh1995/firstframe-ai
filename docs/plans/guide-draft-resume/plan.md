@@ -39,4 +39,10 @@ Giữ bố cục, màu, viền tiêu điểm và cỡ nút theo DESIGN.md. Dùng
 - `pnpm test:browser:screenplay-mobile` đạt 52/52. Đã xác minh `backend/tests/ui_workspace_fixture.py` trỏ đến thư mục tạm chứa seed và SQLite mới. Các bộ `draft-reader-content-first`, `draft-reader-screenplay-typography` và `mobile-workspace-project-context` qua ở 320, 390 và 1440 px.
 - Trên bản dựng Google, chạy `node tests/authentication.browser.cjs` rồi dùng cùng Firebase mô phỏng trong bản sao fixture để kiểm tour sau đăng nhập. Đạt 48/48 và 8 ca mở lượt trực tiếp hoặc từ tour. Không dùng tài khoản thật.
 - 4/4 ca chạm trên điện thoại mô phỏng 320 × 568 và 390 × 844, Việt và Anh. Lượt nháp lỗi khóa Tiếp tục. Tiếp tục hướng dẫn vẫn bấm được và trở lại Chất liệu. Đọc nhãn của nút lượt nháp trước khi mở lại hộp thoại.
-- Soát toàn bộ diff bằng `git diff --check origin/dev...HEAD` và `git diff --numstat origin/dev...HEAD`. 9 tệp, +198/−31 dòng, tổng 229. Tự review PR nháp và kiểm CI trên đúng SHA sau khi đẩy.
+- Trước khi mở PR, soát toàn bộ diff bằng `git diff --check origin/dev...HEAD` và `git diff --numstat origin/dev...HEAD`. 9 tệp, +198/−31 dòng, tổng 229. Tự review PR nháp và kiểm CI trên đúng SHA sau khi đẩy.
+
+## Review lại [PR #602](https://github.com/thomasMinh1995/firstframe-ai/pull/602)
+
+- Đã đồng bộ theo `dev` tại `fa60c674efc4fdc607d1e56220724eeb41c40807`. Cả [CI của dev](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/50316565798/job/155208071850) và [CI của PR tại 316d763](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/50316992698/job/155209544330) đều hết thời gian chờ nút Dàn cảnh khi chạy `node tests/ui-language.browser.cjs`.
+- Sau Escape, trình soạn trả tiêu điểm về nút Sửa ở khung hình tiếp theo. Nếu bài kiểm mở điều hướng quá sớm, Enter có thể mở lại ô sửa. Đợi chính nút Sửa của thẻ vừa đóng nhận tiêu điểm trước khi chuyển bước. Giữ nguyên các phím và kỳ vọng cũ.
+- Đã mô phỏng trường hợp tiêu điểm trả về giữa lúc chọn nút điều hướng và nhấn Enter trên Chrome. Trước sửa, cả 320 và 390 px đều mở lại ô sửa rồi hết thời gian chờ Dàn cảnh. Sau sửa, cả hai đều chuyển bước được. Bộ song ngữ nguyên bản kèm điều kiện đợi tiêu điểm đạt ở 320, 390 và 1440 px. Sau review, tổng thay đổi là 9 tệp, +207/−31 dòng, tổng 238.

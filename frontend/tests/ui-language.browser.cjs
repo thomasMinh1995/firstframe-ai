@@ -267,6 +267,8 @@ async function journey(browser, width, response_language) {
       assert.match(await field.getByRole("alert").innerText(), /10.000 ký tự/);
       assert.equal(await content.inputValue(),savedText);
       await content.press("Escape");
+      // Escape restores focus on the next frame, before Enter can open mobile navigation.
+      await field.locator(".story-edit-button:focus").waitFor();
     } else await switchTo("vi");
   }
   assert.deepEqual(mock.projects,[p]);
