@@ -95,7 +95,7 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
   const script = project.screenplay;
   const scriptId = script?.id;
   const sceneStorageKey = `firstframe-screenplay-scene:${project.id}:${scriptId}`;
-  const comparison = script && screenplaySourceChanges(project, script);
+  const comparison = script && screenplaySourceChanges(project, script, language);
   const fallbackComparison = comparison && !comparison.changes.length && !sourceDirty && project.screenplay_source_is_current === false;
   const uncertain = sent !== null && script?.id !== sent && !project.screenplay_versions?.some(v=>v.screenplay.id===sent);
   const scene = selected?.scriptId===script?.id ? script?.scenes.find(s=>s.id===selected?.sceneId) : undefined;
@@ -126,7 +126,7 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
   }
   function sourceLink(id:string) {
     if (!script || !scene) return null;
-    const target = screenplaySourceTarget(project, script, id);
+    const target = screenplaySourceTarget(project, script, id, language);
     if (target?.kind === "brief" && target.id.startsWith("answer-") && sourceDirty) return null;
     return target && <button type="button" className="secondary" onClick={() => openSource(scene.id, target)}>{target.label}</button>;
   }
