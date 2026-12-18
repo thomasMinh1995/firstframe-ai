@@ -2,6 +2,16 @@ import httpx
 import pytest
 
 
+@pytest.mark.parametrize("backend", ["vertex", "", "unknown"])
+def test_developer_probe_cannot_bypass_backend_selection(monkeypatch, backend):
+    from scripts.gemini_probe import probe
+
+    monkeypatch.setenv("GEMINI_BACKEND", backend)
+    monkeypatch.setenv("GEMINI_API_KEY", "test-only")
+    with pytest.raises(ValueError, match="GEMINI_BACKEND"):
+        probe("gemini-test", lambda *a, **kw: pytest.fail("unexpected Developer request"))
+
+
 def test_gemini_probe_checks_config_before_sending(monkeypatch):
     from scripts.gemini_probe import probe
 

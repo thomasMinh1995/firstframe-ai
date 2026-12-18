@@ -118,11 +118,23 @@ class GeminiProvider:
     @classmethod
     def from_env(cls) -> "GeminiProvider":
         load_dotenv()
-        return cls(required("GEMINI_MODEL"), required("GEMINI_API_KEY"))
+        backend = os.getenv("GEMINI_BACKEND", "developer")
+        if backend == "developer":
+            return cls(required("GEMINI_MODEL"), required("GEMINI_API_KEY"))
+        if backend == "vertex":
+            return cls(
+                required("GEMINI_MODEL"),
+                vertex=VertexTransport(os.getenv("VERTEX_PROJECT_ID", ""), os.getenv("VERTEX_LOCATION", "")),
+            )
+        raise MissingProviderConfigurationError("GEMINI_BACKEND must be developer or vertex.")
 
     @property
     def metadata(self) -> ProviderMetadata:
-        return ProviderMetadata("gemini", self._model, {"timeout_seconds": self._timeout, **self._limits})
+        parameters: dict[str, object] = {"timeout_seconds": self._timeout, **self._limits}
+        # Drafts compare the full configuration. Preserve the original Developer shape.
+        if self._vertex is not None:
+            parameters["gemini_backend"] = "vertex"
+        return ProviderMetadata("gemini", self._model, parameters)
 
     def _post(self, body: dict, timeout: float) -> httpx.Response:
         if self._vertex is not None:

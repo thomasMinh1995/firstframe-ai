@@ -26,6 +26,8 @@ Kết quả cho phép tiếp tục #347. Chưa phải phép đo A/B hay một l�
 
 ## Điều kiện và cách chạy một yêu cầu
 
+Công cụ này chỉ kiểm Gemini Developer API. Nếu biến `GEMINI_BACKEND` trong shell có giá trị khác `developer`, kể cả chuỗi rỗng, công cụ dừng trước khi gửi. Khi không đặt biến này, công cụ giữ mặc định Developer. Không dùng phép thử này để xác nhận Vertex AI.
+
 1. Xác minh quyền dùng project và Gemini API, kiểm [hạn mức thực tế](https://aistudio.google.com/rate-limit) cho đúng project và model. Ghi ID model, RPM, TPM, RPD, gói và khu vực khả dụng. Nếu thiếu quyền hoặc không có quota phù hợp, dừng tại đây.
 2. Kiểm [giá và điều kiện dùng dữ liệu](https://ai.google.dev/gemini-api/docs/pricing) của model, [điều khoản](https://ai.google.dev/gemini-api/terms) và [nguồn thanh toán](https://aistudio.google.com/docs/billing#cloud-free-trial). Chỉ dùng tình huống bút và cửa hư cấu. Không gửi tài liệu riêng, dữ liệu người dùng hoặc đáp án A/B. Không dùng tín dụng thử VM để dự toán Gemini.
 3. Chỉ khi đã xác nhận lượt gọi miễn phí, cấp `GEMINI_API_KEY` riêng ở runtime và đặt `GEMINI_MODEL` bằng ID đã kiểm. Từ `backend/` của checkout sạch với các dependency của repo, chạy đúng một lần
