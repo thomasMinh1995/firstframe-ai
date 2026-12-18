@@ -2,7 +2,7 @@
 
 Closes #558
 
-Giai đoạn 1 · [Công việc 19](giai-doan-1.md) · `feat/bilingual-sketch-panels` → `dev` · nền thực hiện `d110bd06d18f7e66c920b15e557609183fcc4887` · sau PR 15, 16 · dự toán 350 dòng.
+Giai đoạn 1 · [Công việc 19](giai-doan-1.md) · `feat/bilingual-sketch-panels` → `dev` · nền thực hiện `9a151ada725de33aa82f13c894dde5648c18d5e1` · sau PR 15, 16 · dự toán 350 dòng.
 
 Dịch nhãn, mô tả ảnh, trạng thái giữ, đang chờ, mất tệp và khác nguồn. Mã hoá lỗi an toàn. Giữ prompt tạo ảnh và nguồn hình tách khỏi tiếng giao diện. Phạm vi chính gồm SceneSketchPanel.tsx, ScreenplaySketchPanel.tsx, api/routes/scene_sketches.py.
 
