@@ -33,6 +33,7 @@ def ai_status():
         "model": metadata.model,
     }
     if metadata.provider == "gemini":
+        status["gemini_backend"] = metadata.parameters.get("gemini_backend", "developer")
         for field in ("timeout_seconds", "max_calls", "run_output_tokens", "max_output_tokens"):
             status[field] = metadata.parameters[field]
     return status
