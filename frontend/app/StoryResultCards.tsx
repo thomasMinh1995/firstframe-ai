@@ -153,7 +153,7 @@ export function StoryFeedback({ evaluation, uiLanguage, onChoose, onTarget, sour
               <details><summary>{feedbackText("Xem nguồn đối chiếu")}</summary>
                 {note.decision_question && <p>{note.decision_question}</p>}
                 <p className="preserve-lines">{note.decision_quote}</p>
-                {note.targets.map(target => <blockquote key={target.target_id} className="preserve-lines">{target.quote}</blockquote>)}
+                {note.targets.map(target => <blockquote lang="" key={target.target_id} className="preserve-lines">{target.quote}</blockquote>)}
                 <p>{feedbackText("Trích dẫn đúng chữ chưa chứng minh nhận xét đúng nghĩa. Bạn có thể giữ bản hiện tại.")}</p>
               </details>
               {onTarget && targets && !selectionDisabled ? <div>
@@ -167,11 +167,11 @@ export function StoryFeedback({ evaluation, uiLanguage, onChoose, onTarget, sour
         </section>)}
         </> : <>
         <SectionList title={copy.weaknesses} items={shaped.weaknesses} emptyText={copy.emptyWeaknesses}
-          onChoose={onChoose && (index => onChoose(weaknesses[index]))}
+          uiLanguage={uiLanguage} onChoose={onChoose && (index => onChoose(weaknesses[index]))}
           selectedIndex={weaknesses.findIndex(item => item.criterion_id === selectedCriterion)}
           selectionDisabled={selectionDisabled} />
         <SectionList title={copy.suggestions} items={shaped.suggestions} emptyText={copy.emptySuggestions}
-          onChoose={onChoose && (index => onChoose(suggestions[index]))}
+          uiLanguage={uiLanguage} onChoose={onChoose && (index => onChoose(suggestions[index]))}
           selectedIndex={suggestions.findIndex(item => item.criterion_id === selectedCriterion)}
           selectionDisabled={selectionDisabled} />
         </>}
@@ -314,6 +314,7 @@ function SectionList({
   title,
   items,
   emptyText,
+  uiLanguage = "vi",
   onChoose,
   selectedIndex,
   selectionDisabled,
@@ -321,10 +322,12 @@ function SectionList({
   title: string;
   items: string[];
   emptyText: string;
+  uiLanguage?: UiLanguage;
   onChoose?: (index: number) => void;
   selectedIndex?: number;
   selectionDisabled?: boolean;
 }) {
+  const chooseText = labelsFor(feedbackCopy, uiLanguage);
   return (
     <section className="list-section">
       <h3>{title}</h3>
@@ -333,9 +336,9 @@ function SectionList({
           {items.map((item, index) => (
             <li key={index}><span className="preserve-lines">{item}</span>
               {onChoose && <button type="button" className="secondary feedback-choice"
-                aria-label={`Chọn ${title.toLowerCase()} ${index + 1} để tự sửa`}
+                aria-label={chooseText("Chọn {0} {1} để tự sửa", title.toLowerCase(), index + 1)}
                 aria-pressed={selectedIndex === index} disabled={selectionDisabled}
-                onClick={() => onChoose(index)}>Xem cạnh bản thảo</button>}
+                onClick={() => onChoose(index)}>{chooseText("Xem cạnh bản thảo")}</button>}
             </li>
           ))}
         </ul>

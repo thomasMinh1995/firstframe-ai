@@ -1,4 +1,5 @@
 export const toolsCopy = {
+  "FirstFrame · Demo local": "FirstFrame · Local demo",
   "Story plan": "Story plan",
   "Về không gian viết": "Back to workspace",
   "Công cụ": "Tools",

@@ -42,6 +42,12 @@ async function check(browser, width) {
   assert.doesNotMatch(await page.locator("main").innerText(),/Sit down and have some with me/);
   await select.selectOption("vi");
   await page.waitForFunction(()=>document.documentElement.lang==="vi");
+  await page.route("**/api/demo/scenarios**",route=>route.fulfill({json:[],headers:{"access-control-allow-origin":"*"}}));
+  await page.goto(new URL("/demo",url).href);
+  await page.locator(".empty-project").waitFor();
+  await select.selectOption("en");
+  assert.equal(await page.locator(".eyebrow").innerText().then(t=>t.toLowerCase()),"firstframe · local demo");
+  await select.selectOption("vi");
   assert.deepEqual(errors,[]);
   await page.goto(new URL("/tools",url).href);
   await select.selectOption("en");
@@ -83,6 +89,11 @@ async function workspace(browser, width) {
   assert.equal(await page.locator('[data-tour="new-project"]').textContent(),"New project");
   assert.equal(await page.locator("#workspace-idea").textContent(),"Story idea");
   assert.equal(await page.getByRole("combobox",{name:"Writing language"}).count(),1);
+  const about = page.getByRole("button",{name:"About writing language"});
+  await about.press("Space");
+  assert.match(await page.locator("#writing-help").innerText(),/Existing outlines/);
+  await about.press("Enter");
+  assert.ok(await page.locator("#writing-help").isHidden());
   assert.equal(await page.locator("#response-language").inputValue(),"vi");
   assert.equal(await page.locator("#response-language option:checked").textContent(),"Vietnamese");
   assert.ok(await page.locator("#response-language").evaluate(el=>
@@ -177,10 +188,140 @@ async function practice(browser, width) {
   } finally { await close(); }
 }
 
+async function journey(browser, width, response_language) {
+  const data = require("../../docs/evaluations/m3-scene-review-qwen7b-2026-10-27/inputs.json")[0].project;
+  const p = {...structuredClone(data), response_language, analysis:analysis(), title:"Chiều ở bến xe {0}"};
+  const {page,mock,close} = await setup(browser,{projects:[p],viewport:{width,height:900}});
+  const ui = page.locator("#ui-language");
+  const status = page.locator('#response-language');
+  const before = page.url();
+  const switchTo = async language => {
+    await ui.selectOption(language);
+    await page.waitForFunction(l=>document.documentElement.lang===l,language);
+    assert.equal(await status.inputValue(), response_language);
+    assert.equal(page.url(),before);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),page.url() + " overflow");
+  };
+  const stages = ["idea","choices","draft","outline","script","export"];
+  const labels = ["Story idea","Clarify","Story plan","Scene outline","Write & revise","Read & export"];
+  for (const [index,stage] of stages.entries()) {
+    if (width<=760) await page.locator('.workspace-mobile-toggle').press("Enter");
+    const target = "#workspace-" + stage;
+    await page.locator('button[aria-controls="'+target.slice(1)+'"]').click();
+    const heading = page.locator(target);
+    await heading.waitFor();
+    if (stage==="idea") await page.locator("#idea").evaluate(n=>n.setSelectionRange(1,5));
+    await switchTo("en");
+    assert.equal(await heading.textContent(), labels[index]);
+    assert.equal(await page.locator("#workspace-history").textContent(),"Saved versions");
+    if (stage==="idea") assert.deepEqual(await page.locator("#idea").evaluate(n=>[n.selectionStart,n.selectionEnd]),[1,5]);
+    if (stage==="draft") {
+      const field=page.locator('[data-revision-target="section-1"]');
+      await field.locator(".story-edit-button").click();
+      const content=field.locator("textarea");
+      const savedText=await content.inputValue();
+      // Native typing is capped. Exercise the second guard, also used by undo after a sibling grows.
+      await content.evaluate(el=>{
+        const set=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set;
+        set.call(el, "x".repeat(el.maxLength+1));
+        el.dispatchEvent(new Event("input",{bubbles:true}));
+      });
+      assert.match(await field.getByRole("alert").innerText(), /10,000 characters/);
+      await switchTo("vi");
+      assert.match(await field.getByRole("alert").innerText(), /10.000 ký tự/);
+      assert.equal(await content.inputValue(),savedText);
+      await content.press("Escape");
+    } else await switchTo("vi");
+  }
+  assert.deepEqual(mock.projects,[p]);
+  await ui.selectOption("en");
+  await page.goto(new URL("/library?project="+p.id,url).href);
+  await page.locator(".library-scene").first().waitFor();
+  const script = page.locator(".library-script-text .script-copy").first();
+  const original = await script.textContent();
+  assert.ok(original.length);
+  assert.equal(await script.getAttribute("lang"),"");
+  assert.equal(await ui.inputValue(),"en");
+  assert.equal(await page.title(),"FirstFrame AI · Writing workspace");
+  await ui.selectOption("vi");
+  assert.equal(await script.textContent(),original);
+  assert.equal(mock.calls.filter(call=>call.method!=="GET").length,0);
+  await close();
+}
+
+async function disabled(browser) {
+  const p = {...project(),response_language:"en"};
+  const {page,context,mock,close} = await setup(browser,{projects:[p]});
+  await context.addCookies([{name:"ff_ui_language",value:"en",url}]);
+  const response = await page.reload();
+  await page.locator("#response-language").waitFor({state:"attached"});
+  assert.match(await response.text(), /<html[^>]*lang="vi"/);
+  assert.equal(await page.locator("#ui-language").count(),0);
+  assert.equal(await page.locator("#response-language").inputValue(),"en");
+  assert.equal((await context.cookies()).find(c=>c.name==="ff_ui_language")?.value,"en");
+  assert.equal(mock.calls.filter(call=>call.method!=="GET").length,0);
+  await close();
+  console.log("PASS disabled build keeps the UI cookie and the project's writing language");
+}
+
+async function recovery(browser) {
+  const p = {...project(),response_language:"auto",idea:"Huy\nMẹ {0}"};
+  const {page,mock,close} = await setup(browser,{projects:[p],viewport:{width:320,height:740}});
+  let posts=0;
+  await page.route("**/api/projects/*/clarify/stream**",route=>{
+    if (route.request().method()!=="POST") return route.fallback();
+    posts++;
+    return route.fulfill({contentType:"application/x-ndjson",headers:{"access-control-allow-origin":"*"},
+      body:JSON.stringify({type:"error",code:"response_language_required",detail:"Hãy chọn tiếng."})+"\n"});
+  });
+  const trigger=page.locator('[data-tour-action="analyze"]');
+  await reveal(page,trigger);
+  await trigger.press("Enter");
+  const problem=page.locator("#workspace-error");
+  await problem.waitFor();
+  await page.locator("#ui-language").selectOption("en");
+  assert.match(await problem.innerText(), /Choose a writing language/);
+  await page.getByRole("button",{name:"Choose a writing language",exact:true}).press("Enter");
+  const choice=page.locator("#response-language");
+  await page.waitForFunction(()=>document.activeElement?.id==="response-language");
+  assert.equal(await choice.inputValue(),"auto");
+  assert.equal(mock.calls.filter(call=>call.method!=="GET").length,0);
+  const saved=page.waitForResponse(res=>res.request().method()==="PUT");
+  await choice.selectOption("vi");
+  await saved;
+  await page.locator("#ui-language").selectOption("vi");
+  assert.equal(await page.locator("#idea").inputValue(),p.idea);
+  assert.equal(await choice.inputValue(),"vi");
+  assert.equal(mock.calls.filter(call=>call.method!=="GET").length,1);
+  assert.equal(mock.projects[0].response_language,"vi");
+  assert.equal(posts,1);
+  await close();
+}
+
+async function preferences(browser) {
+  const context = await browser.newContext();
+  await context.addCookies([{name:"ff_ui_language",value:"fr",url}]);
+  const page = await context.newPage();
+  await page.addInitScript(()=>Object.defineProperty(document,"cookie",{
+    get:()=>"",set:()=>{throw Error("denied")}
+  }));
+  const response = await page.goto(url);
+  assert.match(await response.text(), /<html[^>]*lang="vi"/);
+  await page.locator("#ui-language").selectOption("en");
+  await page.locator(".language-warning").filter({hasText:/only/}).waitFor();
+  await page.reload();
+  assert.equal(await page.locator("#ui-language").inputValue(),"vi");
+  await context.close();
+}
+
 (async()=>{
   const browser=await chromium.launch({channel:"chrome"});
   try {
+    if (process.argv.includes("--disabled")) {await disabled(browser);return}
     for (const width of [320,390,1440]) {await check(browser,width); await workspace(browser,width); await practice(browser,width)}
+    await preferences(browser);
+    await recovery(browser);
+    for (const [width,language] of [[320,"auto"],[390,"en"],[1440,"vi"]]) await journey(browser,width,language);
     console.log("PASS independent SSR, keyboard, in-place switching, persistence at 320/390/1440");
   } finally {await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});

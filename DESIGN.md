@@ -13,7 +13,7 @@ FirstFrame giúp người viết Việt Nam phát triển trải nghiệm của 
 
 | Nhãn điều hướng hiện tại | Nội dung xuất hiện trước |
 | --- | --- |
-| **Chất liệu** | Ô **Khoảnh khắc, kỷ niệm hoặc tình huống của bạn** và một ví dụ cụ thể. Đặt giới hạn, tên dự án và ngôn ngữ ở phần sau. |
+| **Chất liệu** | Ô **Khoảnh khắc, kỷ niệm hoặc tình huống của bạn** và một ví dụ cụ thể. Khi bật bộ chọn, đặt ngôn ngữ sáng tác ngay trước ô ý tưởng. Đặt giới hạn và tên dự án ở phần sau. |
 | **Làm rõ** | Điều FirstFrame đã hiểu, rồi tới các câu tác giả có thể quyết định. |
 | **Story plan** | Tóm tắt và các mốc **Mở đầu**, **Phần giữa**, **Kết thúc**. |
 | **Dàn cảnh** | Danh sách cảnh. Khi bắt đầu, hiện bộ chọn **Story plan nguồn**. |
@@ -21,6 +21,13 @@ FirstFrame giúp người viết Việt Nam phát triển trải nghiệm của 
 | **Đọc & xuất** | Bộ chọn phiên bản và toàn văn bản đã lưu. Đặt xác nhận xuất sau nội dung đọc. |
 
 Dùng cùng tên bước trong điều hướng, tiêu đề và hướng dẫn. Gọi đúng nhãn thao tác, ví dụ **Tạo khung truyện**, **Story plan nguồn** và **Đọc & xuất PDF**.
+
+## Giao diện và ngôn ngữ sáng tác
+
+- Bộ chọn trên đầu trang có hai lựa chọn **Tiếng Việt** và **English**, luôn dùng được khi AI đang chạy. Mỗi màn hình có một bộ chọn. Đổi tại chỗ, giữ nguyên vị trí viết, dự án và yêu cầu đang chạy.
+- Trong **Chất liệu**, giữ `#response-language` cho ngôn ngữ sáng tác. Nút trợ giúp giải thích phạm vi cho dàn cảnh cũ. Giữ phím Tab từ ý tưởng đến nút làm rõ. Không suy ra tiếng của trích dẫn hoặc lời thoại từ giao diện.
+- Dùng nhãn Việt theo nhóm tính năng trong `*Copy.ts`, kèm giá trị Anh và cùng tham số đánh số. Dùng `useLabels` trong thành phần client và `labelsFor` trong hàm thuần. Chỉ dịch văn bản hệ thống. Không dùng nội dung tác giả làm khoá. Lưu mã lỗi, định dạng lại khi hiển thị.
+- Kiểm danh mục bằng `pnpm test`. Chạy `node tests/ui-language.browser.cjs` với bản bật và thêm `--disabled` với bản tắt. Chỉ dùng server QA local và Playwright. Đặt `TOUR_TEST_URL` theo cổng thử.
 
 ## Điều hướng và quản lý dự án
 
