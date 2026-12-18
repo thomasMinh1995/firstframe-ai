@@ -1,4 +1,5 @@
 "use client";
+import { libraryCopy } from "./libraryCopy";
 import { operationCopy } from "./operationCopy";
 import { feedbackCopy } from "./feedbackCopy";
 import { planCopy } from "./planCopy";
@@ -46,7 +47,7 @@ import { guideFacts } from "./guideRules";
 import { applyProgress, progressCopy, type OperationStep } from "./progressState";
 import { storyPlanActionLabel, workspaceFallbackStage, workspaceNextStep, stepsFor } from "./workspaceToolState";
 import { feedbackGuidance, sectionNames } from "./storyLabels";
-import { writingLanguageNames, responseLanguageLabels, type ResponseLanguage } from "./language";
+import { formatUiTime, writingLanguageNames, responseLanguageLabels, type ResponseLanguage } from "./language";
 import type { EvaluationFinding, RevisionNote } from "./apiClient";
 import {
   editableProject, listProjects, projectRequest, streamProjectOperation,
@@ -54,6 +55,7 @@ import {
 } from "./projectsApi";
 
 export default function Workspace({ library = false }: { library?: boolean }) {
+  const libraryText = useLabels(libraryCopy);
   const operationText = useLabels(operationCopy);
   const feedbackText = useLabels(feedbackCopy);
   const planText = useLabels(planCopy);
@@ -1121,12 +1123,12 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               const next=await persist();if(!next)return;
               accept(await projectRequest(`/${next.id}/screenplay-versions/${id}/restore`,"POST",{revision:next.revision}));
             })}/>
-            <details className="workspace-library"><summary>Story plan và dàn cảnh đã giữ</summary>
+            <details className="workspace-library"><summary>{libraryText("Story plan và dàn cảnh đã giữ")}</summary>
               <SceneHistory project={saved??project} onRestore={id=>void run("Đang khôi phục dàn cảnh…",async()=>{
                 const next=await persist();if(!next)return;
                 accept(await projectRequest(`/${next.id}/scene-versions/${id}/restore`,"POST",{revision:next.revision}));
               })}/>
-              {[...(saved??project).versions].reverse().map(v=><details key={v.id}><summary>{v.draft.title} · {new Date(v.created_at).toLocaleString("vi-VN")}</summary><p>{v.draft.logline}</p>{v.draft.sections.map((part,i)=><p key={i}>{part.title}: {part.content}</p>)}</details>)}
+              {[...(saved??project).versions].reverse().map(v=><details key={v.id}><summary>{v.draft.title} · {formatUiTime(v.created_at, language)}</summary><p>{v.draft.logline}</p>{v.draft.sections.map((part,i)=><p key={i}>{part.title}: {part.content}</p>)}</details>)}
             </details>
           </section>
         </fieldset>}
@@ -1143,8 +1145,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             return version;
           }}
           outline={<>
-            <section className="panel"><h3>Dàn cảnh đang lưu</h3>
-              {project.scene_outline ? <SavedOutline outline={project.scene_outline} /> : <p>Chưa có dàn cảnh đã lưu.</p>}
+            <section className="panel"><h3>{libraryText("Dàn cảnh đang lưu")}</h3>
+              {project.scene_outline ? <SavedOutline outline={project.scene_outline} /> : <p>{libraryText("Chưa có dàn cảnh đã lưu.")}</p>}
             </section>
         <SceneHistory project={project} onRestore={id => void run("Đang khôi phục dàn cảnh…", async () => {
           const next = await persist(); if (!next) return;
@@ -1152,30 +1154,29 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         })} />
           </>}
           storyPlan={<>
-            <section className="panel"><h3>Story plan đang lưu</h3>
+            <section className="panel"><h3>{libraryText("Story plan đang lưu")}</h3>
               {project.draft ? <><h4>{project.draft.title}</h4><p className="preserve-lines">{project.draft.logline}</p>
                 {project.draft.sections.map((section, i) => <div key={i}><h4>{sectionLabels[section.title] ?? section.title}</h4><p className="preserve-lines">{section.content}</p></div>)}
-              </> : <p>Chưa có Story plan đã lưu.</p>}
+              </> : <p>{libraryText("Chưa có Story plan đã lưu.")}</p>}
             </section>
         {proposals}
         {!!project.clarification_history.length && <section className="panel version-history">
-          <h2>Các lựa chọn trước đây</h2>
-          <p>Bạn có thể tham khảo và chép lại câu trả lời phù hợp. Các lựa chọn này không tự áp dụng cho ý tưởng mới.</p>
+          <h2>{libraryText("Các lựa chọn trước đây")}</h2>
+          <p>{libraryText("Bạn có thể tham khảo và chép lại câu trả lời phù hợp. Các lựa chọn này không tự áp dụng cho ý tưởng mới.")}</p>
           {[...project.clarification_history].reverse().map((version) => <details key={version.id}>
-            <summary>{new Date(version.created_at).toLocaleString("vi-VN")} · {version.idea}</summary>
+            <summary>{formatUiTime(version.created_at, language)} · {version.idea}</summary>
             <PastAnswers questions={version.questions} answers={version.answers} />
           </details>)}
         </section>}
         {!!project.versions.length && <section className="panel version-history">
-          <h2>Các phiên bản đã giữ</h2>
-          <p>Khôi phục chỉ thay bản phát triển; ý tưởng và câu trả lời hiện tại được giữ.
-            Nhận phản hồi mới sau khi khôi phục.</p>
+          <h2>{libraryText("Các phiên bản đã giữ")}</h2>
+          <p>{libraryText("Khôi phục chỉ thay bản phát triển; ý tưởng và câu trả lời hiện tại được giữ. Nhận phản hồi mới sau khi khôi phục.")}</p>
           {[...project.versions].reverse().map((version, index) => <details key={version.id}>
-            <summary>Bản {project.versions.length - index} · {new Date(version.created_at).toLocaleString("vi-VN")}
-              {version.feedback ? " · Có phản hồi" : " · Bản lưu trước khi tạo lại"}</summary>
+            <summary>{libraryText("Bản")} {project.versions.length - index} · {formatUiTime(version.created_at, language)}
+              {version.feedback ? (" " + libraryText("· Có phản hồi")) : (" " + libraryText("· Bản lưu trước khi tạo lại"))}</summary>
             <p className="preserve-lines">{version.draft.title}{"\n"}{version.draft.logline}</p>
-            <p className="preserve-lines">Ý tưởng của bản này: {version.idea}</p>
-            <p>Ngôn ngữ đầu ra: {responseLanguageLabels[version.response_language ?? "auto"]}</p>
+            <p className="preserve-lines">{libraryText("Ý tưởng của bản này:")} {version.idea}</p>
+            <p>{libraryText("Ngôn ngữ đầu ra:")} {(en ? writingLanguageNames : responseLanguageLabels)[version.response_language ?? "auto"]}</p>
             <PastAnswers questions={version.questions} answers={version.answers} />
             {version.draft.sections.map((section, i) => <div key={i}>
               <h3>{sectionLabels[section.title] ?? section.title}</h3>
@@ -1193,7 +1194,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               }));
               setSelectedFeedback(null);
               setNotice("Đã dùng lại nội dung bản phát triển. Các phiên bản trước vẫn được giữ.");
-            })}>Dùng lại bản phát triển này</button>
+            })}>{libraryText("Dùng lại bản phát triển này")}</button>
           </details>)}
         </section>}
           </>}

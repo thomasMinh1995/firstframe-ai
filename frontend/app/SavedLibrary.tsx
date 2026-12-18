@@ -1,5 +1,8 @@
 "use client";
 
+import { libraryCopy } from "./libraryCopy";
+import { outlineCopy } from "./outlineCopy";
+import { useLabels, useUiLanguage } from "./UiLanguage";
 import {useEffect, useId, useRef, useState, type ReactNode} from "react";
 import {createPortal} from "react-dom";
 import type {Project} from "./projectsApi";
@@ -16,6 +19,8 @@ export function SavedLibrary({project, busy, outline, storyPlan, initialScreenpl
   project: Project; busy: boolean; outline: ReactNode; storyPlan: ReactNode;
   onRestoreScreenplay: (id: string) => Promise<number | null>;
 }) {
+  const libraryText = useLabels(libraryCopy);
+  const language = useUiLanguage();
   const versions = screenplayVersions(project);
   const requestedVersion = versions.find(version => version.id === initialScreenplayVersion);
   const initialVersionId = requestedVersion?.id ?? "current";
@@ -24,7 +29,7 @@ export function SavedLibrary({project, busy, outline, storyPlan, initialScreenpl
   const [versionId, setVersionId] = useState(initialVersionId);
   const [restoredVersion, setRestoredVersion] = useState<number | null>(null);
   const [sourceId, setSourceId] = useState<string | null>(firstSceneId);
-  const [preview, setPreview] = useState<{sketch: SceneSketch; heading: string; trigger: HTMLButtonElement} | null>(null);
+  const [preview, setPreview] = useState<{sketch: SceneSketch; number: number; trigger: HTMLButtonElement} | null>(null);
   const sourceClose = useRef<HTMLButtonElement>(null);
   const restoreNotice = useRef<HTMLParagraphElement>(null);
   const documentHeading = useRef<HTMLDivElement>(null);
@@ -87,80 +92,80 @@ export function SavedLibrary({project, busy, outline, storyPlan, initialScreenpl
       close?.focus({preventScroll:true});
     });
   }
-  return <fieldset className="workspace-library saved-library" disabled={busy} aria-label="Quản lý bản đã lưu">
-    <header className="library-heading"><h2>Bản đã lưu</h2><p>{project.title}</p></header>
-    <nav className="library-tabs" aria-label="Loại nội dung đã lưu">
-      {([["script","Kịch bản"],["outline","Dàn cảnh"],["plan","Story plan"]] as const).map(([id,label]) =>
+  return <fieldset className="workspace-library saved-library" disabled={busy} aria-label={libraryText("Quản lý bản đã lưu")}>
+    <header className="library-heading"><h2>{libraryText("Bản đã lưu")}</h2><p>{project.title}</p></header>
+    <nav className="library-tabs" aria-label={libraryText("Loại nội dung đã lưu")}>
+      {([["script",libraryText("Kịch bản")],["outline",libraryText("Dàn cảnh")],["plan","Story plan"]] as const).map(([id,label]) =>
         <button key={id} type="button" aria-pressed={tab===id} onClick={() => {setTab(id); setPreview(null); setRestoredVersion(null);}}>{label}</button>)}
     </nav>
     {tab === "script" && (selected && script ? <div className="library-layout">
-      <aside className="library-versions" aria-label="Các phiên bản kịch bản">
+      <aside className="library-versions" aria-label={libraryText("Các phiên bản kịch bản")}>
         <div className="library-version-select">
           <ScreenplayVersionSelect versions={versions} selectedId={selected.id} onChange={chooseVersion} infoId={versionInfoId} />
         </div>
         <div className="library-version-buttons">
-          <p className="library-overline">Phiên bản kịch bản</p>
+          <p className="library-overline">{libraryText("Phiên bản kịch bản")}</p>
           {versions.map(version => <button type="button" key={version.id} aria-pressed={selected.id===version.id}
             onClick={() => chooseVersion(version.id)}>
-            <strong>Phiên bản {version.screenplay.version}</strong>
-            <small>{screenplayVersionKind(version.id)}</small>
-            {version.id !== "current" && <small><time dateTime={version.created_at}>{formatScreenplayVersionTime(version.created_at)}</time></small>}
-            <small>{version.screenplay.scenes.length} cảnh</small>
+            <strong>{libraryText("Phiên bản")} {version.screenplay.version}</strong>
+            <small>{libraryText(screenplayVersionKind(version.id))}</small>
+            {version.id !== "current" && <small><time dateTime={version.created_at}>{formatScreenplayVersionTime(version.created_at,language)}</time></small>}
+            <small>{version.screenplay.scenes.length} {libraryText("cảnh")}</small>
           </button>)}
         </div>
       </aside>
-      <section className="library-document" aria-label="Nội dung kịch bản đã lưu">
+      <section className="library-document" aria-label={libraryText("Nội dung kịch bản đã lưu")}>
         <div className="library-document-heading" ref={documentHeading} tabIndex={-1} aria-describedby={versionInfoId}>
           <ScreenplayVersionInfo id={versionInfoId} version={selected} />
-          <span className="library-tag">Chỉ đọc</span>
+          <span className="library-tag">{libraryText("Chỉ đọc")}</span>
         </div>
         {confirmedVersion !== null && <p ref={restoreNotice} className="library-restore-notice" role="status" tabIndex={-1}>
-          Đã khôi phục kịch bản. Bản hiện tại · <strong>Phiên bản {confirmedVersion}.</strong>
+          {libraryText("Đã khôi phục kịch bản. Bản hiện tại ·")} <strong>{libraryText("Phiên bản")} {confirmedVersion}.</strong>
         </p>}
-        {!script.scenes.length && <p className="library-empty">Kịch bản này chưa có cảnh.</p>}
+        {!script.scenes.length && <p className="library-empty">{libraryText("Kịch bản này chưa có cảnh.")}</p>}
         <div className={`library-reading-layout${source ? " has-source" : ""}`}>
           <div className="library-scenes">{script.scenes.map((scene,index) => {
             const image = images[scene.source_scene_id];
             const hasSource = script.source_outline.scenes.some(item => item.id === scene.source_scene_id);
             return <article className={`library-scene${sourceId === scene.id ? " is-selected" : ""}`} key={scene.id} data-library-scene={scene.id}>
               <div className="library-script-text">
-                <span className="library-scene-kicker">CẢNH {String(index+1).padStart(2,"0")}</span>
-                <h4 className="script-heading">{scene.heading.trim() || "Cảnh chưa có tiêu đề"}</h4>
-                {!scene.blocks.length && <span className="script-copy">Cảnh chưa viết.</span>}
+                <span className="library-scene-kicker">{libraryText("CẢNH")} {String(index+1).padStart(2,"0")}</span>
+                <h4 className="script-heading">{scene.heading.trim() || libraryText("Cảnh chưa có tiêu đề")}</h4>
+                {!scene.blocks.length && <span className="script-copy">{libraryText("Cảnh chưa viết.")}</span>}
                 {scene.blocks.map(block => <ScreenplayBlockText key={block.id} block={block}/>)}
               </div>
-              <figure className="library-attachment" aria-label={`Hình đính kèm cảnh ${index+1}`}>
-                {image?.matches ? <button type="button" className="library-image-button" aria-label={`Xem hình phác cảnh ${index+1}`}
-                  onClick={event => setPreview({sketch:image.sketch,heading:`Hình phác · Cảnh ${index+1}`,trigger:event.currentTarget})}>
-                  <SketchImage key={image.sketch.asset_id} projectId={project.id} sketchId={image.sketch.id} alt={`Hình dàn cảnh đính kèm cảnh ${index+1}: ${scene.heading}`} />
-                </button> : <div className="library-image-empty" aria-label={`Chưa có hình phù hợp cho cảnh ${index+1}`}>Chưa có hình đính kèm</div>}
-                <figcaption>{image?.matches && <span>Hình dàn cảnh đính kèm</span>}<span>{image?.matches ? `Dàn cảnh nguồn · phiên bản ${image.sketch.source_outline.version}`
-                  : image ? "Ảnh đang chọn khác nguồn của kịch bản này." : "Chọn hình cho cảnh tại phần Dàn cảnh."}</span></figcaption>
+              <figure className="library-attachment" aria-label={libraryText("Hình đính kèm cảnh {0}", index+1)}>
+                {image?.matches ? <button type="button" className="library-image-button" aria-label={libraryText("Xem hình phác cảnh {0}", index+1)}
+                  onClick={event => setPreview({sketch:image.sketch,number:index+1,trigger:event.currentTarget})}>
+                  <SketchImage key={image.sketch.asset_id} projectId={project.id} sketchId={image.sketch.id} alt={libraryText("Hình dàn cảnh đính kèm cảnh {0}: {1}", index+1, scene.heading)} />
+                </button> : <div className="library-image-empty" aria-label={libraryText("Chưa có hình phù hợp cho cảnh {0}", index+1)}>{libraryText("Chưa có hình đính kèm")}</div>}
+                <figcaption>{image?.matches && <span>{libraryText("Hình dàn cảnh đính kèm")}</span>}<span>{image?.matches ? libraryText("Dàn cảnh nguồn · phiên bản {0}", image.sketch.source_outline.version)
+                  : image ? libraryText("Ảnh đang chọn khác nguồn của kịch bản này.") : libraryText("Chọn hình cho cảnh tại phần Dàn cảnh.")}</span></figcaption>
               </figure>
-              <div className="library-scene-footer"><span>Dàn cảnh nguồn · bản {script.source_outline.version}</span>
+              <div className="library-scene-footer"><span>{libraryText("Dàn cảnh nguồn · bản")} {script.source_outline.version}</span>
                 {hasSource && <button type="button" className="library-link library-source-trigger"
                   ref={node => {if(node)sourceTriggers.current.set(scene.id,node);else sourceTriggers.current.delete(scene.id);}}
-                  aria-label={`Xem dàn cảnh nguồn của cảnh ${index+1}: ${scene.heading || "Chưa có tiêu đề"}`}
+                  aria-label={libraryText("Xem dàn cảnh nguồn của cảnh {0}: {1}", index+1, scene.heading || libraryText("Chưa có tiêu đề"))}
                   aria-expanded={sourceId===scene.id} onClick={event => openSource(scene.id, event.currentTarget)}>
-                  Xem dàn cảnh nguồn
+                  {libraryText("Xem dàn cảnh nguồn")}
                 </button>}
               </div>
               {sourceId===scene.id && source && <div className="library-mobile-source" onKeyDown={event => {if(event.key === "Escape")closeSource();}}><SourceDetails source={source} script={script}
                 index={index} onClose={closeSource} closeRef={mobileClose} /></div>}
             </article>;
           })}</div>
-          {source && selectedScene && <aside className="library-source" aria-label="Dàn cảnh nguồn của cảnh đang chọn" onKeyDown={event => {if(event.key === "Escape")closeSource();}}>
+          {source && selectedScene && <aside className="library-source" aria-label={libraryText("Dàn cảnh nguồn của cảnh đang chọn")} onKeyDown={event => {if(event.key === "Escape")closeSource();}}>
             <SourceDetails source={source} script={script} index={script.scenes.indexOf(selectedScene)} onClose={closeSource} closeRef={sourceClose} />
           </aside>}
         </div>
-        {selected.id !== "current" && <div className="library-restore"><p>Khi khôi phục, bản hiện tại được giữ trong lịch sử. Story plan và Dàn cảnh vẫn như cũ.</p>
-          <button type="button" onClick={async () => setRestoredVersion(await onRestoreScreenplay(selected.id))}>Khôi phục kịch bản này</button></div>}
-        <p className="library-history-note">Đang đọc bản đã lưu. Đối chiếu Dàn cảnh không thay đổi nội dung hoặc khôi phục phiên bản.</p>
+        {selected.id !== "current" && <div className="library-restore"><p>{libraryText("Khi khôi phục, bản hiện tại được giữ trong lịch sử. Story plan và Dàn cảnh vẫn như cũ.")}</p>
+          <button type="button" onClick={async () => setRestoredVersion(await onRestoreScreenplay(selected.id))}>{libraryText("Khôi phục kịch bản này")}</button></div>}
+        <p className="library-history-note">{libraryText("Đang đọc bản đã lưu. Đối chiếu Dàn cảnh không thay đổi nội dung hoặc khôi phục phiên bản.")}</p>
       </section>
-    </div> : <section className="library-empty"><h3>Chưa có kịch bản đã lưu</h3><p>Bắt đầu viết từ Dàn cảnh, rồi lưu kịch bản để đọc và đối chiếu tại đây.</p>
-      <button type="button" className="library-link" onClick={() => setTab("outline")}>Xem các bản Dàn cảnh →</button></section>)}
-    {tab === "outline" && <section className="library-other" aria-label="Các bản Dàn cảnh">{outline}</section>}
-    {tab === "plan" && <section className="library-other" aria-label="Các bản Story plan">{storyPlan}</section>}
+    </div> : <section className="library-empty"><h3>{libraryText("Chưa có kịch bản đã lưu")}</h3><p>{libraryText("Bắt đầu viết từ Dàn cảnh, rồi lưu kịch bản để đọc và đối chiếu tại đây.")}</p>
+      <button type="button" className="library-link" onClick={() => setTab("outline")}>{libraryText("Xem các bản Dàn cảnh →")}</button></section>)}
+    {tab === "outline" && <section className="library-other" aria-label={libraryText("Các bản Dàn cảnh")}>{outline}</section>}
+    {tab === "plan" && <section className="library-other" aria-label={libraryText("Các bản Story plan")}>{storyPlan}</section>}
     {preview && <ImagePreview projectId={project.id} preview={preview} onClose={() => setPreview(null)} />}
   </fieldset>;
 }
@@ -168,24 +173,27 @@ export function SavedLibrary({project, busy, outline, storyPlan, initialScreenpl
 function SourceDetails({source,script,index,onClose,closeRef}: {
   source: Scene; script: Screenplay; index: number; onClose: () => void; closeRef?: React.Ref<HTMLButtonElement>;
 }) {
-  const fields: [string,string][] = [["Diễn tiến",source.action],["Không gian",[source.location,source.time].filter(Boolean).join(" · ")],
-    ["Nhân vật",source.characters],["Mục tiêu",source.goal],["Vai trò của cảnh",source.purpose],["Cảm nhận người xem",source.viewer_intent],["Điều muốn giữ",source.keep_or_avoid],
-    ...Object.entries(source.staging_choices).map(([key,value]):[string,string] => [stagingLabels[key as StagingKey],value])];
-  return <><div className="library-source-top"><span className="library-tag">Dàn cảnh nguồn</span><button type="button" className="library-icon-button" aria-label="Đóng Dàn cảnh" ref={closeRef} onClick={onClose}>×</button></div>
-    <p className="library-source-meta">Phiên bản {script.source_outline.version} · Cảnh {index+1}</p><h3>{source.title}</h3>
+  const libraryText = useLabels(libraryCopy);
+  const outlineText = useLabels(outlineCopy);
+  const fields: [string,string][] = [[libraryText("Diễn tiến"),source.action],[libraryText("Không gian"),[source.location,source.time].filter(Boolean).join(" · ")],
+    [libraryText("Nhân vật"),source.characters],[libraryText("Mục tiêu"),source.goal],[libraryText("Vai trò của cảnh"),source.purpose],[libraryText("Cảm nhận người xem"),source.viewer_intent],[libraryText("Điều muốn giữ"),source.keep_or_avoid],
+    ...Object.entries(source.staging_choices).map(([key,value]):[string,string] => [outlineText(stagingLabels[key as StagingKey]),value])];
+  return <><div className="library-source-top"><span className="library-tag">{libraryText("Dàn cảnh nguồn")}</span><button type="button" className="library-icon-button" aria-label={libraryText("Đóng Dàn cảnh")} ref={closeRef} onClick={onClose}>×</button></div>
+    <p className="library-source-meta">{libraryText("Phiên bản")} {script.source_outline.version} {libraryText("· Cảnh")} {index+1}</p><h3>{source.title}</h3>
     <dl>{fields.filter(([,value]) => value.trim()).map(([label,value]) => <div className="library-field" key={label}><dt>{label}</dt><dd className="preserve-lines">{value}</dd></div>)}</dl>
-    <p className="library-source-foot">Nguồn đi cùng bản kịch bản này.</p><button type="button" className="library-link" onClick={onClose}>← Quay lại kịch bản</button></>;
+    <p className="library-source-foot">{libraryText("Nguồn đi cùng bản kịch bản này.")}</p><button type="button" className="library-link" onClick={onClose}>{libraryText("← Quay lại kịch bản")}</button></>;
 }
 
-function ImagePreview({projectId,preview,onClose}: {projectId:string;preview:{sketch:SceneSketch;heading:string;trigger:HTMLButtonElement};onClose:()=>void}) {
+function ImagePreview({projectId,preview,onClose}: {projectId:string;preview:{sketch:SceneSketch;number:number;trigger:HTMLButtonElement};onClose:()=>void}) {
+  const libraryText = useLabels(libraryCopy);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const element=dialog.current;element?.showModal();
     return () => {element?.close();if(preview.trigger.isConnected)preview.trigger.focus({preventScroll:true});};
   }, [preview]);
-  return createPortal(<dialog ref={dialog} className="library-image-preview" aria-label={preview.heading} onCancel={event => {event.preventDefault();onClose();}}>
-    <div className="library-source-top"><h2>{preview.heading}</h2><button type="button" className="library-icon-button" aria-label="Đóng hình phác" onClick={onClose}>×</button></div>
-    <SketchImage projectId={projectId} sketchId={preview.sketch.id} alt={preview.heading} />
-    <p>Dàn cảnh nguồn · phiên bản {preview.sketch.source_outline.version}</p>
+  return createPortal(<dialog ref={dialog} className="library-image-preview" aria-label={libraryText("Hình phác · Cảnh {0}",preview.number)} onCancel={event => {event.preventDefault();onClose();}}>
+    <div className="library-source-top"><h2>{libraryText("Hình phác · Cảnh {0}",preview.number)}</h2><button type="button" className="library-icon-button" aria-label={libraryText("Đóng hình phác")} onClick={onClose}>×</button></div>
+    <SketchImage projectId={projectId} sketchId={preview.sketch.id} alt={libraryText("Hình phác · Cảnh {0}",preview.number)} />
+    <p>{libraryText("Dàn cảnh nguồn · phiên bản")} {preview.sketch.source_outline.version}</p>
   </dialog>, document.body);
 }

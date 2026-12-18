@@ -28,3 +28,8 @@ export const interfaceCopy = {
 export const writingLanguageNames: Record<ResponseLanguage, string> = {
   auto: "Detect automatically (Vietnamese / English)", vi: "Vietnamese", en: "English",
 };
+
+export function formatUiTime(value: string | Date, language: UiLanguage = "vi") {
+  const date = typeof value === "string" ? new Date(value) : value;
+  return Number.isFinite(date.getTime()) ? date.toLocaleString(language === "en" ? "en-US" : "vi-VN") : "—";
+}

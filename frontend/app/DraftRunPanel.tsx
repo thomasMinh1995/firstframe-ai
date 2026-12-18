@@ -1,4 +1,5 @@
 "use client";
+import { formatUiTime } from "./language";
 import { candidateCopy } from "./candidateCopy";
 import { UiError, problemOf, problemText, type Problem } from "./uiProblems";
 import { sourceCopy } from "./sourceCopy";
@@ -74,7 +75,7 @@ export function DraftRunPanel(props:Props){
    </label>}
    {activeRun&&<p id={createdAtId} className="draft-run-created-at" role="status">
      {createdDate&&!Number.isNaN(createdDate.getTime())
-       ?<>{candidateText("Tạo lúc")} <time dateTime={createdAt}>{createdDate.toLocaleString(language === "en" ? "en-US" : "vi-VN")}</time></>
+       ?<>{candidateText("Tạo lúc")} <time dateTime={createdAt}>{formatUiTime(createdDate, language)}</time></>
        :candidateText("Chưa có ngày giờ tạo lượt này.")}
    </p>}
    {error&&<p role="alert" className="error">{problemText(error,language)}</p>}

@@ -1,4 +1,5 @@
 "use client";
+import { formatUiTime } from "./language";
 
 import { writerCopy } from "./writerCopy";
 import { outlineCopy } from "./outlineCopy";
@@ -403,7 +404,7 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
               <summary>{writerText("Lịch sử")}</summary>
               <h3>{writerText("Bản đã giữ của cảnh")} {position+1}</h3>
               {pastScenes.map(({version:v,scene:past})=><details key={v.id}>
-                <summary>{writerText("Bản")} {v.screenplay.version} · {new Date(v.created_at).toLocaleString(language === "en" ? "en-US" : "vi-VN")}</summary>
+                <summary>{writerText("Bản")} {v.screenplay.version} · {formatUiTime(v.created_at, language)}</summary>
                 <ScreenplaySceneText scene={past}/>
               </details>)}
               {!pastScenes.length && <p>{writerText("Chưa có phiên bản trước của cảnh này.")}</p>}
