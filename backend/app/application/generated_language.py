@@ -81,7 +81,7 @@ def check_generated(target: WritingLanguage, stage: str, fields: dict[str, Itera
             if not value or (field == "dialogue" and value.strip() in locked):
                 continue
             text = QUOTES.sub(remove_quote, value)
-            if stage == "scene_generation" and field == "action":
+            if stage in {"scene_generation", "screenplay_generation"} and field == "action":
                 # Check beats separately only after excluding complete, verified quotations.
                 text = re.sub(r"(?<=[.!?])\s+", "\n", text)
             parts.extend(line for line in text.splitlines() if line.strip())

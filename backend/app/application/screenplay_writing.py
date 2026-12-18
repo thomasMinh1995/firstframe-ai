@@ -10,6 +10,8 @@ from app.api.schemas.projects import ScreenplayProposal
 from app.api.schemas.screenplays import SceneWritingResult, ScriptScene, BlockRevisionResult
 from app.api.schemas.provenance import TextProvenance
 from app.application.ai_provider import MalformedProviderResponseError, StructuredProvider, StructuredRequest
+from app.application.bilingual_story import target_code, writing_instructions
+from app.application.generated_language import QUOTES, bilingual_ai_enabled, check_generated
 from app.application.language import resolve_response_language
 from app.application.screenplay_context import (
     UNANSWERED_QUESTIONS_RULE, ScreenplayContextTooLarge, check_context_budget, request_context_size,
@@ -18,7 +20,7 @@ from app.application.scene_timing import seconds_for
 from app.application.film_duration import film_duration
 from app.application.progress import progress_step
 from app.application.provenance import scene_fields
-from app.application.short_film_beats import HAND_STOPS, check_coordination, plan_short_film_scene
+from app.application.short_film_beats import HAND_STOPS, _split_closing, check_coordination, plan_short_film_scene
 from app.application.outline_cuts import (
     action_cut_problems, action_cuts, author_texts, closing_quotes, cut_instructions, outline_cut_problem, scene_action_cuts,
     story_cut_sources,
@@ -26,7 +28,7 @@ from app.application.outline_cuts import (
 from app.application.screenplay_composition import (
     SceneSourceConflict, can_compose, cast_names, composition_request, direct_address_problem,
     preserve_continuation_actions, render_composition, required_request, speaker_addresses,
-    speaker_voices, validate_required_request,
+    sentences, speaker_voices, translation_numbers, validate_required_request,
 )
 
 PROMPT_VERSION = "screenplay-scene-v49-ordered-performance"
@@ -65,6 +67,54 @@ def compact_scene_request(request, script, position):
     return replace(request, input_text=json.dumps(data, ensure_ascii=False, separators=(",", ":")))
 
 
+def _target_request(request, language):
+    data = json.loads(request.input_text)
+    data.pop("response_language", None)
+    instructions = request.instructions
+    if language == "English":
+        instructions = "\n".join(line for line in instructions.splitlines() if not line.startswith("Vietnamese:"))
+    return replace(request, instructions=writing_instructions(language, instructions),
+                   input_text=json.dumps({"response_language": language, **data}, ensure_ascii=False, separators=(",", ":")))
+
+
+def _check_written(proposal, target, source, scene, language, position, *, additions=None, composition=None):
+    script = proposal.source_screenplay
+    context = script.source_outline.source.context
+    scoped = proposal.scope == "blocks"
+    texts = author_texts(context)
+    originals = [b for b in target.blocks if not scoped or b.id in proposal.block_ids]
+    blocks = [b for b in scene.blocks if not scoped or b.id in proposal.block_ids]
+
+    def uses_line(block, line):
+        return block.text.strip() == line or any(
+            m.group(m.lastindex) == line for m in QUOTES.finditer(block.text))
+
+    for line in closing_quotes(context):
+        if not scoped or any(uses_line(b, line) for b in originals + blocks):
+            last = position == len(script.scenes) - 1
+            uses = [b for b in scene.blocks if uses_line(b, line)]
+            if not last:
+                if uses:
+                    raise MalformedProviderResponseError("The final line belongs to the last scene.")
+                continue
+            _, locked = _split_closing(source.action, line, cast_names([source]), texts)
+            if (not scene.blocks or uses != [scene.blocks[-1]] or
+                    scene.blocks[-1].model_dump(exclude={"id"}) != locked.model_dump()):
+                raise MalformedProviderResponseError("Preserve the last line, speaker and cut.")
+
+    if additions is not None:
+        fields = additions
+    else:
+        actions = [b.text for b in blocks if b.kind == "action"]
+        if composition is not None:
+            actions = [actions[i - 1] for i in composition["translate_beat_numbers"]]
+        fields = {"action": actions, "dialogue": [b.text for b in blocks if b.kind == "dialogue"]}
+    if not scoped and scene.heading not in (target.heading, source.title):
+        fields["heading"] = [scene.heading]
+    check_generated(target_code(language), "screenplay_generation", fields, scene=position + 1,
+                    sources=[*texts, source.action, proposal.instructions, *(b.text for b in originals)])
+
+
 def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> ScreenplayProposal:
     script = proposal.source_screenplay
     target = next(s for s in script.scenes if s.id == proposal.target_scene_id)
@@ -77,14 +127,16 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
     scene_seconds = seconds_for(script, position, duration) if duration else None
     if duration and scene_seconds is None:
         raise SceneSourceConflict("Phân bổ giây khác bản dàn cảnh đã chọn. Hãy kiểm lại trước khi viết.")
+    trial = bilingual_ai_enabled()
     speakers = cast_names([source]) if language == "Vietnamese" else []
     voices = speaker_voices(proposal, speakers) if speakers else {}
     addresses = speaker_addresses(proposal, speakers, voices, use_role_defaults=False) if len(speakers) == 2 else {}
-    if duration and speakers and not scoped:
+    if duration and (speakers or trial) and not scoped:
         check_coordination(author_texts(context.context), position, source)
     turn = required_request(proposal, source, speakers, addresses) if not scoped and speakers else None
     paced = None
-    if not scoped and not turn and speakers:
+    if (not scoped and not turn and speakers
+            and not (trial and translation_numbers(sentences(source.action), language))):
         cuts = action_cuts(cut_instructions(context.context))
         locks = scene_action_cuts(cuts, position + 1, len(script.scenes))
         verified_cut = len(locks) == 1 and not action_cut_problems(script.source_outline.scenes, cuts, position + 1)
@@ -175,6 +227,8 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
         data = json.loads(request.input_text)
         data["target_scene_seconds"] = scene_seconds
         request = replace(request, input_text=json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+    if trial:
+        request = _target_request(request, language)
     compacted = False
     size, budget = request_context_size(request, provider)
     original_bytes = size
@@ -194,6 +248,8 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
         for optional, use_names in variants:
             candidate = plan_short_film_scene(proposal, source, target, position, verified_cut=verified_cut,
                                               optional=optional, named_slots=use_names)
+            if trial:
+                candidate = replace(candidate, request=_target_request(candidate.request, language))
             length, _ = request_context_size(candidate.request, provider)
             if length < size:
                 paced, request, size = candidate, candidate.request, length
@@ -228,10 +284,13 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
                         raise ValueError("Invalid replacement text/speaker")
                 validate_writing_language([r.replacement.model_dump() for r in output.replacements], request.input_text)
                 ScriptScene.model_validate(scene.model_dump())
-                if proposal.dialogue_only:
+                if trial or proposal.dialogue_only:
                     validate_preview(proposal, scene)
+                if trial:
+                    _check_written(proposal, target, source, scene, language, position)
                 return proposal.model_copy(update={"scene": scene, "status": "ready", "model": result.model,
                     "parameters": parameters})
+            additions = {"action": [], "dialogue": []} if trial and paced else None
             if paced:
                 def preserves_cut(details):
                     # Validate only additions to the locked outline, with dialogue still at its original anchors.
@@ -244,7 +303,7 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
                     return not outline_cut_problem(context.context, scenes, target=position + 1)
 
                 performance = {}
-                output = paced.render(result.output.model_dump(), preserves_cut, performance)
+                output = paced.render(result.output.model_dump(), preserves_cut, performance, new_fields=additions)
                 parameters["performance"] = performance
             elif composed:
                 output = render_composition(request.response_model.model_validate(result.output.model_dump()), beats, language, json.loads(request.input_text))
@@ -263,6 +322,9 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider) -> S
             raise MalformedProviderResponseError("Invalid single-scene screenplay", raw_output=result.raw_output) from error
         scene = ScriptScene(id=target.id, source_scene_id=target.source_scene_id, heading=output.heading,
                             blocks=[{**b.model_dump(), "id": str(uuid4())} for b in output.blocks])
+        if trial:
+            _check_written(proposal, target, source, scene, language, position, additions=additions,
+                           composition=json.loads(request.input_text) if composed else None)
         if paced:
             parameters = {**parameters, "target_scene_seconds": paced.seconds, "approved_action_count": len(paced.actions)}
         if composed:
