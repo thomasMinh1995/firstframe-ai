@@ -16,7 +16,7 @@ from app.application.film_duration import target_for, film_duration, EXPLICIT
 from app.application.workflow_tracing import draft_trace_id, milestone
 from app.application import draft_progress as progress
 from app.application.draft_run_store import DraftRunStore, active_run
-from app.application.language import resolve_response_language
+from app.application.language import resolve_writing_target
 from app.application.provenance import attribute_edits, draft_fields, scene_fields
 from app.application.project_store import ProjectConflict
 from app.application.workflow import create_provider
@@ -34,7 +34,7 @@ def providers():
 
 def brief(run):
     result = {k: v for k, v in run.items() if k not in (
-        "candidate", "original", "source_content", "calls", "config", "owner", "plan_review_result",
+        "candidate", "original", "source_content", "writing_source_key", "calls", "config", "owner", "plan_review_result",
     )}
     result.update(progress.public_progress(run))
     config = None
@@ -43,6 +43,7 @@ def brief(run):
             config = workflow.configuration(providers())
         except Exception:
             pass  # Reading saved work must remain available when AI is unconfigured.
+    result["target_language"] = progress.run_target(run, config)
     reason = progress.continuation_block(run, config)
     result.update(can_continue=reason is None, continue_block_reason=reason,
                   continue_block_message=progress.CONTINUE_MESSAGES.get(reason))
@@ -138,12 +139,12 @@ def start(project_id: str, request: Start, http_request: Request):
             if ((EXPLICIT.match(extra) and not film_duration("", [extra]))
                     or film_duration(p.idea, [*p.constraints, extra]) != target_for(p)):
                 raise HTTPException(422, "Đổi thời lượng trong Chất liệu trước khi tạo bản mới.")
-        resolve_response_language(p.idea, p.response_language)
+        target = resolve_writing_target(p.idea, p.response_language)
         check_ai_usage(http_request)
         selected = providers()
         try:
             run, created = s.create_run(project_id, request.request_id, request.revision,
-                workflow.configuration(selected), workflow.OWNER, request.revision_instructions)
+                workflow.configuration(selected), workflow.OWNER, request.revision_instructions, target_language=target)
         except ProjectConflict:
             blocking = next((r for r in s.rows(project_id) if active_run(r)), None)
             if blocking:
@@ -234,7 +235,8 @@ def resume(project_id: str, run_id: SceneId, request: Continue):
         def claim(r):
             if r["candidate_revision"] != request.candidate_revision or r["status"] not in ("needs_input", "partial", "failed", "interrupted") or r["adopted_revision"] is not None:
                 raise ProjectConflict
-            reason = progress.continuation_block(r, workflow.configuration(selected))
+            config = workflow.configuration(selected)
+            reason = progress.continuation_block(r, config)
             if reason:
                 raise HTTPException(409, progress.CONTINUE_MESSAGES[reason])
             p = ProjectResponse.model_validate(r["candidate"])
@@ -245,7 +247,8 @@ def resume(project_id: str, run_id: SceneId, request: Continue):
                     raise HTTPException(422, "Câu trả lời không khớp câu hỏi của lượt này.")
                 p.answers = request.answers
                 r["candidate"] = p.model_dump(mode="json", exclude={"writing_targets"})
-            r.update(status="running", owner=workflow.OWNER, sending=False, error=None)
+            r.update(status="running", owner=workflow.OWNER, sending=False, error=None,
+                     target_language=progress.run_target(r, config))
             r["candidate_revision"] += 1
         s = store()
         run = s.change(project_id, run_id, claim)

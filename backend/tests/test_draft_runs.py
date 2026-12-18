@@ -250,8 +250,9 @@ def test_concurrent_start_conflict_returns_the_winning_run(drafting, monkeypatch
     p = start_project(client)
     winner = str(uuid4())
     original = DraftRunStore.create_run
-    def competing(store, project_id, run_id, revision, config, owner, instructions=''):
-        original(store, project_id, winner, revision, config, owner, instructions)
+    def competing(store, project_id, run_id, revision, config, owner, instructions='', *, target_language):
+        assert target_language == 'vi'
+        original(store, project_id, winner, revision, config, owner, instructions, target_language=target_language)
         raise ProjectConflict
     monkeypatch.setattr(DraftRunStore, 'create_run', competing)
     monkeypatch.setattr(flow, 'launch', lambda *args: pytest.fail('Must not launch the losing request'))

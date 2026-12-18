@@ -91,8 +91,10 @@ async function guideSuggestions(browser, width) {
     await guide.getByRole("button",{name:"Take the 7-step tour"}).press("Enter");
     const tour = page.getByRole("dialog");
     const next = tour.getByRole("button",{name:"Next",exact:true});
+    await tour.locator("#tour-title:focus").waitFor();
     await next.press("Enter");
     await tour.getByRole("heading",{name:"Story idea",exact:true}).waitFor();
+    await tour.locator("#tour-title:focus").waitFor();
     await next.press("Enter");
     await tour.getByText("Step 3/7",{exact:true}).waitFor();
     assert.match(await tour.innerText(), /Firstframe suggestions/);
