@@ -168,7 +168,7 @@ async function checkResumeScreenplayScene() {
         await switcher.locator(':scope > summary').click();
         await picker.selectOption(first.id);
         await failedLoad;
-        await page.getByRole('alert').filter({ hasText: 'QA · Không thể mở dự án' }).waitFor();
+        await page.getByRole('alert').filter({ hasText: 'Dịch vụ tạm thời chưa sẵn sàng.' }).waitFor();
         await loaded(second.id);
         assert.equal(page.url(), switchedUrl.href);
         await checkScene(other);

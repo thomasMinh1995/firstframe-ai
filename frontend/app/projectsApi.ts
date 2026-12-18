@@ -195,10 +195,12 @@ export async function request(path: string, method = "GET", body?: unknown): Pro
   const data: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const detail = isRecord(data) ? data.detail : undefined;
+    const problem = apiProblem(response.status, data);
+    if (problem.code === "conflict" && path.endsWith("/restore")) problem.code = "restore_conflict";
     throw new ProjectRequestError(typeof detail === "string" ? detail
       : isRecord(detail) && typeof detail.message === "string" ? detail.message
       : response.status === 422 ? "Kiểm tra nội dung: tên và các phần không được trống hoặc vượt giới hạn."
-        : "Không hoàn tất được thao tác. Bản đang sửa vẫn được giữ; hãy thử lại.", response.status, detail, apiProblem(response.status, data));
+        : "Không hoàn tất được thao tác. Bản đang sửa vẫn được giữ; hãy thử lại.", response.status, detail, problem);
   }
   return data;
 }
