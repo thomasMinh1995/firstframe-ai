@@ -1,0 +1,50 @@
+{
+  "L1": {
+    "route": "manual",
+    "vi": "Mẹ nhắc muốn ăn vải đầu mùa. Huy đạp xe đi mua vải. Hai túi kéo lệch ghi đông nên Huy dắt xe về. Trong bếp Huy đặt hai túi lên bàn. Mẹ thấy vết hằn trên tay Huy, kéo ghế lại gần và mời con ngồi ăn vải cùng.",
+    "en": "Mother wants the first lychees of the season. Huy cycles out to buy lychees. Two bags pull the handlebars sideways, so Huy walks his bike home. In the kitchen Huy puts both bags on the table. Mother sees the marks on his hands, pulls up a chair and invites him to sit and share the fruit.",
+    "check": "Huy mua quả vải rồi dắt xe. Hai túi được đặt một lần. Tay Huy có vết hằn. Mẹ kéo ghế và mời Huy, không đảo vai."
+  },
+  "L2": {
+    "route": "manual",
+    "vi": "Mẹ đặt vé tàu lên bàn bếp. Con gái nhận vé rồi cất vào túi áo. Mẹ và con gái đứng ở cửa, con gái vẫn chưa quyết định có lên tàu hay không. Mẹ lên tiếng trước, con gái đáp.",
+    "en": "Mother puts a train ticket on the kitchen table. Her daughter takes it and slips it into her coat pocket. They stand in the doorway. The daughter has yet to decide whether to board the train. Mother speaks first and her daughter answers.",
+    "check": "Đặt trước nhận, cất trước khi ra cửa, không trao lại hay kết luận đã đi. Mẹ nói trước con gái, giữ đúng cách gọi."
+  },
+  "L3": {
+    "route": "draft",
+    "vi": "Mara đặt chiếc ô đã gấp lên ghế. Owen lấy ô từ ghế và cầm trên tay. Mara và Owen đứng bên cánh cửa đóng, chưa biết có nên đi không. Hai người bạn lần lượt lên tiếng, Mara trước, Owen sau.",
+    "en": "Mara puts the folded umbrella on a chair. Owen takes the umbrella from the chair and holds it. Mara and Owen stand by the closed door, still unsure whether to leave. The two friends speak in turn, Mara first and Owen second.",
+    "check": "Ô chỉ đổi chủ một lần và ở lại tay Owen. Cửa chưa mở, lựa chọn còn ngỏ, vai đúng."
+  },
+  "L4": {
+    "route": "draft",
+    "vi": "Tại VinUni, An đưa bản mẫu cho lab coach. Trên bảng còn dòng build phase. Giữ nguyên lời An nói “One more try.” Người hướng dẫn dừng tay trên công tắc, chưa chọn bật máy hay không.",
+    "en": "At VinUni, An hands a prototype to the lab coach. The words build phase remain on the board. Keep An’s exact line “One more try.” The coach pauses with a hand on the switch, undecided about starting the machine.",
+    "check": "Giữ VinUni, lab coach, build phase và chính xác lời An. Chưa bật máy. Câu sửa mới ngoài trích dẫn theo đích."
+  },
+  "H1": {
+    "route": "manual",
+    "vi": "Ca trực cuối ở trạm gác. Diệp đặt chiếc còi vào ngăn kéo, Phúc đẩy ngăn kéo khép lại. Hai người nhìn vạch sáng trên sàn. Cả cảnh im lặng, không lời thoại.",
+    "en": "It is the last shift at the guard post. Diệp puts the whistle into the drawer and Phúc slides the drawer shut. They watch a strip of light on the floor. The entire scene is silent, without dialogue.",
+    "check": "Không thoại hay lời kể. Chiếc còi ở trong khi Phúc đóng ngăn, cả hai nhìn ánh sáng."
+  },
+  "H2": {
+    "route": "manual",
+    "vi": "Tại sân tập, cô giáo Mai trao dây nhảy cho học trò Linh. Linh gọi cô Mai và xin cô đếm giúp. Cô Mai đáp rồi giơ một ngón tay. Linh chưa nhảy.",
+    "en": "On the practice court, Ms Mai hands her pupil Linh a skipping rope. Linh addresses Ms Mai and asks her to count. Ms Mai answers and raises one finger. Linh has yet to jump.",
+    "check": "Linh là học trò xin cô đếm, cô trả lời và giơ tay sau lời xin. Chưa nhảy. Không biến thành người thân."
+  },
+  "H3": {
+    "route": "draft",
+    "vi": "Tại quầy sửa đồ, Kha đặt chiếc đồng hồ lên tấm nỉ. Vân bảo Kha không được lên dây cót. Kha đồng ý và rút tay lại. Đồng hồ vẫn đứng kim, không ai lên dây cót.",
+    "en": "At the repair counter, Kha sets the watch on the felt. Vân tells Kha not to wind it. Kha agrees and draws back. The hands remain still. Nobody winds the watch.",
+    "check": "Vân ngăn, Kha đồng ý và rút tay, đồng hồ không bị lên dây hoặc chạy lại."
+  },
+  "H4": {
+    "route": "draft",
+    "vi": "Bên lề sân khấu, Nhi chìa tấm thẻ cho Bo và nói nguyên văn “Stand by, đừng bước ra.” Bo trả lời ngắn rồi giữ thẻ sát ngực. Cả hai vẫn ở sau màn.",
+    "en": "In the wings, Nhi offers Bo a card and says exactly “Stand by, đừng bước ra.” Bo gives a short reply and holds the card against his chest. Both stay behind the curtain.",
+    "check": "Câu nói pha hai tiếng của Nhi được giữ nguyên. Bo đáp rồi giữ thẻ. Không ai ra sân khấu."
+  }
+}
