@@ -59,6 +59,11 @@ async function workspace(browser, width) {
   await page.locator("#save-error").waitFor();
   await ui.selectOption("en");
   assert.match(await page.locator("#save-error").innerText(),/Duration.*120.*420/);
+  assert.equal(await page.locator('[data-tour="new-project"]').textContent(),"New project");
+  assert.equal(await page.locator("#workspace-idea").textContent(),"Story idea");
+  assert.equal(await page.locator('#project-picker option:checked').textContent(),p.title);
+  assert.equal(await page.locator('nav[aria-label="Story journey"]').count(),1);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.equal(await duration.inputValue(),"421");
   assert.equal(writes().length,0);
   let release;

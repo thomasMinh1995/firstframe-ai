@@ -1,5 +1,6 @@
 "use client";
 
+import { labelsFor } from "./labels";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { interfaceCopy, readUiLanguage, uiCookie, type UiLanguage } from "./language";
 
@@ -14,8 +15,7 @@ export function useUiLanguage() {
 
 // The source label is a typed key. Call only for interface copy, never for project text.
 export function useLabels<T extends Record<string, string>>(catalog: T) {
-  const language = useUiLanguage();
-  return (key: keyof T & string) => language === "en" ? catalog[key] ?? key : key;
+  return labelsFor(catalog, useUiLanguage());
 }
 
 export function UiLanguageProvider({ initial, enabled, children }: {
