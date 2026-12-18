@@ -73,8 +73,9 @@ async function workspace(browser, width) {
   assert.equal(writes().length,0);
   let release;
   mock.holdSave = new Promise(resolve=>{release=resolve});
+  const saving = page.waitForRequest(req=>req.method()==="PUT");
   await duration.fill("240");
-  await page.waitForRequest(req=>req.method()==="PUT");
+  await saving;
   assert.equal(await page.locator("#save-status").innerText(),"Saving…");
   await ui.selectOption("vi");
   release();

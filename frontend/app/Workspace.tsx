@@ -142,7 +142,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     || JSON.stringify(project.constraints) !== JSON.stringify(saved.constraints));
   const needsAnalysis = !project?.analysis || briefChanged;
   const ideaAction = needsAnalysis
-    ? briefText(draftRunActionLabel(projectBlockingRun) ?? "Cùng làm rõ ý tưởng")
+    ? draftRunActionLabel(projectBlockingRun, language) ?? briefText("Cùng làm rõ ý tưởng")
     : workspaceNextStep("workspace-idea", project, briefChanged, !!projectBlockingRun, language).label;
   const feedbackChanged = project !== null && saved !== null && JSON.stringify({
     response_language: project.response_language,

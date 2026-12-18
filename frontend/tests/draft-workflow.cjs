@@ -26,3 +26,14 @@ for(const status of ['partial','interrupted','failed','cancelled','needs_input',
 assert.doesNotMatch(draftRunSummary({...rejected,status:'running',cancel_requested:true}),/Đã viết 0\//);
 assert.match(draftRunSummary({...rejected,step:'write',total_scenes:2,completed_scenes:1,continue_block_reason:null}),/Đã viết 1\/2/);
 assert.doesNotMatch(draftRunSummary({...rejected,step:'plan',continue_block_reason:null}),/dàn cảnh/i);
+
+const {draftRunSummary:summaryForUi}=require(process.argv[2]+'/draftWorkflowState.js');
+assert.equal(summaryForUi({...run,status:'running',step:'write',total_scenes:4,completed_scenes:2},undefined,'en'),
+ '2 scenes saved · Writing scene 3');
+
+const {runFailure,continueMessage}=require(process.argv[2]+'/runMessages.js');
+assert.match(runFailure({error:'internal', provider_rejection:'rate_limited'},'en'), /429/);
+assert.match(runFailure({error:'internal', provider_rejection:'unavailable'},'en'), /503/);
+assert.ok(!runFailure({error:'Internal error or private prompt'},'en').includes('private'));
+assert.match(continueMessage({continue_block_reason:'configuration_changed'},'en',''),/configuration/);
+assert.match(runFailure({review_error_code:'invalid_anchor'},'en',true),/link/);
