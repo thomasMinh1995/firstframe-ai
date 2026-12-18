@@ -46,7 +46,7 @@ async function check(browser, width) {
   await context.close();
 }
 
-const {setup,project,reveal} = require("./onboarding.browser.cjs");
+const {setup,project,reveal,analysis} = require("./onboarding.browser.cjs");
 
 async function workspace(browser, width) {
   const p = {...project(),title:"Lưu thay đổi",idea:"Mẹ muốn ăn vải đầu mùa. Huy đạp xe đi mua."};
@@ -116,16 +116,49 @@ async function workspace(browser, width) {
   assert.equal(await tour.locator("h2").innerText(),"New project");
   await tour.getByRole("button",{name:"Next",exact:true}).click();
   await tour.getByRole("heading",{name:"Story idea",exact:true}).waitFor();
+  assert.match(await tour.innerText(), /Review choices in Clarify/);
+  assert.doesNotMatch(await tour.innerText(), /Clarify my idea/);
   await page.keyboard.press("Escape");
   await tour.waitFor({state:"hidden"});
   assert.equal(writes().length,2);
   await close();
 }
 
+async function practice(browser, width) {
+  const data = {...project(), analysis: analysis(), response_language: "vi"};
+  const {page,mock,close} = await setup(browser,{projects:[data],viewport:{width,height:844}});
+  try {
+    const language = page.locator("#ui-language");
+    const tour = page.getByRole("dialog");
+    const button = name => page.getByRole("button",{name,exact:true});
+    await language.selectOption("en");
+    await button("Review your answers").waitFor();
+    await button("Help").click();
+    await page.locator("#workspace-guide").getByRole("button",{name:/7/}).click();
+    await button("Next").click();
+    assert.match(await tour.innerText(), /Review your answers/);
+    await button("Next").click();
+    await button("Practice").click();
+    const progress = page.locator("#tour-progress");
+    assert.ok(await button("Resume tour").isDisabled());
+    assert.match(await progress.innerText(), /Create story plan/);
+    await language.selectOption("vi");
+    assert.match(await progress.innerText(), /Tạo khung truyện/);
+    await language.selectOption("en");
+    await page.reload();
+    await progress.filter({hasText:/Clarify/}).waitFor();
+    await button("Resume tour").click();
+    await tour.getByText("Step 3/7",{exact:true}).waitFor();
+    assert.equal(await button("Next").count(),0);
+    assert.deepEqual(mock.projects,[data]);
+    assert.ok(mock.calls.every(c => c.method === "GET"));
+  } finally { await close(); }
+}
+
 (async()=>{
   const browser=await chromium.launch({channel:"chrome"});
   try {
-    for (const width of [320,390,1440]) {await check(browser,width); await workspace(browser,width)}
+    for (const width of [320,390,1440]) {await check(browser,width); await workspace(browser,width); await practice(browser,width)}
     console.log("PASS independent SSR, keyboard, in-place switching, persistence at 320/390/1440");
   } finally {await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});

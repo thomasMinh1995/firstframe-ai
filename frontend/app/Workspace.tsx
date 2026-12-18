@@ -43,7 +43,7 @@ import {PlanCheckpointReader, PlanSourceChoices, type PlanReading} from "./PlanC
 import { OnboardingTour, useOnboarding } from "./OnboardingTour";
 import { guideFacts } from "./guideRules";
 import { applyProgress, progressCopy, type OperationStep } from "./progressState";
-import { storyPlanActionLabel, workspaceFallbackStage, stepsFor } from "./workspaceToolState";
+import { storyPlanActionLabel, workspaceFallbackStage, workspaceNextStep, stepsFor } from "./workspaceToolState";
 import { feedbackGuidance, sectionNames } from "./storyLabels";
 import { writingLanguageNames, responseLanguageLabels, type ResponseLanguage } from "./language";
 import type { EvaluationFinding, RevisionNote } from "./apiClient";
@@ -135,6 +135,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     && JSON.stringify(editableProject(project)) !== JSON.stringify(editableProject(saved));
   const briefChanged = project !== null && saved !== null && (project.idea !== saved.idea
     || JSON.stringify(project.constraints) !== JSON.stringify(saved.constraints));
+  const needsAnalysis = !project?.analysis || briefChanged;
+  const ideaAction = needsAnalysis
+    ? briefText(draftRunActionLabel(projectBlockingRun) ?? "Cùng làm rõ ý tưởng")
+    : workspaceNextStep("workspace-idea", project, briefChanged, !!projectBlockingRun, language).label;
   const feedbackChanged = project !== null && saved !== null && JSON.stringify({
     response_language: project.response_language,
     idea: project.idea, constraints: project.constraints, answers: project.answers, draft: project.draft,
@@ -704,7 +708,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           guide={{ ...guideFacts(project, tourContext), dirty, saving, saveError: !!saveError,
             languageRequired: !!error && languageSelectionRequired, blocked: !!projectBlockingRun }}
           empty={projectsListed && !projects.length} busy={!!busy} error={error}
-          idea={project?.idea ?? ""} answers={project?.answers ?? []}
+          ideaAction={ideaAction} answers={project?.answers ?? []}
           questionCount={project?.analysis?.missing_information.length ?? 0} />}
         <LanguagePicker />
         <a className="workspace-page-link" href={library ? "/workspace" : "/library"} onClick={event => {
@@ -806,8 +810,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               placeholder={briefText("Ví dụ: Tôi về muộn. Mẹ để phần cơm trên bàn, chỉ hỏi có cần hâm lại không. Tôi nhớ tiếng chiếc quạt quay trong lúc hai mẹ con ngồi ăn.")}
               onChange={(event) => setProject({ ...project, idea: event.target.value })} />
             {briefChanged && (project.analysis || project.draft) && <p className="form-message">{briefText("Ý tưởng đã thay đổi. Làm rõ lại trước khi tạo bản phát triển mới; bản thảo và câu trả lời trước đó sẽ được giữ trong lịch sử.")}</p>}
-            {(!project.analysis || briefChanged) && <button data-tour-action="analyze" disabled={!projectBlockingRun&&!project.idea.trim()}
-              onClick={() => projectBlockingRun ? void startDraftRun(projectBlockingRun) : action("analyze")}>{draftRunActionLabel(projectBlockingRun)??briefText("Cùng làm rõ ý tưởng")}</button>}
+            {needsAnalysis && <button data-tour-action="analyze" disabled={!projectBlockingRun&&!project.idea.trim()}
+              onClick={() => projectBlockingRun ? void startDraftRun(projectBlockingRun) : action("analyze")}>{ideaAction}</button>}
             {!project.analysis && !project.draft && <SampleProjectLink />}
             <label htmlFor="constraints">{briefText("Điều bạn muốn giữ hoặc giới hạn thực hiện (tùy chọn)")}</label>
             <textarea id="constraints" className="short-textarea" rows={3}

@@ -13,7 +13,7 @@ import {useUiLanguage} from "./UiLanguage";
 import { storyPlanActionLabel, stepsFor, workspaceStepLabels } from "./workspaceToolState";
 import { createPortal } from "react-dom";
 import {
-  available, continuation, initialTour, nextStep, previousStep, reduceTour, tourSteps, tourStorageKey,
+  available, continuation, initialTour, nextStep, previousStep, reduceTour, tourSteps, tourStorageKey, validAnalysis,
   type TourContext, type TourOperation, type TourRequest, type TourStep,
 } from "./onboardingState";
 
@@ -78,7 +78,7 @@ type Tour = ReturnType<typeof useOnboarding>;
 type Props = {
   guide: GuideFacts;
   tour: Tour; context: TourContext; ready: boolean; empty: boolean; busy: boolean; error: string | null;
-  idea: string; answers: string[]; questionCount: number;
+  ideaAction: string; answers: string[]; questionCount: number;
 };
 const titles: Record<TourStep, string> = {
   "new-project": "Dự án mới", ...workspaceStepLabels, save: "Lưu",
@@ -101,11 +101,40 @@ function copy(step: TourStep, p: Props, language: UiLanguage) {
   }
 }
 
-function instructions(step: TourStep, hasDraft: boolean, questionCount: number, language: UiLanguage): string[] {
+function ideaInstruction({ context, guide, ideaAction }: Props, language: UiLanguage) {
+  const text = labelsFor(tourCopy, language);
+  if (guide.blocked) return text("Chọn “{0}” để xử lý lượt tạo nháp đang dở.", ideaAction);
+  if (validAnalysis(context)) return text("Chọn “{0}” nếu muốn kiểm tra thông tin đã có.", ideaAction);
+  if (!guide.hasIdea) return text("Nhập một khoảnh khắc rồi chọn “{0}”.", ideaAction);
+  return text("Chọn “{0}” rồi chờ kết quả để tiếp tục.", ideaAction);
+}
+
+function practiceMessage(p: Props, resumeLabel: string | null, language: UiLanguage) {
+  const text = labelsFor(tourCopy, language);
+  const { state } = p.tour;
+  if (!p.ready) return p.error ? text("Chưa tải được dự án. Hãy tải lại trang để thử lại.") : text("Đang tải dự án…");
+  if (p.busy) return state.request?.kind === "plan"
+    ? text("Đang tạo khung truyện. Theo dõi tiến trình bên dưới và tiếp tục khi có kết quả.")
+    : text("Đang xử lý. Bạn có thể tiếp tục hướng dẫn khi thao tác hoàn tất.");
+  if (state.hint) return language === "vi" ? state.hint : text("Hướng dẫn tạm dừng. Kiểm tra bước hiện tại trước khi tiếp tục.");
+  if (resumeLabel) return state.record?.status === "paused"
+    ? text("Hướng dẫn đang tạm dừng. Chọn Tiếp tục hướng dẫn để xem lại bước {0}.", resumeLabel)
+    : text("Khi sẵn sàng, chọn Tiếp tục hướng dẫn để sang bước {0}.", resumeLabel);
+  switch (state.record?.stepId) {
+    case "new-project": return text("Chọn Dự án mới để tạo nơi viết trước khi sang Chất liệu.");
+    case "idea": return ideaInstruction(p, language);
+    case "choices": return text("Chọn {0} và chờ có kết quả để tiếp tục.", storyPlanActionLabel(p.context.hasDraft, language));
+    case "draft": return text("Đọc đề xuất và chọn Dùng khung này khi bạn muốn tiếp tục sang Dàn cảnh.");
+    default: return text("Mở Hướng dẫn sử dụng để xem phần cần hoàn thành trước khi tiếp tục.");
+  }
+}
+
+function instructions(step: TourStep, props: Props, language: UiLanguage): string[] {
+  const { context: { hasDraft }, questionCount } = props;
   const tourText = labelsFor(tourCopy, language);
   switch (step) {
     case "new-project": return [tourText("Chọn Dự án mới để bắt đầu.")];
-    case "idea": return [tourText("Viết ý tưởng, rồi chọn Cùng làm rõ ý tưởng.")];
+    case "idea": return [ideaInstruction(props, language)];
     case "choices": {
       const action = tourText("Chọn {0} khi đã sẵn sàng.", storyPlanActionLabel(hasDraft, language));
       return questionCount ? [tourText("Trả lời phần bạn muốn quyết định. Bỏ trống để AI đề xuất."), action] : [action];
@@ -177,7 +206,7 @@ export function OnboardingTour(props: Props) {
       return;
     }
     let selector = `[data-tour="${step}"]`;
-    if (step === "idea") selector = "#idea";
+    if (step === "idea") selector = props.guide.blocked && !validAnalysis(context) ? '[data-tour-action="analyze"]' : "#idea";
     if (step === "choices") {
       const index = Array.from({ length: props.questionCount }, (_, i) => i).find(i => !props.answers[i]?.trim());
       selector = index === undefined ? "#clarification-complete" : `#answer-${index}`;
@@ -198,6 +227,7 @@ export function OnboardingTour(props: Props) {
   };
   const welcome = state.initialized && state.offerAllowed && !record && ready && empty && !context.projectId && !busy && !error;
   const resumable = record?.status === "waiting" || record?.status === "paused";
+  const resumeStep = resumable ? continuation(state, context) : null;
   const next = record ? nextStep(record.stepId, context) : null;
   const previous = record ? previousStep(record.stepId, context) : null;
   const active = record?.status === "active" && ready && !busy;
@@ -219,7 +249,7 @@ export function OnboardingTour(props: Props) {
     </button>
     {guiding && <ContextualGuide key={context.projectId} projectId={context.projectId ?? undefined}
       facts={props.guide} busy={busy} failed={!!error} close={closeGuide}
-      resume={resumable && continuation(state, context) ? () => { setGuiding(false); tour.open(true); } : undefined}
+      resume={resumeStep ? () => { setGuiding(false); tour.open(true); } : undefined}
       replay={() => { setGuiding(false); tour.open(); }} />}
     {!guiding && welcome && <section className="tour-notice" aria-label={tourText("Chào mừng đến với FirstFrame")}>
       <div><strong>{tourText("Bắt đầu cùng FirstFrame")}</strong><p>{tourText("Nhờ trợ lý chỉ bước tiếp theo hoặc xem tour 7 bước.")}</p></div>
@@ -227,12 +257,9 @@ export function OnboardingTour(props: Props) {
       <button className="secondary" onClick={dismiss}>{tourText("Bỏ qua")}</button>
     </section>}
     {!guiding && resumable && <section className="tour-notice" aria-label={tourText("Tiến độ hướng dẫn")}>
-      <p role="status">{state.hint ? (language === "vi" ? state.hint : "Tour paused. Check the current step before resuming.") : (busy && record.stepId === "choices" ? tourText("Theo dõi tiến trình ngay bên dưới: chuẩn bị lựa chọn → phát triển Story plan → đối chiếu và giữ kết quả. Mỗi nhóm có các bước con; khi hoàn tất, bạn có thể tiếp tục hướng dẫn.")
-        : record.status === "waiting" && record.stepId === "draft" && !context.hasDraft
-          ? tourText("Đọc đề xuất và chọn Dùng khung này khi bạn muốn tiếp tục sang Dàn cảnh.")
-        : record.status === "paused" ? tourText("Hướng dẫn đang tạm dừng. Bạn có thể tiếp tục khi sẵn sàng.")
-        : tourText("Bạn đang thực hành. Tiếp tục hướng dẫn khi sẵn sàng, hoặc bỏ qua để tự khám phá."))}</p>
-      <button disabled={!ready || busy || !continuation(state, context)} onClick={event => open(event.currentTarget, true)}>{tourText("Tiếp tục hướng dẫn")}</button>
+      <p id="tour-progress" role="status">{practiceMessage(props, resumeStep ? labels[resumeStep] : null, language)}</p>
+      <button aria-describedby="tour-progress" disabled={!ready || busy || !resumeStep}
+        onClick={event => open(event.currentTarget, true)}>{tourText("Tiếp tục hướng dẫn")}</button>
       <button className="secondary" onClick={dismiss}>{tourText("Bỏ qua")}</button>
     </section>}
     {active && createPortal(<TourDialog targetStep={record.stepId} step={record.stepId} title={labels[record.stepId]} description={copy(record.stepId, props, language)}
@@ -241,7 +268,7 @@ export function OnboardingTour(props: Props) {
       <ol aria-label={tourText("Cách thực hiện")} className="tour-instructions">
         {record.stepId === "script" && !canWrite(props.guide)
           ? <li>{tourText("Chọn Thực hành để trợ lý chỉ phần còn thiếu, hoặc Tiếp để xem cách lưu.")}</li>
-          : instructions(record.stepId, context.hasDraft, props.questionCount, language).map(instruction => <li key={instruction}>{instruction}</li>)}
+          : instructions(record.stepId, props, language).map(instruction => <li key={instruction}>{instruction}</li>)}
       </ol>
       {record.stepId === "draft" && context.hasDraft && <button className="secondary" onClick={() => {
         tour.practice();
@@ -271,6 +298,15 @@ export function OnboardingTour(props: Props) {
 }
 
 type Placement = { left: number; top: number; width: number; maxHeight: number; hole: { left: number; top: number; width: number; height: number } | null };
+
+function saveBounds(toolbar: HTMLElement) {
+  const status = toolbar.querySelector("#save-status")?.getBoundingClientRect();
+  const options = toolbar.querySelector(".save-more > summary")?.getBoundingClientRect();
+  if (!status || !options) return toolbar.getBoundingClientRect();
+  const left = Math.min(status.left, options.left), top = Math.min(status.top, options.top);
+  return new DOMRect(left, top, Math.max(status.right, options.right) - left, Math.max(status.bottom, options.bottom) - top);
+}
+
 function TourDialog({ step, targetStep, title, description, onMissing, onDismiss, children }: {
   step: TourStep; targetStep:string; title: string; description: string; onMissing: () => void; onDismiss: () => void; children: React.ReactNode;
 }) {
@@ -285,22 +321,36 @@ function TourDialog({ step, targetStep, title, description, onMissing, onDismiss
   useLayoutEffect(() => {
     const layer = dialog.current!;
     const panel = card.current!;
+    const heading = panel.querySelector("h2")!;
+    const closeButton = panel.querySelector<HTMLButtonElement>(".tour-close")!;
     const targets = document.querySelectorAll<HTMLElement>(`[data-tour="${targetStep}"]`);
     const target = targets.length === 1 ? targets[0] : null;
     revealWorkspaceTarget(target);
     if (!target || !target.getClientRects().length || getComputedStyle(target).visibility === "hidden") { missing.current(); return; }
-    target.scrollIntoView({ block: "center", behavior: "auto" });
+    // The first stop opens the project picker. Collapse it before measuring the save bar.
+    if (step === "save") {
+      const picker = target.querySelector<HTMLDetailsElement>(".project-switcher");
+      if (picker) picker.open = false;
+    }
+    target.scrollIntoView({ block: step === "save" ? "start" : "center", behavior: "auto" });
     layer.showModal();
     let frame = 0;
     const viewport = window.visualViewport;
     function measure() {
       if (!target?.isConnected || !target.getClientRects().length || getComputedStyle(target).visibility === "hidden") { missing.current(); return; }
-      const r = target.getBoundingClientRect();
+      const r = step === "save" ? saveBounds(target) : target.getBoundingClientRect();
       if (!r.width || !r.height) { missing.current(); return; }
       const x = viewport?.offsetLeft ?? 0, y = viewport?.offsetTop ?? 0;
       const w = viewport?.width ?? window.innerWidth, h = viewport?.height ?? window.innerHeight;
-      const margin = 16, gap = 16, width = Math.min(380, w - 2 * margin), maxHeight = h - 2 * margin;
+      const margin = 16, gap = 16, width = Math.min(380, w - 2 * margin);
       panel.style.width = `${width}px`;
+      let maxHeight = h - 2 * margin;
+      if (step === "save") {
+        // The toolbar can wrap with different fonts. Only the header needs to fit before scrolling.
+        const below = Math.floor(y + h - r.bottom - gap - margin);
+        const header = Math.max(heading.offsetTop + heading.offsetHeight, closeButton.offsetTop + closeButton.offsetHeight);
+        if (below >= header + 8) maxHeight = Math.min(maxHeight, below);
+      }
       panel.style.maxHeight = `${maxHeight}px`;
       const height = panel.getBoundingClientRect().height;
       const clampX = (v: number) => Math.max(x + margin, Math.min(v, x + w - width - margin));
@@ -319,7 +369,10 @@ function TourDialog({ step, targetStep, title, description, onMissing, onDismiss
     }
     function schedule() { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); }
     measure();
-    const focusFrame = requestAnimationFrame(() => panel.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true }));
+    const focusFrame = requestAnimationFrame(() => {
+      panel.scrollTop = 0;
+      heading.focus({ preventScroll: true });
+    });
     const resize = new ResizeObserver(schedule);
     resize.observe(target); resize.observe(panel);
     const mutations = new MutationObserver(schedule);
