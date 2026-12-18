@@ -8,7 +8,7 @@ import type { GuideFacts } from "./guideRules";
 import { storyPlanActionLabel, workspaceStepLabels } from "./workspaceToolState";
 import { createPortal } from "react-dom";
 import {
-  available, continuation, initialTour, nextStep, previousStep, reduceTour, tourSteps, tourStorageKey,
+  available, continuation, initialTour, nextStep, previousStep, reduceTour, tourSteps, tourStorageKey, validAnalysis,
   type TourContext, type TourOperation, type TourRequest, type TourStep,
 } from "./onboardingState";
 
@@ -73,7 +73,7 @@ type Tour = ReturnType<typeof useOnboarding>;
 type Props = {
   guide: GuideFacts;
   tour: Tour; context: TourContext; ready: boolean; empty: boolean; busy: boolean; error: string | null;
-  idea: string; answers: string[]; questionCount: number;
+  ideaAction: string; answers: string[]; questionCount: number;
 };
 const titles: Record<TourStep, string> = {
   "new-project": "Dự án mới", ...workspaceStepLabels, save: "Lưu",
@@ -95,10 +95,35 @@ function copy(step: TourStep, p: Props) {
   }
 }
 
-function instructions(step: TourStep, hasDraft: boolean, questionCount: number): string[] {
+function ideaInstruction({ context, guide, ideaAction }: Props) {
+  if (guide.blocked) return `Chọn “${ideaAction}” để xử lý lượt tạo nháp đang dở.`;
+  if (validAnalysis(context)) return `Chọn “${ideaAction}” nếu muốn kiểm tra thông tin đã có.`;
+  if (!guide.hasIdea) return `Nhập một khoảnh khắc rồi chọn “${ideaAction}”.`;
+  return `Chọn “${ideaAction}” rồi chờ kết quả để tiếp tục.`;
+}
+
+function practiceMessage(p: Props, step: TourStep, resumeStep: TourStep | null) {
+  if (!p.ready) return p.error ? "Chưa tải được dự án. Hãy tải lại trang để thử lại." : "Đang tải dự án…";
+  const { state } = p.tour;
+  if (p.busy) return state.request?.kind === "plan"
+    ? "Đang tạo khung truyện. Theo dõi tiến trình bên dưới và tiếp tục khi có kết quả."
+    : "Đang xử lý. Bạn có thể tiếp tục hướng dẫn khi thao tác hoàn tất.";
+  if (state.hint) return state.hint;
+  if (resumeStep) return state.record?.status === "paused"
+    ? `Hướng dẫn đang tạm dừng. Chọn Tiếp tục hướng dẫn để xem lại bước ${titles[resumeStep]}.`
+    : `Khi sẵn sàng, chọn Tiếp tục hướng dẫn để sang bước ${titles[resumeStep]}.`;
+  if (step === "new-project") return "Chọn Dự án mới để tạo nơi viết trước khi sang Chất liệu.";
+  if (step === "idea") return ideaInstruction(p);
+  if (step === "choices") return `Chọn ${storyPlanActionLabel(p.context.hasDraft)} và chờ có kết quả để tiếp tục.`;
+  if (step === "draft") return "Đọc đề xuất và chọn Dùng khung này khi bạn muốn tiếp tục sang Dàn cảnh.";
+  return "Mở Hướng dẫn sử dụng để xem phần cần hoàn thành trước khi tiếp tục.";
+}
+
+function instructions(step: TourStep, props: Props): string[] {
+  const { context: { hasDraft }, questionCount } = props;
   switch (step) {
     case "new-project": return ["Chọn Dự án mới để bắt đầu."];
-    case "idea": return ["Viết ý tưởng, rồi chọn Cùng làm rõ ý tưởng."];
+    case "idea": return [ideaInstruction(props)];
     case "choices": {
       const action = `Chọn ${storyPlanActionLabel(hasDraft)} khi đã sẵn sàng.`;
       return questionCount ? ["Trả lời phần bạn muốn quyết định. Bỏ trống để AI đề xuất.", action] : [action];
@@ -166,7 +191,7 @@ export function OnboardingTour(props: Props) {
       return;
     }
     let selector = `[data-tour="${step}"]`;
-    if (step === "idea") selector = "#idea";
+    if (step === "idea") selector = props.guide.blocked && !validAnalysis(context) ? '[data-tour-action="analyze"]' : "#idea";
     if (step === "choices") {
       const index = Array.from({ length: props.questionCount }, (_, i) => i).find(i => !props.answers[i]?.trim());
       selector = index === undefined ? "#clarification-complete" : `#answer-${index}`;
@@ -187,6 +212,7 @@ export function OnboardingTour(props: Props) {
   };
   const welcome = state.initialized && state.offerAllowed && !record && ready && empty && !context.projectId && !busy && !error;
   const resumable = record?.status === "waiting" || record?.status === "paused";
+  const resumeStep = resumable ? continuation(state, context) : null;
   const next = record ? nextStep(record.stepId, context) : null;
   const previous = record ? previousStep(record.stepId, context) : null;
   const active = record?.status === "active" && ready && !busy;
@@ -208,7 +234,7 @@ export function OnboardingTour(props: Props) {
     </button>
     {guiding && <ContextualGuide key={context.projectId} projectId={context.projectId ?? undefined}
       facts={props.guide} busy={busy} failed={!!error} close={closeGuide}
-      resume={resumable && continuation(state, context) ? () => { setGuiding(false); tour.open(true); } : undefined}
+      resume={resumeStep ? () => { setGuiding(false); tour.open(true); } : undefined}
       replay={() => { setGuiding(false); tour.open(); }} />}
     {!guiding && welcome && <section className="tour-notice" aria-label="Chào mừng đến với FirstFrame">
       <div><strong>Bắt đầu cùng FirstFrame</strong><p>Nhờ trợ lý chỉ bước tiếp theo hoặc xem tour 7 bước.</p></div>
@@ -216,12 +242,9 @@ export function OnboardingTour(props: Props) {
       <button className="secondary" onClick={dismiss}>Bỏ qua</button>
     </section>}
     {!guiding && resumable && <section className="tour-notice" aria-label="Tiến độ hướng dẫn">
-      <p role="status">{state.hint ?? (busy && record.stepId === "choices" ? "Theo dõi tiến trình ngay bên dưới: chuẩn bị lựa chọn → phát triển Story plan → đối chiếu và giữ kết quả. Mỗi nhóm có các bước con; khi hoàn tất, bạn có thể tiếp tục hướng dẫn."
-        : record.status === "waiting" && record.stepId === "draft" && !context.hasDraft
-          ? "Đọc đề xuất và chọn Dùng khung này khi bạn muốn tiếp tục sang Dàn cảnh."
-        : record.status === "paused" ? "Hướng dẫn đang tạm dừng. Bạn có thể tiếp tục khi sẵn sàng."
-        : "Bạn đang thực hành. Tiếp tục hướng dẫn khi sẵn sàng, hoặc bỏ qua để tự khám phá.")}</p>
-      <button disabled={!ready || busy || !continuation(state, context)} onClick={event => open(event.currentTarget, true)}>Tiếp tục hướng dẫn</button>
+      <p id="tour-progress" role="status">{practiceMessage(props, record.stepId, resumeStep)}</p>
+      <button aria-describedby="tour-progress" disabled={!ready || busy || !resumeStep}
+        onClick={event => open(event.currentTarget, true)}>Tiếp tục hướng dẫn</button>
       <button className="secondary" onClick={dismiss}>Bỏ qua</button>
     </section>}
     {active && createPortal(<TourDialog targetStep={record.stepId} step={record.stepId} title={titles[record.stepId]} description={copy(record.stepId, props)}
@@ -230,7 +253,7 @@ export function OnboardingTour(props: Props) {
       <ol aria-label="Cách thực hiện" className="tour-instructions">
         {record.stepId === "script" && !canWrite(props.guide)
           ? <li>Chọn Thực hành để trợ lý chỉ phần còn thiếu, hoặc Tiếp để xem cách lưu.</li>
-          : instructions(record.stepId, context.hasDraft, props.questionCount).map(instruction => <li key={instruction}>{instruction}</li>)}
+          : instructions(record.stepId, props).map(instruction => <li key={instruction}>{instruction}</li>)}
       </ol>
       {record.stepId === "draft" && context.hasDraft && <button className="secondary" onClick={() => {
         tour.practice();
@@ -260,6 +283,15 @@ export function OnboardingTour(props: Props) {
 }
 
 type Placement = { left: number; top: number; width: number; maxHeight: number; hole: { left: number; top: number; width: number; height: number } | null };
+
+function saveBounds(toolbar: HTMLElement) {
+  const status = toolbar.querySelector("#save-status")?.getBoundingClientRect();
+  const options = toolbar.querySelector(".save-more > summary")?.getBoundingClientRect();
+  if (!status || !options) return toolbar.getBoundingClientRect();
+  const left = Math.min(status.left, options.left), top = Math.min(status.top, options.top);
+  return new DOMRect(left, top, Math.max(status.right, options.right) - left, Math.max(status.bottom, options.bottom) - top);
+}
+
 function TourDialog({ step, targetStep, title, description, onMissing, onDismiss, children }: {
   step: TourStep; targetStep:string; title: string; description: string; onMissing: () => void; onDismiss: () => void; children: React.ReactNode;
 }) {
@@ -275,17 +307,25 @@ function TourDialog({ step, targetStep, title, description, onMissing, onDismiss
     const target = targets.length === 1 ? targets[0] : null;
     revealWorkspaceTarget(target);
     if (!target || !target.getClientRects().length || getComputedStyle(target).visibility === "hidden") { missing.current(); return; }
-    target.scrollIntoView({ block: "center", behavior: "auto" });
+    // The first stop opens the project picker. Collapse it before measuring the save bar.
+    if (step === "save") {
+      const picker = target.querySelector<HTMLDetailsElement>(".project-switcher");
+      if (picker) picker.open = false;
+    }
+    target.scrollIntoView({ block: step === "save" ? "start" : "center", behavior: "auto" });
     layer.showModal();
     let frame = 0;
     const viewport = window.visualViewport;
     function measure() {
       if (!target?.isConnected || !target.getClientRects().length || getComputedStyle(target).visibility === "hidden") { missing.current(); return; }
-      const r = target.getBoundingClientRect();
+      const r = step === "save" ? saveBounds(target) : target.getBoundingClientRect();
       if (!r.width || !r.height) { missing.current(); return; }
       const x = viewport?.offsetLeft ?? 0, y = viewport?.offsetTop ?? 0;
       const w = viewport?.width ?? window.innerWidth, h = viewport?.height ?? window.innerHeight;
-      const margin = 16, gap = 16, width = Math.min(380, w - 2 * margin), maxHeight = h - 2 * margin;
+      const margin = 16, gap = 16, width = Math.min(380, w - 2 * margin);
+      // Let the last card scroll below the controls, leaving room for its title and close button.
+      const below = Math.floor(y + h - r.bottom - gap - margin);
+      const maxHeight = step === "save" && below >= 128 ? Math.min(below, h - 2 * margin) : h - 2 * margin;
       panel.style.width = `${width}px`;
       panel.style.maxHeight = `${maxHeight}px`;
       const height = panel.getBoundingClientRect().height;
@@ -305,7 +345,10 @@ function TourDialog({ step, targetStep, title, description, onMissing, onDismiss
     }
     function schedule() { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); }
     measure();
-    const focusFrame = requestAnimationFrame(() => panel.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true }));
+    const focusFrame = requestAnimationFrame(() => {
+      panel.scrollTop = 0;
+      panel.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+    });
     const resize = new ResizeObserver(schedule);
     resize.observe(target); resize.observe(panel);
     const mutations = new MutationObserver(schedule);

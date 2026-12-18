@@ -128,7 +128,12 @@ async function setup(browser, options = {}) {
       const created = { ...project(`p${mock.projects.length + 1}`), idea: '' };
       mock.projects.push(created); return reply(created);
     }
-    if (method === 'GET' && parts[3] === 'draft-runs') return reply([]);
+    if (method === 'GET' && parts[3] === 'draft-runs') {
+      const run = mock.draftRun;
+      if (!run || run.project_id !== id) return reply([]);
+      if (parts[5] === 'candidate') return reply({revision: run.candidate_revision, project: mock.projects.find(p => p.id === id)});
+      return reply(parts[4] ? run : [run]);
+    }
     const p = mock.projects.find(p => p.id === id);
     if (!p) return reply({ detail: 'missing' }, 404);
     if (method === 'GET') return reply(p);
