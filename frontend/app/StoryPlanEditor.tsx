@@ -51,7 +51,7 @@ export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSele
   draft: StoryDraft;
   dirty: boolean;
   onChange: (field: DraftField, value: string) => void;
-  selectedCardId?: string; onSelectCard?: (card: { id: string; label: string } | null) => void; inspector?: ReactNode;
+  selectedCardId?: string; onSelectCard?: (card: { id: string } | null) => void; inspector?: (label: string) => ReactNode;
   feedbackPreviews?: ReadonlyMap<string, string>;
 }) {
   const planText = useLabels(planCopy);
@@ -63,6 +63,10 @@ export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSele
   const narrative = sections.filter(({ section }) => narrativeTitles.has(section.title));
   const cards = (narrative.length ? narrative : sections).flatMap(({ section, index }) =>
     layout[index].map((span, part) => ({ section, index, part, span })));
+  const active = cards.findIndex(({index, part}) => selectedCardId === `section-${index}${part ? `-part-${part}` : ""}`);
+  function cardLabel({section, index, part}: typeof cards[number]) {
+    return `${sectionLabels[section.title] ?? section.title}${layout[index].length > 1 ? ` · ${part + 1}` : ""}`;
+  }
   const context = narrative.length ? sections.filter(({ section }) => !narrativeTitles.has(section.title)) : [];
 
   function changePart(index: number, part: number, value: string) {
@@ -91,7 +95,7 @@ export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSele
     <ol ref={path} className="story-draft-path" aria-label={planText("Các phần câu chuyện theo số thứ tự")}>
       {cards.map(({ section, index, part, span }, position) => {
         const id = `section-${index}${part ? `-part-${part}` : ""}`;
-        const label = `${sectionLabels[section.title] ?? section.title}${layout[index].length > 1 ? ` · ${part + 1}` : ""}`;
+        const label = cardLabel(cards[position]);
         const preview = feedbackPreviews?.get(id);
         return <li data-card-id={id} className={selectedCardId === id ? "is-selected" : undefined} key={`${index}:${part}`}>
           <span className="story-card-number" aria-hidden="true">{position + 1}</span>
@@ -103,12 +107,14 @@ export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSele
           {preview && <p className="story-card-feedback-summary"><strong>{planText("Góp ý AI")}</strong> · {preview}</p>}
           {onSelectCard && <button type="button" className="secondary card-feedback-trigger"
             aria-pressed={selectedCardId === id} aria-label={(planText("Xem góp ý cho card {0}", position + 1))}
-            onClick={() => onSelectCard({ id, label: `Card ${position + 1} · ${label}` })}>{planText("Xem góp ý")}</button>}
+            onClick={() => onSelectCard({ id })}>{planText("Xem góp ý")}</button>}
         </li>;
       })}
     </ol>
     </div></div>
-    {inspector && <ReviewPanel disabled={disabled} open onClose={()=>onSelectCard?.(null)} label={planText("Góp ý cho card")}>{inspector}</ReviewPanel>}
+    {inspector && active >= 0 && <ReviewPanel disabled={disabled} open onClose={()=>onSelectCard?.(null)} label={planText("Góp ý cho card")}>
+      {inspector(`Card ${active + 1} · ${cardLabel(cards[active])}`)}
+    </ReviewPanel>}
     {!cards.length && <p className="storage-note">{planText("Chưa có nội dung phác thảo.")}</p>}
     {!!context.length && <details className="story-draft-context">
       <summary>{planText("Nhân vật, chủ đề và các chi tiết khác (")}{context.length})</summary>
