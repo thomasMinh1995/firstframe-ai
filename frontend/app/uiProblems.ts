@@ -1,6 +1,14 @@
 import type {UiLanguage} from "./language";
 
 const issues = {
+  sketch_source: ["Hãy chọn cảnh và lưu diễn tiến trước khi phác hình.", "Select a scene and save its action before sketching."],
+  sketch_limit: ["Đã đủ 20 lượt phác. Bạn vẫn có thể viết và lưu.", "Sketch limit reached (20). You can still write and save."],
+  sketch_pending: ["Hãy kiểm tra hoặc bỏ lượt ảnh đang chờ trước.", "Check or dismiss the pending image request first."],
+  sketch_runtime_unavailable: ["Chưa sẵn sàng dịch vụ phác hình. Hãy kiểm tra ảnh đã lưu.", "The sketch service is unavailable. Check saved images."],
+  sketch_timeout: ["Phác hình vượt 180 giây. Hãy kiểm tra ảnh đã lưu.", "Sketching exceeded 180 seconds. Check saved images."],
+  sketch_generation_failed: ["Chưa tạo được ảnh. Chữ và ảnh đã giữ không đổi.", "Could not create an image. Text and saved images are unchanged."],
+  sketch_stale: ["Ảnh chưa sẵn sàng hoặc nguồn đã đổi. Hãy kiểm tra lại.", "The image is unavailable or its source changed. Check again."],
+  sketch_missing: ["Tệp ảnh thiếu hoặc lỗi. Nội dung cảnh vẫn được giữ.", "Image missing or damaged. Your scene is unchanged."],
   revision_target: ["Hãy kiểm tra lại cảnh đích trước khi gửi.", "Check the target scene before submitting."],
   revision_dialogue: ["Hãy chọn các khối thoại trong cảnh đích.", "Choose dialogue blocks from the selected scene."],
   revision_blocks: ["Phạm vi khối không khớp cảnh đã chọn.", "The blocks do not match the selected scene."],
@@ -67,4 +75,10 @@ export function problemText(problem: Problem, language: UiLanguage) {
   if (!seconds) return message;
   return message + (language === "vi" ? ` Thử lại sau ${seconds} giây.`
     : ` Try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`);
+}
+
+export function sketchFailure(diagnostic: string | undefined, language: UiLanguage) {
+  const code = diagnostic === "timeout" ? "sketch_timeout" :
+    diagnostic === "runtime_unavailable" ? "sketch_runtime_unavailable" : "sketch_generation_failed";
+  return problemText({code}, language);
 }
