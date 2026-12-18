@@ -129,6 +129,9 @@ async function setup(browser, options = {}) {
       mock.projects.push(created); return reply(created);
     }
     if (method === 'GET' && parts[3] === 'draft-runs') {
+      if (!parts[4] && mock.beforeRuns && await mock.beforeRuns(id) === 'error') {
+        return reply({detail: 'Không tải được lượt nháp.'}, 503);
+      }
       const run = mock.draftRun;
       if (!run || run.project_id !== id) return reply([]);
       if (parts[5] === 'candidate') return reply({revision: run.candidate_revision, project: mock.projects.find(p => p.id === id)});

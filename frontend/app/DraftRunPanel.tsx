@@ -21,18 +21,26 @@ import {ClarificationConversation} from './ClarificationConversation';
 import {sameReviewScript} from './screenplayReviewTypes';
 import {provenanceLabel} from './provenance';
 import {ScreenplaySceneText} from './ScreenplayText';
+import {guideCopy} from './guideCopy';
 
-type Props={project:Project;opened:DraftRun|null;onStart:(existing?:DraftRun|null)=>Promise<void>;onBlockingRun:(run:DraftRun|null)=>void;onViewedRun?:(run:DraftRun)=>void;onAdopt:(run:DraftRun,revision:number,sceneId?:string|null)=>Promise<void>;registerFlush:(flush:()=>Promise<void>)=>()=>void};
+export type DraftRunLookup = {projectId:string;status:'loading'|'ready'|'error';blocking:DraftRun|null;retry:()=>void};
+type Props={project:Project;opened:DraftRun|null;onStart:(existing?:DraftRun|null)=>Promise<void>;onLookup:(lookup:DraftRunLookup)=>void;onViewedRun?:(run:DraftRun)=>void;onAdopt:(run:DraftRun,revision:number,sceneId?:string|null)=>Promise<void>;registerFlush:(flush:()=>Promise<void>)=>()=>void};
 export function DraftRunPanel(props:Props){
   const candidateText = useLabels(candidateCopy);
  const language = useUiLanguage(), runText = useLabels(runCopy);
+ const guideText=useLabels(guideCopy);
+ const [list,setList]=useState<'loading'|'ready'|Problem>('loading');
+ const listStatus=typeof list==='string'?list:'error';
+ const retry=useCallback(()=>setList('loading'),[]);
  const [runs,setRuns]=useState<DraftRun[]>([]),[active,setActive]=useState<string|null>(null),[error,setError]=useState<Problem|null>(null);
  const flush=useRef<()=>Promise<void>>(async()=>{});
  const createdAtId=useId();
- const {onBlockingRun,registerFlush}=props;
+ const {onLookup,registerFlush}=props;
  const blocking=blockingDraftRun(runs);
- useEffect(()=>onBlockingRun(blocking),[blocking,onBlockingRun]);
+ useEffect(()=>onLookup({projectId:props.project.id,status:listStatus,blocking,retry}),
+   [props.project.id,listStatus,blocking,retry,onLookup]);
  useEffect(()=>{
+   if(listStatus!=='loading')return;
    let cancelled=false;
    listRuns(props.project.id).then(rows=>{
      if(cancelled)return;
@@ -44,9 +52,10 @@ export function DraftRunPanel(props:Props){
        ...rows.map(row=>current.find(run=>run.id===row.id)??row),
      ]);
      setActive(current=>current??rows.find(row=>row.id===remembered)?.id??rows[0]?.id??null);
-   }).catch(e=>{if(!cancelled)setError(problemOf(e))});
+     setList('ready');
+   }).catch(e=>{if(!cancelled)setList(problemOf(e))});
    return()=>{cancelled=true};
- },[props.project.id]);
+ },[props.project.id,listStatus]);
  useEffect(()=>{if(active)try{sessionStorage.setItem(`firstframe-draft-run:${props.project.id}`,active)}catch{}},[active,props.project.id]);
  useEffect(()=>{
    const opened=props.opened;
@@ -65,6 +74,10 @@ export function DraftRunPanel(props:Props){
    <h2>{candidateText("Tạo bản nháp")}</h2>
    {!activeRun&&<p>{candidateText("Một lượt tạo story plan, dàn cảnh và nội dung từng cảnh. Bản nháp Firstframe được giữ riêng để bạn đọc, sửa và chọn dùng. Phạm vi hiện tại tối đa 6 cảnh.")}</p>}
    {(!blocking||blocking.id!==active)&&<button type="button" disabled={!blocking&&!props.project.idea.trim()} onClick={()=>void props.onStart(blocking)}>{draftRunActionLabel(blocking,language)??candidateText("Tạo bản nháp mới")}</button>}
+   {typeof list!=='string'&&<div role="alert">
+     <p className="error">{problemText(list,language)}</p>
+     <button type="button" onClick={retry}>{guideText("Thử tải lại lượt nháp")}</button>
+   </div>}
    {!!runs.length&&<label className="draft-run-picker">{candidateText("Lượt tạo đã lưu")}
      <select value={active??''} aria-describedby={activeRun?createdAtId:undefined} onChange={e=>{
        const id=e.target.value;

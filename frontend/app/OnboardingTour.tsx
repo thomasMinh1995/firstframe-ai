@@ -6,8 +6,10 @@ import {isComposingKey} from './inputEvents';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { revealWorkspaceTarget } from "./WorkspaceStage";
+import { revealSceneInViewport } from "./sceneViewport";
 import { ContextualGuide } from "./ContextualGuide";
-import type { GuideFacts } from "./guideRules";
+import { runLookupHelp, type GuideFacts } from "./guideRules";
+import { guideCopy } from "./guideCopy";
 import type {UiLanguage} from "./language";
 import {useUiLanguage} from "./UiLanguage";
 import { storyPlanActionLabel, stepsFor, workspaceStepLabels } from "./workspaceToolState";
@@ -77,6 +79,8 @@ export function useOnboarding(context: TourContext, busy: boolean, error: string
 type Tour = ReturnType<typeof useOnboarding>;
 type Props = {
   guide: GuideFacts;
+  progressHost: HTMLDivElement | null;
+  retryRuns?: () => void;
   tour: Tour; context: TourContext; ready: boolean; empty: boolean; busy: boolean; error: string | null;
   ideaAction: string; answers: string[]; questionCount: number;
 };
@@ -103,6 +107,8 @@ function copy(step: TourStep, p: Props, language: UiLanguage) {
 
 function ideaInstruction({ context, guide, ideaAction }: Props, language: UiLanguage) {
   const text = labelsFor(tourCopy, language);
+  const lookup = runLookupHelp(guide.runStatus, language);
+  if (lookup) return lookup.title;
   if (guide.blocked) return text("Chọn “{0}” để xử lý lượt tạo nháp đang dở.", ideaAction);
   if (validAnalysis(context)) return text("Chọn “{0}” nếu muốn kiểm tra thông tin đã có.", ideaAction);
   if (!guide.hasIdea) return text("Nhập một khoảnh khắc rồi chọn “{0}”.", ideaAction);
@@ -153,6 +159,7 @@ function canWrite(g: GuideFacts) {
 
 export function OnboardingTour(props: Props) {
   const language = useUiLanguage();
+  const guideText = useLabels(guideCopy);
   const labels: Record<TourStep, string> = language === "vi" ? titles
     : { "new-project": "New project", ...stepsFor(language), save: "Save" };
   const tourText = useLabels(tourCopy);
@@ -163,7 +170,7 @@ export function OnboardingTour(props: Props) {
     setGuiding(false);
     if (help.current?.disabled) document.getElementById("workspace-title")?.focus();
     else help.current?.focus();
-  }, []);
+  }, [setGuiding]);
   const { state, dismiss: dismissTour } = tour;
   const record = state.record;
   const focusFrame = useRef(0);
@@ -184,7 +191,8 @@ export function OnboardingTour(props: Props) {
       revealWorkspaceTarget(element);
       const target = element?.isConnected && element !== document.body && element.getClientRects().length
         && !element.matches(":disabled") ? element : document.getElementById("workspace-title");
-      target?.scrollIntoView({ block: "center", behavior: "auto" });
+      if (target?.closest("[data-workspace-stage]")) revealSceneInViewport(target, "center");
+      else target?.scrollIntoView({ block: "center", behavior: "auto" });
       target?.focus({ preventScroll: true });
     });
   }, []);
@@ -241,6 +249,17 @@ export function OnboardingTour(props: Props) {
     return () => document.removeEventListener("keydown", escape);
   }, [welcome, resumable, dismiss, guiding]);
 
+  const progress = !guiding && resumable && <section className="tour-notice" aria-label={tourText("Tiến độ hướng dẫn")}>
+    <p id="tour-progress" role="status">{practiceMessage(props, resumeStep ? labels[resumeStep] : null, language)}</p>
+    <div className="tour-notice-actions">
+      <button aria-describedby="tour-progress" disabled={!ready || busy || !resumeStep}
+        onClick={event => open(event.currentTarget, true)}>{tourText("Tiếp tục hướng dẫn")}</button>
+      <button className="secondary" onClick={dismiss}>{tourText("Bỏ qua")}</button>
+    </div>
+  </section>;
+  const practicing = record && record.stepId !== "new-project" && record.projectId === context.projectId
+    && (record.status === "waiting" || !!error);
+
   return <>
     <button id="tour-help" className="secondary tour-help" ref={help} disabled={!ready || busy || !state.initialized}
       aria-expanded={guiding} aria-controls={guiding ? "workspace-guide" : undefined}
@@ -249,6 +268,7 @@ export function OnboardingTour(props: Props) {
     </button>
     {guiding && <ContextualGuide key={context.projectId} projectId={context.projectId ?? undefined}
       facts={props.guide} busy={busy} failed={!!error} close={closeGuide}
+      onRetryRuns={() => { help.current?.focus(); props.retryRuns?.(); }}
       resume={resumeStep ? () => { setGuiding(false); tour.open(true); } : undefined}
       replay={() => { setGuiding(false); tour.open(); }} />}
     {!guiding && welcome && <section className="tour-notice" aria-label={tourText("Chào mừng đến với FirstFrame")}>
@@ -256,12 +276,7 @@ export function OnboardingTour(props: Props) {
       <button onClick={event => showGuide(event.currentTarget)}>{tourText("Bắt đầu hướng dẫn")}</button>
       <button className="secondary" onClick={dismiss}>{tourText("Bỏ qua")}</button>
     </section>}
-    {!guiding && resumable && <section className="tour-notice" aria-label={tourText("Tiến độ hướng dẫn")}>
-      <p id="tour-progress" role="status">{practiceMessage(props, resumeStep ? labels[resumeStep] : null, language)}</p>
-      <button aria-describedby="tour-progress" disabled={!ready || busy || !resumeStep}
-        onClick={event => open(event.currentTarget, true)}>{tourText("Tiếp tục hướng dẫn")}</button>
-      <button className="secondary" onClick={dismiss}>{tourText("Bỏ qua")}</button>
-    </section>}
+    {progress && practicing && props.progressHost ? createPortal(progress, props.progressHost) : progress}
     {active && createPortal(<TourDialog targetStep={record.stepId} step={record.stepId} title={labels[record.stepId]} description={copy(record.stepId, props, language)}
       onMissing={() => tour.pause("Chưa thể mở bước này. Bạn có thể thử lại hoặc bỏ qua.")}
       onDismiss={dismiss}>
@@ -286,7 +301,10 @@ export function OnboardingTour(props: Props) {
       <div className="tour-footer">
         <span>{tourText("Bước")} {tourSteps.indexOf(record.stepId) + 1}/{tourSteps.length}</span>
         <button className="secondary" disabled={!previous} onClick={() => previous && tour.navigate(previous)}>{tourText("Trước")}</button>
-        {record.stepId !== "save" && <button className={next ? "secondary" : ""} onClick={practice}>{tourText("Thực hành")}</button>}
+        {record.stepId === "idea" && props.guide.runStatus === "error"
+          ? <button onClick={props.retryRuns}>{guideText("Thử tải lại lượt nháp")}</button>
+          : record.stepId !== "save" && <button className={next ? "secondary" : ""} onClick={practice}
+            disabled={record.stepId === "idea" && props.guide.runStatus === "loading"}>{tourText("Thực hành")}</button>}
         {next && <button onClick={() => tour.navigate(next)}>{tourText("Tiếp")}</button>}
         {record.stepId === "save" && <button onClick={() => {
           tour.complete(); focusAfter(document.querySelector('[data-tour-action="save"]:enabled') ? '[data-tour-action="save"]' : "#save-status");
@@ -325,13 +343,11 @@ function TourDialog({ step, targetStep, title, description, onMissing, onDismiss
     const closeButton = panel.querySelector<HTMLButtonElement>(".tour-close")!;
     const targets = document.querySelectorAll<HTMLElement>(`[data-tour="${targetStep}"]`);
     const target = targets.length === 1 ? targets[0] : null;
+    // Step one opens the picker. Leave the sticky bar compact for all subsequent targets.
+    const picker = document.querySelector<HTMLDetailsElement>(".save-toolbar > .project-switcher[open]");
+    if (picker && step !== "new-project") picker.open = false;
     revealWorkspaceTarget(target);
     if (!target || !target.getClientRects().length || getComputedStyle(target).visibility === "hidden") { missing.current(); return; }
-    // The first stop opens the project picker. Collapse it before measuring the save bar.
-    if (step === "save") {
-      const picker = target.querySelector<HTMLDetailsElement>(".project-switcher");
-      if (picker) picker.open = false;
-    }
     target.scrollIntoView({ block: step === "save" ? "start" : "center", behavior: "auto" });
     layer.showModal();
     let frame = 0;
