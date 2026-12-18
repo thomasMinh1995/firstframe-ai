@@ -72,7 +72,7 @@ export function DraftRunPanel(props:Props){
  const createdDate=createdAt?new Date(createdAt):null;
  return <section id="draft-run" data-tour="draft-run" className="panel draft-run-panel" data-workspace-stage="draft-run" tabIndex={-1}>
    <h2>{candidateText("Tạo bản nháp")}</h2>
-   {!activeRun&&<p>{candidateText("Một lượt tạo story plan, dàn cảnh và nội dung từng cảnh. Bản nháp AI được giữ riêng để bạn đọc, sửa và chọn dùng. Phạm vi hiện tại tối đa 6 cảnh.")}</p>}
+   {!activeRun&&<p>{candidateText("Một lượt tạo story plan, dàn cảnh và nội dung từng cảnh. Bản nháp Firstframe được giữ riêng để bạn đọc, sửa và chọn dùng. Phạm vi hiện tại tối đa 6 cảnh.")}</p>}
    {(!blocking||blocking.id!==active)&&<button type="button" disabled={!blocking&&!props.project.idea.trim()} onClick={()=>void props.onStart(blocking)}>{draftRunActionLabel(blocking,language)??candidateText("Tạo bản nháp mới")}</button>}
    {typeof list!=='string'&&<div role="alert">
      <p className="error">{problemText(list,language)}</p>
@@ -201,7 +201,7 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
   const destination=savedDraft.screenplay?.scenes.find(scene=>scene.id===sceneId);
   return <div className="draft-adoption" role="group" aria-label={candidateText("Chọn nhận bản nháp")}>
     <div className="draft-adoption-versions">
-      <div><strong>{candidateText("Bản nháp AI")}</strong>
+      <div><strong>{candidateText("Bản nháp Firstframe")}</strong>
         <p>{savedDraft.draft?.title||savedDraft.title}</p>
         <p>{candidateText("Đã viết")} {run.completed_scenes}/{run.total_scenes||'…'} {candidateText("cảnh")}</p>
       </div>
@@ -212,7 +212,7 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
       </div>
     </div>
     <p className="storage-note">{workingPlan||workingScript||props.project.scene_outline
-      ?candidateText("Khi nhận, bản nháp AI trở thành bản đang viết. Bản trước đó được giữ trong Bản đã lưu.")
+      ?candidateText("Khi nhận, bản nháp Firstframe trở thành bản đang viết. Bản trước đó được giữ trong Bản đã lưu.")
       :candidateText("Nội dung nháp sẽ trở thành bản đang viết trong Workspace.")}</p>
     {destination?.heading&&<p className="storage-note">{candidateText("Sau khi nhận, bạn sẽ mở cảnh “")}{destination.heading}”.</p>}
     <button type="button" disabled={working||state.saving||!!state.error} onClick={()=>void adoptRun(sceneId)}>{adoptLabel}</button>
@@ -284,7 +284,7 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
      <label className="draft-workflow-toggle"><input type="checkbox" disabled={!run.workflow_items?.length} checked={cards} onChange={e=>{setReveals([]);setCards(e.target.checked);try{sessionStorage.setItem(`firstframe-draft-cards:${id}`,e.target.checked?'1':'0')}catch{}}}/>{candidateText("Xem thử tiến độ dạng card")}</label>
      {cards&&<DraftWorkflow run={run} candidate={state.saved} following={follow.enabled} onFollowingChange={changeFollowing} reading={!!selectedTarget} reveals={reveals} actions={cardActions} onRead={(target,trigger)=>void action(async()=>{readCard(target,trigger)})}/>}
      {run.revision_instructions&&<p className="preserve-lines">{candidateText("Yêu cầu thay đổi cấu trúc:")} {run.revision_instructions} · {run.affected_scene_ids?.length??0} {candidateText("cảnh nguồn có thể bị ảnh hưởng. Bản đang viết được giữ nguyên cho đến khi bạn nhận bản nháp mới.")}</p>}
-     <p>{candidateText("Tiến độ được giữ trên máy chủ. Mở lại trang không gọi AI lần nữa.")}</p>
+     <p>{candidateText("Tiến độ được giữ trên máy chủ. Mở lại trang không gọi Firstframe lần nữa.")}</p>
      {run.review_error&&<p className="form-message">{runFailure(run,language,true)}</p>}
      {run.adopted_revision===null&&run.source_revision!==props.project.revision&&<p className="storage-note">{candidateText("Bản nguồn đã thay đổi từ khi khởi động. Khi nhận, hệ thống sẽ đối chiếu lại nội dung; phần bản nháp riêng vẫn giữ.")}</p>}
      <button type="button" className="secondary" disabled={working} onClick={()=>void action(async()=>{await inspect()})}>{candidateText("Kiểm tra tiến độ")}</button>
@@ -328,7 +328,7 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
      </>:<ScreenplaySceneText scene={scene} number={index+1}/>}
      {!scene.blocks.length&&<p>{candidateText("Chưa có nội dung cảnh này.")}</p>}
    </section>)}</div>}
-   {!!edited?.screenplay_reviews?.length&&<details hidden={!show('reviews')} open={cards?true:undefined} id={`run-${id}-reviews`} tabIndex={-1}><summary>{candidateText("Góp ý AI · để bạn cân nhắc")}</summary>{edited.screenplay_reviews.map(r=><div key={r.id}><p className="storage-note">{edited.screenplay&&sameReviewScript(edited.screenplay,r.source_screenplay)&&JSON.stringify(edited.draft)===JSON.stringify(r.source_screenplay.source_outline.source.draft)?candidateText("Góp ý đọc bản này. Bạn tự cân nhắc."):candidateText("Góp ý thuộc bản trước khi sửa; chỉ dùng tham khảo.")}</p>{r.notes.map(n=><div key={n.id}><p>{n.observation} {n.suggestion}</p>{n.evidence.map((e,i)=><blockquote lang="" key={i}>{e.quote}</blockquote>)}</div>)}<details><summary>{candidateText("Đọc bản nguồn của góp ý")}</summary>{r.source_screenplay.scenes.filter(scene=>scene.id===r.target_scene_id).map(scene=><section key={scene.id}><h4>{scene.heading}</h4>{scene.blocks.map(block=><p className="preserve-lines" key={block.id}>{block.speaker&&<strong>{block.speaker}<br/></strong>}{block.text}</p>)}</section>)}</details></div>)}</details>}
+   {!!edited?.screenplay_reviews?.length&&<details hidden={!show('reviews')} open={cards?true:undefined} id={`run-${id}-reviews`} tabIndex={-1}><summary>{candidateText("Góp ý của Firstframe · để bạn cân nhắc")}</summary>{edited.screenplay_reviews.map(r=><div key={r.id}><p className="storage-note">{edited.screenplay&&sameReviewScript(edited.screenplay,r.source_screenplay)&&JSON.stringify(edited.draft)===JSON.stringify(r.source_screenplay.source_outline.source.draft)?candidateText("Góp ý đọc bản này. Bạn tự cân nhắc."):candidateText("Góp ý thuộc bản trước khi sửa; chỉ dùng tham khảo.")}</p>{r.notes.map(n=><div key={n.id}><p>{n.observation} {n.suggestion}</p>{n.evidence.map((e,i)=><blockquote lang="" key={i}>{e.quote}</blockquote>)}</div>)}<details><summary>{candidateText("Đọc bản nguồn của góp ý")}</summary>{r.source_screenplay.scenes.filter(scene=>scene.id===r.target_scene_id).map(scene=><section key={scene.id}><h4>{scene.heading}</h4>{scene.blocks.map(block=><p className="preserve-lines" key={block.id}>{block.speaker&&<strong>{block.speaker}<br/></strong>}{block.text}</p>)}</section>)}</details></div>)}</details>}
    {cards&&selectedTarget&&readerScene&&adoptionChoice(readerScene.sceneId)}
    </div>
  </div>;

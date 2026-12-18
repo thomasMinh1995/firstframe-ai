@@ -74,6 +74,34 @@ async function check(browser, width) {
 }
 
 const {setup,project,reveal,analysis} = require("./onboarding.browser.cjs");
+const {openWorkspaceNavigation} = require("./workspace-browser-helpers.cjs");
+
+async function guideSuggestions(browser, width) {
+  const data = {...project(), idea:"Huy học AI.", analysis:{...analysis(),missing_information:["Huy mua vải ở đâu?"]}};
+  const {page,mock,close} = await setup(browser,{projects:[data],viewport:{width,height:844}});
+  try {
+    const nav = await openWorkspaceNavigation(page);
+    await nav.locator('[aria-controls="workspace-choices"]').press("Enter");
+    await page.locator("#workspace-choices").waitFor();
+    await page.locator("#tour-help").press("Space");
+    const guide = page.locator("#workspace-guide");
+    assert.match(await guide.innerText(), /Bỏ trống để Firstframe đề xuất/);
+    await page.locator("#ui-language").selectOption("en");
+    assert.match(await guide.innerText(), /Let Firstframe suggest answers/);
+    await guide.getByRole("button",{name:"Take the 7-step tour"}).press("Enter");
+    const tour = page.getByRole("dialog");
+    const next = tour.getByRole("button",{name:"Next",exact:true});
+    await next.press("Enter");
+    await tour.getByRole("heading",{name:"Story idea",exact:true}).waitFor();
+    await next.press("Enter");
+    await tour.getByText("Step 3/7",{exact:true}).waitFor();
+    assert.match(await tour.innerText(), /Firstframe suggestions/);
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator("#idea").inputValue(), data.idea);
+    assert.deepEqual(mock.projects,[data]);
+    assert.ok(mock.calls.every(call => call.method === "GET"));
+  } finally { await close(); }
+}
 
 async function workspace(browser, width) {
   const p = {...project(),title:"Lưu thay đổi",idea:"Mẹ muốn ăn vải đầu mùa. Huy đạp xe đi mua."};
@@ -158,14 +186,17 @@ async function workspace(browser, width) {
 }
 
 async function practice(browser, width) {
-  const data = {...project(), analysis: analysis(), response_language: "vi"};
+  const data = {...project(), idea: "Huy học AI và muốn viết về mẹ.", analysis: analysis(), response_language: "vi"};
   const {page,mock,close} = await setup(browser,{projects:[data],viewport:{width,height:844}});
   try {
     const language = page.locator("#ui-language");
     const tour = page.getByRole("dialog");
     const button = name => page.getByRole("button",{name,exact:true});
+    assert.equal(await page.title(), "Firstframe");
     await language.selectOption("en");
     await button("Review your answers").waitFor();
+    assert.equal(await page.title(), "Firstframe · Writing workspace");
+    assert.equal(await page.locator("#idea").inputValue(), data.idea);
     await button("Help").click();
     await page.locator("#workspace-guide").getByRole("button",{name:/7/}).click();
     await button("Next").click();
@@ -177,6 +208,7 @@ async function practice(browser, width) {
     assert.match(await progress.innerText(), /Create story plan/);
     await language.selectOption("vi");
     assert.match(await progress.innerText(), /Tạo khung truyện/);
+    assert.equal(await page.locator("#idea").inputValue(), data.idea);
     await language.selectOption("en");
     await page.reload();
     await progress.filter({hasText:/Clarify/}).waitFor();
@@ -242,7 +274,7 @@ async function journey(browser, width, response_language) {
   assert.ok(original.length);
   assert.equal(await script.getAttribute("lang"),"");
   assert.equal(await ui.inputValue(),"en");
-  assert.equal(await page.title(),"FirstFrame AI · Writing workspace");
+  assert.equal(await page.title(),"Firstframe · Writing workspace");
   await ui.selectOption("vi");
   assert.equal(await script.textContent(),original);
   assert.equal(mock.calls.filter(call=>call.method!=="GET").length,0);
@@ -318,7 +350,10 @@ async function preferences(browser) {
   const browser=await chromium.launch({channel:"chrome"});
   try {
     if (process.argv.includes("--disabled")) {await disabled(browser);return}
-    for (const width of [320,390,1440]) {await check(browser,width); await workspace(browser,width); await practice(browser,width)}
+    for (const width of [320,390,1440]) {
+      await check(browser,width); await workspace(browser,width); await practice(browser,width);
+      await guideSuggestions(browser,width);
+    }
     await preferences(browser);
     await recovery(browser);
     for (const [width,language] of [[320,"auto"],[390,"en"],[1440,"vi"]]) await journey(browser,width,language);

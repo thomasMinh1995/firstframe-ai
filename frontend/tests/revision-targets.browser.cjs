@@ -89,7 +89,7 @@ async function go(page, target) {
         const inspector = page.locator('.card-feedback');
         assert.match(await inspector.innerText(), /Giữ kết mở\.[\s\S]*Con đặt tay xuống\.[\s\S]*Câu hỏi đối chiếu/);
         assert.doesNotMatch(await inspector.innerText(), /Chưa xác định đây là lỗi|Gợi ý tùy chọn:/);
-        await inspector.getByText('Xem nhận xét AI', { exact: true }).click();
+        await inspector.getByText('Xem nhận xét của Firstframe', { exact: true }).click();
         assert.match(await inspector.innerText(), /Chưa đủ căn cứ[\s\S]*Chưa xác định đây là lỗi/);
         assert.doesNotMatch(await inspector.innerText(), /Gợi ý tùy chọn:/);
         await inspector.screenshot({ path: path.join(output, `uncertain-${viewport.width}.png`) });

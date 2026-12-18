@@ -104,7 +104,7 @@ export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSele
             value={section.content.slice(span.start, span.end)}
             maxLength={10000 - section.content.length + span.end - span.start}
             onChange={value => changePart(index, part, value)} />
-          {preview && <p className="story-card-feedback-summary"><strong>{planText("Góp ý AI")}</strong> · {preview}</p>}
+          {preview && <p className="story-card-feedback-summary"><strong>{planText("Góp ý của Firstframe")}</strong> · {preview}</p>}
           {onSelectCard && <button type="button" className="secondary card-feedback-trigger"
             aria-pressed={selectedCardId === id} aria-label={(planText("Xem góp ý cho card {0}", position + 1))}
             onClick={() => onSelectCard({ id })}>{planText("Xem góp ý")}</button>}

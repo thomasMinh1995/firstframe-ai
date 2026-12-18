@@ -50,7 +50,7 @@ const readingMarkup=saved=>renderToStaticMarkup(React.createElement(DraftWorkflo
 assert.match(readingMarkup(candidate),/data-read-opener="summary"/);
 assert.doesNotMatch(readingMarkup({...candidate,revision:2}),/data-read-opener="summary"/);
 assert.doesNotMatch(readingMarkup({revision:3,project:{screenplay:{scenes:[]}}}),/data-read-opener="summary"/);
-assert.match(readyMarkup,/Nháp AI chưa nhận/);
+assert.match(readyMarkup,/Nháp Firstframe chưa nhận/);
 assert.match(readyMarkup,/draft-workflow-current is-active/,'ready status retains its sticky anchor');
 assert.match(readyMarkup,/Đã hoàn tất 3 cảnh · Nháp đã lưu/);
 assert.match(readyMarkup,/>Đọc nháp<\/button>/);

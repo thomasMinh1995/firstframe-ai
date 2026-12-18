@@ -12,4 +12,4 @@ export function isProvenanceMap(value: unknown): boolean {
 }
 export const provenanceLabel = (source?: TextProvenance | null) => source?.author_confirmed
   ? "Lựa chọn bạn đã xác nhận" : source?.origin === "author_input" ? "Bạn nhập hoặc tự chỉnh"
-    : source?.origin === "ai_proposal" ? "AI đề xuất" : "Nguồn cũ chưa xác định";
+    : source?.origin === "ai_proposal" ? "Firstframe đề xuất" : "Nguồn cũ chưa xác định";

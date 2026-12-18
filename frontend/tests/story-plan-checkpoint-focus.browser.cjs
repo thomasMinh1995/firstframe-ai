@@ -81,7 +81,7 @@ async function outlineReadingOrder(context, page, width) {
   await visit(page, project.id);
   await step(page, 'choices');
   const decisions = page.locator('.clarification-thread .clarification-decision-state');
-  assert.deepEqual(await decisions.allTextContents(), ['Bạn đã quyết', 'Còn mở cho AI đề xuất']);
+  assert.deepEqual(await decisions.allTextContents(), ['Bạn đã quyết', 'Còn mở cho Firstframe đề xuất']);
   const question = await page.locator('.clarification-current label').first().evaluate(n => parseFloat(getComputedStyle(n).fontSize));
   const failures = [];
   if (question < 15) failures.push('question label is only ' + question + 'px');

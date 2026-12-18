@@ -7,7 +7,7 @@ FirstFrame giúp người viết Việt Nam phát triển trải nghiệm của 
 - Đưa nội dung của bước đang làm lên trước. Dùng khoảng trắng và đường ngăn để nhóm thông tin. Dùng một panel chính khi cần tách vùng đọc hoặc soạn, rồi chia các phần bên trong bằng tiêu đề và đường kẻ mảnh.
 - Viết ngắn ở điều hướng, nút và trạng thái. Bắt đầu nhãn nút bằng động từ và nêu đích hoặc đối tượng, như **Mở cảnh trong Dàn cảnh** và **Tải lại PDF bản đã chọn**. Đặt thao tác chính cạnh trạng thái giải thích vì sao cần thao tác đó.
 - Giữ đủ chữ ở kịch bản, câu trả lời của tác giả, trích dẫn, phiên bản và đối chiếu trước khi nhận thay đổi. Thu gọn tiến trình đã hoàn tất, chi tiết nguồn và công cụ ít dùng khi người viết vẫn thấy được bước tiếp theo.
-- Hiện **Đang lưu…** và **Đã lưu** ở thanh lưu của dự án. Với nháp riêng, đặt một trạng thái lưu cạnh phần đang chỉnh. Dùng **Bản hiện tại**, **Bản lịch sử**, **Bản nháp AI** và **Bản đang viết** để nhận diện bản đang nói tới. Đặt cảnh báo và lối xử lý cạnh nội dung liên quan.
+- Hiện **Đang lưu…** và **Đã lưu** ở thanh lưu của dự án. Với nháp riêng, đặt một trạng thái lưu cạnh phần đang chỉnh. Dùng **Bản hiện tại**, **Bản lịch sử**, **Bản nháp Firstframe** và **Bản đang viết** để nhận diện bản đang nói tới. Đặt cảnh báo và lối xử lý cạnh nội dung liên quan.
 
 ### Sáu bước và cách gọi
 
@@ -43,7 +43,7 @@ Dùng cùng tên bước trong điều hướng, tiêu đề và hướng dẫn.
 - Dùng cùng thứ tự từ trên xuống cho mắt đọc và phím Tab. Mỗi mốc hoặc cảnh có một số bên lề. Đánh dấu số đang thao tác bằng chữ đào trên chàm. Đặt tiêu đề **Mạch truyện** màu kem và số mốc màu đào trên thanh chàm.
 - Ở **Làm rõ**, dùng nhãn câu hỏi 16 px, đặt trạng thái quyết định cạnh ô nhập. Phân biệt phần AI đề xuất bằng nhãn và đường viền chàm. Trên màn hẹp, giữ lối đổi bước, xem tiến độ và thao tác chính phía trên nội dung.
 
-- Đặt phần FirstFrame đã hiểu trước câu hỏi. Gắn **Bạn đã quyết** hoặc **Còn mở cho AI đề xuất** với từng câu. Tách gợi ý AI và câu trả lời của tác giả bằng nhãn rõ ràng. Đặt **Tạo khung truyện** cạnh số lựa chọn đã quyết và còn mở. Khi đã có bản, cho tạo đề xuất riêng để đọc trước khi chọn nhận.
+- Đặt phần FirstFrame đã hiểu trước câu hỏi. Gắn **Bạn đã quyết** hoặc **Còn mở cho Firstframe đề xuất** với từng câu. Tách gợi ý AI và câu trả lời của tác giả bằng nhãn rõ ràng. Đặt **Tạo khung truyện** cạnh số lựa chọn đã quyết và còn mở. Khi đã có bản, cho tạo đề xuất riêng để đọc trước khi chọn nhận.
 - Đặt tóm tắt và các mốc chính trước tiến trình đã hoàn tất. Cho mở lại tiến trình. Giữ trạng thái đang chạy hoặc lỗi gần thao tác tiếp theo. Mỗi mốc có đường sửa riêng. Đưa nhận xét hiện hành tới mốc liên quan khi trích dẫn còn khớp, kèm lối xem góp ý đầy đủ.
 
 ## Dàn cảnh và tạo nháp
@@ -52,7 +52,7 @@ Dùng cùng tên bước trong điều hướng, tiêu đề và hướng dẫn.
 - Giữ nhãn **Story plan nguồn** và mục chọn ngắn, ví dụ **Bản đang lưu** hoặc **Bản lịch sử 1**. Đặt tên phim, thông tin bản và ngày giờ đầy đủ bên dưới. Với bản đang lưu, ghi rõ **Dự án cập nhật**. Dùng đúng ID nguồn đã chọn khi bắt đầu dàn cảnh.
 - Với lượt tạo nháp, hiện bước đang chạy và phần đã lưu ngay đầu, kể cả khi xem tiến độ dạng thẻ. Tách trạng thái đang xử lý, chờ tác giả và có thể tiếp tục. Đặt **Tiếp tục làm rõ** hoặc **Tiếp tục bước chưa gửi** cạnh trạng thái phù hợp. Mở câu hỏi đưa tiêu điểm đến chỗ trả lời. Việc gửi tiếp do tác giả quyết định.
 - Trong ô **Lượt tạo đã lưu**, dùng số lượt và trạng thái, ví dụ **Nháp 2 · Sẵn sàng**. Giữ ngày giờ đầy đủ của lượt đang xem ngay bên dưới.
-- Cạnh nút nhận nháp, hiện riêng **Bản nháp AI** và **Bản đang viết** ở cả tiến độ lẫn phần đọc. Nói rõ bản đang viết cũ được giữ trong lịch sử. Chỉ đưa bản nháp vào bản đang viết khi tác giả chọn nhận.
+- Cạnh nút nhận nháp, hiện riêng **Bản nháp Firstframe** và **Bản đang viết** ở cả tiến độ lẫn phần đọc. Nói rõ bản đang viết cũ được giữ trong lịch sử. Chỉ đưa bản nháp vào bản đang viết khi tác giả chọn nhận.
 
 ## Viết, góp ý và quay về nguồn
 

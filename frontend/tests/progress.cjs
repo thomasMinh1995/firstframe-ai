@@ -121,7 +121,7 @@ const unsaved = render('en',[{stage:'prepare',occurrence:1,status:'failed'}],tru
 assert.match(unsaved,/Changes could not be saved/);
 assert.doesNotMatch(unsaved,/reopen the project before retrying/);
 const saved = render('vi',[{stage:'prepare',occurrence:1,status:'completed'},{stage:'fidelity',occurrence:1,status:'failed'}],true);
-assert.match(saved,/Nội dung đã lưu trước khi gọi AI/);
+assert.match(saved,/Nội dung đã lưu trước khi gọi Firstframe/);
 assert.doesNotMatch(saved,/Đã hoàn tất và lưu/);
 assert.match(render('en',steps,false),/Completed and saved/);
 assert.match(render('en',steps,false),/Check the evidence and proposed revision.*\(2\)/);
@@ -130,7 +130,7 @@ console.log('Rendered progress: unsaved/saved failures, success, repeated audit 
 const dirtyFailure = render('en',[{stage:'prepare',occurrence:1,status:'completed'}],true,true);
 assert.match(dirtyFailure,/You have unsaved edits/);
 assert.match(dirtyFailure,/Save or download a JSON backup before reloading/);
-assert.doesNotMatch(dirtyFailure,/Content saved before the AI request/);
+assert.doesNotMatch(dirtyFailure,/Content saved before the request to Firstframe/);
 assert.match(render('vi',steps,false,true),/Các thay đổi mới trên màn hình chưa được lưu/);
 
 const { planProgressGroups } = require(process.argv[2] + '/progressState.js');

@@ -111,7 +111,7 @@ export const suggestNext: GuideProvider = (c, language = "vi") => {
   if (c.stage !== "workspace-choices") return { title: workspaceStepLabels.choices, message: guideText("Xem điều FirstFrame đã hiểu và các lựa chọn trước khi tạo khung truyện."),
     target: "choices", label: guideText("Sang Làm rõ") };
   const action = storyPlanActionLabel(c.draft, language);
-  if (c.unanswered >= 0) return { title: workspaceStepLabels.choices, message: (guideText("Trả lời phần bạn muốn quyết định. Bỏ trống để AI đề xuất rồi chọn") + " ") + action + ".",
+  if (c.unanswered >= 0) return { title: workspaceStepLabels.choices, message: (guideText("Trả lời phần bạn muốn quyết định. Bỏ trống để Firstframe đề xuất rồi chọn") + " ") + action + ".",
     target: "answer", label: guideText("Chỉ câu còn mở"), question: guideText("Có cần trả lời hết?"), answer: guideText("Bạn có thể để mở cả những câu chưa chắc chắn.") };
   return { title: c.questions ? guideText("Bạn đã trả lời hết") : guideText("Đã đủ thông tin"), message: (guideText("Khi sẵn sàng, chọn") + " ") + action + (c.draft ? (" " + guideText("để đọc riêng trước khi chọn nhận.")) : "."),
     target: "plan", label: guideText("Chỉ chỗ tạo khung") };

@@ -583,7 +583,7 @@ const cases = [
     const candidate = await apiRequest(runPath + '/candidate');
     await wait(status.getByText(/Đã lưu trong lượt này · .*Story plan.*Dàn cảnh/));
     const choice = panel.getByRole('group', { name: 'Chọn nhận bản nháp', exact: true });
-    await wait(choice.getByText('Bản nháp AI', { exact: true }));
+    await wait(choice.getByText('Bản nháp Firstframe', { exact: true }));
     await wait(choice.getByText('Bản đang viết', { exact: true }));
     assert.match(await choice.innerText(), /Phiên bản .*Bản đã lưu/s);
     await checkFit(page, width, ['.draft-adoption', '.draft-adoption-versions']);
@@ -594,7 +594,7 @@ const cases = [
     const readerChoice = reader.getByRole('group', { name: 'Chọn nhận bản nháp', exact: true });
     await wait(reader.getByText('Bản nháp riêng đã lưu', { exact: true }));
     assert.equal(await panel.getByText('Bản nháp riêng đã lưu', { exact: true }).count(), 1);
-    await wait(readerChoice.getByText('Bản nháp AI', { exact: true }));
+    await wait(readerChoice.getByText('Bản nháp Firstframe', { exact: true }));
     await wait(readerChoice.getByText('Bản đang viết', { exact: true }));
     assert.deepEqual((await apiRequest(projectPath)).screenplay, project.screenplay);
     await readerChoice.getByRole('button', { name: /Nhận toàn bộ nháp/ }).click();
@@ -784,7 +784,7 @@ const cases = [
     const questions = page.getByRole('list', { name: 'Các câu hỏi làm rõ' }).getByRole('listitem');
     await wait(questions.first());
     assert.equal(await questions.first().getByText('Bạn đã quyết', { exact: true }).count(), 1, 'A saved answer is marked as the author’s decision.');
-    await wait(questions.nth(1).getByText('Còn mở cho AI đề xuất', { exact: true }));
+    await wait(questions.nth(1).getByText('Còn mở cho Firstframe đề xuất', { exact: true }));
     const answer = questions.nth(1).locator('textarea');
     await answer.fill('Anh muốn nói lời xin lỗi.');
     await wait(questions.nth(1).getByText('Bạn đã quyết', { exact: true }));
@@ -808,7 +808,7 @@ const cases = [
     assert.equal(await progress.evaluate(node => node.open), true);
 
     await button(reader, 'Đóng bản đọc sớm · Xem bản đang viết và đề xuất đã lưu').click();
-    const savedPlan = page.getByRole('region', { name: 'Các bản do AI tạo', exact: true });
+    const savedPlan = page.getByRole('region', { name: 'Các bản do Firstframe tạo', exact: true });
     await savedPlan.locator(':scope > details > summary').first().click();
     await button(savedPlan, 'Dùng khung này').click();
     const draft = await wait(page.locator('.working-draft'));

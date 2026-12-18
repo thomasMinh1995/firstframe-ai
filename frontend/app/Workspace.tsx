@@ -323,7 +323,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       const opened=existing?.project_id===next.id?await runRequest(runPath(next.id,existing.id))
         :await startOrOpenDraftRun(next.id,{revision:next.revision,request_id:draftStart.current.request_id});
       setOpenedRun(opened);
-      if(opened.id!==draftStart.current.request_id)setNotice("Đã mở lượt đang có theo nguồn đã giữ. Ý tưởng, tiến độ và bản đang viết vẫn được giữ; chưa gửi yêu cầu AI mới.");
+      if(opened.id!==draftStart.current.request_id)setNotice("Đã mở lượt đang có theo nguồn đã giữ. Ý tưởng, tiến độ và bản đang viết vẫn được giữ; chưa gửi yêu cầu mới đến Firstframe.");
       draftStart.current=null;
       setPendingStage("draft-run");
     });
@@ -578,8 +578,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   }
 
   const proposals = project && <>
-        {!!project.plan_generations?.length && <section className="panel version-history" aria-label={planText("Các bản do AI tạo")}>
-          <h2>{planText("Các bản do AI tạo")}</h2>
+        {!!project.plan_generations?.length && <section className="panel version-history" aria-label={planText("Các bản do Firstframe tạo")}>
+          <h2>{planText("Các bản do Firstframe tạo")}</h2>
           <p>{planText("Đọc đề xuất và ý đồ đi cùng. Khi bạn chọn dùng, đề xuất trở thành bản đang viết.")}</p>
           {[...project.plan_generations].reverse().filter(g => g.id !== visiblePlanReading?.generation.id).map(generation => <details key={generation.id}>
             <summary>{generation.draft.title} · {generation.applied_revision === null ? planText("Bản đề xuất") : planText("Đã dùng làm bản nháp")}
@@ -653,9 +653,9 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       onClick={() => setWritingHelp(open => !open)}>?</button>
     <div id="writing-help" hidden={!writingHelp}>
       <p className="storage-note" id="writing-language-hint">{en
-      ? "For new AI work. Your current draft stays as written."
-      : "Dùng cho nội dung AI tạo mới. Bản đang viết được giữ nguyên."}</p>
-      <p className="storage-note">{briefText("Nếu ý tưởng quá ngắn hoặc chưa rõ tiếng, hãy chọn tiếng Việt hoặc tiếng Anh. Lựa chọn áp dụng cho lần làm rõ và lập khung tiếp theo. Cảnh viết từ dàn cảnh cũ có thể vẫn theo tiếng của nguồn. Đổi lựa chọn không tự dịch hay gọi AI.")}</p>
+      ? "For new content created by Firstframe. Your current draft stays as written."
+      : "Dùng cho nội dung Firstframe tạo mới. Bản đang viết được giữ nguyên."}</p>
+      <p className="storage-note">{briefText("Nếu ý tưởng quá ngắn hoặc chưa rõ tiếng, hãy chọn tiếng Việt hoặc tiếng Anh. Lựa chọn áp dụng cho lần làm rõ và lập khung tiếp theo. Cảnh viết từ dàn cảnh cũ có thể vẫn theo tiếng của nguồn. Đổi lựa chọn không tự dịch hay gọi Firstframe.")}</p>
     </div>
   </div>;
 
@@ -785,7 +785,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             tour.pause();
             void run("Đang mở lại bản đã lưu…", async () => {
               accept(await projectRequest(`/${project.id}`));
-              setNotice("Đã mở lại bản đã lưu. Không tạo lại hoặc gọi AI.");
+              setNotice("Đã mở lại bản đã lưu. Không tạo lại hoặc gọi Firstframe.");
             }, false, {keepPreviewOnError: true});
           }}>{en ? "Reopen saved version" : "Mở lại bản đã lưu"}</button>
           </div></details>
@@ -1008,7 +1008,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               const next = await persist(); if (!next) return;
               accept(await projectRequest(`/${next.id}/scene-outline`, "POST", {
                 revision: next.revision, source_version_id: versionId, replace_outline_id: replaceId,
-              })); setNotice("Đã giữ nguồn story plan. Bạn có thể tự thêm cảnh; không gọi AI.");
+              })); setNotice("Đã giữ nguồn story plan. Bạn có thể tự thêm cảnh; không gọi Firstframe.");
             })}
             onSave={() => void run("Đang lưu dàn cảnh…", async () => {
               await persist(); setNotice("Đã lưu thay đổi dàn cảnh và mọi sửa đang chờ trong dự án.");
@@ -1068,7 +1068,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               const requestId=crypto.randomUUID();
               const opened=await startOrOpenDraftRun(next.id,{revision:next.revision,request_id:requestId,revision_instructions:instructions});
               setOpenedRun(opened);
-              if(opened.id!==requestId)setNotice("Đã mở lượt chưa kết thúc. Yêu cầu thay đổi cấu trúc mới chưa gửi AI; bản đang viết vẫn được giữ.");
+              if(opened.id!==requestId)setNotice("Đã mở lượt chưa kết thúc. Yêu cầu thay đổi cấu trúc mới chưa gửi đến Firstframe. Bản đang viết vẫn được giữ.");
               setPendingStage("draft-run");
             })}
             onChange={(screenplay,proposalId)=>setProject(current=>current?{...current,screenplay,pending_screenplay_proposal_id:proposalId}:current)}
@@ -1123,7 +1123,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             onStart={request_id=>run("Đang giữ nguồn dàn cảnh cho kịch bản…",async()=>{
               const next=await persist();if(!next)return;
               accept(await projectRequest(`/${next.id}/screenplay`,"POST",{revision:next.revision,request_id}));
-              setNotice("Đã giữ nguồn và khung cảnh kịch bản. Chưa tạo nội dung hoặc gọi AI.");
+              setNotice("Đã giữ nguồn và khung cảnh kịch bản. Chưa tạo nội dung hoặc gọi Firstframe.");
             })}
             onInspect={async()=>{let checked=false;await run("Đang kiểm tra kịch bản đã lưu…",async()=>{
               await inspectProject(false);checked=true;

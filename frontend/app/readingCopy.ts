@@ -25,7 +25,7 @@ export const readingCopy = {
   "Tải lại PDF bản đã chọn": "Download selected PDF again",
   "Tải PDF kèm ảnh": "Download PDF with images",
   "Ảnh đã bỏ hoặc thiếu sẽ có ghi chú tại cảnh trong PDF.": "Missing or discarded images will appear as notes in the PDF.",
-  "Chờ trạng thái Đã lưu rồi chọn bản cần tải. Bạn không cần ảnh, góp ý hay điểm số. Thao tác này không gọi AI.": "Wait for Saved, then choose the version you read.",
+  "Chờ trạng thái Đã lưu rồi chọn bản cần tải. Bạn không cần ảnh, góp ý hay điểm số. Thao tác này không gọi Firstframe.": "Wait for Saved, then choose the version you read.",
   "Nguồn dàn cảnh và ý đồ đi cùng bản này": "Source outline and intent for this version",
   "Giới hạn:": "Constraints:",
   "Chưa quyết định:": "Undecided:",

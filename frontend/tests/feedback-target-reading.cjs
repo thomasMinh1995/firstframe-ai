@@ -12,7 +12,7 @@ const html=render({cardId:'section-0'});
 assert.ok(html.includes('Đoạn được nhận xét:'));
 assert.ok(html.includes('Card đang mở là ngữ cảnh đối chiếu'));
 assert.ok(html.includes('data-review-target="section-1"'));
-assert.ok(html.indexOf('Con nhìn bát cơm.')<html.indexOf('Xem nhận xét AI'),'target quote is visible without expanding the AI note');
+assert.ok(html.indexOf('Con nhìn bát cơm.')<html.indexOf('Xem nhận xét của Firstframe'),'target quote is visible without expanding the AI note');
 assert.ok(html.includes('Gợi ý tùy chọn:')&&html.includes(note.suggestion));
 assert.ok(!render({cardId:'section-1'}).includes('Card đang mở là ngữ cảnh đối chiếu'));
 const neutral={...props.evaluation,revision_notes:[{...note,comparison:'uncertain',suggestion:''}]};
@@ -49,7 +49,7 @@ for (const [decision, quote, comparison, observation] of [
  assert.ok(visible.includes('data-review-target="section-0"') && visible.includes(quote));
  assert.ok(visible.includes('Câu hỏi đối chiếu') && visible.includes('Đoạn này cho thấy điều gì về quyết định đã lưu?'));
  assert.ok(!visible.includes(observation) && !visible.includes(note.suggestion));
- assert.ok(disclosure.includes('Xem nhận xét AI') && disclosure.includes(observation));
+ assert.ok(disclosure.includes('Xem nhận xét của Firstframe') && disclosure.includes(observation));
  const stale = render({ cardId: 'section-0', source: reviewSource, evaluation, current: false });
  assert.ok(!stale.includes(decision) && !stale.includes('Câu hỏi đối chiếu'));
 }

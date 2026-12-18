@@ -98,8 +98,8 @@ function copy(step: TourStep, p: Props, language: UiLanguage) {
     case "new-project": return p.context.projectId ? tourText("Tạo câu chuyện mới; thay đổi hiện tại sẽ được lưu trước.") : tourText("Tạo nơi viết cho câu chuyện của bạn.");
     case "idea": return tourText("Ghi lại khoảnh khắc, điều muốn giữ và giới hạn nếu có.");
     case "choices": return p.questionCount ? tourText("Chọn điều bạn muốn quyết định cho câu chuyện.") : tourText("Đã đủ thông tin để tiếp tục.");
-    case "draft": return p.context.hasDraft ? tourText("Đọc và sửa trực tiếp trên từng card.") : tourText("Đọc Story plan AI vừa đề xuất.");
-    case "outline": return tourText("Chia Story plan thành các cảnh. Tự viết trước; AI là tùy chọn.");
+    case "draft": return p.context.hasDraft ? tourText("Đọc và sửa trực tiếp trên từng card.") : tourText("Đọc Story plan do Firstframe đề xuất.");
+    case "outline": return tourText("Chia Story plan thành các cảnh. Tự viết trước. Bạn có thể nhờ Firstframe hỗ trợ.");
     case "script": return canWrite(p.guide) ? tourText("Chọn một cảnh để viết và lưu kịch bản.") : tourText("Hoàn thiện dàn cảnh trước khi viết.");
     case "save": return tourText("Lưu thay đổi trước khi rời đi hoặc mở lại dự án.");
   }
@@ -143,7 +143,7 @@ function instructions(step: TourStep, props: Props, language: UiLanguage): strin
     case "idea": return [ideaInstruction(props, language)];
     case "choices": {
       const action = tourText("Chọn {0} khi đã sẵn sàng.", storyPlanActionLabel(hasDraft, language));
-      return questionCount ? [tourText("Trả lời phần bạn muốn quyết định. Bỏ trống để AI đề xuất."), action] : [action];
+      return questionCount ? [tourText("Trả lời phần bạn muốn quyết định. Bỏ trống để Firstframe đề xuất."), action] : [action];
     }
     case "draft": return [hasDraft ? tourText("Sửa từng card; Xong để giữ, Lưu thay đổi để lưu.")
       : tourText("Mở đề xuất. Chọn Dùng khung này nếu bạn muốn lấy đề xuất làm bản đang viết.")];

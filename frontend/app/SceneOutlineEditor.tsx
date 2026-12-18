@@ -168,10 +168,10 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
       <ol aria-label={outlineText("Ba bước dàn cảnh")}>
         <li>{outlineText("Chọn một story plan đã lưu. Tự thêm cảnh, hoặc nhờ FirstFrame gợi ý danh sách khi chưa có cảnh.")}</li>
         <li>{outlineText("Mở card để viết diễn tiến ở Nội dung. Sang Dàn cảnh nếu muốn cân nhắc cách thể hiện; hai câu hỏi đều tùy chọn. Đọc nguồn và lý do trước khi dùng, chỉnh hoặc bỏ từng góp ý. Góp ý có thể sai; bạn tự quyết định.")}</li>
-        <li>{outlineText("Lưu thay đổi rồi đối chiếu bản đã lưu để viết tiếp. Đóng card hoặc Xong giữ phần đang viết, chưa lưu. Bạn không cần dùng AI hoặc có ảnh để hoàn tất dàn cảnh.")}</li>
+        <li>{outlineText("Lưu thay đổi rồi đối chiếu bản đã lưu để viết tiếp. Đóng card hoặc Xong giữ phần đang viết, chưa lưu. Bạn không cần gợi ý của Firstframe hoặc hình ảnh để hoàn tất dàn cảnh.")}</li>
       </ol>
-      {!outline && <p>{outlineText("Tạo bản dàn cảnh rỗng và giữ nguồn trên máy; không tự tạo cảnh hoặc gọi AI.")}</p>}
-      <p>{outlineText("Gợi ý AI sẽ lưu các sửa đang chờ trước khi gửi yêu cầu. Nếu lỗi, kiểm tra góp ý đã lưu; không tự chạy lại.")}</p>
+      {!outline && <p>{outlineText("Tạo bản dàn cảnh rỗng và giữ nguồn trên máy; không tự tạo cảnh hoặc gọi Firstframe.")}</p>}
+      <p>{outlineText("Các thay đổi đang chờ sẽ được lưu trước khi gửi yêu cầu đến Firstframe. Nếu có lỗi, hãy kiểm tra góp ý đã lưu. Yêu cầu sẽ không tự gửi lại.")}</p>
     </SceneHint>;
 
   return <section className="scene-outline panel" data-workspace-stage="workspace-outline" aria-labelledby="workspace-outline">
@@ -248,7 +248,7 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
           setNotice("Đã giữ nội dung để tự chỉnh; chưa lưu và không đánh dấu đề xuất đã dùng. Nguồn dàn cảnh vẫn giữ nguyên."); }}
         onUse={(scenes, proposalId) => { setUndo({ before: structuredClone(outline.scenes), after: JSON.stringify(scenes), proposalId: project.pending_scene_proposal_id, stagingUse: project.pending_staging_use });
           onChange({ ...outline, scenes }, proposalId, null);
-          setNotice("Đã đưa đề xuất vào bản đang sửa. Bạn tự chỉnh và lưu; AI chưa xác nhận chất lượng."); }} />
+          setNotice("Đã đưa đề xuất vào bản đang sửa. Bạn tự chỉnh và lưu; Firstframe chưa xác nhận chất lượng."); }} />
       {guide}
       {selectedScene && <div ref={dialog} popover="auto" className="scene-popover" role="dialog" aria-labelledby={`${id}-dialog-title`}
         onToggle={e => { if (e.target === e.currentTarget && (e.nativeEvent as ToggleEvent).newState === "closed") { setSelected(null); setEditingChoice(null); } }}>
@@ -306,7 +306,7 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
       </div>}
       <div className="scene-next"><button type="button" disabled={!outline.scenes.length || outline.scenes.some(s => !s.title.trim() || !s.action.trim())}
         onClick={onPrepare}>{outlineText("Lưu bản dàn cảnh để viết tiếp")}</button>
-        <SceneHint title={outlineText("Viết tiếp từ bản đã lưu")}>{outlineText("Thao tác này lưu bản nguồn để đối chiếu. Sang")} {workspaceStepLabels.script} {outlineText("để viết từng cảnh, rồi sang")} {workspaceStepLabels.export} {outlineText("để đọc và chọn bản PDF. Bạn có thể đi hết đường viết tay, không cần AI hay ảnh. Chọn nguồn chưa phải xuất bản.")}</SceneHint>
+        <SceneHint title={outlineText("Viết tiếp từ bản đã lưu")}>{outlineText("Thao tác này lưu bản nguồn để đối chiếu. Sang")} {workspaceStepLabels.script} {outlineText("để viết từng cảnh, rồi sang")} {workspaceStepLabels.export} {outlineText("để đọc và chọn bản PDF. Bạn có thể đi hết đường viết tay, không cần gợi ý của Firstframe hay ảnh. Chọn nguồn chưa phải xuất bản.")}</SceneHint>
         {saved.scene_handoff && <details className="scene-handoff">
           <summary>{outlineText("Đối chiếu bản dàn cảnh đã lưu để viết tiếp")}</summary>
           <p className="storage-note">{outlineText("Bản nguồn đã lưu: Dàn cảnh phiên bản")} {saved.scene_handoff.version}{outlineText(", revision dự án")} {saved.scene_handoff.project_revision} · {saved.scene_handoff.scenes.length} {language === "en" && saved.scene_handoff.scenes.length === 1 ? "scene." : outlineText("cảnh.")}</p>
@@ -319,7 +319,7 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
               <strong>{[outlineText("Địa điểm"), outlineText("Thời điểm"), outlineText("Nhân vật"), outlineText("Nhân vật muốn gì"), outlineText("Đóng góp của cảnh"), outlineText("Cảm nhận người xem"), outlineText("Điều muốn giữ/tránh")][i]}: </strong>{s[key]}</p>)}
             {Object.entries(s.staging_choices).map(([key, text]) => text && <p key={key} className="preserve-lines"><strong>{outlineText(stagingLabels[key as StagingKey])}: </strong>{text}</p>)}
           </li>)}</ol>
-          <SceneHint title={outlineText("Cách dùng bản nguồn")}>{outlineText("Chỉ những lựa chọn đã đưa vào cảnh và lưu mới có trong bản này; đề xuất riêng không được tự nhận. Sang phần Kịch bản để tự viết hoặc chủ động chọn phương án AI, rồi lưu và đọc toàn bản trước khi chọn bản để xuất kịch bản.")}</SceneHint>
+          <SceneHint title={outlineText("Cách dùng bản nguồn")}>{outlineText("Chỉ những lựa chọn đã đưa vào cảnh và lưu mới có trong bản này; đề xuất riêng không được tự nhận. Sang phần Kịch bản để tự viết hoặc chủ động chọn phương án của Firstframe, rồi lưu và đọc toàn bản trước khi chọn bản để xuất kịch bản.")}</SceneHint>
         </details>}
       </div>
 

@@ -109,7 +109,7 @@ export function ScreenplayProposals({project,scene,previewHost,canUse,onWrite,on
       value={project.pending_screenplay_previews?.[p.id]??p.preview_scene??p.scene}
       eligible={canUse&&(project.applicable_screenplay_proposal_ids??[]).includes(p.id)}
       selected={project.pending_screenplay_proposal_id===p.id} onPreview={s=>onPreview(p.id,s)} onUse={s=>onUse(p.id,s)} onDiscard={()=>onDiscard(p.id)} onUndo={onUndo?()=>onUndo(p.id):undefined}/>)}
-    <p className="storage-note">{revisionText("Phương án mới không thay bản đang viết. Mở/đóng phần xem, chuyển cảnh và lưu không gọi lại AI. Không có điểm chứng nhận chất lượng.")}</p>
+    <p className="storage-note">{revisionText("Phương án mới không thay bản đang viết. Mở/đóng phần xem, chuyển cảnh và lưu không gọi lại Firstframe. Không có điểm chứng nhận chất lượng.")}</p>
   </section>;
 }
 function Proposal({proposal:p,value,eligible,selected,onPreview,onUse,onDiscard,onUndo,reviewed,setReviewed,previewHost}: {

@@ -1,5 +1,5 @@
 export const planCopy = {
-  "Các bản do AI tạo": "AI-generated versions",
+  "Các bản do Firstframe tạo": "Versions created by Firstframe",
   "Đọc đề xuất và ý đồ đi cùng. Khi bạn chọn dùng, đề xuất trở thành bản đang viết.": "Read the proposal alongside your intent. If you accept it, it becomes your working draft.",
   "Bản đề xuất": "Proposal",
   "Đã dùng làm bản nháp": "Used as draft",
@@ -27,7 +27,7 @@ export const planCopy = {
   "Mạch truyện": "Story arc",
   "mốc": "beats",
   "Các phần câu chuyện theo số thứ tự": "Story beats in order",
-  "Góp ý AI": "AI feedback",
+  "Góp ý của Firstframe": "Firstframe feedback",
   "Xem góp ý cho card {0}": "Show feedback for card {0}",
   "Xem góp ý": "View feedback",
   "Góp ý cho card": "Card feedback",
@@ -41,7 +41,7 @@ export const planCopy = {
   "Ý đồ của bạn": "Your intent",
   "Bạn đã quyết": "Decided",
   "Chưa chốt câu trả lời nào.": "No answers confirmed yet.",
-  "AI được đề xuất": "Open to AI suggestions",
+  "Để Firstframe đề xuất": "Open to Firstframe suggestions",
   "Không có câu hỏi để mở.": "No open questions.",
   "Đang góp ý": "Review in progress",
   "Góp ý đã lưu": "Feedback saved",
@@ -51,7 +51,7 @@ export const planCopy = {
   "Story plan đã lưu": "Saved story plan",
   "Đóng bản đọc sớm · Xem bản đang viết và đề xuất đã lưu": "Close preview · View the working draft and saved proposals",
   "Bản đọc theo nguồn lúc tạo. Đọc không nhận đề xuất, lưu sửa hoặc chọn bản xuất PDF.": "This preview uses the source from the time of generation. Reading it will not accept a proposal, save edits or select a PDF version.",
-  "Đề xuất AI · Chờ bạn chọn": "AI proposal · Awaiting your decision",
+  "Đề xuất của Firstframe · Chờ bạn chọn": "Firstframe proposal · Awaiting your decision",
   "Chỉnh ý đồ": "Edit intent",
   "Phần đã lưu vẫn đọc được. Giữ hoặc tải bản sao sửa đang có trước khi mở lại dự án để kiểm tra; không cần tạo lại Story plan.": "The saved version is still available. Keep your edits or download a backup before reopening the project. You do not need to regenerate the story plan."
 } as const;

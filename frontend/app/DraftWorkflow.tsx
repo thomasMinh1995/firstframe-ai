@@ -60,7 +60,7 @@ export function DraftWorkflow({run,candidate,onRead,reveals=[],actions,reading=f
      {runText("Theo dõi cảnh đang chạy")}
     </label>}
     {current&&!following&&<small role="status">{runText("Đã tạm dừng theo dõi để giữ vị trí đang xem.")}</small>}
-    {ready&&<small>{runText("Nháp AI chưa nhận")}</small>}
+    {ready&&<small>{runText("Nháp Firstframe chưa nhận")}</small>}
     {ready&&run.review_error&&<small>{runText("Góp ý chưa hoàn tất; bạn vẫn có thể đọc bản nháp đã lưu.")}</small>}
    </div>
    {current&&<button type="button" className="secondary" onClick={()=>goCurrent()}>

@@ -100,7 +100,7 @@ const fs = require('node:fs/promises'), path = require('node:path'), {randomUUID
   await page.locator('#project-picker').selectOption(seed.id); await comparison.waitFor(); assert.equal(await editor.count(), 0);
   assert.match(await savedScene(0).innerText(), /SAVE_BEFORE_PROJECT_SWITCH/); await choose(0);
   await area.getByRole('checkbox').check(); await area.getByRole('button', {name: 'Bắt đầu bản kịch bản khác', exact: true}).click();
-  await page.getByText('Đã giữ nguồn và khung cảnh kịch bản. Chưa tạo nội dung hoặc gọi AI.', {exact: true}).waitFor();
+  await page.getByText('Đã giữ nguồn và khung cảnh kịch bản. Chưa tạo nội dung hoặc gọi Firstframe.', {exact: true}).waitFor();
   assert.equal(await editor.count(), 0); assert.equal(await comparison.locator('[data-selected=true]').count(), 0);
   assert.ok(!(await comparison.innerText()).includes('SAVE_BEFORE_PROJECT_SWITCH'));
   await choose(0); assert.equal(await text().inputValue(), '');
