@@ -1,4 +1,5 @@
 "use client";
+import { briefCopy } from "./briefCopy";
 import { navigationCopy } from "./navigationCopy";
 import { useLabels } from "./UiLanguage";
 import {UiError, problemText} from "./uiProblems";
@@ -42,7 +43,7 @@ import { guideFacts } from "./guideRules";
 import { applyProgress, progressCopy, type OperationStep } from "./progressState";
 import { storyPlanActionLabel, workspaceFallbackStage, stepsFor } from "./workspaceToolState";
 import { feedbackGuidance, sectionLabels } from "./storyLabels";
-import { responseLanguageLabels, type ResponseLanguage } from "./language";
+import { writingLanguageNames, responseLanguageLabels, type ResponseLanguage } from "./language";
 import type { EvaluationFinding, RevisionNote } from "./apiClient";
 import {
   editableProject, listProjects, projectRequest, streamProjectOperation,
@@ -50,6 +51,7 @@ import {
 } from "./projectsApi";
 
 export default function Workspace({ library = false }: { library?: boolean }) {
+  const briefText = useLabels(briefCopy);
   const tr = useLabels(navigationCopy);
   const router = useRouter();
   const [mobileNavigationHost, setMobileNavigationHost] = useState<HTMLDivElement | null>(null);
@@ -617,6 +619,24 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     };
   }
 
+  const showLanguages = process.env.NEXT_PUBLIC_ENABLE_UI_LANGUAGE === "true";
+  const writingLanguage = project && <div className="writing-language workspace-form-field">
+    <label htmlFor="response-language">{showLanguages ? briefText("Ngôn ngữ sáng tác") : "Ngôn ngữ đầu ra"}</label>
+    <select id="response-language" data-tour="language" aria-describedby="writing-language-hint"
+      value={project.response_language} onChange={event =>
+        setProject({ ...project, response_language: event.target.value as ResponseLanguage })}>
+      {Object.entries(responseLanguageLabels).map(([value, label]) =>
+        <option key={value} value={value}>{en ? writingLanguageNames[value as ResponseLanguage] : label}</option>)}
+    </select>
+    <p className="storage-note" id="writing-language-hint">{en
+      ? "For new AI work. Your current draft stays as written."
+      : "Dùng cho nội dung AI tạo mới. Bản đang viết được giữ nguyên."}</p>
+    <details className="workspace-form-note">
+      <summary>{briefText("Về ngôn ngữ sáng tác")}</summary>
+      <p className="storage-note">{briefText("Nếu ý tưởng quá ngắn hoặc chưa rõ tiếng, hãy chọn tiếng Việt hoặc tiếng Anh. Lựa chọn áp dụng cho lần làm rõ và lập khung tiếp theo. Cảnh viết từ dàn cảnh cũ có thể vẫn theo tiếng của nguồn. Đổi lựa chọn không tự dịch hay gọi AI.")}</p>
+    </details>
+  </div>;
+
   const projectToolbar = (
       <nav className="project-toolbar panel" aria-label={tr("Dự án")}>
         <label htmlFor="project-picker">{tr("Dự án của bạn")}</label>
@@ -755,7 +775,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           </div>}
           {error && error !== saveError && <p id="workspace-error" tabIndex={-1} className="error" role="alert">{displayError}</p>}
           {error && languageSelectionRequired && <button type="button" className="secondary"
-            onClick={() => openWorkspaceTarget("response-language")}>Chọn ngôn ngữ đầu ra</button>}
+            onClick={() => openWorkspaceTarget("response-language")}>{briefText("Chọn ngôn ngữ đầu ra")}</button>}
         </div>}
         {library && error && <p className="error" role="alert">{displayError}</p>}
         {!library && saved && <WorkspaceTools key={project.id} project={project} saved={saved} dirty={dirty} busy={!!busy} hasSaveError={!!saveError} run={projectBlockingRun} steps={steps} timing={operationTiming && {...operationTiming, failed:operationFailed}} briefChanged={briefChanged}
@@ -773,58 +793,45 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         {/* Modal dialogs escape inert ancestors; their own fieldset locks edits while Close stays usable. */}
         {!library && <fieldset inert={!!busy} aria-busy={!!busy} className="project-fields">
           <WorkspaceStage key={`${project.id}:idea`} id="workspace-idea" tourStep="idea" title={workspaceStepLabels.idea}
-            complete={!!project.analysis && !briefChanged} preview={project.idea || "Bắt đầu bằng một khoảnh khắc nhỏ."}>
-            <label htmlFor="idea">Khoảnh khắc, kỷ niệm hoặc tình huống của bạn</label>
-            <p className="storage-note" id="idea-help">Một cử chỉ, âm thanh hay chuyện vui/khó xử đều có thể bắt đầu câu chuyện.</p>
+            complete={!!project.analysis && !briefChanged} preview={project.idea || briefText("Bắt đầu bằng một khoảnh khắc nhỏ.")}>
+            {showLanguages && writingLanguage}
+            <label htmlFor="idea">{briefText("Khoảnh khắc, kỷ niệm hoặc tình huống của bạn")}</label>
+            <p className="storage-note" id="idea-help">{briefText("Một cử chỉ, âm thanh hay chuyện vui/khó xử đều có thể bắt đầu câu chuyện.")}</p>
             <textarea id="idea" maxLength={5000} value={project.idea} rows={5}
               aria-describedby="idea-help"
-              placeholder="Ví dụ: Tôi về muộn. Mẹ để phần cơm trên bàn, chỉ hỏi có cần hâm lại không. Tôi nhớ tiếng chiếc quạt quay trong lúc hai mẹ con ngồi ăn."
+              placeholder={briefText("Ví dụ: Tôi về muộn. Mẹ để phần cơm trên bàn, chỉ hỏi có cần hâm lại không. Tôi nhớ tiếng chiếc quạt quay trong lúc hai mẹ con ngồi ăn.")}
               onChange={(event) => setProject({ ...project, idea: event.target.value })} />
-            {briefChanged && (project.analysis || project.draft) && <p className="form-message">Ý tưởng đã thay đổi. Làm rõ lại trước khi tạo
-              bản phát triển mới; bản thảo và câu trả lời trước đó sẽ được giữ trong lịch sử.</p>}
+            {briefChanged && (project.analysis || project.draft) && <p className="form-message">{briefText("Ý tưởng đã thay đổi. Làm rõ lại trước khi tạo bản phát triển mới; bản thảo và câu trả lời trước đó sẽ được giữ trong lịch sử.")}</p>}
             {(!project.analysis || briefChanged) && <button data-tour-action="analyze" disabled={!projectBlockingRun&&!project.idea.trim()}
-              onClick={() => projectBlockingRun ? void startDraftRun(projectBlockingRun) : action("analyze")}>{draftRunActionLabel(projectBlockingRun)??"Cùng làm rõ ý tưởng"}</button>}
+              onClick={() => projectBlockingRun ? void startDraftRun(projectBlockingRun) : action("analyze")}>{draftRunActionLabel(projectBlockingRun)??briefText("Cùng làm rõ ý tưởng")}</button>}
             {!project.analysis && !project.draft && <SampleProjectLink />}
-            <label htmlFor="constraints">Điều bạn muốn giữ hoặc giới hạn thực hiện (tùy chọn)</label>
+            <label htmlFor="constraints">{briefText("Điều bạn muốn giữ hoặc giới hạn thực hiện (tùy chọn)")}</label>
             <textarea id="constraints" className="short-textarea" rows={3}
               value={project.constraints.join("\n")}
-              placeholder="Mỗi dòng một ý, ví dụ: giữ sự lặng lẽ; chưa cần kết thúc rõ; chỉ hai nhân vật."
+              placeholder={briefText("Mỗi dòng một ý, ví dụ: giữ sự lặng lẽ; chưa cần kết thúc rõ; chỉ hai nhân vật.")}
               onChange={(event) => setProject({ ...project, constraints: event.target.value.split("\n") })} />
-            <details className="idea-settings"><summary>Tên dự án, ngôn ngữ và thời lượng (tùy chọn)</summary>
+            <details className="idea-settings"><summary>{showLanguages ? briefText("Tên dự án và thời lượng (tùy chọn)") : "Tên dự án, ngôn ngữ và thời lượng (tùy chọn)"}</summary>
             <div className="workspace-form-fields">
             <div className="workspace-form-field">
-            <label htmlFor="project-title">Tên dự án</label>
+            <label htmlFor="project-title">{briefText("Tên dự án")}</label>
             <input id="project-title" maxLength={200} value={project.title}
               onChange={(event) => setProject({ ...project, title: event.target.value })} />
             </div>
-            <div className="workspace-form-field">
-            <label htmlFor="response-language">Ngôn ngữ đầu ra</label>
-            <select id="response-language" data-tour="language" value={project.response_language} onChange={(event) =>
-              setProject({ ...project, response_language: event.target.value as ResponseLanguage })}>
-              {Object.entries(responseLanguageLabels).map(([value, label]) =>
-                <option key={value} value={value}>{label}</option>)}
-            </select>
-            </div>
+            {!showLanguages && writingLanguage}
             <BriefDuration constraints={project.constraints}
               onChange={constraints => setProject({ ...project, constraints })} />
-            <details className="workspace-form-note">
-              <summary>Về ngôn ngữ đầu ra</summary>
-              <p className="storage-note">Hỗ trợ tiếng Việt và tiếng Anh. Với ý tưởng quá ngắn,
-                không dấu hoặc chưa rõ ngôn ngữ, hãy chọn ngôn ngữ đầu ra.
-                Lựa chọn áp dụng cho lần làm rõ, phát triển hoặc góp ý tiếp theo;
-                không tự dịch bản đang viết hay gọi AI.</p>
-            </details>
+
             </div>
             </details>
           </WorkspaceStage>
           {saved && <details className="workspace-author-context">
-            <summary>Ý đồ và lựa chọn đã lưu{dirty && <span>Có thay đổi chưa lưu</span>}</summary>
+            <summary>{briefText("Ý đồ và lựa chọn đã lưu")}{dirty && <span>{briefText("Có thay đổi chưa lưu")}</span>}</summary>
             <AuthorIntentCard context={saved.author_context} revision={saved.revision} dirty={dirty} canEditAnswers={!briefChanged} />
           </details>}
           {project.analysis && !briefChanged && <WorkspaceStage key={`${project.id}:choices:${project.analysis.artifact_id}`}
             id="workspace-choices" tourStep="choices" title={workspaceStepLabels.choices} complete={!!project.draft}
-            preview={project.analysis.missing_information.length===0 ? "Đã đủ thông tin để tiếp tục." :
-              `${project.analysis.missing_information.filter((_, i) => project.answers[i]?.trim()).length}/${project.analysis.missing_information.length} câu đã trả lời · Mở để xem hoặc sửa`}>
+            preview={project.analysis.missing_information.length===0 ? briefText("Đã đủ thông tin để tiếp tục.") :
+              briefText("{0}/{1} câu đã trả lời · Mở để xem hoặc sửa", project.analysis.missing_information.filter((_, i) => project.answers[i]?.trim()).length, project.analysis.missing_information.length)}>
             <div>
             <ClarificationConversation key={`${project.id}:${project.analysis.artifact_id}`}
               aiSuggestions={project.analysis.ai_suggestions ?? []}

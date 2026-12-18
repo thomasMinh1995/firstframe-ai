@@ -24,3 +24,7 @@ export const interfaceCopy = {
     temporary: "Your browser could not save this setting. English applies to this tab only.",
   },
 } satisfies Record<UiLanguage, Record<"label" | "title" | "description" | "changed" | "temporary", string>>;
+
+export const writingLanguageNames: Record<ResponseLanguage, string> = {
+  auto: "Detect automatically (Vietnamese / English)", vi: "Vietnamese", en: "English",
+};

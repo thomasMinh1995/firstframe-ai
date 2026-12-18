@@ -61,6 +61,11 @@ async function workspace(browser, width) {
   assert.match(await page.locator("#save-error").innerText(),/Duration.*120.*420/);
   assert.equal(await page.locator('[data-tour="new-project"]').textContent(),"New project");
   assert.equal(await page.locator("#workspace-idea").textContent(),"Story idea");
+  assert.equal(await page.getByRole("combobox",{name:"Writing language"}).count(),1);
+  assert.equal(await page.locator("#response-language").inputValue(),"vi");
+  assert.equal(await page.locator("#response-language option:checked").textContent(),"Vietnamese");
+  assert.ok(await page.locator("#response-language").evaluate(el=>
+    !!(el.compareDocumentPosition(document.querySelector('[data-tour-action="analyze"]')) & Node.DOCUMENT_POSITION_FOLLOWING)));
   assert.equal(await page.locator('#project-picker option:checked').textContent(),p.title);
   assert.equal(await page.locator('nav[aria-label="Story journey"]').count(),1);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
