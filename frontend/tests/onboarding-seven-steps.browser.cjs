@@ -229,9 +229,10 @@ async function checkRetry(browser, step) {
   } finally { release(); await close(); }
 }
 
-async function checkSave(browser, width, height) {
+async function checkSave(browser, width, height, wideLabel = false) {
   const {page, close, mock} = await setup(browser, {projects: [fullProject('fruit')], viewport: {width, height}});
   try {
+    if (wideLabel) await page.addStyleTag({content: '.project-switcher > summary { letter-spacing: .12em; }'});
     const button = name => page.getByRole('button', {name, exact: true});
     await button('Hướng dẫn sử dụng').press('Enter');
     await button('Xem tour 7 bước').press('Enter');
@@ -241,8 +242,9 @@ async function checkSave(browser, width, height) {
       await tabAndActivate(page, 'Tiếp');
       await waitForStep(page, n);
     }
-    const card = await page.locator('.tour-card').boundingBox();
     const spotlight = page.locator('.tour-spotlight');
+    await spotlight.waitFor();
+    const card = await page.locator('.tour-card').boundingBox();
     assert.ok(await spotlight.isVisible(), 'Step 7 must highlight the save controls');
     const light = await spotlight.boundingBox();
     const heading = await page.locator('#tour-title').boundingBox();
@@ -272,6 +274,7 @@ test('Tour 7 bước', async t => {
     for (const [w,h] of [[1470,780], [390,844], [320,640], [320,260]]) {
       await t.test(`Thanh lưu ${w}×${h}`, () => checkSave(browser, w, h));
     }
+    await t.test('Thanh lưu xuống dòng ở 320×260', () => checkSave(browser, 320, 260, true));
     for (const width of [320, 390, 1280, 1440]) {
       await t.test(`Đủ 7 bước ${width}`, () => check(browser, width));
       await t.test(`Thực hành ${width}`, () => checkClarificationPractice(browser, width));

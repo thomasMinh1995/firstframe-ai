@@ -1,6 +1,6 @@
 # Hướng dẫn sử dụng giai đoạn 1 · sửa trải nghiệm tour
 
-[Issue #518](https://github.com/thomasMinh1995/firstframe-ai/issues/518) · `fix/contextual-tour-ux` → `dev` · nền kiểm thử `d48142e2b1c8f72a9e6d7eb1f48b4e26e240726a`.
+[Issue #518](https://github.com/thomasMinh1995/firstframe-ai/issues/518) · `fix/contextual-tour-ux` → `dev` · nền PR `d48142e2b1c8f72a9e6d7eb1f48b4e26e240726a`.
 Một PR độc lập, dự kiến 230–350 dòng thêm và xóa, tối đa 499. Giữ nguyên bảy bước, dữ liệu dự án và quyền chủ động của tác giả.
 
 ## Thứ tự và tiêu chí nghiệm thu
@@ -16,10 +16,12 @@ Một PR độc lập, dự kiến 230–350 dòng thêm và xóa, tối đa 499
 - Checkout sạch, tắt dotenv, xác minh SQLite tạm cho fixture, dùng provider giả. Chạy suite Bot ngữ cảnh, kiểm thử kịch bản mobile và các ca liên quan.
 - Từ frontend chạy `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check`. Đối chiếu toàn bộ diff với origin/dev, tự review PR nháp và theo dõi CI.
 
-## Kết quả trước khi mở PR
+## Kiểm chứng và tự review [PR #525](https://github.com/thomasMinh1995/firstframe-ai/pull/525)
 
-- Đỏ trên `e4187829c2fea9c6d5f6162dd32c66195cb7ef18` rồi đối chiếu lại khi `dev` nhận #520 và #523. Chạy `node tests/onboarding-seven-steps.browser.cjs` trên `d48142e` với cùng bộ kiểm cuối. Trong 19 ca, 4 ca đi đủ tour đạt và 15 ca trượt. Chất liệu mời bấm nút không có, Thực hành không nêu điều kiện tiếp tục, bộ chọn dự án còn mở hoặc vùng lưu không được làm nổi bật.
-- Xanh trên nhánh sửa với cùng lệnh, 19/19 ca và nhóm cha đều đạt. Kiểm tra cả dự án có câu hỏi, lượt dở, chờ AI và lỗi. Khi lỗi, giữ dữ liệu, báo lỗi ở Workspace và cho xem lại đúng bước để thử lại. Khi thành công, nêu tên bước sẽ tới. Xem tour không ghi dự án hay gọi AI. Khi sửa ý tưởng ở 390 và 1470 px, nhãn đổi đúng, chỉ có một lần tự lưu nội dung vừa sửa và bản thảo vẫn nguyên vẹn.
+- Đỏ trên `e4187829c2fea9c6d5f6162dd32c66195cb7ef18` rồi đối chiếu sau #520 và #523. Chạy `node tests/onboarding-seven-steps.browser.cjs` trên `46aa24f0b51c9622b3464e41f099643c21d76eb5` (frontend giống `d48142e`) với bộ kiểm cuối. Trong 20 ca, 4 ca đi đủ tour đạt và 16 ca trượt. Chất liệu mời bấm nút không có, Thực hành không nêu điều kiện tiếp tục, bộ chọn dự án còn mở hoặc vùng lưu không được làm nổi bật.
+- [CI trên `3a185fe`](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/50210962739/job/154855085330) trượt ở 320 × 260. Tái hiện bằng cách giãn chữ để nhãn xuống dòng. Lúc chỉ còn 100 px, ngưỡng cố định 128 px khiến thẻ che vùng lưu. Đo lại tiêu đề và nút đóng theo bề rộng thực, cho cuộn phần còn lại. Giữ ca gốc và thêm ca nhãn xuống dòng.
+- Xanh trên nhánh sửa với cùng lệnh, 20/20 ca và nhóm cha đều đạt. Kiểm tra cả dự án có câu hỏi, lượt dở, chờ AI và lỗi. Khi lỗi, giữ dữ liệu, báo lỗi ở Workspace và cho xem lại đúng bước để thử lại. Khi thành công, nêu tên bước sẽ tới. Xem tour không ghi dự án hay gọi AI. Khi sửa ý tưởng ở 390 và 1470 px, nhãn đổi đúng, chỉ có một lần tự lưu nội dung vừa sửa và bản thảo vẫn nguyên vẹn.
 - Chrome với Google và API giả lập, dùng thêm mẫu Lá thư từ fixture đăng nhập. Ở 1470 × 780, 1470 × 960, 390 × 844, 320 × 640 và 320 × 260, vùng sáng bước 7 chứa trạng thái và tùy chọn lưu. Không bị thẻ che hoặc tràn ngang, kể cả khi bật bộ chọn ngôn ngữ. Ở 390 × 844 trước sửa, thẻ che cả hai điều khiển.
 - Đi từ Bot tới bước 7 bằng Tab, Shift+Tab, Enter và Space. Thứ tự đúng, viền rõ, đóng bằng Escape, hoàn tất trả tiêu điểm về trạng thái lưu. Tương phản trên nền thực ở 390 px đạt 5,95∶1 cho thông báo, 6,80∶1 cho hướng dẫn, 9,84∶1 cho nút chính hoạt động và ít nhất 5,66∶1 cho hai viền tiêu điểm đã đo.
-- Chuỗi kiểm frontend đạt với 42 bộ test. Kiểm tra thêm Bot ngữ cảnh, thư viện, đọc góp ý, đăng nhập mô phỏng, chuyển ngôn ngữ và 52 ca kịch bản mobile. Kết quả CI và SHA của từng lượt ở [GitHub Actions](https://github.com/thomasMinh1995/firstframe-ai/actions?query=branch%3Afix%2Fcontextual-tour-ux).
+- Chuỗi kiểm frontend đạt với 42 bộ test. Kiểm tra thêm Bot ngữ cảnh, thư viện, đọc góp ý, đăng nhập mô phỏng, chuyển ngôn ngữ và 52 ca kịch bản mobile. Đã kiểm thêm thao tác thử lại với lỗi chọn ngôn ngữ và giới hạn lượt gọi theo #524.
+- [PR nháp #525](https://github.com/thomasMinh1995/firstframe-ai/pull/525) giữ nguyên sáu tệp trong phạm vi #518. Trạng thái CI theo từng SHA có trong [danh sách kiểm tra](https://github.com/thomasMinh1995/firstframe-ai/pull/525/checks). Chưa squash vào `dev`.

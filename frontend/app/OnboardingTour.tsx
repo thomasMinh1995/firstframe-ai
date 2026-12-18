@@ -303,6 +303,8 @@ function TourDialog({ step, targetStep, title, description, onMissing, onDismiss
   useLayoutEffect(() => {
     const layer = dialog.current!;
     const panel = card.current!;
+    const heading = panel.querySelector("h2")!;
+    const closeButton = panel.querySelector<HTMLButtonElement>(".tour-close")!;
     const targets = document.querySelectorAll<HTMLElement>(`[data-tour="${targetStep}"]`);
     const target = targets.length === 1 ? targets[0] : null;
     revealWorkspaceTarget(target);
@@ -323,10 +325,14 @@ function TourDialog({ step, targetStep, title, description, onMissing, onDismiss
       const x = viewport?.offsetLeft ?? 0, y = viewport?.offsetTop ?? 0;
       const w = viewport?.width ?? window.innerWidth, h = viewport?.height ?? window.innerHeight;
       const margin = 16, gap = 16, width = Math.min(380, w - 2 * margin);
-      // Let the last card scroll below the controls, leaving room for its title and close button.
-      const below = Math.floor(y + h - r.bottom - gap - margin);
-      const maxHeight = step === "save" && below >= 128 ? Math.min(below, h - 2 * margin) : h - 2 * margin;
       panel.style.width = `${width}px`;
+      let maxHeight = h - 2 * margin;
+      if (step === "save") {
+        // The toolbar can wrap with different fonts. Only the header needs to fit before scrolling.
+        const below = Math.floor(y + h - r.bottom - gap - margin);
+        const header = Math.max(heading.offsetTop + heading.offsetHeight, closeButton.offsetTop + closeButton.offsetHeight);
+        if (below >= header + 8) maxHeight = Math.min(maxHeight, below);
+      }
       panel.style.maxHeight = `${maxHeight}px`;
       const height = panel.getBoundingClientRect().height;
       const clampX = (v: number) => Math.max(x + margin, Math.min(v, x + w - width - margin));
@@ -347,7 +353,7 @@ function TourDialog({ step, targetStep, title, description, onMissing, onDismiss
     measure();
     const focusFrame = requestAnimationFrame(() => {
       panel.scrollTop = 0;
-      panel.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+      heading.focus({ preventScroll: true });
     });
     const resize = new ResizeObserver(schedule);
     resize.observe(target); resize.observe(panel);
