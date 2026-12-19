@@ -28,7 +28,7 @@ Số trong bảng là số thứ tự kế hoạch, chưa phải số GitHub. T�
 |---:|---|---|---:|---|
 | [1](pr-1-body.md) | Chốt thiết kế và cách chấm · `docs/qwen-g2-protocol` | — | +430 / −0 = 430 | Chốt G2, phạm vi và ngân sách trước khi xem đầu ra mới. |
 | [2](pr-2-body.md) | Đo đúng từng model và từng lần gọi · `feat/qwen-g2-profiles` | 1 | +313 / −53 = 366 | Đổi model thật ở cả bốn vai trò, chặn sai digest trước lần sinh đầu. |
-| 3 | Khóa ma trận và các bước bắt buộc · `feat/qwen-g2-journeys` | 2 | +360 / −51 = 411 | Giữ đúng 48 lượt riêng mỗi đợt, thiếu bước nào cũng được ghi nhận. |
+| [3](pr-3-body.md) | Khóa ma trận và các bước bắt buộc · `feat/qwen-g2-journeys` | 2 | +360 / −51 = 411 | Giữ đúng 48 lượt riêng mỗi đợt, thiếu bước nào cũng được ghi nhận. |
 | 4 | Chấm từng hướng và kiểm lỗi nghiêm trọng · `feat/qwen-g2-scoring` | 3 | +351 / −18 = 369 | Bắt được cả ca 31/32 vẫn trượt, báo riêng hồi quy và G2. |
 | 5 | Cô lập cấu hình thử và đo nền B0 · `feat/qwen-writing-profile` | 2–4 | +303 / −46 = 349 | Tắt thử cho kết quả cũ, đổi cấu hình giữa chừng không gửi lại. Đo nền hai model. |
 | 6 | Giữ từng yêu cầu kèm đoạn nguồn · `feat/author-intent-evidence` | 5 | +318 / −18 = 336 | Chỉ lựa chọn của tác giả tạo ràng buộc. Truy được nguồn, phiên bản và phạm vi. |
@@ -52,10 +52,12 @@ Số trong bảng là số thứ tự kế hoạch, chưa phải số GitHub. T�
 | PR | Issue | Tình trạng |
 |---|---|---|
 | 1 | [#635](https://github.com/thomasMinh1995/firstframe-ai/issues/635) | [#640](https://github.com/thomasMinh1995/firstframe-ai/pull/640) · [20be633e5](https://github.com/thomasMinh1995/firstframe-ai/pull/640/commits/20be633e5f5cd29ad9a78b8cda2d564bcfcf5838) · 368 dòng · [4/4 CI](https://github.com/thomasMinh1995/firstframe-ai/pull/640/checks) · [squash ee005dbed](https://github.com/thomasMinh1995/firstframe-ai/commit/ee005dbed00cc8aa96ef02a7f0b9f8ac87fb63df) |
-| 2 | [#636](https://github.com/thomasMinh1995/firstframe-ai/issues/636) | Kiểm trên nền `ee005dbed` |
-| 3 | [#637](https://github.com/thomasMinh1995/firstframe-ai/issues/637) | Chờ PR trước vào dev |
+| 2 | [#636](https://github.com/thomasMinh1995/firstframe-ai/issues/636) | [#641](https://github.com/thomasMinh1995/firstframe-ai/pull/641) · [199899fdf](https://github.com/thomasMinh1995/firstframe-ai/pull/641/commits/199899fdf52c1db2896235ed536aba3ff8dd05bc) · 469 dòng · [4/4 CI](https://github.com/thomasMinh1995/firstframe-ai/pull/641/checks) · [squash 3a775adde](https://github.com/thomasMinh1995/firstframe-ai/commit/3a775adde18cfeaadc4781749f965802856c26f4) |
+| 3 | [#637](https://github.com/thomasMinh1995/firstframe-ai/issues/637) | Kiểm trên nền `3a775adde` |
 | 4 | [#638](https://github.com/thomasMinh1995/firstframe-ai/issues/638) | Chờ PR trước vào dev |
 | 5 | [#639](https://github.com/thomasMinh1995/firstframe-ai/issues/639) | Chờ PR trước vào dev |
+
+Khóa trước B0 với hai tác nhân AI độc lập soạn và kiểm chéo 4 cặp K. Dữ liệu và phiếu tách ngoài Git. Mã SHA-256 đầu vào `8ad03319e4c8db73bb3826938a321f72783454331700c1a81a1e131bd1d8b6e8`, phiếu `74f30924610998fd084ecc93b67e8559ffa5b0e08539539bc497be7c72bacecb`, lịch chạy và ngân sách B0 `8bdedc192ccb5678ae8fc184b945bb12511f2b188894c2ff9cec5e661ff3224a`.
 
 Với PR 6–20, đối chiếu issue khi triển khai. [#297](https://github.com/thomasMinh1995/firstframe-ai/issues/297) liên quan diễn biến và thời lượng, [#356](https://github.com/thomasMinh1995/firstframe-ai/issues/356) liên quan nguồn góp ý, [#630](https://github.com/thomasMinh1995/firstframe-ai/issues/630) xử lý Vertex và chẩn đoán chung, [#470](https://github.com/thomasMinh1995/firstframe-ai/issues/470) tập trung giảm lượt rà cảnh Gemini. Kiểm diff đã vào dev để tránh làm trùng. Không đóng các issue đó chỉ vì có phần dùng chung.
 

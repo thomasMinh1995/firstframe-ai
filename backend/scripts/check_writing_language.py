@@ -18,21 +18,28 @@ ROOT = Path(__file__).resolve().parents[2]
 SAMPLES = ROOT / "docs/evaluations/writing-language/cases.json"
 MODEL = "qwen2.5:3b"
 sys.path.insert(0, str(ROOT / "backend"))
+from scripts import qwen_journeys as journeys
 from scripts import qwen_profiles as profiles
 
 
-def cases():
+def cases(holdout=None):
     paragraphs = (ROOT / "README.md").read_text().split("\n\n")
     for source, prefix in [("vi", "Mẹ nhắc muốn ăn vải"), ("en", "Huy’s mother mentions")]:
-        yield {"id": f"B0-{source}", "source": source, "target": "en", "route": "diagnostic",
+        yield {"id": f"B0-{source}", "source": source, "target": "en", "route": "diagnostic", "revise_dialogue": False,
                    "idea": next(p for p in paragraphs if p.startswith(prefix))}
     if hashlib.sha256(SAMPLES.read_bytes()).hexdigest() != "c7d1731cd4d054309d6ae934ce8d88e6ff18127d172a188bd2f53da725a2f651":
         raise ValueError("Verify the frozen sample set before continuing")
-    for key, sample in json.loads(SAMPLES.read_text()).items():
+    samples = json.loads(SAMPLES.read_text())
+    for key, sample in samples.items():
+        sample["revise_dialogue"] = key != "H1"
+    if holdout:
+        samples.update(journeys.private_samples(holdout, ROOT))
+    for key, sample in samples.items():
         for source in ("vi", "en"):
             for target in ("vi", "en"):
                 yield {"id": f"{key}-{source}-{target}", "source": source, "target": target,
-                           "route": sample["route"], "idea": sample[source]}
+                           "route": sample["route"], "idea": sample[source],
+                           "revise_dialogue": sample["revise_dialogue"]}
 
 
 def save(file, data):
@@ -173,7 +180,9 @@ def journey(client, case, report, folder):
         if not result.is_success:
             save(folder / "error.json", result.json())
             raise JourneyStopped(f"{method} {path} HTTP {result.status_code}")
-        return result.json()
+        data = result.json()
+        report["revisions"].append([path, (body or {}).get("revision"), data.get("revision")])
+        return data
 
     def post(path, **values):
         return request(path, dict(revision=p["revision"], **values))
@@ -185,13 +194,40 @@ def journey(client, case, report, folder):
     def propose(scene, **options):
         nonlocal p
         rid = uid()
-        p = post("/screenplay-proposals", request_id=rid, target_scene_id=scene["id"], **options)
-        if p["screenplay_proposals"][-1]["status"] != "ready":
-            raise JourneyStopped("No ready preview")
+        before = journeys.scenes(p)
+        source = p["revision"]
+        sid = scene["id"]
+        p = post("/screenplay-proposals", request_id=rid, target_scene_id=sid, **options)
+        item = p["screenplay_proposals"][-1]
+        preview = item.get("preview_scene") or item.get("scene")
+        blocks = options.get("block_ids", [])
+        ok = (item["status"] == "ready" and item["id"] == rid and item["target_scene_id"] == sid
+              and item["source_revision"] == source and journeys.scenes(p) == before
+              and item["scope"] == options.get("scope", "scene") and item["block_ids"] == blocks
+              and item["dialogue_only"] == bool(blocks) and preview and preview["id"] == sid
+              and (not blocks or journeys.dialogue_ok(report, scene, preview, blocks[0])))
+        if not ok:
+            raise JourneyStopped("Missing or out-of-scope preview")
         p = post(f"/screenplay-proposals/{rid}/apply")
+        saved = p["screenplay_proposals"][-1]
+        expected = [preview if s["id"] == sid else s for s in before]
+        if not (saved["id"] == rid and saved["status"] == "applied" and saved["applied_scene"] == preview
+                and saved["applied_revision"] == p["revision"] and journeys.scenes(p) == expected):
+            raise JourneyStopped("Preview and applied scene differ")
+        review = uid()
+        accepted = p["revision"]
+        p = post("/screenplay-reviews", request_id=review, target_scene_id=sid)
+        ok = (journeys.reviewed(p, review, sid) and journeys.scenes(p) == expected
+              and p["screenplay_reviews"][-1]["source_revision"] == accepted)
+        report["actions"].append([sid, rid, blocks, review, ok])
+        if not ok:
+            raise JourneyStopped("Missing current scene review")
 
     try:
         p = update(idea=case["idea"], response_language=case["target"])
+        report["target_saved"] = p["response_language"]
+        if (p["idea"], p["response_language"]) != (case["idea"], case["target"]):
+            raise JourneyStopped("Source or target changed")
         if case["route"] == "draft":
             rid = uid()
             url = "/draft-runs/" + rid
@@ -210,9 +246,18 @@ def journey(client, case, report, folder):
             report["review_status"] = [item["status"] for item in reviews]
             report.update(run=run["status"], review_error=run["review_error"],
                           checkpoint=bool(candidate["project"]["draft"]))
-            if run["status"] != "ready":
+            report["checks"]["draft"] = (
+                run["target_language"] == case["target"] and journeys.draft_ok(run, candidate)
+            )
+            if run["status"] != "ready" or run["candidate_revision"] != candidate["revision"]:
                 raise JourneyStopped(run.get("error") or run["status"])
             p = post(url + "/adopt", candidate_revision=candidate["revision"])
+            report["adopted"] = [candidate["revision"], p["revision"]]
+            original = candidate["project"]
+            if (journeys.scenes(p) != journeys.scenes(original)
+                    or p["screenplay_reviews"] != original["screenplay_reviews"]):
+                raise JourneyStopped("Adopted content differs from the candidate")
+            report["scene_ids"] = [s["id"] for s in journeys.scenes(p)]
         else:
             p = post("/analyze")
             p = post("/plan")
@@ -238,16 +283,18 @@ def journey(client, case, report, folder):
                 post("/screenplay-proposals", request_id=uid(), target_scene_id=p["screenplay"]["scenes"][0]["id"],
                      instructions="Mẹ mời Huy ngồi ăn vải cùng." if vi else "Mother invites Huy to sit down and share the lychees.")
                 return
-            for scene in p["screenplay"]["scenes"]:
+            report["scene_ids"] = [s["id"] for s in journeys.scenes(p)]
+            report["checks"]["outline"] = (
+                [s.get("source_scene_id") for s in journeys.scenes(p)] == [s["id"] for s in scenes]
+            )
+            for scene in journeys.scenes(p):
                 propose(scene)
-                p = post("/screenplay-reviews", request_id=uid(), target_scene_id=scene["id"])
-        if not case["id"].startswith("H1-"):
+        if case["revise_dialogue"]:
             for scene in p["screenplay"]["scenes"]:
                 line = unlocked_dialogue(scene, case["idea"])
                 if line:
                     propose(scene, scope="blocks", dialogue_only=True, block_ids=[line["id"]],
                             instructions="Nói ngắn hơn." if case["source"] == "vi" else "Make this line shorter.")
-                    p = post("/screenplay-reviews", request_id=uid(), target_scene_id=scene["id"])
                     report["dialogue"] = "revised"
                     break
             else:
@@ -255,20 +302,22 @@ def journey(client, case, report, folder):
     finally:
         current = client.get(base).json()
         save(folder / "project.json", current)
+        report["checks"]["saved"] = (journeys.scenes(current) == journeys.scenes(p)
+                                     and current["revision"] == p["revision"])
         if current.get("plan_generations"):
             last = current["plan_generations"][-1]
             report.update(checkpoint=bool(last["draft"]), critic=last["critic_status"])
 
 
-def run(case, folder, mode, budget, replay=None, *, bilingual=False, model=MODEL):
+def run(case, folder, mode, budget, replay=None, *, bilingual=False, model=MODEL, holdout=None):
     if model not in profiles.MODELS:
         raise ValueError("Unregistered model")
     if not 1 <= budget <= 32 or mode not in {"live", "fake", "replay"} or (mode == "replay") != bool(replay):
         raise ValueError("Invalid mode, input directory or call limit")
     if mode == "live" and (folder.resolve().is_relative_to(ROOT) or not (ROOT / ".git").exists()):
         raise ValueError("Use a Git checkout and an external results directory")
-    if case not in list(cases()):
-        raise ValueError("Use only frozen public cases")
+    if case not in list(cases(holdout) if holdout else cases()):
+        raise ValueError("Use only frozen cases")
     folder.mkdir(mode=0o700, parents=True, exist_ok=False)
     started = time.monotonic()
     report = {
@@ -276,6 +325,12 @@ def run(case, folder, mode, budget, replay=None, *, bilingual=False, model=MODEL
         "source": case["source"],
         "target": case["target"],
         "route": case["route"],
+        "revise_dialogue": case["revise_dialogue"],
+        "holdout_sha256": holdout[1] if holdout else None,
+        "checks": {},
+        "scene_ids": [],
+        "actions": [],
+        "revisions": [],
         "budget": budget,
         "mode": mode,
         "model": model if mode == "live" else mode,
@@ -295,6 +350,7 @@ def run(case, folder, mode, budget, replay=None, *, bilingual=False, model=MODEL
     if replay:
         original = json.loads((replay / "report.json").read_text())
         if (original["id"] != case["id"] or original["samples_sha256"] != report["samples_sha256"]
+                or original.get("holdout_sha256") != report["holdout_sha256"]
                 or original.get("profile_model", original["model"]) != model):
             raise ValueError("Wrong replay case")
         # Pre-profile logs on the original 3B only recorded the Pydantic class name.
@@ -327,7 +383,7 @@ def run(case, folder, mode, budget, replay=None, *, bilingual=False, model=MODEL
         provider = Capture(report, folder, replay)
         providers = [provider] * 4
         report["config"] = draft_workflow.configuration(providers)
-        report["runner_files"] = profiles.runner_files(__file__, profiles.__file__)
+        report["runner_files"] = profiles.runner_files(__file__, profiles.__file__, journeys.__file__)
         report["runner"] = profiles.fingerprint(report["runner_files"])
         db = data / "projects.sqlite3"
         stack.enter_context(patch.object(projects, "get_project_store", lambda: ProjectStore(db)))
@@ -350,11 +406,7 @@ def run(case, folder, mode, budget, replay=None, *, bilingual=False, model=MODEL
                 profiles.preflight(report)
             with TestClient(create_app()) as client:
                 journey(client, case, report, folder)
-            report["complete"] = not (report.get("measurement_error") or report.get("review_error")
-                                      or report["critic"] not in {"reviewed", "completed"}
-                                      or any(s != "completed" for s in report.get("review_status", []))
-                                      or report.get("dialogue") == "none_unlocked"
-                                      or report.get("budget_reached"))
+            report["complete"] = journeys.complete(report)
         except Exception as error:
             report["error"] = type(error).__name__
             save(folder / "exception.json", chain(error))
@@ -364,6 +416,7 @@ def run(case, folder, mode, budget, replay=None, *, bilingual=False, model=MODEL
                 raise
         finally:
             report.update(calls=len(report["steps"]), seconds=round(time.monotonic() - started, 3))
+            report["artifacts"] = profiles.runner_files(*folder.glob("*.json"))
             save(folder / "report.json", report)
         return report
 
@@ -373,19 +426,27 @@ def main():
     parser.add_argument("--mode", required=True, choices=("fake", "replay", "live"))
     parser.add_argument("--model", choices=tuple(profiles.MODELS), default=MODEL)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--case", choices=[c["id"] for c in cases()] + ["all", "diagnostic", "matrix"], required=True)
+    parser.add_argument("--case", required=True, help="ID, all, diagnostic or matrix")
+    parser.add_argument("--holdout", type=Path)
+    parser.add_argument("--holdout-sha256")
     parser.add_argument("--max-calls", type=int, required=True, choices=range(1, 33))
     parser.add_argument("--replay", type=Path)
     parser.add_argument("--bilingual", action="store_true", help="Use the trial prompts and language checks")
     args = parser.parse_args()
     if args.out.resolve().is_relative_to(ROOT) or (args.mode == "replay") != bool(args.replay):
         parser.error("Use a new directory outside the repository. Only replay needs --replay.")
+    if bool(args.holdout) != bool(args.holdout_sha256):
+        parser.error("Holdout requires both path and digest")
+    holdout = (args.holdout, args.holdout_sha256) if args.holdout else None
+    selected = list(cases(holdout))
+    if args.case not in {c["id"] for c in selected} | {"all", "diagnostic", "matrix"}:
+        parser.error("Unknown case")
     args.out.mkdir(mode=0o700, parents=True, exist_ok=False)
-    for case in cases():
+    for case in selected:
         group = "diagnostic" if case["route"] == "diagnostic" else "matrix"
         if args.case in {"all", group, case["id"]}:
             report = run(case, args.out / case["id"], args.mode, args.max_calls,
-                         args.replay / case["id"] if args.replay else None, bilingual=args.bilingual, model=args.model)
+                         args.replay / case["id"] if args.replay else None, bilingual=args.bilingual, model=args.model, holdout=holdout)
             if report.get("measurement_error"):
                 parser.error(f"Measurement stopped: {report['measurement_error']}")
             print(case["id"], flush=True)
