@@ -259,7 +259,9 @@ export function OnboardingTour(props: Props) {
     return () => document.removeEventListener("keydown", escape);
   }, [welcome, resumable, dismiss, guiding]);
 
-  const progress = !guiding && resumable && <section className="tour-notice" aria-label={tourText("Tiến độ hướng dẫn")}>
+  const exploreTarget = record?.stepId !== "save" ? null
+    : stage === "workspace-history" ? historyTarget : stage === "workspace-outline" ? outlineTarget : null;
+  const progress = !guiding && resumable && <section className="tour-notice" data-exploring={exploreTarget ? "" : undefined} aria-label={tourText("Tiến độ hướng dẫn")}>
     {/* The workspace already announces the same operation while loading the saved run. */}
     <p id="tour-progress" role="status" aria-live={props.openingRun ? "off" : undefined}>
       {practiceMessage(props, resumeStep ? labels[resumeStep] : null, language)}
@@ -271,8 +273,6 @@ export function OnboardingTour(props: Props) {
     </div>
   </section>;
   const viewingRun = record?.stepId === "idea" && (!!props.openingRun || stage === "draft-run");
-  const exploreTarget = record?.stepId !== "save" ? null
-    : stage === "workspace-history" ? historyTarget : stage === "workspace-outline" ? outlineTarget : null;
   const pinProgress = record && record.stepId !== "new-project" && record.projectId === context.projectId
     && (record.status === "waiting" || viewingRun || !!exploreTarget || !!error);
   const trackedTarget = pinProgress && resumable && !guiding

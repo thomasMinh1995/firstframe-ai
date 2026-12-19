@@ -77,7 +77,7 @@ const {setup,project,reveal,analysis,fullProject} = require("./onboarding.browse
 const {openWorkspaceNavigation} = require("./workspace-browser-helpers.cjs");
 
 const { checkOpenRun, assertUncovered, fruit } = require('./guide-draft-run-browser-helpers.cjs');
-const { checkSaveRotation, checkExplore } = require('./guide-save-browser-helpers.cjs');
+const { checkSaveRotation, checkExplore, checkExploreAfterScroll } = require('./guide-save-browser-helpers.cjs');
 
 async function checkFinishTour(browser, largeText = false) {
   const data = {...fullProject(fruit.id), title: fruit.title, idea: fruit.idea};
@@ -395,6 +395,7 @@ async function preferences(browser) {
     await checkExplore(browser, 390, 844, 'history', true, {rotate: true});
     await checkExplore(browser, 375, 667, 'outline', true, {rotate: true, mobile: false});
     await checkExplore(browser, 360, 640, 'outline', true, {rotate: true});
+    await checkExploreAfterScroll(browser);
     await checkExplore(browser, 320, 260, 'history', true);
     await checkOpenRun(browser, 568, 320, {en: true, rotate: true});
     await checkOpenRun(browser, 568, 320, {en: true, rotate: true, mobile: true});

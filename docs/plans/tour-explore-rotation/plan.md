@@ -53,9 +53,16 @@ JS
 
 ### Kiểm trước khi mở PR
 
-- `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` đạt, gồm 46 bộ kiểm thử frontend.
+- `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` đạt, gồm 47 bộ kiểm thử frontend.
 - `node tests/onboarding-seven-steps.browser.cjs` đạt 67/67. `node tests/contextual-guide.browser.cjs` đạt 4/4, gồm chuyển dự án và điều kiện thực hành.
 - `node tests/ui-language.browser.cjs` và `node tests/ui-language.browser.cjs --disabled` đạt trên hai bản build tương ứng.
-- `pnpm test:browser:screenplay-mobile` đạt 56/56 ở 320 và 390 px với SQLite tạm riêng và dịch vụ giả lập của `backend/tests/ui_workspace_fixture.py`. Bản sao bộ kiểm thử dùng cổng loopback riêng. Lượt đầu 54/56 vì hết 10 giây khi đọc hoặc mở dự án ở 390 px trong `luu-thoi-luong-brief` và `cau-truc-gop-y`. Chạy lại toàn bộ với SQLite mới, giữ nguyên kỳ vọng và thời gian chờ.
-- `node tests/authentication.browser.cjs` đạt với Firebase giả lập của CI. Kiểm lại các ca xoay sau đăng nhập Google mô phỏng đạt 14/14. Chưa kiểm trên staging hoặc điện thoại thật.
-- `git diff --check origin/dev...HEAD` và `git diff --numstat origin/dev...HEAD` từ thư mục gốc. Tổng 6 tệp, +162/−14, 176 dòng.
+- `pnpm test:browser:screenplay-mobile` đạt 56/56 ở 320 và 390 px với SQLite tạm riêng và dịch vụ giả lập của `backend/tests/ui_workspace_fixture.py`. Bản sao bộ kiểm thử dùng cổng loopback riêng. Trước #633, lượt đầu 54/56 vì hết 10 giây khi đọc hoặc mở dự án ở 390 px trong `luu-thoi-luong-brief` và `cau-truc-gop-y`. Chạy lại toàn bộ với SQLite mới, giữ nguyên kỳ vọng và thời gian chờ.
+- `node tests/authentication.browser.cjs` đạt với Firebase giả lập của CI. Kiểm lại các ca xoay sau đăng nhập Google mô phỏng đạt 32/32. Chưa kiểm trên staging hoặc điện thoại thật.
+- `git diff --check origin/dev...HEAD` và `git diff --numstat origin/dev...HEAD` từ thư mục gốc. Tổng 7 tệp, +213/−17, 230 dòng.
+
+## Kiểm lại PR #632
+
+- Trên `b848aee`, cuộn mạnh lên đầu lịch sử rồi tiếp tục tour và mở ngay dàn cảnh. Chrome vẫn có thể nảy ở mép trang sau khi chuyển tiêu điểm. Chỉ cần dịch 1 px, bộ theo dõi đã coi đó là thao tác cuộn mới. Xoay sang 667 × 375 làm nút rơi xuống 353–397 px.
+- Chạy `checkExploreAfterScroll` trong `tests/guide-save-browser-helpers.cjs` qua `node tests/ui-language.browser.cjs`. Ở bản cũ, 3/3 lượt độc lập tái hiện lỗi ngoài vùng nhìn. Ở bản sửa, 3/3 lượt độc lập đạt trên local và 3/3 đạt sau đăng nhập Google mô phỏng. Ca này kiểm cả lúc rời từng đích khám phá.
+- Chỉ tắt hiệu ứng nảy theo chiều dọc khi thanh tiến độ được ghim trong hai màn Khám phá ở Lưu. Khi quay lại tour, trình duyệt lấy lại hành vi ở mép trang. Khi đang khám phá, kéo để làm mới trang có thể tạm ngừng trên trình duyệt hỗ trợ thao tác đó. Cuộn nội dung vẫn hoạt động. Giữ nguyên cách phát hiện cuộn tay, tiêu điểm và luồng nháp.
+- Đã tích hợp `dev` tại `2c62fda6a3f03994dd077d2302e24a9e12f96412` sau #633. Chạy lại chuỗi kiểm frontend và các bộ trình duyệt nêu trên với fixture mới. Kiểm thêm 12 ca cuộn nhanh bằng chuột và bàn phím trong Chrome. Dự toán phần cập nhật dưới 95 dòng thêm và xóa.

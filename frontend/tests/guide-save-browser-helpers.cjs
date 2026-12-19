@@ -163,4 +163,36 @@ function checkExplore(browser, width, height, destination, en = false, {rotate =
   }, mobile);
 }
 
-module.exports = { checkSaveRotation, checkExplore };
+function checkExploreAfterScroll(browser) {
+  const data = {...story, analysis: analysis(), screenplay_versions: [], scene_versions: []};
+  return atSave(browser, 375, 667, true, data, async (page, button) => {
+    const edge = () => page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY);
+    const original = await edge();
+    const resume = button('Resume tour');
+    await button('Explore proposals and history').click();
+    await page.locator('.workspace-library > summary:focus').waitFor();
+    await settle(page);
+    const historyEdge = await edge();
+    assert.ok(await page.evaluate(() => scrollY > 0));
+    // Reopen the tour while the browser would still be bouncing at the top edge.
+    await page.mouse.move(180, 560);
+    await page.mouse.wheel(0, -3000);
+    await page.waitForFunction(() => scrollY === 0);
+    await resume.click();
+    await page.locator('.tour-card[data-step="save"] #tour-title:focus').waitFor();
+    assert.equal(await edge(), original);
+    await button('Explore the scene outline').press('Enter');
+    const target = page.locator('.scene-outline .scene-info:focus');
+    await target.waitFor();
+    await settle(page);
+    await checkTurn(page, target, resume, false, 375, 667);
+    // Check the boundary policy even on hosts without a visible bounce.
+    assert.equal(historyEdge, 'none');
+    assert.equal(await edge(), 'none');
+    await resume.click();
+    await page.locator('.tour-card[data-step="save"] #tour-title:focus').waitFor();
+    assert.equal(await edge(), original);
+  }, false);
+}
+
+module.exports = { checkSaveRotation, checkExplore, checkExploreAfterScroll };
