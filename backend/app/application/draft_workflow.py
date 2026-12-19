@@ -21,7 +21,7 @@ from app.application.ai_provider import (
     InvalidCompletedReview, ProviderRequestError, ProviderUnavailableError, StructuredResult,
 )
 from app.application.film_duration import film_duration
-from app.application.generated_language import bilingual_ai_enabled
+from app.application.generated_language import GeneratedLanguageMismatch, MISMATCH, bilingual_ai_enabled, writing_check
 from app.application.outline_cuts import outline_cut_problem
 from app.application.provenance import ai_draft, scene_fields
 from app.application.screenplay_composition import SceneSourceConflict
@@ -152,6 +152,15 @@ def execute(store, project_id, run_id, providers):
         _execute(store, project_id, run_id, providers, trace)
 
 
+def _review_failure(run, error):
+    if run["cancel_requested"]:
+        return "cancelled", "cancelled"
+    wrong_language = isinstance(error, GeneratedLanguageMismatch)
+    run["review_error"] = MISMATCH if wrong_language else str(error)
+    run["review_error_code"] = MISMATCH if wrong_language else None
+    return "warning", MISMATCH if wrong_language else "review_unavailable"
+
+
 def _execute(store, project_id, run_id, providers, trace):
     final = None
     wrapped = [RecordedProvider(p, store, project_id, run_id) for p in providers]
@@ -257,9 +266,8 @@ def _execute(store, project_id, run_id, providers, trace):
                 if p.draft is None:
                     raise
                 def failed_plan_review(r):
-                    r["review_error"] = str(error)
-                    progress.update_item(r, "plan_review", "cancelled" if r["cancel_requested"] else "warning",
-                                         error_code="cancelled" if r["cancel_requested"] else "review_unavailable")
+                    status, code = _review_failure(r, error)
+                    progress.update_item(r, "plan_review", status, error_code=code)
                 store.change(project_id, run_id, failed_plan_review)
                 if isinstance(error, ProviderUnavailableError):
                     raise
@@ -347,9 +355,7 @@ def _execute(store, project_id, run_id, providers, trace):
                     checkpoint("review", completed={f"review_scene:{scene.id}": review.id})
                 except Exception as error:
                     def failed_review(r):
-                        r["review_error"] = str(error)
-                        stopped = r["cancel_requested"]
-                        status, code = ("cancelled", "cancelled") if stopped else ("warning", "review_unavailable")
+                        status, code = _review_failure(r, error)
                         progress.update_item(r, f"review_scene:{scene.id}", status, error_code=code)
                         progress.update_item(r, "review", status, error_code=code)
                         summary = next(i for i in r["workflow_items"] if i["id"] == "review")
@@ -376,6 +382,9 @@ def _execute(store, project_id, run_id, providers, trace):
                 r["call_limit_reached"] = True
             r["outline_rejected"] = r["step"] == "outline" and isinstance(error, (SceneCountConflict, SceneSourceConflict))
             code = "outline_rejected" if r["outline_rejected"] else "provider_error"
+            if isinstance(error, GeneratedLanguageMismatch) and not uncertain and not r["cancel_requested"]:
+                code = MISMATCH
+                r.update(error_code=code, error=code)
             progress.end_items(r, "cancelled" if r["cancel_requested"] else "interrupted" if uncertain else "failed",
                                "cancelled" if r["cancel_requested"] else "unknown_result" if uncertain else code)
         final = store.change(project_id, run_id, failed)
@@ -386,6 +395,8 @@ def _execute(store, project_id, run_id, providers, trace):
                 progress.end_items(r, "cancelled", "cancelled")
             final = store.change(project_id, run_id, finish_cancel)
         if final:
+            if final["status"] in {"cancelled", "interrupted"}:
+                writing_check("draft_run", "interrupted", final.get("target_language"))
             trace.result = final["status"]
             milestone("draft_result", status=final["status"], value=final["candidate_revision"])
 
