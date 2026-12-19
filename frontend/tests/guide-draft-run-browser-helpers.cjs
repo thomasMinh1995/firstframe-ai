@@ -18,9 +18,9 @@ async function assertUncovered(locator, name) {
   assert.ok(box.visible, name + ' bị che hoặc ngoài màn hình ' + JSON.stringify(box));
 }
 
-async function checkOpenRun(browser, width, height, {en = false, direct = false} = {}) {
+async function checkOpenRun(browser, width, height, {en = false, direct = false, rotate = false, mobile = false} = {}) {
   const {page, mock, close} = await setup(browser, {
-    projects: [fruit], viewport: {width, height}, mock: {draftRun: partial},
+    projects: [fruit], viewport: {width, height}, mobile, mock: {draftRun: partial},
   });
   let release;
   const pending = new Promise(resolve => { release = resolve; });
@@ -47,7 +47,8 @@ async function checkOpenRun(browser, width, height, {en = false, direct = false}
     const path = '/api/projects/fruit/draft-runs/run';
     await page.route('**' + path, async route => { await pending; await route.fallback(); });
     const request = page.waitForRequest(r => r.method() === 'GET' && r.url().endsWith(path));
-    if (direct) await action.click();
+    if (mobile) await action.tap();
+    else if (direct) await action.click();
     else await page.keyboard.press('Enter');
     await request;
     const status = page.locator('.operation-status[role=status]');
@@ -58,7 +59,8 @@ async function checkOpenRun(browser, width, height, {en = false, direct = false}
     const pendingMessage = !direct && await page.locator('#tour-progress').innerText();
     release();
     await page.locator('#draft-run:focus').waitFor();
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await settle();
     // Measure before any Playwright action can scroll the controls back into view.
     const heading = page.locator('#draft-run > h2');
     await assertUncovered(heading, en ? 'Create draft' : 'Tạo bản nháp');
@@ -71,7 +73,25 @@ async function checkOpenRun(browser, width, height, {en = false, direct = false}
       await assertUncovered(resume, 'Tiếp tục hướng dẫn sau khi mở');
       assert.ok(await resume.isEnabled());
       assert.match(await progress.innerText(), en ? /Story idea/ : /Chất liệu/);
-      await resume.click();
+      if (rotate) {
+        await page.setViewportSize({width: height, height: width});
+        await settle();
+        await assertUncovered(heading, 'Tiêu đề sau khi xoay sang dọc');
+        await assertUncovered(progress, 'Lời nhắc sau khi xoay');
+        await assertUncovered(resume, 'Tiếp tục sau khi xoay');
+        assert.equal(await page.locator('#draft-run:focus').count(), 1);
+        assert.equal(await page.locator('.draft-run-picker select').inputValue(), partial.id);
+      }
+      if (rotate && !mobile) {
+        // Once the reader has moved, rotating back must not pull them to the run.
+        await page.keyboard.press('Home');
+        await page.waitForFunction(() => window.scrollY === 0);
+        await page.setViewportSize({width, height});
+        await settle();
+        assert.equal(await page.evaluate(() => window.scrollY), 0);
+      }
+      if (mobile) await resume.tap();
+      else await resume.click();
       const dialog = page.getByRole('dialog');
       await dialog.getByText(en ? 'Step 2/7' : 'Bước 2/7', {exact: true}).waitFor();
       await dialog.locator('#tour-title:focus').waitFor();

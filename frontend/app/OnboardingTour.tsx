@@ -267,6 +267,52 @@ export function OnboardingTour(props: Props) {
   const viewingRun = record?.stepId === "idea" && (!!props.openingRun || stage === "draft-run");
   const pinProgress = record && record.stepId !== "new-project" && record.projectId === context.projectId
     && (record.status === "waiting" || viewingRun || !!error);
+  const trackRun = pinProgress && viewingRun && resumable && !guiding && stage === "draft-run";
+  useLayoutEffect(() => {
+    if (!trackRun || !props.progressHost) return;
+    const panel = document.getElementById("draft-run");
+    const notice = props.progressHost.querySelector(".tour-notice");
+    if (!panel || !notice) return;
+    let anchor: {width: number; y: number} | null = null;
+    const remember = () => { anchor = {width: window.innerWidth, y: window.scrollY}; };
+    const onScroll = () => {
+      // Mobile Chrome adjusts scrollY on rotation before ResizeObserver runs.
+      // Only a scroll in the existing layout means the reader moved away.
+      if (anchor?.width === window.innerWidth && anchor.y !== window.scrollY) anchor = null;
+    };
+    const resize = new ResizeObserver(() => {
+      if (!anchor || document.activeElement !== panel) return;
+      revealSceneInViewport(panel, "start");
+      remember();
+    });
+    if (document.activeElement === panel) remember();
+    panel.addEventListener("focus", remember);
+    window.addEventListener("scroll", onScroll);
+    resize.observe(props.progressHost);
+    resize.observe(notice);
+    return () => {
+      panel.removeEventListener("focus", remember);
+      window.removeEventListener("scroll", onScroll);
+      resize.disconnect();
+    };
+  }, [trackRun, props.progressHost, context.projectId]);
+
+  const counter = record && <span>{tourText("Bước")} {tourSteps.indexOf(record.stepId) + 1}/{tourSteps.length}</span>;
+  const footer = active && <>
+    <div className="tour-footer">
+      {record.stepId !== "save" && counter}
+      <button className="secondary" disabled={!previous} onClick={() => previous && tour.navigate(previous)}>{tourText("Trước")}</button>
+      {record.stepId === "idea" && props.guide.runStatus === "error"
+        ? <button onClick={props.retryRuns}>{guideText("Thử tải lại lượt nháp")}</button>
+        : record.stepId !== "save" && <button className={next ? "secondary" : ""} onClick={practice}
+          disabled={record.stepId === "idea" && props.guide.runStatus === "loading"}>{tourText("Thực hành")}</button>}
+      {next && <button onClick={() => tour.navigate(next)}>{tourText("Tiếp")}</button>}
+      {record.stepId === "save" && <button onClick={() => {
+        tour.complete(); focusAfter(document.querySelector('[data-tour-action="save"]:enabled') ? '[data-tour-action="save"]' : "#save-status");
+      }}>{tourText("Hoàn tất hướng dẫn")}</button>}
+    </div>
+    <button className="tour-skip" onClick={dismiss}>{tourText("Bỏ qua hướng dẫn")}</button>
+  </>;
 
   return <>
     <button id="tour-help" className="secondary tour-help" ref={help} disabled={!ready || busy || !state.initialized}
@@ -287,7 +333,7 @@ export function OnboardingTour(props: Props) {
     {progress && pinProgress && props.progressHost ? createPortal(progress, props.progressHost) : progress}
     {active && createPortal(<TourDialog targetStep={record.stepId} step={record.stepId} title={labels[record.stepId]} description={copy(record.stepId, props, language)}
       onMissing={() => tour.pause("Chưa thể mở bước này. Bạn có thể thử lại hoặc bỏ qua.")}
-      onDismiss={dismiss}>
+      onDismiss={dismiss} headingCounter={record.stepId === "save" && counter} footer={footer}>
       <ol aria-label={tourText("Cách thực hiện")} className="tour-instructions">
         {record.stepId === "script" && !canWrite(props.guide)
           ? <li>{tourText("Chọn Thực hành để trợ lý chỉ phần còn thiếu, hoặc Tiếp để xem cách lưu.")}</li>
@@ -306,19 +352,6 @@ export function OnboardingTour(props: Props) {
         if (guide?.getAttribute("aria-expanded") === "false") guide.click();
         focusAfter(guide ?? "#workspace-outline");
       }}>{tourText("Khám phá dàn cảnh")}</button>}
-      <div className="tour-footer">
-        <span>{tourText("Bước")} {tourSteps.indexOf(record.stepId) + 1}/{tourSteps.length}</span>
-        <button className="secondary" disabled={!previous} onClick={() => previous && tour.navigate(previous)}>{tourText("Trước")}</button>
-        {record.stepId === "idea" && props.guide.runStatus === "error"
-          ? <button onClick={props.retryRuns}>{guideText("Thử tải lại lượt nháp")}</button>
-          : record.stepId !== "save" && <button className={next ? "secondary" : ""} onClick={practice}
-            disabled={record.stepId === "idea" && props.guide.runStatus === "loading"}>{tourText("Thực hành")}</button>}
-        {next && <button onClick={() => tour.navigate(next)}>{tourText("Tiếp")}</button>}
-        {record.stepId === "save" && <button onClick={() => {
-          tour.complete(); focusAfter(document.querySelector('[data-tour-action="save"]:enabled') ? '[data-tour-action="save"]' : "#save-status");
-        }}>{tourText("Hoàn tất hướng dẫn")}</button>}
-      </div>
-      <button className="tour-skip" onClick={dismiss}>{tourText("Bỏ qua hướng dẫn")}</button>
     </TourDialog>, document.body)}
   </>;
 }
@@ -333,8 +366,9 @@ function saveBounds(toolbar: HTMLElement) {
   return new DOMRect(left, top, Math.max(status.right, options.right) - left, Math.max(status.bottom, options.bottom) - top);
 }
 
-function TourDialog({ step, targetStep, title, description, onMissing, onDismiss, children }: {
-  step: TourStep; targetStep:string; title: string; description: string; onMissing: () => void; onDismiss: () => void; children: React.ReactNode;
+function TourDialog({ step, targetStep, title, description, onMissing, onDismiss, children, headingCounter, footer }: {
+  step: TourStep; targetStep:string; title: string; description: string; onMissing: () => void; onDismiss: () => void;
+  children: React.ReactNode; headingCounter: React.ReactNode; footer: React.ReactNode;
 }) {
   const tourText = useLabels(tourCopy);
   const targetName = useUiLanguage() === "vi" ? targetLabels[step]
@@ -428,12 +462,18 @@ function TourDialog({ step, targetStep, title, description, onMissing, onDismiss
       buttons[next]?.focus();
     }}>
     {placement?.hole ? <div className="tour-spotlight" aria-hidden="true" style={placement.hole} /> : <div className="tour-dim" aria-hidden="true" />}
-    <div ref={card} className="tour-card" style={placement ? { left: placement.left, top: placement.top, width: placement.width, maxHeight: placement.maxHeight } : { visibility: "hidden" }}>
+    <div ref={card} className="tour-card" data-step={step} style={placement ? { left: placement.left, top: placement.top, width: placement.width, maxHeight: placement.maxHeight } : { visibility: "hidden" }}>
       <button className="tour-close" aria-label={tourText("Đóng hướng dẫn")} onClick={onDismiss}>×</button>
       <p className="eyebrow">{tourText("FirstFrame · Hướng dẫn")}</p>
-      <h2 id="tour-title" tabIndex={-1}>{title}</h2>
-      <p id="tour-description"><strong>{targetName}.</strong> {description}</p>
-      {children}
+      <div className="tour-body" key={step}>
+        <div className="tour-heading">
+          <h2 id="tour-title" tabIndex={-1}>{title}</h2>
+          {headingCounter}
+        </div>
+        <p id="tour-description"><strong>{targetName}.</strong> {description}</p>
+        {children}
+      </div>
+      {footer}
     </div>
   </dialog>;
 }
