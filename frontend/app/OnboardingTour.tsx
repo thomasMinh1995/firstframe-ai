@@ -14,7 +14,7 @@ import { guideCopy } from "./guideCopy";
 import type {UiLanguage} from "./language";
 import {useUiLanguage} from "./UiLanguage";
 import { storyPlanActionLabel, stepsFor, workspaceStepLabels } from "./workspaceToolState";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import {
   available, continuation, initialTour, nextStep, previousStep, reduceTour, tourSteps, tourStorageKey, validAnalysis,
   type TourContext, type TourOperation, type TourRequest, type TourStep,
@@ -192,10 +192,13 @@ export function OnboardingTour(props: Props) {
         return;
       }
       const element = typeof destination === "string" ? document.querySelector<HTMLElement>(destination) : destination;
-      revealWorkspaceTarget(element);
+      // Changing stages can move the tools from below the screenplay to above the destination.
+      // Measure only after React commits the tools and the sticky tour notice.
+      flushSync(() => revealWorkspaceTarget(element));
       const target = element?.isConnected && element !== document.body && element.getClientRects().length
         && !element.matches(":disabled") ? element : document.getElementById("workspace-title");
-      if (target?.closest("[data-workspace-stage]")) revealSceneInViewport(target, "center");
+      const stage = target?.closest("[data-workspace-stage]");
+      if (target && stage) revealSceneInViewport(target, "center", stage.querySelector<HTMLElement>("#workspace-history"));
       else target?.scrollIntoView({ block: "center", behavior: "auto" });
       target?.focus({ preventScroll: true });
     });
@@ -265,8 +268,9 @@ export function OnboardingTour(props: Props) {
     </div>
   </section>;
   const viewingRun = record?.stepId === "idea" && (!!props.openingRun || stage === "draft-run");
+  const exploring = record?.stepId === "save" && (stage === "workspace-history" || stage === "workspace-outline");
   const pinProgress = record && record.stepId !== "new-project" && record.projectId === context.projectId
-    && (record.status === "waiting" || viewingRun || !!error);
+    && (record.status === "waiting" || viewingRun || exploring || !!error);
   const trackRun = pinProgress && viewingRun && resumable && !guiding && stage === "draft-run";
   useLayoutEffect(() => {
     if (!trackRun || !props.progressHost) return;
@@ -378,6 +382,10 @@ function TourDialog({ step, targetStep, title, description, onMissing, onDismiss
   const missing = useRef(onMissing);
   missing.current = onMissing;
   const [placement, setPlacement] = useState<Placement | null>(null);
+  useLayoutEffect(() => {
+    // Rotation switches between a scrolling body and a scrolling card. Leave ordinary reading scrolls alone.
+    if (step === "save") card.current?.querySelector("button:focus")?.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }, [step, placement?.width, placement?.maxHeight]);
   useLayoutEffect(() => {
     const layer = dialog.current!;
     const panel = card.current!;

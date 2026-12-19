@@ -812,7 +812,13 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       <div className="workspace-layout">
       {!library && <WorkspaceNavigation mobileHost={mobileNavigationHost} project={project} draftRun={viewedDraftRun?.project_id===project?.id?viewedDraftRun:null} briefChanged={briefChanged}
         tourStep={tour.state.record?.status === "active" && !busy ? tour.state.record.stepId : undefined} />}
-      <div className="workspace-content">
+      <div className="workspace-content" onFocus={event => {
+        // Keep each keyboard stop on the way back to Resume tour below the pinned controls.
+        const node = event.target;
+        if (tour.state.record?.status === "paused" && tour.state.record.stepId === "save"
+          && tourProgressHost?.querySelector(".tour-notice") && node.matches(":focus-visible")
+          && !node.closest(".workspace-controls, dialog, [popover]")) revealSceneInViewport(node);
+      }}>
       {!library && !project && projectToolbar}
       {busy && !assisting && !steps.length && <p className="operation-status" role="status">{operationText(busy)}</p>}
       {!project && error && <p className="error" role="alert">{displayError}</p>}

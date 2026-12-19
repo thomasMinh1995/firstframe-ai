@@ -4,6 +4,7 @@ const { test } = require('node:test');
 const { setup, project, analysis, draft, fullProject } = require('./onboarding.browser.cjs');
 
 const { fruit, partial, assertUncovered, checkOpenRun } = require('./guide-draft-run-browser-helpers.cjs');
+const { checkSaveRotation, checkExplore } = require('./guide-save-browser-helpers.cjs');
 
 const titles = ['Dự án mới', 'Chất liệu', 'Làm rõ', 'Story plan', 'Dàn cảnh', 'Viết & sửa', 'Lưu'];
 
@@ -415,6 +416,14 @@ test('Tour 7 bước', async t => {
     }
     await t.test('Thanh lưu xuống dòng ở 320×260', () => checkSave(browser, 320, 260, {wideLabel: true}));
     await t.test('Nút cuối tour với chữ 200% ở 320×568', () => checkSave(browser, 320, 568, {largeText: true}));
+    for (const [w,h] of [[320,568], [390,844]]) {
+      await t.test(`Giữ nút đang chọn khi xoay ở Lưu ${w}×${h}`, () => checkSaveRotation(browser, w, h));
+    }
+    for (const [w,h] of [[1280,720], [320,568], [390,844]]) {
+      await t.test(`Khám phá lịch sử và tiếp tục ${w}×${h}`, () => checkExplore(browser, w, h, 'history'));
+      await t.test(`Khám phá dàn cảnh và tiếp tục ${w}×${h}`, () => checkExplore(browser, w, h, 'outline'));
+    }
+    await t.test('Lịch sử dưới thanh tạm dừng ở 320×260', () => checkExplore(browser, 320, 260, 'history'));
     for (const width of [320, 390, 1280, 1440]) {
       await t.test(`Đủ 7 bước ${width}`, () => check(browser, width));
       await t.test(`Thực hành ${width}`, () => checkClarificationPractice(browser, width));
