@@ -291,7 +291,7 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
      {cards&&<DraftWorkflow run={run} candidate={state.saved} following={follow.enabled} onFollowingChange={changeFollowing} reading={!!selectedTarget} reveals={reveals} actions={cardActions} onRead={(target,trigger)=>void action(async()=>{readCard(target,trigger)})}/>}
      {run.revision_instructions&&<p className="preserve-lines">{candidateText("Yêu cầu thay đổi cấu trúc:")} {run.revision_instructions} · {run.affected_scene_ids?.length??0} {candidateText("cảnh nguồn có thể bị ảnh hưởng. Bản đang viết được giữ nguyên cho đến khi bạn nhận bản nháp mới.")}</p>}
      <p>{candidateText("Tiến độ được giữ trên máy chủ. Mở lại trang không gọi Firstframe lần nữa.")}</p>
-     {run.review_error&&<p className="form-message">{runFailure(run,language,true)}</p>}
+     {run.review_error&&<p className="form-message preserve-lines">{runFailure(run,language,true)}</p>}
      {run.adopted_revision===null&&run.source_revision!==props.project.revision&&<p className="storage-note">{candidateText("Bản nguồn đã thay đổi từ khi khởi động. Khi nhận, hệ thống sẽ đối chiếu lại nội dung; phần bản nháp riêng vẫn giữ.")}</p>}
      <button type="button" className="secondary" disabled={working} onClick={()=>void action(async()=>{await inspect()})}>{candidateText("Kiểm tra tiến độ")}</button>
      {!cards&&<>{controls}{run.status==='running'&&cancelButton}</>}

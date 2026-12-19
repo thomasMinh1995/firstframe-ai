@@ -33,7 +33,7 @@ class WorkflowItem(BaseModel):
     result: ArtifactRef | None = None
     error_code: Literal[
         "generated_language_mismatch", "provider_error", "unknown_result", "restart", "review_unavailable",
-        "cancelled", "candidate_incomplete", "not_run", "outline_rejected",
+        "cancelled", "candidate_incomplete", "not_run", "outline_rejected", "unsafe_suggestion",
     ] | None = None
     children: list["WorkflowItem"] = Field(default_factory=list, max_length=6)
 

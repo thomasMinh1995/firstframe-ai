@@ -24,6 +24,7 @@ from app.application.film_duration import film_duration
 from app.application.generated_language import GeneratedLanguageMismatch, MISMATCH, bilingual_ai_enabled, writing_check
 from app.application.outline_cuts import outline_cut_problem
 from app.application.provenance import ai_draft, scene_fields
+from app.application.review_failure import critic_error_code
 from app.application.screenplay_composition import SceneSourceConflict
 from app.application.scene_count import SceneCountConflict
 from app.application.story_turns import pending_turn
@@ -152,9 +153,14 @@ def execute(store, project_id, run_id, providers):
         _execute(store, project_id, run_id, providers, trace)
 
 
-def _review_failure(run, error):
+def _review_failure(run, error, *, plan=False):
     if run["cancel_requested"]:
         return "cancelled", "cancelled"
+    if plan and critic_error_code(error) == "unsafe_suggestion":
+        # The shared summary can be overwritten by a later scene review.
+        run["review_error"] = "unsafe_suggestion"
+        run["review_error_code"] = None
+        return "warning", "unsafe_suggestion"
     wrong_language = isinstance(error, GeneratedLanguageMismatch)
     run["review_error"] = MISMATCH if wrong_language else str(error)
     run["review_error_code"] = MISMATCH if wrong_language else None
@@ -266,7 +272,7 @@ def _execute(store, project_id, run_id, providers, trace):
                 if p.draft is None:
                     raise
                 def failed_plan_review(r):
-                    status, code = _review_failure(r, error)
+                    status, code = _review_failure(r, error, plan=True)
                     progress.update_item(r, "plan_review", status, error_code=code)
                 store.change(project_id, run_id, failed_plan_review)
                 if isinstance(error, ProviderUnavailableError):
