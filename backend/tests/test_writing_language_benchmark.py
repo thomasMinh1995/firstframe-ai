@@ -56,3 +56,93 @@ def test_mock_draft_stops_on_simulated_planning_error(tmp_path):
     assert [entry["stage"] for entry in report["steps"]] == ["reasoning", "planning"]
     assert report["steps"][0]["language_evidence"]["en"] > 0
     assert report["real_calls"] == 0
+
+
+@pytest.mark.parametrize(
+    "source,idea,locked,free,where",
+    [
+        ("en", "Keep “Ready, team.”", "Mia: 'Ready, team.'", "We have time.", "next"),
+        ("vi", "Giữ lời “Mở cửa đi.”", "Lan nói: MỞ CỬA ĐI?", "Đợi tôi một lát.", "same"),
+        ("vi", 'Giữ nguyên "Đừng đi!"', "Đu\u031b\u0300ng... đi.", None, None),
+        ("en", "Keep «Wait.»", "Wait.", "Waiter, please.", "same"),
+        ("en", "Keep ‘Don't run.’", "Mia says, 'DON'T RUN!'", None, None),
+        ("en", "Keep “Wait” and “Gate 12.”", "Now, gate 12?", "Gate 123?", "next"),
+        ("vi", "Cô vẫy tay.", "Cô vẫy tay.", "Nắng đẹp quá!", "same"),
+        ("en", "Keep “Wait.”", "Wait.", None, None),
+        ("vi", "Giữ lời “Bé ơi.”", "Mẹ: Bé ơi!", "Bê ơi.", "same"),
+        ("en", "Keep “…”", "Mia: “…”", "See you tomorrow.", "next"),
+        ("en", "Keep 'No way.'", "No way, I said.", "Now we go.", "same"),
+    ],
+)
+def test_benchmark_revises_only_free_dialogue(tmp_path, monkeypatch, source, idea, locked, free, where):
+    report, proposals, reviews = simulate_benchmark(tmp_path, monkeypatch, source, idea, locked, free, where)
+    assert not report["error"] and report["real_calls"] == 0
+    if free is None:
+        assert not proposals and not reviews
+        assert report["dialogue"] == "none_unlocked"
+        assert not report["complete"]
+        return
+    target = "second" if where == "next" else "first"
+    assert len(proposals) == 1 and proposals[0]["block_ids"] == ["free"]
+    assert proposals[0]["dialogue_only"] is True and proposals[0]["scope"] == "blocks"
+    assert proposals[0]["target_scene_id"] == target and reviews == [target]
+    assert report["dialogue"] == "revised" and report["complete"]
+
+
+def test_benchmark_silent_case_skips_revision_even_with_spurious_dialogue(tmp_path, monkeypatch):
+    report, proposals, reviews = simulate_benchmark(
+        tmp_path, monkeypatch, "en", "A silent shift.", "Hello.", None, None, silent=True,
+    )
+    assert not report["error"] and report["real_calls"] == 0
+    assert [p["target_scene_id"] for p in proposals] == reviews == ["first", "second"]
+    assert not any(p.get("dialogue_only") for p in proposals)
+    assert "dialogue" not in report
+    assert report["complete"]  # Technical steps only. Silence is scored separately.
+
+
+def simulate_benchmark(tmp_path, monkeypatch, source, idea, locked, free, where, *, silent=False):
+    import httpx
+    from fastapi import testclient
+    from scripts import check_writing_language as bench
+
+    language = "vi" if source == "en" else "en"
+    case = dict(id="-".join(("H1" if silent else "fixture", source, language)),
+                route="manual" if silent else "draft", source=source, target=language, idea=idea)
+    scenes = [
+        dict(id="first", blocks=[dict(id="action", kind="action", text="She waits."),
+                                 dict(id="protected", kind="dialogue", text=locked)]),
+        dict(id="second", blocks=[]),
+    ]
+    if free:
+        scenes[1 if where == "next" else 0]["blocks"].append(dict(id="free", kind="dialogue", text=free))
+    project = dict(id="fixture", revision=1, title="", idea="", constraints=[], answers=[], draft=None,
+                   response_language="auto", screenplay=dict(scenes=scenes), screenplay_proposals=[])
+    if silent:
+        project.update(
+            plan_generations=[dict(draft={"title": "Draft"}, critic_status="reviewed")],
+            scene_outline=dict(id="outline", version=1),
+            scene_proposals=[dict(id="plan", scenes=scenes)],
+        )
+    proposals, reviews = [], []
+
+    def handle(request):
+        path = request.url.path
+        data = json.loads(request.content) if request.content else {}
+        if request.method == "PUT":
+            project.update(data)
+        elif path.endswith("/candidate"):
+            return httpx.Response(200, json=dict(revision=1, project=dict(draft={"title": "Draft"})))
+        elif request.method == "GET" and "/draft-runs/" in path:
+            items = [dict(kind=k, status="completed") for k in ("plan_review", "review")]
+            return httpx.Response(200, json=dict(status="ready", workflow_items=items, review_error=None))
+        elif path.endswith("/screenplay-proposals"):
+            proposals.append(data)
+            project["screenplay_proposals"].append(dict(status="ready"))
+        elif path.endswith("/screenplay-reviews"):
+            reviews.append(data["target_scene_id"])
+        return httpx.Response(200, json=project)
+
+    monkeypatch.setattr(bench, "cases", lambda: iter([case]))
+    client = httpx.Client(transport=httpx.MockTransport(handle), base_url="http://testserver")
+    monkeypatch.setattr(testclient, "TestClient", lambda app: client)
+    return bench.run(case, tmp_path / "simulated", "fake", 32), proposals, reviews
