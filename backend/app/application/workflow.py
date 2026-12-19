@@ -443,6 +443,52 @@ class LLMPlanningLayer(PlanningLayer):
             )
 
 
+def card_review_guidance(*, english: bool, trial: bool, gemini: bool) -> str:
+    """The Gemini comparison applies to both transports, independently of the language trial."""
+    if not (trial or gemini):
+        return ""
+    guidance = "\n"
+    if trial:
+        guidance += (
+            "Read actions in context. A paraphrase or a different language is not a contradiction. "
+            "Keep author decisions fixed. Edit only the draft. Pick one main card and set related_card_id "
+            "to null unless citing a distinct second card. "
+            if english else
+            "Xét nghĩa trong ngữ cảnh. Không coi khác cách diễn đạt hay khác ngôn ngữ là mâu thuẫn. "
+            "Chỉ sửa bản thảo, giữ lựa chọn tác giả. Đặt related_card_id là null trừ khi cần dẫn "
+            "một thẻ thứ hai khác thẻ chính. "
+        )
+    guidance += (
+        "Check two states. draft_comparison describes the cited text BEFORE the edit. "
+        "For suggestion_comparison imagine applying just your proposed edit. Check the result "
+        "AFTER it against each choice independently. Do not copy a draft mismatch into this field. "
+        "Propose a minimal fix that resolves the violation without violating any other decision. "
+        "Report any remaining conflict honestly."
+        if english else
+        "Tách hai lần kiểm. draft_comparison xét bản gốc TRƯỚC khi sửa. "
+        "Để điền suggestion_comparison, hình dung kết quả SAU khi chỉ áp dụng đúng đề xuất. "
+        "Đối chiếu lại từng lựa chọn. Không chép mismatch của bản gốc sang phần này. "
+        "Đề xuất sửa tối thiểu, khắc phục vi phạm và giữ các lựa chọn khác. Báo đúng nếu vẫn "
+        "còn mâu thuẫn. Khi không có đề xuất, mọi suggestion_comparison đều là not_applicable."
+    )
+    if english:
+        guidance += (" With no suggestion, set every suggestion_comparison to not_applicable."
+                     if gemini else " With no suggestion use not_applicable throughout.")
+    if gemini:
+        guidance += (
+            "\nFor an edit, explain what changes and what stays the same in each suggestion_reason. "
+            "A choice omitted from the edit can still be satisfied. For example, correcting only the location "
+            "need not add a scene, character, dialogue or time. If needed, narrow the edit and check every "
+            "clause again using the final wording. Use aligned only with evidence."
+            if english else
+            "\nKhi có đề xuất, nêu điều thay đổi và điều giữ nguyên trong từng suggestion_reason. "
+            "Lựa chọn không được nhắc lại trong lời sửa vẫn có thể được đáp ứng. Ví dụ, chỉ sửa địa điểm "
+            "có thể giữ nguyên số cảnh, nhân vật, lời thoại và thời lượng. Nếu cần, thu hẹp cách sửa rồi "
+            "kiểm lại từng vế với đúng đề xuất cuối cùng. Chỉ dùng aligned khi có căn cứ."
+        )
+    return guidance
+
+
 class LLMEvaluationLayer(EvaluationLayer):
     def __init__(
         self,
@@ -480,27 +526,9 @@ class LLMEvaluationLayer(EvaluationLayer):
             else:
                 schema = _card_review_schema(review_context) if review_context is not None else _EvaluationOutput
             instructions = self._prompt_loader.writing_prompt(prompt_name, domain, target_language)
-            if trial and review_context is not None and not ordered:
-                instructions += (
-                    "\nRead actions in context. A paraphrase or a different language is not a contradiction. "
-                    "Keep author decisions fixed. Edit only the draft. Pick one main card and set related_card_id "
-                    "to null unless citing a distinct second card. "
-                    "Check two states. draft_comparison describes the cited text BEFORE the edit. "
-                    "For suggestion_comparison imagine applying just your proposed edit. Check the result "
-                    "AFTER it against each choice independently. Do not copy a draft mismatch into this field. "
-                    "Propose a minimal fix that resolves the violation without violating any other decision. "
-                    "Report any remaining conflict honestly. With no suggestion use not_applicable throughout."
-                    if english else
-                    "\nXét nghĩa trong ngữ cảnh. Không coi khác cách diễn đạt hay khác ngôn ngữ là mâu thuẫn. "
-                    "Chỉ sửa bản thảo, giữ lựa chọn tác giả. Đặt related_card_id là null trừ khi cần dẫn "
-                    "một thẻ thứ hai khác thẻ chính. "
-                    "Tách hai lần kiểm. draft_comparison xét bản gốc TRƯỚC khi sửa. "
-                    "Để điền suggestion_comparison, hình dung kết quả SAU khi chỉ áp dụng đúng đề xuất. "
-                    "Đối chiếu lại từng lựa chọn. Không chép mismatch của bản gốc sang phần này. "
-                    "Đề xuất sửa tối thiểu, khắc phục vi phạm và giữ các lựa chọn khác. Báo đúng nếu vẫn "
-                    "còn mâu thuẫn. Khi không có đề xuất, mọi suggestion_comparison đều là not_applicable."
-                )
             card_source = review_context is not None and provider.provider == "gemini"
+            if review_context is not None and not ordered:
+                instructions += card_review_guidance(english=english, trial=trial, gemini=card_source)
             if ordered:
                 instructions = compact_review_prompt(instructions, review_context)
             raw = self._provider.request_structured(StructuredRequest(
