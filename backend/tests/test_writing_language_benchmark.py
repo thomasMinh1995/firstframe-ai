@@ -107,7 +107,8 @@ def simulate_benchmark(tmp_path, monkeypatch, source, idea, locked, free, where,
 
     language = "vi" if source == "en" else "en"
     case = dict(id="-".join(("H1" if silent else "fixture", source, language)),
-                route="manual" if silent else "draft", source=source, target=language, idea=idea)
+                route="manual" if silent else "draft", source=source, target=language, idea=idea,
+                revise_dialogue=not silent)
     scenes = [
         dict(id="first", blocks=[dict(id="action", kind="action", text="She waits."),
                                  dict(id="protected", kind="dialogue", text=locked)]),
@@ -117,6 +118,12 @@ def simulate_benchmark(tmp_path, monkeypatch, source, idea, locked, free, where,
         scenes[1 if where == "next" else 0]["blocks"].append(dict(id="free", kind="dialogue", text=free))
     project = dict(id="fixture", revision=1, title="", idea="", constraints=[], answers=[], draft=None,
                    response_language="auto", screenplay=dict(scenes=scenes), screenplay_proposals=[])
+    project.update(screenplay_reviews=[], current_screenplay_review_ids=[])
+    for scene in scenes:
+        scene["source_scene_id"] = scene["id"]
+        if not silent:
+            project["screenplay_reviews"].append(dict(id=scene["id"], target_scene_id=scene["id"], status="ready"))
+            project["current_screenplay_review_ids"].append(scene["id"])
     if silent:
         project.update(
             plan_generations=[dict(draft={"title": "Draft"}, critic_status="reviewed")],
@@ -131,15 +138,30 @@ def simulate_benchmark(tmp_path, monkeypatch, source, idea, locked, free, where,
         if request.method == "PUT":
             project.update(data)
         elif path.endswith("/candidate"):
-            return httpx.Response(200, json=dict(revision=1, project=dict(draft={"title": "Draft"})))
+            project["draft"] = {"title": "Draft"}
+            return httpx.Response(200, json=dict(revision=1, project=project))
         elif request.method == "GET" and "/draft-runs/" in path:
-            items = [dict(kind=k, status="completed") for k in ("plan_review", "review")]
-            return httpx.Response(200, json=dict(status="ready", workflow_items=items, review_error=None))
+            items = [dict(kind=k, status="completed") for k in ("analysis", "intent", "plan", "plan_review", "outline", "draft")]
+            writes = [dict(kind="write", scene_id=s["id"], status="completed", result=dict(id=s["id"])) for s in scenes]
+            items += writes + [dict(kind="review", status="completed",
+                                    children=[dict(w, kind="review_scene") for w in writes])]
+            return httpx.Response(200, json=dict(status="ready", workflow_items=items, review_error=None,
+                                                candidate_revision=1, completed_scenes=2, total_scenes=2,
+                                                target_language=language))
         elif path.endswith("/screenplay-proposals"):
             proposals.append(data)
-            project["screenplay_proposals"].append(dict(status="ready"))
+            preview = next(s for s in scenes if s["id"] == data["target_scene_id"])
+            project["screenplay_proposals"].append(dict(status="ready", id=data["request_id"], scene=preview,
+                target_scene_id=preview["id"], source_revision=1, block_ids=data.get("block_ids", []),
+                dialogue_only=data.get("dialogue_only", False), scope=data.get("scope", "scene")))
+        elif path.endswith("/apply"):
+            saved = project["screenplay_proposals"][-1]
+            saved.update(status="applied", applied_scene=saved["scene"], applied_revision=1)
         elif path.endswith("/screenplay-reviews"):
             reviews.append(data["target_scene_id"])
+            project["screenplay_reviews"].append(dict(id=data["request_id"], status="ready", source_revision=1,
+                                                       target_scene_id=data["target_scene_id"]))
+            project["current_screenplay_review_ids"].append(data["request_id"])
         return httpx.Response(200, json=project)
 
     monkeypatch.setattr(bench, "cases", lambda: iter([case]))
