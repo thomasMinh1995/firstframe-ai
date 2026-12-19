@@ -41,6 +41,16 @@ const {randomUUID:uuid}=require('node:crypto');
  let before=await req('/__test/state');
  await latest().getByRole('button',{name:'Đọc nguồn đã giữ',exact:true}).first().click();
  await latest().getByRole('region',{name:'Nguồn góp ý đã giữ'}).getByText('Con gái nhìn thư, chưa mở.',{exact:true}).waitFor();
+ for (const [locale,label] of [['en','Possible impact'],['vi','Tác động có thể có']]) {
+  await page.locator('#ui-language').selectOption(locale);
+  await latest().getByRole('heading',{name:label,exact:true}).first().waitFor();
+  const part=kind=>latest().locator('section[aria-labelledby$="-'+kind+'"] p.preserve-lines').first().textContent();
+  assert.equal(await part('observation'),first.notes[0].observation);
+  assert.equal(await part('impact'),first.notes[0].impact);
+  assert.ok(await latest().getByText('Con gái nhìn thư, chưa mở.',{exact:true}).count()>0);
+  assert.deepEqual((await read()).screenplay_reviews[0],first);
+  assert.equal(writes(await req('/__test/state')),writes(before));
+ }
  await latest().getByRole('button',{name:'Đến phần đang viết',exact:true}).first().click();await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Nội dung hành động'||document.activeElement?.closest('[data-script-block]')!==null);
  assert.equal(writes(await req('/__test/state')),writes(before));
  // Dirty edits stay in the buffer even when recording an assessment or inspecting sources.
