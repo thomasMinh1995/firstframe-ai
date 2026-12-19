@@ -3,6 +3,7 @@ import re
 import unicodedata
 from fastapi import HTTPException
 from app.api.error_codes import CodedError
+from app.application.generated_language import bilingual_ai_enabled
 from app.application.screenplay_review import review_sources
 
 def validate_note(review, note):
@@ -40,7 +41,27 @@ def resolve_target(project, instructions, selected_scene_id=None):
     return {"kind":"scene", "message":"Chỉ cảnh đã nêu bị thay; các cảnh khác được giữ nguyên.", "scene_id":target, "affected_scene_ids":[target]}
 
 
-def validate_request(project, request):
+def _revision_evidence(request, target, review, note):
+    # Only use the saved, canonical snapshot checked by validate_note.
+    sources = {s.id: s for s in review.sources}
+    blocks = {b.id: b for b in target.blocks}
+    rows = []
+    for ref in note.evidence:
+        source = sources[ref.source_id]
+        row = ref.model_dump()
+        if source.category == "screenplay" and source.scene_id == target.id and source.field == "text":
+            block = blocks.get(source.block_id)
+            if not block or block.text != source.text:
+                raise CodedError(409, "revision_stale", "Phần đã trích khác bản đang viết.")
+            row.update(block_id=block.id, speaker=block.speaker)
+        rows.append(row)
+    if request.scope == "blocks" and {r["block_id"] for r in rows if "block_id" in r} != set(request.block_ids):
+        raise CodedError(409, "revision_stale", "Hãy chọn đúng các khối được trích trong nhận xét.")
+    return rows
+
+
+def validate_request(project, request) -> tuple[str, list[dict[str, str]] | None]:
+    """Return the prompt and its checked citations. Persist only the original command."""
     resolved = resolve_target(project, request.instructions, request.target_scene_id)
     if resolved['kind'] != 'scene' or resolved['scene_id'] != request.target_scene_id:
         raise CodedError(422, 'revision_target', resolved['message'] + ' Kiểm tra lại cảnh đích trước khi gửi.')
@@ -58,5 +79,11 @@ def validate_request(project, request):
         note = next((n for n in review.notes if n.id == request.note_id), None) if review else None
         if review is None or note is None or review.id not in project.current_screenplay_review_ids or review.target_scene_id != target.id or not validate_note(review,note):
             raise CodedError(409, 'revision_stale', 'Góp ý không còn khớp nguồn hoặc chưa đủ bằng chứng để nối thành phương án sửa.')
-        return request.instructions + '\nGợi ý để tác giả cân nhắc (không phải kết luận bắt buộc):\n' + note.observation + '\n' + note.suggestion
-    return request.instructions
+        title = "Gợi ý để tác giả cân nhắc (không phải kết luận bắt buộc):"
+        evidence = None
+        if bilingual_ai_enabled():
+            evidence = _revision_evidence(request, target, review, note)
+            if project.writing_targets.screenplay == "en":
+                title = "Optional review feedback for the author to consider:"
+        return "\n".join([request.instructions, title, note.observation, note.suggestion]), evidence
+    return request.instructions, None

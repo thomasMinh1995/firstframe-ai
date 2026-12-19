@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from app.application.ai_provider import StructuredRequest
+from app.application.generated_language import bilingual_ai_enabled
 from app.application.screenplay_context import check_context_budget, request_context_size
 
 
@@ -39,7 +40,19 @@ PROMPT = (
 MAX_EXCERPTS = 20
 
 
+def review_prompt(language, prompt):
+    if not bilingual_ai_enabled():
+        return prompt
+    return (
+        f"Target response language: {language}\n"
+        "The app presents the finding in that language. Read the passage in its original language. "
+        "Use only the schema codes. Never translate or normalize the evidence, ids or speaker names. "
+        "A switch of languages by itself is not a defect.\n\n" + prompt
+    )
+
+
 def scene_batches(targets, number, context, provider):
+    instructions = review_prompt(context["response_language"], PROMPT)
     rows = [dict(id=f"S{number}.{i}", text=t["text"], speaker=t["speaker"], block_kind=t["block_kind"])
             for i, t in enumerate(targets, 1)]
     start, groups = 0, []
@@ -52,7 +65,7 @@ def scene_batches(targets, number, context, provider):
                 if 0 <= index < len(rows):
                     row = rows[index]
                     data[key] = dict(text=row["text"][part], speaker=row["speaker"], block_kind=row["block_kind"])
-            request = StructuredRequest(PROMPT, json.dumps(data, ensure_ascii=False, separators=(",", ":")),
+            request = StructuredRequest(instructions, json.dumps(data, ensure_ascii=False, separators=(",", ":")),
                                         SceneReview, stage="screenplay_review")
             size, budget = request_context_size(request, provider)
             if size <= budget:

@@ -52,7 +52,7 @@ def person(name):
     return ROLES.get(key, key)
 
 
-def _rules(texts, position):
+def scene_rules(texts, position):
     for text in texts:
         active = True
         for clause in re.split(r"(?<=[.!?;\n])", QUOTES.sub(" ", text)):
@@ -67,7 +67,7 @@ def _rules(texts, position):
 
 def _check_speech(proposal, source, position, blocks, originals, texts, cast, language):
     dialogue = [b for b in blocks if b.kind == "dialogue"]
-    rules = _rules([source.action, source.keep_or_avoid, proposal.instructions, *texts], position)
+    rules = scene_rules([source.action, source.keep_or_avoid, proposal.instructions, *texts], position)
     if dialogue and any(SILENT.fullmatch(rule) for rule in rules):
         raise MalformedProviderResponseError("Speech in a silent scene.")
     # A line quoted by one actor does not authorize a different actor to deliver it.
@@ -142,17 +142,28 @@ def _events(text, cast):
             yield event
 
 
-def _check_direct_rules(rules, shown, cast):
+def _conflict(rules, shown, cast):
     for rule in rules:
         if state := CLOSED.fullmatch(rule):
             prop = PROPS.get(state[1], state[1])
             if any(e.verb == "open" and e.prop == prop and not e.negative for e in shown):
-                raise MalformedProviderResponseError("An explicitly closed prop was opened.")
+                return "An explicitly closed prop was opened."
         for prohibition in _events(rule, cast):
             if prohibition.negative and any(
                     event[:3] == prohibition[:3] and not event.negative and
                     (not prohibition.on_table or event.on_table) for event in shown):
-                raise MalformedProviderResponseError("A forbidden action was performed.")
+                return "A forbidden action was performed."
+    return None
+
+
+def constraint_conflict(constraint, target, scene, position):
+    """Only a complete, grounded action and its explicit author rule can establish a finding."""
+    names = cast_names([scene])
+    cast = {person(name) for name in names}
+    if len(cast) != len(names):
+        return False
+    shown = list(_events(target, cast))
+    return bool(shown and _conflict(scene_rules([constraint], position), shown, cast))
 
 
 def _check_events(source, position, script, actions, cast, instructions):
@@ -161,9 +172,11 @@ def _check_events(source, position, script, actions, cast, instructions):
     if not shown:
         return
     brief = script.source_outline.source.context
-    _check_direct_rules(_rules([*brief.constraints, source.keep_or_avoid, instructions], position), shown, cast)
+    rules = [*brief.constraints, source.keep_or_avoid, instructions]
     if CLOSED.fullmatch(normalized(source.action).rstrip(".")):
-        _check_direct_rules(_rules([source.action], position), shown, cast)
+        rules.append(source.action)
+    if conflict := _conflict(scene_rules(rules, position), shown, cast):
+        raise MalformedProviderResponseError(conflict)
     allowed = Counter(planned)
     seen = Counter()
     order = []

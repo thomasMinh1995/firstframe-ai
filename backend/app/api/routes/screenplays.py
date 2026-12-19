@@ -215,7 +215,7 @@ def propose_scene(project_id: str, request: SceneWritingRequest):
             if len(project.screenplay_proposals) >= 100:
                 raise CodedError(422, "revision_limit", "Đã đủ 100 lượt viết thử; vẫn tự viết và lưu kịch bản được.")
             projects.require_duration(project, script.source_outline.source)
-            instructions = validate_request(project, request)
+            instructions, evidence = validate_request(project, request)
             proposal = ScreenplayProposal(id=request.request_id, created_at=datetime.now(UTC).isoformat(),
                 target_language=resolve_writing_target(script.source_outline.source.context.idea, project.response_language),
                 source_revision=project.revision, source_content=project.content_key(),
@@ -242,7 +242,8 @@ def propose_scene(project_id: str, request: SceneWritingRequest):
                 proposal.provider, proposal.model, proposal.parameters = metadata.provider, metadata.model, metadata.parameters
                 projects.get_project_store().update(project_id, keep_result)
                 with progress_step("screenplay_generation"):
-                    generated = write_scene(proposal.model_copy(update={"instructions": instructions}), provider)
+                    generated = write_scene(proposal.model_copy(update={"instructions": instructions}),
+                                            provider, review_evidence=evidence)
                     proposal = generated.model_copy(update={"instructions": request.instructions})
                 with progress_step("screenplay_proposal_save"):
                     project = ProjectResponse.model_validate(projects.get_project_store().update(project_id, keep_result))
