@@ -138,13 +138,108 @@ async function recover(browser,width,review) {
   } finally {await close();}
 }
 
+async function lateResult(browser) {
+  const p={...project(),response_language:"en",writing_targets:{project:"en",outline:null,screenplay:null}};
+  const {page,mock,close}=await setup(browser,{projects:[p],mobile:true,viewport:{width:390,height:880}});
+  const calls=[], detail="PRIVATE_RESULT";
+  try {
+    const ui=page.locator("#ui-language"), button=page.locator('[data-tour-action="analyze"]');
+    await reveal(page,button);
+    await page.route("**/clarify/stream", async route=>{
+      const req=route.request();
+      if(req.method()!=="POST") return route.fallback();
+      calls.push(req.postDataJSON());
+      const lines=[
+        {type:"progress",stage:"reasoning",status:"active"},
+        {type:"error",code:"generated_language_mismatch",detail,params:{stage:"reasoning",target:"en"}},
+        {type:"result",project:{...p,revision:p.revision+1,idea:detail}},
+      ];
+      await route.fulfill({status:200,headers:{"access-control-allow-origin":"*"},
+        contentType:"application/x-ndjson",body:lines.map(line=>JSON.stringify(line)).join("\n")+"\n"});
+    });
+    await button.tap();
+    const alert=page.locator("#workspace-error");
+    await alert.filter({hasText:/ngôn ngữ sáng tác/i}).waitFor();
+    await ui.selectOption("en");
+    await alert.filter({hasText:/language/i}).waitFor();
+    await ui.selectOption("vi");
+    await alert.filter({hasText:/ngôn ngữ sáng tác/i}).waitFor();
+    assert.ok(!(await page.locator("body").innerText()).includes(detail));
+    assert.equal(await page.locator("#response-language").inputValue(),"en");
+    assert.equal(await page.locator("#idea").inputValue(),p.idea);
+    assert.deepEqual(calls,[{revision:p.revision}]);
+    assert.ok(mock.calls.every(c=>c.method==="GET"));
+    await page.unroute("**/clarify/stream");
+    mock.clarifyQuestions=["What does she want to keep?"];
+    await reveal(page,button);
+    await button.tap();
+    await page.locator(".clarification-conversation").waitFor({state:"attached"});
+    assert.deepEqual(mock.calls.filter(c=>c.method!=="GET").map(c=>c.body),calls);
+    assert.equal(mock.projects[0].idea,p.idea);
+    assert.deepEqual(mock.projects[0].analysis.missing_information,mock.clarifyQuestions);
+  } finally { await close(); }
+}
+
+async function matrix(browser) {
+  const vi = "Người cha chờ con gái về trong căn bếp.";
+  const en = "A father is waiting for his daughter in the kitchen.";
+  const cases = [
+    ...[vi,en].flatMap(idea=>["vi","en","auto"].map(choice=>[idea,choice,choice==="auto"?(idea===vi?"vi":"en"):choice])),
+    ["AI","auto",null],["Mẹ muốn về. She waits for her son.","auto",null],
+  ];
+  for (const [idea,choice,target] of cases) {
+    let first;
+    for (const language of ["vi","en"]) {
+      const p={...project(),idea,response_language:choice,writing_targets:{project:target,outline:null,screenplay:null}};
+      const {page,mock,close} = await setup(browser,{projects:[p]});
+      let finish;
+      try {
+        const ui=page.locator("#ui-language");
+        const choiceField=page.locator("#response-language");
+        await reveal(page,choiceField);
+        await ui.selectOption(language);
+        assert.equal(await choiceField.inputValue(),choice);
+        const forecast=page.locator('.writing-language [data-writing-target="project"]');
+        const names={vi:{vi:"Tiếng Việt",en:"Tiếng Anh"},en:{vi:"Vietnamese",en:"English"}};
+        const label=target ? names[language][target] : language==="en" ? "Choose" : "Hãy chọn";
+        await forecast.filter({hasText:label}).waitFor();
+        const writes=()=>mock.calls.filter(c=>c.method!=="GET");
+        assert.equal(writes().length,0);
+        if(!target) continue; // the API suite checks 422 before any call to a provider
+        mock.hold = new Promise(resolve=>{finish=resolve});
+        const trigger=page.locator('[data-tour-action="analyze"]');
+        const posted=page.waitForRequest(r=>r.method()==="POST"&&r.url().includes("/clarify/stream"));
+        await trigger.press("Enter");
+        await posted;
+        const progress=page.locator("#workspace-operation");
+        const labels={vi:"Tiến trình xử lý",en:"Operation progress"};
+        await progress.waitFor({state:"attached"});
+        assert.equal(await progress.getAttribute("aria-label"),labels[language]);
+        const swapped=language==="vi"?"en":"vi";
+        await ui.selectOption(swapped);
+        assert.equal(await progress.getAttribute("aria-label"),labels[swapped]);
+        finish();
+        await page.locator(".clarification-conversation").waitFor({state:"attached"});
+        assert.equal(await choiceField.inputValue(),choice);
+        assert.equal(mock.projects[0].idea,idea);
+        assert.equal(mock.projects[0].response_language,choice);
+        assert.equal(writes().length,1);
+        if(first) assert.deepEqual(writes(),first);
+        else first=structuredClone(writes());
+      } finally {finish?.(); await close();}
+    }
+  }
+}
+
 (async()=>{
   const browser=await chromium.launch({channel:"chrome",headless:true});
   try {
     for(const width of [320,390,1440]) await saving(browser,width);
     for(const legacy of [false,true]) await previous(browser,legacy);
     await frozen(browser);
+    await matrix(browser);
+    await lateResult(browser);
     for(const width of [320,390,1440]) for(const review of [false,true]) await recover(browser,width,review);
-    console.log("PASS server writing targets, keyboard, slow save, conflict, legacy API and recovery without resend");
+    console.log("PASS 16 interface and writing combinations, server writing targets, keyboard, slow save, conflict, legacy API and recovery without resend");
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1});
