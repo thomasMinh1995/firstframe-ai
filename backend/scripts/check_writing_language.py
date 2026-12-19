@@ -17,22 +17,22 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLES = ROOT / "docs/evaluations/writing-language/cases.json"
 MODEL = "qwen2.5:3b"
-DIGEST = "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b"
 sys.path.insert(0, str(ROOT / "backend"))
+from scripts import qwen_profiles as profiles
 
 
 def cases():
     paragraphs = (ROOT / "README.md").read_text().split("\n\n")
     for source, prefix in [("vi", "Mẹ nhắc muốn ăn vải"), ("en", "Huy’s mother mentions")]:
-        yield dict(id=f"B0-{source}", source=source, target="en", route="diagnostic",
-                   idea=next(p for p in paragraphs if p.startswith(prefix)))
+        yield {"id": f"B0-{source}", "source": source, "target": "en", "route": "diagnostic",
+                   "idea": next(p for p in paragraphs if p.startswith(prefix))}
     if hashlib.sha256(SAMPLES.read_bytes()).hexdigest() != "c7d1731cd4d054309d6ae934ce8d88e6ff18127d172a188bd2f53da725a2f651":
         raise ValueError("Verify the frozen sample set before continuing")
     for key, sample in json.loads(SAMPLES.read_text()).items():
         for source in ("vi", "en"):
             for target in ("vi", "en"):
-                yield dict(id=f"{key}-{source}-{target}", source=source, target=target,
-                           route=sample["route"], idea=sample[source])
+                yield {"id": f"{key}-{source}-{target}", "source": source, "target": target,
+                           "route": sample["route"], "idea": sample[source]}
 
 
 def save(file, data):
@@ -70,28 +70,42 @@ class Capture:
     def __init__(self, report, folder, replay):
         from app.infrastructure.ollama_provider import OllamaProvider, OllamaProviderConfig
         self.report, self.folder, self.replay = report, folder, replay
-        self.model = OllamaProvider(OllamaProviderConfig(MODEL))
+        self.model = OllamaProvider(OllamaProviderConfig(report["profile_model"]))
         self.metadata = self.model.metadata
 
     def request_structured(self, request):
-        from app.application.ai_provider import ProviderTimeoutError, StructuredResult, MalformedProviderResponseError
+        from app.application.ai_provider import (
+            MalformedProviderResponseError,
+            ProviderTimeoutError,
+            StructuredResult,
+        )
         n = len(self.report["steps"])
         if n >= self.report["budget"]:
             self.report["budget_reached"] = True
             raise ProviderTimeoutError("Journey budget reached")
-        step = dict(stage=request.stage, prompt=request.prompt_name, variant=request.prompt_variant,
-                    instructions=hashlib.sha256(request.instructions.encode()).hexdigest(),
-                    schema=request.response_model.__name__, timeout=request.timeout_seconds)
+        step = {
+            "stage": request.stage,
+            "prompt": request.prompt_name,
+            "variant": request.prompt_variant,
+            "instructions": hashlib.sha256(request.instructions.encode()).hexdigest(),
+            "schema": request.response_model.__name__,
+            "timeout": request.timeout_seconds,
+            "schema_sha256": profiles.fingerprint(request.response_model.model_json_schema()),
+        }
         self.report["steps"].append(step)
         now = time.monotonic()
         raw = {}
         try:
             if self.report["mode"] == "live":
-                self.report["real_calls"] += 1
-                result = self.model.request_structured(request)
+                from app.infrastructure import ollama_provider
+                with patch.object(ollama_provider, "httpx", profiles.AuditedHTTP(self.report, step)):
+                    result = self.model.request_structured(request)
             elif self.replay:
                 old = json.loads((self.replay / f"step-{n}.json").read_text())
-                if (old["stage"], old["schema"]) != (request.stage, step["schema"]) or "output" not in old:
+                legacy = self.report.get("legacy_replay") and "schema_sha256" not in old
+                if ((old["stage"], old["schema"]) != (request.stage, step["schema"])
+                        or (not legacy and old.get("schema_sha256") != step["schema_sha256"])
+                        or "output" not in old):
                     raise MalformedProviderResponseError("Replay mismatch or missing output")
                 result = StructuredResult(request.response_model.model_validate(old["output"]), "replay")
             else:
@@ -145,6 +159,10 @@ def unlocked_dialogue(scene, idea):
     return None
 
 
+class JourneyStopped(RuntimeError):
+    """A required application operation did not succeed."""
+
+
 def journey(client, case, report, folder):
     p = client.post("/api/projects").json()
     base = "/api/projects/" + p["id"]
@@ -154,7 +172,7 @@ def journey(client, case, report, folder):
         report["http"].append([method, path, result.status_code])
         if not result.is_success:
             save(folder / "error.json", result.json())
-            raise RuntimeError(f"{method} {path} HTTP {result.status_code}")
+            raise JourneyStopped(f"{method} {path} HTTP {result.status_code}")
         return result.json()
 
     def post(path, **values):
@@ -169,7 +187,7 @@ def journey(client, case, report, folder):
         rid = uid()
         p = post("/screenplay-proposals", request_id=rid, target_scene_id=scene["id"], **options)
         if p["screenplay_proposals"][-1]["status"] != "ready":
-            raise RuntimeError("No ready preview")
+            raise JourneyStopped("No ready preview")
         p = post(f"/screenplay-proposals/{rid}/apply")
 
     try:
@@ -181,8 +199,8 @@ def journey(client, case, report, folder):
             run = request(url, method="GET")
             if run["status"] == "needs_input":
                 candidate = request(url + "/candidate", method="GET")
-                request(url + "/continue", dict(candidate_revision=candidate["revision"],
-                                                answers=[""] * len(candidate["project"]["answers"])))
+                request(url + "/continue", {"candidate_revision": candidate["revision"],
+                                                "answers": [""] * len(candidate["project"]["answers"])})
                 run = request(url, method="GET")
             candidate = request(url + "/candidate", method="GET")
             save(folder / "draft.json", [run, candidate])
@@ -193,7 +211,7 @@ def journey(client, case, report, folder):
             report.update(run=run["status"], review_error=run["review_error"],
                           checkpoint=bool(candidate["project"]["draft"]))
             if run["status"] != "ready":
-                raise RuntimeError(run.get("error") or run["status"])
+                raise JourneyStopped(run.get("error") or run["status"])
             p = post(url + "/adopt", candidate_revision=candidate["revision"])
         else:
             p = post("/analyze")
@@ -203,18 +221,18 @@ def journey(client, case, report, folder):
             p = post("/scene-outline")
             if case["route"] == "diagnostic":
                 vi = case["source"] == "vi"
-                scenes = [dict(id=uid(), title="Bếp" if vi else "Kitchen",
-                               characters="Huy, Mẹ" if vi else "Huy, Mother",
-                               action="Huy đặt vải lên bàn. Mẹ thấy vết hằn trên tay cậu và kéo ghế lại gần."
-                               if vi else "Huy sets the lychees on the table. His mother notices the marks on his hands and pulls up a chair.")]
+                scenes = [{"id": uid(), "title": "Bếp" if vi else "Kitchen",
+                               "characters": "Huy, Mẹ" if vi else "Huy, Mother",
+                               "action": "Huy đặt vải lên bàn. Mẹ thấy vết hằn trên tay cậu và kéo ghế lại gần."
+                               if vi else "Huy sets the lychees on the table. His mother notices the marks on his hands and pulls up a chair."}]
                 choice = {}
             else:
                 p = post("/scene-suggestions", mode="list", request_id=uid())
                 proposal = p["scene_proposals"][-1]
                 scenes = proposal["scenes"]
-                choice = dict(scene_proposal_id=proposal["id"])
+                choice = {"scene_proposal_id": proposal["id"]}
             outline = p["scene_outline"]
-            p = update(scene_outline=dict(id=outline["id"], version=outline["version"], scenes=scenes), **choice)
+            p = update(scene_outline={"id": outline["id"], "version": outline["version"], "scenes": scenes}, **choice)
             p = post("/screenplay", request_id=uid())
             if case["route"] == "diagnostic":
                 post("/screenplay-proposals", request_id=uid(), target_scene_id=p["screenplay"]["scenes"][0]["id"],
@@ -242,7 +260,9 @@ def journey(client, case, report, folder):
             report.update(checkpoint=bool(last["draft"]), critic=last["critic_status"])
 
 
-def run(case, folder, mode, budget, replay=None, *, bilingual=False):
+def run(case, folder, mode, budget, replay=None, *, bilingual=False, model=MODEL):
+    if model not in profiles.MODELS:
+        raise ValueError("Unregistered model")
     if not 1 <= budget <= 32 or mode not in {"live", "fake", "replay"} or (mode == "replay") != bool(replay):
         raise ValueError("Invalid mode, input directory or call limit")
     if mode == "live" and (folder.resolve().is_relative_to(ROOT) or not (ROOT / ".git").exists()):
@@ -251,24 +271,55 @@ def run(case, folder, mode, budget, replay=None, *, bilingual=False):
         raise ValueError("Use only frozen public cases")
     folder.mkdir(mode=0o700, parents=True, exist_ok=False)
     started = time.monotonic()
-    report = dict(id=case["id"], source=case["source"], target=case["target"], route=case["route"],
-                  budget=budget, mode=mode, model=MODEL if mode == "live" else mode, seed=None,
-                  real_calls=0, steps=[], http=[], critic=None, error=None, checkpoint=False,
-                  complete=False, quality="unscored", seconds_target=None,
-                  samples_sha256=hashlib.sha256(SAMPLES.read_bytes()).hexdigest())
+    report = {
+        "id": case["id"],
+        "source": case["source"],
+        "target": case["target"],
+        "route": case["route"],
+        "budget": budget,
+        "mode": mode,
+        "model": model if mode == "live" else mode,
+        "profile_model": model,
+        "seed": None,
+        "real_calls": 0,
+        "steps": [],
+        "http": [],
+        "critic": None,
+        "error": None,
+        "checkpoint": False,
+        "complete": False,
+        "quality": "unscored",
+        "seconds_target": None,
+        "samples_sha256": hashlib.sha256(SAMPLES.read_bytes()).hexdigest(),
+    }
     if replay:
         original = json.loads((replay / "report.json").read_text())
-        if original["id"] != case["id"] or original["samples_sha256"] != report["samples_sha256"]:
+        if (original["id"] != case["id"] or original["samples_sha256"] != report["samples_sha256"]
+                or original.get("profile_model", original["model"]) != model):
             raise ValueError("Wrong replay case")
+        # Pre-profile logs on the original 3B only recorded the Pydantic class name.
+        report["legacy_replay"] = "runner_files" not in original and model == MODEL
     if (ROOT / ".git").exists():
         report["sha"] = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     with ExitStack() as stack:
         data = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="firstframe-language-")))
-        stack.enter_context(patch.dict(os.environ, dict(AUTH_MODE="local", DATASET_DIR=str(data / "dataset"),
-                            FIRSTFRAME_BILINGUAL_AI="true" if bilingual else "false",
-                            FIRSTFRAME_ENV="local", PYTHON_DOTENV_DISABLED="1", AI_PROVIDER="ollama"), clear=True))
+        stack.enter_context(
+            patch.dict(
+                os.environ,
+                {
+                    "AUTH_MODE": "local",
+                    "DATASET_DIR": str(data / "dataset"),
+                    "FIRSTFRAME_BILINGUAL_AI": "true" if bilingual else "false",
+                    "FIRSTFRAME_ENV": "local",
+                    "PYTHON_DOTENV_DISABLED": "1",
+                    "AI_PROVIDER": "ollama",
+                },
+                clear=True,
+            )
+        )
         from fastapi.testclient import TestClient
-        from app.api.routes import projects, draft_runs, screenplays, screenplay_reviews
+
+        from app.api.routes import draft_runs, projects, screenplay_reviews, screenplays
         from app.application import draft_workflow, workflow
         from app.application.project_store import ProjectStore
         from app.main import create_app
@@ -276,7 +327,8 @@ def run(case, folder, mode, budget, replay=None, *, bilingual=False):
         provider = Capture(report, folder, replay)
         providers = [provider] * 4
         report["config"] = draft_workflow.configuration(providers)
-        report["runner"] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+        report["runner_files"] = profiles.runner_files(__file__, profiles.__file__)
+        report["runner"] = profiles.fingerprint(report["runner_files"])
         db = data / "projects.sqlite3"
         stack.enter_context(patch.object(projects, "get_project_store", lambda: ProjectStore(db)))
         stack.enter_context(patch.object(draft_workflow, "launch", draft_workflow.execute))
@@ -295,30 +347,31 @@ def run(case, folder, mode, budget, replay=None, *, bilingual=False):
         stack.enter_context(patch.object(projects, "trace_step", record))
         try:
             if mode == "live":
-                import httpx
-                with httpx.Client(base_url="http://127.0.0.1:11434", trust_env=False) as local:
-                    report["provider_version"] = local.get("/api/version").json()["version"]
-                    report["digest"] = next(item["digest"] for item in local.get("/api/tags").json()["models"]
-                                            if item["name"] == MODEL)
-                if report["digest"] != DIGEST:
-                    raise RuntimeError("Model version changed")
+                profiles.preflight(report)
             with TestClient(create_app()) as client:
                 journey(client, case, report, folder)
-            report["complete"] = not (report.get("review_error") or report["critic"] not in {"reviewed", "completed"}
+            report["complete"] = not (report.get("measurement_error") or report.get("review_error")
+                                      or report["critic"] not in {"reviewed", "completed"}
                                       or any(s != "completed" for s in report.get("review_status", []))
                                       or report.get("dialogue") == "none_unlocked"
                                       or report.get("budget_reached"))
         except Exception as error:
             report["error"] = type(error).__name__
             save(folder / "exception.json", chain(error))
-        report.update(calls=len(report["steps"]), seconds=round(time.monotonic() - started, 3))
-        save(folder / "report.json", report)
+            # Only an explicit journey stop or a classified preflight failure is expected.
+            if not isinstance(error, JourneyStopped) and not report.get("measurement_error"):
+                report["measurement_error"] = "runner_failed"
+                raise
+        finally:
+            report.update(calls=len(report["steps"]), seconds=round(time.monotonic() - started, 3))
+            save(folder / "report.json", report)
         return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", required=True, choices=("fake", "replay", "live"))
+    parser.add_argument("--model", choices=tuple(profiles.MODELS), default=MODEL)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--case", choices=[c["id"] for c in cases()] + ["all", "diagnostic", "matrix"], required=True)
     parser.add_argument("--max-calls", type=int, required=True, choices=range(1, 33))
@@ -331,8 +384,10 @@ def main():
     for case in cases():
         group = "diagnostic" if case["route"] == "diagnostic" else "matrix"
         if args.case in {"all", group, case["id"]}:
-            run(case, args.out / case["id"], args.mode, args.max_calls,
-                args.replay / case["id"] if args.replay else None, bilingual=args.bilingual)
+            report = run(case, args.out / case["id"], args.mode, args.max_calls,
+                         args.replay / case["id"] if args.replay else None, bilingual=args.bilingual, model=args.model)
+            if report.get("measurement_error"):
+                parser.error(f"Measurement stopped: {report['measurement_error']}")
             print(case["id"], flush=True)
 
 

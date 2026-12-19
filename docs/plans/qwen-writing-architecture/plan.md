@@ -27,7 +27,7 @@ Số trong bảng là số thứ tự kế hoạch, chưa phải số GitHub. T�
 | PR | Công việc · Nhánh | Sau PR | Dự toán + / − | Kết quả cần kiểm |
 |---:|---|---|---:|---|
 | [1](pr-1-body.md) | Chốt thiết kế và cách chấm · `docs/qwen-g2-protocol` | — | +430 / −0 = 430 | Chốt G2, phạm vi và ngân sách trước khi xem đầu ra mới. |
-| 2 | Đo đúng từng model và từng lần gọi · `feat/qwen-g2-profiles` | 1 | +313 / −53 = 366 | Đổi model thật ở cả bốn vai trò, chặn sai digest trước lần sinh đầu. |
+| [2](pr-2-body.md) | Đo đúng từng model và từng lần gọi · `feat/qwen-g2-profiles` | 1 | +313 / −53 = 366 | Đổi model thật ở cả bốn vai trò, chặn sai digest trước lần sinh đầu. |
 | 3 | Khóa ma trận và các bước bắt buộc · `feat/qwen-g2-journeys` | 2 | +360 / −51 = 411 | Giữ đúng 48 lượt riêng mỗi đợt, thiếu bước nào cũng được ghi nhận. |
 | 4 | Chấm từng hướng và kiểm lỗi nghiêm trọng · `feat/qwen-g2-scoring` | 3 | +351 / −18 = 369 | Bắt được cả ca 31/32 vẫn trượt, báo riêng hồi quy và G2. |
 | 5 | Cô lập cấu hình thử và đo nền B0 · `feat/qwen-writing-profile` | 2–4 | +303 / −46 = 349 | Tắt thử cho kết quả cũ, đổi cấu hình giữa chừng không gửi lại. Đo nền hai model. |
@@ -51,8 +51,8 @@ Số trong bảng là số thứ tự kế hoạch, chưa phải số GitHub. T�
 
 | PR | Issue | Tình trạng |
 |---|---|---|
-| 1 | [#635](https://github.com/thomasMinh1995/firstframe-ai/issues/635) | Chốt thiết kế, cách đo và phiếu trước khi chạy |
-| 2 | [#636](https://github.com/thomasMinh1995/firstframe-ai/issues/636) | Chờ PR trước vào dev |
+| 1 | [#635](https://github.com/thomasMinh1995/firstframe-ai/issues/635) | [#640](https://github.com/thomasMinh1995/firstframe-ai/pull/640) · [20be633e5](https://github.com/thomasMinh1995/firstframe-ai/pull/640/commits/20be633e5f5cd29ad9a78b8cda2d564bcfcf5838) · 368 dòng · [4/4 CI](https://github.com/thomasMinh1995/firstframe-ai/pull/640/checks) · [squash ee005dbed](https://github.com/thomasMinh1995/firstframe-ai/commit/ee005dbed00cc8aa96ef02a7f0b9f8ac87fb63df) |
+| 2 | [#636](https://github.com/thomasMinh1995/firstframe-ai/issues/636) | Kiểm trên nền `ee005dbed` |
 | 3 | [#637](https://github.com/thomasMinh1995/firstframe-ai/issues/637) | Chờ PR trước vào dev |
 | 4 | [#638](https://github.com/thomasMinh1995/firstframe-ai/issues/638) | Chờ PR trước vào dev |
 | 5 | [#639](https://github.com/thomasMinh1995/firstframe-ai/issues/639) | Chờ PR trước vào dev |
