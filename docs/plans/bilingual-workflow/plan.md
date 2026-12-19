@@ -11,9 +11,11 @@ Tác giả có thể dùng giao diện tiếng Việt để viết một phim ti
 | 1C · Phủ giao diện | Hoàn tất công cụ nội bộ, kiểm bản dịch và nghiệm thu giao diện trước khi bật rộng. | [PR 24–27](giai-doan-1.md) | 3–5 |
 | 2A · Ngôn ngữ của từng lượt | Chọn tiếng sáng tác cho lượt mới, thấy tiếng sắp dùng, giữ đúng phiên bản cũ và lượt đang chạy. | [Giai đoạn 2, PR 28–33](giai-doan-2.md) | 5–8 |
 | 2B · Chất lượng AI | Làm rõ, khung truyện, dàn cảnh, viết, sửa và góp ý theo tiếng đã chốt, giữ tên, trích dẫn và ý đồ. | [PR 34–40](giai-doan-2.md) | 10–18 |
-| 2C · Xuất và nghiệm thu | PDF mới có nhãn đúng, PDF đã chọn giữ nguyên. Đối chiếu từng hướng ngôn ngữ và từng mô hình trước phát hành. | [PR 41–44](giai-doan-2.md) | 5–9 |
+| 2C · Xuất và nghiệm thu | PDF mới có nhãn đúng, PDF đã chọn giữ nguyên. Đối chiếu từng hướng ngôn ngữ và từng mô hình trước phát hành. | [PR 41–44](giai-doan-2.md) và [sửa công cụ đo](pr-45-body.md) | 5–9 |
 
 **Phạm vi.** Tác giả có thể soạn, lưu và xuất nội dung chủ ý dùng cả hai tiếng trong một kịch bản. Dịch toàn bộ bản đã lưu, duy trì hai bản dịch tương ứng từng cảnh, PDF hai cột, tiếng thứ ba và tuỳ chọn riêng cho ngôn ngữ góp ý nằm ngoài đợt này. Mọi quyết định mặc định và ngưỡng chất lượng dưới đây là đề xuất để triển khai.
+
+**Kết quả trên dev.** Đã kiểm hai lựa chọn độc lập, lịch sử và PDF. [Đánh giá Qwen 2.5 3B](../../evaluations/writing-language/README.md) chưa đạt ngưỡng G2. Giữ thử nghiệm AI tắt theo mặc định. Xem [cách thử và quay lui](../../setup/bilingual-writing.md).
 
 ## 1. Hai lựa chọn của tác giả
 

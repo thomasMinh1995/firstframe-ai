@@ -40,28 +40,53 @@ GenerateResponse
 
 ### Project Workflow (P0)
 
-The current UI uses `/api/projects` and pauses for the creator's decisions:
+The workspace uses `/api/projects` and pauses for the writer's decisions.
 
 ```text
-Create/Open Project -> Save Idea -> Analyze -> Answer/Defer Questions
+Create/Open Project -> Save Idea -> Clarify -> Answer/Defer Questions
   -> Generate Story Plan -> Edit -> Save -> Review -> Reopen/Revise
 ```
 
-- `GET/POST /api/projects`: list or create projects.
-- `GET/PUT /api/projects/{id}`: open or save a project.
-- `POST /api/projects/{id}/analyze`: analyze the saved idea and return up to three questions, without generating a plan.
-- `POST /api/projects/{id}/plan`: use the saved answers and constraints to plan and evaluate; rejects unanswered questions.
-- `POST /api/projects/{id}/review`: evaluate the saved edited plan without rewriting it.
+| Route | Behavior |
+| --- | --- |
+| `GET/POST /api/projects` | List or create projects. |
+| `GET/PUT /api/projects/{id}` | Open or save a project. |
+| `POST /api/projects/{id}/analyze` | Analyze the saved idea and return up to three questions without generating a plan. |
+| `POST /api/projects/{id}/clarify` | Ask a follow-up while retaining existing questions and answers. The workspace also uses the streaming route. |
+| `POST /api/projects/{id}/plan` | Use the saved idea, constraints and answers. Keep unanswered questions open. Save the plan before review. |
+| `POST /api/projects/{id}/review` | Evaluate the edited plan without rewriting it. |
 
-Updates and AI actions include the current `revision`. Project updates are complete replacements of the editable fields: `title`, `idea`, `constraints`, `answers`, and `draft` must all be supplied, even for empty lists or a null draft. Answers must match the current question count. Missing fields are rejected rather than silently clearing saved content. SQLite saves check the revision atomically, including after AI work, so a late response cannot overwrite newer work. The store is `backend/.data/projects.sqlite3`.
+Updates and AI actions include the current `revision`. Project updates require `title`, `idea`, `constraints`, `answers` and `draft`, including empty lists or a null draft. The number of answer slots must match the question count. Blank answers leave choices open. SQLite saves check the revision atomically, including after AI work, so a late response cannot overwrite newer work. The default project store is `backend/.data/projects.sqlite3`.
 
-Feedback is current only when the idea, constraints, questions, answers, and draft match the reviewed content. Editing those fields marks old feedback as outdated. Changing a brief archives its previous questions and answers, including answers submitted in the same save. Reanalysis keeps answers only for unchanged questions and archives the old set before replacing it. Earlier choices remain visible for reference and are not automatically carried into a different brief.
+Feedback is current only when the idea, constraints, questions, answers, draft and writing choice match the reviewed content. A recorded feedback target must also match the current writing target. Editing those fields marks old feedback as outdated. Changing a brief archives its previous questions and answers, including answers submitted in the same save. Reanalysis keeps answers only for unchanged questions and archives the old set before replacing it. Earlier choices remain visible for reference and are not automatically carried into a different brief.
 
 Versions preserve drafts, their source questions/answers, and feedback before replacement and after review. Restoring a version replaces only the story plan, retaining the current brief and earlier versions. Existing database records remain readable through defaults for the added history fields; old feedback without question context is marked outdated without deleting it.
+
+### Interface and writing languages
+
+The browser uses `ff_ui_language` for interface copy. The API resolves a new writing command from the saved `response_language` and the source of that command. The editable choice accepts `vi`, `en` or `auto`. A legacy project update that omits the choice preserves its saved value.
+
+| Operation | Idea used by `auto` | What stays fixed |
+| --- | --- | --- |
+| Analyze, clarify, plan and review | The saved project idea | Existing questions and answers keep their wording when asking a follow-up. |
+| Suggest or develop scenes, propose staging | The outline's source idea | The proposal keeps the source and target used to create it. |
+| Write a scene, revise dialogue or review | The script's source outline idea | The proposal or review keeps its target, scope and source. |
+| Create an automatic draft | The initial candidate idea | The run keeps its target across questions, checkpoints and eligible resumes. |
+| Download a selection | No new detection | The PDF uses the selected script and the selection's document language. |
+
+An explicit saved choice takes precedence over the source language for new requests. `GET` returns read-only `writing_targets` for `project`, `outline` and `screenplay`. A null value means the source is absent or the language is unclear. Older APIs may omit the entire preview. Never send computed targets back in a project update. Check `applicable_*` and `current_screenplay_review_ids` again before applying a result.
+
+If detection is inconclusive, `response_language_required` prompts the writer to choose before inference. With trial checks enabled, a clear mismatch can produce `generated_language_mismatch`. Read the error code on ordinary responses, the error event on a stream, or the saved status of a generation or draft. A saved plan can outlive a failed review. Resolve a stale revision or an uncertain request by inspecting saved state before trying again.
+
+A script's `writing_language` tracks its version. A change to the project setting alone leaves that version intact. An accepted proposal carries its target forward. A manual text edit uses the newly saved choice or the source idea and keeps the last known language if detection is inconclusive. A selection freezes `document_language` when available. Existing selections without it retain the legacy export rules.
+
+See [setup and rollback](setup/bilingual-writing.md) and the [model evaluation](evaluations/writing-language/README.md).
 
 ### Original Generation API
 
 `POST /api/generate`
+
+This endpoint uses the request's own `idea` and optional `response_language`. Provider errors on 502, 503 and 504 preserve the existing response body and carry the error code in `X-FirstFrame-Error`.
 
 Request:
 
