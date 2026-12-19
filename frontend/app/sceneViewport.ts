@@ -10,7 +10,7 @@ export function viewportScrollDelta(top:number,bottom:number,visibleTop:number,v
 }
 
 // Scroll inner scene lists first, then place the row below the actual sticky bars.
-export function revealSceneInViewport(target:HTMLElement,align:'start'|'nearest'|'center'='nearest'){
+export function revealSceneInViewport(target:HTMLElement,align:'start'|'nearest'|'center'='nearest',heading?:HTMLElement|null){
  const margin=12;
  for(let parent=target.parentElement;parent&&parent!==document.scrollingElement;parent=parent.parentElement){
   if(!/(auto|scroll)/.test(getComputedStyle(parent).overflowY)||parent.scrollHeight<=parent.clientHeight)continue;
@@ -31,6 +31,10 @@ export function revealSceneInViewport(target:HTMLElement,align:'start'|'nearest'
   if(Number.isFinite(top))inset=Math.max(inset,top+box.height+margin);
  }
  const row=target.getBoundingClientRect();
- const delta=viewportScrollDelta(row.top,row.bottom,inset,window.innerHeight-margin,align);
+ // Include the heading when it fits. A long list between them must not push the focused row out of view.
+ const bottom=window.innerHeight-margin;
+ const headingTop=heading?.getBoundingClientRect().top??row.top;
+ const top=headingTop<row.top&&row.bottom-headingTop<=bottom-inset?headingTop:row.top;
+ const delta=viewportScrollDelta(top,row.bottom,inset,bottom,align);
  if(delta)window.scrollBy({top:delta,behavior:'instant'});
 }
