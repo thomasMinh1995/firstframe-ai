@@ -35,7 +35,8 @@ import "./screenplayWriter.css";
 
 const undoContent = (script: Screenplay) => JSON.stringify({id:script.id, scenes:script.scenes, source:script.source_outline.id});
 
-export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, savedProject, onSelectSource, onDownloadPdf, onSourceInspect, dirty, sourceDirty, onChange, onStart, onSave, onInspect, sketchProgress, onSketchGenerate, onSketchInspect, onSketchDecision, onWrite, onProposalInspect, onPreview, onDiscard, canUse, onReview, onReviewInspect, onReviewDiscard, onReviewAssess, canNavigateReview,onApply,onUndoProposal,onStructural,onOpenSource,onOpenSavedVersion,busy=false}: {
+export function ScreenplayEditor({targetHint,initialScene,onInitialSceneOpened,project, savedProject, onSelectSource, onDownloadPdf, onSourceInspect, dirty, sourceDirty, onChange, onStart, onSave, onInspect, sketchProgress, onSketchGenerate, onSketchInspect, onSketchDecision, onWrite, onProposalInspect, onPreview, onDiscard, canUse, onReview, onReviewInspect, onReviewDiscard, onReviewAssess, canNavigateReview,onApply,onUndoProposal,onStructural,onOpenSource,onOpenSavedVersion,busy=false}: {
+  targetHint?: React.ReactNode;
   initialScene?:{scriptId:string;sceneId:string}|null;
   onInitialSceneOpened?:()=>void;
   onOpenSource:(sceneId:string|null,target:ScreenplaySourceTarget)=>void;
@@ -352,6 +353,7 @@ export function ScreenplayEditor({initialScene,onInitialSceneOpened,project, sav
               <section aria-label={writerText("Cảnh và bản kịch bản đang viết")} className="screenplay-assistance-context">
                 <strong>{writerText("Cảnh")} {script.scenes.indexOf(scene)+1} · {scene.heading||writerText("Cảnh chưa đặt tên")}</strong>
                 <p>{writerText("Bản đang viết · Phiên bản")} {script.version}{dirty&&(" " + writerText("· Có sửa chưa lưu"))}</p>
+                {targetHint}
               </section>
             <details name={editorId} className="screenplay-feedback-tools"><summary>{writerText("Góp ý")}</summary>
             <ScreenplayFeedback key={`review:${script.id}:${scene.id}`} project={project} scene={scene} canNavigate={canNavigateReview}

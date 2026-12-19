@@ -1,10 +1,14 @@
 """Progress describes saved work; it never schedules model calls."""
 import re
 from copy import deepcopy
+from hashlib import sha256
+import json
 from datetime import UTC, datetime
 
 from app.api.schemas.draft_runs import WorkflowItem
 from app.api.schemas.projects import ProjectResponse
+from app.application.generated_language import MISMATCH
+from app.application.language import LanguageSelectionRequired, resolve_writing_target
 from app.application.story_turns import PENDING
 
 BASE = ("analysis", "intent", "plan", "plan_review", "outline", "review", "draft")
@@ -196,6 +200,32 @@ def outline_message(run):
     return "Dàn cảnh chưa qua kiểm tra. Đối chiếu số cảnh và điểm dừng với Story plan."
 
 
+def writing_source_key(candidate, target):
+    # Answers and revision instructions can change. These four source fields cannot.
+    identity = [candidate.get(k) for k in ("id", "revision", "idea", "response_language")]
+    return sha256(json.dumps([*identity, target]).encode()).hexdigest()
+
+
+def run_target(run, config):
+    """Read a pinned command. Recover a missing code only from a verified snapshot."""
+    candidate = run["candidate"]
+    if (not isinstance(candidate, dict) or not isinstance(candidate.get("idea"), str)
+            or candidate.get("response_language", "auto") not in ("auto", "vi", "en")
+            or candidate.get("id") != run["project_id"] or candidate.get("revision") != run["source_revision"]):
+        return None
+    target = run.get("target_language")
+    if target is None:
+        if not config or config != run["config"] or not config.get("writing_target_policy"):
+            return None
+        try:
+            target = resolve_writing_target(candidate["idea"], candidate.get("response_language", "auto"))
+        except LanguageSelectionRequired:
+            return None
+    if target in ("vi", "en") and writing_source_key(candidate, target) == run.get("writing_source_key"):
+        return target
+    return None
+
+
 def continuation_block(run, config):
     """Same eligibility for polling and the atomic continue claim."""
     if run["adopted_revision"] is not None:
@@ -209,7 +239,7 @@ def continuation_block(run, config):
         return "pending_turn"
     if config is None:
         return "provider_unavailable"
-    if config != run["config"]:
+    if config != run["config"] or ("candidate" in run and run_target(run, config) is None):
         return "configuration_changed"
     calls = run["calls"]
     limits = [p["parameters"]["max_calls"] for p in config.get("providers", [])
@@ -223,6 +253,8 @@ def continuation_block(run, config):
     ):
         return "call_limit"
     # A retry would replay the very same rejected responses from the durable log.
+    if run.get("error_code") == MISMATCH:
+        return MISMATCH
     if outline_message(run):
         return "outline_rejected"
     if run["original"] is not None:
@@ -234,6 +266,7 @@ def continuation_block(run, config):
 
 
 CONTINUE_MESSAGES = {
+    MISMATCH: "Để thử lại, hãy kết thúc lượt này, kiểm tra ngôn ngữ sáng tác rồi bắt đầu lượt mới.",
     "pending_turn": "Hãy đọc và duyệt phần thân của bản đã lưu trước khi lập dàn cảnh.",
     "outline_rejected": "Bạn có thể đọc Story plan đã lưu. Để thử lại, hãy kết thúc lượt này rồi tạo lượt mới.",
     "call_limit": "Đã dùng hết số lần gọi AI của lượt này. Phần đã lưu vẫn được giữ.",

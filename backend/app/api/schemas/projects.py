@@ -15,9 +15,12 @@ from pydantic import (
 
 from app.api.schemas.story import AnalysisResponse, EvaluationResponse
 from app.api.schemas.scenes import Scene, SceneId, SceneOutlineEdit, SceneText, StagingIdea, StagingSource, StagingUse
-from app.application.language import ResponseLanguage
+from app.application.language import (
+    LanguageSelectionRequired, ResponseLanguage, WritingLanguage, resolve_writing_target,
+)
 from app.application.film_duration import EXPLICIT, film_duration, target_for
 from app.application.clarification import MAX_CHOICES
+from app.application.review_failure import CriticCode
 from app.api.schemas.provenance import TextProvenance
 
 from app.api.schemas.screenplays import ScreenplayEdit, ScriptScene, ReviewSource, SavedReviewNote
@@ -208,6 +211,7 @@ class DraftVersion(ClarificationVersion):
 
 
 class PlanGeneration(BaseModel):
+    target_language: WritingLanguage | None = Field(default=None, exclude_if=lambda v: v is None)
     id: str
     created_at: str
     source_revision: int = Field(ge=0)
@@ -215,6 +219,7 @@ class PlanGeneration(BaseModel):
     context: AuthorContext
     draft: StoryDraft
     critic_status: Literal["pending", "failed", "reviewed"] = "pending"
+    critic_error_code: CriticCode | None = Field(default=None, exclude_if=lambda v: v is None)
     applied_revision: int | None = Field(default=None, ge=0)
     feedback: EvaluationResponse | None = None
     feedback_source: FeedbackSource | None = None
@@ -223,6 +228,8 @@ class PlanGeneration(BaseModel):
 
     @model_validator(mode="after")
     def check_source(self) -> "PlanGeneration":
+        if self.critic_error_code is not None and self.critic_status != "failed":
+            raise ValueError("Only a failed critic can have a diagnostic code.")
         source = self.feedback_source
         if source and (not source.matches(self.feedback) or source.draft != self.draft
                        or source.context != self.context):
@@ -263,6 +270,7 @@ class SceneOutline(SceneOutlineEdit):
 
 
 class Screenplay(ScreenplayEdit):
+    writing_language: WritingLanguage | None = Field(default=None, exclude_if=lambda v: v is None)
     source_revision: int
     source_outline: SceneOutline
     provenance: dict[str, TextProvenance] = Field(default_factory=dict)
@@ -276,7 +284,7 @@ class Screenplay(ScreenplayEdit):
 
 
 def screenplay_content(script: Screenplay) -> dict:
-    data = script.model_dump(exclude={"version", "source_revision"})
+    data = script.model_dump(exclude={"version", "source_revision", "writing_language"})
     data["source_outline"].pop("version", None)
     return data
 
@@ -303,6 +311,7 @@ class ScreenplayImageSource(BaseModel):
 
 
 class ScreenplayProposal(BaseModel):
+    target_language: WritingLanguage | None = Field(default=None, exclude_if=lambda v: v is None)
     scope: Literal["scene", "blocks"] = "scene"
     dialogue_only: bool = False
     block_ids: list[SceneId] = Field(default_factory=list)
@@ -330,6 +339,7 @@ class ScreenplayProposal(BaseModel):
 
 
 class ScreenplayReview(BaseModel):
+    target_language: WritingLanguage | None = Field(default=None, exclude_if=lambda v: v is None)
     id: SceneId
     created_at: str
     source_revision: int
@@ -356,6 +366,7 @@ class ScreenplayVersion(BaseModel):
 
 
 class ScreenplaySelection(BaseModel):
+    document_language: WritingLanguage | None = Field(default=None, exclude_if=lambda v: v is None)
     id: SceneId
     created_at: str
     source_revision: int = Field(ge=0)
@@ -371,6 +382,7 @@ class SceneOutlineVersion(BaseModel):
 
 
 class SceneProposal(BaseModel):
+    target_language: WritingLanguage | None = Field(default=None, exclude_if=lambda v: v is None)
     id: str
     created_at: str
     source_revision: int
@@ -431,6 +443,12 @@ class ScreenplaySketch(SketchAttempt):
     source: ScreenplayImageSource
 
 
+class WritingTargets(BaseModel):
+    project: WritingLanguage | None
+    outline: WritingLanguage | None
+    screenplay: WritingLanguage | None
+
+
 class ProjectResponse(BaseModel):
     workflow_trace_id: str | None = Field(default=None, pattern="^[0-9a-f]{32}$", exclude_if=lambda v: v is None)
     last_save_id: SceneId | None = None
@@ -471,6 +489,24 @@ class ProjectResponse(BaseModel):
 
     @computed_field
     @property
+    def writing_targets(self) -> WritingTargets:
+        """Preview the next command without mutating historical language choices."""
+        def preview(idea: str) -> WritingLanguage | None:
+            if not idea.strip():
+                return None
+            try:
+                return resolve_writing_target(idea, self.response_language)
+            except LanguageSelectionRequired:
+                return None
+
+        return WritingTargets(
+            project=preview(self.idea),
+            outline=preview(self.scene_outline.source.context.idea) if self.scene_outline else None,
+            screenplay=preview(self.screenplay.source_outline.source.context.idea) if self.screenplay else None,
+        )
+
+    @computed_field
+    @property
     def screenplay_handoff(self) -> ScreenplaySelection | None:
         return self.screenplay_selections[-1] if self.screenplay_selections else None
 
@@ -479,7 +515,9 @@ class ProjectResponse(BaseModel):
     def current_screenplay_review_ids(self) -> list[str]:
         if not self.screenplay:
             return []
+        target = self.writing_targets.screenplay
         return [r.id for r in self.screenplay_reviews if r.status == "ready"
+                and r.target_language in (None, target)
                 and screenplay_content(r.source_screenplay) == screenplay_content(self.screenplay)
                 and (r.source_outline.model_dump(exclude={"version"}) if r.source_outline else None)
                 == (self.scene_outline.model_dump(exclude={"version"}) if self.scene_outline else None)
@@ -490,7 +528,9 @@ class ProjectResponse(BaseModel):
     def applicable_screenplay_proposal_ids(self) -> list[str]:
         if not self.screenplay:
             return []
+        target = self.writing_targets.screenplay
         return [p.id for p in self.screenplay_proposals if p.status == "ready"
+                and p.target_language in (None, target)
                 and screenplay_content(p.source_screenplay) == screenplay_content(self.screenplay)
                 and (p.source_outline.model_dump(exclude={"version"}) if p.source_outline else None)
                 == (self.scene_outline.model_dump(exclude={"version"}) if self.scene_outline else None)
@@ -524,7 +564,9 @@ class ProjectResponse(BaseModel):
     @computed_field
     @property
     def applicable_scene_proposal_ids(self) -> list[str]:
+        target = self.writing_targets.outline
         return [p.id for p in [*self.scene_proposals, *self.staging_proposals] if p.status == "ready"
+                and p.target_language in (None, target)
                 and p.source_outline == self.scene_outline and p.source_content == self.content_key()]
 
     @computed_field
@@ -573,8 +615,11 @@ class ProjectResponse(BaseModel):
     @computed_field
     @property
     def applicable_plan_ids(self) -> list[str]:
+        target = self.writing_targets.project
         return [item.id for item in self.plan_generations
                 if item.applied_revision is None and item.source_revision <= self.revision
+                and item.target_language in (None, target)
+                and (item.feedback is None or item.feedback.target_language in (None, target))
                 and item.source_content == self.content_key() and item.context == self.author_context]
 
     def creator_answers(self, answers: list[str] | None = None) -> tuple[tuple[str, str], ...]:
@@ -609,7 +654,8 @@ class ProjectResponse(BaseModel):
     @computed_field
     @property
     def feedback_is_current(self) -> bool:
-        return self.feedback is not None and self.reviewed_content == self.content_key()
+        return (self.feedback is not None and self.reviewed_content == self.content_key()
+                and self.feedback.target_language in (None, self.writing_targets.project))
 
 
 class ProjectSummary(BaseModel):

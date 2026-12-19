@@ -27,7 +27,7 @@ export function openWorkspaceTarget(id: string, focusFallback?: HTMLElement | nu
     revealWorkspaceTarget(target);
     if (target instanceof HTMLDetailsElement) target.open = true;
   };
-  if (id === "workspace-export" || id === "workspace-operation" || target.closest('[data-progress-stage="workspace-draft"]')
+  if (id === "response-language" || id === "draft-run" || id === "workspace-export" || id === "workspace-operation" || target.closest('[data-progress-stage="workspace-draft"]')
       || matchMedia("(max-width: 760px)").matches) {
     // Commit the new step before measuring the toolbar and scroll target.
     flushSync(reveal);

@@ -16,7 +16,7 @@ from app.application.screenplay_composition import (
     actor_events, can_compose, composition_request, fixed_beats, render_composition, SceneSourceConflict,
 )
 from app.application.screenplay_writing import write_scene
-from test_projects import project_client, payload
+from test_projects import project_client, payload, start_project
 from test_screenplay_writing import writing, generate, adopt
 from test_draft_runs import drafting, begin, complete
 from app.api.routes import screenplays
@@ -298,11 +298,17 @@ def test_api_ambiguous_source_conflict_returns_422_before_model(qwen_api):
     scene['action']='Cha đứng bên cạnh, đặt chìa khóa lên bàn.';scene['characters']='Cha, Con gái'
     outline['provenance'][f"m2:{scene['id']}:action"]={'origin':'ai_proposal','author_confirmed':False}
     store.save(raw,raw['revision']);p=client.get(url).json()
+    unresolved,_=generate(client,p)
+    assert unresolved.status_code==422 and unresolved.json()['code']=='response_language_required'
+    assert client.get(url).json()==p and not provider.requests
+    # Resolve the language first so this test actually reaches the conflicting actors check.
+    p=client.put(url,json={**payload(p),'response_language':'vi'}).json()
     result,_=generate(client,p)
     assert result.status_code==422,result.text
     assert not provider.requests
     failed=client.get(url).json()
     assert failed['screenplay']==p['screenplay'] and failed['screenplay_proposals'][-1]['status']=='failed'
+    assert failed['screenplay_proposals'][-1]['error']=='SceneSourceConflict'
 
 
 @pytest.mark.parametrize('count',[1,2,6])
@@ -319,7 +325,7 @@ def test_automatic_run_with_qwen_profile_keeps_count_checkpoints_and_source(draf
 def test_received_composition_can_be_revalidated_without_resending(project_client):
     from app.application.draft_run_store import DraftRunStore
     from app.application.draft_workflow import RecordedProvider
-    client,_=project_client;p=client.post('/api/projects').json()
+    client,_=project_client;p=start_project(client)
     store=DraftRunStore(screenplays.projects.get_project_store().path);rid=str(uuid4())
     store.create_run(p['id'],rid,p['revision'],{},'test')
     provider=CompositionProvider();wrapped=RecordedProvider(provider,store,p['id'],rid)

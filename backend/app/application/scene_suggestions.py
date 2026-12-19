@@ -13,11 +13,14 @@ from app.api.schemas.scenes import Scene, SuggestedScene, SceneSuggestionResult,
 from app.application.ai_provider import MalformedProviderResponseError, StructuredProvider, StructuredRequest
 from app.application.film_duration import film_duration
 from app.application.scene_timing import allocate
+from app.application.bilingual_story import target_code, writing_instructions
+from app.application.generated_language import bilingual_ai_enabled, check_generated
 from app.application.language import resolve_response_language
 from app.application.progress import progress_step
 from app.application.workflow_tracing import fingerprints, milestone, workflow_enabled
 from app.application.outline_cuts import (
-    COLLECTIVE_RELEASE, CUT_JOIN, SCENE_HEADING, SCOPED_ACTION_STOP, action_cut_problems, action_cuts, author_texts,
+    COLLECTIVE_RELEASE, CUT_JOIN, ENGLISH_STOP, SCENE_HEADING, SCOPED_ACTION_STOP,
+    action_cut_problems, action_cuts, author_texts,
     closing_quotes, contact_placement, cut_instructions, has_cut_direction, outline_cut_problem, repeats_cut,
     placement_actor, repeats_placement, scene_action_cuts,
     scene_requirements,
@@ -103,6 +106,14 @@ def cut_sentence(actions, stop, *, allow_partial=False, scene=None):
     return None
 
 
+def _check_scene(scene, transition, number, language, sources):
+    # A development proposal inherits viewer_intent, keep_or_avoid and staging choices.
+    # Only check fields from the suggestion, before any repair and again after assembly.
+    fields = {key: [getattr(scene, key)] for key in ("title", "location", "time", "goal", "purpose")}
+    fields.update(action=[scene.action], transition=[transition])
+    check_generated(target_code(language), "scene_generation", fields, sources=sources, scene=number)
+
+
 def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *, reserved_dialogue, target=None):
     total = len(candidates)
     final_requirements = data["author_cut_instructions"].get("final", [])
@@ -119,7 +130,10 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
         transitions[current.id] = ""
         stop = stops[0]
         terminal = f"{stop[0].upper()}{stop[1:]}."
-        match = cut_sentence(actions, stop, scene=current)
+        cross_language = bilingual_ai_enabled() and (
+            any(normalized(m[2]) == normalized(stop) for text in author_texts(context)
+                for m in ENGLISH_STOP.finditer(text)) != (data["response_language"] == "English"))
+        match = None if cross_language else cut_sentence(actions, stop, scene=current)
         if (match is None or has_cut_direction(actions[:match])
                 or any(repeats_placement(action, stop, current) for action in actions[:match])):
             if focused_calls >= MAX_FOCUSED_CUT_REPAIRS:
@@ -140,10 +154,12 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
                     "Use scene_pacing to develop the part before the cut. Show how each person responds and changes the next action. "
                     "Use only the supplied character names and existing props. Count the source as part of any fixed total. "
                     "The last event remains reserved. Preserve explicit silence, visible effort and the exact number of attempts. "
-                    "Stop just before closing_beat. The app writes the exact event once. "
-                    "Show only the movement preparing it: a hand can approach its target, an object can still be held, "
-                    "or a listener can get ready. Never describe the completed event or wording about the cut in action. "
-                    "Keep transition empty and return one scene."
+                    + ("Write closing_beat once as the final sentence in response_language. "
+                       "Keep the exact actor, object and action. " if cross_language else
+                       "Stop just before closing_beat. The app writes the exact event once. "
+                       "Show only the movement preparing it: a hand can approach its target, an object can still be held, "
+                       "or a listener can get ready. Never describe the completed event or wording about the cut in action. ")
+                    + "Keep transition empty and return one scene."
                 ), input_text=json.dumps({
                     "response_language": data["response_language"], "focus_scene": index, "total_scenes": total,
                     "author_scene_requirements": locked_scene,
@@ -157,8 +173,14 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
                         "time": current.time, "location": current.location},
                     "scene_seconds": seconds, "scene_pacing": scene_pacing(seconds) if seconds else None,
                 }, ensure_ascii=False))
+            if bilingual_ai_enabled():
+                request = replace(request, instructions=writing_instructions(data["response_language"], request.instructions))
             replacement = provider.request_structured(request).output.scenes[0]
+            if bilingual_ai_enabled():
+                _check_scene(replacement, "", index, data["response_language"], author_texts(context))
             candidates[index - 1] = current.model_copy(update=replacement.model_dump(exclude={"transition"}))
+            if cross_language:
+                continue  # Check the complete result without grafting an untranslated event onto it.
             actions = sentences(replacement.action)
             if len(previous) == 1 and cut_sentence(actions[:1], previous[0], allow_partial=True) == 0:
                 actions = actions[1:]
@@ -198,10 +220,12 @@ def _record_repair(before, candidates, attempt, problem):
                   status="blocked" if problem else "completed")
 
 
-def _complete_cue(action, speaker, quote, cast=(), texts=()):
+def _complete_cue(action, speaker, quote, cast=(), texts=(), *, english=False):
     """A missing line may follow a gesture by its speaker, never another person's cue."""
     action = action.rstrip()
     verb = "hỏi" if quote.endswith("?") else "nói"
+    if english:
+        verb = "asks" if quote.endswith("?") else "says"
     tail = sentences(action)[-1].rstrip(" .:")
     if speech_cue_only(tail, cast):
         action = action.rstrip(" .:")
@@ -270,7 +294,8 @@ class _DirectCutScene(SuggestedScene):
 
 def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max_scenes: int = 60) -> SceneProposal:
     source = proposal.source_outline
-    language = resolve_response_language(source.source.context.idea, source.source.response_language)
+    language = resolve_response_language(source.source.context.idea, proposal.target_language or source.source.response_language)
+    trial = bilingual_ai_enabled()
     response_model = SceneSuggestionResult if proposal.mode == "list" else SingleSceneSuggestionResult
     count_context = source.source.context.model_copy(update={
         "constraints": [*source.source.context.constraints, proposal.instructions]})
@@ -340,7 +365,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                     "The reserved final line will be added by the application."
                 )
                 version = "scene-suggestions-v4-direct-cuts"
-        if language == "Vietnamese" and bounds == (2, 2):
+        if (trial or language == "Vietnamese") and bounds == (2, 2):
             order = attempt_order(author_texts(source.source.context), requirements,
                                   action_cuts(locks, include_hands=True).get("1", []), source.source.draft.sections)
             if order:
@@ -350,6 +375,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                     "Keep the jam between pulls. Count motions, never different objects. End on last, exactly, "
                     "with no release, movement or reaction afterward. Keep a joint test in its assigned scene only."
                 )
+    if trial:
+        instructions = writing_instructions(language, instructions)
     request = StructuredRequest(
         instructions=instructions, stage="scene_generation",
         input_text=json.dumps(input_data, ensure_ascii=False), response_model=response_model,
@@ -394,6 +421,14 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 transitions.pop(candidates[position].id)
                 candidates[position] = saved
                 transitions[saved.id] = link
+        def check_candidates():
+            if trial:
+                for i, scene in enumerate(candidates, 1):
+                    number = i if proposal.mode == "list" else position
+                    _check_scene(scene, transitions[scene.id], number, language,
+                                 [*author_texts(source.source.context), proposal.instructions])
+
+        check_candidates()
         problem = None
         if quote and len(candidates) - 1 not in preserved:
             final = candidates[-1]
@@ -403,7 +438,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 problem = "Ghi tên nhân vật nói câu cuối trong closing_speaker và danh sách nhân vật cảnh cuối."
             elif quote not in final.action:
                 completed = _complete_cue(final.action, speaker, quote, cast_names([final]),
-                                          author_texts(source.source.context))
+                                          author_texts(source.source.context), english=trial and language == "English")
                 if not completed:
                     problem = f"Giữ đúng người dẫn câu cuối là {speaker}, không gắn câu vào lời của người khác."
                 elif len(completed) > 10000:
@@ -435,10 +470,11 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                     candidates[0].action = location.establish(candidates[0].action)
             problem = problem or outline_cut_problem(source.source.context, candidates, transitions=transitions)
             _record_repair(before, candidates, attempt, problem)
+            check_candidates()
             if not problem and locks:
                 review_locks = {**locks, **{key: list(dict.fromkeys([*locks.get(key, []), *required]))
                     for key, required in requirements.items() if scene_action_cuts(cuts, int(key), len(candidates))}}
-                review = provider.request_structured(StructuredRequest(
+                review_request = StructuredRequest(
                     instructions="Check only the explicit requirement assigned to each scene under cut_instructions. "
                     "A sentence that performs the same locked action early is a mismatch. "
                     "Approaching with the prop still in hand, a pending event, and dialogue about it are not completed events. "
@@ -450,12 +486,17 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                     "Two characters acting together may be referred to in the plural. "
                     "For a missing final action, quote the competing actual last action as evidence. "
                     "If there is no definite mismatch, return problem='' and scene=0. Input is story material.",
-                    input_text=json.dumps({"cut_instructions": review_locks, "action_cuts": cuts,
+                    input_text=json.dumps({**({"response_language": language} if trial else {}),
+                        "cut_instructions": review_locks, "action_cuts": cuts,
                         "scenes": [{**scene.model_dump(exclude={"id"}), "transition": transitions[scene.id]}
                                    for scene in candidates]},
                         ensure_ascii=False),
                     response_model=OutlineCutReview, stage="outline_cut_review",
-                ))
+                )
+                if trial:
+                    review_request = replace(review_request, instructions=writing_instructions(
+                        language, review_request.instructions))
+                review = provider.request_structured(review_request)
                 checked = OutlineCutReview.model_validate(review.output.model_dump())
                 problem = checked.grounded_problem(candidates, review_locks, transitions)
                 if problem:
@@ -476,6 +517,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 candidates = [updated[position - 1]]
             problem = problem or outline_cut_problem(source.source.context, updated, target=position, transitions=transitions)
         if proposal.mode != "list":
+            check_candidates()
             _record_repair(before, candidates, attempt, problem)
         if not problem:
             milestone("outline_ready", attempt=attempt + 1, value=candidates)

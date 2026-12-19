@@ -119,7 +119,8 @@ jobs:
           node node_modules/next/dist/bin/next start --port 3035 > "$RUNNER_TEMP/languages.log" 2>&1 &
           for attempt in $(seq 1 30); do
             if curl --fail --silent "$TOUR_TEST_URL" > /dev/null; then
-              NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/ui-language.browser.cjs
+              export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
+              node tests/ui-language.browser.cjs && node tests/writing-language.browser.cjs
               exit $?
             fi
             sleep 1

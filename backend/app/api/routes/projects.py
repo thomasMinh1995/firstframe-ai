@@ -35,6 +35,7 @@ from app.api.schemas.projects import (
 from app.api.schemas.scenes import StartSceneOutline, SceneSuggestionRequest
 from app.application.scene_staging import PROMPT_VERSION as STAGING_PROMPT_VERSION, suggest_staging
 from app.api.schemas.story import AnalysisNoteResponse, AnalysisResponse, EvaluationResponse
+from app.application.adoption_language import check_outline_choice, check_screenplay_choice, check_staging_choice
 from app.application.ai_provider import (
     MalformedProviderResponseError,
     MissingProviderConfigurationError,
@@ -50,9 +51,10 @@ from app.application.provenance import attribute_edits, scene_fields, draft_fiel
 from app.infrastructure.provider_factory import create_provider
 from app.application.clarification import MAX_CHOICES, conversation_questions
 from app.api.error_codes import CodedError, error_payload
-from app.application.language import LanguageSelectionRequired, resolve_response_language
+from app.application.language import LanguageSelectionRequired, resolve_writing_target, writing_language_name
 from app.application.progress import checkpoint_listener, progress_listener, report_progress, progress_step
 from app.application.project_store import ProjectConflict, ProjectNotFound, ProjectStore
+from app.application.review_failure import critic_error_code
 from app.application.revision_review import review_context
 from app.application.film_duration import target_for
 from app.application.workflow_tracing import (
@@ -192,6 +194,7 @@ def save_project(project: ProjectResponse, stage: str = "saving") -> ProjectResp
 
 def dataset_snapshot(project: ProjectResponse) -> dict[str, object]:
     return project.model_dump(mode="json", exclude={
+        "writing_targets",
         "last_save_id", "last_save_revision", "last_save_fingerprint", "edit_sessions",
         "versions", "clarification_history", "plan_generations", "applicable_plan_ids",
         "scene_proposals", "staging_proposals", "applicable_scene_proposal_ids",
@@ -285,6 +288,11 @@ def get_project(project_id: str):
         return load_project(project_id)
 
 
+def _screenplay_text(scenes):
+    # Changing block IDs or inserting an empty editor row doesn't change the written text.
+    return [(s.heading, [(b.speaker, b.text) for b in s.blocks if b.speaker or b.text]) for s in scenes]
+
+
 @router.put("/{project_id}", response_model=ProjectResponse)
 def update_project(project_id: str, request: ProjectUpdate):
     with project_errors():
@@ -297,6 +305,9 @@ def update_project(project_id: str, request: ProjectUpdate):
             return project
         if project.revision != request.revision:
             raise ProjectConflict
+        # Keep the fingerprint of the original request for idempotent retries by older clients.
+        if "response_language" not in request.model_fields_set:
+            request = request.model_copy(update={"response_language": project.response_language})
         if request.save_mode == "autosave" and request.edit_session_id is None:
             raise HTTPException(422, "Lưu tự động cần mã phiên chỉnh sửa.")
         boundary = bool(request.scene_proposal_id or request.staging_use
@@ -328,6 +339,7 @@ def update_project(project_id: str, request: ProjectUpdate):
                     or any(getattr(request, key) != getattr(project, key)
                            for key in ("idea", "constraints", "answers", "draft", "response_language"))):
                 raise HTTPException(409, "Dùng ý chỉ thay đúng mục đã nêu. Giữ thành bản tự chỉnh nếu muốn sửa các phần khác.")
+            check_staging_choice(proposal, idea, use.value)
             idea.status = "applied"
             idea.applied_text = use.value
             idea.applied_revision = project.revision + 1
@@ -360,6 +372,7 @@ def update_project(project_id: str, request: ProjectUpdate):
             proposal = next(p for p in project.scene_proposals if p.id == request.scene_proposal_id)
             if proposal.mode == "staging":
                 raise HTTPException(422, "Chọn từng ý dàn cảnh, không áp dụng cả lô.")
+            check_outline_choice(proposal, request.scene_outline.scenes)
             proposal.status = "applied"
             proposal.applied_revision = project.revision + 1
             ai_scene_fields = scene_fields(proposal.scenes)
@@ -411,6 +424,7 @@ def update_project(project_id: str, request: ProjectUpdate):
                     or (request.scene_outline is not None and request.scene_outline.model_dump() != project.scene_outline.model_dump(include={"id", "version", "scenes"}))
                     or request.scene_proposal_id is not None or request.staging_use is not None):
                 raise HTTPException(409, "Dùng phương án chỉ thay đúng cảnh đã nêu. Giữ thành bản tự chỉnh nếu sửa các phần khác.")
+            check_screenplay_choice(proposal, replacement)
             proposal.status, proposal.applied_revision = "applied", project.revision + 1
             proposal.applied_scene = replacement.model_copy(deep=True)
             ai_script_fields = scene_fields([proposal.scene], screenplay=True)
@@ -431,16 +445,22 @@ def update_project(project_id: str, request: ProjectUpdate):
                     raise HTTPException(422, "Không chuyển ID khối sang cảnh khác.")
                 if checkpoint("screenplay"):
                     archive_screenplay(project)
+                language = current.writing_language
+                if request.screenplay_proposal_id:
+                    language = proposal.target_language or language
+                elif _screenplay_text(edit.scenes) != _screenplay_text(current.scenes):
+                    try:
+                        language = resolve_writing_target(current.source_outline.source.context.idea, request.response_language)
+                    except LanguageSelectionRequired:
+                        pass  # Ambiguous auto does not prevent manual editing or erase the last known language.
                 project.screenplay = current.model_copy(update={"scenes": edit.scenes, "version": current.version + 1,
+                    "writing_language": language,
                     "provenance": attribute_edits(current.provenance, scene_fields(current.scenes, True),
                         scene_fields(edit.scenes, True), ai_script_fields)})
         brief_changed = project.idea != request.idea or project.constraints != request.constraints
         if brief_changed:
             archive_clarifications(project, request.answers)
-        language_changed = (
-            "response_language" in request.model_fields_set
-            and project.response_language != request.response_language
-        )
+        language_changed = project.response_language != request.response_language
         new_target = brief_changed and target_for(project) != target_for(request)
         archive_plan = new_target and project.draft is not None and request.draft == project.draft
         if new_target:
@@ -459,8 +479,7 @@ def update_project(project_id: str, request: ProjectUpdate):
             # The old plan remains selectable by version, never silently retarget it.
             project.draft = project.feedback = project.feedback_source = project.reviewed_content = None
             project.draft_provenance = {}
-        if "response_language" in request.model_fields_set:
-            project.response_language = request.response_language
+        project.response_language = request.response_language
         if brief_changed:
             project.workflow_trace_id = uuid4().hex if workflow_enabled() else None
             project.analysis = None
@@ -604,6 +623,7 @@ def scene_suggestions(project_id: str, request: SceneSuggestionRequest):
             if any(p.status == "pending" for p in [*project.scene_proposals, *project.staging_proposals]):
                 raise CodedError(409, "scene_pending", "Đang có yêu cầu chưa rõ kết quả; mở lại đề xuất, không tự chạy thêm.")
             proposal = SceneProposal(
+                target_language=resolve_writing_target(outline.source.context.idea, project.response_language),
                 id=request.request_id, created_at=datetime.now(UTC).isoformat(),
                 prompt_version=STAGING_PROMPT_VERSION if request.mode == "staging" else PROMPT_VERSION,
                 source_revision=project.revision, source_content=project.content_key(),
@@ -690,16 +710,18 @@ def _analyze_project(project_id: str, request: RevisionRequest, conversation: bo
         existing = list(project.analysis.missing_information) if conversation and project.analysis else []
         if len(existing) >= MAX_CHOICES:
             raise HTTPException(422, "Đã có đủ 20 lượt làm rõ. Bạn có thể sửa các lựa chọn trước khi xác nhận.")
+        target = resolve_writing_target(project.idea, project.response_language)
         with action("clarification", project.workflow_trace_id), capture_workflow("analyze", dataset_snapshot(project)) as dataset:
             known_answers = project.creator_answers()
             reasoning = get_story_generation_service().analyze(
                 project.idea, constraints_for(project), answers=known_answers,
-                response_language=project.response_language,
+                response_language=target,
             )
             previous_answers = dict(known_answers)
             archive_clarifications(project)
             project.clarifications = previous_answers
             project.analysis = AnalysisResponse(
+                target_language=target,
                 artifact_id=reasoning.metadata.artifact_id,
                 ai_suggestions=list(getattr(reasoning, "ai_suggestions", ())),
                 summary=next(
@@ -710,7 +732,7 @@ def _analyze_project(project_id: str, request: RevisionRequest, conversation: bo
                     for note in reasoning.notes
                 ],
                 missing_information=conversation_questions(reasoning.open_questions, existing, previous_answers,
-                    resolve_response_language(project.idea, project.response_language)) if conversation else list(reasoning.open_questions[:3]),
+                    writing_language_name(target)) if conversation else list(reasoning.open_questions[:3]),
             )
             project.answers = [
                 previous_answers.get(question, "") for question in project.analysis.missing_information
@@ -732,11 +754,13 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
             questions = project.analysis.missing_information
             if len(questions) != len(project.answers):
                 raise HTTPException(422, "Câu trả lời phải khớp với bộ câu hỏi hiện tại.")
+        target = resolve_writing_target(project.idea, project.response_language)
         generation_id = None
 
         def keep_plan(plan: StoryPlanArtifact) -> None:
             nonlocal project, generation_id
             generation = PlanGeneration(
+                target_language=target,
                 id=plan.metadata.artifact_id, created_at=datetime.now(UTC).isoformat(),
                 source_revision=project.revision, source_content=project.content_key(),
                 context=project.author_context,
@@ -744,7 +768,7 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
                     title=plan.title or "Phim ngắn chưa đặt tên", logline=plan.logline or "",
                     sections=[{"title": section.title, "purpose": section.purpose,
                                "content": section.content} for section in plan.sections],
-                ), project.author_context, resolve_response_language(project.idea, project.response_language)),
+                ), project.author_context, writing_language_name(target)),
             )
             if project.draft is None and not proposal_only:
                 project.draft = generation.draft.model_copy(deep=True)
@@ -766,12 +790,12 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
             with capture_workflow("plan", dataset_snapshot(project)) as dataset:
                 run = get_story_generation_service().plan(
                     project.idea, project.creator_answers(), constraints_for(project),
-                    response_language=project.response_language, on_planned=keep_plan,
+                    response_language=target, on_planned=keep_plan,
                     structured_review=True,
                     pending_questions=tuple(project.author_context.unanswered_questions()),
                 )
                 generation = project.plan_generations[-1]
-                generation.feedback = _to_response(run).evaluation
+                generation.feedback = _to_response(run, target).evaluation
                 generation.critic_status = "reviewed"
                 # A proposal's critic reads its draft, never the working draft it may replace.
                 reviewed = project.model_copy(deep=True)
@@ -796,6 +820,7 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
                 raise
             trace_step("plan_critic_failed", error=error)
             project.plan_generations[-1].critic_status = "failed"
+            project.plan_generations[-1].critic_error_code = critic_error_code(error)
             # Use only the checkpoint revision: a late critic must not overwrite a newer save.
             project = save_project(project, "plan_save")
             trace_saved_plan(project.plan_generations[-1])
@@ -835,6 +860,7 @@ def review_project(project_id: str, request: RevisionRequest):
             raise HTTPException(422, "Chưa có bản phát triển để nhận phản hồi.")
         if not any(section.content.strip() for section in project.draft.sections):
             raise HTTPException(422, "Hãy viết ít nhất một phần trước khi nhận phản hồi.")
+        target = resolve_writing_target(project.idea, project.response_language)
         with action("plan_review", project.workflow_trace_id), capture_workflow("review", dataset_snapshot(project)) as dataset:
             context = project.author_context
             previous_draft = project.feedback_source.draft if project.feedback_source else None
@@ -855,16 +881,17 @@ def review_project(project_id: str, request: RevisionRequest):
                     for i, section in enumerate(project.draft.sections)
                 ),
                 json.dumps(context.ai_context(), ensure_ascii=False),
-                response_language=project.response_language,
+                response_language=target,
                 review_context=review_context(
                     project.draft.model_dump(),
                     previous_draft.model_dump() if previous_draft else None,
                     context.model_dump(),
-                    resolve_response_language(project.idea, project.response_language) == "Vietnamese",
+                    target == "vi",
                     open_questions=context.unanswered_questions(),
                 ),
             )
             project.feedback = EvaluationResponse(
+                target_language=target,
                 artifact_id=evaluation.metadata.artifact_id,
                 revision_notes=evaluation.revision_notes,
                 passed=evaluation.passed,

@@ -73,8 +73,37 @@ async function check(browser, width) {
   await context.close();
 }
 
-const {setup,project,reveal,analysis} = require("./onboarding.browser.cjs");
+const {setup,project,reveal,analysis,fullProject} = require("./onboarding.browser.cjs");
 const {openWorkspaceNavigation} = require("./workspace-browser-helpers.cjs");
+
+const { checkOpenRun, assertUncovered, fruit } = require('./guide-draft-run-browser-helpers.cjs');
+
+async function checkFinishTour(browser, largeText = false) {
+  const data = {...fullProject(fruit.id), title: fruit.title, idea: fruit.idea};
+  const {page, mock, close} = await setup(browser, {projects: [data], viewport: {width: 320, height: 568}});
+  try {
+    if (largeText) await page.addStyleTag({content: 'html { font-size: 200%; }'});
+    const button = name => page.getByRole('button', {name, exact: true});
+    await page.locator('#ui-language').selectOption('en');
+    await page.locator('#tour-help').press('Space');
+    await button('Take the 7-step tour').press('Enter');
+    for (let step = 1; step <= 7; step++) {
+      await page.getByText(`Step ${step}/7`, {exact: true}).waitFor();
+      await page.locator('#tour-title:focus').waitFor();
+      if (step < 7) await button('Next').press('Enter');
+    }
+    // An action on a locator could scroll a clipped button into view.
+    for (const name of ['Finish tour', 'Previous', 'Skip tour']) await assertUncovered(button(name), name);
+    await page.keyboard.press('Shift+Tab');
+    assert.ok(await button('Skip tour').evaluate(el => el.matches(':focus-visible')));
+    await page.keyboard.press('Shift+Tab');
+    assert.ok(await button('Finish tour').evaluate(el => el.matches(':focus-visible')));
+    await page.keyboard.press('Enter');
+    await page.locator('#save-status:focus').waitFor();
+    assert.deepEqual(mock.projects, [data]);
+    assert.ok(mock.calls.every(c => c.method === 'GET'));
+  } finally { await close(); }
+}
 
 async function guideSuggestions(browser, width) {
   const data = {...project(), idea:"Huy học AI.", analysis:{...analysis(),missing_information:["Huy mua vải ở đâu?"]}};
@@ -91,8 +120,10 @@ async function guideSuggestions(browser, width) {
     await guide.getByRole("button",{name:"Take the 7-step tour"}).press("Enter");
     const tour = page.getByRole("dialog");
     const next = tour.getByRole("button",{name:"Next",exact:true});
+    await tour.locator("#tour-title:focus").waitFor();
     await next.press("Enter");
     await tour.getByRole("heading",{name:"Story idea",exact:true}).waitFor();
+    await tour.locator("#tour-title:focus").waitFor();
     await next.press("Enter");
     await tour.getByText("Step 3/7",{exact:true}).waitFor();
     assert.match(await tour.innerText(), /Firstframe suggestions/);
@@ -263,6 +294,8 @@ async function journey(browser, width, response_language) {
       assert.match(await field.getByRole("alert").innerText(), /10.000 ký tự/);
       assert.equal(await content.inputValue(),savedText);
       await content.press("Escape");
+      // Escape restores focus on the next frame, before Enter can open mobile navigation.
+      await field.locator(".story-edit-button:focus").waitFor();
     } else await switchTo("vi");
   }
   assert.deepEqual(mock.projects,[p]);
@@ -350,9 +383,15 @@ async function preferences(browser) {
   const browser=await chromium.launch({channel:"chrome"});
   try {
     if (process.argv.includes("--disabled")) {await disabled(browser);return}
+    await checkFinishTour(browser);
+    await checkFinishTour(browser, true);
+    await checkOpenRun(browser, 568, 320, {en: true, rotate: true});
+    await checkOpenRun(browser, 568, 320, {en: true, rotate: true, mobile: true});
     for (const width of [320,390,1440]) {
       await check(browser,width); await workspace(browser,width); await practice(browser,width);
       await guideSuggestions(browser,width);
+      await checkOpenRun(browser, width, width === 320 ? 568 : 844, {en: true});
+      if (width === 320) await checkOpenRun(browser, width, 568, {en: true, direct: true});
     }
     await preferences(browser);
     await recovery(browser);

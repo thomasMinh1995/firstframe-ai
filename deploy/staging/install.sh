@@ -9,14 +9,22 @@ tar --no-same-owner --no-overwrite-dir -xf "$1" -C "$release"
 test "$(sed -n 's/^FIRSTFRAME_SHA=//p' "$release/staging.env")" = "$3"
 # These variables arrive over SSH stdin after the build. Keep them with this release for rollback.
 chmod 600 "$release/staging.env"
-if [[ -n "${gemini_key:-}" ]]; then
+if [[ -n "${gemini_backend:-}" ]]; then
   {
-    printf 'STAGING_AI_PROVIDER=gemini\nSTAGING_GEMINI_API_KEY=%s\nGEMINI_MODEL=%s\n' "$gemini_key" "$gemini_model"
+    case "$gemini_backend" in
+      developer) printf 'STAGING_GEMINI_API_KEY=%s\n' "${gemini_key:?}" ;;
+      vertex) printf 'STAGING_VERTEX_PROJECT_ID=%s\nSTAGING_VERTEX_LOCATION=%s\n' "${vertex_project:?}" "${vertex_location:?}" ;;
+      *) exit 1 ;;
+    esac
+    printf 'STAGING_AI_PROVIDER=gemini\nSTAGING_GEMINI_BACKEND=%s\nGEMINI_MODEL=%s\n' "$gemini_backend" "$gemini_model"
     printf 'GEMINI_TIMEOUT_SECONDS=%s\nGEMINI_MAX_CALLS=%s\nGEMINI_RUN_OUTPUT_TOKENS=%s\n' \
       "$gemini_timeout" "$gemini_calls" "$gemini_tokens"
   } >> "$release/staging.env"
-  unset gemini_key
+  unset gemini_key vertex_project vertex_location
 fi
+# Compose prioritizes the shell over --env-file. Always use the selected release, also on rollback.
+unset STAGING_AI_PROVIDER STAGING_GEMINI_BACKEND STAGING_GEMINI_API_KEY STAGING_VERTEX_PROJECT_ID STAGING_VERTEX_LOCATION
+unset GEMINI_MODEL GEMINI_TIMEOUT_SECONDS GEMINI_MAX_CALLS GEMINI_RUN_OUTPUT_TOKENS
 if [[ -n "${lf_url:-}" ]]; then
   {
     printf 'FIRSTFRAME_LANGFUSE_ENABLED=true\nLANGFUSE_BASE_URL=%s\n' "$lf_url"
@@ -44,10 +52,22 @@ probe() {
   host=$(sed -n 's/^STAGING_HOST=//p' "$release/staging.env")
   base="https://$host"
   local tls=(--silent --show-error --resolve "$host:443:127.0.0.1" --connect-timeout 5 --max-time 10)
-  local expected=disabled
-  if grep -qx STAGING_AI_PROVIDER=gemini "$release/staging.env"; then expected=configured; fi
+  local expected=disabled backend=""
+  if grep -qx STAGING_AI_PROVIDER=gemini "$release/staging.env"; then
+    expected=configured
+    backend=$(sed -n 's/^STAGING_GEMINI_BACKEND=//p' "$release/staging.env")
+    backend=${backend:-developer}  # Releases from before #601 used Developer exclusively.
+  fi
   compose "$release" exec -T backend python -c \
-    'import os, sys; from app.api.routes.health import ai_status; sys.exit([ai_status()["status"], os.environ["FIRSTFRAME_RELEASE"]] != sys.argv[1:])' "$expected" "$revision" &&
+    'import os, sys
+from app.api.routes.health import ai_status
+status = ai_status()
+backend = status.get("gemini_backend", "developer") if status.get("provider") == "gemini" else ""
+if backend != "developer" and os.getenv("GEMINI_API_KEY"):
+    sys.exit(1)
+if backend != "vertex" and (os.getenv("VERTEX_PROJECT_ID") or os.getenv("VERTEX_LOCATION")):
+    sys.exit(1)
+sys.exit([status["status"], backend, os.environ["FIRSTFRAME_RELEASE"]] != sys.argv[1:])' "$expected" "$backend" "$revision" &&
     status 200 "$base/health" --fail --retry 10 --retry-delay 4 --retry-all-errors &&
     status 200 "$base/" && status 401 "$base/api/auth/me"
 }

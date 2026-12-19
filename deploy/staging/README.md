@@ -144,6 +144,8 @@ mountpoint -q /srv/firstframe-staging/data
 sudo flock -n /srv/firstframe-staging/maintenance sh -ec '
 python3 -I -c "import json, sys; sys.exit(json.load(open(\"/srv/firstframe-staging/maintenance/ledger.json\"))[\"active\"] is not False)"
 cd /srv/firstframe-staging/previous
+unset STAGING_AI_PROVIDER STAGING_GEMINI_BACKEND STAGING_GEMINI_API_KEY STAGING_VERTEX_PROJECT_ID STAGING_VERTEX_LOCATION
+unset GEMINI_MODEL GEMINI_TIMEOUT_SECONDS GEMINI_MAX_CALLS GEMINI_RUN_OUTPUT_TOKENS
 docker compose -p firstframe-staging --env-file staging.env -f compose.staging.yaml up --wait --no-build --pull never
 ln -sfn "$(pwd -P)" /srv/firstframe-staging/current
 '
@@ -195,18 +197,42 @@ env PYTHON_DOTENV_DISABLED=1 FIRSTFRAME_ENV=benchmark FIRSTFRAME_RELEASE="$(git 
   python -c 'from app.infrastructure.provider_factory import create_provider; print(create_provider().metadata.model)'
 ```
 
-## #348 · Gemini trên staging
+## Gemini trên staging (#348, #601)
 
-Giữ project Gemini riêng ở gói miễn phí và **không liên kết billing**. Chỉ dùng brief hư cấu được phép gửi cho dịch vụ. Xem [điều khoản](https://aistudio.google.com/docs/terms#unpaid-services) và [hạn mức](https://aistudio.google.com/docs/rate-limits) trước một đợt kiểm mới.
+AI mặc định tắt. Để thử Gemini, cần chọn dịch vụ, model và giới hạn cho một đợt đã được duyệt. Ghi lại cấu hình cũ, SHA và tên secret để có thể quay lại. Chỉ dùng nội dung hư cấu được phép gửi.
 
-1. Trong GitHub Environment `staging` chỉ dành cho `dev`, đặt secret `GEMINI_API_KEY`. Đặt các variable dưới đây. Mặc định AI tắt. Khi cần thử có kiểm soát, đổi `STAGING_AI_PROVIDER` thành `gemini` cho đúng đợt được duyệt rồi triển khai lại bản `dev` hiện tại.
-2. Job deploy cấp khóa sau khi build qua stdin của SSH. Tệp `staging.env` của mỗi release chỉ root đọc được, mode 0600. Tránh in `docker inspect` của container, `compose config`, biến môi trường hoặc lưu cả thư mục release làm bằng chứng.
-3. Kiểm HTTPS `/health` trả 200. `/api/ai/status` cần đăng nhập, trả 401 nếu thiếu phiên. `configured` chỉ xác nhận cấu hình và SHA, không đo quota. So sánh mã trace với release, model thực và token sau yêu cầu được phép. Dừng khi gặp 402, 429, timeout hoặc phản hồi sai schema.
-4. Để tắt, đặt `STAGING_AI_PROVIDER=disabled`, triển khai lại và xác nhận `disabled`. Nếu cần dừng ngay, vô hiệu hóa khóa tại nguồn. Rollback có thể khôi phục cấu hình của bản trước, cần kiểm lại trạng thái sau rollback.
+### Chọn dịch vụ
+
+Cấu hình GitHub Environment `staging` dành cho nhánh `dev`. Đặt các variable trong bảng bên dưới và secret tương ứng với dịch vụ.
+
+| `GEMINI_BACKEND` | Secret | Điều kiện |
+| --- | --- | --- |
+| Không đặt hoặc `developer` | `GEMINI_API_KEY` | Dùng Gemini Developer API như trước. Giữ dự án miễn phí riêng, không gắn billing. Kiểm [điều khoản](https://aistudio.google.com/docs/terms#unpaid-services) và [hạn mức](https://aistudio.google.com/rate-limit). |
+| `vertex` | `VERTEX_PROJECT_ID` | Đặt `VERTEX_LOCATION=global`. Đây là ID dự án đích, dùng secret để GitHub che giá trị trong log. Vertex xác thực bằng danh tính runtime, không dùng khóa Developer. |
+
+GitHub Actions dùng `developer` khi không có giá trị cho variable. Trong môi trường backend hoặc script runtime, đặt biến thành chuỗi rỗng tường minh sẽ báo lỗi. Không chuyển sang dịch vụ khác khi lỗi xác thực, hết hạn mức hoặc quá thời gian.
+
+### Trước khi chọn Vertex
+
+1. Kiểm tra dự án đích, API Vertex AI, model hỗ trợ [global](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/locations), nơi xử lý dữ liệu, hạn mức và điều kiện tín dụng còn hiệu lực. Không suy ra Welcome Credit chắc chắn chi trả từ trạng thái `configured`. Nếu thiếu điều kiện, giữ cấu hình cũ. Không nâng cấp billing, đổi liên kết thanh toán, tự bật API hay cấp IAM.
+2. Kiểm tra [ADC](https://docs.cloud.google.com/docs/authentication/application-default-credentials) của ứng dụng. Trên GCE cần truy cập metadata từ container, VM có scope `cloud-platform` và danh tính gắn với VM có quyền hiệu lực [`aiplatform.endpoints.predict`](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/access-control) trên dự án đích, kể cả quyền kế thừa. Kiểm bằng Policy Troubleshooter với danh tính VM. Tài khoản của workflow deploy có vai trò riêng. Không chép tệp khóa, token, ADC cá nhân hoặc thông tin xác thực GitHub vào release.
+3. Backend local dùng ADC của người phát triển và biến trong [backend/.env.example](../../backend/.env.example). Đặt `AI_PROVIDER=gemini`, `GEMINI_BACKEND=vertex`, `GEMINI_MODEL`, `VERTEX_PROJECT_ID`, `VERTEX_LOCATION=global` rồi tạo lại backend. Luôn khai báo rõ dự án đích, độc lập với Firebase và dự án chứa VM. Công cụ `scripts.gemini_probe` chỉ dành cho Developer.
+
+### Áp dụng và khôi phục
+
+1. Đặt `STAGING_AI_PROVIDER=gemini` khi sẵn sàng và chạy lại workflow `Staging` của lần push mới nhất vào `dev`. Chỉ đổi biến trên GitHub chưa thay đổi container. Sau build, job truyền cấu hình đã chọn qua stdin của SSH. Từng release lưu `staging.env` với quyền 0600. Không in môi trường, `docker inspect` của container, kết quả `compose config` hay lưu thư mục release làm bằng chứng.
+2. Kiểm HTTPS `/health` trả 200 và `/api/ai/status` trả 401 nếu chưa đăng nhập. Sau đăng nhập đối chiếu `status=configured`, `gemini_backend`, model, giới hạn và SHA. Mở lại dự án đã lưu. Các bước này không gọi model và chưa xác nhận ADC, quyền, quota hay chi phí. Lần gọi thật cần được duyệt riêng. Dừng khi gặp lỗi 401/402/403/429, timeout hoặc phản hồi sai schema.
+3. Để quay lại, đặt `GEMINI_BACKEND=developer`, khôi phục model, giới hạn và tham chiếu `GEMINI_API_KEY` rồi triển khai lại. Để tắt AI, đặt `STAGING_AI_PROVIDER=disabled`, triển khai lại và xác nhận `status=disabled`. Nếu cần dừng Developer ngay, vô hiệu hóa khóa tại nguồn theo quy trình vận hành.
+4. Installer kiểm SHA và backend khi chuyển release. Nếu sai, nó thử quay về bản trước. [Rollback](#rollback) cũng khôi phục cấu hình cũ, vì vậy kiểm lại trạng thái sau đó. Release Gemini cũ chưa có nhãn được nhận diện là Developer.
+5. Khi đổi backend giữa lượt, tạo lượt mới hoặc khôi phục đúng cấu hình cũ để tiếp tục. Nếu prompt, model, giới hạn hoặc quy tắc ngôn ngữ đã thay đổi, khôi phục riêng backend có thể chưa đủ. Khi thấy `configuration_changed`, vẫn có thể đọc bản nháp cũ và bắt đầu lượt mới.
+
+### Biến và ngân sách
 
 | Variable | Giá trị thử | Giới hạn |
 | --- | --- | --- |
 | `STAGING_AI_PROVIDER` | `disabled` | `disabled` hoặc `gemini` |
+| `GEMINI_BACKEND` | `developer` | `developer` hoặc `vertex`, chỉ áp dụng khi chọn Gemini |
+| `VERTEX_LOCATION` | `global` | Chỉ cần cho Vertex, chưa hỗ trợ vùng khác |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Tên model đã kiểm |
 | `GEMINI_TIMEOUT_SECONDS` | 180 | 1–180, tôn trọng thời hạn ngắn hơn của bước |
 | `GEMINI_MAX_CALLS` | 1 | 1–32 lần gửi, gồm lần lỗi |

@@ -27,6 +27,17 @@ class PromptLoader:
     def variant(self) -> str:
         return self._variant or "default"
 
+    def writing_prompt(self, name: str, domain: DomainPlugin, language: str) -> str:
+        from app.application.bilingual_story import writing_instructions
+        from app.application.generated_language import bilingual_ai_enabled
+
+        if not bilingual_ai_enabled():
+            return self.load(name, domain)
+        if (name in {"story_mentor", "story_planner"} and name not in self._overrides
+                and self.variant == "ollama-qwen2.5-3b" and language == "English"):
+            name += "_en"
+        return writing_instructions(language, self.load(name, domain))
+
     def load(self, logical_name: str, domain: DomainPlugin) -> str:
         if logical_name in self._overrides:
             return self._overrides[logical_name]

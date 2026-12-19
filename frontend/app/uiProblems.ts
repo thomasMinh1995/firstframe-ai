@@ -60,23 +60,30 @@ const issues = {
   provider_not_configured: ["Chưa cấu hình Firstframe. Bạn vẫn có thể viết tay.", "Firstframe is not configured. You can still write manually."],
   provider_timeout: ["Firstframe phản hồi quá lâu. Hãy kiểm tra tiến trình trước khi thử lại.",
     "Firstframe timed out. Check progress before trying again."],
+  generated_language_mismatch: ["Phần mới viết khác ngôn ngữ sáng tác đã chọn. Bản trước vẫn được giữ.",
+    "New text was written in another language. Your previous work is preserved."],
   invalid_provider_response: ["Chưa nhận được phản hồi hợp lệ từ Firstframe.", "Firstframe did not return a valid response."],
   connection: ["Kết nối bị gián đoạn. Bản đang sửa vẫn được giữ. Hãy kiểm tra trạng thái trước khi thử lại.",
     "Connection interrupted. Your edits are preserved. Check the status before retrying."],
   request_failed: ["Chưa hoàn tất thao tác. Bản đang sửa vẫn được giữ.",
     "The operation did not finish. Your edits are preserved."],
 } as const;
-export type Problem = {code: keyof typeof issues; seconds?: number};
+export type Problem = {code: keyof typeof issues; seconds?: number; scene?: number};
 const byStatus: Partial<Record<number, Problem["code"]>> = {
   401:"sign_in_required",403:"access_denied",404:"not_found",409:"conflict",413:"request_too_large",
   422:"invalid_request",429:"rate_limited",502:"invalid_provider_response",503:"temporarily_unavailable",504:"provider_timeout",
 };
 
 export function apiProblem(status: number, data: unknown): Problem {
-  const body = data as {code?:unknown; detail?:{code?:unknown}; params?:{retry_after?:unknown}} | null;
+  const body = data as {code?:unknown; detail?:{code?:unknown}; params?:{retry_after?:unknown; scene?:unknown}} | null;
   const id = body?.code ?? body?.detail?.code;
   const code = typeof id === "string" && Object.hasOwn(issues, id) && !id.startsWith("duration_")
     ? id as Problem["code"] : byStatus[status] ?? "request_failed";
+  if (code === "generated_language_mismatch") {
+    const scene = body?.params?.scene;
+    return typeof scene === "number" && Number.isInteger(scene) && scene > 0 && scene <= 60
+      ? {code, scene} : {code};
+  }
   const seconds = body?.params?.retry_after;
   return typeof seconds === "number" && Number.isInteger(seconds) && seconds > 0 && seconds <= 999999
     ? {code, seconds} : {code};
@@ -89,6 +96,9 @@ export class UiError extends Error {
 export function problemText(problem: Problem, language: UiLanguage) {
   const {code, seconds} = problem;
   const message = issues[code][language === "en" ? 1 : 0];
+  if (code === "generated_language_mismatch" && problem.scene) {
+    return (language === "vi" ? "Cảnh " : "Scene ") + problem.scene + " · " + message;
+  }
   if (!seconds) return message;
   return message + (language === "vi" ? ` Thử lại sau ${seconds} giây.`
     : ` Try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`);

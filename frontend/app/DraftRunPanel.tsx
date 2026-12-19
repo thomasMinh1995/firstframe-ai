@@ -1,5 +1,5 @@
 "use client";
-import { formatUiTime } from "./language";
+import { formatUiTime, writingLanguageNames, responseLanguageLabels } from "./language";
 import { candidateCopy } from "./candidateCopy";
 import { UiError, problemOf, problemText, type Problem } from "./uiProblems";
 import { sourceCopy } from "./sourceCopy";
@@ -24,7 +24,7 @@ import {ScreenplaySceneText} from './ScreenplayText';
 import {guideCopy} from './guideCopy';
 
 export type DraftRunLookup = {projectId:string;status:'loading'|'ready'|'error';blocking:DraftRun|null;retry:()=>void};
-type Props={project:Project;opened:DraftRun|null;onStart:(existing?:DraftRun|null)=>Promise<void>;onLookup:(lookup:DraftRunLookup)=>void;onViewedRun?:(run:DraftRun)=>void;onAdopt:(run:DraftRun,revision:number,sceneId?:string|null)=>Promise<void>;registerFlush:(flush:()=>Promise<void>)=>()=>void};
+type Props={targetHint?:React.ReactNode;project:Project;opened:DraftRun|null;onStart:(existing?:DraftRun|null)=>Promise<void>;onLookup:(lookup:DraftRunLookup)=>void;onViewedRun?:(run:DraftRun)=>void;onAdopt:(run:DraftRun,revision:number,sceneId?:string|null)=>Promise<void>;registerFlush:(flush:()=>Promise<void>)=>()=>void};
 export function DraftRunPanel(props:Props){
   const candidateText = useLabels(candidateCopy);
  const language = useUiLanguage(), runText = useLabels(runCopy);
@@ -73,6 +73,12 @@ export function DraftRunPanel(props:Props){
  return <section id="draft-run" data-tour="draft-run" className="panel draft-run-panel" data-workspace-stage="draft-run" tabIndex={-1}>
    <h2>{candidateText("Tạo bản nháp")}</h2>
    {!activeRun&&<p>{candidateText("Một lượt tạo story plan, dàn cảnh và nội dung từng cảnh. Bản nháp Firstframe được giữ riêng để bạn đọc, sửa và chọn dùng. Phạm vi hiện tại tối đa 6 cảnh.")}</p>}
+   {activeRun && <p className="storage-note" data-writing-target="run">
+     {language === "en" ? "This draft" : "Bản nháp này"} · {activeRun.target_language
+       ? (language === "en" ? writingLanguageNames : responseLanguageLabels)[activeRun.target_language]
+       : language === "en" ? "Language unknown" : "Chưa xác định ngôn ngữ"}
+   </p>}
+   {!blocking && props.targetHint}
    {(!blocking||blocking.id!==active)&&<button type="button" disabled={!blocking&&!props.project.idea.trim()} onClick={()=>void props.onStart(blocking)}>{draftRunActionLabel(blocking,language)??candidateText("Tạo bản nháp mới")}</button>}
    {typeof list!=='string'&&<div role="alert">
      <p className="error">{problemText(list,language)}</p>
@@ -270,7 +276,7 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
          </div>
          {needsDecision&&<button type="button" aria-controls={decisionId} disabled={!edited?.analysis||working}
            onClick={openDecisions}>{candidateText("Tiếp tục làm rõ")}</button>}
-         {canResume&&!['outline_rejected','pending_turn','call_limit','unknown_result'].includes(run.continue_block_reason??'')&&<button type="button" disabled={working||!capabilities?.canContinue||!!state.error}
+         {canResume&&!['outline_rejected','pending_turn','call_limit','unknown_result','generated_language_mismatch'].includes(run.continue_block_reason??'')&&<button type="button" disabled={working||!capabilities?.canContinue||!!state.error}
            onClick={()=>void continueRun()}>{run.provider_rejection?candidateText("Thử lại bước bị từ chối")
              :run.continue_block_reason?candidateText("Tiếp tục"):candidateText("Tiếp tục bước chưa gửi")}</button>}
        </div>

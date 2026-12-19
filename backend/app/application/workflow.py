@@ -16,6 +16,10 @@ from app.application.ai_provider import (
     StructuredProvider,
     StructuredRequest,
 )
+from app.application.bilingual_story import check_analysis, checked_title, has_vietnamese_source, source_texts
+from app.application.bilingual_story import target_code
+from app.application.generated_language import bilingual_ai_enabled, check_generated
+from app.application.revision_review import INLINE_QUOTE
 from app.application.dataset import recording_provider
 from app.application.knowledge_loader import KnowledgeLoader
 from app.application.language import ResponseLanguage, resolve_response_language
@@ -312,7 +316,7 @@ class LLMReasoningLayer(ReasoningLayer):
         with progress_step("reasoning_context"):
             target_language = _target_response_language(idea)
             request = StructuredRequest(
-                instructions=self._prompt_loader.load("story_mentor", domain),
+                instructions=self._prompt_loader.writing_prompt("story_mentor", domain, target_language),
                 input_text=_idea_input(idea),
                 response_model=_ReasoningOutput,
                 stage="reasoning",
@@ -320,10 +324,13 @@ class LLMReasoningLayer(ReasoningLayer):
         result = self._provider.request_structured(request)
         with progress_step("reasoning_validation"):
             output = _expect_output(result.output, _ReasoningOutput)
+            creator = _creator_input(idea.text, idea.constraints, idea.clarifications)
+            if bilingual_ai_enabled():
+                check_analysis(output, target_language, source_texts(creator))
             return _LLMReasoningArtifact(
                 metadata=_metadata(idea.metadata.domain_id, "reasoning"),
                 source_idea_id=idea.metadata.artifact_id,
-                creator_context=_creator_input(idea.text, idea.constraints, idea.clarifications),
+                creator_context=creator,
                 notes=(
                     ReasoningNote(label="Original idea", content=idea.text),
                     ReasoningNote(label="Target response language", content=target_language),
@@ -353,6 +360,7 @@ class LLMPlanningLayer(PlanningLayer):
         from app.application.outline_cuts import authored_plan_sections
         from app.application.story_turns import GUIDANCE, SHARED_WORK, story_sections
 
+        language = _find_note(reasoning, "Target response language")
         author = _vietnamese_author(reasoning)
         locked_sections = authored_plan_sections(author) if author else {}
         duration = _planning_duration(reasoning)
@@ -387,7 +395,7 @@ class LLMPlanningLayer(PlanningLayer):
                     "For a solo scene, let the obstacle change how the person proceeds. Keep the author's "
                     "order and stop. A suggestion must not close an unanswered question."
                 )
-        instructions = self._prompt_loader.load("story_planner", domain)
+        instructions = self._prompt_loader.writing_prompt("story_planner", domain, language)
         if duration and locked_sections:
             instructions += SHARED_WORK
         result = self._provider.request_structured(
@@ -406,13 +414,18 @@ class LLMPlanningLayer(PlanningLayer):
         with progress_step("planning_structure"):
             output = _expect_output(result.output, _PlanningOutput)
             story_plan = output.story_plan
-            sections = tuple(_structured_plan_sections(story_plan))
-            if author:
+            sections = tuple(_structured_plan_sections(story_plan, language))
+            # Vietnamese cuts can inform an English request. Only assemble them verbatim in Vietnamese.
+            if author and _is_vietnamese_language(language):
                 sections = story_sections(sections, story_plan, author, locked_sections, duration)
+            title = story_plan.working_title.title
+            if bilingual_ai_enabled():
+                sources = source_texts(getattr(reasoning, "creator_context", ""))
+                title = checked_title(story_plan, sections, language, sources)
             context = None
             if getattr(reasoning, "review_initial", False):
                 context = review_context(
-                    {"title": story_plan.working_title.title, "logline": story_plan.logline.text,
+                    {"title": title, "logline": story_plan.logline.text,
                      "sections": [{"title": s.title, "content": s.content} for s in sections]},
                     None, json.loads(reasoning.creator_context),
                     _is_vietnamese_language(_find_note(reasoning, "Target response language")),
@@ -421,10 +434,10 @@ class LLMPlanningLayer(PlanningLayer):
             return _LLMPlanningArtifact(
                 metadata=_metadata(reasoning.metadata.domain_id, "planning"),
                 source_reasoning_id=reasoning.metadata.artifact_id,
-                title=story_plan.working_title.title,
+                title=title,
                 logline=story_plan.logline.text,
                 sections=sections,
-                target_response_language=_find_note(reasoning, "Target response language"),
+                target_response_language=language,
                 creator_context=getattr(reasoning, "creator_context", ""),
                 review_context=context,
             )
@@ -452,8 +465,10 @@ class LLMEvaluationLayer(EvaluationLayer):
         provider = self._provider.metadata
         ordered = (review_context is not None and _is_vietnamese_language(target_language)
                    and provider.provider == "ollama" and provider.model == "qwen3.5:9b-q4_K_M")
-        conflict = (conflicting_cut_review(review_context)
-                    if review_context is not None and _is_vietnamese_language(target_language) else None)
+        trial = bilingual_ai_enabled()
+        english = not _is_vietnamese_language(target_language)
+        conflict = (conflicting_cut_review(review_context, english=english)
+                    if review_context is not None and (trial or not english) else None)
         if conflict:
             with progress_step("evaluation"):
                 review = _RevisionReviewOutput(reviews=[conflict], passed=False)
@@ -464,7 +479,27 @@ class LLMEvaluationLayer(EvaluationLayer):
                 prompt_name = "card_review_compact_vi"
             else:
                 schema = _card_review_schema(review_context) if review_context is not None else _EvaluationOutput
-            instructions = self._prompt_loader.load(prompt_name, domain)
+            instructions = self._prompt_loader.writing_prompt(prompt_name, domain, target_language)
+            if trial and review_context is not None and not ordered:
+                instructions += (
+                    "\nRead actions in context. A paraphrase or a different language is not a contradiction. "
+                    "Keep author decisions fixed. Edit only the draft. Pick one main card and set related_card_id "
+                    "to null unless citing a distinct second card. "
+                    "Check two states. draft_comparison describes the cited text BEFORE the edit. "
+                    "For suggestion_comparison imagine applying just your proposed edit. Check the result "
+                    "AFTER it against each choice independently. Do not copy a draft mismatch into this field. "
+                    "Propose a minimal fix that resolves the violation without violating any other decision. "
+                    "Report any remaining conflict honestly. With no suggestion use not_applicable throughout."
+                    if english else
+                    "\nXét nghĩa trong ngữ cảnh. Không coi khác cách diễn đạt hay khác ngôn ngữ là mâu thuẫn. "
+                    "Chỉ sửa bản thảo, giữ lựa chọn tác giả. Đặt related_card_id là null trừ khi cần dẫn "
+                    "một thẻ thứ hai khác thẻ chính. "
+                    "Tách hai lần kiểm. draft_comparison xét bản gốc TRƯỚC khi sửa. "
+                    "Để điền suggestion_comparison, hình dung kết quả SAU khi chỉ áp dụng đúng đề xuất. "
+                    "Đối chiếu lại từng lựa chọn. Không chép mismatch của bản gốc sang phần này. "
+                    "Đề xuất sửa tối thiểu, khắc phục vi phạm và giữ các lựa chọn khác. Báo đúng nếu vẫn "
+                    "còn mâu thuẫn. Khi không có đề xuất, mọi suggestion_comparison đều là not_applicable."
+                )
             card_source = review_context is not None and provider.provider == "gemini"
             if ordered:
                 instructions = compact_review_prompt(instructions, review_context)
@@ -485,6 +520,21 @@ class LLMEvaluationLayer(EvaluationLayer):
                 validate_feedback_for_publication(review.reviews[0], review.decision_checks, review_context)
             else:
                 raise MalformedProviderResponseError("Card review is missing grounded decision checks.")
+            if trial:
+                if review_context is None:
+                    sources = [getattr(planning, "title", None), getattr(planning, "logline", None),
+                               *(section.content for section in planning.sections)]
+                    fields = {"strengths": output.strengths, "weaknesses": output.weaknesses,
+                              "suggestions": output.suggestions}
+                else:
+                    item = review.reviews[0]
+                    sources = [card["text"] for card in review_context["cards"]
+                               if card["id"] in {item.card_id, item.related_card_id}]
+                    # Both grounded paths have already checked every observation quote, including
+                    # an explicitly attributed constraint and excerpts spanning adjacent cards.
+                    fields = {"observation": [INLINE_QUOTE.sub(" ", item.observation)],
+                              "suggestions": [item.suggestion]}
+                _check_feedback(target_language, fields, sources)
         metadata = _metadata(planning.metadata.domain_id, "evaluation")
         return EvaluationArtifact(
             metadata=metadata,
@@ -774,9 +824,11 @@ def _story_language_header(target_language: str) -> str:
 
 def _idea_input(idea: IdeaArtifact) -> str:
     target_language = _target_response_language(idea)
+    domain = f"Domain ID: {idea.metadata.domain_id}\n\n"
+    header = _story_language_header(target_language)
+    order = header + domain if bilingual_ai_enabled() else domain + header
     return (
-        f"Domain ID: {idea.metadata.domain_id}\n\n"
-        f"{_story_language_header(target_language)}"
+        f"{order}"
         f"Creator brief (JSON data):\n"
         f"{_creator_input(idea.text, idea.constraints, idea.clarifications)}"
     )
@@ -794,7 +846,8 @@ def _planning_duration(reasoning):
 
 def _vietnamese_author(reasoning):
     author = getattr(reasoning, "creator_context", "")
-    if author and _is_vietnamese_language(_find_note(reasoning, "Target response language")):
+    if author and (has_vietnamese_source(author) if bilingual_ai_enabled()
+                   else _is_vietnamese_language(_find_note(reasoning, "Target response language"))):
         from app.api.schemas.projects import AuthorContext
         return AuthorContext(**json.loads(author), pending_questions=[])
 
@@ -805,6 +858,11 @@ def _reasoning_input(
 ) -> str:
     notes = "\n".join(f"- {note.label}: {note.content}" for note in reasoning.notes)
     questions = "\n".join(f"- {question}" for question in reasoning.open_questions)
+    if bilingual_ai_enabled():
+        # The creator JSON already contains every decision. Never replay answers as instructions.
+        notes = json.dumps([n.content for n in reasoning.notes if n.label == "Analysis summary"],
+                           ensure_ascii=False)
+        questions = json.dumps(list(reasoning.open_questions), ensure_ascii=False)
     target_language = _find_note(reasoning, "Target response language")
     context = (
         f"{_story_language_header(target_language)}"
@@ -824,7 +882,7 @@ def compact_qwen_planning_input(input_text: str) -> str:
     return context if separator else input_text
 
 
-def _structured_plan_sections(story_plan: _StructuredStoryPlanOutput) -> list[PlanSection]:
+def _structured_plan_sections(story_plan: _StructuredStoryPlanOutput, language="English") -> list[PlanSection]:
     section_specs = [
         (
             "Core idea",
@@ -864,7 +922,7 @@ def _structured_plan_sections(story_plan: _StructuredStoryPlanOutput) -> list[Pl
         (
             "Visual Style",
             "Capture the visual approach and recurring motifs.",
-            _visual_style_text(story_plan.visual_style),
+            _visual_style_text(story_plan.visual_style, language),
         ),
         (
             "Tone",
@@ -924,12 +982,14 @@ def _ending_text(ending: Ending) -> str:
     return ending.resolution
 
 
-def _visual_style_text(visual_style: VisualStyle) -> str:
+def _visual_style_text(visual_style: VisualStyle, language="English") -> str:
     details: list[str] = []
     if visual_style.description:
         details.append(visual_style.description)
     if visual_style.visual_motifs:
         details.append(", ".join(visual_style.visual_motifs))
+    if not details and bilingual_ai_enabled() and _is_vietnamese_language(language):
+        return "Dùng hình ảnh giản dị, rõ ràng để thể hiện cảm xúc."
     return " ".join(details) or "Use simple, readable visual choices that support the emotion."
 
 
@@ -964,6 +1024,15 @@ def _feedback_language_header(target_language: str) -> str:
         "quotations from the CURRENT draft in their original language. Newly invented examples "
         "are not quotations from the draft. Preserve JSON field names in English.\n\n"
     )
+
+
+def _check_feedback(language, fields, sources):
+    # A new line of dialogue can be embedded in a much longer instruction.
+    # Only verbatim excerpts from the cited draft can be ignored.
+    samples = [m.group(m.lastindex) for group in fields.values() for text in group
+               for m in INLINE_QUOTE.finditer(text)
+               if not any(source and m.group(m.lastindex) in source for source in sources)]
+    check_generated(target_code(language), "evaluation", {**fields, "example": samples}, sources=sources)
 
 
 def _evaluation_input(planning: PlanningArtifact, rubric: object, *, card_source: bool = False) -> str:

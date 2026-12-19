@@ -8,7 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.application.ai_provider import MalformedProviderResponseError
+from app.application.review_failure import ReviewEvidenceError
 from app.application.review_opposition import FINAL_QUOTE, contains, normalized
 from app.core.artifacts import RevisionNote, RevisionTarget
 
@@ -184,37 +184,39 @@ def validate_decision_checks(reviews: list[CardReview], checks: list[DecisionChe
     choices = {d["id"]: d["text"] for d in context["decisions"]}
     expected = set(choices)
     if len(reviews) != 1 or len(checks) != len(expected) or {c.decision_id for c in checks} != expected:
-        raise MalformedProviderResponseError("Card review did not check each author decision exactly once.")
+        raise ReviewEvidenceError("invalid_decision", "Card review did not check each author decision exactly once.")
     review = reviews[0]
     scope = set(review_card_ids(context)) & {card["id"] for card in context["cards"]}
     for check in checks:
-        if (not set(check.card_ids).issubset(scope)
-                or check.draft_comparison == "mismatch" and not check.card_ids
-                or review.suggestion.strip() and check.suggestion_comparison in {"mismatch", "uncertain"}
+        if not set(check.card_ids).issubset(scope):
+            raise ReviewEvidenceError("invalid_card", "Decision check has invalid evidence or an unsafe suggestion.")
+        if check.draft_comparison == "mismatch" and not check.card_ids:
+            raise ReviewEvidenceError("invalid_decision", "Decision check has invalid evidence or an unsafe suggestion.")
+        if (review.suggestion.strip() and check.suggestion_comparison in {"mismatch", "uncertain"}
                 or not review.suggestion.strip() and check.suggestion_comparison != "not_applicable"):
-            raise MalformedProviderResponseError("Decision check has invalid evidence or an unsafe suggestion.")
+            raise ReviewEvidenceError("unsafe_suggestion", "Decision check has invalid evidence or an unsafe suggestion.")
         if isinstance(check, GroundedDecisionCheck):
             if (check.draft_quote and not _quote_matches_cards(check.draft_quote, set(check.card_ids), context)
                     or not check.draft_quote and check.draft_comparison in {"aligned", "mismatch"}):
-                raise MalformedProviderResponseError("Decision check does not quote its cited draft evidence.")
+                raise ReviewEvidenceError("invalid_quote", "Decision check does not quote its cited draft evidence.")
             if check.draft_comparison == "aligned" and any(
                 _explicit_disclosure(choices[check.decision_id], card["text"]) for card in context["cards"]
                 if card["id"] in check.card_ids
             ):
-                raise MalformedProviderResponseError("A spoken disclosure contradicts the cited decision.")
+                raise ReviewEvidenceError("invalid_decision", "A spoken disclosure contradicts the cited decision.")
     selected = next((c for c in checks if c.decision_id == review.decision_id), None)
     if selected is None or selected.draft_comparison == "not_applicable":
-        raise MalformedProviderResponseError("Card review cites an unchecked or unrelated decision.")
+        raise ReviewEvidenceError("invalid_decision", "Card review cites an unchecked or unrelated decision.")
     if (require_target_quote and isinstance(selected, GroundedDecisionCheck) and selected.draft_quote
             and not _quote_matches_cards(selected.draft_quote, set(selected.card_ids), context, review.card_id)):
-        raise MalformedProviderResponseError("Card review quote does not touch its main target.")
+        raise ReviewEvidenceError("invalid_quote", "Card review quote does not touch its main target.")
     mismatches = {c.decision_id for c in checks if c.draft_comparison == "mismatch"}
     cited_evidence = set(selected.card_ids).intersection((review.card_id, review.related_card_id))
     if mismatches and (review.comparison != "mismatch" or review.decision_id not in mismatches or not cited_evidence):
-        raise MalformedProviderResponseError("Card review skipped a decision violation.")
+        raise ReviewEvidenceError("invalid_decision", "Card review skipped a decision violation.")
     if review.comparison == "aligned" and (not cited_evidence or selected.draft_comparison != "aligned"
             or any(c.draft_comparison == "uncertain" for c in checks)):
-        raise MalformedProviderResponseError("Card review contradicts its decision checks.")
+        raise ReviewEvidenceError("invalid_decision", "Card review contradicts its decision checks.")
 
 
 def _forces_dialogue(suggestion: str, context: dict) -> bool:
@@ -317,25 +319,26 @@ def validate_feedback_for_publication(review: CardReview, checks: list[GroundedD
         if _quote_matches_cards(quote, cited, context):
             grounded = True
             continue
-        attributed = re.search(r"\b(?:theo|với) giới hạn\s*$", review.observation[:match.start()], re.I)
+        attributed = re.search(r"\b(?:(?:theo|với) giới hạn|(?:following|with|under) the constraint)\s*$",
+                               review.observation[:match.start()], re.I)
         if not (grounded and attributed and quote == constraint):
-            raise MalformedProviderResponseError("Card review observation quotes text outside its cited draft.")
+            raise ReviewEvidenceError("invalid_quote", "Card review observation quotes text outside its cited draft.")
 
     if _extends_final_cut(review, context):
-        raise MalformedProviderResponseError("A suggestion would add a beat after the author’s final cut.")
+        raise ReviewEvidenceError("unsafe_suggestion", "A suggestion would add a beat after the author’s final cut.")
     if review.suggestion and _forces_dialogue(review.suggestion, context):
-        raise MalformedProviderResponseError("A suggestion cannot require speech against the author's choice.")
+        raise ReviewEvidenceError("unsafe_suggestion", "A suggestion cannot require speech against the author's choice.")
     if review.comparison == "uncertain" and review.suggestion and not review.suggestion.endswith("?"):
-        raise MalformedProviderResponseError("Uncertain feedback may ask the author a question.")
+        raise ReviewEvidenceError("unsafe_suggestion", "Uncertain feedback may ask the author a question.")
     if review.comparison != "mismatch":
         return
 
     selected = next(check for check in checks if check.decision_id == review.decision_id)
     if _needs_voiced_evidence(review, selected, context) and not _quote_matches_cards(
             selected.draft_quote, set(selected.card_ids), context, review.card_id, voiced=True):
-        raise MalformedProviderResponseError("An address mismatch requires speech on the cited target card.")
+        raise ReviewEvidenceError("invalid_quote", "An address mismatch requires speech on the cited target card.")
     if selected.suggestion_comparison != "aligned":
-        raise MalformedProviderResponseError("Card review did not verify the suggestion against the cited violation.")
+        raise ReviewEvidenceError("unsafe_suggestion", "Card review did not verify the suggestion against the cited violation.")
     if selected.draft_comparison == "mismatch":
         return
 
@@ -343,7 +346,7 @@ def validate_feedback_for_publication(review: CardReview, checks: list[GroundedD
     if selected.draft_comparison != "aligned" or not any(
         {left, right} == cited for left, right in zip(story_order, story_order[1:])
     ):
-        raise MalformedProviderResponseError("A weakness needs a confirmed violation or an adjacent continuity pair.")
+        raise ReviewEvidenceError("invalid_decision", "A weakness needs a confirmed violation or an adjacent continuity pair.")
 
 
 def card_spans(text: str) -> list[tuple[int, int]]:
@@ -435,12 +438,14 @@ def feedback_messages(reviews: list[CardReview], context: dict) -> tuple[list[st
     decisions = {decision["id"]: decision for decision in context["decisions"]}
     strengths, weaknesses, suggestions, clarifications = [], [], [], []
     for review in reviews:
-        if (review.card_id not in cards or review.decision_id not in decisions
-                or review.related_card_id is not None and review.related_card_id not in cards
-                or review.related_card_id == review.card_id
-                or review.comparison == "aligned" and review.suggestion.strip()
+        if (review.card_id not in cards or review.related_card_id == review.card_id
+                or review.related_card_id is not None and review.related_card_id not in cards):
+            raise ReviewEvidenceError("invalid_card", "Card review contains an invalid anchor or missing next step.")
+        if review.decision_id not in decisions:
+            raise ReviewEvidenceError("invalid_decision", "Card review contains an invalid anchor or missing next step.")
+        if (review.comparison == "aligned" and review.suggestion.strip()
                 or review.comparison == "mismatch" and not review.suggestion.strip()):
-            raise MalformedProviderResponseError("Card review contains an invalid anchor or missing next step.")
+            raise ReviewEvidenceError("unsafe_suggestion", "Card review contains an invalid anchor or missing next step.")
         card, decision = cards[review.card_id], decisions[review.decision_id]
         anchor = f'{card["label"]}: “{card["text"]}”'
         if review.related_card_id:
@@ -458,12 +463,12 @@ def feedback_messages(reviews: list[CardReview], context: dict) -> tuple[list[st
             suggestions.append(f'{card["label"]} — {review.suggestion}')
     focus = set(context["focus_card_ids"])
     if focus and not focus.intersection((reviews[0].card_id, reviews[0].related_card_id)):
-        raise MalformedProviderResponseError("Card review did not examine any edited card.")
+        raise ReviewEvidenceError("invalid_card", "Card review did not examine any edited card.")
     neighbors = context.get("neighbor_checks", [])
     if neighbors and not any({"card_id": review.card_id, "related_card_id": review.related_card_id} in neighbors
                             or {"card_id": review.related_card_id, "related_card_id": review.card_id} in neighbors
                             for review in reviews):
-        raise MalformedProviderResponseError("Card review skipped continuity with neighboring cards.")
+        raise ReviewEvidenceError("invalid_card", "Card review skipped continuity with neighboring cards.")
     return strengths, weaknesses, suggestions, clarifications
 
 

@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.application.language import WritingLanguage
+
 ItemStatus = Literal[
     "pending", "running", "needs_input", "completed", "warning", "failed",
     "interrupted", "cancelled", "skipped", "unknown",
@@ -30,7 +32,7 @@ class WorkflowItem(BaseModel):
     finished_at: str | None = None
     result: ArtifactRef | None = None
     error_code: Literal[
-        "provider_error", "unknown_result", "restart", "review_unavailable",
+        "generated_language_mismatch", "provider_error", "unknown_result", "restart", "review_unavailable",
         "cancelled", "candidate_incomplete", "not_run", "outline_rejected",
     ] | None = None
     children: list["WorkflowItem"] = Field(default_factory=list, max_length=6)
@@ -41,6 +43,7 @@ class DraftRunResponse(BaseModel):
     model_config = ConfigDict(extra="ignore")
     id: str
     project_id: str
+    target_language: WritingLanguage | None = Field(default=None, exclude_if=lambda v: v is None)
     source_revision: int = Field(ge=0)
     created_at: str | None = None
     updated_at: str | None = None
@@ -55,8 +58,11 @@ class DraftRunResponse(BaseModel):
     total_scenes: int = Field(ge=0)
     error: str | None
     review_error: str | None
-    review_error_code: Literal["invalid_anchor", "incomplete"] | None = None
-    error_code: Literal["rate_limited", "unavailable", "outline_rejected", "source_conflict", "generation_failed"] | None = None
+    review_error_code: Literal["invalid_anchor", "incomplete", "generated_language_mismatch"] | None = None
+    error_code: Literal[
+        "rate_limited", "unavailable", "outline_rejected", "source_conflict", "generation_failed",
+        "generated_language_mismatch",
+    ] | None = None
     adopted_revision: int | None
     progress_version: Literal[0, 1]
     progress_revision: int = Field(ge=0)
@@ -64,7 +70,7 @@ class DraftRunResponse(BaseModel):
     can_continue: bool
     provider_rejection: Literal["unavailable", "rate_limited"] | None = None
     continue_block_reason: Literal[
-        "adopted", "cancelled", "not_resumable", "provider_unavailable",
+        "adopted", "cancelled", "not_resumable", "provider_unavailable", "generated_language_mismatch",
         "configuration_changed", "unknown_result", "candidate_edited", "call_limit", "outline_rejected", "pending_turn",
     ] | None
     continue_block_message: str | None

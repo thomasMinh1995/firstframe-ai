@@ -1,6 +1,7 @@
 export const operationCopy = {
   "Đang mở dự án…": "Opening project…",
   "Đang mở trang…": "Opening page…",
+  "Đang mở lượt nháp đã lưu…": "Opening saved draft run…",
   "Đang giữ nguồn và khởi động tạo bản nháp…": "Saving source and starting draft…",
   "Đã mở lượt đang có theo nguồn đã giữ. Ý tưởng, tiến độ và bản đang viết vẫn được giữ; chưa gửi yêu cầu mới đến Firstframe.": "Opened the existing run with its saved source. Your current idea and draft are unchanged.",
   "Đang kiểm tra ảnh kịch bản đã lưu…": "Checking saved screenplay images…",

@@ -1,5 +1,5 @@
 import { authenticatedFetch } from "./authRequest";
-import type { ResponseLanguage } from "./language";
+import { validTarget, type WritingLanguage, type ResponseLanguage } from "./language";
 
 export type AnalysisNote = {
   label: string;
@@ -27,18 +27,22 @@ export type RevisionNote = {
 };
 
 export type GenerateResponse = {
+  target_language?: WritingLanguage;
   analysis: {
+    target_language?: WritingLanguage;
     summary: string;
     notes: AnalysisNote[];
     missing_information: string[];
     ai_suggestions?: string[];
   };
   story_plan: {
+    target_language?: WritingLanguage;
     title: string | null;
     logline: string | null;
     sections: StoryPlanSection[];
   };
   evaluation: {
+    target_language?: WritingLanguage;
     passed: boolean | null;
     rubric_scores: Record<string, number>;
     findings: EvaluationFinding[];
@@ -94,6 +98,8 @@ function isGenerateResponse(value: unknown): value is GenerateResponse {
   const evaluation = value.evaluation;
 
   return (
+    validTarget(value.target_language) &&
+    [analysis, storyPlan, evaluation].every(part => isRecord(part) && part.target_language === value.target_language) &&
     isRecord(analysis) &&
     typeof analysis.summary === "string" &&
     Array.isArray(analysis.notes) &&

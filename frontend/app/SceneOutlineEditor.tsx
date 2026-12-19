@@ -26,7 +26,8 @@ type StaticLabel = Exclude<keyof typeof outlineCopy, `${string}{${number}}${stri
 const tabs: [Tab, StaticLabel][] = [["content", "Nội dung"], ["staging", "Dàn cảnh"], ["sketch", "Phác hình"]];
 const groups = stagingGroups;
 
-export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, onChange, onStart, onPrepare, onSave, onSuggest, onInspect, onDiscard, onPreviewChange, canUseProposal, onStagingEdit, onDiscardIdea, onSketch, onSketchDecision, sourceTarget, onReturnToScreenplay, onOpenSource }: {
+export function SceneOutlineEditor({targetHint, project, saved, dirty, sourceDirty, error, onChange, onStart, onPrepare, onSave, onSuggest, onInspect, onDiscard, onPreviewChange, canUseProposal, onStagingEdit, onDiscardIdea, onSketch, onSketchDecision, sourceTarget, onReturnToScreenplay, onOpenSource }: {
+  targetHint?: React.ReactNode;
   project: Project; saved: Project; dirty: boolean; sourceDirty: boolean;
   sourceTarget: OutlineSourceTarget | null; onReturnToScreenplay?: () => void;
   onOpenSource: (target: ScreenplaySourceTarget) => void;
@@ -242,6 +243,7 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
         <IntentDetails context={outline.source.context} />
         {outline.source.draft.sections.map((s, i) => <div key={i}><h4>{s.title}</h4><p className="preserve-lines">{s.content}</p></div>)}
       </details>
+      {targetHint}
       <SceneSuggestions project={project} dirty={dirty} onSuggest={onSuggest} onInspect={onInspect} onDiscard={onDiscard}
         onPreviewChange={onPreviewChange} canUse={canUseProposal}
         onKeepManual={() => { onChange(outline, null, null); setUndo(null);
@@ -279,6 +281,7 @@ export function SceneOutlineEditor({ project, saved, dirty, sourceDirty, error, 
           {key === "staging" && <><SceneHint title={outlineText("Kể cảnh này bằng hình ảnh")}>{outlineText("Không cần điền thuật ngữ điện ảnh. Hai câu hỏi dưới đây đều tùy chọn; FirstFrame dựa vào cảnh và ý đồ đã lưu để gợi ý, bạn tự quyết định.")}</SceneHint>
             {fields("viewer_intent", outlineText("Bạn muốn người xem cảm nhận điều gì? · tùy chọn"))}
             {fields("keep_or_avoid", outlineText("Có chi tiết nào muốn giữ hoặc tránh? · tùy chọn"))}
+            {targetHint}
             <SceneStagingSuggestions project={project} scene={selectedScene} canUse={canUseProposal}
               onSuggest={onSuggest} onInspect={onInspect} onEdit={onStagingEdit} onDiscard={onDiscardIdea} onDiscardBatch={onDiscard}
               onUse={(use, field) => {

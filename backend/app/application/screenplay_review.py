@@ -15,11 +15,14 @@ from app.application.ai_provider import (
     StructuredProvider,
     StructuredRequest,
 )
+from app.application.bilingual_story import target_code
+from app.application.bilingual_continuity import constraint_conflict, scene_rules
+from app.application.generated_language import bilingual_ai_enabled, check_generated
 from app.application.language import resolve_response_language
 from app.application.progress import progress_step
 from app.application.screenplay_context import check_context_budget
 from app.application.review_opposition import literal_opposition
-from app.application.scene_review_batches import VERSION, BlockCraftReview, checked_results, scene_batches
+from app.application.scene_review_batches import VERSION, BlockCraftReview, checked_results, review_prompt, scene_batches
 
 PROMPT_VERSION = "screenplay-review-v8-block-relations"
 PROMPT = (
@@ -230,27 +233,28 @@ def review_scene(review: ScreenplayReview, provider: StructuredProvider) -> Scre
                     "block_kind": block.kind if block else None,
                 }
             )
-    language = resolve_response_language(context.context.idea, context.response_language)
+    language = resolve_response_language(context.context.idea, review.target_language or context.response_language)
     authors = {a: quotes[a] for a, s in sources.items() if s.category == "author_choice"}
     targets = [
         s for s in model_sources if s["is_target"] and s["field"] == "text" and s["text"].strip()
     ]
+    number = next(i for i, s in enumerate(review.source_screenplay.scenes, 1) if s.id == review.target_scene_id)
     data = {"response_language": language, "author_request": review.instructions}
     targets = [{**t, "speaker": blocks[sources[t["id"]].block_id].speaker} for t in targets]
     if gemini:
         if not targets:
             raise MalformedProviderResponseError("No screenplay excerpts to review.")
-        number = next(i for i, s in enumerate(review.source_screenplay.scenes, 1) if s.id == review.target_scene_id)
         groups = scene_batches(targets, number, data, provider)
     else:
         # Preserve the original preflight and wire format for single-passage models.
-        instructions = PROMPT.read_text(encoding="utf-8")
+        instructions = review_prompt(language, PROMPT.read_text(encoding="utf-8"))
 
         def individual(payload):
             return StructuredRequest(instructions, json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
                                      BlockCraftReview, stage="screenplay_review")
 
-        check_context_budget(individual({"sources": model_sources}), provider)
+        preflight = {**(data if bilingual_ai_enabled() else {}), "sources": model_sources}
+        check_context_budget(individual(preflight), provider)
         groups = [([t], individual({**data, "sources": [t]}), None) for t in targets]
     target_scene = next(
         s for s in review.source_screenplay.scenes if s.id == review.target_scene_id
@@ -260,6 +264,20 @@ def review_scene(review: ScreenplayReview, provider: StructuredProvider) -> Scre
         for s in review.source_screenplay.source_outline.scenes
         if s.id == target_scene.source_scene_id
     )
+    trial = bilingual_ai_enabled()
+
+    def conflicts_with_author(alias, target, block):
+        author = sources[alias]
+        rule, passage = quotes[alias], target["text"]
+        if trial and block.kind == "action" and author.id.startswith("intent:constraint:"):
+            # Read complete clauses scoped to this scene. Keep the original excerpt as evidence.
+            if author.text == rule and block.text == passage:
+                if constraint_conflict(rule, passage, source_scene, number - 1):
+                    return True
+                rule = ". ".join(scene_rules([rule], number - 1))
+                passage = ". ".join(scene_rules([passage], number - 1))
+        return literal_opposition(rule, passage, block, source_scene.characters)
+
     conflicts, craft = [], []
     actual_model = None
     for group, template, rows in groups:
@@ -282,7 +300,7 @@ def review_scene(review: ScreenplayReview, provider: StructuredProvider) -> Scre
                 candidates = [
                     a
                     for a in authors
-                    if literal_opposition(quotes[a], target["text"], block, source_scene.characters)
+                    if conflicts_with_author(a, target, block)
                 ]
                 if candidates:
                     author = min(
@@ -298,6 +316,9 @@ def review_scene(review: ScreenplayReview, provider: StructuredProvider) -> Scre
         if any(not quotes[a].strip() or quotes[a] not in sources[a].text for a in aliases):
             raise MalformedProviderResponseError("Review evidence does not match snapshot")
         observation, impact = PRESENTATION[language][issue]
+        if trial:
+            check_generated(target_code(language), "screenplay_review",
+                            {"observation": [observation], "impact": [impact]}, scene=number)
         notes.append(
             SavedReviewNote(
                 id=str(uuid4()),

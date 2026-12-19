@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, create_model
 from app.api.schemas.provenance import TextProvenance
 from app.api.schemas.screenplays import SceneWritingResult
 from app.application.ai_provider import StructuredRequest
+from app.application.generated_language import bilingual_ai_enabled, classify, QUOTES
 from app.application.screenplay_context import UNANSWERED_QUESTIONS_RULE
 from app.application.provenance import draft_fields, scene_fields
 from app.application.language import detect_response_language, resolve_response_language
@@ -297,7 +298,7 @@ def can_compose(proposal, language=None, *, preserve_actions=False):
     if pair and proposal.instructions.strip():
         return False  # A scene-specific refinement needs the full writer's scope handling.
     if pair:
-        lang = language or resolve_response_language(script.source_outline.source.context.idea, script.source_outline.source.response_language)
+        lang = language or resolve_response_language(script.source_outline.source.context.idea, proposal.target_language or script.source_outline.source.response_language)
         if not reaction_options(proposal, pair, lang):
             return False
     if not pair and any(re.search(
@@ -408,6 +409,17 @@ def fixed_beats(proposal):
     return sequence[index], True
 
 
+def translation_numbers(beats, language):
+    """Keep uncertain fragments intact. Request only identifiable foreign beats, in order."""
+    numbers = []
+    for i, beat in enumerate(beats, 1):
+        text = QUOTES.sub(" ", beat)
+        signal = {"en": "English", "vi": "Vietnamese"}.get(classify(text)) or detect_response_language(text)
+        if signal and signal != language:
+            numbers.append(i)
+    return numbers
+
+
 def composition_request(proposal, language, *, preserve_actions=False):
     script = proposal.source_screenplay
     outline = script.source_outline
@@ -428,6 +440,9 @@ def composition_request(proposal, language, *, preserve_actions=False):
     speakers = pair or (cast_names([source]) if preserve_actions else [])
     voices = speaker_voices(proposal, speakers)
     addresses = speaker_addresses(proposal, speakers, voices, use_role_defaults=bool(pair)) if len(speakers) == 2 else {}
+    trial = bilingual_ai_enabled()
+    if trial and language == "English":
+        voices, addresses = {}, {}
     reactions = reaction_options(proposal, pair, language) if pair else {}
     if pair:
         if not reactions:
@@ -466,8 +481,13 @@ def composition_request(proposal, language, *, preserve_actions=False):
     heading = (f'SCENE {index+1}' if language == 'English' else f'CẢNH {index+1}' if reconciled
                else script.scenes[index].heading.strip() or source.title.strip() or f'CẢNH {index+1}')
     heading_type = Literal[heading]
-    translate_actions = language == 'English' and detect_response_language(' '.join(beats)) != 'English'
-    translation_count = len(beats) if translate_actions else 0
+    if trial:
+        numbers = translation_numbers(beats, language)
+        translate_actions = bool(numbers)
+        translation_count = len(numbers)
+    else:
+        translate_actions = language == 'English' and detect_response_language(' '.join(beats)) != 'English'
+        translation_count = len(beats) if translate_actions else 0
     result_model = create_model('QwenSceneComposition', __base__=SceneComposition,
         heading=(heading_type, ...), translations=(list[Annotated[str, Field(min_length=1, max_length=10000)]],
             Field(min_length=translation_count, max_length=translation_count)),
@@ -500,6 +520,14 @@ def composition_request(proposal, language, *, preserve_actions=False):
         'already_completed_actions':[b.text for s in script.scenes[:index] for b in s.blocks if b.kind == 'action'],
         'author_request':proposal.instructions}
     instructions = PROMPT.read_text(encoding='utf-8')
+    if trial:
+        data["translate_beat_numbers"] = numbers
+        instructions = instructions.replace(
+            "translate each beat to English once, preserving meaning and names.",
+            "translate only the beats listed in translate_beat_numbers into response_language once each, "
+            "preserving meaning and names in the listed order (1 means the first beat). "
+            "Return no translation for any other beat.",
+        )
     if language == 'English':
         instructions = instructions.split('Vietnamese dialogue:')[0] + 'Use English for every translation and dialogue line. Preserve actual proper names; translate unnamed role labels.'
     if translate_actions:
@@ -564,7 +592,12 @@ def dialogue_problem(turn, source, action_sentences, optional):
 
 
 def render_composition(output, beats, language, source=None):
-    actions = output.translations if language == 'English' and (source is None or source['translate_actions']) else beats
+    if source is not None and "translate_beat_numbers" in source:
+        actions = list(beats)
+        for number, translated in zip(source["translate_beat_numbers"], output.translations, strict=True):
+            actions[number - 1] = translated
+    else:
+        actions = output.translations if language == 'English' and (source is None or source['translate_actions']) else beats
     turns = list(output.dialogue.model_dump().values()) if isinstance(output.dialogue, BaseModel) else [t.model_dump() for t in output.dialogue]
     for turn in turns:
         if 'intent' in turn:

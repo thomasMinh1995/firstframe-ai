@@ -3,6 +3,8 @@ const { chromium } = require('playwright');
 const { test } = require('node:test');
 const { setup, project, analysis, draft, fullProject } = require('./onboarding.browser.cjs');
 
+const { fruit, partial, assertUncovered, checkOpenRun } = require('./guide-draft-run-browser-helpers.cjs');
+
 const titles = ['Dự án mới', 'Chất liệu', 'Làm rõ', 'Story plan', 'Dàn cảnh', 'Viết & sửa', 'Lưu'];
 
 async function check(browser, width) {
@@ -114,13 +116,6 @@ async function checkClarificationPractice(browser, width) {
   }
 }
 
-const fruit = { ...project('fruit'), title: 'Vải đầu mùa', idea: 'Mẹ nhắc muốn ăn vải đầu mùa. Huy đạp xe đi mua.' };
-const partial = {
-  id: 'run', project_id: fruit.id, status: 'partial', step: 'plan', source_revision: 0,
-  candidate_revision: 1, completed_scenes: 0, total_scenes: 0, sending: false, cancel_requested: false,
-  error: null, review_error: null, adopted_revision: null,
-};
-
 async function waitForStep(page, number) {
   const dialog = page.getByRole('dialog');
   await dialog.getByText(`Bước ${number}/7`, {exact: true}).waitFor();
@@ -170,16 +165,6 @@ async function checkIdea(browser, data, label, draftRun) {
     assert.deepEqual(mock.projects, [data]);
     assert.ok(mock.calls.every(c => c.method === 'GET'));
   } finally { await close(); }
-}
-
-async function assertUncovered(locator, name) {
-  const box = await locator.evaluate(el => {
-    const {left, right, top, bottom} = el.getBoundingClientRect();
-    const clear = [top + 3, (top + bottom) / 2, bottom - 3].every(y =>
-      [0.1, 0.3, 0.5, 0.7, 0.9].every(x => el.contains(document.elementFromPoint(left + (right - left) * x, y))));
-    return {top, bottom, visible: clear && left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight};
-  });
-  assert.ok(box.visible, name + ' bị che hoặc ngoài màn hình ' + JSON.stringify(box));
 }
 
 async function practiceViewport(browser, width, height, step, unfinished = step === 2) {
@@ -344,9 +329,10 @@ async function checkRetry(browser, step) {
   } finally { release(); await close(); }
 }
 
-async function checkSave(browser, width, height, wideLabel = false) {
+async function checkSave(browser, width, height, {wideLabel = false, largeText = false} = {}) {
   const {page, close, mock} = await setup(browser, {projects: [fullProject('fruit')], viewport: {width, height}});
   try {
+    if (largeText) await page.addStyleTag({content: 'html { font-size: 200%; }'});
     if (wideLabel) await page.addStyleTag({content: '.project-switcher > summary { letter-spacing: .12em; }'});
     const button = name => page.getByRole('button', {name, exact: true});
     await button('Hướng dẫn sử dụng').press('Enter');
@@ -371,6 +357,27 @@ async function checkSave(browser, width, height, wideLabel = false) {
       assert.ok(r.x >= light.x && r.y >= light.y && r.x + r.width <= light.x + light.width && r.y + r.height <= light.y + light.height);
       assert.ok(r.y + r.height <= card.y || r.y >= card.y + card.height || r.x + r.width <= card.x || r.x >= card.x + card.width);
     }
+    if (height >= 568) {
+      for (const name of ['Hoàn tất hướng dẫn', 'Trước', 'Bỏ qua hướng dẫn']) {
+        await assertUncovered(button(name), name);
+      }
+    }
+    if (largeText) {
+      // Chrome can reach the last pixel before it accepts the next scroll key.
+      await page.locator('.tour-body').evaluate(body => {
+        window.tourScrollEnded = false;
+        body.addEventListener('scrollend', () => { window.tourScrollEnded = true; }, {once: true});
+      });
+      await page.keyboard.press('End');
+      await page.waitForFunction(() => {
+        const body = document.querySelector('.tour-body');
+        return window.tourScrollEnded && body.scrollTop > 0 && body.scrollTop + body.clientHeight >= body.scrollHeight - 1;
+      });
+      await assertUncovered(button('Khám phá dàn cảnh'), 'Cuối phần hướng dẫn');
+      await page.keyboard.press('Home');
+      await page.waitForFunction(() => document.querySelector('.tour-body').scrollTop === 0);
+      await assertUncovered(page.locator('#tour-title'), 'Tiêu đề sau khi đọc');
+    }
     await tabAndActivate(page, 'Hoàn tất hướng dẫn');
     await page.waitForFunction(() => document.activeElement?.id === 'save-status');
     assert.ok(mock.calls.every(c => c.method === 'GET'));
@@ -384,6 +391,14 @@ test('Tour 7 bước', async t => {
       await t.test(`Thực hành lượt dở ${w}×${h}`, () => practiceViewport(browser, w, h, 2));
       await t.test(`Lời nhắc tạo khung ${w}×${h}`, () => practiceViewport(browser, w, h, 3));
     }
+    for (const [w, h] of [[320,568], [390,844], [1470,780], [320,260], [568,320]]) {
+      await t.test(`Tiếp tục tour sau khi mở lượt dở ${w}×${h}`, () => checkOpenRun(browser, w, h));
+    }
+    for (const [w,h] of [[568,320], [640,360], [667,375], [844,390]]) {
+      await t.test(`Xoay sau khi mở lượt dở ${w}×${h}`, () => checkOpenRun(browser, w, h, {rotate: true}));
+    }
+    await t.test('Xoay với cuộn tự động của Chrome mobile', () => checkOpenRun(browser, 568, 320, {rotate: true, mobile: true}));
+    await t.test('Thông báo mở lượt nháp ngoài tour', () => checkOpenRun(browser, 390, 844, {direct: true}));
     await t.test('Ô nhập ý tưởng trên màn hình thấp', () => practiceViewport(browser, 320, 260, 2, false));
     await t.test('Bot cập nhật khi tải xong mà không cần mở lại', () => checkRunLookup(browser, 'ready'));
     await t.test('Bot đợi lượt nháp và bỏ phản hồi từ dự án cũ', () => checkRunLookup(browser, 'switch'));
@@ -395,10 +410,11 @@ test('Tour 7 bước', async t => {
     await t.test('Lượt dở sau khi làm rõ', () => checkIdea(browser, {...fruit, analysis: analysis()}, 'Mở lượt tự động đang có', partial));
     await t.test('Chờ tạo khung và tải lại', () => checkWaiting(browser));
     for (const step of [2, 3]) await t.test(`Chờ, lỗi và thử lại ở bước ${step}`, () => checkRetry(browser, step));
-    for (const [w,h] of [[1470,780], [390,844], [320,640], [320,260]]) {
+    for (const [w,h] of [[1470,780], [390,844], [320,640], [320,568], [320,260]]) {
       await t.test(`Thanh lưu ${w}×${h}`, () => checkSave(browser, w, h));
     }
-    await t.test('Thanh lưu xuống dòng ở 320×260', () => checkSave(browser, 320, 260, true));
+    await t.test('Thanh lưu xuống dòng ở 320×260', () => checkSave(browser, 320, 260, {wideLabel: true}));
+    await t.test('Nút cuối tour với chữ 200% ở 320×568', () => checkSave(browser, 320, 568, {largeText: true}));
     for (const width of [320, 390, 1280, 1440]) {
       await t.test(`Đủ 7 bước ${width}`, () => check(browser, width));
       await t.test(`Thực hành ${width}`, () => checkClarificationPractice(browser, width));
