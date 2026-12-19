@@ -25,9 +25,11 @@ Dùng cùng tên bước trong điều hướng, tiêu đề và hướng dẫn.
 ## Giao diện và ngôn ngữ sáng tác
 
 - Bộ chọn trên đầu trang có hai lựa chọn **Tiếng Việt** và **English**, luôn dùng được khi AI đang chạy. Mỗi màn hình có một bộ chọn. Đổi tại chỗ, giữ nguyên vị trí viết, dự án và yêu cầu đang chạy.
-- Trong **Chất liệu**, giữ `#response-language` cho ngôn ngữ sáng tác. Nút trợ giúp giải thích phạm vi cho dàn cảnh cũ. Giữ phím Tab từ ý tưởng đến nút làm rõ. Không suy ra tiếng của trích dẫn hoặc lời thoại từ giao diện.
+- Trong **Chất liệu**, đặt `#response-language` trước ý tưởng. Nút **?** giải thích phạm vi. Từ ý tưởng, Tab đi đến nút làm rõ. Khi yêu cầu chưa đủ căn cứ, đưa tiêu điểm về bộ chọn để tác giả có thể chọn tay mà vẫn giữ nội dung.
+- Tách **Bản này** khỏi **Lần viết tiếp theo**. Dùng dự báo do API trả về sau khi lưu. Hiện trạng thái lưu, lỗi hoặc chưa xác định nếu thiếu dự báo. Khi tự nhận diện ở bước viết cảnh, ghi **Theo ý tưởng của bản nguồn**. Nháp đang chạy vẫn hiện tiếng đã chốt lúc bắt đầu.
+- Chỉ đổi nhãn quanh văn bản khi đổi giao diện. Giữ nguyên câu trích, tên người nói và lời đã nhập, kể cả khi hai thứ tiếng cùng xuất hiện. Khi nhận thay đổi, kiểm bản nguồn và đích. Khi tải lại PDF, dùng đúng lần chọn đã lưu.
 - Dùng nhãn Việt theo nhóm tính năng trong `*Copy.ts`, kèm giá trị Anh và cùng tham số đánh số. Dùng `useLabels` trong thành phần client và `labelsFor` trong hàm thuần. Chỉ dịch văn bản hệ thống. Không dùng nội dung tác giả làm khoá. Lưu mã lỗi, định dạng lại khi hiển thị.
-- Kiểm danh mục bằng `pnpm test`. Chạy `node tests/ui-language.browser.cjs` với bản bật và thêm `--disabled` với bản tắt. Chỉ dùng server QA local và Playwright. Đặt `TOUR_TEST_URL` theo cổng thử.
+- Kiểm danh mục bằng `pnpm test`. Chạy `node tests/ui-language.browser.cjs` với bản bật và thêm `--disabled` với bản tắt. Chỉ dùng server QA local và Playwright. Đặt `TOUR_TEST_URL` theo cổng thử. Với bản bật, chạy thêm `node tests/writing-language.browser.cjs` theo [hướng dẫn kiểm tra](docs/setup/bilingual-writing.md).
 
 ## Điều hướng và quản lý dự án
 

@@ -3,7 +3,7 @@
 Từ một khoảnh khắc đời thường, viết kịch bản phim ngắn, sửa từng câu thoại và xuất PDF.<br>
 Turn an everyday moment into a short screenplay, revise the dialogue and export a PDF.
 
-[Tiếng Việt](#tiếng-việt) · [English](#english) · [Chạy trên máy / Run locally](#local)
+[Tiếng Việt](#tiếng-việt) · [English](#english) · [Ngôn ngữ / Languages](#languages) · [Chạy trên máy / Run locally](#local)
 
 ![Vải đầu mùa — Từ trang chủ đến sửa lời thoại và xuất PDF / From the homepage to a dialogue edit and PDF export](docs/assets/vai-dau-mua.gif)
 
@@ -54,13 +54,29 @@ These steps use the Vietnamese labels shown in the demo. To open the workspace a
 5. In **Viết & sửa** (Write & revise), expand **Bắt đầu từ dàn cảnh nào?** and select **Bắt đầu viết từ bản dàn cảnh này** to write from the saved outline. Open the kitchen scene, write the action and press Enter. Choose **Nhân vật** (Character), type “MẸ” and press Enter to write her line. Try the revision above.
 6. Select **Lưu kịch bản** (Save screenplay). Once you see **Đã lưu** (Saved), open **Đọc & xuất** (Read & export), review the version you want and select **Chọn bản đã đọc & tải PDF** to download it.
 
-<a id="local"></a>
+<a id="languages"></a>
 ## Ngôn ngữ / Languages
 
-**Ngôn ngữ giao diện** đổi nhãn, trợ giúp và lỗi ngay trong trang. Trình duyệt giữ lựa chọn bằng cookie `ff_ui_language`. Mặc định là tiếng Việt. **Ngôn ngữ sáng tác** trong Chất liệu thuộc từng dự án. Bạn có thể chọn tự nhận diện, tiếng Việt hoặc tiếng Anh. Đổi giao diện không dịch nội dung, sửa dự án hay gọi AI. Cảnh viết tiếp từ dàn cảnh cũ vẫn có thể theo ngôn ngữ của nguồn.
+**Ngôn ngữ giao diện** đổi nhãn, trợ giúp và thông báo trong trang. Trình duyệt nhớ lựa chọn bằng cookie `ff_ui_language`, mặc định tiếng Việt. Đổi giao diện không ghi dự án hay gọi AI.
 
-**Interface language** changes labels, help and errors in place. The browser remembers your choice in the `ff_ui_language` cookie and defaults to Vietnamese. **Writing language** in Story idea is saved per project. Choose automatic detection, Vietnamese or English. Switching the interface leaves your writing intact and makes no AI requests. Scenes based on an existing outline may still follow its source language.
+**Ngôn ngữ sáng tác** nằm trong **Chất liệu** và được lưu theo dự án. Ví dụ, giữ giao diện Việt, chọn **Tiếng Anh** rồi đợi **Đã lưu**. Xem **Lần viết tiếp theo** trước khi yêu cầu viết tiếp từ dàn cảnh tiếng Việt. Đọc lại đề xuất trước khi nhận. Kịch bản hiện có và PDF đã chọn giữ nguyên câu chữ.
 
+- **Tự nhận diện** dựa vào ý tưởng hiện tại. Khi làm việc với cảnh, FirstFrame dùng ý tưởng của bản nguồn. Nếu chưa xác định được, chọn tay trước khi yêu cầu AI.
+- Nháp đang chạy giữ ngôn ngữ lúc bắt đầu. Bạn có thể viết hai thứ tiếng trong cùng một bản. FirstFrame không tự dịch văn bản đã có.
+
+**Interface language** changes labels, help and messages. The browser remembers your choice in the `ff_ui_language` cookie and defaults to Vietnamese. Switching the interface makes no project writes or AI calls.
+
+**Writing language** is saved per project under **Story idea**. For example, keep the interface in English, choose **Vietnamese** and wait for **Saved**. Check **Next request** before writing from an English outline. Read the proposed change before accepting it. Your existing script and previously selected PDF keep their original text.
+
+- **Automatic** uses the current idea for the brief and the source idea for scene work. Choose a language explicitly if FirstFrame cannot tell.
+- A draft in progress keeps its starting language. You can mix languages within a script. FirstFrame does not translate existing text.
+
+AI song ngữ vẫn đang thử nghiệm và mặc định tắt. Kiểm lại vai, thứ tự hành động và lời trích.<br>
+The bilingual AI trial is off by default. Check who does what, the order of events and the exact dialogue.
+
+[Hướng dẫn kiểm tra / Testing](docs/setup/bilingual-writing.md) · [Kết quả Qwen / Qwen results](docs/evaluations/writing-language/README.md)
+
+<a id="local"></a>
 ## Chạy trên máy / Run locally
 
 Cài Python 3.13, Node.js 24 và Ollama. Chạy Ollama rồi tải mô hình bằng `ollama pull qwen2.5:3b`.<br>
