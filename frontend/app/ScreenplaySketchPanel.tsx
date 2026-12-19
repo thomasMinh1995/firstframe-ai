@@ -12,8 +12,8 @@ const statusLabels = {ready: "Xem thử", pending: "Đang chờ", failed: "Lư�
 
 export type ScreenplaySketchProgress = {sceneId: string; receiving: boolean; label: string};
 
-export function ScreenplaySketchPanel({saved, scriptId, scene, dirty, progress, onGenerate, onDecide, onInspect}: {
-  saved: Project; scriptId: string; scene: ScriptScene; dirty: boolean;
+export function ScreenplaySketchPanel({busy,saved, scriptId, scene, dirty, progress, onGenerate, onDecide, onInspect}: {
+  busy?: boolean; saved: Project; scriptId: string; scene: ScriptScene; dirty: boolean;
   progress: ScreenplaySketchProgress | null;
   onGenerate: (input: SketchInput) => void;
   onDecide: (id: string, decision: "keep" | "discard") => void;
@@ -32,7 +32,7 @@ export function ScreenplaySketchPanel({saved, scriptId, scene, dirty, progress, 
   const selectedId = saved.selected_screenplay_sketches?.[sceneId];
   if (!attempts.length && !hasAction && progress?.sceneId !== sceneId) return null;
 
-  return <section className="scene-sketches" aria-label={sketchText("Phác hình từ kịch bản")}>
+  return <section inert={busy} className="scene-sketches" aria-label={sketchText("Phác hình từ kịch bản")}>
     <details onToggle={event => { if (!event.currentTarget.open) setPreviewId(null); }}>
       <summary>{sketchText("Phác hình từ kịch bản")}</summary>
       <label>{sketchText("Khoảnh khắc muốn phác · tùy chọn")}

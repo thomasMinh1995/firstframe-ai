@@ -234,6 +234,49 @@ async function downloadPdf(page, button) {
   return bytes;
 }
 const cases = [
+  ...['feedback', 'writing'].map(tool => ['tro-ly-' + tool, async ({ page, project, projectPath, width }) => {
+    await openProject(page, project.id);
+    const area = await openWriter(page);
+    const { dialog, details } = await openSupportPanel(page, area, '.screenplay-' + tool + '-tools');
+    const review = tool === 'feedback';
+    const path = projectPath + (review ? '/screenplay-reviews/stream' : '/screenplay-proposals/stream');
+    const send = button(details, review ? 'Nhận góp ý cảnh này' : 'Tạo phương án sửa trong phạm vi này');
+    if (!review) await button(details, 'Xem phạm vi sửa').click();
+    await eventual(async () => assert.ok(await send.isEnabled()));
+    const control = values => apiRequest('/__test/control', 'POST', values);
+    await control({ hold_suffix: path });
+    const y = async () => (await area.locator('.screenplay-author-fields').boundingBox()).y;
+    try {
+      await send.focus();
+      // Closing a native dialog can refocus the opener above the visible page.
+      if (width <= 1000) await area.locator('.screenplay-writing-heading').evaluate(node =>
+        window.scrollBy({top: node.getBoundingClientRect().top - 110, behavior: 'instant'}));
+      const before = await y();
+      await send.press('Enter');
+      await eventual(async () => assert.ok((await fixtureState()).held));
+      assert.doesNotMatch(await dialog.innerText(), /Chưa rõ kết quả|Kiểm tra .*đã lưu/);
+      assert.equal(await page.locator('.operation-details[open]').count(), 0);
+      await button(dialog, 'Xem chi tiết').press('Enter');
+      await wait(dialog.getByText(review ? 'Đối chiếu trích dẫn' : 'Kiểm tra phạm vi sửa', { exact: true }));
+      await checkFit(page, width, ['.scene-progress']);
+      assert.ok(Math.abs(await y() - before) < 2, 'Progress moved the screenplay');
+      await page.keyboard.press('Escape');
+      await wait(button(dialog, 'Xem chi tiết'));
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'hidden' });
+      const mini = await wait(area.locator('.scene-progress-mini'));
+      await eventual(async () => assert.ok(await mini.evaluate(node => node === document.activeElement)));
+      assert.ok(Math.abs(await y() - before) < 2, 'Minimizing the assistant moved the screenplay');
+      await page.keyboard.press('Enter');
+      await wait(button(dialog, 'Xem chi tiết'));
+    } finally {
+      await control({ release: true, hold_suffix: null });
+    }
+    const view = await wait(button(dialog, review ? 'Xem góp ý' : 'Xem phương án'));
+    await view.press('Enter');
+    await wait(details.locator(review ? '.script-review-note' : '.screenplay-proposal-text').first());
+    assert.deepEqual((await apiRequest(projectPath)).screenplay, project.screenplay);
+  }]),
   ['trang-viet-tap-trung', async ({ page, project, width }) => {
     await openProject(page, project.id);
     const area = await openWriter(page);

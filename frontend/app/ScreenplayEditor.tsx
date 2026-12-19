@@ -7,6 +7,7 @@ import { useLabels, useUiLanguage } from "./UiLanguage";
 import {openWorkspaceTarget,revealWorkspaceTarget} from "./WorkspaceStage";
 import {revealSceneInViewport} from "./sceneViewport";
 import {ReviewPanel} from "./ReviewPanel";
+import {SceneProgress, type SceneTask} from "./SceneProgress";
 import {isComposingKey} from "./inputEvents";
 import {sampleIdea} from "./sampleProject";
 import Image from "next/image";
@@ -35,7 +36,8 @@ import "./screenplayWriter.css";
 
 const undoContent = (script: Screenplay) => JSON.stringify({id:script.id, scenes:script.scenes, source:script.source_outline.id});
 
-export function ScreenplayEditor({targetHint,initialScene,onInitialSceneOpened,project, savedProject, onSelectSource, onDownloadPdf, onSourceInspect, dirty, sourceDirty, onChange, onStart, onSave, onInspect, sketchProgress, onSketchGenerate, onSketchInspect, onSketchDecision, onWrite, onProposalInspect, onPreview, onDiscard, canUse, onReview, onReviewInspect, onReviewDiscard, onReviewAssess, canNavigateReview,onApply,onUndoProposal,onStructural,onOpenSource,onOpenSavedVersion,busy=false}: {
+export function ScreenplayEditor({task,targetHint,initialScene,onInitialSceneOpened,project, savedProject, onSelectSource, onDownloadPdf, onSourceInspect, dirty, sourceDirty, onChange, onStart, onSave, onInspect, sketchProgress, onSketchGenerate, onSketchInspect, onSketchDecision, onWrite, onProposalInspect, onPreview, onDiscard, canUse, onReview, onReviewInspect, onReviewDiscard, onReviewAssess, canNavigateReview,onApply,onUndoProposal,onStructural,onOpenSource,onOpenSavedVersion,busy=false}: {
+  task?: SceneTask | null;
   targetHint?: React.ReactNode;
   initialScene?:{scriptId:string;sceneId:string}|null;
   onInitialSceneOpened?:()=>void;
@@ -242,6 +244,37 @@ export function ScreenplayEditor({targetHint,initialScene,onInitialSceneOpened,p
     target?.querySelector('summary')?.scrollIntoView({block:'nearest'});
     target?.querySelector<HTMLElement>('summary')?.focus({preventScroll:true});
   }
+  const [viewed, setViewed] = useState<string>();
+  const uncertainTask = task?.status === "lost" || task?.status === "pending";
+  const target = script?.scenes.findIndex(s=>s.id === task?.input.target_scene_id) ?? -1;
+  const canRetry = task?.status === "failed" && task.retryRevision === project.revision && !dirty
+    && !(project.screenplay_reviews??[]).some(r=>r.status==="pending")
+    && !(project.screenplay_proposals??[]).some(p=>p.status==="pending");
+  function openTask() {
+    if (!task) return;
+    chooseScene(task.input.target_scene_id, false);
+    if (task.status === "ready") setViewed(task.input.request_id);
+    setToolsOpen(true);
+    setFocused(false);
+    const host = document.getElementById(editorId);
+    const tab = host?.querySelector<HTMLDetailsElement>(".screenplay-" + task.tool + "-tools");
+    if (tab) tab.open = true;
+    requestAnimationFrame(()=>{
+      const id = CSS.escape(task.input.request_id);
+      const result = tab?.querySelector<HTMLDetailsElement>('[data-review-id="' + id + '"], [data-proposal-id="' + id + '"]');
+      if (result) result.open = true;
+      const control = result?.querySelector("summary") ?? host?.querySelector<HTMLElement>(".scene-progress button");
+      control?.focus({preventScroll:true});
+      const panel = control?.closest<HTMLElement>(".review-side-panel, .review-sheet .review-panel-body");
+      if (result && panel) {
+        const inset = panel.querySelector(".assistance-title")?.clientHeight ?? 0;
+        panel.scrollTop += result.getBoundingClientRect().top - panel.getBoundingClientRect().top - inset - 8;
+      }
+    });
+  }
+  const progress = task && !(task.status==="ready" && viewed===task.input.request_id) && target >= 0 && !focused && <SceneProgress key={task.input.request_id} task={task}
+    number={target+1} folded={!toolsOpen} onOpen={openTask} onCheck={onReviewInspect}
+    onRetry={canRetry ? ()=>void (task.tool==="feedback" ? onReview : onWrite)({...task.input,request_id:crypto.randomUUID()}) : undefined}/>;
   function openNote(opener:HTMLButtonElement, noteId?:string){
     openSupport("feedback",opener);
     if(!currentReview || !noteId)return;
@@ -269,7 +302,7 @@ export function ScreenplayEditor({targetHint,initialScene,onInitialSceneOpened,p
     }} data-workspace-stage="workspace-script" aria-label={writerText("Kịch bản")}
     onFocus={event => {
       const node = event.target;
-      if (node.matches(":focus-visible") && !node.closest(".review-sheet")) revealSceneInViewport(node);
+      if (node.matches(":focus-visible") && !node.closest(".review-sheet,.scene-progress,.scene-progress-mini")) revealSceneInViewport(node);
     }}>
     <header className="screenplay-heading">
       <div>
@@ -280,7 +313,7 @@ export function ScreenplayEditor({targetHint,initialScene,onInitialSceneOpened,p
         <button ref={toolsButton} type="button" className="secondary" disabled={!scene} aria-expanded={toolsOpen&&!focused&&!!scene} aria-haspopup="dialog" aria-controls={scene?`${editorId}-support`:undefined} onClick={e=>openSupport("feedback",e.currentTarget)}>{writerText("Dàn cảnh & góp ý")}</button>
         {scene&&<button type="button" className="secondary" aria-haspopup="dialog" aria-controls={`${editorId}-support`}
           onClick={e=>openSupport("writing",e.currentTarget)}>{writerText("Phương án sửa")}</button>}
-        <button type="button" className="secondary" disabled={savedProject.id!==project.id||!savedProject.screenplay} onClick={()=>openWorkspaceTarget('workspace-export')}>{writerText("Đọc & xuất PDF")}</button>
+        <button type="button" className="secondary" disabled={busy||savedProject.id!==project.id||!savedProject.screenplay} onClick={()=>openWorkspaceTarget('workspace-export')}>{writerText("Đọc & xuất PDF")}</button>
       </div>
     </header>
     {script && <>
@@ -315,7 +348,7 @@ export function ScreenplayEditor({targetHint,initialScene,onInitialSceneOpened,p
       <div className="screenplay-columns screenplay-layout">
         <div className="screenplay-scene" id={editorId} data-scene={sceneId}>
           {scene ? <>
-            <div className="screenplay-writing-heading">
+            <div className="screenplay-writing-heading" inert={busy}>
               <h3>{writerText("Cảnh")} {position+1} / {script.scenes.length}</h3>
               <button type="button" className="focus-writing" aria-pressed={focused} onClick={toggleFocus}>
                 <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
@@ -326,7 +359,7 @@ export function ScreenplayEditor({targetHint,initialScene,onInitialSceneOpened,p
             </div>
             {received?.scriptId===script.id&&<p role="status" className="operation-status">{writerText("Đã nhận toàn bộ")} {received.count} {writerText("cảnh vào workspace · Đang sửa “")}{scene.heading||writerText("Cảnh {0}", script.scenes.indexOf(scene)+1)}”.</p>}
             <div className="writing-preview" ref={setPreviewHost}/>
-            <div className="screenplay-author-fields" onFocus={event=>{
+            <div className="screenplay-author-fields" inert={busy} onFocus={event=>{
               if(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)lastField.current=event.target;
             }}>
             <button type="button" aria-pressed={useBlockEditor} onClick={()=>setUseBlockEditor(!useBlockEditor)}>
@@ -343,33 +376,31 @@ export function ScreenplayEditor({targetHint,initialScene,onInitialSceneOpened,p
               <span>{words} {writerText("từ")}</span>
               <button type="button" className="secondary" disabled={position===script.scenes.length-1} onClick={()=>chooseScene(script.scenes[position+1].id)}>{writerText("Cảnh sau")}</button>
             </footer>
-            <button type="button" onClick={onSave}>{writerText("Lưu kịch bản")}</button>
+            <button type="button" disabled={busy} onClick={onSave}>{writerText("Lưu kịch bản")}</button>
             <p>{writerText("Chuyển cảnh giữ phần đang viết. Thay đổi tự lưu khi dừng gõ; bản nháp không cần đủ mọi cảnh.")}</p>
             {savedProject.id === project.id && savedProject.screenplay?.id === script.id &&
-              <ScreenplaySketchPanel key={`${project.id}:${script.id}:${scene.id}`} saved={savedProject} scriptId={script.id}
+              <ScreenplaySketchPanel busy={busy} key={`${project.id}:${script.id}:${scene.id}`} saved={savedProject} scriptId={script.id}
                 scene={scene} dirty={dirty} progress={sketchProgress} onGenerate={onSketchGenerate}
                 onDecide={onSketchDecision} onInspect={onSketchInspect}/>}
-            <ReviewPanel disabled={busy} open={toolsOpen&&!focused} onClose={closeTools} title={writerText("Trợ lý Firstframe")} returnFocusTo={toolsOpener} label={writerText("Góp ý và phương án sửa")}><div className="screenplay-tools" id={`${editorId}-support`} aria-label={writerText("Hỗ trợ cảnh đang viết")}>
+            <ReviewPanel progress={progress} minimizeLabel={writerText("Thu gọn trợ lý")} disabled={busy} open={toolsOpen&&!focused} onClose={closeTools} title={writerText("Trợ lý Firstframe")} returnFocusTo={toolsOpener} label={writerText("Góp ý và phương án sửa")}><div className="screenplay-tools" id={`${editorId}-support`} aria-label={writerText("Hỗ trợ cảnh đang viết")}>
               <section aria-label={writerText("Cảnh và bản kịch bản đang viết")} className="screenplay-assistance-context">
                 <strong>{writerText("Cảnh")} {script.scenes.indexOf(scene)+1} · {scene.heading||writerText("Cảnh chưa đặt tên")}</strong>
                 <p>{writerText("Bản đang viết · Phiên bản")} {script.version}{dirty&&(" " + writerText("· Có sửa chưa lưu"))}</p>
                 {targetHint}
               </section>
             <details name={editorId} className="screenplay-feedback-tools"><summary>{writerText("Góp ý")}</summary>
-            <ScreenplayFeedback key={`review:${script.id}:${scene.id}`} project={project} scene={scene} canNavigate={canNavigateReview}
+            <ScreenplayFeedback blocked={uncertainTask} uncertain={uncertainTask && task.tool==="feedback"} key={`review:${script.id}:${scene.id}`} project={project} scene={scene} canNavigate={canNavigateReview}
               sourceLink={sourceLink}
-              onRevise={async input=>{
-                await onWrite(input);
-                const host=document.getElementById(editorId);
-                if(host?.dataset.scene!==input.target_scene_id)return;
-                const target=host.querySelector<HTMLDetailsElement>(".screenplay-writing-tools");
-                if(target){target.open=true;target.scrollIntoView({block:'nearest'});}
+              onRevise={uncertainTask ? undefined : input=>{
+                const target=document.getElementById(editorId)?.querySelector<HTMLDetailsElement>(".screenplay-writing-tools");
+                if(target)target.open=true;
+                return onWrite(input);
               }} onReview={onReview} onInspect={onReviewInspect} onDiscard={onReviewDiscard} onAssess={onReviewAssess}
               onNavigate={source=>{if(canNavigateReview&&source.scene_id){chooseScene(source.scene_id,false);setUseBlockEditor(true);setToolsOpen(false);setPendingReference(source);}}}/>
             </details>
             <details name={editorId} className="screenplay-writing-tools"><summary>{writerText("Sửa")}</summary>
-            <ScreenplayProposals previewHost={previewHost} key={`${script.id}:${scene.id}`} project={project} scene={scene} canUse={canUse}
-              onChooseScene={id=>chooseScene(id)} onWrite={onWrite} onUndo={onUndoProposal} onStructural={onStructural} onInspect={onProposalInspect} onPreview={onPreview} onDiscard={onDiscard}
+            <ScreenplayProposals blocked={uncertainTask} uncertain={uncertainTask && task.tool==="writing"} previewHost={previewHost} key={`${script.id}:${scene.id}`} project={project} scene={scene} canUse={canUse}
+              onChooseScene={id=>chooseScene(id,false)} onWrite={onWrite} onUndo={onUndoProposal} onStructural={onStructural} onInspect={onProposalInspect} onPreview={onPreview} onDiscard={onDiscard}
               onUse={(id,replacement)=>{
                 if(onApply){onApply(id,replacement);return;}
                 const next={...script,scenes:script.scenes.map(s=>s.id===replacement.id?replacement:s)};
@@ -439,7 +470,7 @@ export function ScreenplayEditor({targetHint,initialScene,onInitialSceneOpened,p
       </div>
     </>}
     <SceneHint title={writerText("Bắt đầu viết từ đâu?")}>{writerText("Chọn cảnh → viết và sửa → đợi tự lưu; mở bản đã lưu để đối chiếu khi cần. Không bắt buộc có lời thoại hoặc hình phác. Mở nguồn, ảnh và góp ý khi cần; bạn có thể tự viết hoặc nhờ Firstframe viết thử một cảnh. Quyết định vẫn thuộc về bạn.")}</SceneHint>
-    <details className="screenplay-start"><summary>{writerText("Bắt đầu từ dàn cảnh nào?")}</summary>
+    <details className="screenplay-start" inert={busy}><summary>{writerText("Bắt đầu từ dàn cảnh nào?")}</summary>
       <p>{writerText("Lưu mọi sửa đang chờ trước khi bắt đầu. Nguồn dàn cảnh được giữ riêng; sửa dàn cảnh sau đó không tự thay kịch bản. Muốn đổi cấu trúc cảnh, sửa dàn cảnh rồi chủ động bắt đầu bản khác.")}</p>
       {project.scene_handoff ? <p>{writerText("Dàn cảnh phiên bản")} {project.scene_handoff.version} · {project.scene_handoff.scenes.length} {writerText("cảnh ·")} {project.scene_outline?.source.draft.title}</p>
         : <p>{writerText("Cần lưu tên và diễn tiến cho mọi cảnh trong dàn cảnh trước khi bắt đầu. Bạn vẫn lưu nháp dàn cảnh được.")}</p>}

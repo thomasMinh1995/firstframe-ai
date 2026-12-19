@@ -11,21 +11,22 @@ import {reviewNoteSupported,reviewSourceMatches,sameReviewScript,type ReviewAsse
 import {ScreenplayRevisionScope} from './ScreenplayRevisionScope';
 import {ScreenplayBlockText} from './ScreenplayText';
 
-export function ScreenplayFeedback({project,scene,canNavigate,onReview,onInspect,onDiscard,onAssess,onNavigate,onRevise,sourceLink}: {
+export function ScreenplayFeedback({blocked,uncertain,project,scene,canNavigate,onReview,onInspect,onDiscard,onAssess,onNavigate,onRevise,sourceLink}: {
+  blocked?:boolean;uncertain?:boolean;
   sourceLink:(id:string)=>ReactNode;
   onRevise?:(input:SceneWritingInput)=>Promise<void>;project:Project;scene:ScriptScene;canNavigate:boolean;onReview:(input:SceneWritingInput)=>Promise<void>;onInspect:()=>Promise<boolean>;
   onDiscard:(id:string)=>void;onAssess:(reviewId:string,noteId:string,value:ReviewAssessment)=>void;onNavigate:(source:ReviewSource)=>void;
 }) {
   const sourceText = useLabels(sourceCopy);
-  const id=useId(),[instructions,setInstructions]=useState(''),[sent,setSent]=useState<string|null>(null);
-  const all=project.screenplay_reviews??[],uncertain=sent!==null&&!all.some(r=>r.id===sent);
+  const id=useId(),[instructions,setInstructions]=useState('');
+  const all=project.screenplay_reviews??[];
   return <section className="screenplay-feedback" aria-label={sourceText("Góp ý kịch bản có nguồn")}>
     <h3>{sourceText("Góp ý cho cảnh đang chọn")}</h3>
     <p>{sourceText("Firstframe có thể hiểu sai; trích dẫn khớp không chứng minh nhận xét đúng. Bạn tự chọn giữ, sửa hoặc bỏ qua.")}</p>
     <details><summary>{sourceText("Nhắc Firstframe điều cần chú ý · tùy chọn")}</summary><label htmlFor={`${id}-request`}>{sourceText("Bạn muốn góp ý chú ý điều gì? · tùy chọn")}</label><textarea id={`${id}-request`} maxLength={2000} value={instructions} onChange={e=>setInstructions(e.target.value)}/></details>
-    <button type="button" disabled={uncertain||all.length>=100||[...all,...(project.screenplay_proposals??[])].some(r=>r.status==='pending')||!scene.blocks.some(b=>b.text.trim())}
-      onClick={()=>{const request_id=crypto.randomUUID();setSent(request_id);void onReview({request_id,target_scene_id:scene.id,instructions});}}>{sourceText("Nhận góp ý cảnh này")}</button>
-    <button type="button" className="secondary" onClick={async()=>{if(await onInspect())setSent(null);}}>{sourceText("Kiểm tra góp ý đã lưu")}</button>
+    <button type="button" disabled={blocked||all.length>=100||[...all,...(project.screenplay_proposals??[])].some(r=>r.status==='pending')||!scene.blocks.some(b=>b.text.trim())}
+      onClick={()=>{const request_id=crypto.randomUUID();void onReview({request_id,target_scene_id:scene.id,instructions});}}>{sourceText("Nhận góp ý cảnh này")}</button>
+    <button type="button" className="secondary" onClick={()=>void onInspect()}>{sourceText("Kiểm tra góp ý đã lưu")}</button>
     {uncertain&&<p role="status">{sourceText("Chưa rõ kết quả. Kiểm tra góp ý đã lưu trước lượt mới; không tự retry.")}</p>}
     {all.length>=100&&<p>{sourceText("Đã đủ 100 lượt góp ý; bạn vẫn tự sửa và lưu được.")}</p>}
     {[...all].reverse().filter(r=>r.source_screenplay.id===project.screenplay?.id&&r.target_scene_id===scene.id).map(r=><SavedFeedback key={r.id} review={r}

@@ -20,7 +20,8 @@ const scopeMessages = {
 };
 type RevisionTarget={code?: keyof typeof scopeMessages; kind:'scene'|'candidate'|'clarify';scene_id:string|null;message:string;affected_scene_ids:string[]};
 
-export function ScreenplayProposals({project,scene,previewHost,canUse,onWrite,onInspect,onPreview,onUse,onDiscard,onUndo,onStructural,onChooseScene}: {
+export function ScreenplayProposals({blocked:waiting,uncertain,project,scene,previewHost,canUse,onWrite,onInspect,onPreview,onUse,onDiscard,onUndo,onStructural,onChooseScene}: {
+  blocked?:boolean;uncertain?:boolean;
   previewHost?: HTMLDivElement|null;
   project:Project;scene:ScriptScene;canUse:boolean;onWrite:(input:SceneWritingInput)=>Promise<void>;onInspect:()=>Promise<boolean>;
   onChooseScene?:(id:string)=>void;onUndo?:(id:string)=>void;onStructural?:(instructions:string)=>void;
@@ -28,15 +29,13 @@ export function ScreenplayProposals({project,scene,previewHost,canUse,onWrite,on
 }) {
   const revisionText = useLabels(revisionCopy);
   const language = useUiLanguage();
-  const id=useId();const [instructions,setInstructions]=useState('');const [sent,setSent]=useState<string|null>(null);
+  const id=useId();const [instructions,setInstructions]=useState('');
   const [blocks,setBlocks]=useState<string[]>([]),[scope,setScope]=useState<'scene'|'blocks'|'dialogue'>('scene');
   const [checked,setChecked]=useState<{revision:number;target:RevisionTarget}|null>(null),[error,setError]=useState<Problem | null>(null);
   const checkId=useRef(0);
-  const panel=useRef<HTMLElement>(null);
   const [review,setReview]=useState<{id:string;scene:ScriptScene}|null>(null);
   const all=project.screenplay_proposals??[];
-  const uncertain=sent!==null&&!all.some(p=>p.id===sent);
-  const blocked=uncertain||all.length>=100||[...all,...(project.screenplay_reviews??[])].some(p=>p.status==='pending');
+  const blocked=waiting||all.length>=100||[...all,...(project.screenplay_reviews??[])].some(p=>p.status==='pending');
   const resolved=checked?.revision===project.revision?checked.target:null;
   const scenes=project.screenplay?.scenes??[];
   const targetIndex=resolved?.kind==='scene'?scenes.findIndex(s=>s.id===resolved.scene_id):-1;
@@ -70,12 +69,11 @@ export function ScreenplayProposals({project,scene,previewHost,canUse,onWrite,on
   function writeProposal() {
     if(!targetScene||!canWrite)return;
     const request_id=crypto.randomUUID();
-    setSent(request_id);
-    void onWrite({request_id,target_scene_id:targetScene.id,instructions,scope:scope==='scene'?'scene':'blocks',block_ids:scope==='scene'?[]:blockIds,...(dialogueOnly?{dialogue_only:true}:{})})
-      .then(()=>{if(otherScene&&panel.current)onChooseScene?.(targetScene.id);});
+    if(otherScene)onChooseScene?.(targetScene.id);
+    void onWrite({request_id,target_scene_id:targetScene.id,instructions,scope:scope==='scene'?'scene':'blocks',block_ids:scope==='scene'?[]:blockIds,...(dialogueOnly?{dialogue_only:true}:{})});
   }
 
-  return <section ref={panel} className="screenplay-proposals" aria-label={revisionText("FirstFrame viết thử một cảnh")}>
+  return <section className="screenplay-proposals" aria-label={revisionText("FirstFrame viết thử một cảnh")}>
     <h3>{revisionText("Phương án sửa cảnh")}</h3>
     <p>{revisionText("Chọn cả cảnh hoặc các đoạn cần sửa. Bạn có thể đọc, chỉnh và quyết định dùng hay bỏ phương án.")}</p>
     <label htmlFor={`${id}-request`}>{revisionText("Bạn muốn sửa điều gì? · tùy chọn")}</label><textarea id={`${id}-request`} maxLength={2000} value={instructions} onChange={e=>{setInstructions(e.target.value);resetCheck();}}/>
@@ -100,7 +98,7 @@ export function ScreenplayProposals({project,scene,previewHost,canUse,onWrite,on
       : <button type="button" className="revision-create" aria-describedby={scopeId} disabled={!canWrite}
           onClick={writeProposal}>{otherScene&&scope==='scene'&&onChooseScene?revisionText("Tạo phương án cho cảnh đã nêu"):revisionText("Tạo phương án sửa trong phạm vi này")}</button>}
     {error&&<p role="alert">{problemText(error,language)}</p>}
-    <button type="button" className="secondary" onClick={async()=>{if(await onInspect())setSent(null);}}>{revisionText("Kiểm tra phương án đã lưu")}</button>
+    <button type="button" className="secondary" onClick={()=>void onInspect()}>{revisionText("Kiểm tra phương án đã lưu")}</button>
     {uncertain&&<p role="status">{revisionText("Chưa rõ kết quả viết thử. Kiểm tra phương án đã lưu trước khi yêu cầu lượt mới; không tự chạy lại.")}</p>}
     {all.length>=100&&<p role="status">{revisionText("Đã đủ 100 lượt viết thử; bạn vẫn tự viết và lưu được.")}</p>}
     {[...all].reverse().filter(p=>p.source_screenplay.id===project.screenplay?.id&&p.target_scene_id===scene.id).map(p=><Proposal key={p.id} proposal={p}
@@ -147,7 +145,7 @@ function Proposal({proposal:p,value,eligible,selected,onPreview,onUse,onDiscard,
     }
   },[reviewed]);
 
-  return <details className="screenplay-proposal" open={p.status==='ready'} onToggle={event=>{
+  return <details className="screenplay-proposal" data-proposal-id={p.id} open={p.status==='ready'} onToggle={event=>{
     if(event.target===event.currentTarget&&!event.currentTarget.open)setReviewed(null);
   }}><summary>{revisionText("Phương án ·")} {labels[p.status]} {revisionText("· bản kịch bản")} {p.source_screenplay.version}</summary>
     {selected&&<p role="status">{revisionText("Đã đưa vào bản đang sửa, chưa lưu. Bạn có thể hoàn tác hoặc lưu để giữ.")}</p>}

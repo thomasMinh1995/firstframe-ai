@@ -375,3 +375,54 @@
   .screenplay .screenplay-scene > dialog { border: 1px solid CanvasText; }
   .story-workspace .screenplay-scene-list button[data-script-scene][aria-pressed=true] { border-color: Highlight; }
 }
+
+/* Keep the page column in place even when only the status is showing. */
+.screenplay .scene-progress {
+  display: grid; gap: 10px; padding: 10px 4px 14px; min-width: 0;
+  font: 400 14px/1.5 var(--font-interface); border-bottom: 1px solid var(--line);
+}
+.screenplay .scene-progress[data-active=true] + .review-panel-body { display: none; }
+.screenplay .scene-progress > span { color: var(--accent); font-weight: 600; }
+.screenplay .scene-progress strong { font-weight: 600; }
+.screenplay .scene-progress[data-active=true] strong::before {
+  content: "" / ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px;
+  border: 2px solid var(--accent); border-right-color: transparent; border-radius: 50%; vertical-align: middle;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scene-progress strong::before { animation: assistant-spin 1s linear infinite; }
+}
+@keyframes assistant-spin { to { transform: rotate(360deg); } }
+.scene-progress:is([data-state=failed],[data-state=lost]) strong { color: var(--accent-strong); }
+.screenplay .scene-progress :is(p,ol) { color: var(--muted); padding: 0; margin: 0; font-size: 13px; }
+.scene-progress li { list-style: none; padding: 3px 0; }
+.scene-progress li[aria-current] { color: var(--accent); font-weight: 600; }
+.scene-progress-track { display: flex; gap: 5px; }
+.scene-progress-track i { height: 4px; flex: 1; border-radius: 2px; background: var(--line); }
+.scene-progress-track [data-filled=true] { background: var(--accent); }
+.story-workspace .screenplay .scene-progress button { width: 100%; margin: 0; min-height: 44px; }
+.story-workspace .screenplay .scene-progress-mini {
+  display: grid; gap: 6px; margin: 0; padding: 14px; text-align: left; font-size: 13px;
+  background: var(--panel); color: var(--accent); border: 1px solid var(--line);
+}
+@media (min-width: 1001px) {
+  .story-workspace .screenplay .writing-studio .screenplay-scene:has(> .scene-progress-mini) {
+    display: grid; grid-template-columns: minmax(0,1fr) clamp(265px,30%,350px); gap: 6px 24px;
+  }
+  .story-workspace .screenplay .screenplay-scene > .scene-progress-mini {
+    grid-column: 2; grid-row: 1 / span 12; align-self: start; position: sticky; top: 90px;
+  }
+}
+@media (max-width: 1000px) {
+  .screenplay .screenplay-scene > .review-sheet, .story-workspace .screenplay .scene-progress-mini {
+    position: fixed; inset: auto 0 0; width: 100%; max-width: none; margin: 0;
+    padding: 10px 16px max(14px, env(safe-area-inset-bottom)); border-radius: 16px 16px 0 0;
+    box-shadow: 0 -6px 24px rgb(32 35 66 / 12%); z-index: 4;
+  }
+  .screenplay .review-sheet:has(.scene-progress)::backdrop { background: transparent; }
+  .screenplay .scene-progress-mini:focus-visible { outline-offset: -4px; }
+  .screenplay .screenplay-scene > .review-sheet:has(.scene-progress) { max-height: min(82dvh, 470px); }
+  .screenplay .review-sheet .scene-progress { overflow: auto; flex-shrink: 0; max-height: 48dvh; }
+  .screenplay .scene-progress[data-active=true] { border: 0; padding-bottom: 6px; }
+  .screenplay .scene-progress:has([aria-expanded=true]) .scene-progress-track { display: none; }
+  .screenplay:has(.scene-progress-mini) { padding-bottom: 112px; }
+}
