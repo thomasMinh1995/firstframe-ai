@@ -82,6 +82,41 @@ async function check(context, page) {
   assert.notEqual(accepted.plan_generations.at(-1).applied_revision, null);
 }
 
+async function checkBlockedFeedback(context, page) {
+  const project = await brief(context);
+  const route = '/api/projects/' + project.id;
+  await send(context, route + '/analyze', 'POST', {revision: project.revision});
+  await visit(page, project.id);
+  await step(page, 'choices');
+  const reason = /mọi lựa chọn của bạn/;
+  await send(context, '/__test/control', 'POST', {unsafe_suggestion: true});
+  try {
+    await button(page, 'Tạo khung truyện').press('Enter');
+    const reader = page.locator('.plan-checkpoint-reader');
+    await reader.getByRole('status').filter({hasText: reason}).waitFor();
+    const saved = await send(context, route);
+    const generation = saved.plan_generations.at(-1);
+    assert.equal(generation.critic_error_code, 'unsafe_suggestion');
+    assert.equal(saved.draft, null);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.reload();
+    await step(page, 'draft');
+    const history = page.locator('.version-history details').filter({hasText: generation.draft.title}).first();
+    await history.locator('summary').first().press('Enter');
+    await history.locator('.form-message').filter({hasText: reason}).waitFor();
+    await button(history, 'Dùng khung này').press('Enter');
+    await page.locator('.working-draft').waitFor();
+    const before = await send(context, route);
+    assert.deepEqual(before.draft, generation.draft);
+    await page.locator('[data-tour-review]').press('Enter');
+    await page.locator('#workspace-error').filter({hasText: reason}).waitFor();
+    assert.deepEqual(await send(context, route), before);
+    assert.ok(!(await page.locator('body').innerText()).includes('private rejected suggestion'));
+  } finally {
+    await send(context, '/__test/control', 'POST', {unsafe_suggestion: false});
+  }
+}
+
 async function main() {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
@@ -94,6 +129,7 @@ async function main() {
         const page = await context.newPage();
         page.setDefaultTimeout(9000);
         await check(context, page);
+        await checkBlockedFeedback(context, page);
         console.log(`PASS ${width}×900 first-story-plan-adoption`);
       } finally {
         await context.close();

@@ -62,6 +62,8 @@ const issues = {
     "Firstframe timed out. Check progress before trying again."],
   generated_language_mismatch: ["Phần mới viết khác ngôn ngữ sáng tác đã chọn. Bản trước vẫn được giữ.",
     "New text was written in another language. Your previous work is preserved."],
+  unsafe_suggestion: ["Firstframe chưa thể xác nhận cách sửa này phù hợp với mọi lựa chọn của bạn. Khung truyện đã lưu vẫn giữ nguyên.",
+    "Firstframe couldn’t verify that the suggested edit fits all your choices. Your saved story plan is unchanged."],
   invalid_provider_response: ["Chưa nhận được phản hồi hợp lệ từ Firstframe.", "Firstframe did not return a valid response."],
   connection: ["Kết nối bị gián đoạn. Bản đang sửa vẫn được giữ. Hãy kiểm tra trạng thái trước khi thử lại.",
     "Connection interrupted. Your edits are preserved. Check the status before retrying."],

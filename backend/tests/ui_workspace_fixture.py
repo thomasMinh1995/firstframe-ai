@@ -43,6 +43,7 @@ from app.main import create_app
 
 class WorkspaceProvider(FakeProvider):
     fail_critic = False
+    unsafe_suggestion = False
     plans = 0
     fail_scenes = False
     bad_staging = False
@@ -83,6 +84,9 @@ class WorkspaceProvider(FakeProvider):
             self.requests.append(request)
             raise ProviderTimeoutError("UI fixture critic failure")
         result = super().request_structured(request)
+        if self.unsafe_suggestion and request.stage == "evaluation":
+            result.output.reviews[0].suggestion = "private rejected suggestion"
+            result.output.decision_checks[0].suggestion_comparison = "mismatch"
         if request.stage == "planning":
             self.plans += 1
             result.output.story_plan.working_title.title = f"Đề xuất {self.plans}"
@@ -151,7 +155,7 @@ def inspect():
 
 @app.post("/__test/control")
 async def control(values: dict):
-    assert set(values) <= {"fail_critic", "hold_suffix", "lose_response_suffix", "release", "fail_scenes", "bad_staging", "empty_staging", "fail_sketch", "fail_writing", "fail_review", "bad_review", "empty_review", "review_all_fields", "hold_provider_stage", "clear_brief_summary"}
+    assert set(values) <= {"fail_critic", "unsafe_suggestion", "hold_suffix", "lose_response_suffix", "release", "fail_scenes", "bad_staging", "empty_staging", "fail_sketch", "fail_writing", "fail_review", "bad_review", "empty_review", "review_all_fields", "hold_provider_stage", "clear_brief_summary"}
     if "review_all_fields" in values:
         review_provider.mode = "ui_all_fields" if values["review_all_fields"] else "valid"
     if "fail_review" in values:
@@ -164,7 +168,7 @@ async def control(values: dict):
         writing_provider.error = ProviderTimeoutError("fixture writing timeout") if values["fail_writing"] else None
     if "fail_sketch" in values:
         image_provider.error = ProviderTimeoutError("fixture image timeout") if values["fail_sketch"] else None
-    for key in ("bad_staging", "empty_staging", "clear_brief_summary"):
+    for key in ("bad_staging", "empty_staging", "clear_brief_summary", "unsafe_suggestion"):
         if key in values:
             setattr(provider, key, values[key])
     if "fail_scenes" in values:

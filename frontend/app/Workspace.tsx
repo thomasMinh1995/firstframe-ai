@@ -517,6 +517,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             setOperationFailed(true);
             // The reader already explains the saved result. Reuse the progress row for its alert.
             if (receivedCheckpoint && generation.critic_status === "failed") return;
+            if (generation.critic_error_code === "unsafe_suggestion") {
+              setError(new UiError(generation.critic_error_code, {code: generation.critic_error_code}));
+              return;
+            }
             setError(generation.applied_revision === null
               ? "Đã giữ bản đề xuất; chưa có góp ý hợp lệ. Bản đang viết vẫn được giữ. Bạn có thể xem và chọn nhận bản đề xuất rồi review riêng."
               : "Đã lưu bản nháp; chưa có góp ý hợp lệ. Bạn có thể đọc, tự sửa và nhận phản hồi trên bản hiện tại mà không tạo lại.");
@@ -668,7 +672,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                 }, true, {readOnly: true});
               }}>{planText("Cập nhật góp ý đã lưu")}</button>
             </> : (generation.critic_status !== "reviewed" || !generation.feedback_source) && <p className="form-message">
-              {planText("Bản phác thảo đã được giữ; lượt tạo này chưa có góp ý hợp lệ. Bạn có thể dùng bản này, tự sửa và nhận phản hồi riêng mà không cần tạo lại.")}</p>}
+              {generation.critic_error_code === "unsafe_suggestion" ? problemText({code: generation.critic_error_code}, language)
+                : planText("Bản phác thảo đã được giữ; lượt tạo này chưa có góp ý hợp lệ. Bạn có thể dùng bản này, tự sửa và nhận phản hồi riêng mà không cần tạo lại.")}</p>}
             {!project.draft && generation.applied_revision === null ? <PlanSourceChoices context={generation.context} />
               : <details className="feedback-context">
                 <summary>{planText("Ý đồ khi tạo bản này")}</summary>

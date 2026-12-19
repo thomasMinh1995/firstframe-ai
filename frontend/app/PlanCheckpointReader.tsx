@@ -5,6 +5,7 @@ import { useLabels, useUiLanguage } from "./UiLanguage";
 import type {AuthorContext, PlanGeneration} from "./projectsApi";
 import {StoryFeedback} from "./StoryResultCards";
 import {sectionNames} from "./storyLabels";
+import {problemText} from "./uiProblems";
 
 export type PlanReading = {
   projectId: string;
@@ -36,6 +37,7 @@ export function PlanCheckpointReader({reading, onClose, firstProposal = false, o
   const sectionLabels = sectionNames(language);
   const {generation, status} = reading;
   const label = status === "pending" ? planText("Đang góp ý") : status === "reviewed" ? planText("Góp ý đã lưu")
+    : status === "failed" && generation.critic_error_code === "unsafe_suggestion" ? problemText({code: generation.critic_error_code}, language)
     : status === "failed" ? planText("Chưa có góp ý hợp lệ") : planText("Chưa rõ kết quả góp ý");
   return <section className="panel form-stack plan-checkpoint-reader" aria-labelledby="workspace-draft">
     <h2 id="workspace-draft" data-tour={firstProposal ? "draft" : undefined} tabIndex={-1}>{generation.applied_revision === null && !firstProposal ? planText("Đề xuất Story plan đã lưu") : planText("Story plan đã lưu")}</h2>
