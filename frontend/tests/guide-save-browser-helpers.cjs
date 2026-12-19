@@ -4,9 +4,9 @@ const { fruit, assertUncovered } = require('./guide-draft-run-browser-helpers.cj
 
 const story = require('../../docs/evaluations/m3-scene-review-qwen7b-2026-10-27/inputs.json')[0].project;
 
-async function atSave(browser, width, height, en, data, check) {
+async function atSave(browser, width, height, en, data, check, mobile = width <= 390) {
   const {page, mock, close} = await setup(browser, {
-    projects: [data], viewport: {width, height}, mobile: width <= 390,
+    projects: [data], viewport: {width, height}, mobile,
   });
   try {
     if (en) await page.locator('#ui-language').selectOption('en');
@@ -87,7 +87,35 @@ async function resumeByKeyboard(page, resume) {
   assert.fail('Shift+Tab không tới được nút tiếp tục');
 }
 
-function checkExplore(browser, width, height, destination, en = false) {
+async function checkTurn(page, target, resume, history, width, height) {
+  for (const viewport of [{width: height, height: width}, {width, height}]) {
+    await page.setViewportSize(viewport);
+    await settle(page);
+    const label = (history ? 'Lịch sử' : 'Thông tin dàn cảnh') + ' ' + viewport.width + '×' + viewport.height;
+    assert.equal(await target.count(), 1, label + ' giữ tiêu điểm');
+    await assertUncovered(target, label);
+    const range = await target.evaluate(el => {
+      const style = getComputedStyle(el);
+      const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+      const box = el.getBoundingClientRect();
+      const pinned = document.querySelector('.workspace-controls > .tour-notice').getBoundingClientRect();
+      return {top: box.top - ring, bottom: box.bottom + ring, clear: pinned.bottom,
+        focused: el.matches(':focus-visible') && ring > 0};
+    });
+    assert.ok(range.focused && range.top >= range.clear && range.bottom <= viewport.height,
+      label + ' hiện đủ viền ' + JSON.stringify(range));
+    if (history) {
+      await assertUncovered(page.locator('#workspace-history'), 'Tiêu đề lịch sử sau xoay');
+      assert.equal(await page.locator('.workspace-library[open]').count(), 1);
+    } else {
+      assert.equal(await target.getAttribute('aria-expanded'), 'true');
+    }
+    await assertUncovered(page.locator('#tour-progress'), 'Lời nhắc sau xoay');
+    await assertUncovered(resume, 'Tiếp tục sau xoay');
+  }
+}
+
+function checkExplore(browser, width, height, destination, en = false, {rotate = false, mobile = width <= 390} = {}) {
   // A screenplay moves the tools below the editor. Opening history moves them back above the target.
   const data = {...story, analysis: analysis(), screenplay_versions: [], scene_versions: []};
   const history = destination === 'history';
@@ -111,12 +139,60 @@ function checkExplore(browser, width, height, destination, en = false) {
     await assertUncovered(page.locator('#tour-progress'), 'Tiến độ hướng dẫn');
     await assertUncovered(resume, 'Tiếp tục hướng dẫn');
     assert.ok(await resume.isEnabled());
-    if (width <= 390 && en) await resume.tap();
+    if (rotate) {
+      await checkTurn(page, target, resume, history, width, height);
+      if (!mobile) {
+        // Once the reader moves on, rotating must not follow the old target.
+        if (!history) await page.keyboard.press('Shift+Tab');
+        const focused = await page.locator(':focus').elementHandle();
+        await page.keyboard.press('Home');
+        await page.waitForFunction(() => scrollY === 0);
+        await settle(page);
+        assert.equal(await target.count(), history ? 1 : 0);
+        await page.setViewportSize({width: height, height: width});
+        await settle(page);
+        assert.equal(await page.evaluate(() => scrollY), 0, 'Giữ vị trí cuộn của người đọc');
+        assert.ok(await focused.evaluate(el => document.activeElement === el), 'Không lấy lại tiêu điểm');
+      }
+    }
+    if (mobile && en) await resume.tap();
     else await resumeByKeyboard(page, resume);
     await page.locator('.tour-card[data-step="save"] #tour-title:focus').waitFor();
     await page.getByRole('dialog').getByText(/7\/7/).waitFor();
     await assertUncovered(page.locator('#tour-title'), 'Lưu');
-  });
+  }, mobile);
 }
 
-module.exports = { checkSaveRotation, checkExplore };
+function checkExploreAfterScroll(browser) {
+  const data = {...story, analysis: analysis(), screenplay_versions: [], scene_versions: []};
+  return atSave(browser, 375, 667, true, data, async (page, button) => {
+    const edge = () => page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY);
+    const original = await edge();
+    const resume = button('Resume tour');
+    await button('Explore proposals and history').click();
+    await page.locator('.workspace-library > summary:focus').waitFor();
+    await settle(page);
+    const historyEdge = await edge();
+    assert.ok(await page.evaluate(() => scrollY > 0));
+    // Reopen the tour while the browser would still be bouncing at the top edge.
+    await page.mouse.move(180, 560);
+    await page.mouse.wheel(0, -3000);
+    await page.waitForFunction(() => scrollY === 0);
+    await resume.click();
+    await page.locator('.tour-card[data-step="save"] #tour-title:focus').waitFor();
+    assert.equal(await edge(), original);
+    await button('Explore the scene outline').press('Enter');
+    const target = page.locator('.scene-outline .scene-info:focus');
+    await target.waitFor();
+    await settle(page);
+    await checkTurn(page, target, resume, false, 375, 667);
+    // Check the boundary policy even on hosts without a visible bounce.
+    assert.equal(historyEdge, 'none');
+    assert.equal(await edge(), 'none');
+    await resume.click();
+    await page.locator('.tour-card[data-step="save"] #tour-title:focus').waitFor();
+    assert.equal(await edge(), original);
+  }, false);
+}
+
+module.exports = { checkSaveRotation, checkExplore, checkExploreAfterScroll };

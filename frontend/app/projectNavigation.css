@@ -84,6 +84,8 @@
 .workspace-controls { display: contents; }
 .workspace-controls:has(> .tour-notice) { display: block; position: sticky; top: 0; z-index: 7; background: var(--background); }
 .workspace-controls:has(> .tour-notice) > .save-toolbar { position: relative; }
+/* A bounce from the previous panel must not keep scrolling the newly focused destination. */
+html:has(.workspace-controls > .tour-notice[data-exploring]) { overscroll-behavior-y: none; }
 .workspace-controls > .tour-notice {
   margin: 0;
   padding: 6px 10px;
