@@ -6,10 +6,19 @@ import {useEffect,useId,useState} from 'react';
 import Link from 'next/link';
 import {sameJson,screenplayIllustrations,type Project} from './projectsApi';
 import {SketchImage} from './SceneSketchPanel';
-import {unfinishedScriptScenes,type Screenplay,type ScreenplaySelectionInput} from './screenplayTypes';
+import {unfinishedScriptScenes,type Screenplay,type ScreenplaySelection,type ScreenplaySelectionInput} from './screenplayTypes';
 import {stagingLabels,type StagingKey} from './sceneTypes';
 import {ScreenplayBlockText} from './ScreenplayText';
 import {screenplayVersions,ScreenplayVersionInfo,ScreenplayVersionSelect} from './ScreenplayVersions';
+
+export function matchesSelection(selection:ScreenplaySelection, sourceVersionId:string,
+  script:Screenplay, images:Record<string,string>|null) {
+  return selection.source_version_id === sourceVersionId
+    && selection.screenplay.id === script.id && selection.screenplay.version === script.version
+    && selection.document_language === script.writing_language
+    && sameJson(selection.screenplay, script)
+    && (images === null || sameJson(selection.screenplay_sketch_ids ?? {}, images));
+}
 
 export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownload,onOpenSavedVersion}: {
   onOpenSavedVersion:(href:string)=>void;
@@ -38,8 +47,8 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
   const libraryHref=`/library?${new URLSearchParams({project:projectId,screenplayVersion:selected.id})}`;
   const uncertain=sent!==null&&!(saved.screenplay_selections??[]).some(s=>s.id===sent);
   const selections=saved.screenplay_selections??[];
-  const matching=selections.find(s=>JSON.stringify(s.screenplay)===JSON.stringify(script)
-    &&(!showImages||(imageIds&&sameJson(s.screenplay_sketch_ids??{},imageIds))));
+  const matching=showImages&&!imageIds ? undefined
+    : selections.find(s=>matchesSelection(s,selected.id,script,showImages ? imageIds ?? null : null));
   const chosen=selections.find(s=>s.id===exportId)??handoff;
   return <section className="screenplay-reading" tabIndex={-1} aria-label={readingText("Đọc bản đã lưu và chọn bản để xuất")}>
     <h3>{readingText("Đọc toàn kịch bản đã lưu")}</h3>

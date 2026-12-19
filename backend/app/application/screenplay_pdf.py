@@ -79,7 +79,9 @@ def selection_title(selection):
 def filename(selection, *, illustrated=False):
     title = unicodedata.normalize("NFKD", selection_title(selection).replace("đ", "d").replace("Đ", "D"))
     slug = re.sub(r"[^a-zA-Z0-9]+", "-", title.encode("ascii", "ignore").decode()).strip("-")[:70]
-    suffix = "-kem-anh" if illustrated else ""
+    suffix = ""
+    if illustrated:
+        suffix = "-with-images" if getattr(selection, "document_language", None) == "en" else "-kem-anh"
     return f"{slug or 'screenplay'}-{selection.id}{suffix}.pdf"
 
 
@@ -96,8 +98,10 @@ def render_pdf(selection, *, illustrations: dict[str, bytes | None] | None = Non
     if title.strip():
         story.append(ScriptText(title, bold=True, size=16, heading=True))
     source = selection.screenplay.source_outline.source
+    # An older selection used the source language only for duration, including the auto fallback.
+    language = getattr(selection, "document_language", None)
     if duration := film_duration(source.context.idea, source.context.constraints):
-        label = "Target duration" if source.response_language == "en" else "Thời lượng mục tiêu"
+        label = "Target duration" if (language or source.response_language) == "en" else "Thời lượng mục tiêu"
         story.append(ScriptText(printable(f"{label} · {duration.label}"), size=9))
     for scene in selection.screenplay.scenes:
         heading = ScriptText(printable(scene.heading), bold=True, heading=True)
@@ -114,7 +118,9 @@ def render_pdf(selection, *, illustrations: dict[str, bytes | None] | None = Non
             continue
         png = illustrations[scene.id]
         if png is None:
-            illustration = ScriptText("Ảnh minh họa đã chọn không còn khả dụng.", size=10)
+            missing = ("The selected illustration is no longer available." if language == "en"
+                       else "Ảnh minh họa đã chọn không còn khả dụng.")
+            illustration = ScriptText(missing, size=10)
         else:
             illustration = Image(BytesIO(png), width=width, height=width * 432 / 768)
             illustration.spaceAfter = 10

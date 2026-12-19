@@ -506,7 +506,7 @@ function isSketchIdMap(value: unknown): value is Record<string,string> {
 }
 
 function isScreenplaySelection(v:unknown):v is ScreenplaySelection {
-  if (!isRecord(v)||!uuid(v.id)||typeof v.created_at!=='string'||!Number.isInteger(v.source_revision)||Number(v.source_revision)<0
+  if (!isRecord(v)||!validTarget(v.document_language)||!uuid(v.id)||typeof v.created_at!=='string'||!Number.isInteger(v.source_revision)||Number(v.source_revision)<0
     ||(v.source_version_id!=='current'&&!uuid(v.source_version_id))||!isScreenplay(v.screenplay)||unfinishedScriptScenes(v.screenplay).length) return false;
   const {screenplay, screenplay_sketch_ids: ids}=v;
   return ids===undefined || (isSketchIdMap(ids) && Object.keys(ids).every(id=>screenplay.scenes.some(scene=>scene.id===id)));
