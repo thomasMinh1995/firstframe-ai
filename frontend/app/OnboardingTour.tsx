@@ -160,6 +160,9 @@ function canWrite(g: GuideFacts) {
   return g.script || (g.scenes > 0 && g.incomplete < 0);
 }
 
+const historyTarget = ".workspace-library > summary";
+const outlineTarget = ".scene-outline .scene-info";
+
 export function OnboardingTour(props: Props) {
   const language = useUiLanguage();
   const guideText = useLabels(guideCopy);
@@ -268,15 +271,18 @@ export function OnboardingTour(props: Props) {
     </div>
   </section>;
   const viewingRun = record?.stepId === "idea" && (!!props.openingRun || stage === "draft-run");
-  const exploring = record?.stepId === "save" && (stage === "workspace-history" || stage === "workspace-outline");
+  const exploreTarget = record?.stepId !== "save" ? null
+    : stage === "workspace-history" ? historyTarget : stage === "workspace-outline" ? outlineTarget : null;
   const pinProgress = record && record.stepId !== "new-project" && record.projectId === context.projectId
-    && (record.status === "waiting" || viewingRun || exploring || !!error);
-  const trackRun = pinProgress && viewingRun && resumable && !guiding && stage === "draft-run";
+    && (record.status === "waiting" || viewingRun || !!exploreTarget || !!error);
+  const trackedTarget = pinProgress && resumable && !guiding
+    && (viewingRun && stage === "draft-run" ? "#draft-run" : exploreTarget);
   useLayoutEffect(() => {
-    if (!trackRun || !props.progressHost) return;
-    const panel = document.getElementById("draft-run");
+    if (!trackedTarget || !props.progressHost) return;
+    const panel = document.querySelector<HTMLElement>(trackedTarget);
     const notice = props.progressHost.querySelector(".tour-notice");
     if (!panel || !notice) return;
+    const heading = trackedTarget === historyTarget ? document.getElementById("workspace-history") : null;
     let anchor: {width: number; y: number} | null = null;
     const remember = () => { anchor = {width: window.innerWidth, y: window.scrollY}; };
     const onScroll = () => {
@@ -286,7 +292,7 @@ export function OnboardingTour(props: Props) {
     };
     const resize = new ResizeObserver(() => {
       if (!anchor || document.activeElement !== panel) return;
-      revealSceneInViewport(panel, "start");
+      revealSceneInViewport(panel, trackedTarget === "#draft-run" ? "start" : "center", heading);
       remember();
     });
     if (document.activeElement === panel) remember();
@@ -294,12 +300,15 @@ export function OnboardingTour(props: Props) {
     window.addEventListener("scroll", onScroll);
     resize.observe(props.progressHost);
     resize.observe(notice);
+    // The tools above the destination can expand after the mobile/desktop layout switches.
+    const tools = panel.closest(".workspace-content")?.querySelector(".workspace-tools-at-hand");
+    if (trackedTarget !== "#draft-run" && tools) resize.observe(tools);
     return () => {
       panel.removeEventListener("focus", remember);
       window.removeEventListener("scroll", onScroll);
       resize.disconnect();
     };
-  }, [trackRun, props.progressHost, context.projectId]);
+  }, [trackedTarget, props.progressHost, context.projectId]);
 
   const counter = record && <span>{tourText("Bước")} {tourSteps.indexOf(record.stepId) + 1}/{tourSteps.length}</span>;
   const footer = active && <>
@@ -348,11 +357,11 @@ export function OnboardingTour(props: Props) {
         focusAfter(document.querySelector(".card-feedback-trigger") ? ".card-feedback-trigger" : "[data-tour-review]");
       }}>{tourText("Thử xem góp ý")}</button>}
       {record.stepId === "save" && <button className="secondary" onClick={() => {
-        tour.pause(); focusAfter(".workspace-library > summary");
+        tour.pause(); focusAfter(historyTarget);
       }}>{tourText("Khám phá đề xuất và lịch sử")}</button>}
       {record.stepId === "save" && <button className="secondary" onClick={() => {
         tour.pause();
-        const guide = document.querySelector<HTMLButtonElement>('.scene-outline .scene-info');
+        const guide = document.querySelector<HTMLButtonElement>(outlineTarget);
         if (guide?.getAttribute("aria-expanded") === "false") guide.click();
         focusAfter(guide ?? "#workspace-outline");
       }}>{tourText("Khám phá dàn cảnh")}</button>}

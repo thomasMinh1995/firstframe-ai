@@ -391,6 +391,10 @@ async function preferences(browser) {
       await checkExplore(browser, w, h, 'history', true);
       await checkExplore(browser, w, h, 'outline', true);
     }
+    await checkExplore(browser, 320, 568, 'history', true, {rotate: true});
+    await checkExplore(browser, 390, 844, 'history', true, {rotate: true});
+    await checkExplore(browser, 375, 667, 'outline', true, {rotate: true, mobile: false});
+    await checkExplore(browser, 360, 640, 'outline', true, {rotate: true});
     await checkExplore(browser, 320, 260, 'history', true);
     await checkOpenRun(browser, 568, 320, {en: true, rotate: true});
     await checkOpenRun(browser, 568, 320, {en: true, rotate: true, mobile: true});

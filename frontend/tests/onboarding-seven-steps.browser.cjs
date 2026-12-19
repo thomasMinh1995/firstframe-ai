@@ -423,6 +423,12 @@ test('Tour 7 bước', async t => {
       await t.test(`Khám phá lịch sử và tiếp tục ${w}×${h}`, () => checkExplore(browser, w, h, 'history'));
       await t.test(`Khám phá dàn cảnh và tiếp tục ${w}×${h}`, () => checkExplore(browser, w, h, 'outline'));
     }
+    await t.test('Xoay sau khi mở lịch sử qua mốc desktop', () =>
+      checkExplore(browser, 390, 844, 'history', false, {rotate: true, mobile: false}));
+    await t.test('Xoay khi khám phá lịch sử trên điện thoại', () =>
+      checkExplore(browser, 360, 640, 'history', false, {rotate: true}));
+    await t.test('Xoay khi khám phá dàn cảnh trên điện thoại', () =>
+      checkExplore(browser, 390, 844, 'outline', false, {rotate: true}));
     await t.test('Lịch sử dưới thanh tạm dừng ở 320×260', () => checkExplore(browser, 320, 260, 'history'));
     for (const width of [320, 390, 1280, 1440]) {
       await t.test(`Đủ 7 bước ${width}`, () => check(browser, width));
