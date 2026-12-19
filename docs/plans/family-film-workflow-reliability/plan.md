@@ -71,3 +71,9 @@ Kiểm `python -m pytest -q tests/test_metric_v1.py tests/test_golden_run_eviden
 - [#458](https://github.com/thomasMinh1995/firstframe-ai/pull/458) · #356 · 71b62602054081aa80afceca9c4a438b55ba0913 · Đã kiểm và squash vào dev. SHA 4985cbe807e639d8bf0b32efbd4ae48c62704884. CI 4/4 đạt. BK-07 hai lần đạt 7/7. 188 kiểm thử liên quan. Giữ riêng nhóm mở rộng đạt 3/4 và chờ xác nhận Gemini trên bản mới.
 
 - Bước 5 · #297 · Nền `4985cbe807e639d8bf0b32efbd4ae48c62704884`. 19/26 trượt trên dev, sau sửa 26/26 và 565 kiểm thử liên quan đạt. Backend 2.786 đạt, 1 bỏ qua.
+
+- [#459](https://github.com/thomasMinh1995/firstframe-ai/pull/459) · #297 · 607dc09f3a75161ec1a3cd31f67f62c35da5199f · Đã kiểm và squash vào dev. SHA f3d2fbc7f905387ad6b4ba1686e4006e0901cd27. CI 4/4 đạt. 565 kiểm thử và 4/4 mốc dừng. Hai phim phát lại còn ngắn, giữ #297 mở để tiếp tục nghiệm thu.
+
+- [Nghiệm thu #352](staging-352.md) · Hai lượt mới không góp ý tay. Bản 2–3 phút dừng ở kiểm dàn cảnh, bản 301 giây gặp HTTP 503 tại Story Plan. Giữ PR báo cáo nháp. Gemini đã tắt lại, không gắn billing.
+
+- Bước 6 · #352 · Nền `f3d2fbc7f905387ad6b4ba1686e4006e0901cd27`. PR tài liệu, RED/GREEN không áp dụng. 62/62 kiểm thử metric và bằng chứng đạt. Nghiệm thu sản phẩm #352 còn mở.
