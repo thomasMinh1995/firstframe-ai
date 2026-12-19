@@ -2,19 +2,18 @@
 
 Closes #630
 
-`fix/gemini-plan-review-constraints` → `dev` · Fix · Sau PR 1 · [Kế hoạch](plan.md) · Dự toán +265 / −55 = 320 dòng.
+`fix/gemini-plan-review-constraints` → `dev` · Fix · Sau [PR #633](https://github.com/thomasMinh1995/firstframe-ai/pull/633) · Nền `2c62fda6a3f03994dd077d2302e24a9e12f96412`. [Kế hoạch](https://github.com/thomasMinh1995/firstframe-ai/blob/dev/docs/plans/vertex-plan-review/plan.md) · +204 / −53 = 257 dòng.
 
-## Mục tiêu
+## Phạm vi
 
-Hướng dẫn Gemini đánh giá riêng bản gốc và kết quả khi áp dụng một thay đổi tối thiểu. Các lựa chọn không bị thay đổi vẫn cần được xem xét trên toàn bản sau sửa. Giữ nguyên bộ kiểm chứng và thông báo từ PR 1.
+- Với thẻ góp ý của Gemini, tách bản gốc và kết quả sau sửa trong cả tiếng Việt và Anh. Đối chiếu từng lựa chọn trên đúng phương án cuối. Việc lời sửa không nhắc lại một lựa chọn chưa đủ để kết luận có xung đột.
+- Dùng cùng hướng dẫn một lần cho Vertex AI và Gemini Developer API dù cờ song ngữ bật hay tắt. Giữ nguyên hướng dẫn cho provider khác, schema, kiểm tra trích dẫn, nội dung, số lượt và giới hạn đầu ra.
+- Chỉ thêm dấu kiểm tra phiên bản hướng dẫn vào cấu hình tạo nháp có Gemini phụ trách đề cương. Khi mở lượt cũ thiếu dấu này hoặc có phiên bản khác, tác giả vẫn đọc được bản lưu. Hệ thống chặn tiếp tục với `configuration_changed` và không tự gọi lại.
+- Giữ nguyên provider, cờ triển khai, IAM và billing. Có thể hoàn tác PR 2 riêng, giữ chẩn đoán của PR 1.
 
-- [ ] Đưa chỉ dẫn vào đúng một lần trong đánh giá thẻ tiếng Việt và Anh, cả khi cờ song ngữ bật hoặc tắt. Giữ các nhánh ngoài Gemini và cấu hình triển khai.
-- [ ] Không đổi nhãn do model trả, bỏ trích dẫn, xóa đề xuất bắt buộc, hạ lỗi thành nhận xét chung hoặc tự gọi lại. Tôn trọng chặn khi checkpoint cũ không tương thích.
-- [ ] Đối chiếu nhãn liên quan nhiều quyết định, trích dẫn sai, xung đột buộc thoại hoặc kéo dài kết phim và ca hợp lệ trên cả hai backend giả lập.
+## Bằng chứng
 
-## Bằng chứng cần ghi khi triển khai
-
-- [ ] Ghi SHA sau khi PR 1 được squash, diff thực tế và kết quả các lệnh PR 2 trong [plan](plan.md). RED dự kiến thiếu chỉ dẫn trước/sau khi tắt cờ. GREEN kiểm đủ cả nội dung yêu cầu và hành vi API.
-- [ ] Xác nhận cùng số lượt, schema, giới hạn và hành vi mở lại nháp. Chạy hồi quy backend và các bước kiểm frontend, ghi CI và SHA.
-- [ ] Chỉ dùng dữ liệu giả lập trong CI. Không nâng cấp billing. Chưa kết luận mức giảm lỗi thực tế khi chưa có phép thử sinh mới được phê duyệt riêng.
-- [ ] Nếu có hồi quy, hoàn tác phần chỉ dẫn, giữ chẩn đoán và dữ liệu của PR 1.
+- RED tại `2c62fda` với `python -m pytest -q tests/test_plan_review_constraints.py`. Chín ca trượt và 25 ca đạt. Thiếu chỉ dẫn khi tắt cờ, chưa phân biệt phần không thay đổi khi bật cờ, chưa chặn tiếp tục với chỉ dẫn cũ.
+- GREEN với 44 ca mục tiêu sau khi thêm đối chứng, 332 ca khi chạy cùng nhóm hồi quy trong kế hoạch. Bao gồm xung đột ở một lựa chọn khác, chưa chắc chắn, sai nguồn, buộc thoại, kéo dài kết, trường hợp hợp lệ, tiếp tục và không gửi lại. Chạy toàn bộ backend với `python -m pytest -q` được 4.649 ca đạt. Một ca bỏ qua ở `test_harness_reference_experiment.py` do hợp đồng cũ và 7 cảnh báo Pydantic ở `test_short_film_ending.py` đều giống bản nền khi kiểm lại hai tệp.
+- Tám cặp yêu cầu giả lập trước và sau thay đổi chỉ khác `systemInstruction`. Khi bật/tắt cờ, tiếng Việt tăng 344/736 ký tự và tiếng Anh tăng 367/797 ký tự. Không suy ra chi phí hoặc tỷ lệ giảm lỗi thật từ dữ liệu này.
+- Đạt `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` (47 bộ test frontend). SQLite tạm, tắt dotenv, chặn kết nối AI. Không thử sinh thật hoặc nâng cấp billing.

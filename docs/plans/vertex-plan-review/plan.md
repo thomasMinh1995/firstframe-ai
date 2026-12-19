@@ -1,6 +1,6 @@
 # Giữ rõ lý do khi FirstFrame chặn góp ý đề cương
 
-**Fix · [#630](https://github.com/thomasMinh1995/firstframe-ai/issues/630) · PR 1 đã triển khai trong nhánh riêng. PR 2 chờ PR 1 vào `dev`.** Nền `origin/dev` ngày 19/12/2026 là [`5c4ef7f89048a959c91ff94885a02d09bfaeef48`](https://github.com/thomasMinh1995/firstframe-ai/commit/5c4ef7f89048a959c91ff94885a02d09bfaeef48). Lần thử staging dùng [`52d316a`](https://github.com/thomasMinh1995/firstframe-ai/commit/52d316a70b41a09654e6beef15ede4ef76e8d90e). Không có thay đổi liên quan trong backend và prompt giữa hai mốc.
+**Fix · [#630](https://github.com/thomasMinh1995/firstframe-ai/issues/630) · PR 1 đã squash vào `dev`. PR 2 chỉ mở để duyệt.** Nền `origin/dev` ngày 19/12/2026 là [`5c4ef7f89048a959c91ff94885a02d09bfaeef48`](https://github.com/thomasMinh1995/firstframe-ai/commit/5c4ef7f89048a959c91ff94885a02d09bfaeef48). Lần thử staging dùng [`52d316a`](https://github.com/thomasMinh1995/firstframe-ai/commit/52d316a70b41a09654e6beef15ede4ef76e8d90e). Không có thay đổi liên quan trong backend và prompt giữa hai mốc.
 
 ## Mục tiêu và phạm vi
 
@@ -129,14 +129,21 @@ PYTHON_DOTENV_DISABLED=1 python -m pytest -q tests/test_plan_review_constraints.
 
 ## Nhật ký triển khai
 
+- [PR 1 #633](https://github.com/thomasMinh1995/firstframe-ai/pull/633) · Đã tự review toàn bộ 14 tệp của `e31c4523574cabdba55a7147339b452003d93ad0`, +429 / −7. CI 4/4 đạt, squash vào `dev` tại [`2c62fda6a3f03994dd077d2302e24a9e12f96412`](https://github.com/thomasMinh1995/firstframe-ai/commit/2c62fda6a3f03994dd077d2302e24a9e12f96412).
 - PR 1 · Nền `5c4ef7f89048a959c91ff94885a02d09bfaeef48`. RED ở cả hai biến thể `test_unsafe_plan_warning_survives_scene_reviews` với `review_unavailable`. 16 ca đối chứng API đã xanh. Sáu ca trong `frontend/tests/unsafe-suggestion.cjs` trượt vì thông báo mất lý do ở cả hai ngôn ngữ.
 - GREEN · `test_plan_review_constraints.py` đạt 19/19, chạy chung 288 ca nền đạt 307/307. Sáu ca giao diện đạt. Đã kiểm thêm hủy thao tác, lỗi của cảnh và thông điệp trùng tên mã. Mã chi tiết thuộc về mục `plan_review`, mã tổng hợp vẫn tương thích. Dùng tên Firstframe và khung truyện theo cách gọi trên giao diện. Chạy thêm 255 ca về tiến độ, khôi phục nháp, chọn bản, PDF, lời thoại, trích dẫn và điểm cắt. Kết quả đều đạt.
 - Môi trường · Python 3.13, Node 26, `npm ci --offline` theo lockfile. SQLite tạm, tắt dotenv, chặn kết nối ra ngoài ở backend và chỉ dùng nhà cung cấp giả. Không thay đổi billing.
 - Frontend · Đạt typecheck, lint, 47 bộ test, build và kiểm diff. Chrome 320/390/1440 × 900 px kiểm `first-story-plan-adoption.browser.cjs` với luồng thành công và bị chặn. Mở lại lịch sử, chọn bản bằng Enter, góp ý riêng không làm mất nội dung. Kiểm QA bổ sung trong tạo nháp với Tab, Space, focus, đổi ngôn ngữ, đọc bản đã lưu và lỗi đồng thời ở cảnh 1. Tương phản chữ cảnh báo 6,80:1, không tràn ngang. Đạt 56/56 ca `pnpm test:browser:screenplay-mobile`.
 
+- PR 2 · Nền `2c62fda6a3f03994dd077d2302e24a9e12f96412`. RED với `python -m pytest -q tests/test_plan_review_constraints.py` tại `backend/`. Trước khi sửa có 9 ca trượt, 25 đạt. Bốn ca tắt cờ thiếu cách đối chiếu trước/sau, bốn ca bật cờ thiếu chỉ dẫn phân biệt phần thay đổi và phần giữ nguyên. Một ca cho phép tiếp tục dù chưa xác định được phiên bản chỉ dẫn Gemini.
+- GREEN · 44/44 ca mục tiêu và 332/332 ca cùng nhóm hồi quy. Đã kiểm xung đột đơn lẻ, nhãn chưa chắc, nguồn sai, sửa hợp lệ, ép thoại, vượt điểm cắt, chuyển trạng thái và số lần gọi. Đạt typecheck, lint, 47 bộ test frontend, build và kiểm diff. Chạy toàn bộ backend với `python -m pytest -q` được 4.649 ca đạt. Một ca bỏ qua ở `test_harness_reference_experiment.py` do hợp đồng cũ và 7 cảnh báo Pydantic ở `test_short_film_ending.py` đều giống bản nền khi kiểm lại hai tệp.
+- Đối chiếu tám cặp yêu cầu qua hai transport giả, hai ngôn ngữ và hai trạng thái cờ. Chỉ phần `systemInstruction` đổi. Khi bật/tắt cờ, tiếng Việt tăng 344/736 ký tự, tiếng Anh tăng 367/797 ký tự. Đo ký tự giúp rà mức tăng văn bản, chưa xác định token tính phí hoặc hiệu quả thực tế. Chỉ dẫn cho các provider khác khớp từng ký tự với `2c62fda`.
+- Lượt cũ do Gemini góp ý đề cương thiếu mã nhận diện hướng dẫn hoặc có mã khác sẽ gặp `configuration_changed` khi tiếp tục. Tác giả còn đọc được bản đã lưu. Hệ thống không tự gửi lại. Các provider khác giữ cấu hình trước đó.
+
 ## Nghiệm thu và giới hạn
 
-- [ ] Mỗi PR ghi SHA nền mới, bằng chứng RED và GREEN, số dòng thật, kiểm lại nhóm 288 ca và các ca bổ sung. Test cách ly không chứa `.env*`, tắt tự nạp dotenv, xác minh SQLite tạm riêng và chặn mạng tới AI. Dùng fixture, không dùng credential thật.
-- [ ] Trước mỗi PR chạy `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` từ gốc checkout cách ly. Với PR 1, kiểm trình duyệt desktop, 320 px, 390 px, Tab, focus, Enter, thông báo khi đổi bản và tải lại. Xác nhận đọc, sửa, chọn bản và xuất PDF vẫn được.
-- [ ] Không tự thử lại, gửi thêm thông tin ra ngoài, in prompt hoặc đầu ra thô. Không nâng cấp billing. Nếu thay đổi prompt gây hồi quy, hoàn tác riêng PR 2 và giữ chẩn đoán của PR 1. Kiểm tương thích dữ liệu đã lưu trước khi hoàn tác PR 1.
+- [x] Mỗi PR ghi SHA nền mới, bằng chứng RED và GREEN, số dòng thật, kiểm lại nhóm 288 ca và các ca bổ sung. Test cách ly không chứa `.env*`, tắt tự nạp dotenv, xác minh SQLite tạm riêng và chặn mạng tới AI. Dùng fixture, không dùng credential thật.
+- [x] Trước mỗi PR chạy `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` từ gốc checkout cách ly. Với PR 1, kiểm trình duyệt desktop, 320 px, 390 px, Tab, focus, Enter, thông báo khi đổi bản và tải lại. Xác nhận đọc, sửa, chọn bản và xuất PDF vẫn được.
+- [x] Không tự thử lại, gửi thêm thông tin ra ngoài, in prompt hoặc đầu ra thô. Không nâng cấp billing. Nếu thay đổi prompt gây hồi quy, hoàn tác riêng PR 2 và giữ chẩn đoán của PR 1. Kiểm tương thích dữ liệu đã lưu trước khi hoàn tác PR 1.
+
 **Đánh giá tùy chọn sau triển khai.** Đánh giá chất lượng sinh mới là bước riêng cần duyệt trước, có trần chi phí và số lượt cố định. Ghép cặp cùng đề cương hư cấu, model, vùng và cài đặt giữa hai phiên bản. Ghi phiên bản prompt, số ca được chấp nhận đúng, bị chặn đúng, bị chặn nhầm và lọt xung đột theo đối chiếu thủ công. Không kết luận chất lượng tăng chỉ từ tỷ lệ 502 giảm hoặc kết quả giả lập.
