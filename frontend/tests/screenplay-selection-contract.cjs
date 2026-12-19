@@ -21,6 +21,32 @@ const selected={...base,screenplay_selections:[selection],screenplay_handoff:sel
   p=>p.screenplay_selections.push(structuredClone(p.screenplay_selections[0])),
   p=>p.screenplay_handoff={...p.screenplay_handoff,id:uuid()},p=>p.screenplay_handoff=null,
  ]){const p=structuredClone(selected);mutate(p);await assert.rejects(()=>decode(p),/không hợp lệ/);}
+ const {matchesSelection}=require(process.argv[2]+'/ScreenplayReading.js');
+ const frozen=structuredClone(selected);
+ const s=frozen.screenplay_selections[0];
+ s.screenplay.writing_language=s.document_language="en";
+ const script=structuredClone(s.screenplay);
+ assert.deepEqual(await decode(frozen),frozen);
+ const imageKey=script.scenes[0].id, picture=uuid();
+ s.screenplay_sketch_ids={[imageKey]:picture};
+ assert.ok(matchesSelection(s,"current",script,null));
+ assert.ok(matchesSelection(s,"current",script,{[imageKey]:picture}));
+ assert.ok(!matchesSelection(s,"current",script,{}));
+ assert.ok(!matchesSelection(s,"current",script,{[imageKey]:uuid()}));
+ assert.ok(!matchesSelection(s,uuid(),script,null));
+ assert.ok(!matchesSelection(s,"current",{...script,id:uuid()},null));
+ assert.ok(!matchesSelection(s,"current",{...script,version:script.version+1},null));
+ assert.ok(!matchesSelection(s,"current",{...script,writing_language:"vi"},null));
+ assert.ok(!matchesSelection({...s,document_language:"vi"},"current",script,null));
+ assert.ok(!matchesSelection({...s,document_language:undefined},"current",script,null));
+ assert.ok(matchesSelection(selection,"current",base.screenplay,null));
+ for(const code of ["auto","fr",null,1,{},false]) {
+  const invalid=structuredClone(frozen);
+  invalid.screenplay_selections[0].document_language=code;
+  await assert.rejects(()=>decode(invalid),/không hợp lệ/);
+ }
+ const altered=structuredClone(script);altered.scenes[0].blocks[0].text+="!";
+ assert.ok(!matchesSelection(s,"current",altered,null));
  const props={saved:selected,dirty:true,onSelect:async()=>{},onInspect:async()=>true,onEdit:()=>{}};
  const html=renderToStaticMarkup(React.createElement(ScreenplayReading,props));
  assert.match(html,/Có sửa chưa lưu/);assert.match(html,/Chưa xuất bản|chưa xuất bản/);assert.match(html,/Kịch bản đã chọn để xuất/);

@@ -86,7 +86,7 @@ def select_screenplay(project_id: str, request: SelectScreenplay):
         project.screenplay_selections.append(ScreenplaySelection(id=request.request_id,
             created_at=datetime.now(UTC).isoformat(), source_revision=project.revision,
             source_version_id=request.source_version_id, screenplay=script.model_copy(deep=True),
-            screenplay_sketch_ids=kept_illustrations(project, script)))
+            document_language=script.writing_language, screenplay_sketch_ids=kept_illustrations(project, script)))
         saved = projects.save_project(project)
         milestone("selection", script.source_outline.source.workflow_trace_id, script=script, selection=request.request_id,
                   value=script.scenes, images=saved.screenplay_selections[-1].screenplay_sketch_ids)

@@ -366,6 +366,7 @@ class ScreenplayVersion(BaseModel):
 
 
 class ScreenplaySelection(BaseModel):
+    document_language: WritingLanguage | None = Field(default=None, exclude_if=lambda v: v is None)
     id: SceneId
     created_at: str
     source_revision: int = Field(ge=0)
