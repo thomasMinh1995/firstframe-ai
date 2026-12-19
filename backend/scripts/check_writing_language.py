@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
@@ -116,6 +117,34 @@ def uid():
     return str(uuid4())
 
 
+def unlocked_dialogue(scene, idea):
+    """Skip author quotes even when a generated line adds a speaker or changes punctuation."""
+    from app.application.revision_review import INLINE_QUOTE
+
+    def words_for_comparison(text):
+        text = unicodedata.normalize("NFC", text).casefold()
+        return " ".join(re.findall(r"[^\W_]+", text))
+
+    phrases, symbols = [], []
+    for match in INLINE_QUOTE.finditer(idea):
+        quote = match[0][1:-1]
+        if words := words_for_comparison(quote):
+            # Match whole words, so “Wait” doesn't lock “Waiter”.
+            phrases.append(f" {words} ")
+        else:
+            symbols.append(quote)
+
+    for block in scene["blocks"]:
+        if block["kind"] != "dialogue" or block["text"] in idea:
+            continue
+        text = block["text"]
+        padded = f" {words_for_comparison(text)} "
+        if any(phrase in padded for phrase in phrases) or any(symbol in text for symbol in symbols):
+            continue
+        return block
+    return None
+
+
 def journey(client, case, report, folder):
     p = client.post("/api/projects").json()
     base = "/api/projects/" + p["id"]
@@ -196,7 +225,7 @@ def journey(client, case, report, folder):
                 p = post("/screenplay-reviews", request_id=uid(), target_scene_id=scene["id"])
         if not case["id"].startswith("H1-"):
             for scene in p["screenplay"]["scenes"]:
-                line = next((b for b in scene["blocks"] if b["kind"] == "dialogue" and b["text"] not in case["idea"]), None)
+                line = unlocked_dialogue(scene, case["idea"])
                 if line:
                     propose(scene, scope="blocks", dialogue_only=True, block_ids=[line["id"]],
                             instructions="Nói ngắn hơn." if case["source"] == "vi" else "Make this line shorter.")
@@ -277,6 +306,7 @@ def run(case, folder, mode, budget, replay=None, *, bilingual=False):
                 journey(client, case, report, folder)
             report["complete"] = not (report.get("review_error") or report["critic"] not in {"reviewed", "completed"}
                                       or any(s != "completed" for s in report.get("review_status", []))
+                                      or report.get("dialogue") == "none_unlocked"
                                       or report.get("budget_reached"))
         except Exception as error:
             report["error"] = type(error).__name__
