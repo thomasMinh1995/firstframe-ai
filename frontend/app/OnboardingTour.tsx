@@ -298,7 +298,6 @@ export function OnboardingTour(props: Props) {
   }, [trackRun, props.progressHost, context.projectId]);
 
   const counter = record && <span>{tourText("Bước")} {tourSteps.indexOf(record.stepId) + 1}/{tourSteps.length}</span>;
-  const skip = <button className="tour-skip" onClick={dismiss}>{tourText("Bỏ qua hướng dẫn")}</button>;
   const footer = active && <>
     <div className="tour-footer">
       {record.stepId !== "save" && counter}
@@ -312,7 +311,7 @@ export function OnboardingTour(props: Props) {
         tour.complete(); focusAfter(document.querySelector('[data-tour-action="save"]:enabled') ? '[data-tour-action="save"]' : "#save-status");
       }}>{tourText("Hoàn tất hướng dẫn")}</button>}
     </div>
-    {record.stepId === "save" ? <div className="tour-end">{counter}{skip}</div> : skip}
+    <button className="tour-skip" onClick={dismiss}>{tourText("Bỏ qua hướng dẫn")}</button>
   </>;
 
   return <>
@@ -334,7 +333,7 @@ export function OnboardingTour(props: Props) {
     {progress && pinProgress && props.progressHost ? createPortal(progress, props.progressHost) : progress}
     {active && createPortal(<TourDialog targetStep={record.stepId} step={record.stepId} title={labels[record.stepId]} description={copy(record.stepId, props, language)}
       onMissing={() => tour.pause("Chưa thể mở bước này. Bạn có thể thử lại hoặc bỏ qua.")}
-      onDismiss={dismiss} footer={footer}>
+      onDismiss={dismiss} headingCounter={record.stepId === "save" && counter} footer={footer}>
       <ol aria-label={tourText("Cách thực hiện")} className="tour-instructions">
         {record.stepId === "script" && !canWrite(props.guide)
           ? <li>{tourText("Chọn Thực hành để trợ lý chỉ phần còn thiếu, hoặc Tiếp để xem cách lưu.")}</li>
@@ -367,9 +366,9 @@ function saveBounds(toolbar: HTMLElement) {
   return new DOMRect(left, top, Math.max(status.right, options.right) - left, Math.max(status.bottom, options.bottom) - top);
 }
 
-function TourDialog({ step, targetStep, title, description, onMissing, onDismiss, children, footer }: {
+function TourDialog({ step, targetStep, title, description, onMissing, onDismiss, children, headingCounter, footer }: {
   step: TourStep; targetStep:string; title: string; description: string; onMissing: () => void; onDismiss: () => void;
-  children: React.ReactNode; footer: React.ReactNode;
+  children: React.ReactNode; headingCounter: React.ReactNode; footer: React.ReactNode;
 }) {
   const tourText = useLabels(tourCopy);
   const targetName = useUiLanguage() === "vi" ? targetLabels[step]
@@ -467,7 +466,10 @@ function TourDialog({ step, targetStep, title, description, onMissing, onDismiss
       <button className="tour-close" aria-label={tourText("Đóng hướng dẫn")} onClick={onDismiss}>×</button>
       <p className="eyebrow">{tourText("FirstFrame · Hướng dẫn")}</p>
       <div className="tour-body" key={step}>
-        <h2 id="tour-title" tabIndex={-1}>{title}</h2>
+        <div className="tour-heading">
+          <h2 id="tour-title" tabIndex={-1}>{title}</h2>
+          {headingCounter}
+        </div>
         <p id="tour-description"><strong>{targetName}.</strong> {description}</p>
         {children}
       </div>

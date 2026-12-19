@@ -363,10 +363,15 @@ async function checkSave(browser, width, height, {wideLabel = false, largeText =
       }
     }
     if (largeText) {
+      // Chrome can reach the last pixel before it accepts the next scroll key.
+      await page.locator('.tour-body').evaluate(body => {
+        window.tourScrollEnded = false;
+        body.addEventListener('scrollend', () => { window.tourScrollEnded = true; }, {once: true});
+      });
       await page.keyboard.press('End');
       await page.waitForFunction(() => {
         const body = document.querySelector('.tour-body');
-        return body.scrollTop > 0 && body.scrollTop + body.clientHeight >= body.scrollHeight - 1;
+        return window.tourScrollEnded && body.scrollTop > 0 && body.scrollTop + body.clientHeight >= body.scrollHeight - 1;
       });
       await assertUncovered(button('Khám phá dàn cảnh'), 'Cuối phần hướng dẫn');
       await page.keyboard.press('Home');

@@ -56,13 +56,17 @@
   font-size: 1.5rem; background: transparent; color: var(--muted); border: 0;
 }
 .tour-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-.tour-footer > span, .tour-end > span { color: var(--muted); font-size: .8rem; margin-right: auto; }
+.tour-footer > span, .tour-heading > span { color: var(--muted); font-size: .8rem; }
+.tour-footer > span { margin-right: auto; }
 .tour-footer button { padding: 9px 12px; font-size: .875rem; }
 .tour-skip { background: transparent; color: var(--muted); border: 0; padding: 6px 0; margin-top: 12px; text-decoration: underline; }
 @media (max-width: 400px) { .tour-card { padding: 20px; } .tour-footer > span { flex-basis: 100%; } }
-.tour-body { display: contents; }
-.tour-end { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 6px; }
-.tour-end .tour-skip { font-size: .875rem; min-height: 32px; margin-top: 0; }
+.tour-body, .tour-heading { display: contents; }
+.tour-card[data-step="save"] .tour-heading {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 12px;
+}
+.tour-card[data-step="save"] h2 { margin: 0; }
+.tour-card[data-step="save"] .tour-skip { display: block; font-size: .875rem; min-height: 32px; margin: 6px 0 0 auto; }
 .tour-card[data-step="save"] .eyebrow { padding-right: 36px; }
 .tour-card[data-step="save"] .tour-close { display: grid; place-content: center; line-height: 1; }
 .tour-card[data-step="save"] .tour-footer button { min-height: 44px; }
@@ -80,14 +84,15 @@
   }
 }
 @media (max-width: 400px) and (max-height: 660px) {
-  .tour-card[data-step="save"] { padding: 12px 16px; }
+  .tour-card[data-step="save"] { padding: 12px; }
   .tour-card[data-step="save"] .tour-close { top: 6px; }
   .tour-card[data-step="save"] .eyebrow { display: flex; align-items: center; min-height: 28px; margin-bottom: 6px; }
-  .tour-card[data-step="save"] h2 { margin: 0 36px 8px 0; }
+  .tour-card[data-step="save"] .tour-heading { margin-bottom: 8px; }
   .tour-card[data-step="save"] .tour-body > p,
   .tour-card[data-step="save"] .tour-instructions { font-size: .875rem; line-height: 1.4; margin-bottom: 8px; }
   .tour-card[data-step="save"] .tour-footer { margin-top: 8px; }
-  .tour-card[data-step="save"] .tour-end { margin-top: 4px; }
+  .tour-card[data-step="save"] .tour-footer button { padding-inline: 8px; }
+  .tour-card[data-step="save"] .tour-skip { margin-top: 4px; }
 }
 @media (prefers-reduced-motion: reduce) { .tour-layer *, .tour-notice * { animation: none; transition: none; scroll-behavior: auto; } }
 
