@@ -15,6 +15,7 @@ from app.application import draft_workflow as workflow
 from app.application.film_duration import target_for, film_duration, EXPLICIT
 from app.application.workflow_tracing import draft_trace_id, milestone
 from app.application import draft_progress as progress
+from app.application.generated_language import MISMATCH
 from app.application.draft_run_store import DraftRunStore, active_run
 from app.application.language import resolve_writing_target
 from app.application.provenance import attribute_edits, draft_fields, scene_fields
@@ -56,6 +57,9 @@ def brief(run):
     if message := progress.outline_message(run):
         result["error_code"] = "outline_rejected"
         result["error"] = message
+    elif result["error"] and run.get("error_code") == MISMATCH:
+        result["error_code"] = MISMATCH
+        result["error"] = "Phần mới viết sai ngôn ngữ sáng tác. Phần đã lưu vẫn được giữ."
     elif result["error"] and run.get("source_conflict"):
         result["error_code"] = "source_conflict"
     elif result["error"]:
@@ -66,7 +70,10 @@ def brief(run):
             result["error"] = "Gemini tạm thời quá tải (503). Phần đã lưu vẫn được giữ."
         else:
             result["error"] = "Lượt tạo gặp lỗi. Phần đã lưu vẫn được giữ; hãy kiểm tra trạng thái trước khi tiếp tục."
-    if result["review_error"]:
+    if result["review_error"] and run.get("review_error_code") == MISMATCH:
+        result["review_error_code"] = MISMATCH
+        result["review_error"] = "Góp ý sai ngôn ngữ sáng tác. Bạn vẫn đọc được bản đã lưu."
+    elif result["review_error"]:
         invalid_anchor = run["review_error"] == "Card review contains an invalid anchor or missing next step."
         result["review_error_code"] = "invalid_anchor" if invalid_anchor else "incomplete"
         result["review_error"] = (

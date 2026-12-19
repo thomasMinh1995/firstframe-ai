@@ -104,12 +104,47 @@ async function frozen(browser) {
   } finally {await close();}
 }
 
+async function recover(browser,width,review) {
+  const p=structuredClone(require("../../docs/evaluations/m3-scene-review-qwen7b-2026-10-27/inputs.json")[0].project);
+  const code="generated_language_mismatch";
+  const detail="Private provider details";
+  const draftRun={id:"r",project_id:p.id,status:review?"ready":"partial",step:review?"done":"write",source_revision:p.revision,
+    completed_scenes:review?2:1,total_scenes:2,candidate_revision:2,sending:false,cancel_requested:false,
+    adopted_revision:null,target_language:"en",can_continue:false,
+    error:review?null:detail,error_code:review?null:code,
+    review_error:review?detail:null,review_error_code:review?code:null,
+    continue_block_message:review?null:detail,continue_block_reason:review?"not_resumable":code};
+  const {page,mock,close}=await setup(browser,{projects:[p],mock:{draftRun},mobile:width<600,viewport:{width,height:900}});
+  try {
+    const status=page.locator(".draft-run-status");
+    const {openWorkspaceNavigation}=require("./workspace-browser-helpers.cjs");
+    await openWorkspaceNavigation(page);
+    const open=page.getByRole("button",{name:"Tùy chọn: tạo nháp tự động",exact:true});
+    if(width<600) await open.tap();
+    else await open.press("Enter");
+    await status.waitFor();
+    const error=review?page.locator(".form-message").filter({hasText:/ngôn ngữ|language/i}):status.getByRole("alert");
+    await error.first().waitFor();
+    assert.match(await error.first().innerText(),/ngôn ngữ/i);
+    await page.locator("#ui-language").selectOption("en");
+    await error.filter({hasText:/language/i}).first().waitFor();
+    assert.match(await error.first().innerText(),review?/review|feedback/i:/saved|kept|unchanged/i);
+    await page.locator("#ui-language").selectOption("vi");
+    await error.filter({hasText:/ngôn ngữ/i}).first().waitFor();
+    assert.equal(await status.getByRole("button",{name:/Tiếp tục|Thử lại/}).count(),0);
+    assert.ok(!(await page.locator("body").innerText()).includes(detail));
+    assert.ok(await status.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
+    assert.ok(mock.calls.every(c=>c.method==="GET"));
+  } finally {await close();}
+}
+
 (async()=>{
   const browser=await chromium.launch({channel:"chrome",headless:true});
   try {
     for(const width of [320,390,1440]) await saving(browser,width);
     for(const legacy of [false,true]) await previous(browser,legacy);
     await frozen(browser);
-    console.log("PASS server writing targets, keyboard, slow save, conflict and legacy API");
+    for(const width of [320,390,1440]) for(const review of [false,true]) await recover(browser,width,review);
+    console.log("PASS server writing targets, keyboard, slow save, conflict, legacy API and recovery without resend");
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1});

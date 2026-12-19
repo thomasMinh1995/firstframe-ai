@@ -16,6 +16,15 @@ function mismatch(e) {
 }
 
 (async()=>{
+  const {apiProblem} = require(process.argv[2]+"/uiProblems.js");
+  const atScene = scene => apiProblem(502,{code, detail, params:{scene, field:detail, stage:detail}});
+  assert.deepEqual(atScene(2),{code,scene:2});
+  for(const invalid of [0,"1",-1,61,1.5,detail,null]) assert.deepEqual(atScene(invalid),{code});
+  for(const language of ["vi","en"]) {
+    const message = problemText(atScene(2),language);
+    assert.match(message, language==="vi" ? /Cảnh 2/ : /Scene 2/);
+    assert.ok(!message.includes(detail));
+  }
   global.fetch = async () => new Response(JSON.stringify(error),{status:502});
   await assert.rejects(()=>projectRequest("/draft/analyze","POST",{}),mismatch);
   global.fetch = async () => new Response(JSON.stringify({...error,type:"error"})+"\n");

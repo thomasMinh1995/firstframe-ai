@@ -35,6 +35,7 @@ from app.api.schemas.projects import (
 from app.api.schemas.scenes import StartSceneOutline, SceneSuggestionRequest
 from app.application.scene_staging import PROMPT_VERSION as STAGING_PROMPT_VERSION, suggest_staging
 from app.api.schemas.story import AnalysisNoteResponse, AnalysisResponse, EvaluationResponse
+from app.application.adoption_language import check_outline_choice, check_screenplay_choice, check_staging_choice
 from app.application.ai_provider import (
     MalformedProviderResponseError,
     MissingProviderConfigurationError,
@@ -338,6 +339,7 @@ def update_project(project_id: str, request: ProjectUpdate):
                     or any(getattr(request, key) != getattr(project, key)
                            for key in ("idea", "constraints", "answers", "draft", "response_language"))):
                 raise HTTPException(409, "Dùng ý chỉ thay đúng mục đã nêu. Giữ thành bản tự chỉnh nếu muốn sửa các phần khác.")
+            check_staging_choice(proposal, idea, use.value)
             idea.status = "applied"
             idea.applied_text = use.value
             idea.applied_revision = project.revision + 1
@@ -370,6 +372,7 @@ def update_project(project_id: str, request: ProjectUpdate):
             proposal = next(p for p in project.scene_proposals if p.id == request.scene_proposal_id)
             if proposal.mode == "staging":
                 raise HTTPException(422, "Chọn từng ý dàn cảnh, không áp dụng cả lô.")
+            check_outline_choice(proposal, request.scene_outline.scenes)
             proposal.status = "applied"
             proposal.applied_revision = project.revision + 1
             ai_scene_fields = scene_fields(proposal.scenes)
@@ -421,6 +424,7 @@ def update_project(project_id: str, request: ProjectUpdate):
                     or (request.scene_outline is not None and request.scene_outline.model_dump() != project.scene_outline.model_dump(include={"id", "version", "scenes"}))
                     or request.scene_proposal_id is not None or request.staging_use is not None):
                 raise HTTPException(409, "Dùng phương án chỉ thay đúng cảnh đã nêu. Giữ thành bản tự chỉnh nếu sửa các phần khác.")
+            check_screenplay_choice(proposal, replacement)
             proposal.status, proposal.applied_revision = "applied", project.revision + 1
             proposal.applied_scene = replacement.model_copy(deep=True)
             ai_script_fields = scene_fields([proposal.scene], screenplay=True)

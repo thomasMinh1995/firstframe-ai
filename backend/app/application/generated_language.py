@@ -1,4 +1,5 @@
 """Conservative evidence for newly written text. Never transform the author's data."""
+import logging
 import os
 import re
 import unicodedata
@@ -32,6 +33,20 @@ home has until without last waits more
 def bilingual_ai_enabled() -> bool:
     """The prompt and its output checks form one opt-in trial."""
     return os.environ.get("FIRSTFRAME_BILINGUAL_AI") == "true"
+
+
+MISMATCH = "generated_language_mismatch"
+_CHECK_STAGES = {"reasoning", "planning", "evaluation", "scene_generation", "staging_generation",
+                 "screenplay_generation", "screenplay_review", "outline_cut_review", "draft_run"}
+
+
+def writing_check(stage: str, outcome: str, target: WritingLanguage | None = None):
+    """One count per field group or provider failure. Never log content or identifiers."""
+    if not bilingual_ai_enabled() or stage not in _CHECK_STAGES:
+        return
+    if outcome in {MISMATCH, "matched", "insufficient_evidence", "invalid_schema", "provider_error", "interrupted"}:
+        logging.getLogger(__name__).info("writing_check stage=%s result=%s target=%s count=1",
+                                         stage, outcome, target if target in ("vi", "en") else "-")
 
 
 def classify(text: str) -> Signal:
@@ -93,6 +108,9 @@ def check_generated(target: WritingLanguage, stage: str, fields: dict[str, Itera
             if 1 < len(short) < len(parts):
                 signals.append(classify(" ".join(short)))
         if any(s not in {"unknown", target} for s in signals):
+            writing_check(stage, MISMATCH, target)
             raise GeneratedLanguageMismatch(stage, target, field, scene)
         results[field] = target if target in signals else "unknown"
+        if parts:
+            writing_check(stage, "matched" if target in signals else "insufficient_evidence", target)
     return results

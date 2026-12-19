@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 
 from app.api.schemas.draft_runs import WorkflowItem
 from app.api.schemas.projects import ProjectResponse
+from app.application.generated_language import MISMATCH
 from app.application.language import LanguageSelectionRequired, resolve_writing_target
 from app.application.story_turns import PENDING
 
@@ -252,6 +253,8 @@ def continuation_block(run, config):
     ):
         return "call_limit"
     # A retry would replay the very same rejected responses from the durable log.
+    if run.get("error_code") == MISMATCH:
+        return MISMATCH
     if outline_message(run):
         return "outline_rejected"
     if run["original"] is not None:
@@ -263,6 +266,7 @@ def continuation_block(run, config):
 
 
 CONTINUE_MESSAGES = {
+    MISMATCH: "Để thử lại, hãy kết thúc lượt này, kiểm tra ngôn ngữ sáng tác rồi bắt đầu lượt mới.",
     "pending_turn": "Hãy đọc và duyệt phần thân của bản đã lưu trước khi lập dàn cảnh.",
     "outline_rejected": "Bạn có thể đọc Story plan đã lưu. Để thử lại, hãy kết thúc lượt này rồi tạo lượt mới.",
     "call_limit": "Đã dùng hết số lần gọi AI của lượt này. Phần đã lưu vẫn được giữ.",

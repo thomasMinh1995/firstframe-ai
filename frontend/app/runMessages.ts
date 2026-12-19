@@ -16,6 +16,11 @@ const reasons = {
 };
 
 export function continueMessage(run: DraftRun | null, language: UiLanguage, original: string) {
+  if (run?.continue_block_reason === "generated_language_mismatch") {
+    return language === "vi"
+      ? "Để thử lại, hãy kết thúc lượt này, kiểm tra ngôn ngữ sáng tác rồi bắt đầu lượt mới."
+      : "To try again, end this run, check the writing language and start a new run.";
+  }
   if (language === "vi") return systemMessage(original);
   const code = run?.continue_block_reason;
   return code && Object.hasOwn(reasons, code) ? reasons[code as keyof typeof reasons]
@@ -23,6 +28,17 @@ export function continueMessage(run: DraftRun | null, language: UiLanguage, orig
 }
 
 export function runFailure(run: DraftRun, language: UiLanguage, review = false) {
+  if ((review ? run.review_error_code : run.error_code) === "generated_language_mismatch") {
+    if (review) return language === "vi"
+      ? "Góp ý sai ngôn ngữ sáng tác. Bạn vẫn đọc được bản đã lưu."
+      : "The review used the wrong writing language. You can still read the saved draft.";
+    const failed = run.workflow_items?.filter(i => i.kind === "write")
+      .findIndex(i => i.error_code === "generated_language_mismatch") ?? -1;
+    const label = failed >= 0 ? (language === "vi" ? "Cảnh " : "Scene ") + (failed + 1) + " · " : "";
+    return label + (language === "vi"
+      ? "Phần mới viết sai ngôn ngữ sáng tác. Phần đã lưu vẫn được giữ."
+      : "The new text used the wrong writing language. Your saved work is unchanged.");
+  }
   if (language === "vi") {
     const message = review ? run.review_error : run.error;
     return message == null ? message : systemMessage(message);

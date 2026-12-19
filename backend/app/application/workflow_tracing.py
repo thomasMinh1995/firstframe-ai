@@ -15,11 +15,12 @@ from uuid import uuid4
 from pydantic_core import to_json
 
 from app.application.ai_provider import (
-    ProviderUnavailableError,
+    MalformedProviderResponseError, ProviderError, ProviderUnavailableError,
     response_schema,
     strict_json_instructions,
 )
 from app.application.film_duration import target_for
+from app.application.generated_language import GeneratedLanguageMismatch, writing_check
 from app.application.scene_timing import seconds_for
 from app.application.trace_policy import allowed_endpoint, export_fields, exporter, workflow_enabled
 from app.runtime import profile, release
@@ -300,6 +301,21 @@ class TracedStoryProvider:
         return self.provider.metadata
 
     def request_structured(self, request):
+        try:
+            return self._request(request)
+        except GeneratedLanguageMismatch:
+            raise  # The field check already counted this failure.
+        except (ProviderError, InterruptedError) as error:
+            if isinstance(error, InterruptedError):
+                outcome = "interrupted"
+            elif isinstance(error, MalformedProviderResponseError):
+                outcome = "invalid_schema"
+            else:
+                outcome = "provider_error"
+            writing_check(request.stage, outcome)
+            raise
+
+    def _request(self, request):
         trace = _current_trace.get()
         if trace is None:
             return self.provider.request_structured(request)
