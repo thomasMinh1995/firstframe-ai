@@ -18,7 +18,7 @@ ORDER = re.compile(
     r",? (?:rồi|sau đó) (?P<after>[^.!?;\n]{2,120})(?=[.!?;\n]|$)", re.I)
 NON_EVENT = re.compile(
     r"\b(?:không|chưa|chẳng|đừng|sẽ|muốn|định|mong|ước|nếu|chờ|đợi|để|chuẩn bị|"
-    r"kể|nhớ|nhắc|nói|hỏi|dặn|yêu cầu|đề nghị|trước khi)\b", re.I)
+    r"kể|nhớ|nhắc|nói|hỏi|dặn|suýt|toan|tưởng tượng|hình dung|yêu cầu|đề nghị|trước khi)\b", re.I)
 
 
 def unquoted(text):
@@ -107,12 +107,13 @@ def event_pattern(order):
     return re.compile(
         rf"\b(?:(?P<entry>{ENTRY}|bước qua cửa)|(?P<after>{final})|"
         rf"(?P<action>{action} (?:vào |trên |cho |lại )?(?:cả )?(?:(?P<count>{QUANTITY}) )?"
-        rf"(?:{CLASSIFIER} )?{noun}))\b")
+        rf"(?:{CLASSIFIER} )?{noun})|(?P<implied>{action} (?:cả hai|một tiếng|chúng)))\b")
 
 
 def performances(order, text):
     """Yield affirmative on-screen verbs and the local context needed to resolve their subjects."""
     pattern = event_pattern(order)
+    previous = ""
     for sentence in re.split(r"[.!?;]", normalized(unquoted(text))):
         for match in pattern.finditer(sentence):
             prefix = sentence[:match.start()]
@@ -121,7 +122,13 @@ def performances(order, text):
                 continue
             if prefix.endswith("cầm ") and match["action"] and not match["count"]:
                 continue
-            yield match.lastgroup, prefix, match
+            if match["implied"]:
+                noun = NOUN.match(normalized(order.object))[2]
+                if re.search(rf"\b{re.escape(noun)}\b", (previous + " " + prefix)[-160:]):
+                    yield "action", prefix, match
+            else:
+                yield match.lastgroup, prefix, match
+        previous = sentence
 
 
 def plan_order_problem(order, sections):

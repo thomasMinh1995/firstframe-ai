@@ -2,20 +2,18 @@
 
 Refs #297
 
-Fix · `fix/check-action-sequence-before-writing` → `dev` · Nền thực tế `___` · Dự toán +342 / −40 = 382 dòng.
-Kế hoạch `docs/plans/story-plan-and-scene-fidelity/plan.md` · PR 4 · Phát hiện hành động sai vị trí ở dàn cảnh trước khi gọi Writer.
+Fix · `fix/check-action-sequence-before-writing` → `dev` · Nền `08fe7064a3404ae09d4359e79d5a8115e66f381a` · Mã kiểm thử `96f70bcc06844ba8e33cf5896bd80efe0d8b5a71`.
+Kế hoạch `docs/plans/story-plan-and-scene-fidelity/plan.md` · PR 4 · +433 / −18 = 451 dòng.
 
-## Thay đổi và kiểm tra
+## Thay đổi
 
-- Áp dụng cùng quy tắc trên dàn cảnh do AI đề xuất, dàn cảnh được chọn và đường tiếp tục. Giữ quyền sửa, nguồn và tiến độ đã lưu.
-- Từ `backend/`, chạy `PYTHON_DOTENV_DISABLED=1 AUTH_MODE=local python -m pytest -q tests/test_outline_cut_handoff.py tests/test_draft_outline_status.py tests/test_draft_runs.py tests/test_scene_outline.py` trong môi trường kiểm thử cách ly.
-- **Đỏ dự kiến** — Cả hành động thực hiện sớm và đúng lúc đều vượt qua kiểm tra đầu vào Writer. Tên ca và bằng chứng trước sửa — ___.
-- **Xanh dự kiến** — Sai thời điểm, sai người, thiếu hoặc lặp bị chặn. Trao vé ở quầy và bấm trong khán phòng vẫn qua. Không gọi Writer khi mốc sai. Kết quả trên cùng ca — ___.
-- Kiểm bản dàn cảnh có sửa một phần, cảnh cùng địa điểm, điểm cắt, câu phủ định, cách diễn đạt tương đương và mở lại sau dừng. Giữ #297 mở.
+- Kiểm địa điểm, người, số lượng, thứ tự vào cảnh, hành động và mốc kết rõ ràng trên nguồn tác giả. Phân biệt việc thực hiện với dự định, phủ định, lời kể, trích lời và việc cầm dụng cụ.
+- Kiểm dữ liệu gốc, bản sau xử lý và chuyển cảnh. Giữ lại cảnh đúng trong lượt sửa sẵn có. Dùng chung quy tắc khi sửa một cảnh, mở Writer thủ công và tiếp tục từ checkpoint có hoặc chưa có khung kịch bản.
+- Không gửi thêm yêu cầu, tự sửa bản đã lưu hoặc bắt từng câu tiếng Anh phải chứa động từ tiếng Việt. Đối chiếu thứ tự bằng các mẫu tiếng Việt có căn cứ. Cách diễn đạt khác vẫn cần tác giả duyệt.
 
-## Bằng chứng trước khi đề nghị duyệt
+## Bằng chứng
 
-- SQLite tạm, transport giả, đếm lượt gửi và kiểm tra dữ liệu sau tải lại — ___.
-- Hồi quy backend, kiểm frontend, mobile khi áp dụng và kiểm diff — ___.
-- SHA kiểm tra, tổng dòng thực tế thêm và xóa, giới hạn 499 dòng — ___.
-- Phần còn chưa xác minh và cách hoàn tác — ___. Không thay billing, IAM hoặc cấu hình mặc định.
+- **Đỏ** · `python -m pytest -q tests/test_outline_action_sequence.py` ở `08fe706` trượt 32 ca, gồm `test_resume_revalidates_the_checkpoint_before_any_writer_request` và ca hành động xảy ra sớm ở quầy.
+- **Xanh** · 660 ca liên quan đạt, gồm lỗi cũ ở `test_transition_cannot_complete_next_action`. Kiểm giữ dự án, cảnh chưa sửa, số lần gửi và cấm gọi Writer khi mốc sai. Phát lại ba dàn cảnh cũ ngoại tuyến, tách riêng kết quả kịch bản cuối.
+- SQLite tạm, tắt dotenv và dùng provider giả. Backend đạt 4.846 ca, bỏ qua 1 hợp đồng lịch sử, 7 cảnh báo Pydantic. Frontend đạt typecheck, lint, 47 bộ test, build, kiểm diff và 56/56 ca Chrome ở 320/390 px.
+- Bước tiếp theo kiểm nội dung sau Writer, phiên bản được chọn và PDF. Giữ #297 mở. Hoàn tác PR 5 trước PR này nếu cần. Chưa chạy AI thật. Không đổi billing, IAM, hạn mức hoặc cấu hình staging.
