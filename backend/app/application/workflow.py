@@ -42,6 +42,7 @@ from app.application.revision_review import (
     revision_notes,
     validate_decision_checks,
     validate_feedback_for_publication,
+    validate_scene_count_basis,
 )
 from app.application.workflow_tracing import TracedStoryProvider
 from app.core.artifacts import (
@@ -477,6 +478,17 @@ def card_review_guidance(*, english: bool, trial: bool, gemini: bool) -> str:
                      if gemini else " With no suggestion use not_applicable throughout.")
     if gemini:
         guidance += (
+            "\nCards are evidence anchors. Acts, sections, cards, paragraphs and locations do not count as "
+            "scenes. Keep the author's exact count or range separate from the draft. For a count mismatch "
+            "cite the actual scene breaks, using headings or changes in time and action. If the visible "
+            "excerpt does not establish a conflict, ask for clarification or mark it uncertain."
+            if english else
+            "\nThẻ dùng để dẫn chứng. Không lấy số hồi, phần, thẻ, đoạn hay địa điểm làm số cảnh. "
+            "Phân biệt giới hạn của tác giả với diễn biến thực tế. Muốn báo sai số cảnh, hãy dẫn đúng "
+            "chỗ chuyển cảnh qua tiêu đề hoặc thay đổi thời gian và hành động. Nếu phần đang thấy "
+            "chưa đủ kết luận, hãy hỏi lại hoặc chọn uncertain."
+        )
+        guidance += (
             "\nFor an edit, explain what changes and what stays the same in each suggestion_reason. "
             "A choice omitted from the edit can still be satisfied. For example, correcting only the location "
             "need not add a scene, character, dialogue or time. If needed, narrow the edit and check every "
@@ -547,6 +559,8 @@ class LLMEvaluationLayer(EvaluationLayer):
                 review = neutral or raw
                 output = revision_evaluation(review, review_context)
                 validate_feedback_for_publication(review.reviews[0], review.decision_checks, review_context)
+                if card_source:
+                    validate_scene_count_basis(review.reviews[0], review.decision_checks, review_context)
             else:
                 raise MalformedProviderResponseError("Card review is missing grounded decision checks.")
             if trial:
