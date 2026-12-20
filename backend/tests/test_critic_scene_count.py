@@ -112,6 +112,29 @@ def test_preserve_a_third_scene_proven_by_the_answer():
                   source="Cảnh 3 tại sân ga.").passed is False
 
 
+@pytest.mark.parametrize("claim", [
+    "Đề cương có sáu thẻ ở ba phần, nhiều hơn hai cảnh.",
+    "Ghi chú sản xuất nêu ba cảnh thay vì hai cảnh.",
+    "Three sections mean three scenes.",
+    "Có sáu đoạn nên thành sáu cảnh.",
+])
+def test_counting_layout_does_not_need_an_explicit_merge_instruction(claim):
+    with pytest.raises(ReviewEvidenceError, match="scene count"):
+        assess(claim, suggestion="Hãy giữ đúng giới hạn.")
+
+
+def test_production_notes_alone_never_establish_the_number_of_narrative_scenes():
+    with pytest.raises(ReviewEvidenceError, match="scene count"):
+        assess("Thừa cảnh.", source="Cảnh 3 ngoài phố.", section="Production Notes")
+
+
+def test_claim_about_a_card_does_not_invalidate_an_explicit_cut():
+    assert assess("Thẻ cuối mở cảnh thứ ba, vượt giới hạn hai cảnh.",
+                  source="Cắt sang cảnh thứ ba tại quầy vào sáng hôm sau.",
+                  why="Cảnh thứ ba được chỉ rõ ngay tại điểm cắt.",
+                  choice="Đúng hai cảnh.").passed is False
+
+
 def test_only_relevant_story_evidence_can_substantiate_layout_claims():
     with pytest.raises(ReviewEvidenceError, match="scene count"):
         assess(CARD_CLAIM, section="Production Notes", source="Cảnh 3 là tên một dụng cụ.")
