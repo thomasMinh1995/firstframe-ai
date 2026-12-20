@@ -3,6 +3,7 @@
 import re
 import unicodedata
 
+from app.application.author_sequence import prose_requirements
 from app.application.film_duration import film_duration
 from app.application.generated_language import bilingual_ai_enabled
 from app.application.prop_location import persistent_locations
@@ -60,7 +61,7 @@ def closing_quotes(context):
     return {quote for text in author_texts(context) for quote in final_lines(text)}
 
 
-def scene_requirements(context) -> dict[str, list[str]]:
+def scene_requirements(context, *, prose_only=False) -> dict[str, list[str]]:
     requirements: dict[str, list[str]] = {}
     idea = unicodedata.normalize("NFC", context.idea)
     for original in author_texts(context):
@@ -73,6 +74,10 @@ def scene_requirements(context) -> dict[str, list[str]]:
             key = str(int(number) if number.isdecimal() else WORDS[number])
             if clause not in requirements.setdefault(key, []):
                 requirements[key].append(clause)
+    if not requirements:
+        return prose_requirements(context, author_texts(context))
+    if prose_only:
+        return {}
     first = requirements.get("1", [])
     heading = SCENE_HEADING.search(idea)
     if first and heading and heading[1].casefold() in {"hai", "2"}:

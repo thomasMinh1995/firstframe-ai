@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, TypeVar
@@ -359,12 +359,15 @@ class LLMPlanningLayer(PlanningLayer):
         self._compact_context = compact_context
 
     def plan(self, reasoning: ReasoningArtifact, domain: DomainPlugin) -> PlanningArtifact:
-        from app.application.outline_cuts import authored_plan_sections
+        from app.application.author_sequence import PlanActionConflict, author_order, plan_order_problem
+        from app.application.outline_cuts import authored_plan_sections, scene_requirements
         from app.application.story_turns import GUIDANCE, SHARED_WORK, story_sections
 
         language = _find_note(reasoning, "Target response language")
         author = _vietnamese_author(reasoning)
         locked_sections = authored_plan_sections(author) if author else {}
+        requirements = scene_requirements(author, prose_only=True) if author and not locked_sections else {}
+        order = author_order(requirements)
         duration = _planning_duration(reasoning)
         with progress_step("planning_context"):
             knowledge = None
@@ -381,6 +384,10 @@ class LLMPlanningLayer(PlanningLayer):
                     ],
                 }
             input_text = _reasoning_input(reasoning, knowledge)
+            if requirements:
+                input_text += "\n\nAuthor scene requirements (JSON data):\n" + json.dumps({
+                    "author_scene_requirements": requirements, "actions": [asdict(order)] if order else [],
+                }, ensure_ascii=False)
             if locked_sections:
                 input_text += ("\n\nThe following scene progression is already fixed by the author. Keep each event "
                                "in its assigned scene and use the time before each cut. Leave later responses open.\n"
@@ -398,6 +405,12 @@ class LLMPlanningLayer(PlanningLayer):
                     "order and stop. A suggestion must not close an unanswered question."
                 )
         instructions = self._prompt_loader.writing_prompt("story_planner", domain, language)
+        if requirements:
+            instructions += (
+                "\nUse author_scene_requirements as source data. Preserve each actor, object, quantity, "
+                "place and action order. An action follows the entry in its scene and precedes the event "
+                "in after. A mention of a tool does not perform an action. Story sections can span scenes."
+            )
         if duration and locked_sections:
             instructions += SHARED_WORK
         result = self._provider.request_structured(
@@ -420,6 +433,8 @@ class LLMPlanningLayer(PlanningLayer):
             # Vietnamese cuts can inform an English request. Only assemble them verbatim in Vietnamese.
             if author and _is_vietnamese_language(language):
                 sections = story_sections(sections, story_plan, author, locked_sections, duration)
+                if plan_order_problem(order, sections):
+                    raise PlanActionConflict("Đề cương AI không giữ đúng thứ tự hành động đã chốt ở cảnh 2.")
             title = story_plan.working_title.title
             if bilingual_ai_enabled():
                 sources = source_texts(getattr(reasoning, "creator_context", ""))
