@@ -25,7 +25,7 @@ from app.application.film_duration import film_duration
 from app.application.generated_language import GeneratedLanguageMismatch, MISMATCH, bilingual_ai_enabled, writing_check
 from app.application.outline_cuts import outline_cut_problem
 from app.application.provenance import ai_draft, scene_fields
-from app.application.review_failure import critic_error_code
+from app.application.review_failure import plan_review_failure
 from app.application.screenplay_composition import SceneSourceConflict
 from app.application.scene_count import SceneCountConflict
 from app.application.story_turns import pending_turn
@@ -162,14 +162,18 @@ def execute(store, project_id, run_id, providers):
         _execute(store, project_id, run_id, providers, trace)
 
 
-def _review_failure(run, error, *, plan=False):
+def _review_failure(run, error, *, plan=False, saving=False):
     if run["cancel_requested"]:
         return "cancelled", "cancelled"
-    if plan and critic_error_code(error) == "unsafe_suggestion":
-        # The shared summary can be overwritten by a later scene review.
-        run["review_error"] = "unsafe_suggestion"
-        run["review_error_code"] = None
-        return "warning", "unsafe_suggestion"
+    if plan:
+        cause = plan_review_failure(error, run.get("candidate_revision", 0), saving=saving)
+        run["plan_review_failure"] = cause
+        run["review_error"] = cause["code"]
+        if str(error) == "Card review contains an invalid anchor or missing next step.":
+            run["review_error"] = "invalid_anchor"
+        run["review_error_code"] = MISMATCH if isinstance(error, GeneratedLanguageMismatch) else None
+        code = cause["code"] if cause["code"] in ("unsafe_suggestion", MISMATCH) else "review_unavailable"
+        return "warning", code
     wrong_language = isinstance(error, GeneratedLanguageMismatch)
     run["review_error"] = MISMATCH if wrong_language else str(error)
     run["review_error_code"] = MISMATCH if wrong_language else None
@@ -265,15 +269,19 @@ def _execute(store, project_id, run_id, providers, trace):
                 require_reviewable_plan()
             if retry_critic:
                 require_reviewable_plan()
+            saving_review = False
             try:
                 planned_run = service.plan(p.idea, p.creator_answers(), _constraints(p), target,
                     on_planned=None if retry_critic else planned, structured_review=True,
                     pending_questions=tuple(p.author_context.unanswered_questions()))
                 def save_plan_review(r):
                     r["review_error"] = None
+                    r["review_error_code"] = None
+                    r.pop("plan_review_failure", None)
                     r["plan_review_result"] = TypeAdapter(EvaluationArtifact).dump_python(
                         planned_run.evaluation, mode="json")
                     progress.complete_item(r, "plan_review", planned_run.evaluation.metadata.artifact_id)
+                saving_review = True
                 store.change(project_id, run_id, save_plan_review)
             except SceneSourceConflict:
                 raise
@@ -281,7 +289,7 @@ def _execute(store, project_id, run_id, providers, trace):
                 if p.draft is None:
                     raise
                 def failed_plan_review(r):
-                    status, code = _review_failure(r, error, plan=True)
+                    status, code = _review_failure(r, error, plan=True, saving=saving_review)
                     progress.update_item(r, "plan_review", status, error_code=code)
                 store.change(project_id, run_id, failed_plan_review)
                 if isinstance(error, ProviderUnavailableError):
