@@ -18,6 +18,7 @@ from app.application.ai_provider import (
 )
 from app.application.bilingual_story import check_analysis, checked_title, has_vietnamese_source, source_texts
 from app.application.bilingual_story import target_code
+from app.application import writing_profile
 from app.application.generated_language import bilingual_ai_enabled, check_generated
 from app.application.revision_review import INLINE_QUOTE
 from app.application.dataset import recording_provider
@@ -621,8 +622,11 @@ class CreativeReasoningHarness:
 
 
 class StoryGenerationService:
-    def __init__(self, harness: CreativeReasoningHarness) -> None:
+    def __init__(
+        self, harness: CreativeReasoningHarness, selected: writing_profile.WritingProfile | None = None
+    ) -> None:
         self._harness = harness
+        self.writing_profile = selected
 
     def analyze(
         self,
@@ -731,14 +735,20 @@ def create_story_generation_service(
     provider: StructuredProvider | None = None,
     *,
     prompt_overrides: Mapping[str, str] | None = None,
+    draft_config: dict | None = None,
 ) -> StoryGenerationService:
     selected_provider = provider if provider is not None else create_provider()
+    if draft_config is None:
+        selected = writing_profile.select([selected_provider], bilingual=bilingual_ai_enabled())
+    else:
+        # A queued draft already validated all four providers against the saved configuration.
+        saved = draft_config.get("qwen_writing")
+        selected = writing_profile.WritingProfile(**saved) if saved else None
     selected_provider = recording_provider(TracedStoryProvider(selected_provider))
     metadata = selected_provider.metadata
-    qwen_profile = metadata.provider == "ollama" and metadata.model == "qwen2.5:3b"
-    prompt_loader = PromptLoader(
-        variant="ollama-qwen2.5-3b" if qwen_profile else None, overrides=prompt_overrides
-    )
+    compact = metadata.provider == "ollama" and metadata.model == "qwen2.5:3b"
+    variant = selected.variant if selected else ("ollama-qwen2.5-3b" if compact else None)
+    prompt_loader = PromptLoader(variant=variant, overrides=prompt_overrides)
     knowledge_loader = KnowledgeLoader()
     registry = DomainRegistry(
         [
@@ -770,16 +780,16 @@ def create_story_generation_service(
             selected_provider,
             prompt_loader,
             knowledge_loader,
-            compact_context=qwen_profile,
+            compact_context=compact,
         ),
         # Compact critic trials broke intent/feedback pairing; retain its full prompt and context.
         evaluation_layer=LLMEvaluationLayer(
             selected_provider,
-            PromptLoader(overrides=prompt_overrides) if qwen_profile else prompt_loader,
+            PromptLoader(overrides=prompt_overrides) if compact else prompt_loader,
             knowledge_loader,
         ),
     )
-    return StoryGenerationService(harness)
+    return StoryGenerationService(harness, selected)
 
 
 def _metadata(domain_id: str, kind: ArtifactKind) -> ArtifactMetadata:

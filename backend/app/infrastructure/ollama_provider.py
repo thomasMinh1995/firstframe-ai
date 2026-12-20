@@ -51,6 +51,21 @@ class OllamaProvider:
             },
         )
 
+    @property
+    def local_ollama(self) -> bool:
+        return self._config.base_url.rstrip("/") == "http://127.0.0.1:11434"
+
+    def local_model_digest(self) -> str | None:
+        if not self.local_ollama:
+            return None
+        try:
+            response = httpx.get("http://127.0.0.1:11434/api/tags", timeout=3.0, trust_env=False)
+            entries = response.raise_for_status().json()["models"]
+            matches = [m["digest"] for m in entries if m["name"] == self._config.model]
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            return None
+        return matches[0] if len(matches) == 1 else None
+
     @classmethod
     def from_env(cls) -> "OllamaProvider":
         load_dotenv()

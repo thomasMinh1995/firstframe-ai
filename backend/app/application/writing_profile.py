@@ -1,0 +1,83 @@
+"""One immutable selection for a local Qwen writing command. V1 has no extra key."""
+
+import hashlib
+import json
+import os
+from dataclasses import dataclass
+
+from app.runtime import profile
+
+DIGESTS = {
+    "qwen2.5:3b": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+    "qwen2.5:7b": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+}
+
+
+@dataclass(frozen=True)
+class WritingProfile:
+    model: str
+    digest: str
+    variant: str | None
+    schema_hash: str
+    policy_hash: str
+    version: str = "v2"
+    # PR 5 isolates selection. Subsequent contracts must opt in explicitly.
+    contract_version: str = "v1"
+    prompt_version: str = "v1"
+    rules_version: int = 1
+
+
+def fingerprint(data):
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+
+def select(providers, *, bilingual: bool) -> WritingProfile | None:
+    if not bilingual or os.getenv("FIRSTFRAME_QWEN_WRITING_V2") != "true":
+        return None
+    if profile() != "local" or not providers:
+        return None
+    model = providers[0].metadata.model
+    if model not in DIGESTS or not all(
+        p.metadata.provider == "ollama"
+        and p.metadata.model == model
+        and getattr(p, "local_ollama", False) is True
+        for p in providers
+    ):
+        return None
+    # All roles share the same fixed loopback endpoint. Never generate to probe it.
+    digest = providers[0].local_model_digest()
+    if digest != DIGESTS[model]:
+        return None
+
+    from app.application import scene_suggestions, screenplay_review, screenplay_writing, workflow
+
+    schemas = (
+        workflow._ReasoningOutput,
+        workflow._PlanningOutput,
+        workflow._EvaluationOutput,
+        workflow._RevisionReviewOutput,
+        workflow._CheckedRevisionReviewOutput,
+        workflow._GroundedRevisionReviewOutput,
+        workflow._TargetedRevisionReviewOutput,
+        scene_suggestions.SceneSuggestionResult,
+        screenplay_writing.SceneWritingResult,
+        screenplay_writing.BlockRevisionResult,
+        screenplay_review.BlockCraftReview,
+    )
+    # The existing draft fingerprint already includes the on-disk prompt pack.
+    policy = {
+        "critic": [
+            workflow.card_review_guidance(english=en, trial=True, gemini=False)
+            for en in (False, True)
+        ],
+        "outline": scene_suggestions.PROMPT_VERSION,
+        "write": screenplay_writing.PROMPT_VERSION,
+        "review": [screenplay_review.PROMPT_VERSION, screenplay_review.VERSION],
+    }
+    return WritingProfile(
+        model=model,
+        digest=digest,
+        variant="ollama-qwen2.5-3b" if model == "qwen2.5:3b" else None,
+        schema_hash=fingerprint([schema.model_json_schema() for schema in schemas]),
+        policy_hash=fingerprint(policy),
+    )

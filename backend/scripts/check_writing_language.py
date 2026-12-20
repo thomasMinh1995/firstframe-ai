@@ -79,6 +79,12 @@ class Capture:
         self.report, self.folder, self.replay = report, folder, replay
         self.model = OllamaProvider(OllamaProviderConfig(report["profile_model"]))
         self.metadata = self.model.metadata
+        self.local_ollama = self.model.local_ollama
+
+    def local_model_digest(self):
+        # Live preflight checks this exact build before starting the journey.
+        # Offline captures deliberately make no identity or generation requests.
+        return profiles.MODELS[self.metadata.model]
 
     def request_structured(self, request):
         from app.application.ai_provider import (
@@ -91,6 +97,7 @@ class Capture:
             self.report["budget_reached"] = True
             raise ProviderTimeoutError("Journey budget reached")
         step = {
+            "profile": self.report.get("profile", "v1"),
             "stage": request.stage,
             "prompt": request.prompt_name,
             "variant": request.prompt_variant,
@@ -309,7 +316,10 @@ def journey(client, case, report, folder):
             report.update(checkpoint=bool(last["draft"]), critic=last["critic_status"])
 
 
-def run(case, folder, mode, budget, replay=None, *, bilingual=False, model=MODEL, holdout=None):
+def run(case, folder, mode, budget, replay=None, *, bilingual=False, model=MODEL,
+        holdout=None, profile="v1"):
+    if profile not in ("v1", "v2") or (profile == "v2" and not bilingual):
+        raise ValueError("V2 requires the bilingual AI trial")
     if model not in profiles.MODELS:
         raise ValueError("Unregistered model")
     if not 1 <= budget <= 32 or mode not in {"live", "fake", "replay"} or (mode == "replay") != bool(replay):
@@ -335,6 +345,7 @@ def run(case, folder, mode, budget, replay=None, *, bilingual=False, model=MODEL
         "mode": mode,
         "model": model if mode == "live" else mode,
         "profile_model": model,
+        "profile": profile,
         "seed": None,
         "real_calls": 0,
         "steps": [],
@@ -350,6 +361,7 @@ def run(case, folder, mode, budget, replay=None, *, bilingual=False, model=MODEL
     if replay:
         original = json.loads((replay / "report.json").read_text())
         if (original["id"] != case["id"] or original["samples_sha256"] != report["samples_sha256"]
+                or original.get("profile", "v1") != profile
                 or original.get("holdout_sha256") != report["holdout_sha256"]
                 or original.get("profile_model", original["model"]) != model):
             raise ValueError("Wrong replay case")
@@ -366,6 +378,7 @@ def run(case, folder, mode, budget, replay=None, *, bilingual=False, model=MODEL
                     "AUTH_MODE": "local",
                     "DATASET_DIR": str(data / "dataset"),
                     "FIRSTFRAME_BILINGUAL_AI": "true" if bilingual else "false",
+                    "FIRSTFRAME_QWEN_WRITING_V2": "true" if profile == "v2" else "false",
                     "FIRSTFRAME_ENV": "local",
                     "PYTHON_DOTENV_DISABLED": "1",
                     "AI_PROVIDER": "ollama",
@@ -383,6 +396,12 @@ def run(case, folder, mode, budget, replay=None, *, bilingual=False, model=MODEL
         provider = Capture(report, folder, replay)
         providers = [provider] * 4
         report["config"] = draft_workflow.configuration(providers)
+        effective = report["config"].get("qwen_writing", {}).get("version", "v1")
+        if effective != profile:
+            raise ValueError("Requested and effective writing profiles differ")
+        if (replay and profile == "v2"
+                and original["config"].get("qwen_writing") != report["config"]["qwen_writing"]):
+            raise ValueError("Replay writing policy changed")
         report["runner_files"] = profiles.runner_files(__file__, profiles.__file__, journeys.__file__)
         report["runner"] = profiles.fingerprint(report["runner_files"])
         db = data / "projects.sqlite3"
@@ -425,6 +444,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", required=True, choices=("fake", "replay", "live"))
     parser.add_argument("--model", choices=tuple(profiles.MODELS), default=MODEL)
+    parser.add_argument("--profile", choices=("v1", "v2"), default="v1")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--case", required=True, help="ID, all, diagnostic or matrix")
     parser.add_argument("--holdout", type=Path)
@@ -435,6 +455,8 @@ def main():
     args = parser.parse_args()
     if args.out.resolve().is_relative_to(ROOT) or (args.mode == "replay") != bool(args.replay):
         parser.error("Use a new directory outside the repository. Only replay needs --replay.")
+    if args.profile == "v2" and not args.bilingual:
+        parser.error("V2 requires --bilingual")
     if bool(args.holdout) != bool(args.holdout_sha256):
         parser.error("Holdout requires both path and digest")
     holdout = (args.holdout, args.holdout_sha256) if args.holdout else None
@@ -446,7 +468,8 @@ def main():
         group = "diagnostic" if case["route"] == "diagnostic" else "matrix"
         if args.case in {"all", group, case["id"]}:
             report = run(case, args.out / case["id"], args.mode, args.max_calls,
-                         args.replay / case["id"] if args.replay else None, bilingual=args.bilingual, model=args.model, holdout=holdout)
+                         args.replay / case["id"] if args.replay else None, bilingual=args.bilingual,
+                         model=args.model, holdout=holdout, profile=args.profile)
             if report.get("measurement_error"):
                 parser.error(f"Measurement stopped: {report['measurement_error']}")
             print(case["id"], flush=True)
