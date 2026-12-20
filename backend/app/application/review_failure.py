@@ -1,5 +1,5 @@
 """Stable diagnostics for the critic. Never publish the provider response or exception text."""
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic import ValidationError
 
@@ -17,6 +17,24 @@ class ReviewEvidenceError(MalformedProviderResponseError):
     def __init__(self, code: EvidenceCode, message: str):
         super().__init__(message)
         self.code = code
+
+
+def plan_review_failure(error: Exception, revision: int, *, saving: bool) -> dict:
+    """Private diagnostic bound to the candidate that was reviewed, never raw model text."""
+    code = critic_error_code(error)
+    if code not in get_args(CriticCode):
+        code = "unknown"
+    if saving:
+        stage = "save"
+    elif code in get_args(EvidenceCode):
+        stage = "evidence"
+    elif code == "invalid_schema":
+        stage = "schema"
+    elif code in ("generated_language_mismatch", "unknown"):
+        stage = "evaluation"
+    else:
+        stage = "provider"
+    return {"revision": revision, "stage": stage, "code": code}
 
 
 def critic_error_code(error: Exception) -> CriticCode:

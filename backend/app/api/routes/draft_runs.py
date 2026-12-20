@@ -35,7 +35,8 @@ def providers():
 
 def brief(run):
     result = {k: v for k, v in run.items() if k not in (
-        "candidate", "original", "source_content", "writing_source_key", "calls", "config", "owner", "plan_review_result",
+        "candidate", "original", "source_content", "writing_source_key", "calls", "config", "owner",
+        "plan_review_result", "plan_review_failure",
     )}
     result.update(progress.public_progress(run))
     config = None
@@ -74,7 +75,7 @@ def brief(run):
         result["review_error_code"] = MISMATCH
         result["review_error"] = "Góp ý sai ngôn ngữ sáng tác. Bạn vẫn đọc được bản đã lưu."
     elif result["review_error"]:
-        invalid_anchor = run["review_error"] == "Card review contains an invalid anchor or missing next step."
+        invalid_anchor = run["review_error"] in ("invalid_anchor", "Card review contains an invalid anchor or missing next step.")
         result["review_error_code"] = "invalid_anchor" if invalid_anchor else "incomplete"
         result["review_error"] = (
             "Góp ý Story plan có liên kết card hoặc bước sửa không hợp lệ. "

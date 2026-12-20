@@ -152,6 +152,9 @@ def test_explicit_continue_preserves_work_and_rejects_double_submit(drafting, mo
     db = draft_runs.store()
     rid = url.split("/")[-1]
     prior = db.get_run(project["id"], rid)["calls"]
+    if stage == "evaluation":
+        failure = db.get_run(project["id"], rid)["plan_review_failure"]
+        assert failure["stage"] == "provider" and failure["code"] == reason
     assert len(attempts) == when and prior[-1]["rejection"] == reason
     assert client.get(url).json() == paused
     body = {"candidate_revision": paused["candidate_revision"]}
@@ -168,6 +171,9 @@ def test_explicit_continue_preserves_work_and_rejects_double_submit(drafting, mo
         assert paused["completed_scenes"] == 1
         assert final["screenplay"]["scenes"][0] == before["screenplay"]["scenes"][0]
     history = db.get_run(project["id"], rid)["calls"]
+    if stage == "evaluation":
+        assert "plan_review_failure" not in db.get_run(project["id"], rid)
+        assert client.get(url + "/candidate").json()["plan_review"]
     assert history[:len(prior)] == prior and history[len(prior)]["key"] == prior[-1]["key"]
     assert len({c["key"] for c in history}) == len(history) - 1
     assert KEY not in str(history)
