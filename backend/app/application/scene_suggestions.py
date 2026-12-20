@@ -29,6 +29,7 @@ from app.application.prop_location import persistent_locations
 from app.application.review_opposition import normalized
 from app.application.scene_evidence import attempt_order, restore_observation, stopped_slider
 from app.application.scene_development import scene_pacing
+from app.application.scene_sequence import outline_sequence_problem
 from app.application.shared_work import carry_support
 from app.application.short_film_beats import HAND_STOPS, _split_closing, performed_hand_stop, speech_cue_only
 from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
@@ -429,6 +430,16 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                                  [*author_texts(source.source.context), proposal.instructions])
 
         check_candidates()
+        # A cleanup of generated prose cannot legitimize an action performed in the wrong scene.
+        order_issue = (outline_sequence_problem(
+            requirements, author_texts(source.source.context), raw,
+            target=position if proposal.mode != "list" else None, transitions=transitions,
+        ) if raw_issue else None)
+        rejected = set()
+        if order_issue and proposal.mode == "list" and not attempt:
+            rejected = {n for n in range(1, len(raw) + 1) if outline_sequence_problem(
+                requirements, author_texts(source.source.context), raw,
+                target=n, transitions=transitions)}
         problem = None
         if quote and len(candidates) - 1 not in preserved:
             final = candidates[-1]
@@ -447,6 +458,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                     final.action = completed
         reviewer_scene = None
         speaker_error = bool(problem)
+        problem = problem or order_issue
         if proposal.mode == "list":
             if attempt == 0 and cuts:
                 repair_action_cuts(candidates, transitions, cuts, source.source.context, input_data, provider,
@@ -531,7 +543,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
         if proposal.mode == "list" and bounds[0] <= len(candidates) <= bounds[1]:
             # Only merge retries at fixed positions. Recheck the whole result above.
             for number, candidate in enumerate(candidates, 1):
-                if number == reviewer_scene or (speaker_error and number == len(candidates)):
+                if number in rejected or number == reviewer_scene or (speaker_error and number == len(candidates)):
                     continue
                 issue = outline_cut_problem(source.source.context, candidates, target=number, transitions=transitions)
                 if not issue:

@@ -56,7 +56,7 @@ def scene_request(context):
 def configuration(providers):
     prompts = Path(__file__).resolve().parents[3] / "domains/short-film/prompts"
     config = {"bilingual_ai": bilingual_ai_enabled(),
-        "writing_target_policy": 1, "author_scene_policy": 1, "providers": [asdict(p.metadata) for p in providers],
+        "writing_target_policy": 1, "author_scene_policy": 2, "providers": [asdict(p.metadata) for p in providers],
         "prompts": {str(p.relative_to(prompts)): sha256(p.read_bytes()).hexdigest()
                     for p in sorted(prompts.rglob("*.md"))},
         "writer_prompt_version": WRITING_PROMPT_VERSION, "max_scenes": MAX_AUTO_SCENES}
@@ -340,6 +340,11 @@ def _execute(store, project_id, run_id, providers, trace):
             checkpoint("write", completed={"outline": p.scene_outline.id},
                        total_scenes=len(p.scene_outline.scenes))
             milestone("outline_applied", timing=p, value=p.scene_outline.scenes, status="applied")
+        else:
+            # A resumed Writer may already have an empty screenplay shell.
+            source = p.screenplay.source_outline
+            if problem := outline_cut_problem(source.source.context, source.scenes):
+                raise SceneSourceConflict(problem)
         for index, scene in enumerate(p.screenplay.scenes):
             if scene.blocks:
                 continue

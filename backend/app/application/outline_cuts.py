@@ -13,6 +13,7 @@ from app.application.scene_evidence import (
     pushes_instead, repeated_entry, shared_pull, solo_to_joint, zipper_pull_problem,
 )
 from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
+from app.application.scene_sequence import outline_sequence_problem
 from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
 from app.application.short_film_beats import (
     HAND_STOPS, NUMBERED_STOP, _split_closing, check_coordination, final_lines, performed_hand_stop,
@@ -441,6 +442,9 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None):
         return f"Thiếu cảnh {required} có thời lượng do tác giả chốt."
     if target is None and not low <= len(scenes) <= high:
         return f"Dàn cảnh có {len(scenes)} cảnh. Brief yêu cầu {low}–{high} cảnh."
+    if issue := outline_sequence_problem(requirements, author_texts(context), scenes,
+                                         target=target, transitions=transitions):
+        return issue
     texts = [unicodedata.normalize("NFC", text) for text in author_texts(context)]
     quotes = closing_quotes(context)
     locks = cut_instructions(context)

@@ -1,0 +1,121 @@
+"""Compare a concrete action sequence with the author's own scene assignment."""
+import re
+
+from app.application.author_sequence import (
+    CLASSIFIER, NON_EVENT, NOUN, PLACE, QUANTITY, author_order, performances, unquoted,
+)
+from app.application.generated_language import classify
+from app.application.review_opposition import normalized
+from app.application.scene_count import WORDS
+from app.application.screenplay_composition import cast_names
+
+FAMILY = ({"ba", "cha", "bố", "ông"}, {"mẹ", "má", "bà"})
+NON_SUBJECT = re.compile(r"\b(?:của|cho|tay|gần|cạnh|nhìn|sau|trước|với|bên|từ) $")
+REPEAT = re.compile(r"\b(?:lại|lần nữa|thêm lần|thêm lượt|lần thứ)\b")
+
+
+def _actor_matcher(actor, cast):
+    expected = normalized(actor)
+    others = {normalized(name) for name in cast} - {expected}
+    names = {expected}
+    for relatives in FAMILY:
+        if expected in relatives:
+            names.update(relatives - others)
+    pattern = re.compile(r"\b(?:" + "|".join(map(re.escape, sorted(names | others, key=len, reverse=True))) + r")\b")
+
+    def performs(prefix):
+        speakers = [m[0] for m in pattern.finditer(prefix) if not NON_SUBJECT.search(prefix[:m.start()])]
+        return speakers[-1] in names if speakers else False
+
+    return performs
+
+
+def _number(value):
+    return str(WORDS.get(value, value.lstrip("0") or "0"))
+
+
+def _wrong_quantity(order, match, before):
+    count, noun = NOUN.match(normalized(order.object)).groups()
+    if not count:
+        return False
+    if match["count"]:
+        return _number(match["count"]) != _number(count)
+    if match["implied"] and match["implied"].endswith("cả hai"):
+        return _number(count) != "2"
+    # An implicit object is safe only with a nearby, explicitly quantified antecedent.
+    prior = re.findall(rf"\b({QUANTITY}) (?:{CLASSIFIER} )?{re.escape(noun)}\b", before[-160:])
+    return not prior or _number(prior[-1]) != _number(count)
+
+
+def _missing_cue(order, following):
+    # Only enforce an explicit "khi <subject> <predicate> lên" following the action.
+    cue = re.search(r"\bkhi (\w+(?: \w+){0,2}) (\w+) lên$", normalized(order.after))
+    if not cue:
+        return False
+    following = ". ".join(c for c in re.split(r"[.,!?;]", following) if not NON_EVENT.search(c))
+    subject = re.escape(cue[1])
+    if cue[1] in {"màn ảnh", "màn hình", "màn chiếu"}:
+        subject = r"màn (?:ảnh|hình|chiếu)"
+        if cue[2] == "sáng" and re.search(r"\bphim (?:vừa )?(?:bắt đầu chiếu|khởi chiếu)\b", following):
+            return False
+    change = re.escape(cue[2])
+    return not re.search(rf"\b(?:{subject}\b[^.!?]{{0,45}}\b{change}|{change}\b[^.!?]{{0,30}}\b{subject})\b",
+                         following)
+
+
+def sequence_problem(order, scene, text, cast, transition="", *, first_place=""):
+    """Apply to the entire action track of a scene, including a merged partial rewrite."""
+    if order is None:
+        return
+    events = list(performances(order, text))
+    link = [m for kind, _, m in performances(order, transition) if kind == "action"]
+    if not events and not link and classify(unquoted(text)) == "en":
+        return  # Translation is checked by the language and continuity contracts.
+    if scene != order.scene:
+        if link or any(kind == "action" for kind, _, _ in events):
+            return f"Cảnh {scene}. Dành hành động {order.verb} {order.object} cho cảnh {order.scene}."
+        return
+    performs = _actor_matcher(order.actor, cast)
+    observed = []
+    track = normalized(unquoted(text))
+    following = ""
+    for kind, prefix, match in events:
+        if kind == "action":
+            if not performs(prefix):
+                return f"Cảnh {scene}. Giữ đúng người thực hiện là {order.actor}."
+            start = track.find(match.string) + match.start()
+            following = track[start + len(match[0]):]
+            if first_place and re.match(rf" (?:ngay )?(?:ở|tại|trong) {re.escape(first_place)}\b", following):
+                return f"Cảnh {scene}. Hành động này cần diễn ra sau khi rời địa điểm của cảnh đầu."
+            if _wrong_quantity(order, match, track[:start]):
+                return f"Cảnh {scene}. Giữ đúng số lượng trong hành động {order.verb} {order.object}."
+        if performs(prefix):
+            observed.append(kind)
+    if observed.count("action") > 1 or (link and REPEAT.search(normalized(transition))):
+        return f"Cảnh {scene}. Không thực hiện lại hành động {order.verb} {order.object}."
+    if ("action" not in observed or "entry" not in observed or "after" not in observed
+            or not observed.index("entry") < observed.index("action") < observed.index("after")):
+        return f"Cảnh {scene}. Giữ đúng thứ tự hành động của tác giả. {order.source}."
+    if _missing_cue(order, following):
+        return f"Cảnh {scene}. Giữ mốc cuối tác giả đã chốt. {order.after}."
+
+
+def outline_sequence_problem(requirements, sources, scenes, *, target=None, transitions=None):
+    if not requirements.get("2") or not re.match(r"^(?:ở|trong|tại|ngoài) ", normalized(requirements["2"][0])):
+        return
+    order = author_order(requirements)
+    if not order:
+        return
+    cast = cast_names(scenes)
+    places = {1 if name.startswith("đầu") else 2: place.strip()
+              for source in sources for name, place in PLACE.findall(unquoted(normalized(source)))}
+    for number, scene in enumerate(scenes, 1):
+        if target is not None and target != number:
+            continue
+        if len(places) == 2 and number in places:
+            location = normalized(scene.location)
+            if places[number] not in location and re.search(rf"\b{re.escape(places[3 - number])}\b", location):
+                return f"Cảnh {number}. Hãy giữ địa điểm tác giả chọn là {places[number]}."
+        transition = (transitions or {}).get(scene.id, "")
+        if problem := sequence_problem(order, number, scene.action, cast, transition, first_place=places.get(1)):
+            return problem
