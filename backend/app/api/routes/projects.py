@@ -147,6 +147,7 @@ def get_project_store() -> ProjectStore:
 
 @contextmanager
 def project_errors():
+    from app.application.author_sequence import PlanActionConflict
     from app.application.scene_count import SceneCountConflict
     try:
         yield
@@ -170,6 +171,8 @@ def project_errors():
         raise HTTPException(
             504, "AI phản hồi quá lâu. Nội dung đã lưu vẫn được giữ; hãy thử lại."
         ) from error
+    except PlanActionConflict as error:
+        raise HTTPException(502, str(error)) from error
     except (ProviderRequestError, MalformedProviderResponseError) as error:
         raise HTTPException(502, "Chưa nhận được phản hồi hợp lệ từ AI. Hãy thử lại.") from error
 
