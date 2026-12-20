@@ -10,6 +10,7 @@ from pydantic import TypeAdapter
 from app.runtime import profile, release, required
 from app.core.artifacts import EvaluationArtifact
 from app.application import draft_progress as progress
+from app.application import writing_profile
 from app.application.workflow_tracing import action, draft_trace_id, milestone, TracedStoryProvider, workflow_enabled
 
 from app.api.schemas.projects import (ProjectResponse, StoryDraft, ScenePlanSource, SceneOutline,
@@ -64,6 +65,9 @@ def configuration(providers):
         guidance = [card_review_guidance(english=en, trial=config["bilingual_ai"], gemini=True)
                     for en in (False, True)]
         config["gemini_plan_review"] = sha256(json.dumps(guidance).encode()).hexdigest()
+    selected = writing_profile.select(providers, bilingual=config["bilingual_ai"])
+    if selected is not None:
+        config["qwen_writing"] = asdict(selected)
     if profile() == "benchmark":
         config["benchmark"] = {
             "release": release(),
@@ -213,7 +217,7 @@ def _execute(store, project_id, run_id, providers, trace):
                 progress.end_items(r, "interrupted", "restart")
             final = store.change(project_id, run_id, stop)
             return
-        service = create_story_generation_service(wrapped[0])
+        service = create_story_generation_service(wrapped[0], draft_config=config)
         if p.analysis is None:
             checkpoint("clarify", active=("analysis",))
             reasoning = service.analyze(
