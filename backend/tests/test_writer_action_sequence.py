@@ -86,6 +86,17 @@ def test_request_keeps_only_the_target_passage_and_uses_the_existing_budget(writ
     assert stats["request_bytes"] <= stats["request_budget_bytes"]
 
 
+@pytest.mark.parametrize("n,lines,other", [
+    (1, ["Lan đợi ở quầy."], "NGOẠI. SÂN - CHIỀU"),
+    (2, OPEN, "NỘI. QUẦY - SÁNG"),
+])
+def test_heading_cannot_move_correct_actions_to_the_other_location(writer, n, lines, other):
+    client, engine, url, p = writer
+    engine.output = output(lines, other)
+    assert offer(client, p, n).status_code == 502
+    assert len(engine.requests) == 1 and client.get(url).json()["screenplay"] == p["screenplay"]
+
+
 def test_an_impossible_context_fails_before_sending_instead_of_removing_the_author_source(writer):
     client, engine, url, p = writer
     engine.metadata = ProviderMetadata("fake", "local", {"num_ctx": 4609})

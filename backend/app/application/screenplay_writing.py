@@ -62,8 +62,12 @@ def _scene_order_error(script, target, replacement=None):
     position = next(i for i, s in enumerate(sources) if s.id == target.source_scene_id)
     if replacement is not None:
         action = ". ".join(b.text.strip() for b in replacement.blocks if b.kind == "action")
-        sources[position] = sources[position].model_copy(update={"action": action})
+        sources[position] = sources[position].model_copy(update={
+            "action": action, "location": replacement.heading or sources[position].location,
+        })
     return outline_sequence_problem(requirements, author_texts(context), sources, target=position + 1)
+
+
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/screenplay_scene_prompt.md"
 
 
