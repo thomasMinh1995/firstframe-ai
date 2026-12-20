@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from uuid import uuid4
 
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 from app.runtime import profile, release, required
 from app.core.artifacts import EvaluationArtifact
 from app.application import draft_progress as progress
@@ -19,7 +19,7 @@ from app.api.schemas.story import AnalysisResponse
 from app.api.schemas.screenplays import ScriptScene
 from app.api.schemas.provenance import TextProvenance
 from app.application.ai_provider import (
-    InvalidCompletedReview, ProviderRequestError, ProviderUnavailableError, StructuredResult,
+    InvalidCompletedReview, MalformedProviderResponseError, ProviderRequestError, ProviderUnavailableError, StructuredResult,
 )
 from app.application.film_duration import film_duration
 from app.application.generated_language import GeneratedLanguageMismatch, MISMATCH, bilingual_ai_enabled, writing_check
@@ -81,6 +81,62 @@ class RunCallLimitReached(ProviderRequestError):
     """A new step needs another slot after cached responses were replayed."""
 
 
+def _request_key(request):
+    return sha256((request.stage + request.instructions + request.input_text
+                   + json.dumps(request.response_model.model_json_schema(), sort_keys=True)).encode()).hexdigest()
+
+
+def _interrupted_review_version(run):
+    """Only replay the window between a durable response and publication of its evaluation."""
+    if (run["step"] != "plan_review" or run["cancel_requested"] or run.get("plan_review_result") is not None
+            or not run["calls"]):
+        return
+    items = {item["id"]: item for item in run.get("workflow_items", [])}
+    review = items.get("plan_review", {})
+    plan = items.get("plan", {})
+    if (review.get("status") != "interrupted" or review.get("error_code") != "restart"
+            or plan.get("status") != "completed" or not plan.get("result")):
+        return
+    calls = [c for c in run["calls"] if c["stage"] == "evaluation" and not progress.confirmed_rejection(c)]
+    if len(calls) != 1 or calls[0] is not run["calls"][-1]:
+        return
+    receipt, = calls
+    if failure := run.get("plan_review_failure"):
+        previous = run["calls"][-2] if len(run["calls"]) > 1 else {}
+        if (failure.get("stage") != "provider" or previous.get("stage") != "evaluation"
+                or previous.get("key") != receipt.get("key")
+                or progress.confirmed_rejection(previous) != failure["code"]):
+            return
+    if ("output" in receipt and not {"invalid_review_sha256", "rejection"}.intersection(receipt)
+            and not any(map(progress.unknown_call, run["calls"]))):
+        return plan["result"]["candidate_revision"]
+
+
+class _SupersededReview(Exception):
+    """A later worker or an author edit now owns the draft."""
+
+
+class ReceivedPlanReview:
+    """No live provider. A cache miss cannot fall through to an outbound request."""
+    def __init__(self, metadata, calls):
+        self.metadata = metadata
+        self.calls = calls
+
+    def request_structured(self, request):
+        key = _request_key(request)
+        matches = [c for c in self.calls if c.get("stage") == request.stage and c.get("key") == key
+                   and "output" in c and c.get("model") and "rejection" not in c]
+        if request.stage not in {"planning", "evaluation"} or len(matches) != 1:
+            raise ProviderRequestError("The saved review does not match this request.")
+        receipt, = matches
+        try:
+            output = request.response_model.model_validate(receipt["output"])
+        except ValidationError as error:
+            raise MalformedProviderResponseError("Invalid stored response.") from error
+        milestone("provider_replay", status="replay")
+        return StructuredResult(output=output, model=receipt["model"])
+
+
 class RecordedProvider:
     """Reuse a durable received result; never repeat an uncertain model request."""
     def __init__(self, provider, store, project_id, run_id):
@@ -88,8 +144,7 @@ class RecordedProvider:
         self.metadata = provider.metadata
 
     def request_structured(self, request):
-        key = sha256((request.stage + request.instructions + request.input_text
-                      + json.dumps(request.response_model.model_json_schema(), sort_keys=True)).encode()).hexdigest()
+        key = _request_key(request)
         run = self.store.get_run(self.project_id, self.run_id)
         old = next((c for c in run["calls"] if c["key"] == key and not progress.confirmed_rejection(c)), None)
         if old:
@@ -162,11 +217,12 @@ def execute(store, project_id, run_id, providers):
         _execute(store, project_id, run_id, providers, trace)
 
 
-def _review_failure(run, error, *, plan=False, saving=False):
+def _review_failure(run, error, *, plan=False, saving=False, reviewed_revision=None):
     if run["cancel_requested"]:
         return "cancelled", "cancelled"
     if plan:
-        cause = plan_review_failure(error, run.get("candidate_revision", 0), saving=saving)
+        revision = run.get("candidate_revision", 0) if reviewed_revision is None else reviewed_revision
+        cause = plan_review_failure(error, revision, saving=saving)
         run["plan_review_failure"] = cause
         run["review_error"] = cause["code"]
         if str(error) == "Card review contains an invalid anchor or missing next step.":
@@ -246,24 +302,49 @@ def _execute(store, project_id, run_id, providers, trace):
         store.change(project_id, run_id, confirmed_intent)
         last = run["calls"][-1] if run["calls"] else {}
         retry_critic = last.get("stage") == "evaluation" and progress.confirmed_rejection(last) is not None
-        if p.draft is None or retry_critic:
-            if retry_critic:
-                checkpoint("plan_review", active=("plan_review",))
+        reviewed_revision = _interrupted_review_version(run) if p.draft is not None else None
+        if p.draft is None or retry_critic or reviewed_revision is not None:
+            claim = run
+
+            def verify_claim(r):
+                if (r["status"] != "running" or r["owner"] != run["owner"]
+                        or r["candidate_revision"] != claim["candidate_revision"]
+                        or r.get("plan_review_result") is not None or r["cancel_requested"]):
+                    raise _SupersededReview
+                if reviewed_revision is not None:
+                    return reviewed_revision
+                plan = next(i for i in r["workflow_items"] if i["id"] == "plan")
+                return (plan["result"] or {}).get("candidate_revision", r["candidate_revision"])
+
+            if reviewed_revision is not None:
+                replay = ReceivedPlanReview(providers[0].metadata, run["calls"])
+                service = create_story_generation_service(replay, draft_config=config)
+            elif retry_critic:
+                claim = checkpoint("plan_review", active=("plan_review",))
             else:
                 checkpoint("plan", active=("plan",))
+
             def require_reviewable_plan():
                 if p.draft and (reason := pending_turn(p.draft)):
                     def skip(r):
+                        verify_claim(r)
                         r["review_error"] = None
                         progress.update_item(r, "plan_review", "skipped", error_code="not_run")
                     store.change(project_id, run_id, skip)
                     raise SceneSourceConflict(reason)
 
             def planned(plan):
-                p.draft = StoryDraft(title=plan.title or ("Phim ngắn" if target == "vi" else "Short film"), logline=plan.logline or "",
+                nonlocal claim
+                draft = StoryDraft(title=plan.title or ("Phim ngắn" if target == "vi" else "Short film"), logline=plan.logline or "",
                     sections=[dict(title=s.title, purpose=s.purpose, content=s.content) for s in plan.sections])
+                if reviewed_revision is not None:
+                    if draft != p.draft:
+                        raise ProviderRequestError("The candidate differs from the reviewed plan.")
+                    require_reviewable_plan()
+                    return
+                p.draft = draft
                 p.draft_provenance = ai_draft(p.draft)
-                checkpoint("plan_review", completed={"plan": None}, active=("plan_review",))
+                claim = checkpoint("plan_review", completed={"plan": None}, active=("plan_review",))
                 milestone("plan_applied", status="applied", timing=p, value=p.draft)
                 # An author decision prompt must not be sent to the critic as a story beat.
                 require_reviewable_plan()
@@ -275,21 +356,26 @@ def _execute(store, project_id, run_id, providers, trace):
                     on_planned=None if retry_critic else planned, structured_review=True,
                     pending_questions=tuple(p.author_context.unanswered_questions()))
                 def save_plan_review(r):
+                    revision = verify_claim(r)
                     r["review_error"] = None
                     r["review_error_code"] = None
                     r.pop("plan_review_failure", None)
                     r["plan_review_result"] = TypeAdapter(EvaluationArtifact).dump_python(
                         planned_run.evaluation, mode="json")
-                    progress.complete_item(r, "plan_review", planned_run.evaluation.metadata.artifact_id)
+                    result = progress.result_ref(r, "plan_review", planned_run.evaluation.metadata.artifact_id)
+                    result["candidate_revision"] = revision
+                    progress.update_item(r, "plan_review", "completed", result=result)
                 saving_review = True
                 store.change(project_id, run_id, save_plan_review)
-            except SceneSourceConflict:
+            except (SceneSourceConflict, _SupersededReview):
                 raise
             except Exception as error:
                 if p.draft is None:
                     raise
                 def failed_plan_review(r):
-                    status, code = _review_failure(r, error, plan=True, saving=saving_review)
+                    revision = verify_claim(r)
+                    status, code = _review_failure(r, error, plan=True, saving=saving_review,
+                                                   reviewed_revision=revision)
                     progress.update_item(r, "plan_review", status, error_code=code)
                 store.change(project_id, run_id, failed_plan_review)
                 if isinstance(error, ProviderUnavailableError):
@@ -401,6 +487,8 @@ def _execute(store, project_id, run_id, providers, trace):
             if r["cancel_requested"]:
                 progress.end_items(r, "cancelled", "cancelled")
         final = store.change(project_id, run_id, finish)
+    except _SupersededReview:
+        return
     except Exception as error:
         def failed(r):
             uncertain = any(map(progress.unknown_call, r["calls"]))

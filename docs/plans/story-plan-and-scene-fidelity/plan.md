@@ -1,6 +1,6 @@
 # Kế hoạch xử lý ba lỗi P0 cho góp ý đề cương và hành động trong kịch bản
 
-**Trạng thái** · Đang triển khai. Nền [`dev` tại `941dd6397287283cbe9f87c42043568760fbc878`](https://github.com/thomasMinh1995/firstframe-ai/commit/941dd6397287283cbe9f87c42043568760fbc878) khớp bản chạy kết hợp ngày 20/12/2026. Xem nhật ký ở cuối tài liệu.
+**Trạng thái** · Đã triển khai sáu phần trong mã nguồn từ [nền `941dd63`](https://github.com/thomasMinh1995/firstframe-ai/commit/941dd6397287283cbe9f87c42043568760fbc878). Xem nhật ký ở cuối tài liệu và [PR cuối cùng](https://github.com/thomasMinh1995/firstframe-ai/pulls?q=is%3Apr+head%3Afix%2Frestore-validated-plan-reviews) để đối chiếu CI và bản squash. #647 đã đóng. #297 và #648 còn các điều kiện nghiệm thu được ghi riêng.
 
 ## Kết quả tác giả cần nhận
 
@@ -114,3 +114,7 @@ python -m pytest -q
 - [Staging #651](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/50643175956) đã đạt cả `compose` và `deploy` tại `08fe706`.
 - **[PR 4 · #652](https://github.com/thomasMinh1995/firstframe-ai/pull/652)** · Đã tự rà và đạt 4/4 kiểm tra trên `3a2b8e1a631855a852c5a032e6b8f37f33d425d5`. Đã squash vào `dev` tại [`180e7a3`](https://github.com/thomasMinh1995/firstframe-ai/commit/180e7a345d064386044fe6e8e582dfb8c5144783). [Staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/50644764939) đang chạy khi ghi nhận.
 - **PR 5 · #297** · Nền `180e7a3`, mã `45efd4468da33f955ddd5669f32494d950b7883b`. Trước sửa, 20/24 ca trong `test_writer_action_sequence.py` trượt. Bổ sung 2 ca đổi sai địa điểm trong tiêu đề. Sau sửa, 26/26 ca mới và 1.218 ca liên quan đạt, gồm kiểm PDF được chọn sau khi tác giả sửa bản đang viết. Toàn backend đạt 4.872 ca, bỏ qua 1, 7 cảnh báo. Frontend đạt typecheck, lint, 47 bộ test, build và 56/56 ca mobile. Phát lại bản xem trước ngoại tuyến, Flash-Lite và cấu hình kết hợp bị chặn ở cả hai cảnh, kịch bản Flash MINIMAL qua được bước này. Chưa đo diễn xuất hay gọi AI thật.
+
+- [Staging #652](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/50644764939) đã đạt cả `compose` và `deploy` tại `180e7a3`.
+- **[PR 5 · #653](https://github.com/thomasMinh1995/firstframe-ai/pull/653)** · Đã tự rà và đạt 4/4 kiểm tra trên `065739a9fe39d6d37f89005698d61c32a35accd4`. Đã squash vào `dev` tại [`f8eea02`](https://github.com/thomasMinh1995/firstframe-ai/commit/f8eea02a7a707a4faec0056bbb23890e3f8b0a94). [Staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/50646220116) đang chạy khi ghi nhận.
+- **PR 6 · #648** · Nền `f8eea02`, mã `2d0aca390594d7929fce2bd363bb5d1cee244eb5`. Trước sửa, 19/31 ca của `test_recover_plan_review.py` trượt trên bản vừa squash. Sau sửa đạt 31/31 ca mới và 777 ca liên quan. Toàn backend đạt 4.903 ca, bỏ qua 1, 7 cảnh báo. Frontend đạt typecheck, lint, 47 bộ test, build và 56/56 ca mobile. Sáu ca bổ sung dùng đề bài gốc, chặn mạng và thay model bằng phản hồi giả, đạt 6/6. Chỉ khẳng định lỗi khi tiến trình dừng giữa hai lần ghi. Lượt MINIMAL trước đây chưa rõ nguyên nhân.
