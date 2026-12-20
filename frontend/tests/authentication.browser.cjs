@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { chromium } = require('playwright');
+const { checkGuideVisibility } = require('./guide-visibility-browser-helpers.cjs');
 const { openScriptScene } = require('./screenplay-browser-helpers.cjs');
 const { readIdeaBounds, assertIdeaWithinViewport } = require('./workspace-browser-helpers.cjs');
 const endpoint = process.env.AUTH_TEST_URL ?? 'http://127.0.0.1:3036';
@@ -207,6 +208,23 @@ async function checkMobileLanding(browser, width) {
   } finally { await page.close(); }
 }
 
+async function openGoogleProject(page, data) {
+  await mockFirebase(page);
+  await page.route('**/api/**', route => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    assert.equal(request.headers().authorization, 'Bearer alice');
+    const path = new URL(request.url()).pathname;
+    if (path === '/api/auth/me') return route.fulfill({ headers, json: { uid: 'alice', name: 'Alice', is_admin: false } });
+    if (path === '/api/projects') return route.fulfill({ headers, json: [data] });
+    if (path === '/api/projects/' + data.id) return route.fulfill({ headers, json: data });
+    if (path.endsWith('/draft-runs')) return route.fulfill({ headers, json: [] });
+    return route.fulfill({ status: 404, headers, json: {} });
+  });
+  await page.goto(new URL('/workspace?project=' + data.id, endpoint).href);
+  await page.getByRole('button', { name: 'Tiếp tục với Google' }).click();
+}
+
 async function checkSavedMaterialMobile(browser, width) {
   const height = width === 320 ? 740 : 844;
   const page = await browser.newPage({ viewport: { width, height }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
@@ -221,20 +239,7 @@ async function checkSavedMaterialMobile(browser, width) {
         version: 1, status: 'dismissed', stepId: 'save', projectId: null,
       }));
     });
-    await mockFirebase(page);
-    await page.route('**/api/**', route => {
-      const request = route.request();
-      if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
-      assert.equal(request.headers().authorization, 'Bearer alice');
-      const path = new URL(request.url()).pathname;
-      if (path === '/api/auth/me') return route.fulfill({ headers, json: { uid: 'alice', name: 'Alice', is_admin: false } });
-      if (path === '/api/projects') return route.fulfill({ headers, json: [analyzedProject] });
-      if (path === '/api/projects/' + project.id) return route.fulfill({ headers, json: analyzedProject });
-      if (path.endsWith('/draft-runs')) return route.fulfill({ headers, json: [] });
-      return route.fulfill({ status: 404, headers, json: {} });
-    });
-    await page.goto(new URL('/workspace?project=' + project.id, endpoint).href);
-    await page.getByRole('button', { name: 'Tiếp tục với Google' }).click();
+    await openGoogleProject(page, analyzedProject);
     const idea = page.getByRole('textbox', { name: 'Khoảnh khắc, kỷ niệm hoặc tình huống của bạn', exact: true });
     const next = page.getByRole('button', { name: 'Xem lại phần Làm rõ', exact: true });
     await next.waitFor();
@@ -529,6 +534,7 @@ async function checkProjectAccount(browser, width) {
     const mobileFailures = mobileResults.filter(result => result.status === 'rejected').map(result => result.reason);
     if (mobileFailures.length) throw new AggregateError(mobileFailures, 'Mobile entry checks failed');
     await checkLandingEntry(browser);
+    await checkGuideVisibility(browser, project, openGoogleProject);
     const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
     await mockFirebase(page);
     const requests = [];

@@ -63,6 +63,7 @@
 #workspace-guide .guide-actions, #workspace-guide .guide-questions { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 #workspace-guide .guide-questions { grid-column: 1 / -1; column-gap: 24px; }
 #workspace-guide summary { padding: 10px 0; margin: 0; color: var(--accent); min-height: 44px; }
+#workspace-guide details[open] > p { margin-top: var(--space); }
 #workspace-guide :focus-visible, .story-workspace .workspace-content .guide-highlight:focus {
   outline: 3px solid var(--focus);
   outline-offset: 3px;

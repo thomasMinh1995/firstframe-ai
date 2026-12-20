@@ -5,7 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { pdfHelp, suggestNext, type GuideContext, type GuideFacts, type GuideTarget } from "./guideRules";
 import { useWorkspaceStage } from "./WorkspaceTools";
 import { revealWorkspaceTarget } from "./WorkspaceStage";
-import { revealSceneInViewport } from "./sceneViewport";
+import { revealSceneInViewport, sceneViewportMargin } from "./sceneViewport";
 import { isComposingKey } from "./inputEvents";
 
 // Only this adapter resolves targets. A provider cannot supply selectors or execute workspace actions.
@@ -32,6 +32,14 @@ function point(target: GuideTarget, context: GuideContext) {
     ?? (target === "script" ? scriptFallback() : null);
   if (!node || node.closest("[inert]") || node.matches(":disabled")) return false;
   revealWorkspaceTarget(node);
+  if (target === "script") {
+    // An expanded project picker can leave less than one scene below the sticky toolbar.
+    const picker = document.querySelector<HTMLDetailsElement>(".save-toolbar > .project-switcher[open]");
+    const bar = picker?.parentElement;
+    if (picker && bar && bar.offsetHeight + node.offsetHeight + 2 * sceneViewportMargin > window.innerHeight) {
+      picker.open = false;
+    }
+  }
   node.focus({ preventScroll: true });
   if (document.activeElement !== node) return false;
   node.classList.add("guide-highlight");
@@ -50,6 +58,49 @@ function observeReader(update: () => void) {
 function pdfState(): GuideContext["pdf"] {
   if (document.getElementById("workspace-export-incomplete")) return "incomplete";
   return document.querySelector("#workspace-export-choice:enabled") ? "ready" : "blocked";
+}
+
+// Only follow the action or answer while the reader is still there.
+function trackGuideViewport(guide: HTMLElement | null) {
+  if (!guide) return;
+  const help = document.getElementById("tour-help");
+  const actions = guide.querySelector<HTMLElement>(".guide-actions");
+  let anchor: { target: HTMLElement; focus: Element | null; width: number; y: number } | null = null;
+
+  const show = (target: HTMLElement) => {
+    revealSceneInViewport(target);
+    // On very short screens the focused opener and the actions may not fit together.
+    if (target === actions && help?.matches(":focus-visible")) revealSceneInViewport(help);
+    anchor = { target, focus: document.activeElement, width: window.innerWidth, y: window.scrollY };
+  };
+  const focus = (event: FocusEvent) => {
+    const node = event.target;
+    if (node instanceof HTMLElement && node.matches(":focus-visible")) {
+      show(node.closest<HTMLElement>("details[open]") ?? node);
+    }
+  };
+  const toggle = (event: Event) => {
+    if (event.target instanceof HTMLDetailsElement && event.target.open) show(event.target);
+  };
+  const scroll = () => {
+    // Rotation itself can adjust scrollY before the resize event.
+    if (anchor?.width === window.innerWidth && anchor.y !== window.scrollY) anchor = null;
+  };
+  const resize = () => {
+    if (anchor && anchor.focus === document.activeElement && guide.contains(anchor.target)) show(anchor.target);
+  };
+
+  if (actions && document.activeElement === help) show(actions);
+  guide.addEventListener("focusin", focus);
+  guide.addEventListener("toggle", toggle, true);
+  window.addEventListener("scroll", scroll);
+  window.addEventListener("resize", resize);
+  return () => {
+    guide.removeEventListener("focusin", focus);
+    guide.removeEventListener("toggle", toggle, true);
+    window.removeEventListener("scroll", scroll);
+    window.removeEventListener("resize", resize);
+  };
 }
 
 export function ContextualGuide({ facts, projectId, busy, failed, close, replay, resume, onRetryRuns }: {
@@ -74,7 +125,7 @@ export function ContextualGuide({ facts, projectId, busy, failed, close, replay,
     return () => document.removeEventListener("keydown", escape);
   }, [close]);
 
-  return <section id="workspace-guide" aria-label={guideText("Trợ lý FirstFrame")}>
+  return <section ref={trackGuideViewport} id="workspace-guide" aria-label={guideText("Trợ lý FirstFrame")}>
     <div className="guide-heading">
       <svg viewBox="0 0 28 28" aria-hidden="true"><path fill="currentColor" d="M2 3h24v18H12l-7 5v-5H2z"/>
         <path stroke="var(--indigo)" strokeWidth="3" d="M9 9v5m10-5v5"/></svg>
