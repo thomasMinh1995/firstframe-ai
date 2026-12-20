@@ -1,3 +1,5 @@
+export const sceneViewportMargin = 12;
+
 export function viewportScrollDelta(top:number,bottom:number,visibleTop:number,visibleBottom:number,align:'start'|'nearest'|'center'='nearest'){
  if(align==='start'||bottom-top>visibleBottom-visibleTop)return top-visibleTop;
  if(align==='center'){
@@ -11,7 +13,7 @@ export function viewportScrollDelta(top:number,bottom:number,visibleTop:number,v
 
 // Scroll inner scene lists first, then place the row below the actual sticky bars.
 export function revealSceneInViewport(target:HTMLElement,align:'start'|'nearest'|'center'='nearest',heading?:HTMLElement|null){
- const margin=12;
+ const margin=sceneViewportMargin;
  for(let parent=target.parentElement;parent&&parent!==document.scrollingElement;parent=parent.parentElement){
   if(!/(auto|scroll)/.test(getComputedStyle(parent).overflowY)||parent.scrollHeight<=parent.clientHeight)continue;
   const box=parent.getBoundingClientRect(),row=target.getBoundingClientRect();
