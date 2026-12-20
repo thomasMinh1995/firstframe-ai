@@ -349,6 +349,56 @@ def validate_feedback_for_publication(review: CardReview, checks: list[GroundedD
         raise ReviewEvidenceError("invalid_decision", "A weakness needs a confirmed violation or an adjacent continuity pair.")
 
 
+_LAYOUT = re.compile(
+    r"\b(?:cards?|thẻ|hồi|đoạn|phần|địa điểm|acts?|sections?|paragraphs?|locations?|beginning|middle|ending)\b"
+)
+_COUNT_CLAIM = re.compile(
+    r"\b(?:số cảnh|(?:thừa|thiếu|quá nhiều|thêm một|tính là một) cảnh|"
+    r"(?:mỗi|từng) (?:thẻ|phần|hồi|đoạn|địa điểm|card) (?:là|tính là|tương ứng với) (?:một|1) cảnh|"
+    r"(?:each|every) (?:card|section|act|paragraph|location) (?:is|counts as|equals) (?:a|one) scene|"
+    r"(?:vượt|giới hạn|tương ứng|thay vì|tính thành|nên có) [^.!?\n]{0,42}(?<!bối )\bcảnh|"
+    r"(?:number of|too many|too few|extra|more than|fewer than|imply|exceeds?) [^.!?\n]{0,40}scenes?|"
+    r"scene (?:count|limit)|scenes? instead of)\b"
+)
+_CHANGE_COUNT = re.compile(r"\b(?:thu gọn|gộp|rút xuống|reduce|merge|combine)\b.{0,45}\b(?:cảnh|scenes?)\b")
+
+
+def validate_scene_count_basis(review: CardReview, checks: list[GroundedDecisionCheck], context: dict) -> None:
+    """Run after quote validation. Card boundaries are a retrieval detail of the Critic."""
+    if review.comparison != "mismatch":
+        return
+    selected = next(c for c in checks if c.decision_id == review.decision_id)
+    rationale = normalized(review.observation + " " + selected.draft_reason)
+    if not _LAYOUT.search(rationale):
+        return
+    if not (_COUNT_CLAIM.search(rationale) or _CHANGE_COUNT.search(normalized(review.suggestion))):
+        return
+
+    # A numbered third scene in the cited text is real evidence even if the reviewer
+    # also names its card. Never infer an excess from uncited or out-of-scope material.
+    from app.api.schemas.projects import AuthorContext
+    from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
+
+    choice = next(d for d in context["decisions"] if d["id"] == review.decision_id)
+    question = choice.get("question")
+    author = AuthorContext(idea="" if question else choice["text"], constraints=[], pending_questions=[],
+        clarifications=[{"question": question, "answer": choice["text"]}] if question else [])
+    try:
+        _, maximum = scene_count_bounds(author)
+    except SceneCountConflict:
+        maximum = None
+    narrative = {key for passage in context.get("passages", [])
+                 if passage["section"] != "Production Notes" for key in passage["card_ids"]}
+    if maximum is not None and review.card_id in narrative:
+        for match in re.finditer(rf"(?:^|[.!?])\s*(?:cảnh (?:thứ )?|scene )({NUMBER})\b",
+                                 normalized(selected.draft_quote)):
+            word = match[1]
+            number = int(word) if word.isdecimal() and len(word) < 4 else WORDS.get(word, 0)
+            if number > maximum:
+                return
+    raise ReviewEvidenceError("invalid_decision", "Card structure cannot establish a scene count violation.")
+
+
 def card_spans(text: str) -> list[tuple[int, int]]:
     # Mirror StoryPlanEditor.splitStorySection so anchors match the visible cards.
     space = f"[{re.escape(BROWSER_WHITESPACE)}]"

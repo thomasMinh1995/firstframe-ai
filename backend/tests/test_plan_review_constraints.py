@@ -33,6 +33,12 @@ def answer(body, case, english=False):
     if english:
         review.update(observation="The setting conflicts with the location you chose.",
                       suggestion="Keep the action at the ticket counter.")
+    if case == "cards":
+        review.update(
+            observation=("Six cards in three acts exceed the two-scene limit." if english else
+                         "Sáu thẻ ở ba phần vượt quy định hai cảnh."),
+            suggestion="Merge these into two scenes." if english else "Gộp thành hai cảnh.",
+        )
     elif case == "dialogue":
         review["suggestion"] = "Thêm lời thoại cho Mai."
     elif case == "cut":
@@ -143,6 +149,8 @@ def saved_plan(english, case):
     if case == "cut":
         choices[1] = 'Câu thoại cuối là “Mẹ có ở lại không?”. Cắt ngay sau câu này.'
         scene += ' Hà hỏi: “Mẹ có ở lại không?”.'
+    if case == "cards":
+        choices[0] = "Exactly two scenes." if english else "Đúng hai cảnh."
     draft = StoryDraft(title="Mai", logline=idea, sections=[{"title": "Ending", "purpose": "End", "content": scene}])
     project = ProjectResponse(id="tickets", updated_at="2026-12-19", title=draft.title, idea=idea,
                               response_language="en" if english else "vi", constraints=choices, draft=draft)
@@ -169,6 +177,23 @@ def test_gemini_compares_before_and_after_exactly_once(project_client, monkeypat
     assert prompt.count("AFTER it" if english else "SAU khi") == 1
     assert prompt.count("what changes and what stays" if english else "điều thay đổi và điều giữ nguyên") == 1
     assert ("A paraphrase" in prompt if english else "khác cách diễn đạt" in prompt) == (trial == "true")
+    assert prompt.count("Cards are evidence" if english else "Thẻ dùng để dẫn chứng") == 1
+
+
+@pytest.mark.parametrize("backend", ["vertex", "developer"])
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize("english", [False, True])
+def test_layout_claim_does_not_replace_saved_work(project_client, monkeypatch, backend, stream, english):
+    client, _ = project_client
+    url = saved_plan(english, "cards")
+    before = client.get(url).json()
+    calls = mock_gemini(monkeypatch, backend, "cards", english)
+    response = client.post(url + ("/review/stream" if stream else "/review"), json={"revision": before["revision"]})
+    assert response.status_code == (200 if stream else 502)
+    result = json.loads(response.text.splitlines()[-1]) if stream else response.json()
+    assert result["code"] == "invalid_decision"
+    assert not stream or result["type"] == "error"
+    assert len(calls) == 1 and client.get(url).json() == before
 
 
 @pytest.mark.parametrize("case", ["dialogue", "cut"])
@@ -194,6 +219,7 @@ def test_other_providers_keep_their_existing_instructions(project_client, monkey
     request, = provider.requests
     assert request.instructions.count("Check two states.") == int(trial == "true")
     assert "what changes and what stays" not in request.instructions
+    assert "Cards are evidence" not in request.instructions
     assert "gemini_plan_review" not in draft_workflow.configuration([provider])
 
 
