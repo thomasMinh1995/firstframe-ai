@@ -77,3 +77,9 @@ def opening_activity(context, requirements):
             return
     line = f"{name} {m['ongoing'] or ''}{m['work']} {m['place']}."
     return Opening(name, work, line, m['place'])
+
+
+def opening_problem(context, requirements, scene):
+    if entry := opening_activity(context, requirements):
+        if not entry.in_cast(scene) or not entry.matches(scene.action):
+            return f"Cảnh 1. Giữ hoạt động mở đầu của đúng nhân vật trước các việc tiếp theo. {entry.line}"

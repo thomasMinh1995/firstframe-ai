@@ -6,7 +6,7 @@ import unicodedata
 from app.application.author_sequence import prose_requirements
 from app.application.film_duration import film_duration
 from app.application.generated_language import bilingual_ai_enabled
-from app.application.opening_activity import opening_activity
+from app.application.opening_activity import opening_activity, opening_problem
 from app.application.prop_location import persistent_locations
 from app.application.review_opposition import contains, normalized
 from app.application.scene_evidence import (
@@ -446,9 +446,8 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None):
         return f"Thiếu cảnh {required} có thời lượng do tác giả chốt."
     if target is None and not low <= len(scenes) <= high:
         return f"Dàn cảnh có {len(scenes)} cảnh. Brief yêu cầu {low}–{high} cảnh."
-    if scenes and target in (None, 1) and (entry := opening_activity(context, requirements)):
-        if not entry.in_cast(scenes[0]) or not entry.matches(scenes[0].action):
-            return f"Cảnh 1. Giữ hoạt động mở đầu của đúng nhân vật trước các việc tiếp theo. {entry.line}"
+    if scenes and target in (None, 1) and (problem := opening_problem(context, requirements, scenes[0])):
+        return problem
     if issue := outline_sequence_problem(requirements, author_texts(context), scenes,
                                          target=target, transitions=transitions):
         return issue

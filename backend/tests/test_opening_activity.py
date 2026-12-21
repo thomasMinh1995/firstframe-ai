@@ -165,3 +165,26 @@ def test_first_clause_must_be_an_actual_ongoing_activity(description):
 def test_tomorrow_is_also_a_common_given_name():
     first = "Mai đang vá áo bên cửa."
     assert scene_requirements(context(first))["1"][0] == first
+
+
+def test_direct_writer_and_preview_cannot_bypass_the_handoff():
+    from app.application.screenplay_composition import SceneSourceConflict
+    from app.application.screenplay_writing import validate_preview, write_scene
+    from test_multiscene_writing import proposal
+    from test_scene_development import Writer
+
+    ctx = context()
+    p = proposal(dict(title="Lá thư", idea=ctx.idea, language="vi", origin="ai_proposal",
+                      constraints=[*ctx.constraints, "Không có lời thoại."],
+                      scenes=[dict(title="Lá thư", characters="Lan, Ông Hải", action=CUT),
+                              dict(title="Mở thư", characters="Lan, Ông Hải", action=END)]))
+    writer = Writer([""])
+    with pytest.raises(SceneSourceConflict, match="mở đầu"):
+        write_scene(p, writer)
+    assert not writer.calls
+    p.source_screenplay.source_outline.scenes[0].action = START + " " + CUT
+    good = write_scene(p, Writer(["Lan nhíu mày.", ""])).scene
+    assert good.blocks[0].text == START and good.blocks[-1].text == CUT
+    good.blocks[0].text = "Lan ở bên chiếc bàn."
+    with pytest.raises(ValueError, match="mở đầu"):
+        validate_preview(p, good)
