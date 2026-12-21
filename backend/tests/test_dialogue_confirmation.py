@@ -222,3 +222,47 @@ def test_authorized_offer_stays_before_the_move_and_never_replaces_the_cut():
     assert spoken(blocks) == [offer]
     assert blocks[1].text.endswith(END[1]) and blocks[3].text.endswith(movement)
     assert blocks[-1].text.endswith(END[-1])
+
+
+@pytest.mark.parametrize("actor", ["Bà Tâm", "Lan"])
+def test_explicit_contributor_can_make_the_offered_hold_even_when_the_outline_says_press(actor):
+    from test_request_and_reply_ownership import during
+    other, role = ("Lan", "Mẹ") if actor == "Bà Tâm" else ("Bà Tâm", "Con")
+    action = f"{actor} ghì vành rổ để {other} luồn nan."
+    line = f"{role} giữ vành rổ nhé."
+    blocks, data, _ = during(action, [(1, actor, line)])
+    assert data["cooperation"]["1"]["line"] == line
+    assert spoken(blocks) == [(actor, line)]
+    assert blocks[2].text == action and blocks[-1].text == END[-1]
+
+
+def test_contributor_line_is_not_a_general_verb_substitution():
+    action = "Quân ghì khung đan để bà Mai luồn nan."
+    lead = dict(speaker="Quân", verb="giữ", prop="khung", line="Con giữ khung đan nhé.")
+    call = dict(speaker="Quân", text=lead["line"])
+    s = source(HOLD, action)
+    assert not in_sequence(call, 1, [], s, set())
+    s["cooperation"] = {"1": lead}
+    assert not in_sequence(call, 1, [], s, {lead["line"]})
+    for wrong in ("Con giữ khung cửa nhé.", "Con giữ khung đan rồi.", "Con giữ khung đan rồi ghì nhé."):
+        assert not in_sequence(dict(call, text=wrong), 1, [], s, set())
+    for wrong in ("Bà Mai ghì khung đan để Quân luồn nan.", "Quân ghì khung cửa để bà Mai luồn nan."):
+        assert not in_sequence(call, 1, [], dict(source(HOLD, wrong), cooperation={"1": lead}), set())
+
+
+@pytest.mark.parametrize("report", ["Nó bị kẹt ở góc rồi mẹ ạ.", "Nó vẫn mắc ở đó.", "Nó bị kẹt hẳn vào dây rồi đấy ạ."])
+def test_no_claim_of_an_existing_obstruction_immediately_after_it_was_removed(report):
+    turn = dict(speaker="Quân", text=report)
+    assert not in_sequence(turn, 1, [], source("Bà Mai gỡ sợi dây khỏi bánh xe."), set())
+    for action in ("Bà Mai chưa gỡ sợi dây khỏi bánh xe.", "Sợi dây vẫn kẹt cứng.",
+                   "Bà Mai thử gỡ sợi dây khỏi bánh xe.", "Bà Mai gỡ sợi dây khỏi bánh xe nhưng không được."):
+        assert in_sequence(turn, 1, [], source(action), set())
+
+
+@pytest.mark.parametrize("text", [
+    "Nó có còn kẹt không mẹ?", "Lúc nãy nó bị kẹt ở góc.", "Nó mắc tiền lắm.",
+    "Nó bị kẹt ở góc lúc nãy.", "Nó mắc cỡ với mẹ.", "Nó bị kẹt xe.",
+])
+def test_a_question_or_memory_is_not_another_obstruction(text):
+    assert in_sequence(dict(speaker="Quân", text=text), 1, [],
+                       source("Bà Mai gỡ sợi dây khỏi bánh xe."), set())

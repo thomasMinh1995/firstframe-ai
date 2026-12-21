@@ -348,6 +348,27 @@ def offers_move(words, speaker, voice, address, slot, source, action):
         r"trái|phải|bên|trên|dưới|gần|xa|trước|sau|bàn|kệ|tủ|phòng|bếp)\b", action))
 
 
+def agreed_grip(words, speaker, voice, slot, source, action):
+    # The cooperation cue itself calls "ghì" a hold. Match the entire cue and
+    # its action, not another participant or a prop sharing its first word.
+    cue = source["cooperation"].get(str(slot))
+    part = re.match(rf"{re.escape(normalized(speaker))} ghì ([\w -]+?) để ", action)
+    return bool(part and isinstance(cue, dict) and voice in FAMILY and cue.get("speaker") == speaker
+                and cue.get("verb") == "giữ" and cue.get("prop") == part[1].split()[0]
+                and words == normalized(cue.get("line", "")) == f"{voice} giữ {part[1]} nhé.")
+
+
+def resolved_obstruction(words, action, cast):
+    if (words.endswith("?") or re.search(r"\b(?:vừa nãy|lúc nãy|khi nãy|hôm qua|lúc trước|hồi trước)\b", words)
+            or not re.match(r"nó (?:bị |(?:vẫn|còn) (?:bị )?)(?:kẹt|mắc)(?: hẳn)?(?: ở | vào | rồi|[.!]|$)", words)):
+        return False
+    if re.search(r"\b(?:chưa|không|đừng|thử|định|nhưng|muốn|lại|chẳng|sẽ|vẫn|hỏi|nhờ|bảo)\b", action):
+        return False
+    return any(re.fullmatch(
+        rf"{re.escape(normalized(person))} (?:[\w -]+ (?:và|rồi) )?gỡ [\w -]+ khỏi [\w -]+\.", action)
+        for person in cast)
+
+
 def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False, prior=(), previous_actions=()):
     speaker, text = turn["speaker"], turn["text"]
     words = normalized(text)
@@ -389,8 +410,12 @@ def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False, p
         return failed_attempt(words, speaker, voice, previous_actions)
     if not required and SELF_MOVE.match(words):
         return offers_move(words, speaker, voice, address, slot, source, next_action)
-    if work and not required and not work <= upcoming(next_action):
+    if not required and slot > 0 and resolved_obstruction(
+        words, normalized(beats[slot - 1]["action"]), source["allowed_cast"]
+    ):
         return False
+    if work and not required and not work <= upcoming(next_action):
+        return work == {"giữ"} and agreed_grip(normalized(text), speaker, voice, slot, source, next_action)
     if work and re.search(r"\b(?:đã|xong|rồi đấy)\b", words):
         return False
     if work and not required:
