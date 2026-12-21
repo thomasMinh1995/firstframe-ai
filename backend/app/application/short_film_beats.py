@@ -90,6 +90,7 @@ class ShortFilmBeats:
     authored_speech: dict[int, WrittenDialogue]
     reported: dict[int, tuple[str, WrittenDialogue]]
     previous_actions: tuple[str, ...] = ()
+    prior_gestures: frozenset[str] = frozenset()
 
     def render(self, response, preserves_cut=None, performance=None, *, new_fields=None):
         source = json.loads(self.request.input_text)
@@ -137,10 +138,9 @@ class ShortFilmBeats:
                 raise ValueError("Both characters must speak in the approved coordination beat.")
         if not allows_extra_motion(source):
             leads = [""] * len(beats)
-        elif self.previous_actions and leads:
+        elif self.prior_gestures:
             addresses = source.get("speaker_addresses", {})
-            recent = {gesture_key(s, self.cast, addresses) for b in self.previous_actions[-3:] for s in sentences(b)}
-            leads = [" ".join(s for s in sentences(text) if gesture_key(s, self.cast, addresses) not in recent)
+            leads = [" ".join(s for s in sentences(text) if gesture_key(s, self.cast, addresses) not in self.prior_gestures)
                      for text in leads]
         details = performance_details(source, leads, self.reserved_lines)
         if preserves_cut and any(details) and not preserves_cut(details):
@@ -687,6 +687,9 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
         }, ensure_ascii=False, separators=(",", ":")),
         response_model=response_model,
     )
+    history = frozenset(gesture_key(s, cast, speech_context.get("speaker_addresses", {}))
+                        for scene in script.scenes[:position] for block in scene.blocks if block.kind == "action"
+                        for s in sentences(block.text))
     return ShortFilmBeats(request, actions, target.heading.strip() or source.title, closing, cast, used, seconds,
                           spoken_beats, quotes, authored_speech, reported,
-                          tuple(block.text for block in previous if block.kind == "action"))
+                          tuple(block.text for block in previous if block.kind == "action"), history)

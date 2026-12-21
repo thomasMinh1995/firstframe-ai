@@ -174,6 +174,8 @@ def test_rehearsal_suggestions_are_optional_and_only_use_people_and_objects_alre
     assert "buông tay" not in str(suggestions)
     assert "nan tre" in str(suggestions)
     assert any("Bà Tâm" in line for line in suggestions["before_3"])
+    assert "Bà Tâm đổi góc cổ tay." in suggestions["before_3"]
+    assert "đổi góc cổ tay" not in str(suggestions["before_2"])
 
 
 def test_no_rehearsal_options_for_immediate_results_or_prohibited_additions():
@@ -200,11 +202,15 @@ def test_compound_author_actions_do_not_create_noun_fragments_or_an_early_partne
         assert fragment not in str(rows)
 
 
-def test_cut_does_not_restart_the_previous_sequence_of_gestures():
+@pytest.mark.parametrize("earlier", [False, True])
+def test_cut_does_not_restart_the_previous_sequence_of_gestures(earlier):
     p = basket()
     blocks = p.source_screenplay.scenes[0].blocks
     blocks.insert(0, blocks[0].model_copy(update={"id": str(uuid4()),
                                                  "text": "Lan xoay nhẹ cổ tay. Lan chụm đầu ngón tay."}))
+    if earlier:
+        for text in ("Lan cúi xuống.", "Lan khom lưng.", "Lan lựa nan."):
+            blocks.insert(1, blocks[0].model_copy(update={"id": str(uuid4()), "text": text}))
     result, _, data = run(p, {1: "Lan xoay cổ tay. Lan chụm đầu ngón tay. Lan duỗi các ngón tay."})
     assert result.scene.blocks[0].text == "Lan duỗi các ngón tay. " + END[0]
     assert not any("chụm" in row or "xoay" in row for row in data["rehearsal"].get("before_1", []))

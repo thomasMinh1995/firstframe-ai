@@ -45,9 +45,9 @@ DETAIL = (
     "Chỉ trong lead_ins, chọn các câu trong rehearsal của đúng before_N, gộp vào cùng một chuỗi, "
     "viết nguyên văn tên trong before_cast. Có thể thay bằng cử chỉ khác, phù hợp hơn. "
     "Mỗi câu một cử chỉ cụ thể và dấu chấm, khoảng bốn giây. Tối đa reaction_slots câu mỗi khóa. "
-    "Tìm đối tượng thu hút chú ý. Sau trở ngại cho thấy nhân vật đổi cách làm. Với hai người, "
+    "Diễn rõ lúc đổi cách làm, có lý do. Hạn chế nhìn nhau hoặc nhìn vật liên tiếp. Với hai người, "
     "ưu tiên responder rồi tới phản ứng của người kia. Không lặp cử chỉ, không kể lại việc đã xảy ra. "
-    "Bỏ gợi ý vô lý, không bắt buộc dùng hết. Không tự thêm người, sự kiện, lời nói trong phần diễn. "
+    "Bỏ gợi ý thừa. Không thêm người, sự kiện hay lời vào phần diễn. Tránh tự đáp và kể lại việc vừa xong. "
     "Giữ im lặng khi được yêu cầu. Giữ nguyên điểm cắt và không viết sau mốc."
 )
 
@@ -67,80 +67,71 @@ def title(name):
     return re.sub(r"^(Ông|Bà) ", lambda m: m[0].lower(), name)
 
 
+def _responses(beat, known, previous, location):
+    here, state = beat["before_cast"], normalized(previous)
+    who = beat.get("responder", here[0])
+    other = next((n for n in here if n != who), None)
+    if other and re.search(r"\b(?:ngồi|vào|đến|sang|xuất hiện|bước)\b", normalized(beat["action"])):
+        if not contains(known, normalized(who)) and contains(known, normalized(other)):
+            who, other = other, None
+        elif not contains(known, normalized(other)):
+            other = None
+    props = [p for s in sentences(known) if not ABSENT.search(normalized(s)) for p in FOCUS.findall(normalized(s))]
+    props.sort(key=lambda p: p not in {"ngưỡng cửa", "ngưỡng hiên", "bàn ăn", "mặt bàn", "ghế"})
+    if not other and re.search(r"\b(dừng|buông|thả|rời) (?:nhẹ )?tay\b", state):
+        return [f"{who} duỗi các ngón tay.", f"{who} ngả người về phía sau.", f"{who} ngẩng mặt lên."]
+    if not other and re.search(r"\bhai (?:bàn )?tay (?:còn |vẫn )?(?:giữ|đỡ|ghì)\b", state):
+        return [f"{who} dồn trọng tâm về phía sau.", f"{who} hạ thấp vai.",
+                f"{who} hạ tầm mắt xuống {props[-1]}." if props else "", f"{who} ngẩng mặt lên."]
+    lines = []
+    if other:
+        if (re.search(r"\b(?:hai|cùng|phối hợp|họ)\b", state) and not ABSENT.search(state)
+                and re.search(r"\b(?:khiêng|bưng|nâng|nhấc|đưa [^.!?]+ qua)\b", state)
+                and not re.search(r"\b(?:thời điểm|lúc nào|cách (?:bưng|giữ|nhấc))\b", state)):
+            lines += [f"{other} nhìn sang {title(who)}.", f"{who} dồn trọng tâm về phía trước.",
+                      f"{other} hạ thấp vai.", f"{who} khom lưng."]
+        lines += [f"{who} dõi mắt theo bàn tay {title(other)}.", f"{other} đổi góc cổ tay.",
+                  f"{other} nghiêng người về phía {title(who)}."]
+    if re.search(r"\b(?:kẹt|vướng|mắc|chệch|lệch)\b", state):
+        lines += [f"{who} mím môi.", f"{who} nghiêng đầu nhìn {props[-1]}." if props else "",
+                  f"{who} thu khuỷu tay sát sườn."]
+    elif props:
+        lines.append(f"{who} quan sát {props[-1]}.")
+    if not known and not other:
+        if location in ("bếp", "phòng khách", "lối vào nhà", "ngưỡng hiên", "bàn ăn", "sân"):
+            gaze = "nhìn quanh" if location in ("bếp", "phòng khách", "sân") else "cúi nhìn"
+            lines.append(f"{who} {gaze} {location}.")
+        if re.search(r"\b(?:đặt|cúi|nhấc|trải|nhặt|xếp)\b", normalized(beat["action"])):
+            lines += [f"{who} khom lưng.", f"{who} duỗi các ngón tay."]
+    if other:
+        if re.search(r"\b(?:họ|hai)\b.*\bđặt\b", state):
+            lines.insert(0, f"{other} thẳng lưng.")
+        lines += [f"{other} hạ tầm mắt xuống {props[-1]}." if props else "", f"{other} thu khuỷu tay sát sườn.",
+                  f"{who} thẳng lưng.", f"{who} nhìn sang {title(other)}."]
+    if re.search(r"\b(?:tay|giữ|cầm|nắm|ghì|nhấc|đỡ|chỉnh|luồn|gấp|mở|gỡ|thử)\b", state):
+        lines += [f"{who} đổi góc cổ tay.", f"{who} chụm đầu ngón tay.", f"{who} xoay nhẹ cổ tay."]
+    if re.search(r"\b(?:nắng|chói|đủ sáng|sáng hơn)\b", state) and not ABSENT.search(state):
+        lines[:0] = [f"{who} nheo mắt.", f"{who} nghiêng người về phía trước."]
+    if not other and (props or "một mình" in state):
+        lines += [f"{who} nghiêng đầu.", f"{who} thu khuỷu tay sát sườn.", f"{who} hạ thấp vai.",
+                  f"{who} nghiêng người về phía trước.", f"{who} khom lưng."]
+    return lines
+
+
 def rehearsal(data, earlier):
-    """Offer the model a few possible responses to each state. Nothing is inserted at render time."""
-    known = data["entry_state"]
-    previous, suggestions = known, {}
-    used = {gesture_key(s, data["allowed_cast"], data.get("speaker_addresses", {}))
-            for b in earlier[-3:] for s in sentences(b)}
+    known = previous = data["entry_state"]
+    used, suggestions = set(earlier), {}
+    addresses = data.get("speaker_addresses", {})
     for beat in data["approved_beats"]:
         here = beat["before_cast"]
         if (slot := beat.get("lead_in")) and here:
-            who = beat.get("responder", here[0])
-            other = next((n for n in here if n != who), None)
-            if other and re.search(r"\b(?:ngồi|vào|đến|sang|xuất hiện|bước)\b", normalized(beat["action"])):
-                if not contains(known, normalized(who)) and contains(known, normalized(other)):
-                    who, other = other, None
-                elif not contains(known, normalized(other)):
-                    other = None
-            props = [p for s in sentences(known) if not ABSENT.search(normalized(s))
-                     for p in FOCUS.findall(normalized(s))]
-            props.sort(key=lambda p: p not in {"ngưỡng cửa", "ngưỡng hiên", "bàn ăn", "mặt bàn"})
-            lines = []
-            if other:
-                lines += [f"{who} dõi mắt theo bàn tay {title(other)}.",
-                          f"{other} nghiêng người về phía {title(who)}."]
-            if re.search(r"\b(?:kẹt|vướng|mắc|chệch|lệch)\b", normalized(previous)):
-                lines += [f"{who} mím môi.", f"{who} nghiêng đầu nhìn {props[-1]}." if props else "",
-                          f"{who} thu khuỷu tay sát sườn."]
-            elif props:
-                lines.append(f"{who} quan sát {props[-1]}.")
-            if not known and not other:
-                location = normalized(data.get("location", ""))
-                if location in ("bếp", "phòng khách", "lối vào nhà", "ngưỡng hiên", "bàn ăn", "sân"):
-                    lines.append(f"{who} nhìn quanh {location}." if location in ("bếp", "phòng khách", "sân")
-                                 else f"{who} cúi nhìn {location}.")
-                if re.search(r"\b(?:đặt|cúi|nhấc|trải|nhặt|xếp)\b", normalized(beat["action"])):
-                    lines += [f"{who} khom lưng.", f"{who} duỗi các ngón tay."]
-            if other:
-                lines += [f"{other} hạ tầm mắt xuống {props[-1]}." if props else "",
-                          f"{who} nhìn sang {title(other)}.", f"{other} thu khuỷu tay sát sườn."]
-            if re.search(r"\b(?:tay|giữ|cầm|nắm|ghì|nhấc|đỡ|chỉnh|luồn|gấp|mở|gỡ|thử)\b", normalized(previous)):
-                lines += [f"{who} chụm đầu ngón tay.", f"{who} xoay nhẹ cổ tay."]
-            if len(props) > 1 and props[-2] != props[-1] and not other:
-                lines.append(f"{who} cúi nhìn {props[-2]}.")
-            if not other and props:
-                lines += [f"{who} nghiêng đầu.", f"{who} thu khuỷu tay sát sườn.", f"{who} hạ thấp vai."]
-            if not other and known == data["entry_state"] and re.search(
-                r"\b(?:dừng|buông|thả|rời) (?:nhẹ )?tay\b", normalized(previous)
-            ):
-                lines = [f"{who} duỗi các ngón tay.", f"{who} ngả người về phía sau."]
-            state = normalized(previous)
-            if not other and re.search(r"\bhai (?:bàn )?tay (?:còn |vẫn )?(?:giữ|đỡ|ghì)\b", state):
-                lines = [f"{who} hạ tầm mắt xuống {props[-1]}." if props else "",
-                         f"{who} hạ thấp vai.", f"{who} dồn trọng tâm về phía sau.", f"{who} ngẩng mặt lên."]
-            if (other and re.search(r"\b(?:hai|cùng|phối hợp|họ)\b", state) and not ABSENT.search(state)
-                    and not re.search(r"\b(?:thời điểm|lúc nào|cách (?:bưng|giữ|nhấc))\b", state)):
-                if re.search(r"\b(?:khiêng|bưng|nâng|nhấc|đưa [^.!?]+ qua)\b", state):
-                    lines = [f"{other} nhìn sang {title(who)}.", f"{who} dồn trọng tâm về phía trước.",
-                             f"{other} hạ thấp vai.", f"{who} khom lưng.", *lines]
-                elif re.search(r"\bđặt\b", state):
-                    lines.insert(0, f"{other} dõi mắt theo bàn tay {title(who)}.")
-            if not other and re.search(r"\bmột mình (?:phía|bên|trên|dưới|ở)\b", state) and not props:
-                lines += [f"{who} nghiêng người về phía trước.", f"{who} hạ thấp vai."]
-            rows = []
-            for line in lines:
-                key = gesture_key(line, here, data.get("speaker_addresses", {}))
-                if not line or key in used or not _safe_reaction(
-                    line, here, known, data.get("speaker_addresses", {}), previous=previous
-                ):
-                    continue
-                rows.append(line)
-                used.add(key)
-                if len(rows) == beat["reaction_slots"] + 1:
-                    break
-            if rows:
-                suggestions[slot] = rows
+            for line in _responses(beat, known, previous, normalized(data.get("location", ""))):
+                key = gesture_key(line, here, addresses)
+                if line and key not in used and _safe_reaction(line, here, known, addresses, previous=previous):
+                    suggestions.setdefault(slot, []).append(line)
+                    used.add(key)
+                    if len(suggestions[slot]) > beat["reaction_slots"]:
+                        break
         previous = beat["action"]
         known += " " + previous
     return suggestions
@@ -169,7 +160,7 @@ def direct_performance(request, plan, bounds, provider):
     # Keep dialogue and the author's context ahead of optional rehearsal guidance.
     if not allows_extra_motion(data):
         return request
-    options = rehearsal(data, plan.previous_actions)
+    options = rehearsal(data, plan.prior_gestures)
     if options and PERFORMANCE in request.instructions:
         coached = replace(request, instructions=request.instructions.replace(PERFORMANCE, DETAIL) + hint,
                           input_text=json.dumps({**data, "rehearsal": options}, ensure_ascii=False,
