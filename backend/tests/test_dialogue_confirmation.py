@@ -266,3 +266,83 @@ def test_no_claim_of_an_existing_obstruction_immediately_after_it_was_removed(re
 def test_a_question_or_memory_is_not_another_obstruction(text):
     assert in_sequence(dict(speaker="Quân", text=text), 1, [],
                        source("Bà Mai gỡ sợi dây khỏi bánh xe."), set())
+
+
+@pytest.mark.parametrize("ask", ["Mẹ cầm giúp con.", "Mẹ cứ cầm hộ nhé!", "Mẹ cầm giùm con được không?", "Mẹ cầm hộ với!"])
+def test_asking_the_listener_to_hold_something_requires_a_matching_next_step(ask):
+    line = dict(speaker="Quân", text=ask)
+    before = "Quân lấy khung ảnh ra khỏi hộp."
+    for after in ["Quân cầm khung ảnh.", "Bà Mai nhìn Quân cầm khung ảnh.", "Quân đặt khung ảnh lên kệ.",
+                  "Bà Mai nhận ra người trong ảnh.", "Bà Mai nhận xét bức ảnh."]:
+        assert not in_sequence(line, 1, [], source(before, after), set())
+    for after in ["Bà Mai giữ khung ảnh.", "Bà Mai đưa tay đỡ lấy khung ảnh.", "Bà Mai nhận khung ảnh."]:
+        assert in_sequence(line, 1, [], source(before, after), set())
+
+
+@pytest.mark.parametrize("ask", ["Đưa mẹ xem nào.", "Đưa cho mẹ xem với.", "Con đưa mẹ xem nhé!"])
+def test_the_new_holder_does_not_ask_for_the_just_received_item(ask):
+    line = dict(speaker="Bà Mai", text=ask)
+    before = "Bà Mai nhận khung ảnh từ tay Quân."
+    assert not in_sequence(line, 1, [], source(before, "Bà Mai tự xem ảnh."), set())
+    for action in ["Quân đưa mẹ tấm ảnh thứ hai.", "Bà Mai nhận thêm tấm ảnh khác."]:
+        assert in_sequence(line, 1, [], source(before, action), set())
+    for action in ["Bà Mai chưa nhận khung ảnh.", "Bà Mai ngồi bên Quân.", "Quân nhận khung ảnh từ tay bà Mai.",
+                   "Bà Mai nhận thấy con đang cầm ảnh.", "Bà Mai nhận lời giúp."]:
+        assert in_sequence(line, 1, [], source(action, "Bà Mai xem ảnh."), set())
+
+
+@pytest.mark.parametrize("other", [
+    "Hôm qua con đưa mẹ xem rồi mà.", "Con đưa mẹ xem hôm qua à?",
+    "Mẹ cầm giúp con từ hôm nào?", "Con đưa mẹ xem tấm kia nữa nhé!",
+])
+def test_not_a_bare_request_for_another_transfer(other):
+    speaker = "Quân" if other.startswith("Mẹ") else "Bà Mai"
+    assert in_sequence(dict(speaker=speaker, text=other), 1, [], source("Bà Mai nhận khung ảnh."), set())
+
+
+@pytest.mark.parametrize("job,want", [
+    ("nhờ mẹ cho xem ảnh lúc bà còn trẻ.", "Mẹ cho con xem ảnh lúc mẹ còn trẻ được không?"),
+    ("xin phép mẹ cho xem ảnh khi bà mới tới.", "Mẹ cho con xem ảnh khi mẹ mới tới được không?"),
+    ("nhờ mẹ cho xem ảnh hồi bà ngoại còn trẻ.", "Mẹ cho con xem ảnh hồi bà ngoại còn trẻ được không?"),
+    ("hỏi: Mẹ cho con xem ảnh lúc bà còn trẻ nhé?", "Mẹ cho con xem ảnh lúc bà còn trẻ nhé?"),
+])
+def test_permission_refers_to_the_parent_being_addressed_without_rewriting_a_quote(job, want):
+    from test_dialogue_before_action import CUT, setup_scene
+
+    p, _ = setup_scene("Lan nhìn bà Tâm và " + job, limit="")
+    blocks, _, _ = deliver(p, [], [""] * 3)
+    assert spoken(blocks) == [("Lan", want)]
+    assert blocks[1].text == "Lan nhìn bà Tâm." and blocks[-1].text == CUT
+
+
+@pytest.mark.parametrize("person,role,refer", [
+    ("Ông Thiện", "ba", "ba"), ("Ông Thiện", "cha", "cha"), ("Ông Thiện", "bố", "bố"),
+    ("Ông Thiện", "", "ông"), ("Bà Hồng", "ba", "ông"),
+])
+def test_only_an_identified_parent_in_the_same_exchange_can_replace_a_pronoun(person, role, refer):
+    from app.application.short_film_beats import _authored_speech
+
+    voices = {"Sơn": "con", person: role}
+    parent = role or "ba"
+    seen = {}
+    _authored_speech([f"Sơn nhìn {person} rồi xin {parent} cho xem ảnh hồi ông còn nhỏ.", "Sơn đợi."],
+                     ["Sơn", person], voices, seen)
+    assert seen[0][1].text == f"{parent.capitalize()} cho con xem ảnh hồi {refer} còn nhỏ được không?"
+
+
+@pytest.mark.parametrize("words", ["Con đưa mẹ.", "Để con đưa cho mẹ nhé!"])
+def test_a_transfer_offer_from_the_giver_also_expires_when_the_partner_has_received_it(words):
+    line = dict(speaker="Quân", text=words)
+    received = "Bà Mai nhận tấm ảnh từ tay Quân."
+    assert not in_sequence(line, 1, [], source(received, "Bà Mai xem ảnh."), set())
+    assert in_sequence(line, 1, [], source(received, "Quân đưa tấm thứ hai cho mẹ."), set())
+
+
+def test_no_optional_turn_between_the_trigger_and_the_immediate_sound_at_a_cut():
+    line = dict(speaker="Bà Mai", text="Để mẹ nghe xem.")
+    data = source("Bà Mai gõ nhẹ lên chiếc chuông.", "Tiếng chuông vang lên.")
+    data["approved_beats"][1].update(phase="end", reaction_slots=0)
+    assert not in_sequence(line, 1, [], data, set())
+    for step in ["Bà Mai đứng cạnh chiếc chuông.", "Bà Mai chưa gõ lên chuông."]:
+        data["approved_beats"][0]["action"] = step
+        assert in_sequence(line, 1, [], data, set())

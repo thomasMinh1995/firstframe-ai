@@ -358,6 +358,27 @@ def agreed_grip(words, speaker, voice, slot, source, action):
                 and words == normalized(cue.get("line", "")) == f"{voice} giữ {part[1]} nhé.")
 
 
+def unsupported_handover(words, speaker, voice, address, before, after, cast):
+    if len(cast) != 2 or speaker not in cast or voice not in FAMILY or address not in FAMILY - {voice}:
+        return False
+    listener = next(name for name in cast if name != speaker)
+    other, actor = re.escape(normalized(listener)), re.escape(normalized(speaker))
+    take = r"(?:nhận(?! (?:ra|thấy|xét|lời|định|biết)\b)|đón lấy|đỡ lấy)"
+    if re.fullmatch(
+        rf"{address} (?:cứ )?cầm (?:hộ|giùm|giúp)(?: {voice})?(?: nhé| nha| với| ạ| được không)?[.!?…]?", words
+    ):
+        return not re.match(rf"{other} (?:đưa tay )?(?:cầm|giữ|{take})\b", after)
+    # The giver's offer and the recipient's request share a single transfer.
+    if re.fullmatch(rf"(?:để )?{voice} (?:đưa|trao)(?: cho)? {address}(?: nhé| nha| ạ)?[.!…]?", words):
+        actor, other = other, actor
+    elif not re.fullmatch(
+        rf"(?:{address} )?đưa (?:cho )?{voice} xem(?: nào| với| nhé| nha| ạ)?[.!…]?", words
+    ):
+        return False
+    receive = rf"{actor} (?:đưa tay )?(?:cầm lấy|{take})\b"
+    return bool(re.match(receive, before) and not re.match(rf"(?:{other} (?:đưa|trao)\b|{receive})", after))
+
+
 def resolved_obstruction(words, action, cast):
     if (words.endswith("?") or re.search(r"\b(?:vừa nãy|lúc nãy|khi nãy|hôm qua|lúc trước|hồi trước)\b", words)
             or not re.match(r"nó (?:bị |(?:vẫn|còn) (?:bị )?)(?:kẹt|mắc)(?: hẳn)?(?: ở | vào | rồi|[.!]|$)", words)):
@@ -410,10 +431,16 @@ def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False, p
         return failed_attempt(words, speaker, voice, previous_actions)
     if not required and SELF_MOVE.match(words):
         return offers_move(words, speaker, voice, address, slot, source, next_action)
-    if not required and slot > 0 and resolved_obstruction(
-        words, normalized(beats[slot - 1]["action"]), source["allowed_cast"]
-    ):
-        return False
+    if not required and slot > 0:
+        before, cast = normalized(beats[slot - 1]["action"]), source["allowed_cast"]
+        if (beats[slot].get("phase") == "end" and beats[slot].get("reaction_slots") == 0
+                and re.match(r"(?:tiếng|âm thanh|âm đầu)\b", next_action)
+                and re.search(r"\b(?:bật|chạm|ấn|bấm|nhấn|gõ|đánh)\b", before)
+                and not re.search(r"\b(?:định|chưa|không|sẽ|muốn)\b", before)):
+            return False
+        if (resolved_obstruction(words, before, cast)
+                or unsupported_handover(words, speaker, voice, address, before, next_action, cast)):
+            return False
     if work and not required and not work <= upcoming(next_action):
         return work == {"giữ"} and agreed_grip(normalized(text), speaker, voice, slot, source, next_action)
     if work and re.search(r"\b(?:đã|xong|rồi đấy)\b", words):

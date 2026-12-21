@@ -324,7 +324,15 @@ def _authored_speech(actions, cast, voices, reported):
                 prefix = f"{speaker} {attached[1]}."
                 words = attached[2]
         if request := PERMISSION.fullmatch(words):
-            text = f"{request[1].capitalize()} cho {voices.get(speaker, 'con')} {request[2]} được không?"
+            parent, task = normalized(request[1]), request[2]
+            listener = next((n for n in cast if n != speaker), "")
+            title = "bà" if parent == "mẹ" else "ông"
+            # Resolve an indirect request only when both roles and the addressee are explicit.
+            if (len(cast) == 2 and voices.get(speaker) == "con" and voices.get(listener) == parent
+                    and normalized(listener).startswith(title + " ") and _faces(prefix[:-1], speaker, listener)):
+                task = re.sub(rf"\b(hồi|lúc|khi|thuở) {title}(?= (?:còn|mới|vừa|đang|đã|chưa)\b)",
+                              rf"\1 {parent}", task, flags=re.I)
+            text = f"{request[1].capitalize()} cho {voices.get(speaker, 'con')} {task} được không?"
         elif normalized(words) == "đồng ý.":
             text = "Ừ."
         else:
