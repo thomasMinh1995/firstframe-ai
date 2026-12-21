@@ -11,7 +11,10 @@ QUIET = re.compile(r"\b(?:không thêm (?:lời )?thoại|chỉ (?:(?:có|dùng)
 FAMILY = {"mẹ", "ba", "bố", "cha", "con"}
 PARENT = re.compile(r"\b(?:ba|bố|cha|mẹ)\b")
 SELF = re.compile(r"\b(?:để|phần|tới lượt) (ba|bố|cha|mẹ|con)\b")
-REPLY = re.compile(r"^(?:ừ|ừm|ờ|vâng|được|dạ|đúng rồi|nhất trí)(?:[,.!… ]|$)")
+REPLY = re.compile(
+    r"^(?:(?:ừ|ừm|ờ|vâng|được|dạ|đúng rồi|nhất trí)(?:[,.!… ]|$)|"
+    r"chắc chắn rồi(?:,? (?:thưa )?(?:ba|cha|bố|mẹ|con))?(?: ạ)?[.!…]?$)"
+)
 WORK = re.compile(
     r"\b(?:nhấc|nâng|ghì|giữ|kéo|gỡ|chà|mở|đóng|xỏ|luồn|khâu|chia|múc|đẩy|đặt|thả|buông|"
     r"bật|tắt|bấm|ấn|thu|ghi|trao|chuyển|dịch|dời|gập|bưng|rao|phát|nghe lại|dừng)\b"
@@ -97,7 +100,7 @@ def upcoming(action):
 
 def addressed_request(words, speaker, voice, address, cast, action):
     request = re.search(
-        r"\b(mẹ|ba|bố|cha|con) (?:cứ )?(?:(?:vào|sang|lại|đến|qua) (?:đây )?)?(ngồi|cầm (?:lấy|lên)|thử \w+|\w+ thử)\b",
+        r"\b(mẹ|ba|bố|cha|con) (?:cứ )?(?:(?:vào|sang|lại|đến|qua) (?:đây )?)?(ngồi|cầm (?:lấy|lên|đi)|thử \w+|\w+ thử)\b",
         words,
     )
     if not request or (words.endswith("?") and not re.search(r"\b(?:đi|nhé|giúp|được không)\b", words)):
@@ -106,6 +109,8 @@ def addressed_request(words, speaker, voice, address, cast, action):
         return False
     actor = speaker if request[1] == voice else next((n for n in cast if n != speaker), "")
     verb = request[2].removeprefix("thử ").split()[0]
+    if request[2] == "cầm đi":
+        verb = r"(?:cầm|nhận|đón lấy|đỡ lấy)"
     # The invited person may first approach the seat within the same action.
     approach = r"(?:(?:bước |đi )?(?:vào|tới|đến|lại|sang|qua) (?:và |rồi )?)?" if verb == "ngồi" else ""
     return bool(actor and re.match(
@@ -315,6 +320,34 @@ def current_grip(match, slot, source, speaker):
         partner))
 
 
+MOVE = r"(?:dịch|dời|chuyển)"
+SELF_MOVE = re.compile(rf"^(?:(?:mẹ|ba|bố|cha|con),? )?để (?:mẹ|ba|bố|cha|con) {MOVE}\b")
+
+
+def offers_move(words, speaker, voice, address, slot, source, action):
+    """In 'Mẹ để con ...', the first word addresses the listener, not the actor."""
+    cast = source["allowed_cast"]
+    if (voice not in FAMILY or address not in FAMILY - {voice} or len(cast) != 2 or speaker not in cast
+            or slot not in source["dialogue_after_action"] or str(slot) in source["cooperation"]):
+        return False
+    listener = next(n for n in cast if n != speaker)
+    if source["speaker_self_references"].get(listener) != address:
+        return False
+    # Bind the whole prop phrase to the immediate move. The speaker may point,
+    # but cannot add a destination, another task or a second attempt.
+    offer = re.fullmatch(
+        rf"(?:{address},? )?để {voice} {MOVE} (?:(?:cái|chiếc) )?([\w-]+(?: [\w-]+){{0,3}}?)"
+        r"(?: sang (?:đây|kia|(?:bên|phía) (?:này|kia)))?(?: cho (?:sáng|rộng|thoáng|tiện|gọn))?"
+        r"(?: nhé| nha| ạ)?[.?!]?", words)
+    if (not offer or tasks(offer[1]) or re.search(r"\b(?:không|chưa|lại|lần nữa|định)\b", action)
+            or len(re.findall(rf"\b{MOVE}\b", action)) != 1):
+        return False
+    return bool(re.match(
+        rf"{re.escape(normalized(speaker))} {MOVE} (?:(?:cái|chiếc) )?{re.escape(offer[1])} "
+        r"(?:khỏi|sang|về|đến|tới|ra|vào) (?:vị trí|lối|chỗ|cạnh|góc|đầu|cuối|phía|mép|sát|đây|kia|"
+        r"trái|phải|bên|trên|dưới|gần|xa|trước|sau|bàn|kệ|tủ|phòng|bếp)\b", action))
+
+
 def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False, prior=(), previous_actions=()):
     speaker, text = turn["speaker"], turn["text"]
     words = normalized(text)
@@ -354,6 +387,8 @@ def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False, p
         return False
     if work and not required and re.search(r"\b(?:mãi|hoài|mấy lần) (?:mà )?không được\b", words):
         return failed_attempt(words, speaker, voice, previous_actions)
+    if not required and SELF_MOVE.match(words):
+        return offers_move(words, speaker, voice, address, slot, source, next_action)
     if work and not required and not work <= upcoming(next_action):
         return False
     if work and re.search(r"\b(?:đã|xong|rồi đấy)\b", words):

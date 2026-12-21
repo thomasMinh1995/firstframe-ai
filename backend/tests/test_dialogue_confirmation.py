@@ -124,3 +124,101 @@ def test_keeps_a_separate_final_question_unanswered():
     blocks, _, _ = deliver(p, [(2, *CONFIRM)])
     assert spoken(blocks) == [CONFIRM, ("Bà Tâm", quote)]
     assert blocks[-1].kind == "dialogue" and blocks[-2].text.endswith(END[-1])
+
+
+@pytest.mark.parametrize("request_text", ["Con cầm đi.", "Con cứ cầm đi nhé!", "Con cầm lấy đi."])
+def test_handover_requires_the_listener_to_take_the_item_next(request_text):
+    call = dict(speaker="Bà Mai", text=request_text)
+    preceding = "Bà Mai nhận quyển vở từ tay Quân."
+    assert not in_sequence(call, 1, [], source(preceding, "Bà Mai tự giở trang đầu."), set())
+    assert in_sequence(call, 1, [], source(preceding, "Quân cầm lấy quyển vở."), set())
+    if "cầm đi" in request_text:
+        assert in_sequence(call, 1, [], source(preceding, "Quân đón lấy quyển vở."), set())
+
+
+@pytest.mark.parametrize("reply", ["Chắc chắn rồi thưa mẹ.", "Chắc chắn rồi, mẹ ạ!", "Chắc chắn rồi."])
+def test_reply_to_a_parent_needs_their_turn_even_across_a_gesture(reply):
+    p = source(HOLD)
+    answer = dict(speaker="Quân", text=reply)
+    own = dict(speaker="Quân", text="Con giữ đầu bên này nhé.")
+    question = dict(speaker="Bà Mai", text="Con tự làm được chứ?")
+    assert not in_sequence(answer, 1, [], p, set())
+    assert not in_sequence(answer, 1, [], p, set(), prior=[own])
+    assert in_sequence(answer, 1, [question], p, set())
+    assert in_sequence(answer, 1, [], p, set(), prior=[question])
+
+
+def test_description_or_offer_is_not_misread_as_a_reply_or_a_handover():
+    s = source(HOLD)
+    for text in ("Chắc chắn rồi đấy.", "Góc này chắc chắn rồi.", "Con cầm bút từ sáng à?"):
+        assert in_sequence(dict(speaker="Bà Mai", text=text), 1, [], s, set())
+
+
+MOVE = "Quân chuyển chiếc ghế khỏi lối vào rồi mở cửa."
+OFFER = "Mẹ để con dịch ghế sang bên này cho rộng."
+
+
+def can_offer(text=OFFER, action=MOVE, **changes):
+    return in_sequence(dict(speaker="Quân", text=text), 1, [], {**source(HOLD, action), **changes}, set())
+
+
+@pytest.mark.parametrize("line", [
+    OFFER, "Mẹ, để con dời ghế sang đây nhé!", "Để con dịch chiếc ghế sang kia.",
+    "Mẹ để con chuyển ghế sang đây cho tiện.", "Để con dời cái ghế nhé.",
+])
+def test_an_addressed_offer_acts_in_the_speakers_voice_on_the_next_prop(line):
+    assert can_offer(line)
+
+
+def test_parent_may_offer_to_move_an_item_in_their_own_voice():
+    assert not can_offer("Con để mẹ dịch ghế nhé.", "Quân nhìn mẹ.")
+    assert in_sequence(dict(speaker="Bà Mai", text="Con để mẹ dời ghế nhé."), 1, [],
+                       source(HOLD, "Bà Mai dịch ghế về phía cửa sổ."), set())
+
+
+@pytest.mark.parametrize("action", [
+    "Bà Mai chuyển ghế khỏi lối vào.", "Quân chuyển chậu hoa khỏi lối vào.",
+    "Quân chuyển ghế gỗ khỏi lối vào.", "Quân định chuyển ghế khỏi lối vào.",
+    "Quân không chuyển ghế khỏi lối vào.", "Quân chuyển ghế khỏi lối vào nhưng không được.",
+    "Quân nhìn chiếc ghế. Quân chuyển ghế khỏi lối vào.", "Quân chuyển ghế cho bà Mai.",
+    "Quân chuyển ghế và bàn khỏi lối vào.", "Quân chuyển ghế khỏi lối vào rồi chuyển ghế về chỗ cũ.",
+    "Quân chuyển lời cho bà Mai.", "Quân đã dời ghế khỏi lối vào.",
+])
+def test_distinct_work_owner_tense_or_a_second_move_is_not_a_paraphrase(action):
+    assert not can_offer(action=action)
+
+
+@pytest.mark.parametrize("line", [
+    "Mẹ để con dịch bàn sang đây.", "Mẹ để con dịch ghế sang trái.",
+    "Mẹ để con dịch ghế rồi mở cửa.", "Con để mẹ dịch ghế.", "Để con dịch ghế lần nữa.",
+    "Mẹ đừng để con dịch ghế.", "Mẹ để con dịch ghế sang đây để đi.", "Để con dời ghế cho bà.",
+])
+def test_a_paraphrase_cannot_supply_a_new_direction_or_job(line):
+    assert not can_offer(line)
+
+
+def test_offer_does_not_override_slot_cast_or_cooperation():
+    assert not can_offer(dialogue_after_action=[])
+    assert not can_offer(required_coordination_after_action=[1])
+    assert not can_offer(cooperation={"1": {"speaker": "Quân", "verb": "mở"}})
+    assert not can_offer(speaker_addresses={})
+    assert not can_offer(speaker_self_references={})
+    assert not can_offer(allowed_cast=["Quân"])
+    assert not in_sequence(dict(speaker="Quân", text=OFFER), 1, [], source(HOLD, MOVE), {OFFER})
+
+
+def test_moving_a_prop_does_not_mean_translating_or_transferring_money():
+    assert not can_offer("Mẹ để con chuyển bài thơ sang đây.", "Quân dịch bài thơ sang tiếng Pháp.")
+    assert not can_offer("Mẹ để con dời tiền sang đây.", "Quân chuyển tiền vào tài khoản.")
+
+
+def test_authorized_offer_stays_before_the_move_and_never_replaces_the_cut():
+    p = scene()
+    outline = p.source_screenplay.source_outline
+    movement = "Lan chuyển khung đan khỏi lối đi."
+    outline.scenes[-1].action = outline.scenes[-1].action.replace(END[2], movement)
+    offer = ("Lan", "Mẹ để con dịch khung đan sang đây cho rộng.")
+    blocks, _, _ = deliver(p, [(1, *offer), (2, *offer), (3, *offer)])
+    assert spoken(blocks) == [offer]
+    assert blocks[1].text.endswith(END[1]) and blocks[3].text.endswith(movement)
+    assert blocks[-1].text.endswith(END[-1])
