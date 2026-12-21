@@ -16,7 +16,8 @@ from app.application.film_duration import film_duration
 from app.application.review_opposition import FINAL_QUOTE, contains, normalized
 from app.application.scene_count import NUMBER, WORDS
 from app.application.scene_development import (
-    DIRECTION, PERFORMANCE, opening_context, performance_details, performed_seconds, scene_pacing, timed_beats,
+    DIRECTION, PERFORMANCE, allows_extra_motion, gesture_key, opening_context, performance_details,
+    performed_seconds, scene_pacing, timed_beats,
 )
 from app.application.scene_dialogue import (
     WORK, agreement_before_moving, agreement_words, applies, in_sequence, observation_slot, quiet_scene,
@@ -134,6 +135,13 @@ class ShortFilmBeats:
         for beat in source.get("required_coordination_after_action", []):
             if {line["speaker"] for line in dialogue.get(beat, [])} != set(self.cast):
                 raise ValueError("Both characters must speak in the approved coordination beat.")
+        if not allows_extra_motion(source):
+            leads = [""] * len(beats)
+        elif self.previous_actions and leads:
+            addresses = source.get("speaker_addresses", {})
+            recent = {gesture_key(s, self.cast, addresses) for b in self.previous_actions[-3:] for s in sentences(b)}
+            leads = [" ".join(s for s in sentences(text) if gesture_key(s, self.cast, addresses) not in recent)
+                     for text in leads]
         details = performance_details(source, leads, self.reserved_lines)
         if preserves_cut and any(details) and not preserves_cut(details):
             for i, detail in enumerate(details):

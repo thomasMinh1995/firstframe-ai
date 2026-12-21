@@ -66,7 +66,8 @@ def opening_context(idea, reserved):
     return " ".join(setup)
 
 
-ENTRANCE = re.compile(r"\b(?:xuất hiện|tiến (?:vào|đến|lại)|đi tới|đến (?:gần|cạnh)|bước (?:vào|ra|từ|tới|đến))\b")
+ENTRANCE = re.compile(r"\b(?:xuất hiện|tiến (?:vào|đến|lại)|đi tới|đến (?:gần|cạnh)|bước (?:vào|ra|từ|tới|đến)|"
+                      r"(?:mang|đem|xách|bưng) [^.!?]{1,70} (?:lại gần|đến|tới))\b")
 MODIFIER = re.compile(r"^(?:(?:khẽ|chậm rãi|hơi|vẫn|lặng lẽ|bỗng|nhẹ nhàng|thoáng|lại|chợt|cũng) )+")
 REACTION = re.compile(
     r"(?:nhìn|liếc|dõi|đưa mắt|ngước|nghiêng|cúi|ngẩng|chớp|nheo|nhíu|mím|bặm|nuốt|cắn|thả lỏng vai|"
@@ -181,7 +182,9 @@ PHYSICAL_STATE = re.compile(r"\b(?:đau|buốt|khô khốc|lạnh|cho ấm|mồ 
 
 
 def _grip_adjustment(reaction, actor, previous):
-    if re.fullmatch(r"xoay (?:nhẹ )?cổ tay để (?:thay )?đổi điểm tì của ngón (?:cái|trỏ)\.", reaction):
+    if reaction == "điều chỉnh góc cổ tay." or re.fullmatch(
+        r"xoay (?:nhẹ )?cổ tay để (?:thay )?đổi điểm tì của ngón (?:cái|trỏ)\.", reaction
+    ):
         reaction = "đổi góc cổ tay."
     match = re.fullmatch(r"đổi góc cổ tay|nới lực ở đầu ngón tay|đổi thế tay trên ([\w -]{1,50})",
                          reaction.removesuffix("."))
@@ -223,6 +226,39 @@ POSTURE = re.compile(
 )
 
 
+def allows_extra_motion(data):
+    return not re.search(r"\b(?:không thêm (?:hành động|cử chỉ)|chỉ có một động tác|đứng yên|bất động)\b",
+                         normalized(data.get("author_request", "") + " " + data.get("scene_limits", "")))
+
+
+def _physical_response(reaction, actor, here, known):
+    """Allow a change of stance or a shift of attention, never a transfer or a new state."""
+    if re.fullmatch(
+        r"(?:thu (?:hai )?khuỷu tay sát (?:sườn|thân|người)|(?:khom|thẳng) lưng|"
+        r"chụm (?:các )?đầu ngón tay|(?:xoay|nghiêng) (?:nhẹ )?cổ tay (?:trái|phải|sang trái|sang phải)|"
+        r"khép (?:các )?ngón tay lại|(?:thu|co) (?:hai )?khuỷu tay lại|"
+        r"(?:ngả người|nhích trọng tâm|dồn trọng tâm) về phía (?:sau|trước)|"
+        r"dồn trọng tâm sang chân (?:trái|phải))\.", reaction,
+    ):
+        return True
+    partner = next((normalized(n) for n in here if n != actor), None) if len(here) == 2 else None
+    if partner and re.fullmatch(
+        rf"(?:(?:nghiêng người|hướng mắt) về phía |dõi mắt theo (?:bàn tay |tay |ngón tay )?(?:của )?)"
+        rf"{re.escape(partner)}\.", reaction,
+    ):
+        return True
+    match = re.fullmatch(r"(?:quan sát|hạ tầm mắt xuống|dõi mắt theo) ([\w-]+(?: [\w-]+){0,4})\.", reaction)
+    if not match:
+        return False
+    target = match[1]
+    visible = any(contains(line, target) and not re.search(
+        r"[?‘’“”]|\b(?:không|chưa|hỏi|kể|nhớ|định|sẽ|muốn|tưởng tượng|nếu|dự tính)\b", normalized(line)
+    ) for line in sentences(known))
+    return bool(visible and not PERSON.search(target) and not EVENT.search(target)
+                and not re.search(r"\b(?:đau|mới|vừa|sắp|thử|vẫn|không|chưa|lại|rồi|và)\b", target)
+                and not any(contains(target, normalized(n)) for n in here))
+
+
 def _safe_reaction(sentence, here, known, addresses, setup="", previous="", location=""):
     plain = normalized(sentence)
     if re.search(r"\b(?:đã|xong|hoàn thành|kết quả|thành công|dự định|đoán|tự nhủ|biết rằng|sắp)\b", plain):
@@ -236,6 +272,15 @@ def _safe_reaction(sentence, here, known, addresses, setup="", previous="", loca
     if re.fullmatch(r"hạ thấp (?:vai|cổ tay) (?:xuống )?sát mặt bàn\.", reaction):
         return bool(re.search(r"\b(?:mặt bàn|bàn (?:ăn|gỗ|làm việc))\b(?! tay)",
                               normalized(known + " " + location)))
+    if "trọng tâm" in reaction and "chân" in reaction:
+        for line in reversed(sentences(known)):
+            if posture := re.match(
+                rf"{re.escape(normalized(actor))} ((?:đang |vẫn )?đứng|(?:đang|vẫn|kéo ghế) ngồi|"
+                r"ngồi (?:xuống|yên)|quỳ|nằm)\b", normalized(line)
+            ):
+                if not posture[1].endswith("đứng"):
+                    return False
+                break
     if POSTURE.fullmatch(reaction):
         return True
     if not _established_result(reaction, known):
@@ -254,6 +299,13 @@ def _safe_reaction(sentence, here, known, addresses, setup="", previous="", loca
         partner = next(n for n in here if n != actor)
         verb = watching[1].replace("luồn kim", "luồn (?:mũi )?kim")
         return performed_by(verb, partner, [{"action": previous}], here)
+    if re.search(r"\b(?:ra khỏi|lần (?:nữa|thứ|hai|ba|đầu)|ngón tay giữ|đầu qua khe|"
+                 r"xoa tay vào khe|duỗi thẳng (?:các )?nếp)\b", reaction):
+        return False
+    if re.search(r"(?<!cửa )\bsổ\b", reaction) and not re.search(r"(?<!cửa )\bsổ\b", normalized(known)):
+        return False
+    if _physical_response(reaction, actor, here, known):
+        return True
     if EVENT.search(reaction):
         return False
     if _grip_adjustment(reaction, actor, previous):
