@@ -18,6 +18,7 @@ from app.application.generated_language import bilingual_ai_enabled, check_gener
 from app.application.language import resolve_response_language
 from app.application.progress import progress_step
 from app.application.workflow_tracing import fingerprints, milestone, workflow_enabled
+from app.application.opening_activity import opening_activity
 from app.application.outline_cuts import (
     COLLECTIVE_RELEASE, CUT_JOIN, ENGLISH_STOP, SCENE_HEADING, SCOPED_ACTION_STOP,
     action_cut_problems, action_cuts, author_texts,
@@ -480,6 +481,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             if candidates and 0 not in preserved:
                 for location in persistent_locations(author_texts(source.source.context)):
                     candidates[0].action = location.establish(candidates[0].action)
+                if language == "Vietnamese" and (entry := opening_activity(source.source.context, requirements)):
+                    entry.establish(candidates[0])
             problem = problem or outline_cut_problem(source.source.context, candidates, transitions=transitions)
             _record_repair(before, candidates, attempt, problem)
             check_candidates()
