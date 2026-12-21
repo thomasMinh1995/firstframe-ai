@@ -86,3 +86,38 @@ def test_named_and_positional_leads_cannot_turn_two_authored_attempts_into_three
         assert result.parameters["request_bytes"] <= 12000
         request, = provider.calls
         assert "từng vế" in request.instructions
+
+
+@pytest.mark.parametrize("subject", ["Lan", "Bà Tâm"])
+def test_one_copied_actor_label_does_not_cost_a_valid_optional_response(subject):
+    clean = f"{subject} nghiêng đầu."
+    echo = f"{subject} {clean}"
+    assert details("Bà Tâm buông tay.", echo, clean) == [clean, "", ""]
+    assert details("Bà Tâm buông tay.", clean, echo) == [clean, "", ""]
+    assert details(clean, echo + " " + SAFE) == [SAFE, "", ""]
+
+
+@pytest.mark.parametrize("line", [
+    "Lan Lan Lan nghiêng đầu.", "Bà Tâm Lan nghiêng đầu.", "Bà Thu Bà Thu mím môi.",
+    "Lan Lan nhìn chiếc túi.", "Lan Lan bước ra.", "Lan Lan thả tay.",
+    "Bà Tâm Bà Tâm buông tay.", "Lan Lan khẽ mỉm cười rồi đặt nan tre xuống.",
+])
+def test_actor_echo_never_authorizes_a_new_character_prop_event_or_cut(line):
+    assert details("Bà Tâm buông tay.", line) == ["", "", ""]
+
+
+def test_repeated_given_name_is_preserved_when_it_is_the_actors_actual_name():
+    names = ["An An", "Bà Ngân"]
+    lead = "An An nghiêng đầu."
+    data = dict(approved_beats=timed_beats(["An An gấp vải."], names, 30, False, True, "An An ngồi."),
+                entry_state="An An ngồi.", allowed_cast=names)
+    assert performance_details(data, [lead], []) == [lead + " "]
+
+
+def test_drop_only_one_prefix_then_check_arrival_previous_gesture_and_final_block():
+    p = basket()
+    provider = ScenePerformance({1: "Bà Tâm Bà Tâm nghiêng đầu.", 2: "Bà Tâm Bà Tâm nghiêng đầu.",
+                                 3: "Bà Tâm nghiêng đầu.", 4: "Bà Tâm Bà Tâm buông tay."})
+    result = write_scene(p, provider)
+    assert [b.text for b in result.scene.blocks] == [END[0], "Bà Tâm nghiêng đầu. " + END[1], *END[2:]]
+    assert result.parameters["performance"]["retained"] == 1

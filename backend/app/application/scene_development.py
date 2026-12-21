@@ -300,8 +300,18 @@ def _safe_reaction(sentence, here, known, addresses, setup="", previous="", loca
                for pattern in (NEW_ITEM, PART) for item in pattern.findall(reaction))
 
 
+def without_actor_echo(line, cast):
+    """Only strip one unambiguous copied name at the start of a proposed gesture."""
+    names = [name + " " for name in cast if name and line.startswith(name + " ")]
+    if len(names) == 1:
+        prefix = names[0]
+        if line.startswith(prefix * 2) and not line.startswith(prefix * 3):
+            return line[len(prefix):]
+    return line
+
+
 def gesture_key(line, cast, addresses):
-    text = normalized(line).rstrip(".")
+    text = normalized(without_actor_echo(line, cast)).rstrip(".")
     for name in sorted(cast, key=len, reverse=True):
         if text.startswith(normalized(name) + " "):
             rest = text[len(normalized(name)) + 1:]
@@ -364,6 +374,7 @@ def performance_details(data, supplied, reserved):
         for line in sentences(text):
             if not limit or (len(kept) == limit and (not listener or answered)):
                 break
+            line = without_actor_echo(line, cast)
             key = gesture_key(line, cast, addresses)
             # Only a reaction directed at the partner merits replacing an earlier valid gesture.
             reply = (bool(listener) and key.startswith(normalized(listener) + " ")
