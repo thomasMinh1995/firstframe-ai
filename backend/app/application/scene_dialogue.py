@@ -271,6 +271,50 @@ def observation_slot(turn, slot, source, turns):
     return None
 
 
+# A listener can be told that their current grip is right. The same words
+# before the grip must not pass the ordinary check for upcoming work.
+CONFIRM_GRIP = re.compile(
+    r"(?P<who>mẹ|ba|bố|cha|con) (?P<work>giữ|ghì) (?:(?:chặt(?: tay)?|chắc(?: tay)?|nhẹ) )?"
+    r"(?:thế(?: này)?|như (?:thế|vậy|vầy)|vậy) là (?:ổn|vừa|được|đúng)(?: rồi)?[.!…]?"
+)
+GRIP_OBJECT = re.compile(
+    r"(?:(?:chặt|chắc|nhẹ|nguyên) )?(?:(?:một|hai|cả hai|cái|chiếc) )?"
+    r"(?:đầu|mép|góc|bên|vạt|tà|nắp|miệng|quai|cán|viền|vành|thân|đáy|dây|nan|"
+    r"tấm|miếng|áo|vải|khung|chậu|bát|tô|đĩa|khay|hộp)\b(?: [\w-]+){0,7}"
+)
+RELEASE = re.compile(
+    r"\b(?:chưa|chẳng|đừng|không|rồi|nhưng|xong|thôi|và|sau|vừa|đã|thả|buông|nhả|rời|"
+    r"rút|lùi|bỏ|tuột|trượt|đổi|lại|thất bại|ngừng|được|nhớ|tưởng|đến|tới|chốc lát|một lúc)\b"
+)
+
+
+def current_grip(match, slot, source, speaker):
+    """Use only the immediately preceding approved action. Do not infer from earlier dialogue."""
+    cast = source["allowed_cast"]
+    if (len(cast) != 2 or speaker not in cast or slot not in source["dialogue_after_action"]
+            or slot <= 0 or slot >= len(source["approved_beats"]) or str(slot) in source["cooperation"]
+            or slot in source["required_coordination_after_action"]):
+        return False
+    listener = next(n for n in cast if n != speaker)
+    voices, addresses = source["speaker_self_references"], source["speaker_addresses"]
+    if (addresses.get(speaker) != match["who"] or voices.get(listener) != match["who"]
+            or voices.get(speaker) not in FAMILY - {match["who"]}):
+        return False
+    action = normalized(source["approved_beats"][slot - 1]["action"]).removesuffix(".")
+    actor, work = re.escape(normalized(listener)), match["work"]
+    grip = re.fullmatch(rf"{actor} (?:(?:đang|vẫn|vẫn đang) )?{work} (.+)", action)
+    if not grip or RELEASE.search(action):
+        return False
+    obj, purpose, partner = grip[1].partition(" để ")
+    if (not GRIP_OBJECT.fullmatch(obj) or tasks(obj)
+            or re.search(r"\b(?:tay|gối|chân|mắt|cằm|ngón|vai|tai|hàng)\b", obj)):
+        return False
+    # The listener may be holding an edge for the speaker to work on it.
+    return not purpose or bool(re.fullmatch(
+        rf"{re.escape(normalized(speaker))} (?:luồn|khâu|xỏ|may|gỡ|kéo|gập|chỉnh|đặt)(?: [\w-]+){{1,10}}",
+        partner))
+
+
 def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False, prior=(), previous_actions=()):
     speaker, text = turn["speaker"], turn["text"]
     words = normalized(text)
@@ -291,6 +335,8 @@ def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False, p
         return False
     if len(previous) >= 2:
         return False
+    if grip := CONFIRM_GRIP.fullmatch(REPLY.sub("", words).lstrip(",.!… ")):
+        return current_grip(grip, slot, source, speaker)
     beats = source["approved_beats"]
     next_action = normalized(beats[slot]["action"])
     work = tasks(words.removeprefix("mũi khâu ") if OBSERVATION.match(words) else words)
