@@ -278,10 +278,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     return next;
   }
   const [draftStopHost, setDraftStopHost] = useState<HTMLDivElement|null>(null);
-  const foreground = useWorkspaceStream(project?.id, inspectProject, (status, latest) => {
+  const foreground = useWorkspaceStream(project?.id, inspectProject, (status, latest, kind) => {
     setSteps([]);
     setOperationTiming(null);
-    setPlanReading(previous => {
+    if (kind === "plan") setPlanReading(previous => {
       if (!previous) return null;
       const generation = latest?.plan_generations?.find(g => g.id === previous.generation.id);
       if (!generation || generation.critic_status === "pending") return {...previous, status:"unknown"};
@@ -1020,7 +1020,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         {!library && saved && <WorkspaceTools key={project.id} project={project} saved={saved} dirty={dirty} busy={!!busy} hasSaveError={!!saveError} run={projectBlockingRun} steps={steps} timing={operationTiming && {...operationTiming, failed:operationFailed}} briefChanged={briefChanged}
           storyPlanProgressHost={storyPlanProgressHost} secondaryToolsHost={secondaryToolsHost} />}
         {currentPlanReading && <div data-progress-stage="workspace-draft">
-          {visiblePlanReading && <PlanCheckpointReader stopping={foreground.stopping} reading={visiblePlanReading} onClose={() => setPlanReaderOpen(false)}
+          {visiblePlanReading && <PlanCheckpointReader stopping={planning && foreground.stopping} reading={visiblePlanReading} onClose={() => setPlanReaderOpen(false)}
             firstProposal={!project.draft && visiblePlanReading.generation.applied_revision === null}
             onUse={canUsePlan(visiblePlanReading.generation) ? () => adoptPlan(visiblePlanReading.generation) : undefined}
             onEditIntent={() => openWorkspaceTarget("idea")} />}

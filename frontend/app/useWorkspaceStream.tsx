@@ -61,7 +61,7 @@ export function StopControl({control}:{control:Control}) {
 
 // A screenplay sketch can outlive the save lock and overlap a foreground operation.
 export function useWorkspaceStream(projectId:string | undefined, inspect:()=>Promise<Project|null>,
-  settled:(phase:Phase, latest:Project|null)=>void) {
+  settled:(phase:Phase, latest:Project|null, kind:Kind)=>void) {
   const active = useRef<AbortController | null>(null);
   const [control, setControl] = useState<(Control & {projectId:string}) | null>(null);
   useEffect(() => {
@@ -95,10 +95,11 @@ export function useWorkspaceStream(projectId:string | undefined, inspect:()=>Pro
       void read(true).then(reply => {
         if (!current() || ended || reply.status === "cancel_requested") return;
         if (reply.status === "running") { show("lost"); return; }
-        receipt = reply;
+        if (reply.status !== "interrupted") receipt = reply;
         controller.abort();
       }).catch(() => { if (!ended) show("lost"); });
     }
+    function lost() { show("lost"); if (ended) settled("lost", null, kind); }
     async function check(confirmed = false) {
       show("checking");
       const streamEnded = ended;
@@ -106,11 +107,7 @@ export function useWorkspaceStream(projectId:string | undefined, inspect:()=>Pro
         const reply = confirmed ? undefined : receipt ?? await read(false);
         if (!current() || ended !== streamEnded) return;
         const state = reply?.status ?? "cancelled";
-        if (state !== "cancelled" && state !== "completed" && state !== "failed") {
-          show("lost");
-          if (ended) settled("lost", null);
-          return;
-        }
+        if (state !== "cancelled" && state !== "completed" && state !== "failed") return lost();
         if (!ended) { receipt = reply; controller.abort(); return; }
         const latest = await inspect();
         if (!current()) return;
@@ -123,10 +120,10 @@ export function useWorkspaceStream(projectId:string | undefined, inspect:()=>Pro
           : kind === "scene-sketches" ? latest.scene_sketches?.some(s => s.id === id && s.source_revision === source.revision)
           : latest.screenplay_sketches?.some(s => s.id === id && s.source.source_revision === source.revision))) throw new Error();
         show(state);
-        settled(state, latest);
+        settled(state, latest, kind);
         return state;
       } catch {
-        if (current() && ended === streamEnded) { show("lost"); if (ended) settled("lost", null); }
+        if (current() && ended === streamEnded) lost();
       }
     }
     try {

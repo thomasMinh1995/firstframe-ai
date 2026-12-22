@@ -97,6 +97,13 @@ async function scenario(browser, width, kind, stage, label, mode = 'stop') {
     if (kind === 'screenplay-sketches') await editor.fill('Ngồi xuống ăn với mẹ đi.');
     await page.keyboard.press('Escape');
     assert.deepEqual(stops, []);
+    if (mode === 'interrupted') {
+      await page.route(api+op+'/cancel',async r=>r.fulfill({json:{...await send(op+'/cancel','POST'),status:mode}}));
+      await stop.click();
+      await stop.filter({hasText:/Kiểm tra kết quả/}).waitFor();
+      await Promise.all([page.waitForRequest(r=>r.url()===api+op && r.method()==='GET'),stop.click()]);
+      return assert.deepEqual(stops,[api+op+'/cancel']);
+    }
     if (mode === 'leave') {
       await page.goto('about:blank');
       await control({release:true});
@@ -161,6 +168,6 @@ async function scenario(browser, width, kind, stage, label, mode = 'stop') {
     await scenario(browser,1280,'review','evaluation','Nhận phản hồi trên bản hiện tại');
     await scenario(browser,320,'scene-suggestions','scene_generation','Gợi ý danh sách cảnh ban đầu');
     for (const kind of ['scene-sketches','screenplay-sketches']) await scenario(browser,390,kind,'assistant','Tạo một hình phác');
-    for (const mode of ['race','leave']) await scenario(browser,1280,'clarify','reasoning','Cùng làm rõ ý tưởng',mode);
+    for (const mode of ['race','leave','interrupted']) await scenario(browser,1280,'clarify','reasoning','Cùng làm rõ ý tưởng',mode);
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode=1; });
