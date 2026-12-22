@@ -120,10 +120,11 @@ export async function streamProjectOperation(
       if (kind !== "plan" || !onCheckpoint || event.stage !== "plan_checkpoint" || typeof event.generation_id !== "string"
           || !isProject(event.project) || event.project.id !== project.id || event.project.revision !== project.revision + 1) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
       const generation = event.project.plan_generations?.find(item => item.id === event.generation_id);
+      const deferred = proposalOnly || v2;
       if (!generation || generation.source_revision !== project.revision || generation.critic_status !== "pending"
           || generation.feedback !== null || generation.feedback_source !== null
-          || generation.applied_revision !== (project.draft || proposalOnly ? null : event.project.revision)
-          || !sameJson(event.project.draft, proposalOnly ? project.draft : project.draft ?? generation.draft)
+          || generation.applied_revision !== (project.draft || deferred ? null : event.project.revision)
+          || !sameJson(event.project.draft, deferred ? project.draft : project.draft ?? generation.draft)
           || project.plan_generations?.some(item => item.id === generation.id)
           || !checkpointSourceMatches(generation, project)) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
       const next = event as PlanCheckpoint;

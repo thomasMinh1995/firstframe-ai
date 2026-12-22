@@ -59,8 +59,15 @@ class StreamOperations:
             ensure_stream_operations(db)
             timestamp = now()
             # Expiry revokes the worker. Only reconciliation can close an ambiguous request.
+            expired = db.execute("""SELECT request_id FROM stream_operations WHERE project_id=? AND expires<=?
+                                    AND kind='plan' AND result_id IS NOT NULL""", (self.project_id, timestamp)).fetchall()
             db.execute("""UPDATE stream_operations SET status='interrupted', worker=NULL, expires=NULL
                           WHERE project_id=? AND expires<=?""", (self.project_id, timestamp))
+            if expired:
+                # Revoke the worker before releasing the pending critic. Never infer a confirmed stop.
+                for (request_id,) in expired:
+                    self._stop_critic(db, self._read(db, request_id))
+                project = db.execute("SELECT revision FROM projects WHERE id=?", (self.project_id,)).fetchone()
             # Keep the request fingerprint and outcome as a replay barrier until project deletion.
             db.execute("""UPDATE stream_operations SET result_id=NULL, progress=0, finished=NULL
                           WHERE project_id=? AND finished<=?""", (self.project_id, timestamp - RETAIN_SECONDS))
@@ -167,6 +174,11 @@ class StreamOperations:
         """Commit a verified result and the terminal marker together, or roll back both."""
         with self._transaction() as (db, timestamp, revision):
             required = "cancel_requested" if status == "cancelled" else "running"
+            if status in ("cancelled", "failed"):
+                prior = self._read(db, request_id)
+                if prior.kind == "plan" and prior.result_id:
+                    result_id = prior.result_id
+                    self._stop_critic(db, prior)
             closed = self._close(db, timestamp, request_id, status, result_id, expected=required, worker=worker)
             if status == "cancelled":
                 self._discard_pending(db, request_id, closed)
@@ -175,6 +187,51 @@ class StreamOperations:
                     raise ProjectConflict
                 self.store._update_locked(db, self.project_id, change)
             return closed
+
+    def save_story(self, request_id: str, worker: str, data: dict[str, Any], *, checkpoint: bool) -> dict[str, Any]:
+        """Only this worker can publish a checkpoint or commit a final story snapshot."""
+        with self._transaction() as (db, timestamp, revision):
+            op = self._read(db, request_id)
+            if data["id"] != self.project_id or revision != data["revision"]:
+                raise self._write_conflict(db, request_id, worker)
+            if op.kind == "plan":
+                generation = data["plan_generations"][-1]
+                result_id = generation["id"]
+                if generation["source_revision"] != op.source_revision:
+                    raise ProjectConflict
+                if not checkpoint and op.result_id != result_id:
+                    raise ProjectConflict
+            elif op.kind in ("analyze", "clarify", "review") and not checkpoint:
+                result_id = data["feedback" if op.kind == "review" else "analysis"]["artifact_id"]
+            else:
+                raise ProjectConflict
+            if checkpoint:
+                updated = db.execute("""UPDATE stream_operations SET result_id=?, expires=?
+                    WHERE project_id=? AND request_id=? AND worker=? AND status='running' AND result_id IS NULL""",
+                    (result_id, timestamp + LEASE_SECONDS["plan"], self.project_id, request_id, worker))
+                if updated.rowcount != 1:
+                    raise self._write_conflict(db, request_id, worker)
+            else:
+                self._close(db, timestamp, request_id, "completed", result_id, expected="running", worker=worker)
+
+            def replace(raw):
+                raw.clear()
+                raw.update(data)
+
+            return self.store._update_locked(db, self.project_id, replace)
+
+    def _stop_critic(self, db: Connection, op: Operation) -> None:
+        data = db.execute("SELECT data FROM projects WHERE id=?", (self.project_id,)).fetchone()[0]
+        for index, item in enumerate(json.loads(data).get("plan_generations", [])):
+            if (item["id"] == op.result_id and item["source_revision"] == op.source_revision
+                    and item["critic_status"] == "pending"):
+                def stop(raw, position=index):
+                    generation = raw["plan_generations"][position]
+                    generation["critic_status"] = "failed"
+                    generation.pop("critic_error_code", None)
+
+                self.store._update_locked(db, self.project_id, stop)
+                return
 
     def save_assistant(self, request_id: str, worker: str, change: Callable[[dict[str, Any]], None],
                        status: str | None) -> dict[str, Any]:

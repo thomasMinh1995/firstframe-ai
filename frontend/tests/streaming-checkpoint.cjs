@@ -26,6 +26,17 @@ function response(events){return new Response(new ReadableStream({start(c){for(c
  body.enqueue(encode(checkpoint));body.enqueue(encode({type:'result',project:final}));body.close();
  assert.deepEqual(await task,final);assert.equal(received.length,1);assert.equal(calls,1);
  assert.equal(JSON.stringify(project),original,'preview never mutates input');
+ // V2 checkpoints are provisional until the critic and the final transaction finish.
+ const v2={version:2,requestId:'op'};
+ const meta={type:'meta',version:2,sequence:0,request_id:'op',operation:'plan',source_revision:4,project_id:'p',capabilities:['cancel','checkpoint']};
+ const held={...checkpoint,request_id:'op',sequence:1,project:{...checkpoint.project,draft:null,plan_generations:[{...generation,applied_revision:null}]}};
+ const done={type:'result',request_id:'op',sequence:2,project:{...final,plan_generations:[{...final.plan_generations[0],applied_revision:6}]}};
+ global.fetch=async()=>response([meta,held,done]);
+ const seen=[];
+ assert.deepEqual(await streamProjectOperation(project,'plan',()=>{},'en',undefined,e=>seen.push(e),false,v2),done.project);
+ assert.deepEqual(seen,[held]);
+ global.fetch=async()=>response([meta,{...held,project:checkpoint.project},done]);
+ await assert.rejects(()=>streamProjectOperation(project,'plan',()=>{},'en',undefined,()=>{},false,v2),/Invalid response/);
  for(const mutate of [e=>e.project.id='other',e=>e.generation_id='other',e=>e.project.revision=4,e=>e.project.plan_generations[0].source_revision=3,e=>e.project.plan_generations[0].critic_status='reviewed',e=>e.project.plan_generations[0].source_content='{}',e=>e.project.plan_generations[0].context.idea='AI choice',e=>e.project.draft={...draft,title:'Wrong draft'}]){
   const bad=clone(checkpoint);mutate(bad);global.fetch=async()=>response([bad]);
   await assert.rejects(()=>streamProjectOperation(project,'plan',()=>{},'en',undefined,()=>{}),/Invalid response/);
