@@ -209,3 +209,21 @@ def test_screen_light_without_repair(drafting, monkeypatch, cue):
     assert resume(client, run).is_success
     assert snapshot(client, run)[1] == lines
     assert len(calls) == 2
+
+
+def test_failed_repair_stops_continue_and_rechecks_legacy_output_once(drafting, monkeypatch):
+    client, run, calls = setup_run(drafting, monkeypatch, repeat=True)
+    assert resume(client, run).is_success
+    status, lines = snapshot(client, run)
+    assert status["continue_block_reason"] == "repair_unchanged"
+    assert not status["can_continue"] and not lines and len(calls) == 3
+    assert resume(client, run).status_code == 409
+
+    def legacy(r):
+        r.pop("repair_failure")
+        r["calls"][-1]["key"] = "old-repair-prompt"
+
+    api.store().change(status["project_id"], status["id"], legacy)
+    assert resume(client, run).is_success
+    assert snapshot(client, run)[0]["continue_block_reason"] == "repair_unchanged"
+    assert resume(client, run).status_code == 409 and len(calls) == 3

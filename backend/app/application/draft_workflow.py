@@ -32,7 +32,7 @@ from app.application.screenplay_composition import SceneSourceConflict
 from app.application.scene_count import SceneCountConflict
 from app.application.story_turns import pending_turn
 from app.application.scene_suggestions import suggest_scenes
-from app.application.screenplay_writing import PROMPT_VERSION as WRITING_PROMPT_VERSION, WriterSequenceError, write_scene
+from app.application.screenplay_writing import PROMPT_VERSION as WRITING_PROMPT_VERSION, RejectedRepair, WriterSequenceError, write_scene
 from app.application.screenplay_review import PROMPT_VERSION as REVIEW_PROMPT_VERSION, review_scene, review_sources
 from app.application.workflow import card_review_guidance, create_story_generation_service
 from app.application.draft_run_store import DraftUnavailable, SupersededWriter, now
@@ -152,6 +152,13 @@ class RecordedProvider:
             key = sha256(f"repair-v1:{self.scene_id}:{self.repair_of}:{key}".encode()).hexdigest()
         run = self.store.get_run(self.project_id, self.run_id)
         old = next((c for c in run["calls"] if c["key"] == key and not progress.confirmed_rejection(c)), None)
+        if not old and self.repair_of:
+            # Older repair hints had a different key. Only replay the single saved
+            # correction of this exact original request in this scene and run.
+            matches = [c for c in run["calls"] if c.get("repair_of") == self.repair_of
+                       and c.get("writer_scene") == self.scene_id and c["stage"] == request.stage]
+            if len(matches) == 1 and "output" in matches[0]:
+                old = matches[0]
         if old:
             if progress.invalid_review(old):
                 raise InvalidCompletedReview("The saved Critic response was unusable.")
@@ -286,6 +293,7 @@ def _execute(store, project_id, run_id, providers, trace):
     def cancelled():
         return store.get_run(project_id, run_id)["cancel_requested"]
 
+    scene = repair_claim = None
     try:
         # A queued worker can outlive the prompt and language policy it was created under.
         config = configuration(providers)
@@ -530,6 +538,16 @@ def _execute(store, project_id, run_id, providers, trace):
             uncertain = any(map(progress.unknown_call, r["calls"]))
             r.update(status="cancelled" if r["cancel_requested"] else "interrupted" if uncertain else "partial" if p.draft else "failed",
                 error=str(error), source_conflict=isinstance(error, SceneSourceConflict), sending=uncertain)
+            if (isinstance(error, MalformedProviderResponseError) and not uncertain
+                    and not r["cancel_requested"] and r["step"] == "write" and r["calls"]):
+                last = r["calls"][-1]
+                if last.get("repair_of") and "output" in last and last.get("writer_scene") == getattr(scene, "id", None):
+                    if (r["owner"], r["candidate_revision"]) != repair_claim:
+                        raise SupersededWriter
+                    r["repair_failure"] = {
+                        "scene": scene.id, "revision": r["candidate_revision"],
+                        "reason": error.reason if isinstance(error, RejectedRepair) else "invalid",
+                    }
             if isinstance(error, RunCallLimitReached):
                 r["call_limit_reached"] = True
             r["outline_rejected"] = r["step"] == "outline" and isinstance(error, (SceneCountConflict, SceneSourceConflict))
@@ -542,7 +560,10 @@ def _execute(store, project_id, run_id, providers, trace):
                 r.update(error_code=code, error=code, error_params=error.params)
             progress.end_items(r, "cancelled" if r["cancel_requested"] else "interrupted" if uncertain else "failed",
                                "cancelled" if r["cancel_requested"] else "unknown_result" if uncertain else code)
-        final = store.change(project_id, run_id, failed)
+        try:
+            final = store.change(project_id, run_id, failed)
+        except SupersededWriter:
+            return
     finally:
         if cancelled():
             def finish_cancel(r):

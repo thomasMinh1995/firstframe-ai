@@ -75,6 +75,6 @@ class DraftRunResponse(BaseModel):
     continue_block_reason: Literal[
         "adopted", "cancelled", "not_resumable", "provider_unavailable", "generated_language_mismatch",
         "configuration_changed", "unknown_result", "candidate_edited", "call_limit", "outline_rejected", "pending_turn",
-        "author_intent_conflict",
+        "author_intent_conflict", "repair_unchanged", "repair_rejected",
     ] | None
     continue_block_message: str | None

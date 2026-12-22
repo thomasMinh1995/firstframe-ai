@@ -259,6 +259,9 @@ def continuation_block(run, config):
     # A retry would replay the very same rejected responses from the durable log.
     if run.get("error_code") in (MISMATCH, CONFLICT):
         return run["error_code"]
+    failure = run.get("repair_failure")
+    if failure and failure["revision"] == run["candidate_revision"] and run["step"] == "write":
+        return "repair_unchanged" if failure["reason"] == "unchanged" else "repair_rejected"
     if outline_message(run):
         return "outline_rejected"
     if run["original"] is not None:
@@ -270,6 +273,8 @@ def continuation_block(run, config):
 
 
 CONTINUE_MESSAGES = {
+    "repair_unchanged": "AI đã trả lại cùng nội dung sau khi sửa. Hãy xem phần đã viết hoặc tạo lượt mới.",
+    "repair_rejected": "Cảnh sau khi sửa vẫn chưa đạt yêu cầu. Hãy xem phần đã viết hoặc tạo lượt mới.",
     CONFLICT: "Phần mới viết trái với lựa chọn của tác giả. Hãy kết thúc lượt này rồi bắt đầu lượt mới.",
     MISMATCH: "Để thử lại, hãy kết thúc lượt này, kiểm tra ngôn ngữ sáng tác rồi bắt đầu lượt mới.",
     "pending_turn": "Hãy đọc và duyệt phần thân của bản đã lưu trước khi lập dàn cảnh.",
