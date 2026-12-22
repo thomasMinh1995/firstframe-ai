@@ -114,20 +114,24 @@ class StreamCall:
                         if "first_delta_ms" not in self.timing:
                             self.timing["first_delta_ms"] = round((arrived - started) * 1000)
                         self.on_delta(delta.text)
-        except (CancellationRequested, ProjectConflict):
-            raise
+        except CancellationRequested:
+            raise CancellationRequested from None
+        except ProjectConflict:
+            raise ProjectConflict from None
         except Exception as error:  # noqa: BLE001
-            # Neither wire errors nor a parser's exception message may expose partial answers.
-            self._check()
             if isinstance(error, (TimeoutError, ai.ProviderTimeoutError)):
-                raise ai.ProviderTimeoutError("Stream timed out") from None
-            if isinstance(error, ai.ProviderRateLimitError):
-                raise ai.ProviderRateLimitError("Stream rate limited") from None
-            if isinstance(error, ai.ProviderUnavailableError):
-                raise ai.ProviderUnavailableError("Stream unavailable") from None
-            if isinstance(error, ai.MalformedProviderResponseError):
-                raise ai.MalformedProviderResponseError("Invalid structured stream") from None
-            raise ai.ProviderRequestError("Structured stream failed") from None
+                failure: ai.ProviderError = ai.ProviderTimeoutError("Stream timed out")
+            elif isinstance(error, ai.ProviderRateLimitError):
+                failure = ai.ProviderRateLimitError("Stream rate limited")
+            elif isinstance(error, ai.ProviderUnavailableError):
+                failure = ai.ProviderUnavailableError("Stream unavailable")
+            elif isinstance(error, ai.MalformedProviderResponseError):
+                failure = ai.MalformedProviderResponseError("Invalid structured stream")
+            else:
+                failure = ai.ProviderRequestError("Structured stream failed")
+        # Recheck outside the handler so a late close error cannot enter the exception chain.
+        self._check()
+        raise failure
 
 
 def send_structured(provider: StructuredProvider, request: StructuredRequest, *,

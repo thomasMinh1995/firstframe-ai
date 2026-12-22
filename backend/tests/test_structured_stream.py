@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 from dataclasses import replace
 from threading import Event
+from traceback import format_exception
 from types import SimpleNamespace
 
 import pytest
@@ -183,7 +184,8 @@ def test_stop_before_dispatch(session):
 
 
 @pytest.mark.parametrize("cancel", [True, False])
-def test_blocked_read_is_interrupted_at_deadline_or_stop(session, cancel, monkeypatch):
+@pytest.mark.parametrize("wire_error", [False, True])
+def test_blocked_read_is_interrupted_at_deadline_or_stop(session, cancel, wire_error, monkeypatch):
     fake, run, root = session
     state = SimpleNamespace(status="running")
     token = control._current.set((SimpleNamespace(get=lambda _: state), "operation")) if cancel else None
@@ -193,6 +195,7 @@ def test_blocked_read_is_interrupted_at_deadline_or_stop(session, cancel, monkey
         interrupts.append(True)
         fake.finish.set()
 
+    fake.error = ValueError("fragment-after-close") if wire_error else None
     fake.close_stream = close
     clock = [0.0]
     monkeypatch.setattr(control, "monotonic", lambda: clock[0])
@@ -206,8 +209,9 @@ def test_blocked_read_is_interrupted_at_deadline_or_stop(session, cancel, monkey
                     state.status = "cancel_requested"
                 else:
                     clock[0] = request.timeout_seconds
-                with pytest.raises(CancellationRequested if cancel else ai.ProviderTimeoutError):
+                with pytest.raises(CancellationRequested if cancel else ai.ProviderTimeoutError) as stopped:
                     pending.result(2)
+                assert "fragment-after-close" not in "".join(format_exception(stopped.value))
             finally:
                 fake.finish.set()
     finally:
