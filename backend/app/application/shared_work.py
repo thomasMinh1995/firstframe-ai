@@ -1,7 +1,8 @@
 """Resolve a named contribution inside one task. No new event, speech or actor."""
 import re
 
-from app.application.outline_cuts import OBJECT_CLASSIFIER, PLACEMENT
+from app.application.author_sequence import NON_EVENT
+from app.application.outline_cuts import NUMBERED_SCENE, OBJECT_CLASSIFIER, PLACEMENT
 from app.application.review_opposition import contains, normalized
 from app.application.screenplay_composition import cast_names, sentences
 
@@ -71,6 +72,53 @@ def _placed(line):
     if match and not line[match.end():].strip(" ."):
         prop = OBJECT_CLASSIFIER.sub("", normalized(match[1])).removesuffix(" ngay ngắn").removesuffix(" đã sửa")
         return prop, normalized(match[2]).removeprefix("mặt ")
+
+
+def _repeated_preparation(turn, work, opening, author):
+    # Only a single, directly performed response can duplicate an explicit X-before-Y rule.
+    action = re.fullmatch(r"(\w+(?: \w+){0,2}?),? (\w+ \w+)(?: (?:vào|qua) lỗ kim)?[.]?", turn)
+    if not action or not _recipient(action[1], opening) or NON_EVENT.search(work):
+        return False
+    prep = normalized(action[2])
+    if "lỗ kim" in turn and prep != "xỏ chỉ":
+        return False
+    key = re.escape(prep)
+    again = rf"\b(?:{key}\b[^.!?]*\b(?:lần|khác)|{prep.split()[0]} (?:thêm |lại |lần )|{action[1]},? {key}\b)"
+    if any(re.search(again, a, re.I) for a in author):
+        return False
+    for text in author:
+        for line in sentences(text):
+            rule = re.fullmatch(rf"{key} trước khi (\w+(?: \w+)*)[.]?", normalized(line))
+            if rule and re.search(rf"\b{key},? (?:rồi|và) {re.escape(rule[1])}\b", normalized(work)):
+                return True
+    return False
+
+
+def completed_setup(turn, base, opening, author):
+    """Ignore only a generated setup that is already over in the fixed middle."""
+    lines = sentences(base)
+    if (len(lines) >= 2 and _placed(lines[-1]) and not NON_EVENT.search(lines[-1])
+            and _repeated_preparation(turn, lines[-2], opening, author)):
+        return True
+    # Once both existing vessels are filled, the original empty one is no longer available.
+    take = re.fullmatch(r"(\w+(?: \w+){0,2}?) (?:cầm(?: lấy)?|lấy) (?:một )?(?:chiếc )?(\w+) trống"
+                        r"(?: (?:rồi|và) đặt nó xuống(?: sát)? cạnh \w+)?[.]?", turn)
+    if not take or not _helper(take[1], base):
+        return False
+    item = normalized(take[2])
+    extra = rf"\b(?:{item} (?:trống|thứ ba|khác)|thêm (?:một )?(?:chiếc )?{item})\b"
+    pair = re.search(rf"\bmột {item} \w+ và một {item} trống\b", normalized(opening))
+    if not pair:
+        return False
+    if not any(contains(a, f"hai {item} có sẵn") for a in author):
+        return False
+    if any(re.search(extra, normalized(a).replace(pair[0], "", 1)) for a in author):
+        return False
+    for line in reversed(lines):
+        if not (NUMBERED_SCENE.match(line) and contains(line, f"hai {item} có sẵn")):
+            divided = rf"\bchia \w+ vào hai {item}\b"
+            return bool(not NON_EVENT.search(line) and re.search(divided, normalized(line)))
+    return False
 
 
 def _material_response(turn, opening, work, last):

@@ -7,7 +7,7 @@ from app.application.author_sequence import prose_requirements
 from app.application.film_duration import film_duration
 from app.application.generated_language import bilingual_ai_enabled
 from app.application.opening_activity import opening_activity, opening_problem
-from app.application.prop_location import persistent_locations
+from app.application.prop_location import displaced_pair, persistent_locations
 from app.application.review_opposition import contains, normalized
 from app.application.scene_evidence import (
     HAND_USE, STOP, attempted_movement, author_observation, dependency_problem, opening_request, pull_count,
@@ -462,6 +462,9 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None):
     for index, scene in enumerate(scenes, 1):
         if target is not None and target != index:
             continue
+        cues = locks.get(str(index), []) + (locks.get("final", []) if index == len(scenes) else [])
+        if state := displaced_pair(cues, scene.action):
+            return f"Cảnh {index}. Giữ {state} trước điểm dừng, không đặt sang bên cạnh."
         for location in locations:
             visible = location.assess(scene.action)
             link = (transitions or {}).get(scene.id, "")

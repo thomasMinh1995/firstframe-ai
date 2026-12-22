@@ -84,3 +84,24 @@ def persistent_locations(author):
                     if not any(location.movement(part) for t in author for part in clauses(t)):
                         found.append(location)
     return found
+
+
+PAIR = re.compile(r"\bhai (\w+) (?:vẫn )?còn (?:ở )?trên (\w+)(?=[.!?,]| và |$)")
+
+
+def displaced_pair(cues, action):
+    """An explicit move beside a surface contradicts a final pair on it unless returned."""
+    for cue in cues:
+        for item, surface in PAIR.findall(normalized(cue)):
+            obj = rf"(?:{CLASSIFIER} )?{item}(?: (?!khác\b|thứ\b)\w+)?"
+            take = rf"(?:cầm(?: lấy)?|nhấc) {obj}(?: bằng (?:hai )?tay)? và đặt nó"
+            move = rf"(?:{take}|(?:đặt|đưa|hạ)(?: lại)? {obj})(?: (?:xuống|trở lại))?"
+            destination = rf"((?:(?:sát|bên) )?cạnh|trên|lên) {surface}(?! khác\b)(?=\s*(?:$|và\b))"
+            away = False
+            for part in clauses(action):
+                if PENDING.search(part) or re.search(r"\b(?:nhắc|bảo|nhờ|nói|hỏi)\b", part):
+                    continue
+                if placement := re.search(rf"\b{move} {destination}", part):
+                    away = placement[1].endswith("cạnh")
+            if away:
+                return f"hai {item} trên {surface}"

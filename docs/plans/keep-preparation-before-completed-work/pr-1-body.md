@@ -1,0 +1,9 @@
+## Giữ việc chuẩn bị ở trước thao tác chính trong Story Plan
+
+Closes #740
+Refs #725
+
+- Nhánh `fix/keep-preparation-before-completed-work` vào `dev`, độc lập với #729. [Kế hoạch](https://github.com/thomasMinh1995/firstframe-ai/blob/fix/keep-preparation-before-completed-work/docs/plans/keep-preparation-before-completed-work/plan.md).
+- Chỉ xử lý phần đề xuất làm lại bước đã kết thúc. Tôn trọng văn bản gốc, trường hợp người viết muốn làm lần nữa, cử chỉ góp tay và cả hai điểm dừng.
+- Đối chiếu cùng đề xuất đã lưu, thử mới với dữ liệu tổng hợp. Giữ hồ sơ kiểm riêng ngoài Git.
+- Kiểm đỏ rồi xanh, backend, frontend, mobile 320/390 và toàn bộ diff với `dev`.

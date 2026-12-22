@@ -7,7 +7,7 @@ from app.application.outline_cuts import (
     closing_quotes, cut_instructions, production_text,
 )
 from app.application.prop_location import persistent_locations
-from app.application.shared_work import concurrent_response, forbidden
+from app.application.shared_work import completed_setup, concurrent_response, forbidden
 from app.application.review_opposition import contains, normalized
 from app.application.screenplay_composition import sentences
 
@@ -72,6 +72,13 @@ def _before_cut(base, beat):
     boundaries = list(re.finditer(r"\b(?:cảnh(?: \w+)? )?" + CUT.pattern, base, re.I))
     pos = boundaries[-1].start() if boundaries else len(base)
     prior = base[:pos].rstrip()
+    # A lead-in explicitly tied to the one performance belongs after consent, before that act.
+    act = re.search(r"\bsau khi ((ông|bà)(?: \w+){1,3}) đồng ý\. (\2 (\w+) một (?:lần|lượt)\.)$", prior, re.I)
+    if act:
+        who, _, _, verb = act.groups()
+        lead = re.fullmatch(rf"({re.escape(who)} [\w -]+) trước khi (?:cất tiếng )?{verb}\.?", beat, re.I)
+        if lead and not re.search(rf"\b(?:{verb}|nói|bảo|nhờ|muốn|không|chưa|sau|rồi|đã)\b", lead[1], re.I):
+            return prior[:act.start(3)] + lead[1] + ". " + base[act.start(3):]
     if beat.startswith("để ") and prior.endswith("."):
         prior = prior[:-1]
     return " ".join(filter(None, [prior, beat, base[pos:]]))
@@ -273,7 +280,7 @@ def story_sections(sections, plan, context, fixed, duration):
         if fixed:
             turn = _separate_response(turn, base, reserved)
         mixed = "Beginning" in fixed and "Ending" not in fixed and bool(questions)
-        duplicate = False
+        duplicate = bool(fixed and turn) and completed_setup(turn, base, fixed.get("Beginning", ""), author)
         supported = None
         if mixed and turn:
             if duration and len(base) + len(turn) + 12 <= 10000:
