@@ -57,7 +57,7 @@ from app.application.clarification import MAX_CHOICES, conversation_questions
 from app.api.error_codes import CodedError, error_payload
 from app.application.language import LanguageSelectionRequired, resolve_writing_target, writing_language_name
 from app.application.progress import checkpoint_listener, progress_listener, report_progress, progress_step
-from app.application.stream_control import StreamCancelled
+from app.application.stream_control import StreamCancelled, cancellation_point
 from app.application.stream_operations import CancellationRequested
 from app.application.project_store import ProjectConflict, ProjectNotFound, ProjectStore
 from app.application.review_failure import critic_error_code
@@ -73,8 +73,10 @@ router = APIRouter(prefix="/api/projects", tags=["projects"])
 
 
 @router.post("/{project_id}/scene-suggestions/stream", dependencies=AI_REQUEST_DEPENDENCIES)
-async def stream_scene_suggestions(project_id: str, request: SceneSuggestionRequest):
-    return project_stream(lambda: scene_suggestions(project_id, request))
+async def stream_scene_suggestions(project_id: str, request: SceneSuggestionRequest, http: Request):
+    from app.api.assistant_stream import assistant_stream
+    return await assistant_stream(http, project_id, request, "scene-suggestions", _prepare_suggestions,
+                                  supports_cancel=True)
 
 
 @router.post("/{project_id}/{operation}/stream", dependencies=AI_REQUEST_DEPENDENCIES)
@@ -666,6 +668,11 @@ def get_scene_provider():
 
 @router.post("/{project_id}/scene-suggestions", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
 def scene_suggestions(project_id: str, request: SceneSuggestionRequest):
+    return _prepare_suggestions(project_id, request)()
+
+
+def _prepare_suggestions(project_id, request, call=None):
+    from app.api.assistant_stream import save_item
     with project_errors():
         with progress_step("scene_source"):
             project = load_project(project_id)
@@ -677,7 +684,9 @@ def scene_suggestions(project_id: str, request: SceneSuggestionRequest):
                     request.mode, request.target_scene_id, request.instructions
                 ):
                     raise HTTPException(409, "ID tác vụ đã được dùng cho yêu cầu khác.")
-                return project
+                if call:
+                    call.register(existing, replay=True)
+                return lambda: project
             if request.revision != project.revision:
                 raise ProjectConflict
             outline = project.scene_outline
@@ -703,17 +712,16 @@ def scene_suggestions(project_id: str, request: SceneSuggestionRequest):
                 target_scene_id=request.target_scene_id, instructions=request.instructions,
             )
             pool.append(proposal)
+            if call:
+                call.register(proposal)
             project = save_project(project, "scene_checkpoint")
 
-        def keep_result(raw):
-            # This transaction changes only the proposal; concurrent author edits stay intact.
-            for index, item in enumerate(raw.get(pool_name, [])):
-                if item["id"] == proposal.id and item["status"] in {"pending", "discarded"}:
-                    stored = proposal.model_copy(update={"status": "discarded"}) if item["status"] == "discarded" else proposal
-                    raw[pool_name][index] = stored.model_dump(mode="json")
-                    break
+    @project_errors()
+    def work():
+        nonlocal proposal, project
 
         try:
+            cancellation_point()
             with action("outline_proposal", outline.source.workflow_trace_id, timing=outline.source.context), capture_workflow("scene_suggestions", {"id": project.id, "revision": project.revision,
                                                        "proposal": proposal.model_dump(mode="json")}) as dataset:
                 provider = TracedStoryProvider(recording_provider(get_scene_provider()), request.target_scene_id)
@@ -722,7 +730,8 @@ def scene_suggestions(project_id: str, request: SceneSuggestionRequest):
                 proposal = (suggest_staging(proposal, provider) if request.mode == "staging"
                             else suggest_scenes(proposal, provider))
                 with progress_step("scene_proposal_save"):
-                    project = ProjectResponse.model_validate(get_project_store().update(project_id, keep_result))
+                    project = ProjectResponse.model_validate(
+                        save_item(project_id, proposal, call, "completed", collection=pool_name))
                 stored = next(p for p in getattr(project, pool_name) if p.id == proposal.id)
                 if dataset is not None:
                     dataset.complete(
@@ -730,6 +739,8 @@ def scene_suggestions(project_id: str, request: SceneSuggestionRequest):
                          "proposal": stored.model_dump(mode="json")},
                         workflow_complete=False,
                     )
+        except CancellationRequested:
+            raise
         except Exception as error:
             proposal.status = "failed"
             from app.application.intent_validation import CONFLICT, IntentConflict, IntentLocation
@@ -738,11 +749,13 @@ def scene_suggestions(project_id: str, request: SceneSuggestionRequest):
             if isinstance(error, IntentConflict):
                 proposal.error = CONFLICT
                 proposal.error_params = IntentLocation(**error.params)
-            get_project_store().update(project_id, keep_result)
+            save_item(project_id, proposal, call, "failed", collection=pool_name)
             if isinstance(error, ScreenplayContextTooLarge):
                 raise HTTPException(422, str(error)) from error
             raise
         return project
+
+    return work
 
 
 @router.post("/{project_id}/scene-proposals/{proposal_id}/discard", response_model=ProjectResponse)

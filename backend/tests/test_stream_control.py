@@ -150,7 +150,7 @@ def test_v2_worker_acknowledges_only_after_cleanup(control, disconnect):
     workers = []
 
     def prepare(project_id, body, call):
-        call.register(SimpleNamespace(source_revision=body.revision, target_scene_id=body.target_scene_id,
+        call.register(SimpleNamespace(id=rid, source_revision=body.revision, target_scene_id=body.target_scene_id,
                                       source_screenplay=SimpleNamespace(id=str(uuid4()))))
         workers.append(call.worker)
 
@@ -258,7 +258,7 @@ def test_preparation_error_preserves_http_status_even_with_early_stop(control, s
                            query_params=QueryParams(stream_version="2", request_id=rid))
 
     def prepare(project_id, request, call):
-        call.register(SimpleNamespace(source_revision=request.revision, target_scene_id=request.target_scene_id,
+        call.register(SimpleNamespace(id=rid, source_revision=request.revision, target_scene_id=request.target_scene_id,
                                       source_screenplay=SimpleNamespace(id=str(uuid4()))))
         if stop:
             assert client.post(url + "/cancel").json()["status"] == "cancel_requested"

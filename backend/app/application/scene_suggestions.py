@@ -18,6 +18,7 @@ from app.application.bilingual_story import target_code, writing_instructions
 from app.application.generated_language import bilingual_ai_enabled, check_fields
 from app.application.language import resolve_response_language
 from app.application.progress import progress_step
+from app.application.stream_control import request_with_cancellation
 from app.application.workflow_tracing import fingerprints, milestone, workflow_enabled
 from app.application.opening_activity import opening_activity
 from app.application.outline_cuts import (
@@ -186,7 +187,7 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
                     r.text for r in local if r.source_ref.startswith(("section:", "m2:", "logline")))]))
                 request = replace(request, input_text=json.dumps(focus, ensure_ascii=False))
                 intent_outline.bounded(request, provider)
-            replacement = provider.request_structured(request).output.scenes[0]
+            replacement = request_with_cancellation(provider, request).output.scenes[0]
             if rules is not None:
                 raw = list(candidates)
                 raw[index - 1] = current.model_copy(update=replacement.model_dump(exclude={"transition"}))
@@ -409,7 +410,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
         if profile:
             short = writing_instructions(language, intent_outline.COMPACT)
             request = intent_outline.bounded(request, provider, short)
-        result = provider.request_structured(request)
+        result = request_with_cancellation(provider, request)
         with progress_step("scene_validation"):
             try:
                 output = response_model.model_validate(result.output.model_dump())
@@ -540,7 +541,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                         language, review_request.instructions))
                 if profile:
                     intent_outline.bounded(review_request, provider)
-                review = provider.request_structured(review_request)
+                review = request_with_cancellation(provider, review_request)
                 checked = OutlineCutReview.model_validate(review.output.model_dump())
                 problem = checked.grounded_problem(candidates, review_locks, transitions)
                 if problem:

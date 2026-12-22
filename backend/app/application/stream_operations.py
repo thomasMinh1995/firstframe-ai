@@ -21,6 +21,8 @@ LEASE_SECONDS = {
     "scene-sketches": 600, "screenplay-sketches": 600,
 }
 RETAIN_SECONDS = 7 * 86400
+ITEM_OPERATIONS = {"screenplay-proposals", "screenplay-reviews", "scene-suggestions",
+                   "scene-sketches", "screenplay-sketches"}
 
 
 class CancellationRequested(ProjectConflict):
@@ -152,15 +154,19 @@ class StreamOperations:
         return self._read(db, request_id)
 
     def _discard_pending(self, db: Connection, request_id: str, op: Operation) -> None:
-        if op.kind not in ("screenplay-proposals", "screenplay-reviews"):
+        if op.kind not in ITEM_OPERATIONS:
             return
         field_name = op.kind.replace("-", "_")
         data = db.execute("SELECT data FROM projects WHERE id=?", (self.project_id,)).fetchone()[0]
         # Preparation can stop before the checkpoint exists. A manual discard is already final.
-        for index, item in enumerate(json.loads(data).get(field_name, [])):
+        project = json.loads(data)
+        if op.kind == "scene-suggestions":
+            staging = any(p["id"] == request_id for p in project.get("staging_proposals", []))
+            field_name = "staging_proposals" if staging else "scene_proposals"
+        for index, item in enumerate(project.get(field_name, [])):
             if item["id"] != request_id:
                 continue
-            if item["source_revision"] != op.source_revision or item["status"] not in ("pending", "discarded"):
+            if item.get("source", item)["source_revision"] != op.source_revision or item["status"] not in ("pending", "discarded"):
                 raise ProjectConflict
             if item["status"] == "pending":
                 def discard(raw: dict[str, Any], position: int = index) -> None:
@@ -242,7 +248,7 @@ class StreamOperations:
             current = db.execute("""SELECT kind FROM stream_operations WHERE project_id=? AND request_id=?
                                     AND status='running' AND worker=?""",
                                  (self.project_id, request_id, worker)).fetchone()
-            if not current or current[0] not in ("screenplay-proposals", "screenplay-reviews"):
+            if not current or current[0] not in ITEM_OPERATIONS:
                 raise self._write_conflict(db, request_id, worker)
             if status is not None:
                 self._close(db, timestamp, request_id, status, request_id if status == "completed" else None,
