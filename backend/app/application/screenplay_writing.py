@@ -10,7 +10,7 @@ from app.api.schemas.projects import ScreenplayProposal
 from app.api.schemas.screenplays import SceneWritingResult, ScriptScene, BlockRevisionResult
 from app.api.schemas.provenance import TextProvenance
 from app.application.ai_provider import MalformedProviderResponseError, StructuredProvider, StructuredRequest
-from app.application import author_evidence, intent_events, intent_outline, writing_profile
+from app.application import author_evidence, intent_events, intent_outline, single_dialogue, writing_profile
 from app.application.intent_validation import WARNING, IntentConflict, check_rows
 from app.application.bilingual_continuity import check_author_speech, validate_continuity
 from app.application.bilingual_story import target_code, writing_instructions
@@ -418,9 +418,16 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
         data = json.loads(request.input_text)
         data["target_scene_seconds"] = scene_seconds
         request = replace(request, input_text=json.dumps(data, ensure_ascii=False, separators=(",", ":")))
-    request = _with_scene_requirements(request, requirements, active)
+    single = bool(profile and scoped and proposal.dialogue_only and len(proposal.block_ids) == 1)
+    if single:
+        request = single_dialogue.request(request, command, target, active)
+    else:
+        request = _with_scene_requirements(request, requirements, active)
     if trial:
-        request = _target_request(request, language, review_evidence)
+        excerpts = review_evidence
+        if single and excerpts:
+            excerpts = [{k: v for k, v in e.items() if k in {"quote", "speaker"}} for e in excerpts]
+        request = _target_request(request, language, excerpts)
     compacted = False
     size, budget = request_context_size(request, provider)
     original_bytes = size
@@ -460,7 +467,7 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
                 compacted = True
                 if size <= budget:
                     break
-    if size > budget and not (paced or composed):
+    if size > budget and not (single or paced or composed):
         request = compact_scene_request(request, script, position)
         compacted = True
         size, budget = request_context_size(request, provider)
@@ -482,12 +489,16 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
         parameters["target_scene_seconds"] = scene_seconds
     if profile:
         parameters["qwen_writing_rules"] = profile.rules_version
+    if single:
+        parameters["dialogue_contract"] = single_dialogue.CONTRACT
     result = request_with_cancellation(provider, request)
     with progress_step("screenplay_validation"):
         warning = None
         try:
             if scoped:
-                output = BlockRevisionResult.model_validate(result.output.model_dump())
+                raw = result.output.model_dump()
+                output = (single_dialogue.reconstruct(raw, proposal, target) if single
+                          else BlockRevisionResult.model_validate(raw))
                 by_id = {r.block_id: r for r in output.replacements}
                 if len(by_id) != len(output.replacements) or set(by_id) != set(proposal.block_ids):
                     raise ValueError("Replacement IDs differ from selected scope")
@@ -507,7 +518,8 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
                         raise ValueError("Invalid replacement text/speaker")
                 validate_writing_language([r.replacement.model_dump() for r in output.replacements], request.input_text)
                 ScriptScene.model_validate(scene.model_dump())
-                validate_preview(proposal, scene)
+                preview = command.model_copy(update={"parameters": parameters}) if single else proposal
+                validate_preview(preview, scene)
                 if trial:
                     warning = _check_written(command, target, source, scene, language, position, evidence=intent)
                 return proposal.model_copy(update={"scene": scene, "status": "ready", "model": result.model,
@@ -592,5 +604,7 @@ def validate_preview(proposal, scene):
             for old, new in zip(target.blocks, scene.blocks) if old.id in proposal.block_ids
         ):
             raise ValueError("Chỉ được đổi nội dung lời thoại. Giữ nguyên người nói và loại khối.")
+        if proposal.parameters.get("dialogue_contract") == single_dialogue.CONTRACT:
+            single_dialogue.validate(proposal, target, scene)
     if not proposal.dialogue_only and (problem := _scene_order_error(proposal.source_screenplay, target, scene)):
         raise ValueError(problem)
