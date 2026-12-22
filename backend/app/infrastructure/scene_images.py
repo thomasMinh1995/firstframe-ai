@@ -1,11 +1,12 @@
 """One local image process; model downloads and setup are explicit operator tasks."""
 import io
+import logging
 import os
 import re
 import signal
 import subprocess
 import tempfile
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from uuid import UUID
 
@@ -66,6 +67,47 @@ class SceneImageStore:
             temporary.write(data)
             temporary_path = Path(temporary.name)
         temporary_path.replace(path)
+
+    def pending(self, project_id: str, request_id: str, asset_id: str) -> Path:
+        return self.path(project_id, asset_id).with_suffix(f".{UUID(request_id)}.part")
+
+    def cleanup_pending(self, project_id: str, request_id: str, asset_id: str) -> None:
+        self.pending(project_id, request_id, asset_id).unlink(missing_ok=True)
+
+    @contextmanager
+    def stage(self, project_id, request_id, asset_id, data, referenced):
+        """Validate and write outside SQLite. Only link a new, unique asset inside the winning transaction."""
+        data = validate_png(data)
+        temp = self.pending(project_id, request_id, asset_id)
+        target = self.path(project_id, asset_id)
+        temp.parent.mkdir(parents=True, exist_ok=True)
+        handle = open(temp, "xb", opener=lambda path, flags: os.open(path, flags, 0o600))
+        linked = False
+
+        def publish():
+            nonlocal linked
+            target.hardlink_to(temp)
+            linked = True
+
+        try:
+            with handle:
+                handle.write(data)
+            yield publish
+        except Exception:
+            # Compensate only our own link if the SQLite commit rolled back.
+            if linked and target.samefile(temp) and not referenced(asset_id):
+                target.unlink()
+            raise
+        finally:
+            for attempt in range(2):
+                try:
+                    self.cleanup_pending(project_id, request_id, asset_id)
+                    break
+                except OSError:
+                    if attempt:
+                        logging.getLogger(__name__).warning("Pending sketch cleanup needs retry: %s", temp)
+                        if not linked:  # Never acknowledge cancellation before the temporary file is gone.
+                            raise
 
     def read(self, project_id: str, asset_id: str) -> bytes:
         path = self.path(project_id, asset_id)

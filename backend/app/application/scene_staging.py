@@ -12,6 +12,7 @@ from app.application.bilingual_story import target_code, writing_instructions
 from app.application.generated_language import bilingual_ai_enabled, check_fields
 from app.application.language import resolve_response_language
 from app.application.progress import progress_step
+from app.application.stream_control import request_with_cancellation
 
 PROMPT_VERSION = "scene-staging-v1"
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/scene_staging_prompt.md"
@@ -58,7 +59,7 @@ def suggest_staging(proposal: SceneProposal, provider: StructuredProvider) -> Sc
     warning = None
     if trial:
         instructions = writing_instructions(language, instructions)
-    result = provider.request_structured(StructuredRequest(
+    result = request_with_cancellation(provider, StructuredRequest(
         stage="staging_generation", instructions=instructions,
         input_text=json.dumps({
             "response_language": language,

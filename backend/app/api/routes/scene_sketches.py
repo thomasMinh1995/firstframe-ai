@@ -1,14 +1,16 @@
 import time
+from contextlib import ExitStack
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from app.api.error_codes import CodedError
 from fastapi.responses import Response
 
 from app.application.workflow_tracing import action, update_trace
 from app.api.ai_usage import AI_REQUEST_DEPENDENCIES
 from app.api.routes import projects
+from app.api.assistant_stream import assistant_stream, save_item
 from app.api.schemas.projects import (
     ProjectResponse,
     RevisionRequest,
@@ -23,6 +25,8 @@ from app.application.ai_provider import (
     ProviderTimeoutError,
 )
 from app.application.progress import progress_step
+from app.application.stream_control import cancellation_point
+from app.application.stream_operations import CancellationRequested
 from app.application.screenplay_image_source import capture_screenplay_image_source
 from app.infrastructure.scene_images import (
     SCREENPLAY_SKETCH_PROMPT_VERSION,
@@ -45,19 +49,26 @@ def get_image_store():
 
 
 @router.post("/{project_id}/scene-sketches/stream", dependencies=AI_REQUEST_DEPENDENCIES)
-async def stream_sketch(project_id: str, request: SketchRequest):
-    return projects.project_stream(lambda: create_sketch(project_id, request))
+async def stream_sketch(project_id: str, request: SketchRequest, http: Request):
+    return await assistant_stream(http, project_id, request, "scene-sketches", _prepare_sketch,
+                                  supports_cancel=True)
 
 
 @router.post("/{project_id}/scene-sketches", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
 def create_sketch(project_id: str, request: SketchRequest):
+    return _prepare_sketch(project_id, request)()
+
+
+def _prepare_sketch(project_id, request, call=None):
     with projects.project_errors():
         project = projects.load_project(project_id)
         existing = next((s for s in project.scene_sketches if s.id == request.request_id), None)
         if existing:
             if (existing.scene_id, existing.instructions) != (request.scene_id, request.instructions):
                 raise HTTPException(409, "ID yêu cầu đã dùng cho cảnh hoặc yêu cầu khác.")
-            return project
+            if call:
+                call.register(existing, replay=True)
+            return lambda: project
         if project.revision != request.revision:
             raise projects.ProjectConflict
         outline = project.scene_outline
@@ -73,8 +84,10 @@ def create_sketch(project_id: str, request: SketchRequest):
             prompt_version=SKETCH_PROMPT_VERSION,
             model=provider.model, parameters=dict(provider.parameters))
         project.scene_sketches.append(sketch)
+        if call:
+            call.register(sketch)
         projects.save_project(project, "sketch_checkpoint")
-    return complete_sketch(project_id, sketch, provider, "scene_sketches")
+    return lambda: complete_sketch(project_id, sketch, provider, "scene_sketches", call)
 
 
 def check_sketch_slots(sketches):
@@ -84,53 +97,59 @@ def check_sketch_slots(sketches):
         raise CodedError(409, "sketch_pending", "Có yêu cầu ảnh chưa rõ kết quả. Kiểm tra hoặc bỏ yêu cầu đó trước; không tự chạy lại.")
 
 
-def complete_sketch(project_id: str, sketch: SketchAttempt, provider, collection: str) -> ProjectResponse:
+def complete_sketch(project_id: str, sketch: SketchAttempt, provider, collection: str, call=None) -> ProjectResponse:
     if isinstance(sketch, SceneSketch):
         outline, scene = sketch.source_outline, sketch.scene_id
     else:
         outline, scene = sketch.source.source_screenplay.source_outline, sketch.source.target_scene_id
-    with projects.project_errors(), action("image", outline.source.workflow_trace_id,
+    with projects.project_errors(), ExitStack() as files, action("image", outline.source.workflow_trace_id,
                                            prompt=sketch.prompt, scene=scene) as trace:
         update_trace(trace.span, model=sketch.model)
 
-        def keep_result(raw):
-            for index, item in enumerate(raw.get(collection, [])):
-                if item["id"] == sketch.id:
-                    stored = sketch.model_copy(update={"status": "discarded"}) if item["status"] == "discarded" else sketch
-                    raw[collection][index] = stored.model_dump(mode="json")
-                    break
+        def referenced(asset_id):
+            raw = projects.get_project_store().get(project_id)
+            return any(item.get("asset_id") == asset_id for field in ("scene_sketches", "screenplay_sketches")
+                       for item in raw.get(field, []))
 
         started = time.monotonic()
-        failure = None
         try:
             with progress_step("sketch_generation"):
+                cancellation_point()
                 image = provider.generate(sketch.prompt)
+                cancellation_point()
             with progress_step("sketch_validation"):
-                asset_id = str(uuid4())
-                get_image_store().save(project_id, asset_id, image)
+                asset_id, images, publish = str(uuid4()), get_image_store(), None
+                if call:
+                    publish = files.enter_context(images.stage(project_id, sketch.id, asset_id, image, referenced))
+                else:
+                    images.save(project_id, asset_id, image)
                 sketch.asset_id, sketch.status = asset_id, "ready"
+            sketch.duration_seconds = round(time.monotonic() - started, 3)
+            with progress_step("sketch_save"):
+                raw = save_item(project_id, sketch, call, "completed", collection=collection, publish=publish)
+            if any(item.get("asset_id") == asset_id for item in raw[collection]):
                 trace.evidence.update(images=sketch.id, value=asset_id)
-        except Exception as error:
-            sketch.status, sketch.error = "failed", type(error).__name__
-            if isinstance(error, MissingProviderConfigurationError):
+        except CancellationRequested:
+            raise
+        except Exception as failure:
+            sketch.status, sketch.error, sketch.asset_id = "failed", type(failure).__name__, None
+            if isinstance(failure, MissingProviderConfigurationError):
                 sketch.diagnostic = "runtime_unavailable"
-            elif isinstance(error, ProviderTimeoutError):
+            elif isinstance(failure, ProviderTimeoutError):
                 sketch.diagnostic = "timeout"
             else:
                 sketch.diagnostic = "generation_failed"
-            failure = error
-        sketch.duration_seconds = round(time.monotonic() - started, 3)
-        with progress_step("sketch_save"):
-            result = ProjectResponse.model_validate(projects.get_project_store().update(project_id, keep_result))
-        if failure:
+            sketch.duration_seconds = round(time.monotonic() - started, 3)
+            with progress_step("sketch_save"):
+                save_item(project_id, sketch, call, "failed", collection=collection)
             if isinstance(failure, MissingProviderConfigurationError):
                 raise CodedError(503, "sketch_runtime_unavailable", "Chưa sẵn sàng MFLUX local/model cache. Bản đang viết vẫn giữ; kiểm tra lượt ảnh đã lưu.") from failure
             if isinstance(failure, ProviderTimeoutError):
                 raise CodedError(504, "sketch_timeout", "Phác hình vượt 180 giây. Kiểm tra lượt ảnh đã lưu; không tự retry.") from failure
             if isinstance(failure, (ProviderError, OSError)):
                 raise CodedError(502, "sketch_generation_failed", "Chưa tạo/lưu được ảnh hợp lệ. Text và ảnh đã giữ vẫn nguyên; kiểm tra lượt ảnh đã lưu.") from failure
-            raise failure
-        return result
+            raise
+        return ProjectResponse.model_validate(raw)
 
 
 def find_sketch(sketches, sketch_id):
@@ -190,11 +209,12 @@ def image_response(project_id: str, asset_id: SceneId | None):
 
 
 @router.post("/{project_id}/screenplay-sketches/stream", dependencies=AI_REQUEST_DEPENDENCIES)
-async def stream_screenplay_sketch(project_id: str, request: SketchRequest):
-    return projects.project_stream(lambda: create_screenplay_sketch(project_id, request))
+async def stream_screenplay_sketch(project_id: str, request: SketchRequest, http: Request):
+    return await assistant_stream(http, project_id, request, "screenplay-sketches", _prepare_screenplay_sketch,
+                                  supports_cancel=True)
 
 
-def create_screenplay_sketch(project_id: str, request: SketchRequest) -> ProjectResponse:
+def _prepare_screenplay_sketch(project_id, request, call=None):
     with projects.project_errors():
         project = projects.load_project(project_id)
         existing = next((s for s in project.screenplay_sketches if s.id == request.request_id), None)
@@ -202,7 +222,9 @@ def create_screenplay_sketch(project_id: str, request: SketchRequest) -> Project
             saved_request = (existing.source.target_scene_id, existing.source.source_revision, existing.instructions)
             if saved_request != (request.scene_id, request.revision, request.instructions):
                 raise HTTPException(409, "ID yêu cầu đã dùng cho nguồn hoặc yêu cầu khác.")
-            return project
+            if call:
+                call.register(existing, replay=True)
+            return lambda: project
         try:
             source = capture_screenplay_image_source(project, request.revision, request.scene_id)
         except ValueError as error:
@@ -217,8 +239,10 @@ def create_screenplay_sketch(project_id: str, request: SketchRequest) -> Project
             prompt_version=SCREENPLAY_SKETCH_PROMPT_VERSION, model=provider.model, parameters=dict(provider.parameters),
         )
         project.screenplay_sketches.append(sketch)
+        if call:
+            call.register(sketch)
         projects.save_project(project, "sketch_checkpoint")
-    return complete_sketch(project_id, sketch, provider, "screenplay_sketches")
+    return lambda: complete_sketch(project_id, sketch, provider, "screenplay_sketches", call)
 
 
 @router.get("/{project_id}/screenplay-sketches/{sketch_id}/image")
