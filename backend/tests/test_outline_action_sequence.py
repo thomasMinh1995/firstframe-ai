@@ -262,3 +262,31 @@ def test_automatic_list_stops_after_the_existing_single_retry(drafting, monkeypa
     assert info["status"] == "partial" and info["continue_block_reason"] == "outline_rejected"
     saved = client.get(run + "/candidate").json()["project"]
     assert saved["draft"] and not saved["screenplay"] and not providers[2].requests
+
+
+@pytest.mark.parametrize("phrase", ["từng tấm", "mỗi tấm", "từng tấm vé"])
+def test_local_classifier_refers_to_explicit_group(phrase):
+    action = ("Ba bước vào. Ba đưa hai tấm vé giấy cũ lên, bấm một lỗ tròn nhỏ trên "
+              + phrase + " rồi cất vào túi áo. Ba ngồi xuống bên con.")
+    assert not outline_cut_problem(brief(), pair(second=WAIT + action))
+
+
+@pytest.mark.parametrize("action", [
+    "Ba bấm từng tấm.", "Ba đưa ba tấm vé lên, bấm từng tấm.",
+    "Ba cầm hai tấm vé, bấm từng tấm ảnh.", "Ba cầm hai tấm vé, bấm từng chiếc.",
+    "Ba cầm hai tấm vé và hai tấm ảnh, bấm từng tấm.",
+    "Ba cầm hai tấm ảnh và hai tấm vé, bấm từng tấm.",
+    "Ba cầm hai tấm vé và tấm ảnh, bấm từng tấm.",
+    "Ba đưa hai tấm vé cho Linh. Ba bấm từng tấm.",
+    "Ba cầm hai tấm vé, trao cho Linh. Linh bấm từng tấm.",
+    "Ba cầm hai tấm vé, không bấm từng tấm.",
+])
+def test_unresolved_classifier_is_not_evidence(action):
+    assert outline_cut_problem(brief(), pair(second=WAIT + "Ba bước vào. " + action + " Ba ngồi xuống bên con."))
+
+
+def test_classifier_for_boxes():
+    ctx = brief(BOX.replace("mở hộp", "mở hai chiếc hộp"), BOX_RULE)
+    scenes = pair("Lan đợi ở quầy.", "An bước vào. An lấy hai chiếc hộp, mở từng chiếc rồi ngồi xuống.",
+                  who="Lan, An", here="Quầy", there="Sân")
+    assert not outline_cut_problem(ctx, scenes)
