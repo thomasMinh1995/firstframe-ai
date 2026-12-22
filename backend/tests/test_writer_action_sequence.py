@@ -202,6 +202,9 @@ def test_frozen_selection_keeps_the_exact_action_order_under_the_right_pdf_headi
 def test_automatic_writer_preserves_completed_scenes_and_exports_only_the_selected_result(drafting, monkeypatch, bad):
     client, providers = drafting
     url, p = cinema_brief(client)
+    if bad:
+        # Preserve this no-spare-call case. A funded correction is covered in test_draft_writer_repair.
+        providers[2].metadata = ProviderMetadata("gemini", "fixture", {"max_calls": 4 + bad})
 
     def scenes(request):
         providers[1].requests.append(request)

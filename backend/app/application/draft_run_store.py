@@ -10,6 +10,10 @@ ACTIVE = ("running", "needs_input", "partial", "failed", "interrupted")
 MAX_RUNNING_DRAFTS = 4
 
 
+class SupersededWriter(Exception):
+    """A newer worker or a different candidate owns this draft."""
+
+
 class DraftUnavailable(RuntimeError):
     pass
 
@@ -109,7 +113,7 @@ class DraftRunStore(ProjectStore):
             c.execute("INSERT INTO draft_runs VALUES (?,?,?)", (run_id, project_id, json.dumps(run, ensure_ascii=False)))
             return run, True
 
-    def change(self, project_id, run_id, fn):
+    def change(self, project_id, run_id, fn, *, repair_claim=None):
         with self.connect() as c:
             self.setup(c)
             c.execute("BEGIN IMMEDIATE")
@@ -117,6 +121,19 @@ class DraftRunStore(ProjectStore):
             if row is None:
                 raise ProjectNotFound
             run = json.loads(row[0])
+            if repair_claim is not None:
+                from app.api.schemas.projects import ProjectResponse
+                if (run["status"] != "running" or run["adopted_revision"] is not None
+                        or (run["owner"], run["candidate_revision"]) != repair_claim):
+                    raise SupersededWriter
+                if run["cancel_requested"]:
+                    raise InterruptedError("Đã hủy lượt sửa cảnh.")
+                raw = c.execute("SELECT data FROM projects WHERE id=?", (project_id,)).fetchone()
+                if raw is None:
+                    raise ProjectNotFound
+                project = ProjectResponse.model_validate_json(raw[0])
+                if project.revision != run["source_revision"] or source_key(project) != run["source_content"]:
+                    raise ProjectConflict("Nguồn đã đổi, dừng sửa cảnh.")
             previous_status = run["status"]
             progress_keys = ("workflow_items", "status", "step", "cancel_requested", "adopted_revision")
             before = json.dumps({k: run.get(k) for k in progress_keys}, sort_keys=True)
