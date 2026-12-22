@@ -14,20 +14,24 @@ checkpoint_listener: ContextVar[Callable[[dict], None] | None] = ContextVar(
 )
 
 
-def report_progress(stage: str, status: str) -> None:
+def report_progress(stage: str, status: str, excerpts: tuple[int, int] | None = None) -> None:
     listener = progress_listener.get()
     if listener is not None:
-        listener({"type": "progress", "stage": stage, "status": status})
+        event: dict = {"type": "progress", "stage": stage, "status": status}
+        if excerpts:
+            event["completed_excerpts"], event["total_excerpts"] = excerpts
+        listener(event)
     trace_step(f"progress.{stage}.{status}")
 
 
 @contextmanager
-def progress_step(stage: str):
-    report_progress(stage, "active")
+def progress_step(stage: str, *, start_count: tuple[int, int] | None = None,
+                  finish_count: tuple[int, int] | None = None):
+    report_progress(stage, "active", start_count)
     try:
         yield
     except Exception:
         report_progress(stage, "failed")
         raise
     else:
-        report_progress(stage, "completed")
+        report_progress(stage, "completed", finish_count)

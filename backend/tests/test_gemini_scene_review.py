@@ -278,3 +278,39 @@ def test_review_endpoint_never_saves_partial_success_or_resends_the_same_request
     assert item["status"] == ("failed" if invalid else "ready")
     assert item["prompt_version"] == "screenplay-review-v9-scene-batches"
     assert item["notes"] == [] and again.status_code == 200
+
+
+@pytest.mark.parametrize("mode", ["gemini", "invalid", "individual"])
+def test_review_progress_counts_only_checked_excerpts(mode):
+    from app.application.progress import progress_listener
+
+    events = []
+
+    def counts():
+        return [(e["completed_excerpts"], e["total_excerpts"])
+                for e in events if "completed_excerpts" in e]
+
+    def hold(checks, rows, number):
+        if number == 2:
+            assert counts() == [(0, 23), (20, 23)]
+            if mode == "invalid":
+                checks.pop()
+
+    provider = Reader(hold)
+    if mode == "individual":
+        provider.metadata = ProviderMetadata("ollama", "local")
+    token = progress_listener.set(events.append)
+    try:
+        if mode == "invalid":
+            with pytest.raises(MalformedProviderResponseError):
+                review_scene(sample(23), provider)
+            assert counts() == [(0, 23), (20, 23)]
+        elif mode == "individual":
+            review_scene(sample(3), provider)
+            assert counts() == [(i, 3) for i in range(4)]
+        else:
+            review_scene(sample(23), provider)
+            assert counts() == [(0, 23), (20, 23), (23, 23)]
+        assert all(e["type"] == "progress" for e in events)
+    finally:
+        progress_listener.reset(token)

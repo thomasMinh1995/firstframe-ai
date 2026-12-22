@@ -1,5 +1,5 @@
 import {useId, useLayoutEffect, useRef, useState} from "react";
-import type {Project} from "./projectsApi";
+import type {ExcerptProgress, ProgressEvent, Project} from "./projectsApi";
 import type {SceneWritingInput} from "./screenplayTypes";
 import {sameReviewScript} from "./screenplayReviewTypes";
 import {useLabels, useUiLanguage} from "./UiLanguage";
@@ -13,10 +13,18 @@ export type SceneTask = {
   projectId: string;
   status: "running" | "checking" | "lost" | "pending" | "failed" | "ready" | "absent";
   stage: string;
+  excerpts?: ExcerptProgress;
   recovered?: boolean;
   retryRevision?: number;
   problem?: Problem;
 };
+
+export function advanceSceneTask(task: SceneTask, event: ProgressEvent): SceneTask {
+  const {completed_excerpts, total_excerpts} = event;
+  const excerpts = completed_excerpts !== undefined && total_excerpts !== undefined
+    ? {completed_excerpts, total_excerpts} : task.excerpts;
+  return {...task, stage: event.status === "active" ? event.stage : task.stage, excerpts};
+}
 
 export function resolveSceneTask(task: SceneTask, project: Project): SceneTask | null {
   const items = task.tool === "feedback" ? project.screenplay_reviews : project.screenplay_proposals;
@@ -47,8 +55,12 @@ export function SceneProgress({task, number, folded, onOpen, onCheck, onRetry}: 
   const current = stage.endsWith("_save") ? 2 : stage.endsWith("_validation") ? 1
     : ["screenplay_generation","screenplay_review"].includes(stage) ? 0 : -1;
   const reading = review ? t("Đang đọc Cảnh {0}…",number) : t("Đang viết thử Cảnh {0}…",number);
+  const counts = review && task.excerpts;
+  const checked = counts && t("Đã kiểm tra {0}/{1} đoạn", counts.completed_excerpts, counts.total_excerpts);
   const heading = {
     running: current === 2 ? (review ? t("Đang lưu góp ý…") : t("Đang lưu phương án…"))
+      : counts && counts.completed_excerpts === counts.total_excerpts ? t("Đang tổng hợp góp ý…")
+      : checked ? checked
       : current === 1 ? (review ? t("Đang đối chiếu trích dẫn…") : t("Đang kiểm tra phạm vi sửa…"))
       : stage === "prepare" ? t("Đang chuẩn bị cảnh…") : stage === "submitted" ? t("Đang gửi yêu cầu…")
       : current === 0 ? reading : t("Đã nhận yêu cầu"),
@@ -81,6 +93,7 @@ export function SceneProgress({task, number, folded, onOpen, onCheck, onRetry}: 
     }}>
     <span>{summary}</span>
     <strong role="status" aria-atomic="true">{heading}</strong>
+    {checked && (status === "failed" || status === "lost" || (running && heading !== checked)) && <span>{checked}</span>}
     {running && <>
       <div className="scene-progress-track" aria-hidden="true">{steps.map((step,i)=>
         <i key={i} data-filled={i <= current}/>)}</div>

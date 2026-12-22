@@ -73,6 +73,32 @@ function stream(text, chunkSize=7) {
    assert.equal(cancellations,1);
    assert.ok(cleared>=3);
  } finally { global.setTimeout=realSetTimeout; global.clearTimeout=realClearTimeout; }
+ const update=(completed_excerpts,total_excerpts=23)=>({
+   type:'progress',stage:'screenplay_review_validation',status:'completed',completed_excerpts,total_excerpts
+ });
+ const stepsIn=[update(0),update(20),update(4),update(21,100),update('21'),update(-1),update(24),update(21.5),
+   {type:'progress',stage:'screenplay_review',status:'active'},update(23)];
+ const events=[];
+ global.fetch=async()=>stream([...stepsIn,{type:'result',project}].map(e=>JSON.stringify(e)).join('\n'));
+ await streamProjectOperation(project,'screenplay-reviews',e=>events.push(e));
+ assert.deepEqual(events.map(e=>e.completed_excerpts),[0,20,...Array(7).fill(undefined),23]);
+ const {SceneProgress,advanceSceneTask}=require(process.argv[2]+'/SceneProgress.js');
+ const {UiLanguageProvider}=require(process.argv[2]+'/UiLanguage.js');
+ const h=require('react').createElement;
+ const render=(task,folded=false,initial='vi')=>require('react-dom/server').renderToStaticMarkup(
+   h(UiLanguageProvider,{initial,enabled:true},h(SceneProgress,{task,folded,number:3})));
+ const first={tool:'feedback',stage:'submitted',input:{request_id:'one'},status:'running'};
+ const part=events.slice(0,-1).reduce(advanceSceneTask,first);
+ assert.match(render(part),/20\/23/);
+ assert.match(render(part,true),/20\/23/);
+ assert.doesNotMatch(render(first),/20\/23/);
+ assert.ok(render(part,true,'en').includes('Checked 20/23 excerpts'));
+ assert.ok(render({...part,status:'failed'}).includes('20/23'));
+ assert.ok(render(advanceSceneTask(first,{stage:'screenplay_review',status:'active'})).includes('Đang đọc Cảnh 3'));
+ const full=advanceSceneTask(part,events.at(-1));
+ assert.match(render(full),/Đang tổng hợp/);
+ assert.match(render(advanceSceneTask(full,{status:'active',stage:'screenplay_review_save'})),/Đang lưu góp ý/);
+ assert.doesNotMatch(render(full),/Xem góp ý/);
  const contextProject = { ...project, author_context: { idea: project.idea, constraints: [],
    clarifications: [{ question: 'Saved question', answer: 'Chưa quyết định', input_index: null }], pending_questions: [] },
    feedback_source: null };
