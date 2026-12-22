@@ -1,12 +1,15 @@
 import json
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from app.application.sqlite_storage import connect_private_sqlite
+
+if TYPE_CHECKING:
+    from app.application.stream_operations import StreamOperations
 
 
 class ProjectNotFound(Exception):
@@ -24,7 +27,7 @@ class ProjectStore:
         self.path = path
 
     @contextmanager
-    def _connect(self):
+    def _connect(self) -> Iterator[sqlite3.Connection]:
         connection = connect_private_sqlite(self.path)
         try:
             with connection:
@@ -68,7 +71,8 @@ class ProjectStore:
             ).fetchone()
         if row is None:
             raise ProjectNotFound
-        return json.loads(row[0])
+        project: dict[str, Any] = json.loads(row[0])
+        return project
 
     def is_owned_by(self, project_id: str, owner_uid: str) -> bool:
         with self._connect() as connection:
@@ -122,13 +126,22 @@ class ProjectStore:
         """Keep a late AI result without replacing edits saved while it was running."""
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            row = connection.execute("SELECT data FROM projects WHERE id = ?", (project_id,)).fetchone()
-            if row is None:
-                raise ProjectNotFound
-            project = json.loads(row[0])
-            change(project)
-            project["revision"] += 1
-            project["updated_at"] = datetime.now(UTC).isoformat()
-            connection.execute("UPDATE projects SET revision = ?, data = ? WHERE id = ?",
-                               (project["revision"], json.dumps(project, ensure_ascii=False), project_id))
+            return self._update_locked(connection, project_id, change)
+
+    def _update_locked(self, connection: sqlite3.Connection, project_id: str,
+                       change: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
+        row = connection.execute("SELECT data FROM projects WHERE id = ?", (project_id,)).fetchone()
+        if row is None:
+            raise ProjectNotFound
+        project: dict[str, Any] = json.loads(row[0])
+        change(project)
+        project["revision"] += 1
+        project["updated_at"] = datetime.now(UTC).isoformat()
+        connection.execute("UPDATE projects SET revision = ?, data = ? WHERE id = ?",
+                           (project["revision"], json.dumps(project, ensure_ascii=False), project_id))
         return project
+
+    def stream_operations(self, project_id: str, *, owner_uid: str | None) -> "StreamOperations":
+        from app.application.stream_operations import StreamOperations
+
+        return StreamOperations(self, project_id, owner_uid)
