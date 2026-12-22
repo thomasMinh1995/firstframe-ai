@@ -160,7 +160,10 @@ def _check_written(proposal, target, source, scene, language, position, *, addit
     warning = None
     if evidence is not None:
         stage = "screenplay_generation"
-        check_author_speech(evidence, proposal, position, scene.blocks, blocks, originals)
+        try:
+            check_author_speech(evidence, proposal, position, scene.blocks, blocks, originals)
+        except MalformedProviderResponseError as error:
+            raise IntentConflict(stage, "dialogue", position + 1, reason=str(error)) from error
         active = author_evidence.relevant(evidence, position, proposal.block_ids if scoped else ())
         if (not scoped and speech_mode(active, position, len(script.scenes) == 1) == "required"
                 and not any(b.kind == "dialogue" for b in blocks)):
@@ -358,9 +361,9 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
                 "selected_blocks": [b.model_dump(mode="json") for b in target.blocks if b.id in proposal.block_ids]} if scoped else {}),
             "author_intent": context.context.ai_context(),
         }, ensure_ascii=False, separators=(",", ":")), response_model=BlockRevisionResult if scoped else SceneWritingResult)
-    composed = not (turn or paced) and provider.metadata.model == 'qwen2.5:7b' and can_compose(proposal, language)
+    composed = not (turn or paced) and provider.metadata.model == 'qwen2.5:7b' and can_compose(proposal, language, joined=bool(profile))
     preserve_actions = (not (turn or paced) and not composed and preserve_continuation_actions(proposal, source, position, language)
-                        and can_compose(proposal, language, preserve_actions=True))
+                        and can_compose(proposal, language, preserve_actions=True, joined=bool(profile)))
     composed = composed or preserve_actions
     if composed:
         request, beats = composition_request(proposal, language, preserve_actions=preserve_actions, speech=speech)

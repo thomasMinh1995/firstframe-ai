@@ -75,21 +75,22 @@ class SceneComposition(BaseModel):
     dialogue: list[DialogueTurn]
 
 
-def cast_names(scenes):
+def cast_names(scenes, *, joined=False):
+    separator = r'(?i)[,;/\n]|\s+(?:và|va\u0300|and|&)\s+' if joined else r'[,;/\n]'
     names = {}
     for scene in scenes:
-        for name in re.split(r'[,;/\n]', scene.characters):
+        for name in re.split(separator, scene.characters):
             if name.strip():
                 names.setdefault(normalized(name), name.strip())
     return list(names.values())
 
 
-def per_scene_dialogue(proposal, reconciled=False):
+def per_scene_dialogue(proposal, reconciled=False, *, joined=False):
     """Bind two speakers only when the author explicitly requests that order per scene."""
     script = proposal.source_screenplay
     target = next(s for s in script.scenes if s.id == proposal.target_scene_id)
     source = next(s for s in script.source_outline.scenes if s.id == target.source_scene_id)
-    cast = cast_names(script.source_outline.scenes if reconciled else [source])
+    cast = cast_names(script.source_outline.scenes if reconciled else [source], joined=joined)
     if len(cast) != 2 or len(set(map(normalized, cast))) != 2:
         return []
     context = script.source_outline.source.context
@@ -266,7 +267,7 @@ def preserve_continuation_actions(proposal, source, index, language):
     )
 
 
-def can_compose(proposal, language=None, *, preserve_actions=False):
+def can_compose(proposal, language=None, *, preserve_actions=False, joined=False):
     if proposal.scope != 'scene':
         return False
     script = proposal.source_screenplay
@@ -294,7 +295,7 @@ def can_compose(proposal, language=None, *, preserve_actions=False):
     action = ' '.join(beats)
     if not action or not (VERB.search(normalized(action)) or VISIBLE.search(normalized(action))) or QUOTED.search(action):
         return False
-    pair = per_scene_dialogue(proposal, reconciled)
+    pair = per_scene_dialogue(proposal, reconciled, joined=joined)
     if pair and proposal.instructions.strip():
         return False  # A scene-specific refinement needs the full writer's scope handling.
     if pair:
@@ -464,12 +465,10 @@ def composition_request(proposal, language, *, preserve_actions=False, speech=No
     turn_type = list[DialogueTurn]
     turn_field = Field(max_length=0)
     optional_dialogue = False
-    pair = per_scene_dialogue(proposal, reconciled)
+    pair = per_scene_dialogue(proposal, reconciled, joined=bool(speech))
     if speech == "silent" and (pair or roles):
         raise SceneSourceConflict("Cảnh vừa yêu cầu thoại vừa cấm thoại. Hãy kiểm tra nguồn trước khi viết.")
-    speakers = pair or (cast_names([source]) if preserve_actions or speech else [])
-    if speech and not pair:
-        speakers = list(dict.fromkeys(n for name in speakers for n in re.split(r"(?i)\s+(?:và|va\u0300|and|&)\s+", name)))
+    speakers = pair or (cast_names([source], joined=bool(speech)) if preserve_actions or speech else [])
     voices = speaker_voices(proposal, speakers)
     addresses = speaker_addresses(proposal, speakers, voices, use_role_defaults=bool(pair)) if len(speakers) == 2 else {}
     trial = bilingual_ai_enabled()

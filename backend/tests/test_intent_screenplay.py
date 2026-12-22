@@ -13,7 +13,7 @@ from test_qwen_writing_profile import FLAG, LARGE, PARENT, fixtures
 from test_scene_development import Writer, basket
 from test_screenplay_composition import CompositionProvider
 from test_screenplay_writing import adopt, generate, writing  # noqa: F401
-from test_speech_scope import block, scenario
+from test_speech_scope import block, render, scenario
 
 from app.api.routes import draft_runs, projects
 from app.api.schemas.screenplays import SceneWritingResult
@@ -33,9 +33,10 @@ def brief(rule, lang="en", index=0, cast="Lin, Ari"):
                                           for a in actions]}, index)
 
 
-def enable(monkeypatch):
+def enable(monkeypatch, *providers):
     monkeypatch.setenv(PARENT, "true")
     monkeypatch.setenv(FLAG, "true")
+    fixtures(monkeypatch, providers)
 
 
 def wire(monkeypatch, turns, translations=()):
@@ -47,9 +48,8 @@ def wire(monkeypatch, turns, translations=()):
     def post(url, **options):
         data = options["json"]
         assert url.endswith("/api/chat") and data["model"] == LARGE
-        assert data["format"]["title"] == "QwenSceneComposition"
         source = json.loads(data["messages"][1]["content"])
-        assert "fixed_action_beats" in source
+        assert data["format"]["title"] == "QwenSceneComposition" and "fixed_action_beats" in source
         assert json.dumps(data["format"], ensure_ascii=False) in data["messages"][0]["content"]
         fields = data["format"]["properties"]
         sent.append((fields["dialogue"], source))
@@ -111,37 +111,44 @@ def test_7b_rejects_invalid_or_conflicting_requests_without_retry(monkeypatch, r
     assert len(sent) == (0 if rule == "No dialogue. Include dialogue." else 1)
 
 
-def test_7b_ordered_pair_is_still_bound(monkeypatch):
+@pytest.mark.parametrize("cast", ["Lin, Ari", "Lin và Ari", "Lin and Ari"])
+def test_7b_ordered_pair_is_still_bound(monkeypatch, cast):
     enable(monkeypatch)
     provider = CompositionProvider()
     provider.local_ollama, provider.local_model_digest = True, lambda: DIGESTS[LARGE]
-    p = brief("Each scene has two short dialogue lines. Lin first and Ari second.")
+    p = brief("Each scene has two short dialogue lines. Lin first and Ari second.", cast=cast)
     result = write_scene(p, provider)
     assert len(provider.requests) == 1 and result.parameters["dialogue_mode"] == "bounded-reactions-v1"
     assert [b.speaker for b in result.scene.blocks if b.kind == "dialogue"] == ["Lin", "Ari"]
 
 
+@pytest.mark.parametrize("cast", ["Lin và Ari", "Lin and Ari"])
+@pytest.mark.parametrize("line", [block(), block("Ari"), block("Lin", "Changed."), block("", "They wait.")])
+def test_joined_names_do_not_relax_the_locked_speaker(monkeypatch, cast, line):
+    p, provider = scenario(monkeypatch, 'Scene 1: Lin says exactly “Wait here.”')
+    for scene in p.source_screenplay.source_outline.scenes:
+        scene.characters = cast
+    render(p, provider, [line], ok=line == block())
+
+
 @pytest.mark.parametrize("large", [False, True])
 def test_ordinary_and_compact_writer_keep_author_rules_and_do_not_bind_ai_notes(monkeypatch, large):
-    rule = "Scene 1: Lin must not jump."
-    p, provider = scenario(monkeypatch, rule)
+    p, provider = scenario(monkeypatch, "Scene 1: Lin must not jump.")
     p.instructions = "AI feedback. No dialogue."
     if large:
         p.source_screenplay.source_outline.source.draft.sections[0].content = "Background. " * 760
     provider.output = SceneWritingResult(scene={"heading": "House", "blocks": [block()]})
     result = write_scene(p, provider, author_instructions="Keep the light.")
     request, = provider.requests
-    data = json.loads(request.input_text)
-    assert "Lin must not jump." in str(data["author_scene_requirements"])
-    assert "Keep the light." in str(data["author_scene_requirements"])
-    assert "AI feedback" not in str(data["author_scene_requirements"])
+    required = str(json.loads(request.input_text)["author_scene_requirements"])
+    assert "Lin must not jump." in required and "Keep the light." in required
+    assert "AI feedback" not in required
     assert result.parameters["context_compacted"] == large and result.evidence_warning == WARN
 
 
 def test_oversized_author_source_never_sends_and_duration_keeps_silence(monkeypatch):
-    enable(monkeypatch)
     p, provider = basket(index=0), Writer([""] * 3)
-    fixtures(monkeypatch, [provider])
+    enable(monkeypatch, provider)
     result = write_scene(p, provider)
     request, = provider.calls
     data = json.loads(request.input_text)
@@ -156,8 +163,7 @@ def test_oversized_author_source_never_sends_and_duration_keeps_silence(monkeypa
 @pytest.mark.parametrize("method", ["put", "apply", "stale", "outline", "new_id", "off"])
 def test_recheck_the_frozen_source_at_adoption_and_allow_manual_text(writing, monkeypatch, method):  # noqa: F811
     client, provider, p, _ = writing
-    enable(monkeypatch)
-    fixtures(monkeypatch, [provider])
+    enable(monkeypatch, provider)
     store = projects.get_project_store()
     url = "/api/projects/" + p["id"]
     raw = store.get(p["id"])
@@ -165,8 +171,7 @@ def test_recheck_the_frozen_source_at_adoption_and_allow_manual_text(writing, mo
     raw["screenplay"]["source_outline"]["source"]["context"].update(idea=OPEN, constraints=[], clarifications=[])
     store.save(raw, raw["revision"])
     provider.output = SceneWritingResult(scene={"heading": "Door", "blocks": [block("", "Mira looks up."), block()]})
-    ready = generate(client, client.get(url).json())[0]
-    assert ready.is_success
+    assert generate(client, client.get(url).json())[0].is_success
     raw = store.get(p["id"])
     if method in ("stale", "outline"):
         raw["screenplay" if method == "stale" else "scene_outline"]["version"] += 1
@@ -207,12 +212,10 @@ def test_draft_checks_on_continue_and_adoption_without_retry(drafting, monkeypat
         return StructuredResult(request.response_model(scenes=[{"title": "Home", "action": "Mira looks up."}]), "scenes")
 
     monkeypatch.setattr(providers[1], "request_structured", reply)
-    line = "Mira looks up." if adoption else BAD
-    providers[2].output = SceneWritingResult(scene={"heading": "House", "blocks": [block("", line)]})
+    providers[2].output = SceneWritingResult(scene={"heading": "House", "blocks": [block("", "Mira looks up." if adoption else BAD)]})
     rid = str(uuid4())
-    base = url + "/draft-runs"
-    run = base + "/" + rid
-    client.post(base, json={"revision": p["revision"], "request_id": rid})
+    run = f"{url}/draft-runs/{rid}"
+    client.post(url + "/draft-runs", json={"revision": p["revision"], "request_id": rid})
     old = client.get(run).json()
     client.post(run + "/continue", json={"candidate_revision": old["candidate_revision"], "answers": ["", ""]})
     stopped = client.get(run).json()
