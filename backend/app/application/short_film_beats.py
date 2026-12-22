@@ -16,7 +16,8 @@ from app.application.film_duration import film_duration
 from app.application.review_opposition import FINAL_QUOTE, contains, normalized
 from app.application.scene_count import NUMBER, WORDS
 from app.application.scene_development import (
-    DIRECTION, PERFORMANCE, opening_context, performance_details, performed_seconds, scene_pacing, timed_beats,
+    DIRECTION, PERFORMANCE, allows_extra_motion, gesture_key, opening_context, performance_details,
+    performed_seconds, scene_pacing, timed_beats,
 )
 from app.application.scene_dialogue import (
     WORK, agreement_before_moving, agreement_words, applies, in_sequence, observation_slot, quiet_scene,
@@ -89,6 +90,7 @@ class ShortFilmBeats:
     authored_speech: dict[int, WrittenDialogue]
     reported: dict[int, tuple[str, WrittenDialogue]]
     previous_actions: tuple[str, ...] = ()
+    prior_gestures: frozenset[str] = frozenset()
 
     def render(self, response, preserves_cut=None, performance=None, *, new_fields=None):
         source = json.loads(self.request.input_text)
@@ -134,6 +136,12 @@ class ShortFilmBeats:
         for beat in source.get("required_coordination_after_action", []):
             if {line["speaker"] for line in dialogue.get(beat, [])} != set(self.cast):
                 raise ValueError("Both characters must speak in the approved coordination beat.")
+        if not allows_extra_motion(source):
+            leads = [""] * len(beats)
+        elif self.prior_gestures:
+            addresses = source.get("speaker_addresses", {})
+            leads = [" ".join(s for s in sentences(text) if gesture_key(s, self.cast, addresses) not in self.prior_gestures)
+                     for text in leads]
         details = performance_details(source, leads, self.reserved_lines)
         if preserves_cut and any(details) and not preserves_cut(details):
             for i, detail in enumerate(details):
@@ -687,6 +695,9 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
         }, ensure_ascii=False, separators=(",", ":")),
         response_model=response_model,
     )
+    history = frozenset(gesture_key(s, cast, speech_context.get("speaker_addresses", {}))
+                        for scene in script.scenes[:position] for block in scene.blocks if block.kind == "action"
+                        for s in sentences(block.text))
     return ShortFilmBeats(request, actions, target.heading.strip() or source.title, closing, cast, used, seconds,
                           spoken_beats, quotes, authored_speech, reported,
-                          tuple(block.text for block in previous if block.kind == "action"))
+                          tuple(block.text for block in previous if block.kind == "action"), history)

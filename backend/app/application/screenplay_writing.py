@@ -19,6 +19,7 @@ from app.application.screenplay_context import (
     UNANSWERED_QUESTIONS_RULE, ScreenplayContextTooLarge, check_context_budget, request_context_size,
 )
 from app.application.scene_timing import seconds_for
+from app.application.scene_rehearsal import direct_performance, measured_range, scene_range
 from app.application.scene_sequence import outline_sequence_problem
 from app.application.film_duration import film_duration
 from app.application.progress import progress_step
@@ -287,6 +288,15 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
     compacted = False
     size, budget = request_context_size(request, provider)
     original_bytes = size
+    bounds = scene_range(script, position, duration) if paced and duration else None
+    timed = bounds and duration.maximum <= 180 and not trial
+    if timed and "details" not in request.response_model.model_fields:
+        request = direct_performance(request, paced, bounds, provider)
+        paced = replace(paced, request=request)
+        size, budget = request_context_size(request, provider)
+        compacted = size <= budget < original_bytes
+        if not compacted:
+            original_bytes = size
     if size > budget and paced:
         # Optional context and optional speech must not crowd out the approved scene.
         source_data = json.loads(request.input_text)
@@ -306,6 +316,8 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
             candidate = replace(candidate, request=_with_scene_requirements(candidate.request, requirements))
             if trial:
                 candidate = replace(candidate, request=_target_request(candidate.request, language, review_evidence))
+            if timed and use_names:
+                candidate = replace(candidate, request=direct_performance(candidate.request, candidate, bounds, provider))
             length, _ = request_context_size(candidate.request, provider)
             if length < size:
                 paced, request, size = candidate, candidate.request, length
@@ -365,6 +377,8 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
                 performance = {}
                 output = paced.render(result.output.model_dump(), preserves_cut, performance, new_fields=additions)
                 parameters["performance"] = performance
+                if bounds:
+                    parameters["scene_timing"] = measured_range(bounds, performance["estimated_seconds"])
             elif composed:
                 output = render_composition(request.response_model.model_validate(result.output.model_dump()), beats, language, json.loads(request.input_text))
             else:
