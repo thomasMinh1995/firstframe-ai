@@ -98,7 +98,7 @@ def polarity(key):
     return "forbidden" if NEGATIVE.search(key) else "affirmative"
 
 
-def _visible(key):
+def visible_action(key):
     """Describe explicit actions only. Exact details remain recoverable in the passage."""
     match = ACTION.match(key.rstrip(".!?;"))
     if not match or match["who"] in PRONOUN or match["who"].isdecimal():
@@ -108,7 +108,10 @@ def _visible(key):
     if count:
         prop = prop[: count.start()].strip()
     if verb in {"đưa", "trao"}:
-        prop, _, recipient = prop.partition(" cho ")
+        if lead := re.fullmatch(rf"cho ({NAME}) (.+)", prop):
+            recipient, prop = lead.groups()
+        else:
+            prop, _, recipient = prop.partition(" cho ")
     elif verb in {"gives", "give", "hand", "hands"}:
         if " to " in prop:
             prop, recipient = prop.split(" to ", 1)
@@ -202,7 +205,7 @@ def passages(ref, text, *, scene=None, blocks=(), prose=None, reference=False):
             uncertain,
             polarity(key),
             tuple(m[m.lastindex] for m in QUOTES.finditer(value)),
-            **({} if uncertain else _visible(key)),
+            **({} if uncertain else visible_action(key)),
         )
 
 

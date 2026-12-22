@@ -10,7 +10,7 @@ from app.api.schemas.projects import ScreenplayProposal
 from app.api.schemas.screenplays import SceneWritingResult, ScriptScene, BlockRevisionResult
 from app.api.schemas.provenance import TextProvenance
 from app.application.ai_provider import MalformedProviderResponseError, StructuredProvider, StructuredRequest
-from app.application import author_evidence, writing_profile
+from app.application import author_evidence, intent_events, writing_profile
 from app.application.bilingual_continuity import check_author_speech, validate_continuity
 from app.application.bilingual_story import target_code, writing_instructions
 from app.application.generated_language import QUOTES, bilingual_ai_enabled, check_generated
@@ -155,6 +155,12 @@ def _check_written(proposal, target, source, scene, language, position, *, addit
 
     if evidence is not None:
         check_author_speech(evidence, proposal, position, scene.blocks, blocks, originals)
+        audit = intent_events.evaluate(
+            evidence, intent_events.screenplay_evidence(script, position, scene),
+            changed={b.id for b in blocks},
+        )
+        if audit.conflict:
+            raise MalformedProviderResponseError("The visible action contradicts the author's choice.")
     validate_continuity(proposal, source, position, blocks, originals, texts, language, evidence=evidence)
     if additions is not None:
         fields = additions
