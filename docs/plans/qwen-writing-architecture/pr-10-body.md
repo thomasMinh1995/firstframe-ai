@@ -5,7 +5,7 @@ Closes #673
 [Kế hoạch](plan.md) · [Kiến trúc](kien-truc.md) · [Đánh giá G2](danh-gia-g2.md) · [Phiếu chấm](phieu-cham.md)
 
 `fix/bind-outline-to-intent` → `dev` · Sau khi squash PR 9 · Dự toán +319 / −59 = 378 dòng, gồm tài liệu và kiểm thử.
-Nền lập kế hoạch `070734c727a27c0e75b5e6f4e29cd813343707e6`. Nền thực hiện `3549973dfb9a6adcf6a65bfe312749d12458258b`.
+Nền lập kế hoạch `070734c727a27c0e75b5e6f4e29cd813343707e6`. Nền thực hiện `39af1495185b941336d2d0557008ace22bea29d7`.
 
 ## Phạm vi và điều kiện nhận
 
@@ -25,7 +25,7 @@ python -m pytest -q tests/test_intent_outline.py tests/test_scene_suggestions.py
 
 - RED dự kiến — Dùng khung cũ mâu thuẫn với ý tưởng, một lần chuyển vật bị tách thành hai, một cảnh cuối bị đưa lên trước hoặc đổi nguồn trong lúc nhận. Thử nhận bản đã sửa tay.
 - GREEN cần đạt — Không gọi từ nguồn sai đã biết. Trả đúng cảnh cần kiểm. Nhận bản AI nguyên trạng vẫn bị kiểm. Bảo toàn sửa tay, chuỗi hợp lệ và lịch sử. Cả danh sách và sửa cảnh đơn đều giữ giới hạn cảnh và số lượt.
-- Trên `3549973df`, RED 19 ca thất bại, 79 qua. GREEN 98/98 qua. Kiểm thêm 472 trường hợp từ cảnh 2 đến 60 qua cả hai hướng Việt–Anh. Chặn đủ 236 lần chuyển vật lặp và giữ 236 đối chứng. Khi phát lại với ngân sách một lượt, hệ thống chặn lần sửa tiếp theo. Sau #681, 153 ca kết hợp với kiểm thứ tự hành động đều qua.
-- Đã chạy mục 5 của [kế hoạch](plan.md) với SQLite, dataset và provider giả cách ly, dotenv tắt. Toàn backend 5.424 qua, 1 bỏ qua, 7 cảnh báo. Frontend qua typecheck, lint, 47 suite, build và diff. Browser qua 320/390/1440 px, bàn phím, focus, lưu chậm, tách ngôn ngữ và tắt bộ chọn.
+- Trên `39af14951`, RED 19 ca thất bại, 79 qua. GREEN 98/98 qua. Kiểm thêm 472 trường hợp từ cảnh 2 đến 60 qua cả hai hướng Việt–Anh. Chặn đủ 236 lần chuyển vật lặp và giữ 236 đối chứng. Khi phát lại với ngân sách một lượt, hệ thống chặn lần sửa tiếp theo. Sau #681 và #683, 177 ca kết hợp với kiểm thứ tự hành động và mốc cảnh đều qua.
+- Đã chạy mục 5 của [kế hoạch](plan.md) với SQLite, dataset và provider giả cách ly, dotenv tắt. Toàn backend 5.448 qua, 1 bỏ qua, 7 cảnh báo. Frontend qua typecheck, lint, 47 suite, build và diff. Browser qua 320/390/1440 px, bàn phím, focus, lưu chậm, tách ngôn ngữ và tắt bộ chọn.
 - Diff +468 / −17 = 485 dòng tính cả mẫu này. Đối chiếu lại trên GitHub trước squash.
 - SHA nhánh, review, CI và kết quả squash được ghi ở PR và bảng theo dõi sau khi GitHub cấp mã.
