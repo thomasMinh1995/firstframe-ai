@@ -106,3 +106,4 @@ PYTHON_DOTENV_DISABLED=1 python -B -m pytest -q tests/test_draft_writer_repair.p
 ## Trạng thái tích hợp
 
 - PR 1 · [#681](https://github.com/thomasMinh1995/firstframe-ai/pull/681) · bốn job CI đạt trên `a623c1e088e7517516070da82287b94de0bd6cce` · squash vào `dev` tại [`3549973`](https://github.com/thomasMinh1995/firstframe-ai/commit/3549973dfb9a6adcf6a65bfe312749d12458258b).
+- PR 2 · [#683](https://github.com/thomasMinh1995/firstframe-ai/pull/683) · bốn job CI đạt trên `2c03465672723fdf315b39b6e1cbbfd9ac48ef54` · squash vào `dev` tại [`39af149`](https://github.com/thomasMinh1995/firstframe-ai/commit/39af1495185b941336d2d0557008ace22bea29d7).
