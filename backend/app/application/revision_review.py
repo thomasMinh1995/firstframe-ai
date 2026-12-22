@@ -179,6 +179,20 @@ def _explicit_disclosure(choice: str, text: str) -> bool:
     return False
 
 
+NO_EDIT = "No suggestion was supplied. There is no proposed edit to compare."
+
+
+def derive_empty_advice(review):
+    """Keep the provider's object intact, including its original decision checks."""
+    if len(review.reviews) != 1 or review.reviews[0].suggestion.strip():
+        return review
+    checks = [
+        row.model_copy(update={"suggestion_comparison": "not_applicable", "suggestion_reason": NO_EDIT})
+        for row in review.decision_checks
+    ]
+    return review.model_copy(update={"decision_checks": checks})
+
+
 def validate_decision_checks(reviews: list[CardReview], checks: list[DecisionCheck], context: dict,
                              *, require_target_quote: bool = False) -> None:
     choices = {d["id"]: d["text"] for d in context["decisions"]}
