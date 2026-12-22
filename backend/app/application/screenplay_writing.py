@@ -80,7 +80,7 @@ def _scene_order_error(script, target, replacement=None):
             "action": action, "location": replacement.heading or sources[position].location,
         })
     return outline_sequence_problem(requirements, author_texts(context), sources, target=position + 1,
-                                    diagnose=replacement is not None)
+                                    diagnose=replacement is not None, blocks=replacement.blocks if replacement else ())
 
 
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/screenplay_scene_prompt.md"

@@ -112,22 +112,53 @@ def _missing_cue(order, following, preceding):
                          following)
 
 
+def _order_detail(observed):
+    # Only diagnose a single omission or adjacent inversion. Multiple plausible
+    # edits should not be presented as a definite correction.
+    expected = ["entry", "action", "after"]
+    for index, event in enumerate(expected):
+        if observed == expected[:index] + expected[index + 1:]:
+            return "missing_" + event
+    if observed == ["action", "entry", "after"]:
+        return "action_before_entry"
+    if observed == ["entry", "after", "action"]:
+        return "action_after_final"
+    return "order"
+
+
+def _block_number(order, blocks, detail):
+    target = {
+        "actor": "action", "quantity": "action", "location": "action",
+        "action_before_entry": "action", "action_after_final": "action",
+        "closing_cue": "after", "wrong_scene": "action",
+    }.get(detail)
+    if target:
+        hits = [i for i, block in enumerate(blocks, 1) if block.kind == "action"
+                for kind, _, _ in performances(order, block.text) if kind == target]
+        if len(hits) == 1:
+            return hits[0]
+    return None
+
+
 class SequenceViolation(ValueError):
     """Machine-readable decision for a generated scene, with the existing preview message."""
 
-    def __init__(self, code, message, requirement):
+    def __init__(self, code, message, requirement, detail, block_number):
         super().__init__(message)
         self.code = code
         self.requirement = requirement
+        self.detail = detail
+        self.block_number = block_number
 
 
-def sequence_problem(order, scene, text, cast, transition="", *, first_place="", diagnose=False):
+def sequence_problem(order, scene, text, cast, transition="", *, first_place="", diagnose=False, blocks=()):
     """Apply to the entire action track of a scene, including a merged partial rewrite."""
     if order is None:
         return
-    def violation(code, message):
+    def violation(code, message, detail=None):
         if diagnose:
-            raise SequenceViolation(code, message, order.source)
+            detail = detail or code
+            raise SequenceViolation(code, message, order.source, detail, _block_number(order, blocks, detail))
         return message
 
     events = list(performances(order, text))
@@ -162,12 +193,13 @@ def sequence_problem(order, scene, text, cast, transition="", *, first_place="",
         return violation("repeated_action", f"Cảnh {scene}. Không thực hiện lại hành động {order.verb} {order.object}.")
     if ("action" not in observed or "entry" not in observed or "after" not in observed
             or not observed.index("entry") < observed.index("action") < observed.index("after")):
-        return violation("order", f"Cảnh {scene}. Giữ đúng thứ tự hành động của tác giả. {order.source}.")
+        return violation("order", f"Cảnh {scene}. Giữ đúng thứ tự hành động của tác giả. {order.source}.",
+                         _order_detail(observed))
     if _missing_cue(order, following, preceding):
         return violation("closing_cue", f"Cảnh {scene}. Giữ mốc cuối tác giả đã chốt. {order.after}.")
 
 
-def outline_sequence_problem(requirements, sources, scenes, *, target=None, transitions=None, diagnose=False):
+def outline_sequence_problem(requirements, sources, scenes, *, target=None, transitions=None, diagnose=False, blocks=()):
     if not requirements.get("2") or not re.match(r"^(?:ở|trong|tại|ngoài) ", normalized(requirements["2"][0])):
         return
     order = author_order(requirements)
@@ -185,5 +217,5 @@ def outline_sequence_problem(requirements, sources, scenes, *, target=None, tran
                 return f"Cảnh {number}. Hãy giữ địa điểm tác giả chọn là {places[number]}."
         transition = (transitions or {}).get(scene.id, "")
         if problem := sequence_problem(order, number, scene.action, cast, transition, first_place=places.get(1),
-                                       diagnose=diagnose):
+                                       diagnose=diagnose, blocks=blocks):
             return problem
