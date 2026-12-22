@@ -57,3 +57,21 @@ Từ backend, chạy `python -B -m pytest -q tests/test_writer_replay_comparison
 ## Nhật ký
 
 - P0.1 bắt đầu từ `6d6f3157b302416c2657e5f4a6a31752f7895167`. Môi trường QA local độc lập. Đã xác minh đích project store và cấu hình các fixture tạm.
+
+## Kiểm thêm lời đếm nhịp khi hai người cùng giữ vật
+
+**Fix tiếp P0.2 [#658](https://github.com/thomasMinh1995/firstframe-ai/issues/658) từ đối chứng P0.5 [#661](https://github.com/thomasMinh1995/firstframe-ai/issues/661).** Hai PR ban đầu đã vào `dev`. Nền kiểm lần này là `cca162f1aa9076141d5874810c982bf1304f4df9`. [PR bổ sung](pr-6-body.md) dùng `fix/distinguish-counting-from-family-address` → `dev`, dự toán +145/−8 dòng.
+
+Ở cảnh cần trao đổi trước khi cùng nhấc vật, bộ kiểm xưng hô đọc “ba” trong “đếm một hai ba” như người bố. Câu mở biến mất, lượt xác nhận hợp lệ mất chỗ đứng và Writer từ chối cả cảnh. Giữ nguyên văn thoại, vai, thứ tự, trạng thái trước khi nhấc và điểm buông tay. Không thay prompt, schema, model, timeout hoặc quy tắc chấm.
+
+1. Từ `backend`, chạy `python -B -m pytest -q tests/test_scene_dialogue_timing.py -k counted` trên mã nền. Kỳ vọng đỏ khi cả hai câu đúng vị trí vẫn bị loại. Giữ ca âm cho đổi xưng hô, đảo lượt, sai thời điểm và chen lời sau mốc.
+2. Nhận đúng chuỗi đếm tường minh trong lúc kiểm vai. Chạy lại cùng lệnh. Hai câu phải đứng trước lần nhấc, giữ nguyên điểm cắt. Tên gọi sai ở cùng câu hoặc câu khác vẫn phải trượt.
+3. Phát lại ngoại tuyến đúng phản hồi đã đối chiếu trace. Đọc từng mốc trước và sau lọc bằng metric v1, tách trường hợp không có đầu ra. Kiểm lại 13 cảnh nối và dẫn chứng PDF cũ. Những lần gọi lỗi không có điểm nội dung. Giữ riêng chứng từ và hai ca kín.
+4. Kiểm SQLite tạm, tắt dotenv, chạy backend, frontend, trình duyệt 320/390, rà diff và CI. Chỉ mở PR nháp. Không tự merge, không đổi billing.
+
+### Kết quả kiểm riêng lời đếm
+
+- Trên `cca162f`, 5/18 ca mới trượt. Cả ba cách viết lời đếm đều làm mất cặp thoại, hai phép kiểm trực tiếp báo nhầm vai. Sau sửa, 18/18 đạt. Giữ các phản ví dụ về cách gọi, thứ tự và vị trí lời. 444 kiểm thử liên quan đạt.
+- Phát lại nguyên phản hồi Flash đã đối chiếu Langfuse. Hai câu được giữ trước khi nhấc, cả hai buông tay là khối cuối. [Phiếu tóm tắt](results.md#kiểm-hồi-quy-sau-khi-các-pr-vào-dev) tách kết quả mốc khỏi thiếu thời lượng. Dữ liệu riêng gồm dẫn chứng theo khối, trạng thái Writer, hash và biên nhận.
+- Backend có 5.590 ca đạt, một ca lịch sử bỏ qua, bảy cảnh báo Pydantic. Frontend đạt typecheck, lint, 49 bộ kiểm thử và build. Trình duyệt qua 56/56 ca ở 320 và 390 px. Không thay giao diện. Dùng SQLite mới và tắt tự nạp dotenv.
+- Kiểm bản sửa trên cả 13 cảnh nối, 14 phản hồi cũ và các PDF đã có. Giữ nguyên kết quả trước đó. Không dùng thêm lượt Gemini khi phát lại.

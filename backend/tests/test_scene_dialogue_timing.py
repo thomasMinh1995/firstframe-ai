@@ -5,6 +5,7 @@ import pytest
 from app.application.ai_provider import MalformedProviderResponseError
 from app.application.screenplay_composition import SceneSourceConflict
 from app.application.outline_cuts import outline_cut_problem
+from app.application.scene_dialogue import wrong_voice
 from app.application.screenplay_writing import write_scene
 from test_scene_development import BEFORE, END, Writer, basket
 
@@ -242,3 +243,52 @@ def test_pronoun_in_the_previous_solo_cut_preserves_the_listener():
     lines = [(1, "Lan", "Mẹ, chờ con đếm nhé."), (1, "Bà Tâm", "Ừ, mẹ đợi.")]
     blocks, _, _ = deliver(p, lines)
     assert spoken(blocks) == [line[1:] for line in lines]
+
+
+def counted_lift():
+    proposal = scene("Cảnh hai, hai mẹ con nói một lượt ngắn để thống nhất cách giữ "
+                     "hoặc thời điểm nhấc trước khi chuyển khung.")
+    proposal.source_screenplay.source_outline.scenes[-1].action = (
+        "Bà Tâm đến cạnh Lan. Bà Tâm giữ một đầu khung. Hai người nhấc khung đan. Bà Tâm buông tay.")
+    return proposal
+
+
+@pytest.mark.parametrize("count", ["một hai ba", "một, hai, ba", "một,hai,ba"])
+def test_counted_lift_preserves_the_exchange_and_cut(count):
+    offer = f"Mẹ giữ bên kia nhé, con đếm {count} rồi mình cùng nâng."
+    pair = [(2, "Lan", offer), (2, "Bà Tâm", "Được, con đếm đi rồi mẹ nhấc cùng con.")]
+    blocks, data, _ = deliver(counted_lift(), pair)
+    assert data["required_coordination_after_action"] == [2]
+    assert spoken(blocks) == [t[1:] for t in pair]
+    assert [b.kind for b in blocks] == ["action", "action", "dialogue", "dialogue", "action", "action"]
+    assert blocks[1].text.endswith("Bà Tâm giữ một đầu khung.")
+    assert blocks[4].text.endswith("Hai người nhấc khung đan.")
+    assert blocks[-1].text.endswith("Bà Tâm buông tay.")
+
+
+@pytest.mark.parametrize("mode", ["reverse", "early", "late", "after_cut", "wrong_addressee", "wrong_reply"])
+def test_counted_lift_still_requires_both_roles_before_the_move(mode):
+    slot = {"early": 1, "late": 3, "after_cut": 4}.get(mode, 2)
+    parent = "Ba" if mode == "wrong_addressee" else "Mẹ"
+    reply = "ba" if mode == "wrong_reply" else "mẹ"
+    pair = [(slot, "Lan", f"{parent} giữ bên kia nhé, con đếm một hai ba rồi mình cùng nâng."),
+            (slot, "Bà Tâm", f"Được, con đếm đi rồi {reply} nhấc cùng con.")]
+    if mode == "reverse":
+        pair.reverse()
+    with pytest.raises(MalformedProviderResponseError):
+        deliver(counted_lift(), pair)
+
+
+@pytest.mark.parametrize("words,wrong", [
+    ("Bố chờ con đếm một hai ba rồi mình cùng nâng.", False),
+    ("Để con đếm một, hai, ba.", False),
+    ("Con đếm đến ba rồi mình nhấc nhé.", False),
+    ("Ba ơi, con đếm một hai ba rồi mình nhấc.", True),
+    ("Đếm một hai ba rồi ba nhấc nhé.", True),
+    ("Con đếm một hai, ba nhấc nhé.", True),
+    ("Con đếm một, hai, ba ơi.", True),
+    ("Con đếm một hai ba, để mẹ nhấc.", True),
+    ("Để ba đếm một hai ba.", True),
+])
+def test_counted_three_is_not_a_change_of_address(words, wrong):
+    assert wrong_voice(words, "con", "bố") is wrong
