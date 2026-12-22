@@ -302,9 +302,13 @@ const cases = [
     assert.ok(await field.evaluate(el => document.activeElement === el && el.selectionStart === 1));
     await field.press('Escape');
     await wait(list);
+    const saved = page.waitForResponse(r => r.request().method() === 'PUT' && r.url().endsWith('/api/projects/'+project.id)
+      && r.request().postDataJSON().screenplay?.scenes[0]?.blocks.length === 3);
     await button(area, 'Thêm lời thoại').press('Enter');
     await page.waitForFunction(() => document.activeElement?.dataset.scriptField === 'speaker');
     assert.equal(await area.locator('.continuous-block').count(), 3);
+    assert.ok((await saved).ok());
+    await page.locator('#save-status').filter({hasText:/^Đã lưu$/}).waitFor();
     await button(area, 'Hoàn tác thao tác đoạn').click();
     assert.equal(await area.locator('.continuous-block').count(), 2);
     await button(area, 'Làm lại thao tác đoạn').click();

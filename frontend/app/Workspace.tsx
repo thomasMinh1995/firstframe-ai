@@ -1,4 +1,5 @@
 "use client";
+import {WritingNotice} from "./WritingNotice";
 import { libraryCopy } from "./libraryCopy";
 import { operationCopy } from "./operationCopy";
 import { feedbackCopy } from "./feedbackCopy";
@@ -617,8 +618,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             setOperationFailed(true);
             // The reader already explains the saved result. Reuse the progress row for its alert.
             if (receivedCheckpoint && generation.critic_status === "failed") return;
-            if (generation.critic_error_code === "unsafe_suggestion") {
-              setError(new UiError(generation.critic_error_code, {code: generation.critic_error_code}));
+            if (generation.critic_error_code === "unsafe_suggestion" || generation.critic_error_code === "generated_language_mismatch") {
+              setError(new UiError(generation.critic_error_code, {code: generation.critic_error_code, planReview:true}));
               return;
             }
             setError(generation.applied_revision === null
@@ -759,6 +760,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             <summary>{generation.draft.title} · {generation.applied_revision === null ? planText("Bản đề xuất") : planText("Đã dùng làm bản nháp")}
               {generation.critic_status === "pending" ? (" " + planText("· Đang góp ý"))
                 : generation.critic_status !== "reviewed" || !generation.feedback_source ? (" " + planText("· Chưa có góp ý hợp lệ")) : (" " + planText("· Có góp ý riêng"))}</summary>
+            <WritingNotice source={generation} stage="planning" />
             <p className="storage-note preserve-lines">{planText("Lượt tạo")} {generation.id} {planText("· nguồn revision")} {generation.source_revision}.
               {generation.applied_revision !== null && (" " + planText("Đã nhận tại revision {0}. Bản đang viết có thể đã được sửa hoặc review sau đó.", generation.applied_revision))}</p>
             {generation.critic_status === "pending" ? <>
@@ -773,7 +775,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                 }, true, {readOnly: true});
               }}>{planText("Cập nhật góp ý đã lưu")}</button>
             </> : (generation.critic_status !== "reviewed" || !generation.feedback_source) && <p className="form-message">
-              {generation.critic_error_code === "unsafe_suggestion" ? problemText({code: generation.critic_error_code}, language)
+              {generation.critic_error_code === "unsafe_suggestion" || generation.critic_error_code === "generated_language_mismatch" ? problemText({code: generation.critic_error_code, planReview:true}, language)
                 : planText("Bản phác thảo đã được giữ; lượt tạo này chưa có góp ý hợp lệ. Bạn có thể dùng bản này, tự sửa và nhận phản hồi riêng mà không cần tạo lại.")}</p>}
             {!project.draft && generation.applied_revision === null ? <PlanSourceChoices context={generation.context} />
               : <details className="feedback-context">
@@ -882,6 +884,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       ? operationTiming.finishedAt === null ? "Working…" : operationFailed ? "See the error and saved work" : "See the last operation"
       : operationTiming.finishedAt === null ? "Đang xử lý…" : operationFailed ? "Xem lỗi và phần đã giữ" : "Xem tiến trình lần vừa hoàn tất"}</summary>
     <OperationProgress steps={steps} failed={operationFailed}
+      rejectionShown={failure instanceof UiError && ["author_intent_conflict","generated_language_mismatch","unsafe_suggestion"].includes(failure.problem.code)}
       timing={operationTiming} dirty={dirty} language={language} reading={!!visiblePlanReading} />
   </details>;
 
@@ -985,6 +988,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               onClick={() => openWorkspaceTarget("workspace-operation")}>{en ? "View progress" : "Xem tiến độ"}</button>
           </div>}
           {error && error !== saveError && <p id="workspace-error" tabIndex={-1} className="error" role="alert">{displayError}</p>}
+          {failure instanceof UiError && failure.problem.code === "author_intent_conflict" &&
+            <button type="button" className="secondary" onClick={() => openWorkspaceTarget("idea")}>{operationText("Đối chiếu chất liệu")}</button>}
           {error && languageSelectionRequired && <button type="button" className="secondary"
             onClick={() => openWorkspaceTarget("response-language")}>{showLanguages && !en ? "Chọn ngôn ngữ sáng tác" : briefText("Chọn ngôn ngữ đầu ra")}</button>}
         </div>
@@ -1047,6 +1052,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               briefText("{0}/{1} câu đã trả lời · Mở để xem hoặc sửa", project.analysis.missing_information.filter((_, i) => project.answers[i]?.trim()).length, project.analysis.missing_information.length)}>
             <div>
             {targetHint("project")}
+            <WritingNotice source={project.analysis} stage="reasoning" />
             <ClarificationConversation key={`${project.id}:${project.analysis.artifact_id}`}
               aiSuggestions={project.analysis.ai_suggestions ?? []}
               onEditBrief={() => { const input=document.getElementById("idea"); revealWorkspaceTarget(input); input?.focus(); input?.scrollIntoView({block:"center"}); }}
