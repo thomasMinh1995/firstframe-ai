@@ -32,3 +32,21 @@ def connect_private_sqlite(path: Path) -> sqlite3.Connection:
             with suppress(FileNotFoundError):
                 _restrict_file(path.with_name(path.name + suffix))
     return sqlite3.connect(path, timeout=10)
+
+
+def ensure_stream_operations(db: sqlite3.Connection) -> None:
+    """Run inside the project write transaction, including on existing databases."""
+    db.execute("""CREATE TABLE IF NOT EXISTS stream_operations (
+        project_id TEXT NOT NULL, request_id TEXT NOT NULL,
+        kind TEXT NOT NULL, source_revision INTEGER NOT NULL, fingerprint TEXT NOT NULL,
+        status TEXT NOT NULL, worker TEXT, expires REAL,
+        progress INTEGER NOT NULL DEFAULT 0, result_id TEXT, finished REAL,
+        PRIMARY KEY (project_id, request_id)
+    )""")
+    db.execute("""CREATE INDEX IF NOT EXISTS stream_expiry ON stream_operations(project_id, expires)
+                  WHERE expires IS NOT NULL""")
+    db.execute("""CREATE INDEX IF NOT EXISTS stream_retention ON stream_operations(project_id, finished)
+                  WHERE finished IS NOT NULL""")
+    # Legacy connections do not necessarily enable SQLite foreign key enforcement.
+    db.execute("""CREATE TRIGGER IF NOT EXISTS delete_stream_operations AFTER DELETE ON projects
+                  BEGIN DELETE FROM stream_operations WHERE project_id=OLD.id; END""")

@@ -1,0 +1,147 @@
+"""Short SQLite transactions for one project's streaming requests. Never run a provider inside one."""
+
+import json
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from hashlib import sha256
+from sqlite3 import Connection
+from time import time as now
+from typing import Any
+from uuid import uuid4
+
+from app.application.project_store import ProjectConflict, ProjectNotFound, ProjectStore
+from app.application.sqlite_storage import ensure_stream_operations
+
+# Wall-clock leases survive restarts. Reviews have a 60 s budget, writing can take 180 s per call.
+LEASE_SECONDS = {
+    "screenplay-reviews": 90, "screenplay-proposals": 240,
+    "analyze": 240, "clarify": 240, "plan": 600, "review": 240, "scene-suggestions": 240,
+    "scene-sketches": 600, "screenplay-sketches": 600,
+}
+RETAIN_SECONDS = 7 * 86400
+
+
+@dataclass(frozen=True)
+class Operation:
+    kind: str
+    source_revision: int
+    status: str
+    progress: int
+    result_id: str | None
+    worker: str | None = field(default=None, repr=False)  # Only on the winning claim.
+
+
+class StreamOperations:
+    def __init__(self, store: ProjectStore, project_id: str, owner_uid: str | None):
+        self.store = store
+        self.project_id = project_id
+        self.owner_uid = owner_uid
+
+    @contextmanager
+    def _transaction(self) -> Iterator[tuple[Connection, float, int]]:
+        with self.store._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            project = db.execute("SELECT revision FROM projects WHERE id=? AND owner_uid IS ?",
+                                 (self.project_id, self.owner_uid)).fetchone()
+            if not project:
+                raise ProjectNotFound
+            ensure_stream_operations(db)
+            timestamp = now()
+            # Expiry revokes the worker. Only reconciliation can close an ambiguous request.
+            db.execute("""UPDATE stream_operations SET status='interrupted', worker=NULL, expires=NULL
+                          WHERE project_id=? AND expires<=?""", (self.project_id, timestamp))
+            # Keep the request fingerprint and outcome as a replay barrier until project deletion.
+            db.execute("""UPDATE stream_operations SET result_id=NULL, progress=0, finished=NULL
+                          WHERE project_id=? AND finished<=?""", (self.project_id, timestamp - RETAIN_SECONDS))
+            yield db, timestamp, project[0]
+
+    def _read(self, db: Connection, request_id: str, *, worker: str | None = None) -> Operation:
+        row = db.execute("""SELECT kind, source_revision, status, progress, result_id FROM stream_operations
+                            WHERE project_id=? AND request_id=?""", (self.project_id, request_id)).fetchone()
+        if not row:
+            raise ProjectNotFound
+        return Operation(row[0], row[1], row[2], row[3], row[4], worker)
+
+    def claim(self, request_id: str, *, kind: str, revision: int,
+              target: dict[str, Any], inputs: dict[str, Any]) -> Operation:
+        if kind not in LEASE_SECONDS or not request_id.strip() or type(revision) is not int:
+            raise ValueError("Invalid operation")
+        encoded = json.dumps([kind, revision, target, inputs], sort_keys=True, separators=(",", ":"), allow_nan=False)
+        fingerprint = sha256(encoded.encode()).hexdigest()
+        with self._transaction() as (db, timestamp, current):
+            key = self.project_id, request_id
+            existing = db.execute("SELECT fingerprint FROM stream_operations WHERE project_id=? AND request_id=?",
+                                  key).fetchone()
+            if existing:
+                if existing[0] != fingerprint:
+                    raise ProjectConflict
+                return self._read(db, request_id)
+            if current != revision:
+                raise ProjectConflict
+            worker = str(uuid4())
+            db.execute("""INSERT INTO stream_operations
+                          (project_id, request_id, kind, source_revision, fingerprint, status, worker, expires)
+                          VALUES (?,?,?,?,?,'running',?,?)""",
+                       (*key, kind, revision, fingerprint, worker, timestamp + LEASE_SECONDS[kind]))
+            return self._read(db, request_id, worker=worker)
+
+    def get(self, request_id: str) -> Operation:
+        with self._transaction() as (db, _, _):
+            return self._read(db, request_id)
+
+    def progress(self, request_id: str, worker: str, completed: int) -> Operation:
+        if type(completed) is not int or completed < 0:
+            raise ValueError("Invalid progress")
+        with self._transaction() as (db, timestamp, _):
+            op = self._read(db, request_id)
+            updated = db.execute("""UPDATE stream_operations SET progress=?, expires=?
+                                    WHERE project_id=? AND request_id=? AND worker=?
+                                    AND status='running' AND progress<=?""",
+                                 (completed, timestamp + LEASE_SECONDS[op.kind], self.project_id, request_id,
+                                  worker, completed))
+            if updated.rowcount != 1:
+                raise ProjectConflict
+            return self._read(db, request_id)
+
+    def request_cancel(self, request_id: str) -> Operation:
+        with self._transaction() as (db, _, _):
+            db.execute("""UPDATE stream_operations SET status='cancel_requested'
+                          WHERE project_id=? AND request_id=? AND status='running'""", (self.project_id, request_id))
+            return self._read(db, request_id)
+
+    def _close(self, db: Connection, timestamp: float, request_id: str, status: str,
+               result_id: str | None, *, expected: str, worker: str | None = None) -> Operation:
+        if status not in ("completed", "failed", "cancelled"):
+            raise ValueError("Invalid terminal state")
+        updated = db.execute("""UPDATE stream_operations
+                                SET status=?, result_id=?, finished=?, worker=NULL, expires=NULL
+                                WHERE project_id=? AND request_id=? AND status=? AND worker IS ?""",
+                             (status, result_id, timestamp, self.project_id, request_id, expected, worker))
+        if updated.rowcount != 1:
+            raise ProjectConflict
+        return self._read(db, request_id)
+
+    def finish(self, request_id: str, worker: str, status: str, *, result_id: str | None = None,
+               change: Callable[[dict[str, Any]], None] | None = None) -> Operation:
+        """Commit a verified result and the terminal marker together, or roll back both."""
+        with self._transaction() as (db, timestamp, revision):
+            required = "cancel_requested" if status == "cancelled" else "running"
+            closed = self._close(db, timestamp, request_id, status, result_id, expected=required, worker=worker)
+            if change is not None:
+                if status != "completed" or revision != closed.source_revision:
+                    raise ProjectConflict
+                self.store._update_locked(db, self.project_id, change)
+            return closed
+
+    def reconcile(self, request_id: str, lookup: Callable[[dict[str, Any]], tuple[str, str | None] | None]) -> Operation:
+        """Look for durable evidence in this project's snapshot. None means still unknown."""
+        with self._transaction() as (db, timestamp, _):
+            op = self._read(db, request_id)
+            if op.status != "interrupted":
+                return op
+            data = db.execute("SELECT data FROM projects WHERE id=?", (self.project_id,)).fetchone()[0]
+            verdict = lookup(json.loads(data))
+            if verdict is None:
+                return op
+            return self._close(db, timestamp, request_id, *verdict, expected="interrupted")
