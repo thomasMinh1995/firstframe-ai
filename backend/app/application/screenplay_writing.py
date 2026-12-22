@@ -14,6 +14,7 @@ from app.application.bilingual_continuity import validate_continuity
 from app.application.bilingual_story import target_code, writing_instructions
 from app.application.generated_language import QUOTES, bilingual_ai_enabled, check_generated
 from app.application.language import resolve_response_language
+from app.application.opening_activity import opening_problem
 from app.application.screenplay_context import (
     UNANSWERED_QUESTIONS_RULE, ScreenplayContextTooLarge, check_context_budget, request_context_size,
 )
@@ -57,6 +58,13 @@ def _scene_order_error(script, target, replacement=None):
     context = outline.source.context
     requirements = scene_requirements(context, prose_only=True)
     if not requirements:
+        if outline.scenes and outline.scenes[0].id == target.source_scene_id:
+            first = outline.scenes[0]
+            if replacement is not None:
+                blocks = replacement.blocks
+                text = blocks[0].text if blocks and blocks[0].kind == "action" else ""
+                first = first.model_copy(update={"action": text})
+            return opening_problem(context, scene_requirements(context), first)
         return
     sources = list(outline.scenes)
     position = next(i for i, s in enumerate(sources) if s.id == target.source_scene_id)
