@@ -112,17 +112,31 @@ def _missing_cue(order, following, preceding):
                          following)
 
 
-def sequence_problem(order, scene, text, cast, transition="", *, first_place=""):
+class SequenceViolation(ValueError):
+    """Machine-readable decision for a generated scene, with the existing preview message."""
+
+    def __init__(self, code, message, requirement):
+        super().__init__(message)
+        self.code = code
+        self.requirement = requirement
+
+
+def sequence_problem(order, scene, text, cast, transition="", *, first_place="", diagnose=False):
     """Apply to the entire action track of a scene, including a merged partial rewrite."""
     if order is None:
         return
+    def violation(code, message):
+        if diagnose:
+            raise SequenceViolation(code, message, order.source)
+        return message
+
     events = list(performances(order, text))
     link = [m for kind, _, m in performances(order, transition) if kind == "action"]
     if not events and not link and classify(unquoted(text)) == "en":
         return  # Translation is checked by the language and continuity contracts.
     if scene != order.scene:
         if link or any(kind == "action" for kind, _, _ in events):
-            return f"Cảnh {scene}. Dành hành động {order.verb} {order.object} cho cảnh {order.scene}."
+            return violation("wrong_scene", f"Cảnh {scene}. Dành hành động {order.verb} {order.object} cho cảnh {order.scene}.")
         return
     performs = _actor_matcher(order.actor, cast)
     observed = []
@@ -131,13 +145,13 @@ def sequence_problem(order, scene, text, cast, transition="", *, first_place="")
     for kind, prefix, match in events:
         if kind == "action":
             if not performs(prefix):
-                return f"Cảnh {scene}. Giữ đúng người thực hiện là {order.actor}."
+                return violation("actor", f"Cảnh {scene}. Giữ đúng người thực hiện là {order.actor}.")
             start = track.find(match.string) + match.start()
             following = track[start + len(match[0]):]
             if first_place and re.match(rf" (?:ngay )?(?:ở|tại|trong) {re.escape(first_place)}\b", following):
-                return f"Cảnh {scene}. Hành động này cần diễn ra sau khi rời địa điểm của cảnh đầu."
+                return violation("location", f"Cảnh {scene}. Hành động này cần diễn ra sau khi rời địa điểm của cảnh đầu.")
             if _wrong_quantity(order, match, track[:start], performs, cast):
-                return f"Cảnh {scene}. Giữ đúng số lượng trong hành động {order.verb} {order.object}."
+                return violation("quantity", f"Cảnh {scene}. Giữ đúng số lượng trong hành động {order.verb} {order.object}.")
         if performs(prefix):
             if kind == "after" and "after" not in observed:
                 start = track.find(match.string) + match.start()
@@ -145,15 +159,15 @@ def sequence_problem(order, scene, text, cast, transition="", *, first_place="")
                 following = track[start + len(match[0]):]
             observed.append(kind)
     if observed.count("action") > 1 or (link and REPEAT.search(normalized(transition))):
-        return f"Cảnh {scene}. Không thực hiện lại hành động {order.verb} {order.object}."
+        return violation("repeated_action", f"Cảnh {scene}. Không thực hiện lại hành động {order.verb} {order.object}.")
     if ("action" not in observed or "entry" not in observed or "after" not in observed
             or not observed.index("entry") < observed.index("action") < observed.index("after")):
-        return f"Cảnh {scene}. Giữ đúng thứ tự hành động của tác giả. {order.source}."
+        return violation("order", f"Cảnh {scene}. Giữ đúng thứ tự hành động của tác giả. {order.source}.")
     if _missing_cue(order, following, preceding):
-        return f"Cảnh {scene}. Giữ mốc cuối tác giả đã chốt. {order.after}."
+        return violation("closing_cue", f"Cảnh {scene}. Giữ mốc cuối tác giả đã chốt. {order.after}.")
 
 
-def outline_sequence_problem(requirements, sources, scenes, *, target=None, transitions=None):
+def outline_sequence_problem(requirements, sources, scenes, *, target=None, transitions=None, diagnose=False):
     if not requirements.get("2") or not re.match(r"^(?:ở|trong|tại|ngoài) ", normalized(requirements["2"][0])):
         return
     order = author_order(requirements)
@@ -170,5 +184,6 @@ def outline_sequence_problem(requirements, sources, scenes, *, target=None, tran
             if places[number] not in location and re.search(rf"\b{re.escape(places[3 - number])}\b", location):
                 return f"Cảnh {number}. Hãy giữ địa điểm tác giả chọn là {places[number]}."
         transition = (transitions or {}).get(scene.id, "")
-        if problem := sequence_problem(order, number, scene.action, cast, transition, first_place=places.get(1)):
+        if problem := sequence_problem(order, number, scene.action, cast, transition, first_place=places.get(1),
+                                       diagnose=diagnose):
             return problem
