@@ -22,7 +22,7 @@ from app.application.draft_run_store import DraftRunStore
 BAD = [DONE[0], DONE[1], DONE[2], "Ba ngồi bên con. Ánh sáng máy chiếu soi gương mặt hai người."]
 
 
-def setup_run(drafting, monkeypatch, *, limit=16, hook=None, repeat=False, early=False):
+def setup_run(drafting, monkeypatch, *, limit=16, hook=None, repeat=False, early=False, initial=None):
     client, providers = drafting
     url, project = cinema_brief(client)
     key = str(uuid4())
@@ -48,7 +48,7 @@ def setup_run(drafting, monkeypatch, *, limit=16, hook=None, repeat=False, early
         repair = data.get("scene_repair")
         if hook:
             hook(client, url, run, repair)
-        return StructuredResult(output(DONE if repair and not repeat else BAD, "Khán phòng"), "writer")
+        return StructuredResult(output(DONE if repair and not repeat else (initial or BAD), "Khán phòng"), "writer")
 
     monkeypatch.setattr(providers[1], "request_structured", outline)
     monkeypatch.setattr(writer, "request_structured", generate)
@@ -197,3 +197,15 @@ def test_only_one_continue_can_claim_the_repair(drafting, monkeypatch):
     client, run, calls = setup_run(drafting, monkeypatch, hook=hook)
     assert resume(client, run).is_success
     assert conflicts == [409] and len(calls) == 3 and snapshot(client, run)[1] == DONE
+
+
+@pytest.mark.parametrize("cue", [
+    "Màn hình lớn phía trước bừng sáng.",
+    "Màn ảnh rộng bắt đầu sáng lên.",
+])
+def test_screen_light_without_repair(drafting, monkeypatch, cue):
+    lines = DONE[:-1] + ["Ba ngồi bên con.", cue]
+    client, run, calls = setup_run(drafting, monkeypatch, initial=lines)
+    assert resume(client, run).is_success
+    assert snapshot(client, run)[1] == lines
+    assert len(calls) == 2
