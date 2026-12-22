@@ -1,6 +1,7 @@
 import json
+from collections.abc import Generator
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Any, Protocol, runtime_checkable
 
 from pydantic import BaseModel
 
@@ -80,7 +81,22 @@ class StructuredProvider(Protocol):
     def request_structured(self, request: StructuredRequest) -> StructuredResult: ...
 
 
-def response_schema(request: StructuredRequest, provider: str) -> dict:
+@dataclass(frozen=True, repr=False)
+class ContentDelta:
+    """Answer text for an internal parser. Never include reasoning or protocol fields."""
+    text: str
+
+
+@runtime_checkable
+class StructuredStreamProvider(StructuredProvider, Protocol):
+    def supports_stream(self, request: StructuredRequest) -> bool: ...
+
+    def stream_structured(self, request: StructuredRequest) -> Generator[ContentDelta, None, StructuredResult]:
+        """Yield answer fragments, return the validated result once, and honor the request timeout."""
+        ...
+
+
+def response_schema(request: StructuredRequest, provider: str) -> dict[str, Any]:
     schema = request.response_model.model_json_schema()
     if provider == "gemini" and request.stage == "screenplay_generation":
         # Gemini expands the action/dialogue union up to maxItems and rejects

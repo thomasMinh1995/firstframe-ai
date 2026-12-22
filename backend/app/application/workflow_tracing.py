@@ -15,13 +15,16 @@ from uuid import uuid4
 from pydantic_core import to_json
 
 from app.application.ai_provider import (
-    MalformedProviderResponseError, ProviderError, ProviderUnavailableError,
+    MalformedProviderResponseError,
+    ProviderError,
+    ProviderUnavailableError,
     response_schema,
     strict_json_instructions,
 )
 from app.application.film_duration import target_for
 from app.application.generated_language import GeneratedLanguageMismatch, writing_check
 from app.application.scene_timing import seconds_for
+from app.application.stream_control import StreamCall, StreamLayer
 from app.application.stream_operations import CancellationRequested
 from app.application.trace_policy import allowed_endpoint, export_fields, exporter, workflow_enabled
 from app.runtime import profile, release
@@ -295,7 +298,7 @@ def trace_plan_request(plan, *, prepare=None):
     return traced
 
 
-class TracedStoryProvider:
+class TracedStoryProvider(StreamLayer):
     def __init__(self, provider, scene=None):
         self.provider = provider
         self.scene = scene
@@ -304,9 +307,9 @@ class TracedStoryProvider:
     def metadata(self):
         return self.provider.metadata
 
-    def request_structured(self, request):
+    def request_structured(self, request, *, stream: StreamCall | None = None):
         try:
-            return self._request(request)
+            return self._request(request, stream)
         except GeneratedLanguageMismatch:
             raise  # The field check already counted this failure.
         except (ProviderError, InterruptedError) as error:
@@ -319,10 +322,13 @@ class TracedStoryProvider:
             writing_check(request.stage, outcome)
             raise
 
-    def _request(self, request):
+    def _request(self, request, stream):
+        def send():
+            return stream.send(self.provider) if stream else self.provider.request_structured(request)
+
         trace = _current_trace.get()
         if trace is None:
-            return self.provider.request_structured(request)
+            return send()
         instructions = strict_json_instructions(request)
         metadata = self.metadata
         schema = response_schema(request, metadata.provider)
@@ -354,14 +360,16 @@ class TracedStoryProvider:
             },
         )
         try:
-            result = self.provider.request_structured(request)
+            result = send()
             if span is not None:
                 update_trace(
                     span,
                     model=result.model,
                     **({"metadata": {"provider": metadata.provider, **keys,
                         "status": "replay" if previous != trace.replays else "completed",
-                        **fingerprints(raw=result.raw_output, parsed=result.output)}} if linked else {}),
+                        **(stream.timing if stream else {}),
+                        **(fingerprints(raw=result.raw_output, parsed=result.output) if linked else {})}}
+                       if linked or stream else {}),
                     **({"usage_details": result.usage_details} if result.usage_details else {}),
                     output={
                         "parsed_output": result.output.model_dump(mode="json"),
@@ -371,13 +379,15 @@ class TracedStoryProvider:
                 )
             return result
         except CancellationRequested:
-            update_trace(span, metadata={"status": "cancelled"})
+            update_trace(span, metadata={"status": "cancelled", **(stream.timing if stream else {})})
             raise
         except Exception as error:
-            update_trace(span, level="ERROR", output=_error_details(error),
+            update_trace(span, level="ERROR", output={"error_type": type(error).__name__} if stream else _error_details(error),
                          **({"metadata": {**keys, "status": "failed", "provider": metadata.provider,
+                             **(stream.timing if stream else {}),
                              **({"http_status": error.http_status} if isinstance(error, ProviderUnavailableError) else {}),
-                             **fingerprints(raw=getattr(error, "raw_output", None))}} if linked else {}))
+                             **(fingerprints(raw=getattr(error, "raw_output", None)) if linked else {})}}
+                            if linked or stream else {}))
             raise
         finally:
             _end(span)
