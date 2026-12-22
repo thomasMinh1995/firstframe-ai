@@ -20,6 +20,7 @@ from app.application.bilingual_continuity import constraint_conflict, scene_rule
 from app.application.generated_language import bilingual_ai_enabled, check_generated
 from app.application.language import resolve_response_language
 from app.application.progress import progress_step
+from app.application.stream_control import request_with_cancellation
 from app.application.screenplay_context import check_context_budget
 from app.application.review_opposition import literal_opposition
 from app.application.scene_review_batches import VERSION, BlockCraftReview, checked_results, review_prompt, scene_batches
@@ -285,7 +286,7 @@ def review_scene(review: ScreenplayReview, provider: StructuredProvider) -> Scre
         request = replace(template, timeout_seconds=remaining_review_time(deadline))
         check_context_budget(request, provider)
         with progress_step("screenplay_review", start_count=(0, len(targets)) if not checked else None):
-            result = provider.request_structured(request)
+            result = request_with_cancellation(provider, request)
         remaining_review_time(deadline)
         checked += len(group)
         # The listener receives the new count only on successful exit from validation.

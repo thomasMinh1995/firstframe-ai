@@ -92,7 +92,8 @@ def test_cancel_and_commit_share_one_winner(control):
     assert (projects.get_project_store().get(p["id"])["title"] == "Committed") is won
 
 
-def test_real_assistant_does_not_advertise_or_accept_fake_cancel(request):
+def test_disabled_assistant_does_not_advertise_or_accept_fake_cancel(request, monkeypatch):
+    monkeypatch.setenv("FIRSTFRAME_STREAM_CANCEL", "false")
     client, provider, project, _ = request.getfixturevalue("writing")
     stream, body, query = inputs(project)
     url = f"/api/projects/{project['id']}/operations/{body['request_id']}"

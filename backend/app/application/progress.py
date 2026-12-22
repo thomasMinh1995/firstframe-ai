@@ -4,6 +4,8 @@ from collections.abc import Callable
 from contextvars import ContextVar
 from contextlib import contextmanager
 
+from app.application.stream_control import cancellation_point
+from app.application.stream_operations import CancellationRequested
 from app.application.workflow_tracing import trace_step
 
 progress_listener: ContextVar[Callable[[dict], None] | None] = ContextVar(
@@ -30,7 +32,10 @@ def progress_step(stage: str, *, start_count: tuple[int, int] | None = None,
     report_progress(stage, "active", start_count)
     try:
         yield
+    except CancellationRequested:
+        raise
     except Exception:
+        cancellation_point()
         report_progress(stage, "failed")
         raise
     else:

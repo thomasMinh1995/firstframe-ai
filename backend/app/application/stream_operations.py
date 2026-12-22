@@ -144,12 +144,32 @@ class StreamOperations:
             raise self._write_conflict(db, request_id, worker)
         return self._read(db, request_id)
 
+    def _discard_pending(self, db: Connection, request_id: str, op: Operation) -> None:
+        if op.kind not in ("screenplay-proposals", "screenplay-reviews"):
+            return
+        field_name = op.kind.replace("-", "_")
+        data = db.execute("SELECT data FROM projects WHERE id=?", (self.project_id,)).fetchone()[0]
+        # Preparation can stop before the checkpoint exists. A manual discard is already final.
+        for index, item in enumerate(json.loads(data).get(field_name, [])):
+            if item["id"] != request_id:
+                continue
+            if item["source_revision"] != op.source_revision or item["status"] not in ("pending", "discarded"):
+                raise ProjectConflict
+            if item["status"] == "pending":
+                def discard(raw: dict[str, Any], position: int = index) -> None:
+                    raw[field_name][position]["status"] = "discarded"
+
+                self.store._update_locked(db, self.project_id, discard)
+            return
+
     def finish(self, request_id: str, worker: str, status: str, *, result_id: str | None = None,
                change: Callable[[dict[str, Any]], None] | None = None) -> Operation:
         """Commit a verified result and the terminal marker together, or roll back both."""
         with self._transaction() as (db, timestamp, revision):
             required = "cancel_requested" if status == "cancelled" else "running"
             closed = self._close(db, timestamp, request_id, status, result_id, expected=required, worker=worker)
+            if status == "cancelled":
+                self._discard_pending(db, request_id, closed)
             if change is not None:
                 if status != "completed" or revision != closed.source_revision:
                     raise ProjectConflict
