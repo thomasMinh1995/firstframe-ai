@@ -18,8 +18,8 @@ from app.application.ai_provider import (
     StructuredRequest,
 )
 from app.application.bilingual_story import check_analysis, checked_title, has_vietnamese_source, source_texts
-from app.application.bilingual_story import target_code
-from app.application import intent_validation, writing_profile
+from app.application.bilingual_story import checked_plan_fields, explicit_title, target_code, writing_instructions
+from app.application import intent_validation, moment_plan, writing_profile
 from app.application.generated_language import bilingual_ai_enabled, check_generated
 from app.application.revision_review import INLINE_QUOTE
 from app.application.dataset import recording_provider
@@ -360,6 +360,7 @@ class LLMPlanningLayer(PlanningLayer):
         knowledge_loader: KnowledgeLoader,
         *,
         compact_context: bool = False,
+        planner_override: bool = False,
         verify_author: bool = False,
     ) -> None:
         self._verify_author = verify_author
@@ -367,6 +368,7 @@ class LLMPlanningLayer(PlanningLayer):
         self._prompt_loader = prompt_loader
         self._knowledge_loader = knowledge_loader
         self._compact_context = compact_context
+        self._planner_override = planner_override
 
     def plan(self, reasoning: ReasoningArtifact, domain: DomainPlugin) -> PlanningArtifact:
         from app.application.author_sequence import PlanActionConflict, author_order, plan_order_problem
@@ -379,9 +381,13 @@ class LLMPlanningLayer(PlanningLayer):
         requirements = scene_requirements(author, prose_only=True) if author and not locked_sections else {}
         order = author_order(requirements)
         duration = _planning_duration(reasoning)
+        short = self._verify_author and moment_plan.choose(
+            reasoning.creator_context, fixed=bool(duration or locked_sections or requirements),
+            override=self._planner_override,
+        )
         with progress_step("planning_context"):
             knowledge = None
-            if not self._compact_context:
+            if not (short or self._compact_context):
                 # Only craft guidance belongs here; worked stories supply competing facts.
                 knowledge = {
                     "film_glossary": [
@@ -414,7 +420,8 @@ class LLMPlanningLayer(PlanningLayer):
                     "For a solo scene, let the obstacle change how the person proceeds. Keep the author's "
                     "order and stop. A suggestion must not close an unanswered question."
                 )
-        instructions = self._prompt_loader.writing_prompt("story_planner", domain, language)
+        instructions = (writing_instructions(language, moment_plan.GUIDE[language]) if short else
+                        self._prompt_loader.writing_prompt("story_planner", domain, language))
         if requirements:
             instructions += (
                 "\nUse author_scene_requirements as source data. Preserve each actor, object, quantity, "
@@ -430,31 +437,40 @@ class LLMPlanningLayer(PlanningLayer):
                     "endings or messages to the creator. Your additions are proposals, not author constraints. "
                     "Quiet scenes, silence and open endings are valid." if getattr(reasoning, "leave_questions_open", False) else ""),
                 input_text=input_text,
-                response_model=_PlanningOutput,
+                response_model=moment_plan.MomentPlan if short else _PlanningOutput,
                 stage="planning",
-                prompt_name="story_planner",
+                prompt_name="moment_plan" if short else "story_planner",
                 prompt_variant=self._prompt_loader.variant,
             )
         )
         with progress_step("planning_structure"):
-            output = _expect_output(result.output, _PlanningOutput)
-            story_plan = output.story_plan
-            sections = tuple(_structured_plan_sections(story_plan, language))
-            # Vietnamese cuts can inform an English request. Only assemble them verbatim in Vietnamese.
-            if author and _is_vietnamese_language(language):
-                sections = story_sections(sections, story_plan, author, locked_sections, duration)
-                if plan_order_problem(order, sections):
-                    raise PlanActionConflict("Đề cương AI không giữ đúng thứ tự hành động đã chốt ở cảnh 2.")
-            title, warning = story_plan.working_title.title, None
-            if bilingual_ai_enabled():
-                sources = source_texts(getattr(reasoning, "creator_context", ""))
-                title, warning = checked_title(story_plan, sections, language, sources, v2=self._verify_author)
-            if self._verify_author:
-                warning = intent_validation.plan_warning(reasoning.creator_context, story_plan, sections) or warning
+            if short:
+                moment = _expect_output(result.output, moment_plan.MomentPlan)
+                logline, sections = moment.logline, moment.sections()
+                sources = source_texts(reasoning.creator_context)
+                title, warning = checked_plan_fields(moment.title, logline, [s.content for s in sections],
+                    language, sources, locked=explicit_title(sources), v2=True)
+                warning = intent_validation.moment_warning(reasoning.creator_context, logline, sections) or warning
+            else:
+                output = _expect_output(result.output, _PlanningOutput)
+                story_plan = output.story_plan
+                sections = tuple(_structured_plan_sections(story_plan, language))
+                # Vietnamese cuts can inform an English request. Only assemble them verbatim in Vietnamese.
+                if author and _is_vietnamese_language(language):
+                    sections = story_sections(sections, story_plan, author, locked_sections, duration)
+                    if plan_order_problem(order, sections):
+                        raise PlanActionConflict("Đề cương AI không giữ đúng thứ tự hành động đã chốt ở cảnh 2.")
+                title, warning = story_plan.working_title.title, None
+                if bilingual_ai_enabled():
+                    sources = source_texts(getattr(reasoning, "creator_context", ""))
+                    title, warning = checked_title(story_plan, sections, language, sources, v2=self._verify_author)
+                if self._verify_author:
+                    warning = intent_validation.plan_warning(reasoning.creator_context, story_plan, sections) or warning
+                logline = story_plan.logline.text
             context = None
             if getattr(reasoning, "review_initial", False):
                 context = review_context(
-                    {"title": title, "logline": story_plan.logline.text,
+                    {"title": title, "logline": logline,
                      "sections": [{"title": s.title, "content": s.content} for s in sections]},
                     None, json.loads(reasoning.creator_context),
                     _is_vietnamese_language(_find_note(reasoning, "Target response language")),
@@ -465,7 +481,7 @@ class LLMPlanningLayer(PlanningLayer):
                 metadata=_metadata(reasoning.metadata.domain_id, "planning"),
                 source_reasoning_id=reasoning.metadata.artifact_id,
                 title=title,
-                logline=story_plan.logline.text,
+                logline=logline,
                 sections=sections,
                 target_response_language=language,
                 creator_context=getattr(reasoning, "creator_context", ""),
@@ -826,6 +842,7 @@ def create_story_generation_service(
             prompt_loader,
             knowledge_loader,
             compact_context=compact,
+            planner_override="story_planner" in (prompt_overrides or {}),
             verify_author=bool(selected),
         ),
         # Compact critic trials broke intent/feedback pairing; retain its full prompt and context.

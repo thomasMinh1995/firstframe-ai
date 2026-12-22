@@ -87,6 +87,10 @@ def check_plan(sources, logline, sections, *, changed=None):
     return WARNING if unclear else None
 
 
+def moment_warning(creator, logline, sections):
+    return check_plan(_sources(creator), logline, sections)
+
+
 def plan_warning(creator, raw, sections):
     from app.application.author_evidence import passages
 

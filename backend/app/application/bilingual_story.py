@@ -87,10 +87,13 @@ def checked_title(plan, sections, language, sources, *, v2=False):
             for piece in (value if isinstance(value, list) else [value]):
                 if piece and any(piece in text and piece != text for text in content):
                     fragments.append(piece)
+    return checked_plan_fields(plan.working_title.title, plan.logline.text, content, language, sources,
+                               locked=locked, fragments=fragments, v2=v2)
+
+
+def checked_plan_fields(title, logline, content, language, sources, *, locked, fragments=(), v2):
     warning = check_fields(target_code(language), "planning", {
-        "title": [] if locked else [plan.working_title.title],
-        "logline": [plan.logline.text],
-        "sections": content,
-        "section_fields": fragments,
+        "title": [] if locked else [title], "logline": [logline],
+        "sections": content, "section_fields": fragments,
     }, sources=sources, v2=v2)
-    return locked or plan.working_title.title, warning
+    return locked or title, warning

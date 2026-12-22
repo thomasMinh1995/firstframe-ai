@@ -23,7 +23,7 @@ class WritingProfile:
     version: str = "v2"
     contract_version: str = "v2"
     prompt_version: str = "v2"
-    rules_version: int = 7
+    rules_version: int = 8
 
 
 def fingerprint(data):
@@ -66,6 +66,7 @@ def select(providers, *, bilingual: bool) -> WritingProfile | None:
     from app.application import (
         generated_language,
         intent_outline,
+        moment_plan,
         scene_suggestions,
         screenplay_composition,
         screenplay_review,
@@ -76,6 +77,7 @@ def select(providers, *, bilingual: bool) -> WritingProfile | None:
     schemas = (
         workflow._ReasoningOutput,
         workflow._PlanningOutput,
+        moment_plan.MomentPlan,
         workflow._EvaluationOutput,
         workflow._RevisionReviewOutput,
         workflow._CheckedRevisionReviewOutput,
@@ -90,6 +92,7 @@ def select(providers, *, bilingual: bool) -> WritingProfile | None:
     # The existing draft fingerprint already includes the on-disk prompt pack.
     policy = {
         "language": [[sorted(group) for group in generated_language.FUNCTIONS], generated_language.TERM.pattern],
+        "moment": [moment_plan.GUIDE, moment_plan.EXCLUDE, moment_plan.PLACE, moment_plan.SINGLE],
         "critic": [
             workflow.card_review_guidance(english=en, trial=True, gemini=False)
             for en in (False, True)

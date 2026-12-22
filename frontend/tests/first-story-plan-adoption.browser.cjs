@@ -33,8 +33,15 @@ async function step(page, id) {
   await page.waitForFunction(id => document.querySelector('.story-workspace')?.dataset.desktopStage === 'workspace-' + id, id);
 }
 
-async function check(context, page) {
-  const project = await brief(context);
+async function check(context, page, fullDraft) {
+  const moment = Boolean(fullDraft);
+  let project = await brief(context);
+  if (moment) {
+    const {revision, title, response_language, constraints, answers, draft} = project;
+    project = await send(context, '/api/projects/' + project.id, 'PUT', {
+      revision, title, response_language, constraints, answers, draft, idea: 'Một khoảnh khắc. ' + project.idea,
+    });
+  }
   const route = '/api/projects/' + project.id;
   await send(context, route + '/analyze', 'POST', { revision: project.revision });
   await visit(page, project.id);
@@ -43,7 +50,7 @@ async function check(context, page) {
   const reader = page.locator('.plan-checkpoint-reader');
   const reopened = await context.newPage();
   reopened.setDefaultTimeout(9000);
-  await send(context, '/__test/control', 'POST', { hold_provider_stage: 'evaluation' });
+  await send(context, '/__test/control', 'POST', { hold_provider_stage: 'evaluation', moment });
   try {
     await button(page, 'Tạo khung truyện').press('Enter');
     await reader.getByText('Đang góp ý', { exact: true }).waitFor();
@@ -66,6 +73,7 @@ async function check(context, page) {
   const before = await send(context, route);
   assert.equal(before.draft, null, 'The first AI plan must remain separate until the author accepts it');
   const candidate = before.plan_generations.at(-1);
+  assert.equal(candidate.draft.sections.length, moment ? 3 : 10);
   assert.equal(candidate.applied_revision, null);
   assert.equal(candidate.context.clarifications[0].answer, "Lá thư vẫn chưa mở.");
   assert.ok(before.applicable_plan_ids.includes(candidate.id));
@@ -81,6 +89,32 @@ async function check(context, page) {
   assert.equal(accepted.draft.title, candidate.draft.title);
   assert.equal(accepted.answers[0], 'Lá thư vẫn chưa mở.');
   assert.notEqual(accepted.plan_generations.at(-1).applied_revision, null);
+  assert.deepEqual(accepted.draft, candidate.draft);
+  await verifyCards(page, accepted.draft);
+  if (moment) {
+    const {revision, title, idea, response_language, constraints, answers} = accepted;
+    const source = {title, idea, response_language, constraints, answers};
+    const full = await send(context, route, 'PUT', {...source, revision, draft: fullDraft});
+    await verifyCards(page, fullDraft);
+    const old = full.versions.find(v => v.draft?.title === accepted.draft.title);
+    const restored = await send(context, route, 'PUT', {...source, revision: full.revision,
+      draft: accepted.draft, restore_draft_id: old.id});
+    assert.deepEqual(restored.draft, candidate.draft);
+    await verifyCards(page, restored.draft);
+  }
+  return accepted.draft;
+}
+
+async function verifyCards(page, draft) {
+  await page.reload();
+  await step(page, 'draft');
+  for (const title of ['Beginning', 'Middle', 'Ending']) {
+    const index = draft.sections.findIndex(s => s.title === title);
+    const card = page.locator('.working-draft [data-card-id="section-' + index + '"]');
+    await card.waitFor({state: 'attached'});
+    const visible = (await card.locator('.story-field-value').first().textContent()).trim();
+    assert.ok(visible && draft.sections[index].content.includes(visible));
+  }
 }
 
 async function checkBlockedFeedback(context, page) {
@@ -132,7 +166,12 @@ async function main() {
         })));
         const page = await context.newPage();
         page.setDefaultTimeout(9000);
-        await check(context, page);
+        const fullDraft = await check(context, page);
+        try {
+          await check(context, page, fullDraft);
+        } finally {
+          await send(context, '/__test/control', 'POST', {moment: false});
+        }
         await checkBlockedFeedback(context, page);
         console.log(`PASS ${width}×900 first-story-plan-adoption`);
       } finally {
