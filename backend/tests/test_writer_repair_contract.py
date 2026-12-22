@@ -136,3 +136,32 @@ def test_diagnose_sequence_without_guessing(writer, lines, detail, block):
     assert error.__cause__.detail == detail
     assert error.__cause__.block_number == block
     assert len(engine.requests) == 1
+
+
+@pytest.mark.parametrize("lines,detail,block,hint", [
+    (OPEN[::2], "missing_action", None, "explicit verb and object"),
+    (OPEN[1:], "missing_entry", None, "Show the character entering"),
+    (OPEN[:2], "missing_after", None, "Show the final event"),
+    ([OPEN[0], OPEN[2], OPEN[1]], "action_after_final", 3, "Move the existing action earlier"),
+    ([OPEN[1], OPEN[0], OPEN[2]], "action_before_entry", 1, "Move the existing action later"),
+])
+def test_targeted_repair_request(writer, lines, detail, block, hint):
+    engine, proposal = command(writer)
+    error = rejected(engine, proposal, lines)
+    engine.output = output(OPEN)
+    writing.write_scene(proposal, engine, repair=error)
+    request = engine.requests[-1]
+    repair = json.loads(request.input_text)["scene_repair"]
+    assert repair["detail"] == detail and repair.get("block_number") == block
+    assert hint in request.instructions
+    assert "An mở hộp." not in request.instructions
+    assert len(engine.requests) == 2
+
+
+def test_changing_only_the_background_cannot_fix_a_missing_action(writer):
+    engine, proposal = command(writer)
+    error = rejected(engine, proposal, [OPEN[0], "Trời mưa.", OPEN[2]])
+    engine.output = output([OPEN[0], "Trời nắng.", OPEN[2]])
+    with pytest.raises(writing.RejectedRepair) as caught:
+        writing.write_scene(proposal, engine, repair=error)
+    assert caught.value.reason == "order" and len(engine.requests) == 2
