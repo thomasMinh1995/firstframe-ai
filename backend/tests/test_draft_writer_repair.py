@@ -22,7 +22,7 @@ from app.application.draft_run_store import DraftRunStore
 BAD = [DONE[0], DONE[1], DONE[2], "Ba ngồi bên con. Ánh sáng máy chiếu soi gương mặt hai người."]
 
 
-def setup_run(drafting, monkeypatch, *, limit=16, hook=None, repeat=False, early=False, initial=None):
+def setup_run(drafting, monkeypatch, *, limit=16, hook=None, repeat=False, early=False, initial=None, second=VALID):
     client, providers = drafting
     url, project = cinema_brief(client)
     key = str(uuid4())
@@ -33,9 +33,10 @@ def setup_run(drafting, monkeypatch, *, limit=16, hook=None, repeat=False, early
     })
 
     def outline(request):
+        providers[1].requests.append(request)
         return StructuredResult(request.response_model(scenes=[
             dict(title="Quầy vé", location="Quầy vé", action=SALE, characters="Linh, Ba"),
-            dict(title="Khán phòng", location="Khán phòng", action=VALID + " Màn ảnh sáng lên.",
+            dict(title="Khán phòng", location="Khán phòng", action=second + " Màn ảnh sáng lên.",
                  characters="Linh, Ba"),
         ]), "scenes")
 
@@ -251,3 +252,81 @@ def test_implicit_ticket_group_reaches_pdf_without_repair(drafting, monkeypatch)
     doc = PdfReader(BytesIO(exported(client, frozen).content))
     text = " ".join(" ".join(page.extract_text() for page in doc.pages).split())
     assert all(line in text for line in lines) and len(calls) == 2
+
+
+def uncertain_mentor(mentor, monkeypatch):
+    original = mentor.request_structured
+    monkeypatch.setattr(mentor, "metadata", ProviderMetadata("gemini", "fixture"))
+
+    def reply(request):
+        result = original(request)
+        if request.stage != "evaluation":
+            return result
+        data = result.output.model_dump()
+        context = json.JSONDecoder().raw_decode(
+            request.input_text.split("Card review context (JSON data):\n", 1)[1])[0]
+        review, = data["reviews"]
+        review.update(comparison="uncertain", observation="Chưa rõ ranh giới giữa hai cảnh.",
+                      suggestion="Gộp thành hai cảnh.")
+        data["passed"] = False
+        for check in data["decision_checks"]:
+            if check["decision_id"] == review["decision_id"]:
+                other = next(c["id"] for c in context["cards"] if c["id"] != review["card_id"])
+                check.update(draft_comparison="uncertain", card_ids=[review["card_id"], other])
+            check.update(suggestion_comparison="uncertain", suggestion_reason="Chưa rõ tác động.")
+        return StructuredResult(request.response_model.model_validate(data), result.model)
+
+    monkeypatch.setattr(mentor, "request_structured", reply)
+
+
+@pytest.mark.parametrize("action", ["Ba cầm kìm bấm hai tấm vé giấy trên tay.", "Ba dùng kìm bấm hai tấm vé."])
+def test_instrument_from_outline_to_selected_pdf(drafting, monkeypatch, action):
+    mentor, outline, writer, reviewer = drafting[1]
+    uncertain_mentor(mentor, monkeypatch)
+    second = VALID.replace("Ba bấm hai tấm vé", action[:-1])
+    lines = [DONE[0], DONE[1], action, DONE[-1]]
+    client, run, calls = setup_run(drafting, monkeypatch, initial=lines, second=second)
+    assert resume(client, run).is_success
+    state = client.get(run).json()
+    assert state["status"] == "ready", state
+    assert snapshot(client, run)[1] == lines
+    candidate = client.get(run + "/candidate").json()
+    review = candidate["plan_review"]
+    assert review and review["passed"] is None
+    note, = review["revision_notes"]
+    assert note["suggestion"] == "" and note["observation"] == "Chưa rõ ranh giới giữa hai cảnh."
+    assert "Gộp thành hai cảnh." not in str(candidate)
+    assert all("scene_repair" not in json.loads(c.input_text) for c in calls)
+    url = run.split("/draft-runs/")[0]
+    response = client.post(run + "/adopt", json={
+        "candidate_revision": state["candidate_revision"], "revision": client.get(url).json()["revision"],
+    })
+    assert response.is_success
+    saved = client.get(url).json()
+    assert [b["text"] for b in saved["screenplay"]["scenes"][1]["blocks"]] == lines
+    doc = PdfReader(BytesIO(exported(client, select(client, saved)[0].json()).content))
+    text = " ".join(" ".join(page.extract_text() for page in doc.pages).split())
+    assert SALE in text and all(line in text for line in lines)
+    assert [q.stage for q in mentor.requests] == ["reasoning", "planning", "evaluation"]
+    assert len(outline.requests) == 1 and len(writer.requests) == 2
+    assert [q.stage for q in reviewer.requests] == ["screenplay_review"] * (1 + len(lines))
+    assert [r["status"] for r in candidate["project"]["screenplay_reviews"]] == ["ready", "ready"]
+
+
+@pytest.mark.parametrize("wrong", [
+    [DONE[0], "Ba dùng kìm bấm hai tấm vé.", DONE[1], DONE[-1]],
+    [DONE[0], DONE[1], "Ba cầm kìm bấm một vé.", DONE[-1]],
+    [DONE[0], DONE[1], "Ba dùng kìm bấm hai vé.", "Ba ngồi bên con."],
+])
+@pytest.mark.parametrize("repeat", [False, True])
+def test_instrument_writer_repair_is_bounded(drafting, monkeypatch, wrong, repeat):
+    client, run, calls = setup_run(drafting, monkeypatch, initial=wrong, repeat=repeat)
+    assert resume(client, run).is_success
+    state, lines = snapshot(client, run)
+    assert ["scene_repair" in json.loads(q.input_text) for q in calls] == [False, False, True]
+    if repeat:
+        assert not lines and state["status"] == "partial" and state["completed_scenes"] == 1
+        resume(client, run)
+        assert not snapshot(client, run)[1] and len(calls) == 3
+    else:
+        assert lines == DONE and state["status"] == "ready"
