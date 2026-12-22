@@ -19,7 +19,7 @@ from app.application.ai_provider import (
 )
 from app.application.bilingual_story import check_analysis, checked_title, has_vietnamese_source, source_texts
 from app.application.bilingual_story import checked_plan_fields, explicit_title, target_code, writing_instructions
-from app.application import intent_validation, moment_plan, writing_profile
+from app.application import intent_validation, moment_plan, story_evidence_checks, writing_profile
 from app.application.generated_language import bilingual_ai_enabled, check_generated
 from app.application.revision_review import INLINE_QUOTE
 from app.application.dataset import recording_provider
@@ -148,7 +148,7 @@ class RevisionEvaluation:
     rubric_scores: EvaluationRubricScores | None = None
 
 
-def _card_review_schema(context: dict) -> type[_RevisionReviewOutput]:
+def _card_review_schema(context: dict, *, with_beats=False) -> type[_RevisionReviewOutput]:
     neighbors = list(dict.fromkeys(pair["related_card_id"] for pair in context["neighbor_checks"]))
     cards = review_card_ids(context)
     decisions = [item["id"] for item in context["decisions"]]
@@ -157,9 +157,10 @@ def _card_review_schema(context: dict) -> type[_RevisionReviewOutput]:
                                card_id=(Literal[tuple(cards)], ...),
                                decision_id=(Literal[tuple(decisions)], ...),
                                related_card_id=(related, ...))
+    details = {"beats": (list[story_evidence_checks.Beat], ...)} if with_beats else {}
     decision_check = create_model("ScopedDecisionCheck", __base__=GroundedDecisionCheck,
                                   decision_id=(Literal[tuple(decisions)], ...),
-                                  card_ids=(list[Literal[tuple(cards)]], ...))
+                                  card_ids=(list[Literal[tuple(cards)]], ...), **details)
     return create_model("_RevisionReviewOutput", __base__=_TargetedRevisionReviewOutput,
                         reviews=(list[card_review], Field(min_length=1, max_length=1)),
                         decision_checks=(list[decision_check], Field(min_length=len(decisions), max_length=len(decisions))),
@@ -580,20 +581,25 @@ class LLMEvaluationLayer(EvaluationLayer):
                 review = _RevisionReviewOutput(reviews=[conflict], passed=False)
                 output = revision_evaluation(review, review_context)
         else:
+            evidence = (story_evidence_checks.collect(review_context)
+                        if self._verify_author and review_context is not None and not ordered else None)
             if ordered:
                 schema = ordered_story_review_schema(review_context)
                 prompt_name = "card_review_compact_vi"
             else:
-                schema = _card_review_schema(review_context) if review_context is not None else _EvaluationOutput
+                schema = (_card_review_schema(review_context, with_beats=evidence is not None)
+                          if review_context is not None else _EvaluationOutput)
             instructions = self._prompt_loader.writing_prompt(prompt_name, domain, target_language)
             card_source = review_context is not None and provider.provider == "gemini"
             if review_context is not None and not ordered:
                 instructions += card_review_guidance(english=english, trial=trial, gemini=card_source)
+            if evidence is not None:
+                instructions += story_evidence_checks.GUIDE[english]
             if ordered:
                 instructions = compact_review_prompt(instructions, review_context)
             raw = self._provider.request_structured(StructuredRequest(
                 instructions=instructions,
-                input_text=_evaluation_input(planning, rubric, card_source=card_source),
+                input_text=_evaluation_input(planning, rubric, card_source=card_source, evidence=evidence),
                 response_model=schema, stage="evaluation",
                 prompt_name=prompt_name, prompt_variant=self._prompt_loader.variant, think=False if ordered else None,
             )).output
@@ -608,6 +614,8 @@ class LLMEvaluationLayer(EvaluationLayer):
                     review = derive_empty_advice(raw)
                 output = revision_evaluation(review, review_context)
                 validate_feedback_for_publication(review.reviews[0], review.decision_checks, review_context)
+                if evidence is not None:
+                    story_evidence_checks.validate(review, evidence, review_context)
                 if card_source:
                     validate_scene_count_basis(review.reviews[0], review.decision_checks, review_context)
             else:
@@ -1142,7 +1150,7 @@ def _check_feedback(language, fields, sources, *, v2=False):
     check_generated(target_code(language), "evaluation", {**fields, "example": samples}, sources=sources, v2=v2)
 
 
-def _evaluation_input(planning: PlanningArtifact, rubric: object, *, card_source: bool = False) -> str:
+def _evaluation_input(planning: PlanningArtifact, rubric: object, *, card_source: bool = False, evidence=None) -> str:
     target_language = getattr(planning, "target_response_language", "English")
     review_context = getattr(planning, "review_context", None)
     if review_context is not None:
@@ -1155,7 +1163,9 @@ def _evaluation_input(planning: PlanningArtifact, rubric: object, *, card_source
                    "open_questions": review_context.get("open_questions", []),
                    "neighbor_checks": review_context["neighbor_checks"],
                    "focus_card_ids": review_context["focus_card_ids"]}
-        if card_source:
+        if evidence is not None:
+            context["story_evidence"] = [ref.wire(key) for key, ref in evidence.items()]
+        if card_source or evidence is not None:
             # Each sentence has one source ID. Keep the complete passages server-side for validation.
             context["passages"] = [
                 {"section": p["section"], "card_ids": [key for key in p["card_ids"] if key in card_ids]}

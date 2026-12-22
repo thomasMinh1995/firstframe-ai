@@ -114,7 +114,10 @@ class FakeProvider:
                 decision_checks=[dict(decision_id=item["id"], draft_comparison="aligned",
                     draft_quote=next(item["text"] for item in context["cards"] if item["id"] == card),
                     card_ids=[card], draft_reason="Synthetic contract fixture, not a semantic assessment.",
-                    suggestion_comparison="not_applicable", suggestion_reason="No suggestion.")
+                    suggestion_comparison="not_applicable", suggestion_reason="No suggestion.",
+                    **({"beats": [{"evidence_id": r["id"], "comparison": "aligned"}
+                                  for r in context["story_evidence"] if r["decision_id"] == item["id"]]}
+                       if "story_evidence" in context else {}))
                     for item in context["decisions"]],
             )
         else:
