@@ -24,7 +24,7 @@ class WritingProfile:
     # PR 5 isolates selection. Subsequent contracts must opt in explicitly.
     contract_version: str = "v1"
     prompt_version: str = "v1"
-    rules_version: int = 3
+    rules_version: int = 4
 
 
 def fingerprint(data):

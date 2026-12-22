@@ -18,7 +18,7 @@ from app.application.ai_provider import (
 )
 from app.application.bilingual_story import check_analysis, checked_title, has_vietnamese_source, source_texts
 from app.application.bilingual_story import target_code
-from app.application import writing_profile
+from app.application import intent_validation, writing_profile
 from app.application.generated_language import bilingual_ai_enabled, check_generated
 from app.application.revision_review import INLINE_QUOTE
 from app.application.dataset import recording_provider
@@ -261,6 +261,7 @@ _PlanningOutput.model_rebuild()
 
 @dataclass(frozen=True)
 class _LLMPlanningArtifact(PlanningArtifact):
+    evidence_warning: str | None = None
     title: str | None = None
     logline: str | None = None
     target_response_language: str = "English"
@@ -303,6 +304,7 @@ class HarnessRun:
 
 @dataclass(frozen=True)
 class _LLMReasoningArtifact(ReasoningArtifact):
+    evidence_warning: str | None = None
     creator_context: str = ""
     review_initial: bool = False
     ai_suggestions: tuple[str, ...] = ()
@@ -310,7 +312,8 @@ class _LLMReasoningArtifact(ReasoningArtifact):
 
 
 class LLMReasoningLayer(ReasoningLayer):
-    def __init__(self, provider: StructuredProvider, prompt_loader: PromptLoader) -> None:
+    def __init__(self, provider: StructuredProvider, prompt_loader: PromptLoader, *, verify_author=False) -> None:
+        self._verify_author = verify_author
         self._provider = provider
         self._prompt_loader = prompt_loader
 
@@ -330,6 +333,7 @@ class LLMReasoningLayer(ReasoningLayer):
             if bilingual_ai_enabled():
                 check_analysis(output, target_language, source_texts(creator))
             return _LLMReasoningArtifact(
+                evidence_warning=intent_validation.analysis_warning(creator, output) if self._verify_author else None,
                 metadata=_metadata(idea.metadata.domain_id, "reasoning"),
                 source_idea_id=idea.metadata.artifact_id,
                 creator_context=creator,
@@ -352,7 +356,9 @@ class LLMPlanningLayer(PlanningLayer):
         knowledge_loader: KnowledgeLoader,
         *,
         compact_context: bool = False,
+        verify_author: bool = False,
     ) -> None:
+        self._verify_author = verify_author
         self._provider = provider
         self._prompt_loader = prompt_loader
         self._knowledge_loader = knowledge_loader
@@ -439,6 +445,9 @@ class LLMPlanningLayer(PlanningLayer):
             if bilingual_ai_enabled():
                 sources = source_texts(getattr(reasoning, "creator_context", ""))
                 title = checked_title(story_plan, sections, language, sources)
+            warning = None
+            if self._verify_author:
+                warning = intent_validation.plan_warning(reasoning.creator_context, story_plan, sections)
             context = None
             if getattr(reasoning, "review_initial", False):
                 context = review_context(
@@ -449,6 +458,7 @@ class LLMPlanningLayer(PlanningLayer):
                     open_questions=reasoning.open_questions,
                 )
             return _LLMPlanningArtifact(
+                evidence_warning=warning,
                 metadata=_metadata(reasoning.metadata.domain_id, "planning"),
                 source_reasoning_id=reasoning.metadata.artifact_id,
                 title=title,
@@ -638,6 +648,7 @@ class CreativeReasoningHarness:
             logline=getattr(planning, "logline", None)
             or _make_logline(_find_note(reasoning, "Original idea")),
             sections=planning.sections,
+            evidence_warning=getattr(planning, "evidence_warning", None),
         )
         if on_planned is not None:
             on_planned(story_plan)
@@ -804,12 +815,13 @@ def create_story_generation_service(
     )
     harness = CreativeReasoningHarness(
         domains=registry,
-        reasoning_layer=LLMReasoningLayer(selected_provider, prompt_loader),
+        reasoning_layer=LLMReasoningLayer(selected_provider, prompt_loader, verify_author=bool(selected)),
         planning_layer=LLMPlanningLayer(
             selected_provider,
             prompt_loader,
             knowledge_loader,
             compact_context=compact,
+            verify_author=bool(selected),
         ),
         # Compact critic trials broke intent/feedback pairing; retain its full prompt and context.
         evaluation_layer=LLMEvaluationLayer(

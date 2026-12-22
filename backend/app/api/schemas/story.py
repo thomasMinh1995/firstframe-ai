@@ -2,6 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
+from app.application.intent_validation import EvidenceWarning
 from app.application.language import ResponseLanguage, WritingLanguage
 from app.application.workflow import DEFAULT_DOMAIN_ID
 
@@ -25,6 +26,7 @@ class AnalysisNoteResponse(BaseModel):
 
 
 class AnalysisResponse(BaseModel):
+    evidence_warning: EvidenceWarning = None
     target_language: WritingLanguage | None = Field(default=None, exclude_if=lambda v: v is None)
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -46,6 +48,7 @@ class StoryPlanSectionResponse(BaseModel):
 
 
 class StoryPlanResponse(BaseModel):
+    evidence_warning: EvidenceWarning = None
     target_language: WritingLanguage | None = Field(default=None, exclude_if=lambda v: v is None)
     """Transport response for a future story planning endpoint."""
 

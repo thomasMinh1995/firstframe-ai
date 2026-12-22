@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from app.api.schemas.draft_runs import WorkflowItem
 from app.api.schemas.projects import ProjectResponse
 from app.application.generated_language import MISMATCH
+from app.application.intent_validation import CONFLICT
 from app.application.language import LanguageSelectionRequired, resolve_writing_target
 from app.application.story_turns import PENDING
 
@@ -57,6 +58,7 @@ def update_item(run, item_id, status, *, result=None, error_code=None, recorded=
     item = next(i for i in all_items(run) if i["id"] == item_id)
     if (item["status"], item["result"], item["error_code"]) == (status, result, error_code):
         return
+    item.pop("evidence_warning", None)
     previous_status = item["status"]
     item.update(status=status, result=result, error_code=error_code)
     if recorded and previous_status != status:
@@ -65,11 +67,13 @@ def update_item(run, item_id, status, *, result=None, error_code=None, recorded=
         item["finished_at"] = timestamp() if status in TERMINAL else None
 
 
-def complete_item(run, item_id, artifact_id=None):
+def complete_item(run, item_id, artifact_id=None, *, evidence_warning=None):
     item = next(i for i in all_items(run) if i["id"] == item_id)
     if item["status"] == "completed" and item["result"] and item["result"]["id"] == artifact_id:
         return
     update_item(run, item_id, "completed", result=result_ref(run, item["kind"], artifact_id))
+    if evidence_warning:
+        item["evidence_warning"] = evidence_warning
 
 
 def result_ref(run, kind, artifact_id=None):
@@ -253,8 +257,8 @@ def continuation_block(run, config):
     ):
         return "call_limit"
     # A retry would replay the very same rejected responses from the durable log.
-    if run.get("error_code") == MISMATCH:
-        return MISMATCH
+    if run.get("error_code") in (MISMATCH, CONFLICT):
+        return run["error_code"]
     if outline_message(run):
         return "outline_rejected"
     if run["original"] is not None:
@@ -266,6 +270,7 @@ def continuation_block(run, config):
 
 
 CONTINUE_MESSAGES = {
+    CONFLICT: "Phần mới viết trái với lựa chọn của tác giả. Hãy kết thúc lượt này rồi bắt đầu lượt mới.",
     MISMATCH: "Để thử lại, hãy kết thúc lượt này, kiểm tra ngôn ngữ sáng tác rồi bắt đầu lượt mới.",
     "pending_turn": "Hãy đọc và duyệt phần thân của bản đã lưu trước khi lập dàn cảnh.",
     "outline_rejected": "Bạn có thể đọc Story plan đã lưu. Để thử lại, hãy kết thúc lượt này rồi tạo lượt mới.",

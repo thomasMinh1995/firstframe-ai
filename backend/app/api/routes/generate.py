@@ -70,6 +70,7 @@ def _to_response(run: HarnessRun, target: WritingLanguage) -> GenerateResponse:
     return GenerateResponse(
         target_language=target,
         analysis=AnalysisResponse(
+            evidence_warning=getattr(run.analysis, "evidence_warning", None),
             target_language=target,
             artifact_id=run.analysis.metadata.artifact_id,
             summary=_analysis_summary(run),
@@ -81,6 +82,7 @@ def _to_response(run: HarnessRun, target: WritingLanguage) -> GenerateResponse:
             ai_suggestions=list(getattr(run.analysis, "ai_suggestions", ())),
         ),
         story_plan=StoryPlanResponse(
+            evidence_warning=run.story_plan.evidence_warning,
             target_language=target,
             request_id=run.story_plan.metadata.artifact_id,
             domain_id=run.story_plan.metadata.domain_id,

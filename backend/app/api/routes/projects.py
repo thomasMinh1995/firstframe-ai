@@ -724,6 +724,7 @@ def _analyze_project(project_id: str, request: RevisionRequest, conversation: bo
             archive_clarifications(project)
             project.clarifications = previous_answers
             project.analysis = AnalysisResponse(
+                evidence_warning=getattr(reasoning, "evidence_warning", None),
                 target_language=target,
                 artifact_id=reasoning.metadata.artifact_id,
                 ai_suggestions=list(getattr(reasoning, "ai_suggestions", ())),
@@ -763,6 +764,7 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
         def keep_plan(plan: StoryPlanArtifact) -> None:
             nonlocal project, generation_id
             generation = PlanGeneration(
+                evidence_warning=plan.evidence_warning,
                 target_language=target,
                 id=plan.metadata.artifact_id, created_at=datetime.now(UTC).isoformat(),
                 source_revision=project.revision, source_content=project.content_key(),
