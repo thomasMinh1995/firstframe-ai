@@ -22,6 +22,7 @@ from app.application.ai_provider import (
 from app.application.film_duration import target_for
 from app.application.generated_language import GeneratedLanguageMismatch, writing_check
 from app.application.scene_timing import seconds_for
+from app.application.stream_operations import CancellationRequested
 from app.application.trace_policy import allowed_endpoint, export_fields, exporter, workflow_enabled
 from app.runtime import profile, release
 
@@ -204,6 +205,9 @@ def action(name, trace_id=None, *, status="completed", attempt=None, timing=None
     token = _current_trace.set(trace)
     try:
         yield trace
+    except CancellationRequested:
+        status = "cancelled"
+        raise
     except Exception as error:
         status = "blocked" if type(error).__name__ in {
             "SceneSourceConflict", "SceneCountConflict", "ScreenplayContextTooLarge"
@@ -366,6 +370,9 @@ class TracedStoryProvider:
                     },
                 )
             return result
+        except CancellationRequested:
+            update_trace(span, metadata={"status": "cancelled"})
+            raise
         except Exception as error:
             update_trace(span, level="ERROR", output=_error_details(error),
                          **({"metadata": {**keys, "status": "failed", "provider": metadata.provider,

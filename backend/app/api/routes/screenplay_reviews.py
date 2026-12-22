@@ -4,6 +4,8 @@ from fastapi import APIRouter, HTTPException, Request
 
 from app.api.ai_usage import AI_REQUEST_DEPENDENCIES
 from app.api.assistant_stream import assistant_stream, save_item
+from app.application.stream_control import cancellation_point
+from app.application.stream_operations import CancellationRequested
 from app.api.routes import projects
 from app.api.schemas.projects import ProjectResponse, RevisionRequest, ScreenplayReview
 from app.api.schemas.screenplays import ReviewAssessment, SceneWritingRequest
@@ -26,7 +28,8 @@ def get_review_provider():
 
 @router.post("/{project_id}/screenplay-reviews/stream", dependencies=AI_REQUEST_DEPENDENCIES)
 async def stream_review(project_id: str, request: SceneWritingRequest, http: Request):
-    return await assistant_stream(http, project_id, request, "screenplay-reviews", _prepare_review)
+    return await assistant_stream(http, project_id, request, "screenplay-reviews", _prepare_review,
+                                  supports_cancel=True)
 
 
 @router.post("/{project_id}/screenplay-reviews", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
@@ -74,6 +77,7 @@ def _prepare_review(project_id, request, call=None):
         try:
             with action("feedback", trace_id, scene=request.target_scene_id), \
                     capture_workflow("screenplay_review", {"id": project.id, "review": review.model_dump(mode="json")}) as dataset:
+                cancellation_point()
                 provider = TracedStoryProvider(recording_provider(get_review_provider()), request.target_scene_id)
                 metadata = provider.metadata
                 review.provider, review.model, review.parameters = metadata.provider, metadata.model, metadata.parameters
@@ -86,6 +90,8 @@ def _prepare_review(project_id, request, call=None):
                 stored = next(r for r in project.screenplay_reviews if r.id == review.id)
                 if dataset is not None:
                     dataset.complete({"id": project.id, "review": stored.model_dump(mode="json")}, workflow_complete=False)
+        except CancellationRequested:
+            raise
         except Exception as error:
             review.status, review.error = "failed", type(error).__name__
             save_item(project_id, review, call, "failed")

@@ -28,6 +28,8 @@ from app.application.ai_provider import (
 from app.application.progress import progress_listener, progress_step, report_progress
 from app.application.project_store import ProjectConflict
 from app.application.sqlite_storage import connect_private_sqlite
+from app.application.stream_control import cancellation_point, send_structured
+from app.application.stream_operations import CancellationRequested
 
 logger = logging.getLogger(__name__)
 _active_run: ContextVar["DatasetRun | None"] = ContextVar("dataset_run", default=None)
@@ -220,7 +222,7 @@ class RecordingProvider:
     def request_structured(self, request: StructuredRequest) -> StructuredResult:
         if self.run is None:
             with progress_step(request.stage):
-                return self.provider.request_structured(request)
+                return send_structured(self.provider, request)
 
         metadata = self.metadata
         schema = request.response_model.model_json_schema()
@@ -254,14 +256,18 @@ class RecordingProvider:
         started = time.monotonic()
         report_progress(request.stage, "active")
         try:
-            result = self.provider.request_structured(request)
+            result = send_structured(self.provider, request)
+        except CancellationRequested:
+            step.update(status="cancelled")
+            raise
         except Exception as error:
-            report_progress(request.stage, "failed")
             step.update(
                 status="failed",
                 error_type=type(error).__name__,
                 raw_output=getattr(error, "raw_output", None),
             )
+            cancellation_point()
+            report_progress(request.stage, "failed")
             raise
         else:
             report_progress(request.stage, "completed")
@@ -296,6 +302,9 @@ def capture_workflow(operation: str, snapshot: dict[str, Any]) -> Iterator[Datas
     token = _active_run.set(run)
     try:
         yield run
+    except CancellationRequested:
+        run._finish("cancelled")
+        raise
     except Exception as error:
         run.record["error_type"] = type(error).__name__
         run._finish("conflict" if isinstance(error, ProjectConflict) else "failed")

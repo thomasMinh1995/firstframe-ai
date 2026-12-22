@@ -8,6 +8,8 @@ from fastapi import APIRouter, HTTPException, Request
 
 from app.api.ai_usage import AI_REQUEST_DEPENDENCIES
 from app.api.assistant_stream import assistant_stream, save_item
+from app.application.stream_control import cancellation_point
+from app.application.stream_operations import CancellationRequested
 from app.api.routes import projects, scene_sketches
 from app.api.schemas.projects import ProjectResponse, RevisionRequest, Screenplay, ScreenplayProposal, ScreenplaySelection
 from app.api.schemas.screenplays import ScriptScene, StartScreenplay, SceneWritingRequest, SelectScreenplay
@@ -193,7 +195,8 @@ def restore_screenplay(project_id: str, version_id: SceneId, request: RevisionRe
 
 @router.post("/{project_id}/screenplay-proposals/stream", dependencies=AI_REQUEST_DEPENDENCIES)
 async def stream_scene_writing(project_id: str, request: SceneWritingRequest, http: Request):
-    return await assistant_stream(http, project_id, request, "screenplay-proposals", _prepare_writing)
+    return await assistant_stream(http, project_id, request, "screenplay-proposals", _prepare_writing,
+                                  supports_cancel=True)
 
 
 @router.post("/{project_id}/screenplay-proposals", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
@@ -243,6 +246,7 @@ def _prepare_writing(project_id, request, call=None):
         try:
             with action("writer", trace_id, script=script, scene=request.target_scene_id), \
                     capture_workflow("screenplay_writing", {"id": project.id, "proposal": proposal.model_dump(mode="json")}) as dataset:
+                cancellation_point()
                 provider = TracedStoryProvider(recording_provider(get_screenplay_provider()), request.target_scene_id)
                 metadata = provider.metadata
                 proposal.provider, proposal.model, proposal.parameters = metadata.provider, metadata.model, metadata.parameters
@@ -257,6 +261,8 @@ def _prepare_writing(project_id, request, call=None):
                 milestone("scene_ready", scene=stored.target_scene_id, value=stored.scene)
                 if dataset is not None:
                     dataset.complete({"id": project.id, "proposal": stored.model_dump(mode="json")}, workflow_complete=False)
+        except CancellationRequested:
+            raise
         except Exception as error:
             from app.application.intent_validation import CONFLICT, IntentConflict, IntentLocation
             proposal.status, proposal.error = "failed", type(error).__name__

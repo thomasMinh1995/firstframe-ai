@@ -28,7 +28,8 @@ def frames(response):
 
 
 @pytest.mark.parametrize("fixture,kind", [("writing", "screenplay-proposals"), ("reviewing", "screenplay-reviews")])
-def test_bound_v2_and_replay(request, fixture, kind):
+def test_bound_v2_and_replay(request, fixture, kind, monkeypatch):
+    monkeypatch.setenv("FIRSTFRAME_STREAM_CANCEL", "false")
     client, provider, p, _ = request.getfixturevalue(fixture)
     url, body, query = inputs(p, kind)
     response = client.post(url, params=query, json=body)
@@ -44,6 +45,7 @@ def test_bound_v2_and_replay(request, fixture, kind):
     assert events[-1]["type"] == "result" and events[-1]["project"]["screenplay"] == p["screenplay"]
     assert response.headers["x-accel-buffering"] == "no" and "no-store" in response.headers["cache-control"]
     replay = frames(client.post(url, params=query, json=body))
+    assert replay[0]["capabilities"] == []
     assert replay[-1]["project"] == events[-1]["project"]
     assert client.post(url, params=query, json={**body, "instructions": "Khác"}).status_code == 409
     assert len(provider.requests) == 1

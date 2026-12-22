@@ -25,6 +25,7 @@ from app.application.scene_rehearsal import direct_performance, measured_range, 
 from app.application.scene_sequence import SequenceViolation, outline_sequence_problem
 from app.application.film_duration import film_duration
 from app.application.progress import progress_step
+from app.application.stream_control import request_with_cancellation
 from app.application.provenance import scene_fields
 from app.application.short_film_beats import HAND_STOPS, _split_closing, check_coordination, plan_short_film_scene
 from app.application.outline_cuts import (
@@ -467,7 +468,7 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
         parameters["target_scene_seconds"] = scene_seconds
     if profile:
         parameters["qwen_writing_rules"] = profile.rules_version
-    result = provider.request_structured(request)
+    result = request_with_cancellation(provider, request)
     with progress_step("screenplay_validation"):
         warning = None
         try:
