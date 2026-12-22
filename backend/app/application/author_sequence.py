@@ -17,7 +17,7 @@ ORDER = re.compile(
     r"(?:,| rồi| và) +(?P<verb>\w+) (?P<object>[^,.!?;\n]{1,48}?)"
     r",? (?:rồi|sau đó) (?P<after>[^.!?;\n]{2,120})(?=[.!?;\n]|$)", re.I)
 NON_EVENT = re.compile(
-    r"\b(?:không|chưa|chẳng|đừng|sẽ|muốn|định|mong|ước|nếu|chờ|đợi|để|chuẩn bị|"
+    r"\b(?:không(?! gian\b)|chưa|chẳng|đừng|sẽ|muốn|định|mong|ước|nếu|chờ|đợi|để|chuẩn bị|"
     r"kể|nhớ|nhắc|nói|hỏi|dặn|suýt|toan|tưởng tượng|hình dung|yêu cầu|đề nghị|trước khi)\b", re.I)
 
 
@@ -104,10 +104,17 @@ def event_pattern(order):
     action = VERBS.get(verb, re.escape(verb))
     noun = re.escape(NOUN.match(normalized(order.object))[2])
     final = re.escape(normalized(order.after).split()[0])
+    item = rf"(?:{CLASSIFIER} )?{noun}"
+    # Both parts must be explicit. A sound alone never establishes the first object.
+    first = (rf"(?:{action} (?:một {item}|{item} thứ nhất)"
+             rf"|đưa (?:một {item}|{item} thứ nhất) lên, {action} một tiếng(?: dứt khoát)?)")
+    pair = rf"{first},? (?:rồi|sau đó|và) (?:tiếp tục )?{action} {item} thứ hai"
+    hole = r"(?:một lỗ(?: tròn)?(?: nhỏ)? )?" if action == PUNCH else ""
+    each = rf"{action} {hole}(?:trên |vào )?(?:từng|mỗi) {item}"
     return re.compile(
         rf"\b(?:(?P<entry>{ENTRY}|bước qua cửa)|(?P<after>{final})|"
-        rf"(?P<action>{action} (?:vào |trên |cho |lại )?(?:cả )?(?:(?P<count>{QUANTITY}) )?"
-        rf"(?:{CLASSIFIER} )?{noun})|(?P<implied>{action} (?:cả hai|một tiếng|chúng)))\b")
+        rf"(?P<action>(?P<pair>{pair})|(?P<each>{each})|{action} (?:vào |trên |cho |lại )?(?:cả )?(?:(?P<count>{QUANTITY}) )?"
+        rf"{item}(?P<ordinal> thứ (?:nhất|{QUANTITY}))?)|(?P<implied>{action} (?:cả hai|một tiếng|chúng)))\b")
 
 
 def performances(order, text):
@@ -115,6 +122,8 @@ def performances(order, text):
     pattern = event_pattern(order)
     previous = ""
     for sentence in re.split(r"[.!?;]", normalized(unquoted(text))):
+        if not sentence.strip():
+            continue
         for match in pattern.finditer(sentence):
             prefix = sentence[:match.start()]
             clause = re.split(r",| rồi | nhưng | và | sau đó ", prefix)[-1]
