@@ -23,7 +23,7 @@ class WritingProfile:
     version: str = "v2"
     contract_version: str = "v2"
     prompt_version: str = "v2"
-    rules_version: int = 10
+    rules_version: int = 11
 
 
 def fingerprint(data):
@@ -72,6 +72,7 @@ def select(providers, *, bilingual: bool) -> WritingProfile | None:
         screenplay_composition,
         screenplay_review,
         screenplay_writing,
+        single_dialogue,
         story_evidence_checks,
         workflow,
     )
@@ -90,6 +91,7 @@ def select(providers, *, bilingual: bool) -> WritingProfile | None:
         screenplay_composition.SceneComposition,
         screenplay_writing.SceneWritingResult,
         screenplay_writing.BlockRevisionResult,
+        single_dialogue.SpokenText,
         screenplay_review.BlockCraftReview,
     )
     # The existing draft fingerprint already includes the on-disk prompt pack.
@@ -103,6 +105,9 @@ def select(providers, *, bilingual: bool) -> WritingProfile | None:
             for en in (False, True)
         ],
         "outline": [scene_suggestions.PROMPT_VERSION, intent_outline.COMPACT],
+        "line": [single_dialogue.CONTRACT, single_dialogue.GUIDE, single_dialogue.SHORTER.pattern,
+                 single_dialogue.NEGATED.pattern, single_dialogue.LOCK.pattern, single_dialogue.FIXED.pattern,
+                 single_dialogue.LABEL.pattern, single_dialogue.DIRECTION.pattern],
         "write": [screenplay_writing.PROMPT_VERSION, screenplay_composition.SPEECH_HINTS,
                   screenplay_composition.NEED_DIALOGUE.pattern],
         "review": [screenplay_review.PROMPT_VERSION, screenplay_review.VERSION],
