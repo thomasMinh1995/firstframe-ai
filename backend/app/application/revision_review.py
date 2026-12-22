@@ -379,6 +379,15 @@ _COUNT_CLAIM = re.compile(
 _CHANGE_COUNT = re.compile(r"\b(?:thu gọn|gộp|rút xuống|reduce|merge|combine)\b.{0,45}\b(?:cảnh|scenes?)\b")
 
 
+def validate_observation_recovery(review: CardReview, context: dict) -> None:
+    """Check the original advice before dropping it and validating the remaining draft evidence."""
+    if _extends_final_cut(review, context) or _forces_dialogue(review.suggestion, context):
+        raise ReviewEvidenceError("unsafe_suggestion", "Advice contradicts the author's dialogue or ending.")
+    rationale = normalized(review.observation)
+    if _LAYOUT.search(rationale) and (_COUNT_CLAIM.search(rationale) or _CHANGE_COUNT.search(rationale)):
+        raise ReviewEvidenceError("invalid_decision", "Card structure cannot establish a scene count violation.")
+
+
 def validate_scene_count_basis(review: CardReview, checks: list[GroundedDecisionCheck], context: dict) -> None:
     """Run after quote validation. Card boundaries are a retrieval detail of the Critic."""
     if review.comparison != "mismatch":

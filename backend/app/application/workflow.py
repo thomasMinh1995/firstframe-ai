@@ -45,6 +45,7 @@ from app.application.revision_review import (
     validate_decision_checks,
     validate_feedback_for_publication,
     validate_scene_count_basis,
+    validate_observation_recovery,
 )
 from app.application.workflow_tracing import TracedStoryProvider
 from app.core.artifacts import (
@@ -608,7 +609,7 @@ class LLMEvaluationLayer(EvaluationLayer):
             elif review_context is None:
                 output = _expect_output(raw, _EvaluationOutput)
             elif not ordered and isinstance(raw, _TargetedRevisionReviewOutput):
-                neutral = _observation_only(raw) if card_source else None
+                neutral = _observation_only(raw, review_context) if card_source else None
                 review = neutral or raw
                 if self._verify_author and not card_source:
                     review = derive_empty_advice(raw)
@@ -1191,7 +1192,7 @@ def revision_evaluation(review: _RevisionReviewOutput, context: dict) -> Revisio
                               suggestions=suggestions, clarifications=clarifications)
 
 
-def _observation_only(review: _TargetedRevisionReviewOutput) -> _TargetedRevisionReviewOutput | None:
+def _observation_only(review: _TargetedRevisionReviewOutput, context: dict) -> _TargetedRevisionReviewOutput | None:
     """Propose an observation without a directive. All source checks still apply before publication."""
     if len(review.reviews) != 1:
         return None
@@ -1202,18 +1203,22 @@ def _observation_only(review: _TargetedRevisionReviewOutput) -> _TargetedRevisio
     if len(target) != 1:
         return None
     selected = target[0]
-    # Only the discarded suggestion on this exact card may itself be uncertain.
+    # Only discard uncertainty about the same proposal. The draft evidence
+    # for any other affected decision must independently pass as aligned.
     for check in review.decision_checks:
-        if check.suggestion_comparison == "mismatch" or (
-            check.suggestion_comparison == "uncertain"
-            and (check is not selected or check.card_ids != [card.card_id])
-        ):
+        if check.suggestion_comparison == "mismatch":
             return None
-    directive = r"(?:^|[.!?]\s+)(?:hãy|cần|nên|phải|bổ sung|thêm|viết|please|add|write|you should)\b"
+        if check.suggestion_comparison == "uncertain" and check is not selected:
+            if (selected.suggestion_comparison != "uncertain" or len(set(selected.card_ids)) < 2
+                    or check.draft_comparison != "aligned"):
+                return None
+    directive = (r"(?:^|[.!?;:\n]\s*)(?:hãy|cần|nên|phải|bổ sung|thêm|viết|gộp|làm rõ|"
+                 r"please|add|write|you should|merge|combine|clarify)\b")
     if (selected.draft_comparison != "uncertain" or not selected.draft_quote.strip()
             or card.suggestion.casefold().rstrip(".!") in card.observation.casefold()
             or re.search(directive, card.observation, re.IGNORECASE)):
         return None
+    validate_observation_recovery(card, context)
     # Do not change the provider response in the durable call log. Validate the
     # published view separately so findings and actionable notes stay consistent.
     checks = [check.model_copy(update={"suggestion_comparison": "not_applicable",
