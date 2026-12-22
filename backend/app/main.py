@@ -25,6 +25,7 @@ from app.api.routes.projects import router as projects_router
 from app.api.routes.screenplay_reviews import router as screenplay_reviews_router
 from app.api.routes.screenplays import router as screenplays_router
 from app.api.routes.scene_sketches import router as scene_sketches_router
+from app.api.routes.stream_control import router as stream_control_router
 from app.application.workflow_tracing import TRACE_ID_HEADER, flush_workflow_traces
 
 
@@ -73,6 +74,7 @@ def create_app() -> FastAPI:
     app.include_router(screenplay_reviews_router)
     app.include_router(screenplays_router)
     app.include_router(scene_sketches_router)
+    app.include_router(stream_control_router)
     app.include_router(projects_router)
     return app
 

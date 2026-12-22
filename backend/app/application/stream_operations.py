@@ -1,6 +1,7 @@
 """Short SQLite transactions for one project's streaming requests. Never run a provider inside one."""
 
 import json
+import os
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -22,6 +23,10 @@ LEASE_SECONDS = {
 RETAIN_SECONDS = 7 * 86400
 
 
+class CancellationRequested(ProjectConflict):
+    """Only the current worker can turn a stop request into a cancellation."""
+
+
 @dataclass(frozen=True)
 class Operation:
     kind: str
@@ -30,6 +35,11 @@ class Operation:
     progress: int
     result_id: str | None
     worker: str | None = field(default=None, repr=False)  # Only on the winning claim.
+    supports_cancel: bool = False
+
+    @property
+    def capabilities(self) -> list[str]:
+        return ["cancel"] if self.supports_cancel and self.status in ("running", "cancel_requested") else []
 
 
 class StreamOperations:
@@ -57,14 +67,15 @@ class StreamOperations:
             yield db, timestamp, project[0]
 
     def _read(self, db: Connection, request_id: str, *, worker: str | None = None) -> Operation:
-        row = db.execute("""SELECT kind, source_revision, status, progress, result_id FROM stream_operations
+        row = db.execute("""SELECT kind, source_revision, status, progress, result_id, supports_cancel
+                            FROM stream_operations
                             WHERE project_id=? AND request_id=?""", (self.project_id, request_id)).fetchone()
         if not row:
             raise ProjectNotFound
-        return Operation(row[0], row[1], row[2], row[3], row[4], worker)
+        return Operation(row[0], row[1], row[2], row[3], row[4], worker, row[5] == 1)
 
     def claim(self, request_id: str, *, kind: str, revision: int,
-              target: dict[str, Any], inputs: dict[str, Any]) -> Operation:
+              target: dict[str, Any], inputs: dict[str, Any], supports_cancel: bool = False) -> Operation:
         if kind not in LEASE_SECONDS or not request_id.strip() or type(revision) is not int:
             raise ValueError("Invalid operation")
         encoded = json.dumps([kind, revision, target, inputs], sort_keys=True, separators=(",", ":"), allow_nan=False)
@@ -80,15 +91,25 @@ class StreamOperations:
             if current != revision:
                 raise ProjectConflict
             worker = str(uuid4())
+            # Freeze handler support on the winning claim, even across restarts and flag changes.
+            enabled = supports_cancel is True and os.getenv("FIRSTFRAME_STREAM_CANCEL", "true").lower() == "true"
             db.execute("""INSERT INTO stream_operations
-                          (project_id, request_id, kind, source_revision, fingerprint, status, worker, expires)
-                          VALUES (?,?,?,?,?,'running',?,?)""",
-                       (*key, kind, revision, fingerprint, worker, timestamp + LEASE_SECONDS[kind]))
+                          (project_id, request_id, kind, source_revision, fingerprint, status, worker, expires,
+                           supports_cancel) VALUES (?,?,?,?,?,'running',?,?,?)""",
+                       (*key, kind, revision, fingerprint, worker, timestamp + LEASE_SECONDS[kind], enabled))
             return self._read(db, request_id, worker=worker)
 
     def get(self, request_id: str) -> Operation:
         with self._transaction() as (db, _, _):
             return self._read(db, request_id)
+
+    def _write_conflict(self, db: Connection, request_id: str, worker: str | None) -> ProjectConflict:
+        # An unrelated save or cleanup conflict is never evidence of a cooperative stop.
+        if worker and db.execute("""SELECT 1 FROM stream_operations
+                                    WHERE project_id=? AND request_id=? AND worker=?
+                                    AND status='cancel_requested'""", (self.project_id, request_id, worker)).fetchone():
+            return CancellationRequested()
+        return ProjectConflict()
 
     def progress(self, request_id: str, worker: str, completed: int) -> Operation:
         if type(completed) is not int or completed < 0:
@@ -101,13 +122,14 @@ class StreamOperations:
                                  (completed, timestamp + LEASE_SECONDS[op.kind], self.project_id, request_id,
                                   worker, completed))
             if updated.rowcount != 1:
-                raise ProjectConflict
+                raise self._write_conflict(db, request_id, worker)
             return self._read(db, request_id)
 
     def request_cancel(self, request_id: str) -> Operation:
         with self._transaction() as (db, _, _):
             db.execute("""UPDATE stream_operations SET status='cancel_requested'
-                          WHERE project_id=? AND request_id=? AND status='running'""", (self.project_id, request_id))
+                          WHERE project_id=? AND request_id=? AND status='running' AND supports_cancel=1""",
+                       (self.project_id, request_id))
             return self._read(db, request_id)
 
     def _close(self, db: Connection, timestamp: float, request_id: str, status: str,
@@ -119,7 +141,7 @@ class StreamOperations:
                                 WHERE project_id=? AND request_id=? AND status=? AND worker IS ?""",
                              (status, result_id, timestamp, self.project_id, request_id, expected, worker))
         if updated.rowcount != 1:
-            raise ProjectConflict
+            raise self._write_conflict(db, request_id, worker)
         return self._read(db, request_id)
 
     def finish(self, request_id: str, worker: str, status: str, *, result_id: str | None = None,
@@ -144,7 +166,7 @@ class StreamOperations:
                                     AND status='running' AND worker=?""",
                                  (self.project_id, request_id, worker)).fetchone()
             if not current or current[0] not in ("screenplay-proposals", "screenplay-reviews"):
-                raise ProjectConflict
+                raise self._write_conflict(db, request_id, worker)
             if status is not None:
                 self._close(db, timestamp, request_id, status, request_id if status == "completed" else None,
                             expected="running", worker=worker)

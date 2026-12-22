@@ -56,6 +56,8 @@ from app.application.clarification import MAX_CHOICES, conversation_questions
 from app.api.error_codes import CodedError, error_payload
 from app.application.language import LanguageSelectionRequired, resolve_writing_target, writing_language_name
 from app.application.progress import checkpoint_listener, progress_listener, report_progress, progress_step
+from app.application.stream_control import StreamCancelled
+from app.application.stream_operations import CancellationRequested
 from app.application.project_store import ProjectConflict, ProjectNotFound, ProjectStore
 from app.application.review_failure import critic_error_code
 from app.application.revision_review import review_context
@@ -114,6 +116,11 @@ def project_stream(action, *, checkpoints: bool = False, trace_id: str | None = 
         try:
             result = action()
             publish({"type": "result", "project": result.model_dump(mode="json")})
+        except StreamCancelled:
+            if protocol and "cancel" in protocol.meta["capabilities"]:
+                publish({"type": "cancelled"})
+            else:
+                publish({"type": "error", "code": "request_failed"})
         except HTTPException as error:
             payload = error_payload(error)
             if protocol:
@@ -151,7 +158,7 @@ def project_stream(action, *, checkpoints: bool = False, trace_id: str | None = 
                     sequence += 1
                     event = dict(event, sequence=sequence, request_id=protocol.request.request_id)
                 yield json.dumps(event, ensure_ascii=False) + "\n"
-                if event["type"] in {"result", "error"}:
+                if event["type"] in {"result", "error", "cancelled"}:
                     break
         finally:
             with lock:
@@ -196,6 +203,8 @@ def project_errors():
         raise HTTPException(422, str(error)) from error
     except DraftUnavailable as error:
         raise HTTPException(503, str(error), headers={"Retry-After": "15"}) from error
+    except CancellationRequested:
+        raise
     except ProjectConflict as error:
         raise HTTPException(
             409, "Dự án đã thay đổi ở cửa sổ khác. Hãy tải bản sao trước khi mở lại dự án."
