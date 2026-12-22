@@ -180,3 +180,22 @@ def test_early_action_in_a_proposed_story_stops_before_review_without_overwritin
     assert result.status_code == 502 and "cảnh 2" in result.json()["detail"]
     assert [r.stage for r in provider.requests] == ["planning"]
     assert client.get(url).json() == p
+
+
+@pytest.mark.parametrize("action,detail,number", [
+    ("Ba bấm một vé.", "quantity", 3),
+    ("Ba bấm hai tấm vé.", "closing_cue", 4),
+])
+def test_diagnostic_block_counts_dialogue_without_using_it_as_evidence(action, detail, number):
+    from app.application.scene_sequence import SequenceViolation, sequence_problem
+
+    order = author_order(scene_requirements(brief(COUNTER + " " + HALL[:-1] + " khi màn ảnh sáng lên.")))
+    blocks = [SimpleNamespace(kind="action", text="Ba bước vào."),
+              SimpleNamespace(kind="dialogue", text="Ba bấm hai tấm vé."),
+              SimpleNamespace(kind="action", text=action),
+              SimpleNamespace(kind="action", text="Ba ngồi xuống bên con.")]
+    text = ". ".join(b.text for b in blocks if b.kind == "action")
+    with pytest.raises(SequenceViolation) as caught:
+        sequence_problem(order, 2, text, ["Ba", "Linh"], diagnose=True, blocks=blocks)
+    assert caught.value.detail == caught.value.code == detail
+    assert caught.value.block_number == number

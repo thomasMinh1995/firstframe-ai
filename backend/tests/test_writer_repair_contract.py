@@ -118,3 +118,21 @@ def test_repair_outcome(writer, lines, reason):
     assert getattr(caught.value, "reason", None) == reason
     assert "entry before" in engine.requests[-1].instructions
     assert caught.value.raw_output is None and len(engine.requests) == 2
+
+
+@pytest.mark.parametrize("lines,detail,block", [
+    (OPEN[::2], "missing_action", None),
+    (OPEN[1:], "missing_entry", None),
+    (OPEN[:2], "missing_after", None),
+    ([OPEN[0], OPEN[2], OPEN[1]], "action_after_final", 3),
+    ([OPEN[1], OPEN[0], OPEN[2]], "action_before_entry", 1),
+    ([OPEN[0], "Lan mở hộp.", OPEN[2]], "actor", 2),
+    ([OPEN[0], OPEN[0], OPEN[2]], "order", None),
+    ([OPEN[0], "An đứng đợi."], "order", None),
+])
+def test_diagnose_sequence_without_guessing(writer, lines, detail, block):
+    engine, proposal = command(writer)
+    error = rejected(engine, proposal, lines)
+    assert error.__cause__.detail == detail
+    assert error.__cause__.block_number == block
+    assert len(engine.requests) == 1
