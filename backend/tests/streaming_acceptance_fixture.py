@@ -29,6 +29,7 @@ from test_generate_workflow import FakeProvider
 from test_plan_recovery import ready
 from test_projects import start_project
 from test_scene_suggestions import SceneProvider
+from test_screenplays import block, edit, prepare, start
 from test_screenplay_writing import WritingProvider
 from test_screenplay_review import ReviewProvider
 
@@ -39,7 +40,30 @@ def no_network(*args, **kwargs):
 
 httpx.HTTPTransport.handle_request = no_network
 scene_sketches.get_image_provider = no_network
-projects.get_project_store = lambda: ProjectStore(data / "projects.sqlite3")
+
+
+class TimedProjects(ProjectStore):
+    def update(self, project_id, change):
+        result = super().update(project_id, change)
+        c = cases.get(project_id)
+        if c and c.mode in {"feedback", "writing"}:
+            key = "screenplay_reviews" if c.mode == "feedback" else "screenplay_proposals"
+            if result.get(key) and result[key][-1]["status"] == "ready":
+                c.commit_ms = c.ms()
+        return result
+
+
+class TimedDrafts(draft_runs.DraftRunStore):
+    def change(self, project_id, run_id, fn, **kwargs):
+        result = super().change(project_id, run_id, fn, **kwargs)
+        c = cases.get(project_id)
+        if c and c.commit_ms is None and result["candidate"].get("draft"):
+            c.commit_ms = c.ms()
+        return result
+
+
+projects.get_project_store = lambda: TimedProjects(data / "projects.sqlite3")
+draft_runs.store = lambda: TimedDrafts(data / "projects.sqlite3")
 app = create_app()
 app.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:3055"], allow_methods=["*"], allow_headers=["*"])
 cases = {}
@@ -90,6 +114,7 @@ class Case:
         self.armed = False
         self.calls, self.events, self.gates = [], [], {}
         self.waiting = None
+        self.commit_ms = None
         self.started = time.perf_counter()
         scenes = SceneProvider()
         scenes.count = body.get("scenes", 2)
@@ -113,6 +138,8 @@ def save_with_trace(project, stage="saving"):
     result = save_project(project, stage)
     c = cases.get(project.id)
     if c:
+        if stage == "plan_checkpoint":
+            c.commit_ms = c.ms()
         c.events.append({"kind": stage, "revision": result.revision, "ms": c.ms()})
     return result
 
@@ -126,11 +153,23 @@ async def new_case(request: Request):
     body = await request.json()
     active = c = Case(body)
     client = TestClient(app)
-    p = start_project(client) if c.mode == "draft" else ready(client, body.get("existing", True))
+    if c.mode in {"writing", "feedback"}:
+        p = start(client, prepare(client)).json()
+        update = edit(p)
+        update["screenplay"]["scenes"][0]["blocks"] = [block(text="Con gái nhìn thư, chưa mở.")]
+        p = client.put(f"/api/projects/{p['id']}", json=update).json()
+    else:
+        p = start_project(client) if c.mode == "draft" else ready(client, body.get("existing", True))
     c.project_id, c.original = p["id"], p
     cases[p["id"]] = c
     c.armed = True
     return {"fixture": True, "project": p}
+
+
+@app.get("/_fixture/{project_id}/clock")
+def clock(project_id: str):
+    c = cases[project_id]
+    return {"now_ms": c.ms(), "commit_ms": c.commit_ms, "calls": len(c.calls)}
 
 
 @app.get("/_fixture/{project_id}")

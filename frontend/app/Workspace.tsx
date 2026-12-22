@@ -42,6 +42,7 @@ import "./projectNavigation.css";
 import "./storyReading.css";
 import { AuthorIntentCard, FeedbackIntent, IntentDetails } from "./AuthorIntentCard";
 import { OperationProgress } from "./OperationProgress";
+import {beginMeasurement} from "./streamMetrics";
 import {PlanCheckpointReader, PlanSourceChoices, type PlanReading} from "./PlanCheckpointReader";
 import { OnboardingTour, useOnboarding } from "./OnboardingTour";
 import { guideFacts } from "./guideRules";
@@ -81,6 +82,13 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const {project, saved, saving, error: saveError, problem: saveProblem, autosave} = useProjectAutosave(!busy && !library);
   const {setProject, setSaved} = autosave;
   const operation = useRef(false);
+  const timing = useRef<ReturnType<typeof beginMeasurement>>(undefined);
+  function measure(kind: Parameters<typeof beginMeasurement>[0]) {
+    timing.current?.end("left");
+    timing.current = beginMeasurement(kind);
+    return timing.current;
+  }
+  useEffect(() => () => { timing.current?.end("left"); timing.current = undefined; }, [project?.id]);
   const streamEpoch = useRef(0);
   const activeProjectId = useRef(project?.id);
   activeProjectId.current = project?.id;
@@ -326,6 +334,9 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   }
   async function startDraftRun(existing?:DraftRun|null) {
     if (!project || (existing && existing.project_id !== project.id)) return;
+    if (operation.current) return;
+    const metric = existing ? undefined : measure("draft");
+    let started = false;
     tour.pause(existing ? undefined : "Theo dõi bản nháp trong công đoạn Tạo bản nháp; bản đang viết vẫn được giữ.");
     await run(existing ? openingSavedRun : "Đang giữ nguồn và khởi động tạo bản nháp…", async () => {
       const next = await persist();
@@ -339,11 +350,15 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         }
         opened = await startOrOpenDraftRun(next.id, {revision: next.revision, request_id: draftStart.current.request_id});
       }
+      started = true;
+      if (opened.id === draftStart.current?.request_id) metric?.event("progress");
+      else metric?.end("left");
       setOpenedRun(opened);
       if (existing || opened.id !== draftStart.current?.request_id) setNotice("Đã mở lượt đang có theo nguồn đã giữ. Ý tưởng, tiến độ và bản đang viết vẫn được giữ; chưa gửi yêu cầu mới đến Firstframe.");
       draftStart.current=null;
       setPendingStage("draft-run");
     });
+    if (!started) metric?.end("error");
   }
   const persist = (retry = false) => autosave.flush("autosave", retry);
   const currentRevision = () => autosave.getSnapshot().project!.revision;
@@ -352,10 +367,30 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     ? lastSceneTask : null;
   const assisting = sceneTask?.status === "running" || sceneTask?.status === "checking";
   const currentStage = useWorkspaceStage(project?.id);
+  useEffect(() => {
+    const metric = timing.current;
+    if (!metric) return;
+    const allowed = metric.kind === "draft" ? ["draft-run"] : metric.kind === "plan"
+      ? ["workspace-choices","workspace-draft"] : ["workspace-script"];
+    if (!allowed.includes(currentStage)) metric.end("left");
+  },[currentStage]);
+
+  useEffect(() => {
+    const metric = timing.current;
+    const run = viewedDraftRun;
+    if (metric?.kind !== "draft" || !run || run.id !== openedRun?.id) return;
+    if (run.workflow_items?.some(item => item.kind === "plan" && item.status === "completed")) {
+      metric.event("checkpoint");
+      metric.watch(`#run-${CSS.escape(run.id)}-plan > p, #run-${CSS.escape(run.id)}-plan textarea`);
+    }
+    if (run.status !== "running") metric.end(run.status === "ready" ? "success"
+      : run.status === "failed" || run.status === "interrupted" ? "error" : run.status);
+  }, [viewedDraftRun,openedRun]);
   const lockFields = !!busy && !(currentStage === "workspace-script" && assisting);
 
   function startSceneTask(tool: SceneTask["tool"], input: SceneTask["input"]) {
     if (!project?.screenplay || operation.current) return Promise.resolve();
+    const metric = measure(tool);
     const review = tool === "feedback";
     const task: SceneTask = {tool, input, projectId:project.id, scriptId:project.screenplay.id, status:"running", stage:"prepare"};
     setSceneTask(task);
@@ -366,12 +401,21 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       sent = true;
       setSceneTask({...task, stage:"submitted"});
       const result = await streamProjectOperation(source, review ? "screenplay-reviews" : "screenplay-proposals", event => {
+        metric?.event("progress");
         if (event.status === "failed") failed = true;
         if (event.status === "active") setSceneTask({...task, stage:event.stage});
       }, language, input);
       accept(result);
-      setSceneTask(resolveSceneTask(task, result));
+      const resolved = resolveSceneTask(task, result);
+      setSceneTask(resolved);
+      if (metric && resolved?.status === "ready") {
+        metric.event("result");
+        const id = CSS.escape(input.request_id);
+        metric.watch(review ? `[data-review-id="${id}"] :is(.script-review-note, p:not([role]))` : `[data-proposal-id="${id}"] .screenplay-proposal-text`);
+        metric.end("success");
+      } else metric?.end("error");
     }, false, {onFailure: async caught => {
+      metric?.end("error");
       const problem = caught instanceof UiError ? caught.problem : undefined;
       if (!sent || (problem && ["invalid_request","conflict","response_language_required","access_denied","sign_in_required","rate_limited"].includes(problem.code))) {
         setSceneTask({...task, status:"failed", problem});
@@ -464,6 +508,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   function action(kind: "analyze" | "plan" | "review", confirmedKey?: string) {
     if (operation.current) return;
     if (kind === "plan" && confirmedKey !== decisionKey) return;
+    const metric = kind === "plan" ? measure("plan") : undefined;
     const epoch = ++streamEpoch.current;
     setPlanReading(null);
     const tourRequest = kind === "review" ? null : tour.begin(kind);
@@ -480,13 +525,17 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         let receivedCheckpoint = false;
         setSteps((items) => items.map((step) => step.stage === "prepare" ? { ...step, status: "completed" } : step));
         const result = await streamProjectOperation(next, kind, (event) => {
+          metric?.event("progress");
           if (current()) setSteps((items) => applyProgress(items, event));
         }, language, undefined, kind === "plan" ? event => {
           if (!current()) return;
+          metric?.event("checkpoint");
+          metric?.watch("#plan-checkpoint-logline");
           receivedCheckpoint = true;
           setPlanReading({projectId: next.id, generation: event.project.plan_generations!.find(g => g.id === event.generation_id)!, status: "pending", open: true});
         } : undefined, kind === "plan");
         if (!current()) return;
+        metric?.event("result");
         if (receivedCheckpoint) setPlanReading(previous => {
           const generation = result.plan_generations?.find(g => g.id === previous?.generation.id);
           return previous && generation ? {...previous, generation, status: generation.critic_status} : previous;
@@ -512,6 +561,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         } else accept(result);
         if (kind === "plan") {
           const generation = result.plan_generations?.at(-1);
+          metric?.end(generation?.critic_status === "reviewed" ? "success" : "partial");
           if (generation && generation.critic_status !== "reviewed") {
             tour.failed(tourRequest);
             setOperationFailed(true);
@@ -536,6 +586,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         if (kind === "plan" && !receivedCheckpoint) setPendingStage("workspace-draft");
         tour.succeeded(tourRequest, result.id);
       } catch (caught) {
+        metric?.end("error");
         if (streamEpoch.current !== epoch) return;
         setPlanReading(previous => previous?.status === "pending" ? {...previous, status: "unknown"} : previous);
         tour.failed(tourRequest);
