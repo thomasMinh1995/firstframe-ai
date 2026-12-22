@@ -39,6 +39,16 @@ Both adapters append `model_json_schema()` to instructions. Ollama additionally 
 | `key_scenes` | None | Removed |
 | `sections[].content` object | None | Removed |
 
+## Experimental three-beat plan
+
+For the local Qwen V2 trial, a short, clearly bounded moment can use the strict `MomentPlan` root.
+It requires five strings, `title`, `logline`, `beginning`, `middle` and `last_visible_beat`.
+The last three become Beginning, Middle and Ending in that order. The ending can remain open.
+The server chooses once before generation. Longer ideas (over 600 NFC characters), complex instructions,
+scene breaks, duration, multiple locations, extra fields, planner overrides and unclear cases retain the
+full contract above. A rejected response never triggers a second planner. Saved drafts keep their original
+section indices. PR 18 will compare the two choices separately for each model.
+
 ## Evaluation Contract
 
 | Prompt Field | Schema Field | Status |

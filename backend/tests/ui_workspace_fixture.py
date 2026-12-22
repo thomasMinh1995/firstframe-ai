@@ -42,6 +42,7 @@ from app.main import create_app
 
 
 class WorkspaceProvider(FakeProvider):
+    moment = False
     fail_critic = False
     unsafe_suggestion = False
     plans = 0
@@ -83,7 +84,15 @@ class WorkspaceProvider(FakeProvider):
         if self.fail_critic and request.stage == "evaluation":
             self.requests.append(request)
             raise ProviderTimeoutError("UI fixture critic failure")
+        if self.moment and request.stage == "planning":
+            self.requests.append(request)
+            return StructuredResult(model=self.metadata.model, output=request.response_model(
+                title="Lá thư", logline="Hương ngồi cạnh mẹ mà chưa mở thư.",
+                beginning="Mẹ đứng chờ ở bến xe.", middle="Hương đến ngồi cạnh mẹ.",
+                last_visible_beat="Lá thư vẫn nằm nguyên trong tay Hương."))
         result = super().request_structured(request)
+        if self.moment and request.stage == "evaluation":
+            result.output.reviews[0].observation = "Hương vẫn để lá thư trong tay."
         if self.unsafe_suggestion and request.stage == "evaluation":
             result.output.reviews[0].suggestion = "private rejected suggestion"
             result.output.decision_checks[0].suggestion_comparison = "mismatch"
@@ -155,7 +164,16 @@ def inspect():
 
 @app.post("/__test/control")
 async def control(values: dict):
-    assert set(values) <= {"fail_critic", "unsafe_suggestion", "hold_suffix", "lose_response_suffix", "release", "fail_scenes", "bad_staging", "empty_staging", "fail_sketch", "fail_writing", "fail_review", "bad_review", "empty_review", "review_all_fields", "hold_provider_stage", "clear_brief_summary"}
+    assert set(values) <= {"moment", "fail_critic", "unsafe_suggestion", "hold_suffix", "lose_response_suffix", "release", "fail_scenes", "bad_staging", "empty_staging", "fail_sketch", "fail_writing", "fail_review", "bad_review", "empty_review", "review_all_fields", "hold_provider_stage", "clear_brief_summary"}
+    if "moment" in values:
+        from app.application.ai_provider import ProviderMetadata
+        from app.application.writing_profile import DIGESTS
+
+        provider.moment = provider.local_ollama = values["moment"]
+        provider.metadata = ProviderMetadata("ollama", "qwen2.5:3b") if provider.moment else FakeProvider.metadata
+        provider.local_model_digest = lambda: DIGESTS[provider.metadata.model]
+        for key in ("FIRSTFRAME_BILINGUAL_AI", "FIRSTFRAME_QWEN_WRITING_V2"):
+            os.environ[key] = "true" if provider.moment else "false"
     if "review_all_fields" in values:
         review_provider.mode = "ui_all_fields" if values["review_all_fields"] else "valid"
     if "fail_review" in values:
