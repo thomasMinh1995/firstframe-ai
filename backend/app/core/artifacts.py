@@ -100,3 +100,4 @@ class StoryPlanArtifact:
     title: str | None = None
     logline: str | None = None
     sections: tuple[PlanSection, ...] = field(default_factory=tuple)
+    evidence_warning: str | None = None

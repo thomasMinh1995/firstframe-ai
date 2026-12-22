@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.application.intent_validation import EvidenceWarning, IntentLocation
 from app.application.language import WritingLanguage
 
 ItemStatus = Literal[
@@ -23,6 +24,7 @@ class ArtifactRef(BaseModel):
 
 
 class WorkflowItem(BaseModel):
+    evidence_warning: EvidenceWarning = None
     model_config = ConfigDict(extra="forbid")
     id: str
     kind: ItemKind
@@ -33,7 +35,7 @@ class WorkflowItem(BaseModel):
     result: ArtifactRef | None = None
     error_code: Literal[
         "generated_language_mismatch", "provider_error", "unknown_result", "restart", "review_unavailable",
-        "cancelled", "candidate_incomplete", "not_run", "outline_rejected", "unsafe_suggestion",
+        "cancelled", "candidate_incomplete", "not_run", "outline_rejected", "unsafe_suggestion", "author_intent_conflict",
     ] | None = None
     children: list["WorkflowItem"] = Field(default_factory=list, max_length=6)
 
@@ -61,8 +63,9 @@ class DraftRunResponse(BaseModel):
     review_error_code: Literal["invalid_anchor", "incomplete", "generated_language_mismatch"] | None = None
     error_code: Literal[
         "rate_limited", "unavailable", "outline_rejected", "source_conflict", "generation_failed",
-        "generated_language_mismatch",
+        "generated_language_mismatch", "author_intent_conflict",
     ] | None = None
+    error_params: IntentLocation | None = Field(default=None, exclude_if=lambda v: v is None)
     adopted_revision: int | None
     progress_version: Literal[0, 1]
     progress_revision: int = Field(ge=0)
@@ -72,5 +75,6 @@ class DraftRunResponse(BaseModel):
     continue_block_reason: Literal[
         "adopted", "cancelled", "not_resumable", "provider_unavailable", "generated_language_mismatch",
         "configuration_changed", "unknown_result", "candidate_edited", "call_limit", "outline_rejected", "pending_turn",
+        "author_intent_conflict",
     ] | None
     continue_block_message: str | None

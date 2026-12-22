@@ -16,6 +16,7 @@ from app.application.film_duration import target_for, film_duration, EXPLICIT
 from app.application.workflow_tracing import draft_trace_id, milestone
 from app.application import draft_progress as progress
 from app.application.generated_language import MISMATCH
+from app.application.intent_validation import CONFLICT
 from app.application.draft_run_store import DraftRunStore, active_run
 from app.application.language import resolve_writing_target
 from app.application.provenance import attribute_edits, draft_fields, scene_fields
@@ -58,6 +59,9 @@ def brief(run):
     if message := progress.outline_message(run):
         result["error_code"] = "outline_rejected"
         result["error"] = message
+    elif result["error"] and run.get("error_code") == CONFLICT:
+        result["error_code"] = CONFLICT
+        result["error"] = "Phần mới viết trái với lựa chọn của tác giả. Phần đã lưu vẫn được giữ."
     elif result["error"] and run.get("error_code") == MISMATCH:
         result["error_code"] = MISMATCH
         result["error"] = "Phần mới viết sai ngôn ngữ sáng tác. Phần đã lưu vẫn được giữ."

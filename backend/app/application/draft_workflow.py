@@ -23,6 +23,7 @@ from app.application.ai_provider import (
 )
 from app.application.film_duration import film_duration
 from app.application.generated_language import GeneratedLanguageMismatch, MISMATCH, bilingual_ai_enabled, writing_check
+from app.application.intent_validation import CONFLICT, IntentConflict
 from app.application.outline_cuts import outline_cut_problem
 from app.application.provenance import ai_draft, scene_fields
 from app.application.review_failure import plan_review_failure
@@ -244,14 +245,14 @@ def _execute(store, project_id, run_id, providers, trace):
     p.workflow_trace_id = draft_trace_id(project_id, run_id) if workflow_enabled() else None
     milestone("resume" if run["candidate_revision"] else "brief", timing=p, value=[p.idea, p.constraints, p.answers])
 
-    def checkpoint(step, *, completed=None, active=(), **updates):
+    def checkpoint(step, *, completed=None, active=(), evidence_warning=None, **updates):
         def keep(r):
             progress.ensure_progress(r)
             r.update(candidate=p.model_dump(mode="json", exclude={"writing_targets"}), step=step, sending=False, **updates)
             r["candidate_revision"] += 1
             progress.add_scenes(r, p.screenplay)
             for key, artifact_id in (completed or {}).items():
-                progress.complete_item(r, key, artifact_id)
+                progress.complete_item(r, key, artifact_id, evidence_warning=evidence_warning)
             for key in active:
                 progress.update_item(r, key, "running")
         return store.change(project_id, run_id, keep)
@@ -282,11 +283,12 @@ def _execute(store, project_id, run_id, providers, trace):
             checkpoint("clarify", active=("analysis",))
             reasoning = service.analyze(
                 p.idea, _constraints(p), answers=p.creator_answers(), response_language=target)
-            p.analysis = AnalysisResponse(target_language=target, artifact_id=reasoning.metadata.artifact_id,
+            p.analysis = AnalysisResponse(evidence_warning=getattr(reasoning, "evidence_warning", None),
+                target_language=target, artifact_id=reasoning.metadata.artifact_id,
                 summary=next((n.content for n in reasoning.notes if n.label == "Analysis summary"), ""),
                 missing_information=list(reasoning.open_questions), ai_suggestions=list(getattr(reasoning, "ai_suggestions", ())))
             p.answers = [""] * len(p.analysis.missing_information)
-            checkpoint("plan", completed={"analysis": p.analysis.artifact_id})
+            checkpoint("plan", completed={"analysis": p.analysis.artifact_id}, evidence_warning=p.analysis.evidence_warning)
             if p.analysis.missing_information and not cancelled():
                 def wait_for_author(r):
                     r["status"] = "needs_input"
@@ -344,7 +346,8 @@ def _execute(store, project_id, run_id, providers, trace):
                     return
                 p.draft = draft
                 p.draft_provenance = ai_draft(p.draft)
-                claim = checkpoint("plan_review", completed={"plan": None}, active=("plan_review",))
+                claim = checkpoint("plan_review", completed={"plan": None}, active=("plan_review",),
+                                   evidence_warning=plan.evidence_warning)
                 milestone("plan_applied", status="applied", timing=p, value=p.draft)
                 # An author decision prompt must not be sent to the critic as a story beat.
                 require_reviewable_plan()
@@ -367,7 +370,7 @@ def _execute(store, project_id, run_id, providers, trace):
                     progress.update_item(r, "plan_review", "completed", result=result)
                 saving_review = True
                 store.change(project_id, run_id, save_plan_review)
-            except (SceneSourceConflict, _SupersededReview):
+            except (SceneSourceConflict, _SupersededReview, IntentConflict):
                 raise
             except Exception as error:
                 if p.draft is None:
@@ -490,7 +493,7 @@ def _execute(store, project_id, run_id, providers, trace):
     except _SupersededReview:
         return
     except Exception as error:
-        def failed(r):
+        def failed(r, error=error):
             uncertain = any(map(progress.unknown_call, r["calls"]))
             r.update(status="cancelled" if r["cancel_requested"] else "interrupted" if uncertain else "partial" if p.draft else "failed",
                 error=str(error), source_conflict=isinstance(error, SceneSourceConflict), sending=uncertain)
@@ -501,6 +504,9 @@ def _execute(store, project_id, run_id, providers, trace):
             if isinstance(error, GeneratedLanguageMismatch) and not uncertain and not r["cancel_requested"]:
                 code = MISMATCH
                 r.update(error_code=code, error=code)
+            if isinstance(error, IntentConflict) and not uncertain and not r["cancel_requested"]:
+                code = CONFLICT
+                r.update(error_code=code, error=code, error_params=error.params)
             progress.end_items(r, "cancelled" if r["cancel_requested"] else "interrupted" if uncertain else "failed",
                                "cancelled" if r["cancel_requested"] else "unknown_result" if uncertain else code)
         final = store.change(project_id, run_id, failed)

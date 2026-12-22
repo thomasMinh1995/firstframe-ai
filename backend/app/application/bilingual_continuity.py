@@ -4,7 +4,7 @@ from collections import Counter
 from typing import NamedTuple
 
 from app.application.ai_provider import MalformedProviderResponseError
-from app.application.author_evidence import PRONOUN, relevant
+from app.application.author_evidence import NAME, PRONOUN, relevant
 from app.application.generated_language import QUOTES
 from app.application.outline_cuts import _CUT_OBJECTS
 from app.application.review_opposition import normalized
@@ -109,7 +109,9 @@ def spoken_lines(rows, cast):
             if not cue:
                 continue
             name = person(cue["who"].removeprefix("the "))
-            if name not in cast or name in PRONOUN:
+            if cast is None and (not re.fullmatch(NAME, cue["who"]) or cue["cue"] in {"read", "reads", "đọc"}):
+                continue
+            if (cast is not None and name not in cast) or name in PRONOUN:
                 continue
             yield Speech(name, quote[quote.lastindex], bool(EXACT.search(cue["cue"])), row.scene)
 

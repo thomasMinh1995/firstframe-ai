@@ -8,6 +8,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from app.application.ai_provider import MissingProviderConfigurationError
+from app.application.intent_validation import CONFLICT, IntentConflict
 from app.application.language import LanguageSelectionRequired
 from app.application.generated_language import GeneratedLanguageMismatch
 from app.application.review_failure import ReviewEvidenceError
@@ -38,6 +39,8 @@ class CodedError(RouteError):
 
 def error_payload(error: HTTPException) -> dict:
     cause = error.__cause__
+    if error.status_code == 502 and isinstance(cause, IntentConflict):
+        return {"code": CONFLICT, "detail": str(cause), "params": cause.params}
     if error.status_code == 502 and isinstance(cause, GeneratedLanguageMismatch):
         return {
             "code": "generated_language_mismatch",
@@ -68,7 +71,7 @@ async def http_error(request: Request, exc: HTTPException):
         return await http_exception_handler(request, exc)
     payload = error_payload(exc)
     # Standalone generate clients compare the complete legacy provider error JSON.
-    if request.url.path == "/api/generate" and exc.status_code in (502, 503, 504):
+    if request.url.path == "/api/generate" and exc.status_code in (502, 503, 504) and payload["code"] != CONFLICT:
         response = await http_exception_handler(request, exc)
         response.headers["X-FirstFrame-Error"] = payload["code"]
         return response
