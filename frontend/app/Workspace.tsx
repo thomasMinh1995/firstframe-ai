@@ -43,6 +43,8 @@ import "./storyReading.css";
 import { AuthorIntentCard, FeedbackIntent, IntentDetails } from "./AuthorIntentCard";
 import { OperationProgress } from "./OperationProgress";
 import {beginMeasurement} from "./streamMetrics";
+import {StreamCancelled} from "./streamReader";
+import {operationStatus, type AssistantStatus} from "./streamControl";
 import {PlanCheckpointReader, PlanSourceChoices, type PlanReading} from "./PlanCheckpointReader";
 import { OnboardingTour, useOnboarding } from "./OnboardingTour";
 import { guideFacts } from "./guideRules";
@@ -365,7 +367,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const [lastSceneTask, setSceneTask] = useState<SceneTask | null>(null);
   const sceneTask = lastSceneTask && lastSceneTask.projectId === project?.id && lastSceneTask.scriptId === project.screenplay?.id
     ? lastSceneTask : null;
-  const assisting = sceneTask?.status === "running" || sceneTask?.status === "checking";
+  const stopScene = useRef<((id:string) => void) | null>(null);
+  const assisting = sceneTask?.status === "running" || sceneTask?.status === "stopping" || sceneTask?.status === "checking";
   const currentStage = useWorkspaceStage(project?.id);
   useEffect(() => {
     const metric = timing.current;
@@ -394,20 +397,49 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     const review = tool === "feedback";
     let task: SceneTask = {tool, input, projectId:project.id, scriptId:project.screenplay.id, status:"running", stage:"prepare"};
     setSceneTask(task);
-    let sent = false, failed = false;
+    const controller = new AbortController();
+    let reply: AssistantStatus | undefined;
+    let sent = false, failed = false, epoch: number | undefined;
+    const current = () => activeProjectId.current === task.projectId && (epoch === undefined || epoch === streamEpoch.current)
+      && autosave.getSnapshot().project?.screenplay?.id === task.scriptId;
+    function stop(id: string) {
+      if (id !== input.request_id || !current() || stopScene.current !== stop || task.status !== "running") return;
+      task = {...task, status:"stopping"};
+      metric?.stop();
+      setSceneTask(task);
+      void operationStatus(task, true).then(status => {
+        if (status === "cancel_requested" || stopScene.current !== stop) return;
+        // A terminal POST can win the race with the last frame. Inspect the saved item once.
+        if (status === "completed" || status === "cancelled" || status === "failed") reply = status;
+        controller.abort();
+      }).catch(() => controller.abort());
+    }
     return run(review ? "Đang đọc cảnh đã lưu để góp ý…" : "Đang viết thử một cảnh…", async () => {
+      epoch = streamEpoch.current;
       const source = await persist();
+      if (!current()) return;
       if (!source || source.screenplay?.id !== task.scriptId) throw new UiError("", {code:"revision_stale"});
       sent = true;
-      setSceneTask({...task, stage:"submitted"});
+      task = {...task, stage:"submitted"};
+      setSceneTask(task);
       const result = await streamProjectOperation(source, review ? "screenplay-reviews" : "screenplay-proposals", event => {
+        if (!current()) return;
         metric?.event("progress");
         if (event.status === "failed") failed = true;
         if (event.status === "active" || event.completed_excerpts !== undefined) {
           task = advanceSceneTask(task, event);
           setSceneTask(task);
         }
-      }, language, input);
+      }, language, input, undefined, false, process.env.NEXT_PUBLIC_ASSISTANT_STREAM_V2 === "true" ? {
+        version:2, signal:controller.signal, onMeta:meta => {
+          if (!current() || !meta.capabilities.includes("cancel")) return;
+          task = {...task, sourceRevision:meta.source_revision};
+          stopScene.current = stop;
+          setSceneTask(task);
+        },
+      } : {});
+      stopScene.current = null;
+      if (!current()) return;
       accept(result);
       const resolved = resolveSceneTask(task, result);
       setSceneTask(resolved);
@@ -418,7 +450,16 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         metric.end("success");
       } else metric?.end("error");
     }, false, {onFailure: async caught => {
-      metric?.end("error");
+      stopScene.current = null;
+      if (!current()) return;
+      const state = caught instanceof StreamCancelled ? "cancelled" : reply;
+      if (state) {
+        metric?.end(state === "cancelled" ? "cancelled" : state === "completed" ? "success" : "error");
+        const latest = await inspectProject().catch(() => null);
+        if (current()) setSceneTask(latest ? resolveSceneTask(task,latest,state) : {...task,status:"lost"});
+        return;
+      }
+      if (task.status !== "stopping") metric?.end("error");
       const problem = caught instanceof UiError ? caught.problem : undefined;
       if (!sent || (problem && ["invalid_request","conflict","response_language_required","access_denied","sign_in_required","rate_limited"].includes(problem.code))) {
         setSceneTask({...task, status:"failed", problem});
@@ -427,7 +468,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       }
       // A failed provider call can advance the server revision. Reconcile before offering retry.
       const latest = failed ? await inspectProject().catch(() => null) : null;
-      setSceneTask(latest ? resolveSceneTask(task, latest) : {...task, status:"lost"});
+      if (current()) setSceneTask(latest ? resolveSceneTask(task, latest) : {...task, status:"lost"});
     }});
   }
 
@@ -437,9 +478,15 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     const checking = sceneTask && {...sceneTask, status:"checking" as const};
     if (checking) setSceneTask(checking);
     await run(sceneTask?.tool === "writing" ? "Đang kiểm tra phương án đã lưu…" : "Đang kiểm tra góp ý đã lưu…", async () => {
+      const state = checking?.sourceRevision !== undefined ? await operationStatus(checking) : undefined;
       const latest = await inspectProject();
       checked = !!latest;
-      if (checking) setSceneTask(latest ? resolveSceneTask(checking, latest) : {...checking, status:"lost"});
+      if (checking) {
+        const resolved = latest ? resolveSceneTask(checking, latest, state) : {...checking, status:"lost" as const};
+        setSceneTask(resolved);
+        if (state === "cancelled" || state === "completed" || state === "failed")
+          timing.current?.end(state === "cancelled" ? "cancelled" : state === "completed" ? "success" : "error");
+      }
     }, false, {onFailure: async caught => {
       if (sceneTask) setSceneTask({...sceneTask, status:"lost"});
       else setError(operationFailure(caught));
@@ -1160,7 +1207,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               setNotice({outline: next.scene_handoff.version});
               const target=document.getElementById("workspace-script");revealWorkspaceTarget(target);target?.scrollIntoView({block:"start"});target?.focus({preventScroll:true});
             })} />}
-          {saved && <ScreenplayEditor task={sceneTask} targetHint={targetHint("screenplay")} initialScene={adoptedScene} onInitialSceneOpened={()=>setAdoptedScene(null)} busy={!!busy} key={`script:${project.id}`} project={project} savedProject={saved} dirty={dirty}
+          {saved && <ScreenplayEditor task={sceneTask}
+            onStopTask={sceneTask && process.env.NEXT_PUBLIC_ASSISTANT_STOP !== "false"
+              ? () => stopScene.current?.(sceneTask.input.request_id) : undefined}
+            targetHint={targetHint("screenplay")} initialScene={adoptedScene} onInitialSceneOpened={()=>setAdoptedScene(null)} busy={!!busy} key={`script:${project.id}`} project={project} savedProject={saved} dirty={dirty}
             onOpenSource={openScreenplaySource} onOpenSavedVersion={openWorkspacePage}
             sketchProgress={sketchProgress} onSketchGenerate={createScreenplaySketch} onSketchInspect={inspectScreenplaySketches}
             onSketchDecision={(id, decision) => void run("Đang lưu lựa chọn hình phác kịch bản…", async () => {

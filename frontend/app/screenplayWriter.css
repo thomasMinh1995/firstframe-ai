@@ -400,6 +400,10 @@
 .scene-progress-track i { height: 4px; flex: 1; border-radius: 2px; background: var(--line); }
 .scene-progress-track [data-filled=true] { background: var(--accent); }
 .story-workspace .screenplay .scene-progress button { width: 100%; margin: 0; min-height: 44px; }
+.screenplay .scene-progress .assistant-stop {
+  border: 1px solid currentColor; background: var(--panel);
+}
+.screenplay .scene-progress :is(strong, button):focus-visible { outline-offset: 1px; }
 .story-workspace .screenplay .scene-progress-mini {
   display: grid; gap: 6px; margin: 0; padding: 14px; text-align: left; font-size: 13px;
   background: var(--panel); color: var(--accent); border: 1px solid var(--line);

@@ -2,6 +2,7 @@
 type Kind = "plan" | "feedback" | "writing" | "draft";
 type Outcome = "success" | "error" | "cancelled" | "left" | "partial" | "needs_input";
 type Sample = {
+  stopAt?: number; stopMs?: number;
   kind: Kind; start: number; first: number | null; available: number | null;
   readable: number | null; total: number | null; token: null; outcome: Outcome | null; hidden: boolean;
 };
@@ -17,6 +18,7 @@ export function measurement(kind: Kind, now = () => performance.now()) {
       row.first ??= elapsed();
       if (type === "checkpoint" || type === "result") row.available ??= elapsed();
     },
+    stop() { if (!row.outcome) row.stopAt ??= elapsed(); },
     hide() { row.hidden = true; },
     readable() {
       if (!row.hidden && row.available !== null && (!row.outcome || row.outcome === "success"))
@@ -26,6 +28,7 @@ export function measurement(kind: Kind, now = () => performance.now()) {
       if (row.outcome) return;
       row.outcome = outcome;
       row.total = elapsed();
+      if (outcome === "cancelled" && row.stopAt !== undefined) row.stopMs = row.total - row.stopAt;
     },
   };
 }
@@ -49,7 +52,7 @@ export function beginMeasurement(kind: Kind) {
     document.removeEventListener("visibilitychange",visibility);
   }
   return {
-    kind, event:m.event,
+    kind, event:m.event, stop:m.stop,
     watch(selector: string) {
       if (frame || m.row.outcome || m.row.hidden || m.row.readable !== null) return;
       // Wait for the actual reader, including content behind a folded assistant.

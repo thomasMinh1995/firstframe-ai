@@ -1,4 +1,8 @@
 export const writerCopy = {
+  "Dừng tạo": "Stop generating",
+  "Dừng góp ý": "Stop feedback",
+  "Đang dừng…": "Stopping…",
+  "Đã dừng": "Stopped",
   "Đã tìm thấy góp ý cho Cảnh {0}": "Found feedback for scene {0}",
   "Đã tìm thấy phương án cho Cảnh {0}": "Found revision for scene {0}",
   "Thu gọn trợ lý": "Minimize assistant",
