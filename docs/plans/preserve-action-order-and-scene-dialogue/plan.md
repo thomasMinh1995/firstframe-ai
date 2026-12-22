@@ -1,7 +1,7 @@
 # Kiểm đúng người, thứ tự và thoại trước khi in
 
 - Loại `fix`, [#725](https://github.com/thomasMinh1995/firstframe-ai/issues/725), liên quan #330, #297 và #353. Tiếp nối [đợt kiểm Writer](../writer-opening-and-duration/plan.md).
-- Một [PR độc lập](pr-1-body.md) từ `fix/preserve-action-order-and-scene-dialogue` vào `dev`. Nền ban đầu `16a1025ab8a23dd08cddce15ea1169c9f637dde6`. Dự toán 310–450 dòng thêm và xóa, trần 499 gồm cả test và tài liệu.
+- Một [PR độc lập](pr-1-body.md) từ `fix/preserve-action-order-and-scene-dialogue` vào `dev`. Nền ban đầu `16a1025ab8a23dd08cddce15ea1169c9f637dde6`. Dự toán ban đầu 310–450 dòng thêm và xóa, trần 499 gồm cả test và tài liệu.
 - Phạm vi từ kiểm dàn cảnh tới ghép cảnh ngắn. Giữ nguyên mô hình, số lần tự sửa, metric v1 và thời lượng tác giả chọn.
 
 ## Thứ tự thực hiện
@@ -23,3 +23,9 @@
 - Cùng 59 phép thử trên hai nền khi chưa sửa có 32 trượt và 27 đạt. Với bản sửa, 59/59 đạt. Trong bài kiểm qua API, lần tự sửa từng giữ cảnh 1 và 2. Sau sửa, cảnh 1 được làm lại, còn cảnh 2 và 3 được giữ nguyên ngay cả khi mô hình trả về thay đổi ngoài phạm vi.
 - Đã phát lại các bản lưu với kiểm tra từng cảnh. Nhận đúng thao tác phát ở cả bốn bản, vẫn chặn khi thứ tự xin phép sai. Hai câu thoại lặp khi ghép chỉ còn một lần mỗi câu. Đây là kiểm ngoại tuyến, tách khỏi sáu lượt sinh mới.
 - Trên nền ban đầu, pytest có 5.781 lượt đạt. Một module lưu trữ dùng hợp đồng đã bỏ, bảy cảnh báo nối tiếp từ fixture Writer. Trên nền mới, 50 bộ frontend và 56 bài Chrome đều đạt, chia đều cho 320 px và 390 px. Ghi kết quả pytest toàn bộ nền mới, SHA và CI vào phiếu PR khi chốt.
+
+## Điều chỉnh sau lượt đầu của [PR #729](https://github.com/thomasMinh1995/firstframe-ai/pull/729)
+
+- CI của `51f500f` đạt [backend, frontend, browser](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/51088474829) và [mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/51088474827). Lượt kiểm riêng trên VM có 2/6 PDF, 17/18 mốc đọc được, 4/4 điểm cắt đọc được và 39/39 lần gọi khớp Langfuse. Billing tắt.
+- Giữ hành động góp tay khi diễn đạt gộp, nhận xác nhận nhịp đếm và yêu cầu hạ vật trước khi cùng buông. Đối chiếu tên của người nhận với nguồn. Kiểm đỏ 7/17 lỗi và một lỗi đổi tên khi có danh sách vai. Sau sửa, 617 test liên quan đạt.
+- Chạy lại sáu ca độc lập trên cùng một SHA, giữ riêng lượt đầu và chấm cả phần chưa xác minh. Ghi bằng chứng và CI cuối ở mô tả PR. Dự toán cập nhật 490–499 dòng.

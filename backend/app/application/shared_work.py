@@ -244,7 +244,13 @@ def _shared_pull(lines, turn, opening, author):
         return None
     lead, link, name = turn.rstrip(".").partition(" và kéo cùng ")
     work = " ".join(lines[:-1])
-    if link:
+    # A named partner can describe exactly the joint result already in the plan.
+    if not link and contains(opening, "khóa"):
+        goal = re.escape(test[2].removeprefix("trượt "))
+        shared = rf"(.+?) trong (?:lúc|khi) (\w+ \w+(?: \w+)?) cùng kéo trượt (?:chiếc )?khóa {goal}"
+        if same := re.fullmatch(shared, lead, re.I):
+            lead, name = same.groups()
+    if name:
         grip = GRIP.fullmatch(lead)
         if not grip:
             return None
@@ -394,7 +400,9 @@ def carry_support(scene, middle, ending, author, *, previous=None):
     garment = re.escape(placement[0])
     part = re.escape(grip["part"])
     act = re.compile(
-        rf"{subject} (?:khâu (?:lại )?(?:chiếc )?cúc(?: {garment})?(?: lại)?"
+        rf"{subject} (?:(?:(?:cầm|nhấc) (?:chiếc )?{garment}(?: sơ mi)? lên (?:và|rồi) )?"
+        rf"khâu (?:lại )?(?:chiếc )?cúc(?: {garment})?(?: lỏng| lại)?"
+        rf"(?: bằng (?:các |những )?mũi kim(?: đều đặn)?)?"
         rf"|cầm kim(?: khâu)? và đâm (?:kim )?qua {part} để khâu (?:lại )?(?:chiếc )?cúc(?: {garment})?(?: lại)?"
         rf"|luồn (?:mũi )?kim (?:qua lại )?(?:xuyên )?qua (?:vạt|mép|nẹp) {garment}"
         rf" và lỗ (?:chiếc )?cúc(?: {garment})?)\.", re.I)

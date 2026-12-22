@@ -109,6 +109,13 @@ def performed_by(scene, actor, pattern):
 
 def missing_placement(scene, stop):
     """A lifted object must come back to rest before the actor releases it."""
+    shared = re.match(r"([\w -]+?) (?:đã )?đứng vững\b.+ và (?:cả hai|hai người|họ) (?:cùng )?buông tay\b",
+                      normalized(stop))
+    if shared:
+        prop = OBJECT + re.escape(shared[1])
+        pair = r"(?:cả hai|hai (?:người|mẹ con|cha con|bố con|ba con)|họ) (?:đồng thời |cùng )?"
+        lifts = list(events(scene.action, rf"{pair}(?:nhấc|nâng) (?:bổng )?{prop}"))
+        return bool(lifts and not any(at > lifts[-1] for at in events(scene.action, rf"(?:đặt|hạ) {prop}")))
     release = re.fullmatch(rf"{ACTOR} (?:thả|buông) tay khỏi {OBJECT}([\w ]+?) (?:đã|vừa) đặt "
                            r"trước (?:mặt )?([\w ]+)", normalized(stop))
     if not release:
@@ -586,15 +593,13 @@ def listening_problem(match, scenes, index, finding, target, transitions, requir
             return finding("Chỉ phát sau khi nhận thiết bị ở cảnh sau.", j + 1, early[0])
     if target not in (None, index + 1):
         return
-    people = [normalized(n) for n in cast_names([scene], joined=True) if normalized(n).split()[0] == title]
-    if not people and not scene.characters.strip():
-        # An incomplete proposal may omit its cast. Resolve only an unambiguous
-        # participant in the immediately preceding authored recording.
-        people = sorted({m[1] for rule in requirements.get(str(index), [])
-                         if (m := re.search(rf"\b(?:thu|ghi)(?: âm)? sau khi ({title} [\w ]+?) đồng ý\b", normalized(rule)))})
+    # A proposal cannot rename the participant identified by the preceding recording.
+    people = {normalized(n) for n in cast_names([scene], joined=True) if normalized(n).startswith(title + " ")}
+    people.update(m[1] for rule in requirements.get(str(index), [])
+                  if (m := re.search(rf"\b(?:thu|ghi)(?: âm)? sau khi ({title} [\w ]+?) đồng ý\b", normalized(rule))))
     if len(people) > 1:
         return finding(f"Cần xác định rõ {title} nào nhận thiết bị và tự phát.")
-    actor = people[0] if people else title
+    actor = next(iter(people), title)
     item = rf"{OBJECT}{re.escape(device)}(?: di động)?"
     recipient = rf"(?:{re.escape(actor)}|{title}|{'mẹ' if title == 'bà' else 'ba|bố'})"
     # An omitted object is only licensed by the same giver carrying that device.

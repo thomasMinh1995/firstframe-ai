@@ -136,6 +136,9 @@ def agreement_words(words, offer, next_action, *, nod=False, address=None):
     if offer:
         if words.endswith("?"):
             return False
+        if nod and address and re.fullmatch(
+                rf"{re.escape(address)} (?:cứ )?đếm đi để (?:mẹ|ba|bố|cha|con) (?:nhấc|nâng|bưng) cùng[.!]?", words):
+            return True
         if directs_lift(words, next_action, nod, address):
             return True
         confirms = REPLY.match(words) or re.search(

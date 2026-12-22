@@ -62,10 +62,12 @@ def test_early_press_blocks_only_the_earlier_scene():
 
 
 @pytest.mark.parametrize("who,ok", [("Ông Hải", True), ("Ông Tư", False), ("Lan", False)])
-def test_listener_identity_from_the_author_when_proposal_cast_is_empty(who, ok):
+def test_listener_identity_from_the_author_with_or_without_proposed_cast(who, ok):
     ctx = source("Lan tập đàn.", RULE, "Cảnh ba, Lan đưa máy cho bố. Ông tự chọn nghe nhạc. "
                  "Cắt ở nốt đàn đầu tiên vang lên.")
     rows = [scene(QUESTION, ""), scene(ORDER, ""), scene(f"Lan đưa máy cho bố. {who} tự bấm nút phát. {STOP}", "")]
+    assert (outline_cut_problem(ctx, rows, target=3) is None) is ok
+    rows[-1].characters = f"Lan, {who}"
     assert (outline_cut_problem(ctx, rows, target=3) is None) is ok
 
 
@@ -80,6 +82,9 @@ SET = "Lan đặt máy đã mở ứng dụng thu âm xuống bàn."
     ("Lan mở ứng dụng thu âm rồi nhờ bố cho thu tiếng đàn.", False),
     ("Lan nhờ bố cho thu tiếng đàn rồi mở ứng dụng thu âm.", True),
     ("Lan mở cửa. " + QUESTION + " " + OPEN, True),
+    (f"{QUESTION} Lan đặt chiếc máy lên bàn. {OPEN}", False),
+    (f"{QUESTION} {OPEN} Lan đặt máy xuống bàn.", False),
+    (f"{QUESTION} Lan đặt sách xuống bàn. {OPEN}", True),
 ])
 def test_permission_precedes_the_authored_preparation(before, ok):
     ctx = source(ASK + " Cô chuẩn bị máy, đợi bố đồng ý.", "Cảnh một kết khi " + SET, RULE + " " + END)
@@ -198,3 +203,20 @@ def test_do_not_offer_to_fetch_the_prop_already_in_the_listener_hand():
         line = ("Lan", f"Để con lấy {prop} cho mẹ.")
         blocks, _, _ = deliver(p, [(2, *line)], [""] * 4)
         assert spoken(blocks) == ([line] if keep else [])
+
+
+@pytest.mark.parametrize("cue", ["đếm", "cứ đếm"])
+def test_agree_who_counts_before_a_shared_lift(cue):
+    reply = f"Bà Tâm gật đầu và đáp con {cue} đi để mẹ nâng cùng."
+    p, outline = setup_scene(OFFER, reply, "Lan đếm đến ba.", MOVE)
+    assert not outline_cut_problem(outline.source.context, outline.scenes)
+    blocks, _, _ = deliver(p, [], [""] * 6)
+    assert spoken(blocks) == [("Lan", "Mẹ nhấc cùng con nhé."), ("Bà Tâm", f"Con {cue} đi để mẹ nâng cùng.")]
+
+
+def test_a_stable_end_state_needs_a_placement_after_the_joint_lift():
+    cut = "Kệ đã đứng vững trong phòng và hai người buông tay."
+    ctx = source("Hai người chuyển kệ.", "Dừng khi " + cut)
+    lift = "Hai người đồng thời nhấc bổng kệ lên."
+    assert outline_cut_problem(ctx, [scene(f"{lift} {cut}")])
+    assert not outline_cut_problem(ctx, [scene(f"{lift} Họ đặt kệ xuống. {cut}")])

@@ -268,7 +268,7 @@ def _reported_lines(actions, cast):
             speech = re.fullmatch(
                 r"(.+?)\s+(?:(?:và|rồi) )?(?:nói|bảo|đáp|trả lời),? ("
                 r"(?:(?:bố|ba|cha|mẹ|con) [^,:;.!?]+ "
-                r"(?:nhé|đi|nào|nhé (?:con|bố|ba|cha|mẹ) (?:nhấc|nâng|bưng) cùng)|"
+                r"(?:đi để (?:bố|ba|cha|mẹ|con) (?:nhấc|nâng|bưng) cùng|nhé|đi|nào|nhé (?:con|bố|ba|cha|mẹ) (?:nhấc|nâng|bưng) cùng)|"
                 r"(?:được(?: rồi)?|ừ|vâng|dạ|nhất trí),? (?:bố|ba|cha|mẹ|con)(?: ạ)?)[.!?])", action, re.I)
             if not speech or re.search(r"\b(?:định|muốn|sẽ|chưa|không|sắp|chuẩn bị|nhờ)\b", normalized(speech[1])):
                 continue

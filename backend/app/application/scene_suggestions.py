@@ -371,17 +371,20 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             "\nKeep the participant's action from the Story Plan if compatible with the brief. "
             "Make simultaneous work visible. Show who steadies what as the other person works, "
             "before either places the finished object down. Show preparation before a joint test."
-            " Show an object's placement before the hand releases it. Keep any spoken exchange once."
+            " Follow the source order, including when an attempt precedes its obstacle. Show the person "
+            "setting a lifted object down before the hand releases it. Keep a spoken exchange once. "
+            "End on the action itself, with no cut directions."
         )
         if any(re.search(r"\b(?:thu|ghi)(?: âm)? sau khi .+ đồng ý\b", rule, re.I)
                for group in requirements.values() for rule in group):
             instructions += (
-                "\nFor a recording, follow the author's order of request and device setup. Use separate "
-                "sentences naming who agrees, who presses record, and who performs. Show the purpose "
-                "of any required signal before the stop. Name the device, giver and recipient at handoff "
-                "and show who presses play if playback is requested."
+                "\nFor recording, stage each required action once in the author's order. Name who asks "
+                "for permission and who opens the recorder. Show those actions before setting the device "
+                "down if it must be ready then. Use separate sentences for consent, pressing Record, the "
+                "performance, any hand signal to stop, and pressing Stop. State what the signal means. "
+                "At handoff name who gives the device to whom and who presses Play if required."
             )
-            version = "scene-suggestions-v5-recording"
+            version = "scene-suggestions-v6-recording"
         if (quote and language == "Vietnamese" and bounds[0] == bounds[1] > 1
                 and provider.metadata.provider == "gemini"):
             stops = action_cuts(locks, include_hands=True)

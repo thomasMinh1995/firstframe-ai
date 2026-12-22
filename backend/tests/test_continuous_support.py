@@ -259,3 +259,36 @@ def test_a_grip_before_the_test_or_final_placement_is_consistent():
 ])
 def test_no_silent_deletion_if_an_item_was_taken_away(first):
     assert ARRANGE in stage(ARRANGE, SEAM, PLACE, first=first)
+
+
+@pytest.mark.parametrize("seam,expected", [
+    ("Bà Thu cầm áo sơ mi lên và khâu chiếc cúc lỏng bằng các mũi kim đều đặn.", True),
+    ("Bà nhấc chiếc áo lên rồi khâu cúc áo lại.", True),
+    ("Bà Thu khâu cúc lỏng.", True),
+    ("Bà Thu cầm váy lên và khâu cúc.", False),
+    ("Bà Thu cầm áo lên rồi định khâu cúc.", False),
+    ("Bà Thu cầm áo lên và nhờ Nam khâu cúc.", False),
+    ("Bà Tú nhấc áo lên và khâu cúc.", False),
+    ("Bà cầm áo lên và khâu cúc. Nam giữ mép áo.", False),
+])
+def test_restore_a_single_shared_action_before_placement(seam, expected):
+    grip = "Nam giữ chặt phần vạt áo."
+    middle = f"{SEW[:-1]} trong lúc {grip} {PLACE}"
+    result = stage(PREP, THREAD, seam, KNOT, PLACE, source=middle, first=READY)
+    work = f"{seam[:-1]} trong lúc {grip}" if expected else seam
+    assert result == f"{PREP} {THREAD} {work} {KNOT} {PLACE} {END}"
+
+
+@pytest.mark.parametrize("line,ok", [
+    ("ông Vũ cùng kéo trượt khóa qua chỗ mắc", True),
+    ("ông Sơn cùng kéo trượt khóa qua chỗ mắc", False),
+    ("ông Vũ cùng kéo trượt khóa qua đoạn kẹt", False),
+    ("ông Vũ cùng kéo trượt khóa qua đoạn sau", False),
+    ("ông Vũ cùng kéo trượt khóa qua chỗ mắc lần nữa", False),
+    ("ông Vũ kéo trượt khóa qua chỗ mắc", False),
+])
+def test_an_explicit_joint_result_is_performed_only_once(line, ok):
+    turn = f"Linh giữ quai túi trong lúc {line}."
+    expected = f"{PARENT} Linh giữ quai túi. {TEST}"
+    assert (assembled(turn, JOINT, BAG) == expected) is ok
+    assert PENDING in assembled(turn, JOINT, BAG, extra=["Cấm Linh giữ túi."])
