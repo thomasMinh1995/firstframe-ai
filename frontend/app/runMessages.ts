@@ -16,7 +16,24 @@ const reasons = {
   candidate_edited: "You edited the draft. Read or accept it, or start a new run to write from another source.",
 };
 
+export function repairStopped(run: DraftRun) {
+  return run.continue_block_reason === "repair_unchanged" || run.continue_block_reason === "repair_rejected";
+}
+
 export function continueMessage(run: DraftRun | null, language: UiLanguage, original: string) {
+  if (run && repairStopped(run)) {
+    const repeated = run.continue_block_reason === "repair_unchanged";
+    const saved = run.completed_scenes;
+    const count = saved + "/" + run.total_scenes;
+    if (language === "vi") {
+      const why = repeated ? "Bản sửa lặp lại nội dung cũ." : "Cảnh đã sửa vẫn chưa đạt yêu cầu.";
+      const next = saved ? "Bạn có thể đọc và nhận bản nháp để tự viết tiếp." : "Hãy kiểm tra dàn cảnh trước khi tạo lượt mới.";
+      return "Đã lưu " + count + " cảnh. " + why + " " + next;
+    }
+    const why = repeated ? "The revision repeated the same content." : "The revised scene still needs work.";
+    const next = saved ? "Read and accept the draft to finish writing it yourself." : "Check the outline before starting a new run.";
+    return "Saved " + count + " scenes. " + why + " " + next;
+  }
   if (run?.continue_block_reason === "generated_language_mismatch") {
     return language === "vi"
       ? "Để thử lại, hãy kết thúc lượt này, kiểm tra ngôn ngữ sáng tác rồi bắt đầu lượt mới."

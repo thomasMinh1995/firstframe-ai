@@ -62,6 +62,7 @@ async function check(context, page) {
   const line = speaker.locator('..').locator('.script-copy');
   assert.equal(await line.textContent(), spoken.text);
   assert.match(await line.evaluate(node => getComputedStyle(node).fontFamily), /Courier New/);
+  await failedRepair(context, project, run, candidate);
   await rejectedOutline(context, project, run, candidate);
   await providerRecovery(context, project, run, candidate);
 }
@@ -224,3 +225,40 @@ main().catch(error => {
   console.error(error);
   process.exitCode = 1;
 });
+
+
+async function failedRepair(context, project, run, candidate) {
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  const root = '/api/projects/' + project.id + '/draft-runs';
+  const state = { ...run, status: 'partial', step: 'write', completed_scenes: 1, total_scenes: 2,
+    can_continue: false, continue_block_reason: 'repair_unchanged', continue_block_message: 'Cảnh lặp.',
+    error: 'Lượt tạo gặp lỗi.' };
+  const saved = structuredClone(candidate);
+  const scenes = saved.project.screenplay.scenes;
+  scenes[0].heading = 'Quầy vé';
+  scenes[0].blocks = [{ ...scenes[0].blocks[0], kind: 'action', speaker: '', text: 'Mai đặt tiền lẻ lên quầy.' }];
+  for (const scene of scenes.slice(1)) scene.blocks = [];
+  saved.project.screenplay_reviews = [];
+  const writes = [];
+  await page.route('**' + root + '**', route => {
+    const req = route.request();
+    if (req.method() !== 'GET') writes.push(req.method());
+    const path = new URL(req.url()).pathname;
+    return route.fulfill({ json: path === root ? [state] : path.endsWith('/candidate') ? saved : state });
+  });
+  await visit(page, project.id);
+  await openWorkspaceNavigation(page);
+  await button(page, 'Tùy chọn: tạo nháp tự động').press('Enter');
+  const panel = page.locator('#draft-run');
+  const status = panel.locator('.draft-run-status');
+  await status.waitFor();
+  await status.getByText(/Đã lưu 1\/2 cảnh.*lặp/).waitFor();
+  assert.equal(await status.getByRole('button', { name: /Tiếp tục/ }).count(), 0);
+  assert.ok(await status.evaluate(n => n.scrollWidth <= n.clientWidth + 1));
+  await panel.getByLabel('Xem thử tiến độ dạng card').check();
+  await button(panel, 'Đọc nháp').press('Enter');
+  await panel.locator('.candidate-scene').getByText('Mai đặt tiền lẻ lên quầy.').first().waitFor();
+  assert.deepEqual(writes, []);
+  await page.close();
+}

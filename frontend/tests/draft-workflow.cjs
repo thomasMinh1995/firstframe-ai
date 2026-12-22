@@ -37,3 +37,8 @@ assert.match(runFailure({error:'internal', provider_rejection:'unavailable'},'en
 assert.ok(!runFailure({error:'Internal error or private prompt'},'en').includes('private'));
 assert.match(continueMessage({continue_block_reason:'configuration_changed'},'en',''),/configuration/);
 assert.match(runFailure({review_error_code:'invalid_anchor'},'en',true),/link/);
+
+const stopped = {continue_block_reason:'repair_rejected',completed_scenes:0,total_scenes:2};
+assert.match(continueMessage(stopped,'en',''),/Check the outline/);
+assert.match(continueMessage(stopped,'vi',''),/kiểm tra dàn cảnh/);
+assert.match(continueMessage({...stopped,completed_scenes:1},'en',''),/accept the draft/);
