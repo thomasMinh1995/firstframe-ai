@@ -16,8 +16,7 @@ export class StreamProtocolError extends UiError {
   constructor(message:string) { super(message, {code:"invalid_provider_response"}); }
 }
 
-const projectLimit = 32 * 1024 * 1024;
-const controlLimit = 64 * 1024;
+const projectLimit = 32 * 1024 * 1024, controlLimit = 64 * 1024;
 
 // LF cannot split a UTF-8 code point. Decode only complete lines, including the final unterminated line.
 function frames(invalid: () => never) {

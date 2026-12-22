@@ -214,7 +214,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     function focusStage(id: string) {
       const target = document.getElementById(id);
       if (id === "draft-run") openWorkspaceTarget(id);
-      else if (target) {
+      else if (target && !target.closest(".working-draft")?.contains(document.activeElement)) {
         revealWorkspaceTarget(target);
         const focus = id === "workspace-choices"
           ? document.querySelector<HTMLElement>(".clarification-current textarea") ?? target : target;

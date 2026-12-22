@@ -27,6 +27,7 @@ async function brief(context, title = 'Chuyến xe cuối — tên dài để đ
 }
 
 async function step(page, id) {
+  if (page.viewportSize().width <= 760) await page.locator('.save-toolbar .workspace-mobile-toggle').waitFor();
   const navigation = await openWorkspaceNavigation(page);
   await navigation.locator('button[aria-controls="workspace-' + id + '"]').press('Enter');
   await page.waitForFunction(id => document.querySelector('.story-workspace')?.dataset.desktopStage === 'workspace-' + id, id);
@@ -106,9 +107,12 @@ async function checkBlockedFeedback(context, page) {
     await history.locator('.form-message').filter({hasText: reason}).waitFor();
     await button(history, 'Dùng khung này').press('Enter');
     await page.locator('.working-draft').waitFor();
+    await page.locator('[data-tour-review]').focus();
     const before = await send(context, route);
     assert.deepEqual(before.draft, generation.draft);
-    await page.locator('[data-tour-review]').press('Enter');
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+    assert.equal(await page.locator('[data-tour-review]:focus').count(), 1);
+    await page.keyboard.press('Enter');
     await page.locator('#workspace-error').filter({hasText: reason}).waitFor();
     assert.deepEqual(await send(context, route), before);
     assert.ok(!(await page.locator('body').innerText()).includes('private rejected suggestion'));
