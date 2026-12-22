@@ -34,9 +34,30 @@ def _number(value):
     return str(WORDS.get(value, value.lstrip("0") or "0"))
 
 
-def _wrong_quantity(order, match, before):
+def _wrong_quantity(order, match, before, performs, cast):
     count, noun = NOUN.match(normalized(order.object)).groups()
     if not count:
+        return False
+    if match["pair"]:
+        return _number(count) != "2"
+    if match["ordinal"]:
+        return True  # A single item identified by position is not the whole set.
+    if match["each"]:
+        # Resolve "mỗi" only within the same local subject and object context.
+        context = before[-180:]
+        items = list(re.finditer(rf"\b({QUANTITY}) (?:{CLASSIFIER} )?{re.escape(noun)}\b", context))
+        if not items or _number(items[-1][1]) != _number(count):
+            return True
+        reference = items[-1]
+        clause = re.split(r"[.!?;]", context[:reference.start()])[-1]
+        if not performs(clause) or NON_EVENT.search(clause):
+            return True
+        gap = context[reference.end():]
+        if re.search(rf"\b(?:{QUANTITY}) {CLASSIFIER} |\b(?:đổi|trao|đưa cho|trả lại)\b", gap):
+            return True
+        for name in cast:
+            if not performs(normalized(name)) and re.search(rf"\b{re.escape(normalized(name))}\b", gap):
+                return True
         return False
     if match["count"]:
         return _number(match["count"]) != _number(count)
@@ -87,7 +108,7 @@ def sequence_problem(order, scene, text, cast, transition="", *, first_place="")
             following = track[start + len(match[0]):]
             if first_place and re.match(rf" (?:ngay )?(?:ở|tại|trong) {re.escape(first_place)}\b", following):
                 return f"Cảnh {scene}. Hành động này cần diễn ra sau khi rời địa điểm của cảnh đầu."
-            if _wrong_quantity(order, match, track[:start]):
+            if _wrong_quantity(order, match, track[:start], performs, cast):
                 return f"Cảnh {scene}. Giữ đúng số lượng trong hành động {order.verb} {order.object}."
         if performs(prefix):
             observed.append(kind)
