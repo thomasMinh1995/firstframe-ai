@@ -25,6 +25,7 @@ from app.api.routes import draft_runs, projects, scene_sketches, screenplays, sc
 from app.application import workflow
 from app.application.ai_provider import MalformedProviderResponseError, ProviderTimeoutError
 from app.application.project_store import ProjectStore
+from app.application.stream_operations import StreamOperations
 from test_generate_workflow import FakeProvider
 from test_plan_recovery import ready
 from test_projects import start_project
@@ -42,7 +43,18 @@ httpx.HTTPTransport.handle_request = no_network
 scene_sketches.get_image_provider = no_network
 
 
+class TimedOperations(StreamOperations):
+    def save_assistant(self, request_id, worker, change, status):
+        result = super().save_assistant(request_id, worker, change, status)
+        if status == "completed" and self.project_id in cases:
+            cases[self.project_id].commit_ms = cases[self.project_id].ms()
+        return result
+
+
 class TimedProjects(ProjectStore):
+    def stream_operations(self, project_id, *, owner_uid):
+        return TimedOperations(self, project_id, owner_uid)
+
     def update(self, project_id, change):
         result = super().update(project_id, change)
         c = cases.get(project_id)

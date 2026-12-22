@@ -1,8 +1,9 @@
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
 from app.api.ai_usage import AI_REQUEST_DEPENDENCIES
+from app.api.assistant_stream import assistant_stream, save_item
 from app.api.routes import projects
 from app.api.schemas.projects import ProjectResponse, RevisionRequest, ScreenplayReview
 from app.api.schemas.screenplays import ReviewAssessment, SceneWritingRequest
@@ -24,12 +25,16 @@ def get_review_provider():
 
 
 @router.post("/{project_id}/screenplay-reviews/stream", dependencies=AI_REQUEST_DEPENDENCIES)
-async def stream_review(project_id: str, request: SceneWritingRequest):
-    return projects.project_stream(lambda: create_review(project_id, request))
+async def stream_review(project_id: str, request: SceneWritingRequest, http: Request):
+    return await assistant_stream(http, project_id, request, "screenplay-reviews", _prepare_review)
 
 
 @router.post("/{project_id}/screenplay-reviews", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
 def create_review(project_id: str, request: SceneWritingRequest):
+    return _prepare_review(project_id, request)()
+
+
+def _prepare_review(project_id, request, call=None):
     with projects.project_errors():
         with progress_step("screenplay_review_source"):
             project = projects.load_project(project_id)
@@ -37,7 +42,9 @@ def create_review(project_id: str, request: SceneWritingRequest):
             if existing:
                 if (existing.target_scene_id, existing.instructions) != (request.target_scene_id, request.instructions):
                     raise HTTPException(409, "ID góp ý đã dùng cho yêu cầu khác.")
-                return project
+                if call:
+                    call.register(existing, replay=True)
+                return lambda: project
             if project.revision != request.revision:
                 raise projects.ProjectConflict
             script = project.screenplay
@@ -55,37 +62,39 @@ def create_review(project_id: str, request: SceneWritingRequest):
                 source_outline=project.scene_outline.model_copy(deep=True) if project.scene_outline else None,
                 target_scene_id=target.id, instructions=request.instructions, prompt_version=PROMPT_VERSION)
             review.sources = review_sources(review)
+            if call:
+                call.register(review)
             project.screenplay_reviews.append(review)
             projects.save_project(project, "screenplay_review_checkpoint")
+        trace_id = script.source_outline.source.workflow_trace_id
 
-        def keep_result(raw):
-            for i, item in enumerate(raw.get("screenplay_reviews", [])):
-                if item["id"] == review.id and item["status"] in {"pending", "discarded"}:
-                    stored = review.model_copy(update={"status": "discarded"}) if item["status"] == "discarded" else review
-                    raw["screenplay_reviews"][i] = stored.model_dump(mode="json")
-                    break
+    @projects.project_errors()
+    def run():
+        nonlocal project, review
         try:
-            with action("feedback", script.source_outline.source.workflow_trace_id, scene=request.target_scene_id), \
+            with action("feedback", trace_id, scene=request.target_scene_id), \
                     capture_workflow("screenplay_review", {"id": project.id, "review": review.model_dump(mode="json")}) as dataset:
                 provider = TracedStoryProvider(recording_provider(get_review_provider()), request.target_scene_id)
                 metadata = provider.metadata
                 review.provider, review.model, review.parameters = metadata.provider, metadata.model, metadata.parameters
                 if metadata.provider == "gemini":
                     review.prompt_version = GEMINI_REVIEW_VERSION
-                projects.get_project_store().update(project_id, keep_result)
+                save_item(project_id, review, call)
                 review = review_scene(review, provider)
                 with progress_step("screenplay_review_save"):
-                    project = ProjectResponse.model_validate(projects.get_project_store().update(project_id, keep_result))
+                    project = ProjectResponse.model_validate(save_item(project_id, review, call, "completed"))
                 stored = next(r for r in project.screenplay_reviews if r.id == review.id)
                 if dataset is not None:
                     dataset.complete({"id": project.id, "review": stored.model_dump(mode="json")}, workflow_complete=False)
         except Exception as error:
             review.status, review.error = "failed", type(error).__name__
-            projects.get_project_store().update(project_id, keep_result)
+            save_item(project_id, review, call, "failed")
             if isinstance(error, ScreenplayContextTooLarge):
                 raise HTTPException(422, str(error)) from error
             raise
         return project
+
+    return run
 
 
 def find_review(project, review_id):

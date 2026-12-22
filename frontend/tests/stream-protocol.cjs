@@ -147,3 +147,21 @@ test("the analyze action uses the clarify operation on the wire", async () => {
   send(lines([{...meta,operation:"analyze"},progress,final]));
   await assert.rejects(call,{name:"StreamProtocolError"});
 });
+
+test("only opted-in assistant requests negotiate v2 and accept a v1 server without retry", async () => {
+  const input={request_id,target_scene_id:"s",instructions:""};
+  const source={...project,screenplay:{id:"a"}};
+  const previous=process.env.NEXT_PUBLIC_ASSISTANT_STREAM_V2;
+  try {
+    process.env.NEXT_PUBLIC_ASSISTANT_STREAM_V2="true";
+    for (const kind of ["screenplay-reviews","screenplay-proposals","plan"]) {
+      const {calls}=send(lines([step,result]));
+      assert.deepEqual(await stream(source,kind,()=>{},"en",kind==="plan"?undefined:input),result.project);
+      assert.equal(calls.length,1);
+      assert.equal(calls[0][0].searchParams.get("stream_version"),kind==="plan"?null:"2");
+    }
+  } finally {
+    if (previous===undefined) delete process.env.NEXT_PUBLIC_ASSISTANT_STREAM_V2;
+    else process.env.NEXT_PUBLIC_ASSISTANT_STREAM_V2=previous;
+  }
+});

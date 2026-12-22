@@ -134,6 +134,22 @@ class StreamOperations:
                 self.store._update_locked(db, self.project_id, change)
             return closed
 
+    def save_assistant(self, request_id: str, worker: str, change: Callable[[dict[str, Any]], None],
+                       status: str | None) -> dict[str, Any]:
+        """Fence metadata and final item writes after the assistant's own checkpoint advanced revision."""
+        if status not in (None, "completed", "failed"):
+            raise ValueError("Invalid assistant outcome")
+        with self._transaction() as (db, timestamp, _):
+            current = db.execute("""SELECT kind FROM stream_operations WHERE project_id=? AND request_id=?
+                                    AND status='running' AND worker=?""",
+                                 (self.project_id, request_id, worker)).fetchone()
+            if not current or current[0] not in ("screenplay-proposals", "screenplay-reviews"):
+                raise ProjectConflict
+            if status is not None:
+                self._close(db, timestamp, request_id, status, request_id if status == "completed" else None,
+                            expected="running", worker=worker)
+            return self.store._update_locked(db, self.project_id, change)
+
     def reconcile(self, request_id: str, lookup: Callable[[dict[str, Any]], tuple[str, str | None] | None]) -> Operation:
         """Look for durable evidence in this project's snapshot. None means still unknown."""
         with self._transaction() as (db, timestamp, _):
