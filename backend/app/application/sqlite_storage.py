@@ -41,8 +41,11 @@ def ensure_stream_operations(db: sqlite3.Connection) -> None:
         kind TEXT NOT NULL, source_revision INTEGER NOT NULL, fingerprint TEXT NOT NULL,
         status TEXT NOT NULL, worker TEXT, expires REAL,
         progress INTEGER NOT NULL DEFAULT 0, result_id TEXT, finished REAL,
+        supports_cancel INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (project_id, request_id)
     )""")
+    if not any(row[1] == "supports_cancel" for row in db.execute("PRAGMA table_info(stream_operations)")):
+        db.execute("ALTER TABLE stream_operations ADD COLUMN supports_cancel INTEGER NOT NULL DEFAULT 0")
     db.execute("""CREATE INDEX IF NOT EXISTS stream_expiry ON stream_operations(project_id, expires)
                   WHERE expires IS NOT NULL""")
     db.execute("""CREATE INDEX IF NOT EXISTS stream_retention ON stream_operations(project_id, finished)

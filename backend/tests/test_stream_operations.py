@@ -86,7 +86,7 @@ def test_permissions_and_same_id_in_other_project(db):
 
 def test_cancel_and_finish_on_independent_connections(db):
     ops = operations(db)
-    worker = ops.claim("r", **REQUEST).worker
+    worker = ops.claim("r", **REQUEST, supports_cancel=True).worker
     gate = Barrier(2)
 
     def race(cancel):
@@ -111,7 +111,7 @@ def test_cancel_and_finish_on_independent_connections(db):
 
 def test_cancel_is_idempotent_and_fences_late_save(db):
     ops = operations(db)
-    worker = ops.claim("r", **REQUEST).worker
+    worker = ops.claim("r", **REQUEST, supports_cancel=True).worker
     for _ in range(2):
         assert ops.request_cancel("r").status == "cancel_requested"
     with pytest.raises(ProjectConflict):
@@ -208,7 +208,7 @@ def test_heartbeat_renews_only_a_live_worker(db, monkeypatch):
     ops = operations(db)
     now = 500
     monkeypatch.setattr("app.application.stream_operations.now", lambda: now)
-    worker = ops.claim("r", **REQUEST).worker
+    worker = ops.claim("r", **REQUEST, supports_cancel=True).worker
     now += 89
     ops.progress("r", worker, 1)
     now += 89
