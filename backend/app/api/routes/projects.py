@@ -16,6 +16,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from app.api.ai_usage import AI_REQUEST_DEPENDENCIES
+from app.api.story_stream import StoryStream
 from app.api.routes.generate import _to_response, get_story_generation_service
 from app.api.schemas.projects import (
     AuthorContext,
@@ -79,21 +80,29 @@ async def stream_scene_suggestions(project_id: str, request: SceneSuggestionRequ
 @router.post("/{project_id}/{operation}/stream", dependencies=AI_REQUEST_DEPENDENCIES)
 async def stream_project_operation(
     project_id: str, operation: Literal["analyze", "clarify", "plan", "review"], request: RevisionRequest,
-    checkpoints: bool = False, proposal_only: bool = False,
+    checkpoints: bool = False, proposal_only: bool = False, http: Request = None,
 ):
-    if operation == "plan":
-        trace = await asyncio.to_thread(prepare_project_trace, project_id) if tracing_enabled() else PlanTrace()
-        return project_stream(
-            lambda: plan_project(project_id, request, proposal_only, _trace=trace),
-            checkpoints=checkpoints,
-            trace_id=trace.id,
-        )
-    handler = {"analyze": analyze_project, "clarify": clarify_project, "review": review_project}
-    return project_stream(lambda: handler[operation](project_id, request))
+    trace = (await asyncio.to_thread(prepare_project_trace, project_id)
+             if operation == "plan" and tracing_enabled() else PlanTrace())
+
+    async def start():
+        with project_errors():
+            call = await asyncio.to_thread(StoryStream.start, http, get_project_store(), project_id,
+                                           operation, request, checkpoints, proposal_only) if http else None
+        if operation == "plan":
+            work = partial(_plan_project, project_id, request, proposal_only, _trace=trace, stream=call)
+        elif operation == "review":
+            work = partial(_review_project, project_id, request, stream=call)
+        else:
+            work = partial(_analyze_project, project_id, request, operation == "clarify", stream=call)
+        return project_stream(partial(call.run, work) if call else work, protocol=call,
+                              checkpoints=checkpoints and operation == "plan", trace_id=trace.id)
+
+    # Once admitted, losing the HTTP request cannot strand a running claim.
+    return await asyncio.shield(start())
 
 
 def project_stream(action, *, checkpoints: bool = False, trace_id: str | None = None, protocol=None) -> StreamingResponse:
-    # Assistant v2 has only replaceable progress before its single terminal frame.
     events = deque(maxlen=32 if protocol else None)
     ready = asyncio.Event()
     lock = Lock()
@@ -109,6 +118,9 @@ def project_stream(action, *, checkpoints: bool = False, trace_id: str | None = 
                     return
                 if not events:
                     loop.call_soon_threadsafe(ready.set)
+                if protocol and len(events) == events.maxlen:
+                    # Only progress can be evicted. A committed checkpoint must reach a slow reader.
+                    del events[next(i for i, queued in enumerate(events) if queued["type"] == "progress")]
                 events.append(event)
 
         token = progress_listener.set(publish)
@@ -233,11 +245,14 @@ def load_project(project_id: str, revision: int | None = None) -> ProjectRespons
     return project
 
 
-def save_project(project: ProjectResponse, stage: str = "saving") -> ProjectResponse:
+def save_project(project: ProjectResponse, stage: str = "saving", *, stream: StoryStream | None = None) -> ProjectResponse:
     with progress_step(stage):
         if stage != "autosaving":
             project.edit_sessions = {}
         data = project.model_dump(exclude_computed_fields=True)
+        if stream:
+            return ProjectResponse.model_validate(stream.store.save_story(
+                stream.request.request_id, stream.worker, data, checkpoint=stage == "plan_checkpoint"))
         return ProjectResponse.model_validate(get_project_store().save(data, project.revision))
 
 
@@ -766,7 +781,7 @@ def clarify_project(project_id: str, request: RevisionRequest):
     return _analyze_project(project_id, request, conversation=True)
 
 
-def _analyze_project(project_id: str, request: RevisionRequest, conversation: bool = False):
+def _analyze_project(project_id: str, request: RevisionRequest, conversation: bool = False, *, stream=None):
     with project_errors():
         project = load_project(project_id, request.revision)
         if not project.idea.strip():
@@ -802,15 +817,19 @@ def _analyze_project(project_id: str, request: RevisionRequest, conversation: bo
             project.answers = [
                 previous_answers.get(question, "") for question in project.analysis.missing_information
             ]
-            saved = save_project(project)
+            saved = save_project(project, stream=stream)
             if dataset is not None:
                 dataset.complete(dataset_snapshot(saved))
             return saved
 
 
 @router.post("/{project_id}/plan", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
-@partial(trace_plan_request, prepare=prepare_project_trace)
 def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool = False):
+    return _plan_project(project_id, request, proposal_only)
+
+
+@partial(trace_plan_request, prepare=prepare_project_trace)
+def _plan_project(project_id: str, request: RevisionRequest, proposal_only: bool, *, stream=None):
     with project_errors():
         project = load_project(project_id, request.revision)
         with progress_step("plan_choices"):
@@ -821,6 +840,13 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
                 raise HTTPException(422, "Câu trả lời phải khớp với bộ câu hỏi hiện tại.")
         target = resolve_writing_target(project.idea, project.response_language)
         generation_id = None
+
+        def apply_first(generation):
+            if project.draft is None and not proposal_only:
+                project.draft = generation.draft.model_copy(deep=True)
+                project.draft_provenance = ai_draft(generation.draft)
+                project.feedback = project.feedback_source = project.reviewed_content = None
+                generation.applied_revision = project.revision + 1
 
         def keep_plan(plan: StoryPlanArtifact) -> None:
             nonlocal project, generation_id
@@ -836,13 +862,10 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
                                "content": section.content} for section in plan.sections],
                 ), project.author_context, writing_language_name(target)),
             )
-            if project.draft is None and not proposal_only:
-                project.draft = generation.draft.model_copy(deep=True)
-                project.draft_provenance = ai_draft(generation.draft)
-                project.feedback = project.feedback_source = project.reviewed_content = None
-                generation.applied_revision = project.revision + 1
+            if not stream:
+                apply_first(generation)
             project.plan_generations.append(generation)
-            project = save_project(project, "plan_checkpoint")
+            project = save_project(project, "plan_checkpoint", stream=stream)
             trace_saved_plan(generation, checkpoint=True)
             if generation.applied_revision:
                 milestone("plan_applied", status="applied", timing=project, value=generation.draft)
@@ -869,12 +892,16 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
                 reviewed.feedback = generation.feedback
                 attach_feedback_source(reviewed, generation.context)
                 generation.feedback_source = reviewed.feedback_source
+                if stream:
+                    apply_first(generation)
                 if generation.applied_revision is not None:
                     project.feedback = reviewed.feedback
                     project.feedback_source = reviewed.feedback_source
                     project.reviewed_content = reviewed.reviewed_content
                     add_version(project)
-                project = save_project(project, "plan_save")
+                project = save_project(project, "plan_save", stream=stream)
+                if stream and generation.applied_revision:
+                    milestone("plan_applied", status="applied", timing=project, value=generation.draft)
                 trace_saved_plan(project.plan_generations[-1])
                 if dataset is not None:
                     dataset.complete(
@@ -888,7 +915,7 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
             project.plan_generations[-1].critic_status = "failed"
             project.plan_generations[-1].critic_error_code = critic_error_code(error)
             # Use only the checkpoint revision: a late critic must not overwrite a newer save.
-            project = save_project(project, "plan_save")
+            project = save_project(project, "plan_save", stream=stream)
             trace_saved_plan(project.plan_generations[-1])
         return project
 
@@ -920,6 +947,10 @@ def accept_plan(project_id: str, generation_id: str, request: RevisionRequest):
 
 @router.post("/{project_id}/review", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
 def review_project(project_id: str, request: RevisionRequest):
+    return _review_project(project_id, request)
+
+
+def _review_project(project_id: str, request: RevisionRequest, *, stream=None):
     with project_errors():
         project = load_project(project_id, request.revision)
         if project.draft is None:
@@ -970,7 +1001,7 @@ def review_project(project_id: str, request: RevisionRequest):
             )
             attach_feedback_source(project, context)
             add_version(project)
-            saved = save_project(project)
+            saved = save_project(project, stream=stream)
             if dataset is not None:
                 dataset.complete(dataset_snapshot(saved))
             return saved

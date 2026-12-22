@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
+from app.application.stream_control import request_with_cancellation
 from app.application.ai_provider import (
     MalformedProviderResponseError,
     StructuredProvider,
@@ -328,7 +329,7 @@ class LLMReasoningLayer(ReasoningLayer):
                 response_model=_ReasoningOutput,
                 stage="reasoning",
             )
-        result = self._provider.request_structured(request)
+        result = request_with_cancellation(self._provider, request)
         with progress_step("reasoning_validation"):
             output = _expect_output(result.output, _ReasoningOutput)
             creator = _creator_input(idea.text, idea.constraints, idea.clarifications)
@@ -431,8 +432,8 @@ class LLMPlanningLayer(PlanningLayer):
             )
         if duration and locked_sections:
             instructions += SHARED_WORK
-        result = self._provider.request_structured(
-            StructuredRequest(
+        result = request_with_cancellation(
+            self._provider, StructuredRequest(
                 instructions=instructions + (
                     "\nUnanswered questions are intentionally left open. Do not attribute proposed answers, "
                     "endings or messages to the creator. Your additions are proposals, not author constraints. "
@@ -591,7 +592,7 @@ class LLMEvaluationLayer(EvaluationLayer):
                 instructions += card_review_guidance(english=english, trial=trial, gemini=card_source)
             if ordered:
                 instructions = compact_review_prompt(instructions, review_context)
-            raw = self._provider.request_structured(StructuredRequest(
+            raw = request_with_cancellation(self._provider, StructuredRequest(
                 instructions=instructions,
                 input_text=_evaluation_input(planning, rubric, card_source=card_source),
                 response_model=schema, stage="evaluation",
