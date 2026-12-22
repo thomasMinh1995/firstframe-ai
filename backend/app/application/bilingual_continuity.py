@@ -4,12 +4,12 @@ from collections import Counter
 from typing import NamedTuple
 
 from app.application.ai_provider import MalformedProviderResponseError
+from app.application.author_evidence import PRONOUN, relevant
 from app.application.generated_language import QUOTES
 from app.application.outline_cuts import _CUT_OBJECTS
 from app.application.review_opposition import normalized
 from app.application.scene_count import NUMBER, WORDS
 from app.application.screenplay_composition import cast_names, speaker_addresses, speaker_voices
-
 
 CLOSED = re.compile(r"(?:the )?([\w ]+?) (?:vẫn đóng|remains closed|stays closed)")
 ROLES = {
@@ -65,10 +65,95 @@ def scene_rules(texts, position):
                 yield clause.rstrip(".!;")
 
 
-def _check_speech(proposal, source, position, blocks, originals, texts, cast, language):
+AUTHOR_SILENT = re.compile(
+    rf"(?:{SILENT.pattern}|cấm (?:có )?(?:lời )?thoại|không (?:được )?(?:có )?(?:bất kỳ )?"
+    r"(?:lời |hội )?thoại(?: nào)?|không ai được (?:nói|lên tiếng)|không lời|"
+    r"nobody speaks|no (?:dialogue|spoken lines)(?: (?:is )?allowed)?|dialogue is forbidden)"
+)
+SPOKEN = re.compile(
+    r"(?P<who>[^,:.!?;]{1,80}?) (?P<cue>(?:phải )?(?:đọc|nói|hỏi|đáp|trả lời)(?: nguyên văn| chính xác)?|"
+    r"(?:must )?(?:reads?|says?|asks?|replies|reply)(?: exactly| verbatim)?)\s*[:,]?"
+)
+EXACT = re.compile(r"\b(?:nguyên văn|chính xác|phải|must|exactly|verbatim)\b")
+
+
+def silent(rows):
+    for row in rows:
+        if row.uncertain:
+            continue
+        # A placeholder keeps a quoted example from completing a prohibition.
+        text = normalized(QUOTES.sub(" … ", row.text)).rstrip("!.;")
+        for part in re.split(r",|\s+(?:và|and|nhưng|but)\s+", text):
+            if AUTHOR_SILENT.fullmatch(part.strip()):
+                return True
+    return False
+
+
+class Speech(NamedTuple):
+    speaker: str
+    line: str
+    required: bool
+    scene: int | None
+
+
+def spoken_lines(rows, cast):
+    for row in rows:
+        if row.uncertain or not row.quotes:
+            continue
+        end = 0
+        for quote in QUOTES.finditer(row.text):
+            before = normalized(row.text[end:quote.start()]).rstrip(",")
+            end = quote.end()
+            words = before.rsplit(",", 1)[-1].strip()
+            cue = SPOKEN.fullmatch(re.sub(r"^(?:then|and|rồi|và|sau đó) ", "", words))
+            if not cue:
+                continue
+            name = person(cue["who"].removeprefix("the "))
+            if name not in cast or name in PRONOUN:
+                continue
+            yield Speech(name, quote[quote.lastindex], bool(EXACT.search(cue["cue"])), row.scene)
+
+
+def check_author_speech(rows, proposal, position, all_blocks, changed, originals):
+    script = proposal.source_screenplay
+    scoped = proposal.scope == "blocks"
+    active = relevant(rows, position, proposal.block_ids if scoped else ())
+    if any(b.kind == "dialogue" for b in changed) and silent(active):
+        raise MalformedProviderResponseError("Speech in a silent scene.")
+
+    cast = {person(name) for name in cast_names(script.source_outline.scenes)}
+    local = set(spoken_lines(active, cast))
+    elsewhere = {r.line for r in spoken_lines(rows, cast)
+                 if r.required and r.scene not in (None, position + 1)}
+    misplaced = elsewhere - {r.line for r in local}
+    if any(b.kind == "dialogue" and b.text in misplaced for b in changed):
+        raise MalformedProviderResponseError("The locked line belongs to another scene.")
+
+    def mentions(block, line):
+        return block.text == line or (
+            block.kind == "action" and any(q[q.lastindex] == line for q in QUOTES.finditer(block.text))
+        )
+
+    anchored_lines = {r.line for r in local if r.scene}
+    for rule in local:
+        selected = any(mentions(b, rule.line) for b in originals)
+        touched = any(mentions(b, rule.line) for b in changed)
+        if scoped and not (selected or touched):
+            continue
+        # A film-wide quotation does not imply a performance in every scene.
+        anchored = rule.line in anchored_lines or len(script.scenes) == 1 or selected
+        if not touched and not (rule.required and anchored):
+            continue
+        uses = [b for b in all_blocks if mentions(b, rule.line)]
+        if len(uses) != 1 or uses[0].kind != "dialogue" or person(uses[0].speaker) != rule.speaker:
+            raise MalformedProviderResponseError("The locked line or speaker changed.")
+
+
+def _check_speech(proposal, source, position, blocks, originals, texts, cast, language, evidence):
     dialogue = [b for b in blocks if b.kind == "dialogue"]
     rules = scene_rules([source.action, source.keep_or_avoid, proposal.instructions, *texts], position)
-    if dialogue and any(SILENT.fullmatch(rule) for rule in rules):
+    # V2 checks scoped silence against author choices, excluding AI-only suggestions.
+    if evidence is None and dialogue and any(SILENT.fullmatch(rule) for rule in rules):
         raise MalformedProviderResponseError("Speech in a silent scene.")
     # A line quoted by one actor does not authorize a different actor to deliver it.
     bound = set()
@@ -218,12 +303,12 @@ def _check_events(source, position, script, actions, cast, instructions):
             raise MalformedProviderResponseError("The prop is already in place.")
 
 
-def validate_continuity(proposal, source, position, blocks, originals, texts, language):
+def validate_continuity(proposal, source, position, blocks, originals, texts, language, *, evidence=None):
     """Only reject supported conflicts in the parts requested. Leave ambiguous readings to the author."""
     names = cast_names([source])
     cast = {person(name) for name in names}
     if len(cast) != len(names):
         cast = set()  # Ambiguous identities still permit checking explicit silence.
-    _check_speech(proposal, source, position, blocks, originals, texts, cast, language)
+    _check_speech(proposal, source, position, blocks, originals, texts, cast, language, evidence)
     actions = [b.text for b in blocks if b.kind == "action"]
     _check_events(source, position, proposal.source_screenplay, actions, cast, proposal.instructions)

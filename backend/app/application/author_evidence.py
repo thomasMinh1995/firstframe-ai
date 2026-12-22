@@ -3,7 +3,7 @@
 import hashlib
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from app.api.schemas.provenance import TextProvenance
 from app.application.generated_language import QUOTES
@@ -140,12 +140,30 @@ def _raw_index(text, length):
     raise ValueError("Invalid scene boundary")
 
 
+SENTENCE = re.compile(r"[^.!?;\n]+[.!?;]*")
+
+
+def _split_headings(sentence):
+    """Check the entire sentence before interpreting a comma as a scene change."""
+    text = sentence[0]
+    if "," not in text or "?" in text or HYPOTHETICAL.search(normalized(text)):
+        return text
+
+    def boundary(comma):
+        tail = text[comma.end() : comma.end() + 80].lstrip()
+        return "\n" if HEADING.match(unicodedata.normalize("NFC", tail)) else ","
+
+    return re.sub(",", boundary, text)
+
+
 def passages(ref, text, *, scene=None, blocks=(), prose=None, reference=False):
     """Split outside quotations, keeping the same scope until the next heading."""
     digest = _digest(text)
     masked = QUOTES.sub(lambda m: "·" * len(m[0]), text)
+    if scene is None and not reference:
+        masked = SENTENCE.sub(_split_headings, masked)
     active = scene
-    for sentence in re.finditer(r"[^.!?;\n]+[.!?;]*", masked):
+    for sentence in SENTENCE.finditer(masked):
         start, end = sentence.span()
         original = text[start:end]
         if not original.strip():
@@ -238,14 +256,10 @@ def from_screenplay(script, *, instructions="", position=None, blocks=()):
                 )
             )
     if instructions.strip():
-        rows.extend(
-            passages(
-                "instructions",
-                instructions,
-                scene=None if position is None else position + 1,
-                blocks=blocks,
-            )
-        )
+        for row in passages("instructions", instructions, blocks=blocks):
+            if row.scene is None and position is not None:
+                row = replace(row, scene=position + 1)
+            rows.append(row)
     return tuple(rows)
 
 

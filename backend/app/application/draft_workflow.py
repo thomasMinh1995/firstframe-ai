@@ -441,7 +441,7 @@ def _execute(store, project_id, run_id, providers, trace):
                 result = write_scene(ScreenplayProposal(target_language=target, id=str(uuid4()), created_at=now(),
                     source_revision=p.revision, source_content=p.content_key(), source_screenplay=p.screenplay.model_copy(deep=True),
                     source_outline=p.scene_outline, target_scene_id=scene.id, prompt_version=WRITING_PROMPT_VERSION),
-                    TracedStoryProvider(wrapped[2], scene.id))
+                    TracedStoryProvider(wrapped[2], scene.id), draft_config=config)
             p.screenplay.scenes[index] = result.scene
             p.screenplay.provenance.update({k: TextProvenance(origin="ai_proposal") for k in scene_fields([result.scene], True)})
             checkpoint("write", completed={f"write:{scene.id}": scene.id},

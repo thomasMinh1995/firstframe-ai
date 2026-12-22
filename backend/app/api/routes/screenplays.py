@@ -243,7 +243,7 @@ def propose_scene(project_id: str, request: SceneWritingRequest):
                 projects.get_project_store().update(project_id, keep_result)
                 with progress_step("screenplay_generation"):
                     generated = write_scene(proposal.model_copy(update={"instructions": instructions}),
-                                            provider, review_evidence=evidence)
+                                            provider, review_evidence=evidence, author_instructions=request.instructions)
                     proposal = generated.model_copy(update={"instructions": request.instructions})
                 with progress_step("screenplay_proposal_save"):
                     project = ProjectResponse.model_validate(projects.get_project_store().update(project_id, keep_result))

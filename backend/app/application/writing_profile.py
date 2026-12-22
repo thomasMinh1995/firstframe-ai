@@ -24,11 +24,26 @@ class WritingProfile:
     # PR 5 isolates selection. Subsequent contracts must opt in explicitly.
     contract_version: str = "v1"
     prompt_version: str = "v1"
-    rules_version: int = 1
+    rules_version: int = 2
 
 
 def fingerprint(data):
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+
+def for_command(provider, *, bilingual, draft_config=None):
+    """Reuse a validated draft snapshot. Manual calls may already be traced or recorded."""
+    if draft_config is not None:
+        saved = draft_config.get("qwen_writing")
+        return WritingProfile(**saved) if saved else None
+    if not bilingual or os.getenv("FIRSTFRAME_QWEN_WRITING_V2") != "true":
+        return None
+    from app.application.dataset import RecordingProvider
+    from app.application.workflow_tracing import TracedStoryProvider
+
+    while isinstance(provider, (RecordingProvider, TracedStoryProvider)):
+        provider = provider.provider
+    return select([provider], bilingual=bilingual)
 
 
 def select(providers, *, bilingual: bool) -> WritingProfile | None:
