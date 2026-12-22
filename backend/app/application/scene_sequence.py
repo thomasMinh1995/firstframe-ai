@@ -68,17 +68,45 @@ def _wrong_quantity(order, match, before, performs, cast):
     return not prior or _number(prior[-1]) != _number(count)
 
 
-def _missing_cue(order, following):
+SCREEN = r"màn (?:ảnh|hình|chiếu)"
+LIGHT = r"(?:luồng|ánh|vệt|tia) sáng"
+SCREEN_EVENT = re.compile(
+    rf"\b(?:{SCREEN}(?: rộng| phía trước| lớn)? (?:vừa |đột ngột |từ từ |bỗng |dần )?"
+    rf"(?:bừng |rực |bật |được chiếu |lóe )?sáng"
+    rf"|{LIGHT} (?:hắt |tỏa )?từ {SCREEN}"
+    rf"|{LIGHT}(?: \w+){{0,10}}? (?:rọi|chiếu|phóng|hắt) (?:thẳng )?(?:lên|vào) {SCREEN}"
+    rf"|(?:rọi|chiếu|hắt) {LIGHT}(?: \w+){{0,5}}? (?:lên|vào) {SCREEN}"
+    r"|phim (?:vừa )?(?:bắt đầu chiếu|khởi chiếu))\b")
+TIME_SHIFT = re.compile(r"\b(?:sau (?:đó|đấy|một lúc)|lát sau|(?:giây|phút|giờ|ngày) sau|trước đó|mãi sau)\b")
+
+
+def _screen_illuminated(following):
+    # A contiguous beat can span a block boundary. A cut or explicit delay ends it.
+    sentences = [s for s in re.split(r"[.!?;]", following) if s.strip()]
+    for sentence in sentences[:2]:
+        for clause in sentence.split(","):
+            if TIME_SHIFT.search(clause):
+                return False
+            if not NON_EVENT.search(clause) and SCREEN_EVENT.search(clause):
+                return True
+    return False
+
+
+def _missing_cue(order, following, preceding):
     # Only enforce an explicit "khi <subject> <predicate> lên" following the action.
     cue = re.search(r"\bkhi (\w+(?: \w+){0,2}) (\w+) lên$", normalized(order.after))
     if not cue:
         return False
+    if cue[1] in {"màn ảnh", "màn hình", "màn chiếu"} and cue[2] == "sáng":
+        # "Màn ảnh bừng sáng khi Ba ngồi" is simultaneous despite clause order.
+        link = re.search(r"\b(?:đúng lúc|ngay khi|(?<!trước )(?<!sau )khi) (?:\w+ ){1,5}$", preceding)
+        if link and _screen_illuminated(preceding[:link.start()]):
+            return False
+        return not _screen_illuminated(following)
     following = ". ".join(c for c in re.split(r"[.,!?;]", following) if not NON_EVENT.search(c))
     subject = re.escape(cue[1])
     if cue[1] in {"màn ảnh", "màn hình", "màn chiếu"}:
         subject = r"màn (?:ảnh|hình|chiếu)"
-        if cue[2] == "sáng" and re.search(r"\bphim (?:vừa )?(?:bắt đầu chiếu|khởi chiếu)\b", following):
-            return False
     change = re.escape(cue[2])
     return not re.search(rf"\b(?:{subject}\b[^.!?]{{0,45}}\b{change}|{change}\b[^.!?]{{0,30}}\b{subject})\b",
                          following)
@@ -99,7 +127,7 @@ def sequence_problem(order, scene, text, cast, transition="", *, first_place="")
     performs = _actor_matcher(order.actor, cast)
     observed = []
     track = normalized(unquoted(text))
-    following = ""
+    preceding = following = ""
     for kind, prefix, match in events:
         if kind == "action":
             if not performs(prefix):
@@ -111,13 +139,17 @@ def sequence_problem(order, scene, text, cast, transition="", *, first_place="")
             if _wrong_quantity(order, match, track[:start], performs, cast):
                 return f"Cảnh {scene}. Giữ đúng số lượng trong hành động {order.verb} {order.object}."
         if performs(prefix):
+            if kind == "after" and "after" not in observed:
+                start = track.find(match.string) + match.start()
+                preceding = re.split(r"[.!?;]", track[:start])[-1]
+                following = track[start + len(match[0]):]
             observed.append(kind)
     if observed.count("action") > 1 or (link and REPEAT.search(normalized(transition))):
         return f"Cảnh {scene}. Không thực hiện lại hành động {order.verb} {order.object}."
     if ("action" not in observed or "entry" not in observed or "after" not in observed
             or not observed.index("entry") < observed.index("action") < observed.index("after")):
         return f"Cảnh {scene}. Giữ đúng thứ tự hành động của tác giả. {order.source}."
-    if _missing_cue(order, following):
+    if _missing_cue(order, following, preceding):
         return f"Cảnh {scene}. Giữ mốc cuối tác giả đã chốt. {order.after}."
 
 

@@ -102,3 +102,7 @@ PYTHON_DOTENV_DISABLED=1 python -B -m pytest -q tests/test_draft_writer_repair.p
 - Từ `frontend/` chạy `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check`, sau đó `pnpm test:browser:screenplay-mobile` trên fixture QA ở 320 và 390 px. Không sửa giao diện trong kế hoạch này.
 - Từ gốc repo chạy `git diff --check origin/dev...HEAD` và `git diff --numstat origin/dev...HEAD`. Đối chiếu số dòng với GitHub và ghi kết quả vào từng mẫu PR. Chỉ PR cuối mỗi issue dùng từ khóa đóng. Không gộp thay đổi đang dở ngoài phạm vi.
 - Nếu có hồi quy, hoàn tác PR gây lỗi theo thứ tự ngược phụ thuộc. Ưu tiên ngừng tự sửa khi có nguy cơ gửi trùng. Giữ nguyên các bản đã lưu và lịch sử, không phát lại lượt có kết quả chưa rõ.
+
+## Trạng thái tích hợp
+
+- PR 1 · [#681](https://github.com/thomasMinh1995/firstframe-ai/pull/681) · bốn job CI đạt trên `a623c1e088e7517516070da82287b94de0bd6cce` · squash vào `dev` tại [`3549973`](https://github.com/thomasMinh1995/firstframe-ai/commit/3549973dfb9a6adcf6a65bfe312749d12458258b).
