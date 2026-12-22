@@ -7,7 +7,7 @@ import {useCallback,useEffect,useRef,useState,useSyncExternalStore,useId} from '
 import type {Project} from './projectsApi';
 import {DraftWorkflow,WorkflowSkeleton} from './DraftWorkflow';
 import { useLabels, useUiLanguage } from "./UiLanguage";
-import { runFailure, continueMessage, repairStopped } from "./runMessages";
+import { runEvidence, runFailure, continueMessage, repairStopped } from "./runMessages";
 import { runCopy } from "./runCopy";
 import {newerRun,draftRunSummary,nextDraftFollow,draftReaderHeading,currentWorkflowItem,workflowItemLabel,type WorkflowItem} from './draftWorkflowState';
 import {runCapabilities,continuationBody,sceneAfterAdoption} from './draftWorkflowActions';
@@ -239,6 +239,7 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
   button?.focus();
   button?.scrollIntoView({block:'nearest',behavior:'auto'});
  });
+ const warning=runEvidence(run,state.saved,language);
  const saveStatus=state.saving?candidateText("Đang lưu bản nháp riêng…"):state.error?candidateText("Chưa xác nhận lưu bản nháp riêng")
    :dirty?candidateText("Chờ tự lưu bản nháp riêng"):candidateText("Bản nháp riêng đã lưu");
  const cancelButton=run&&capabilities?.canCancel&&<button type="button" className="secondary" disabled={working} onClick={()=>void cancelRun()}>{run.status==='running'?candidateText("Hủy các bước tiếp theo"):candidateText("Kết thúc lượt này")}</button>;
@@ -276,10 +277,11 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
          </div>
          {needsDecision&&<button type="button" aria-controls={decisionId} disabled={!edited?.analysis||working}
            onClick={openDecisions}>{candidateText("Tiếp tục làm rõ")}</button>}
-         {canResume&&!repairStopped(run)&&!['outline_rejected','pending_turn','call_limit','unknown_result','generated_language_mismatch'].includes(run.continue_block_reason??'')&&<button type="button" disabled={working||!capabilities?.canContinue||!!state.error}
+         {canResume&&!repairStopped(run)&&!['outline_rejected','pending_turn','call_limit','unknown_result','generated_language_mismatch','author_intent_conflict'].includes(run.continue_block_reason??'')&&<button type="button" disabled={working||!capabilities?.canContinue||!!state.error}
            onClick={()=>void continueRun()}>{run.provider_rejection?candidateText("Thử lại bước bị từ chối")
              :run.continue_block_reason?candidateText("Tiếp tục"):candidateText("Tiếp tục bước chưa gửi")}</button>}
        </div>
+       {warning&&<p className="form-message" data-writing-warning="" role="status">{warning}</p>}
        {run.error&&!repairStopped(run)&&<p role="alert" className="error">{runFailure(run,language)}</p>}
        {run.provider_rejection&&capabilities?.canContinue&&<p className="storage-note">
          {run.provider_rejection==='rate_limited'?candidateText("Chờ hạn mức được cấp lại."):candidateText("Chờ dịch vụ sẵn sàng.")} {candidateText("FirstFrame chỉ thử lại khi bạn chọn, mỗi lần đều tính vào giới hạn của lượt này.")}

@@ -404,7 +404,8 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
               onNavigate={source=>{if(canNavigateReview&&source.scene_id){chooseScene(source.scene_id,false);setUseBlockEditor(true);setToolsOpen(false);setPendingReference(source);}}}/>
             </details>
             <details name={editorId} className="screenplay-writing-tools"><summary>{writerText("Sửa")}</summary>
-            <ScreenplayProposals blocked={uncertainTask} uncertain={uncertainTask && task.tool==="writing"} previewHost={previewHost} key={`${script.id}:${scene.id}`} project={project} scene={scene} canUse={canUse}
+            <ScreenplayProposals activeFailure={progress && toolsOpen && task?.problem ? task.input.request_id : undefined}
+              blocked={uncertainTask} uncertain={uncertainTask && task.tool==="writing"} previewHost={previewHost} key={`${script.id}:${scene.id}`} project={project} scene={scene} canUse={canUse}
               onChooseScene={id=>chooseScene(id,false)} onWrite={onWrite} onUndo={onUndoProposal} onStructural={onStructural} onInspect={onProposalInspect} onPreview={onPreview} onDiscard={onDiscard}
               onUse={(id,replacement)=>{
                 if(onApply){onApply(id,replacement);return;}

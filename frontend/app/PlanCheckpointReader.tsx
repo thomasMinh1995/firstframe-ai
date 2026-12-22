@@ -1,4 +1,5 @@
 "use client";
+import {WritingNotice} from "./WritingNotice";
 
 import { planCopy } from "./planCopy";
 import { useLabels, useUiLanguage } from "./UiLanguage";
@@ -37,7 +38,7 @@ export function PlanCheckpointReader({reading, onClose, firstProposal = false, o
   const sectionLabels = sectionNames(language);
   const {generation, status} = reading;
   const label = status === "pending" ? planText("Đang góp ý") : status === "reviewed" ? planText("Góp ý đã lưu")
-    : status === "failed" && generation.critic_error_code === "unsafe_suggestion" ? problemText({code: generation.critic_error_code}, language)
+    : status === "failed" && (generation.critic_error_code === "unsafe_suggestion" || generation.critic_error_code === "generated_language_mismatch") ? problemText({code: generation.critic_error_code, planReview:true}, language)
     : status === "failed" ? planText("Chưa có góp ý hợp lệ") : planText("Chưa rõ kết quả góp ý");
   return <section className="panel form-stack plan-checkpoint-reader" aria-labelledby="workspace-draft">
     <h2 id="workspace-draft" data-tour={firstProposal ? "draft" : undefined} tabIndex={-1}>{generation.applied_revision === null && !firstProposal ? planText("Đề xuất Story plan đã lưu") : planText("Story plan đã lưu")}</h2>
@@ -47,6 +48,7 @@ export function PlanCheckpointReader({reading, onClose, firstProposal = false, o
     {firstProposal && <><p className="storage-note">{planText("Đề xuất của Firstframe · Chờ bạn chọn")}</p>
       <PlanSourceChoices context={generation.context} />
     </>}
+    <WritingNotice source={generation} stage="planning" />
     <h3>{generation.draft.title}</h3>
     <p id="plan-checkpoint-logline" tabIndex={-1} className="preserve-lines">{generation.draft.logline}</p>
     {generation.draft.sections.map((section, i) => <div key={i}>

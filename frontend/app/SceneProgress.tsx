@@ -4,7 +4,7 @@ import type {AssistantStatus} from "./streamControl";
 import type {SceneWritingInput} from "./screenplayTypes";
 import {sameReviewScript} from "./screenplayReviewTypes";
 import {useLabels, useUiLanguage} from "./UiLanguage";
-import {problemText, type Problem} from "./uiProblems";
+import {problemText, proposalProblem, type Problem} from "./uiProblems";
 import {writerCopy} from "./writerCopy";
 
 export type SceneTask = {
@@ -46,7 +46,8 @@ export function resolveSceneTask(task: SceneTask, project: Project, state?: Assi
   if (!result) return {...task, status:task.status === "checking" ? "absent" : "lost"};
   if (result.status === "applied" || result.status === "discarded") return null;
   const retry = result.status === "failed" && project.screenplay && sameReviewScript(result.source_screenplay, project.screenplay);
-  return {...task, status:result.status, recovered:task.status === "checking", retryRevision:retry ? project.revision : undefined};
+  const problem = result.status === "failed" && task.tool === "writing" ? proposalProblem(result) : undefined;
+  return {...task, status:result.status, ...(problem ? {problem} : {}), recovered:task.status === "checking", retryRevision:retry ? project.revision : undefined};
 }
 
 export function SceneProgress({task, number, folded, onOpen, onCheck, onStop, onRetry}: {
