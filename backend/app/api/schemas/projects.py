@@ -313,6 +313,8 @@ class ScreenplayImageSource(BaseModel):
 
 
 class ScreenplayProposal(BaseModel):
+    evidence_warning: EvidenceWarning = None
+    error_params: IntentLocation | None = Field(default=None, exclude_if=lambda v: v is None)
     target_language: WritingLanguage | None = Field(default=None, exclude_if=lambda v: v is None)
     scope: Literal["scene", "blocks"] = "scene"
     dialogue_only: bool = False
@@ -534,6 +536,8 @@ class ProjectResponse(BaseModel):
             return []
         target = self.writing_targets.screenplay
         return [p.id for p in self.screenplay_proposals if p.status == "ready"
+                and (not p.parameters.get("qwen_writing_rules") or (
+                    p.source_screenplay == self.screenplay and p.source_outline == self.scene_outline))
                 and p.target_language in (None, target)
                 and screenplay_content(p.source_screenplay) == screenplay_content(self.screenplay)
                 and (p.source_outline.model_dump(exclude={"version"}) if p.source_outline else None)

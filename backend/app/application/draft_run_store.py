@@ -192,6 +192,9 @@ class DraftRunStore(ProjectStore):
                         or draft.idea != p.idea or draft.response_language != p.response_language
                         or any(review.target_language not in (None, target) for review in draft.screenplay_reviews)):
                     raise ProjectConflict
+            if run.get("config", {}).get("qwen_writing"):
+                from app.application.screenplay_writing import check_draft_choice
+                check_draft_choice(run, draft.screenplay)
             add_version(p)
             if (p.analysis, p.answers, p.clarifications) != (draft.analysis, draft.answers, draft.clarifications):
                 archive_clarifications(p)

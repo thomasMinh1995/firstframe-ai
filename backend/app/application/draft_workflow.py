@@ -480,7 +480,8 @@ def _execute(store, project_id, run_id, providers, trace):
                                          draft_config=config, repair=problem)
             p.screenplay.scenes[index] = result.scene
             p.screenplay.provenance.update({k: TextProvenance(origin="ai_proposal") for k in scene_fields([result.scene], True)})
-            checkpoint("write", completed={f"write:{scene.id}": scene.id}, repair_claim=repair_claim,
+            checkpoint("write", completed={f"write:{scene.id}": scene.id}, evidence_warning=result.evidence_warning,
+                       repair_claim=repair_claim,
                        completed_scenes=sum(progress.valid_scene(s) for s in p.screenplay.scenes))
             milestone("scene_applied", script=p.screenplay, value=result.scene, status="applied", scene=scene.id)
         # Text is durable and readable before optional reviews begin.

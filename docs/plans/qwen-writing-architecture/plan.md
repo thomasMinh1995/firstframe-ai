@@ -1,6 +1,6 @@
 # Kế hoạch cải thiện kiến trúc sáng tác Firstframe và đánh giá lại Qwen 2.5
 
-**Kế hoạch ngày 19/12/2026 · 20 PR vào `dev` · PR 1–5 đã squash. Đang triển khai PR 6–11.** Nền đã kiểm trên GitHub là [`070734c727a27c0e75b5e6f4e29cd813343707e6`](https://github.com/thomasMinh1995/firstframe-ai/commit/070734c727a27c0e75b5e6f4e29cd813343707e6). Giữ `FIRSTFRAME_BILINGUAL_AI` tắt mặc định. Phạm vi là cải thiện cách sản phẩm giữ ý tác giả và kiểm chứng hai cấu hình Ollama cục bộ. Không thay `main`, production, model mặc định hay cờ giao diện.
+**Kế hoạch ngày 19/12/2026 · 20 PR vào `dev` · Đã triển khai đến PR 11. Chưa đo lại G2.** Nền đã kiểm trên GitHub là [`070734c727a27c0e75b5e6f4e29cd813343707e6`](https://github.com/thomasMinh1995/firstframe-ai/commit/070734c727a27c0e75b5e6f4e29cd813343707e6). Giữ `FIRSTFRAME_BILINGUAL_AI` tắt mặc định. Phạm vi là cải thiện cách sản phẩm giữ ý tác giả và kiểm chứng hai cấu hình Ollama cục bộ. Không thay `main`, production, model mặc định hay cờ giao diện.
 
 [Thiết kế kỹ thuật](kien-truc.md) · [Cách đo G2](danh-gia-g2.md) · [Phiếu chấm](phieu-cham.md) · [Các mẫu thân PR](./) · [Giai đoạn 2 đã triển khai](../bilingual-workflow/giai-doan-2.md)
 
@@ -36,7 +36,7 @@ Số trong bảng là số thứ tự kế hoạch, chưa phải số GitHub. T�
 | [8](pr-8-body.md) | Kiểm hành động, phủ định và điểm dừng · `fix/action-order-and-open-cuts` | 6 | +343 / −45 = 388 | Bắt hành động ngược, lặp, đảo chủ thể hoặc tự chốt cả hai phía của lựa chọn. |
 | [9](pr-9-body.md) | Chặn nguồn sai trước khi lưu khung · `fix/verify-plan-before-checkpoint` | 7, 8 | +344 / −61 = 405 | Cùng quy tắc trên luồng tay và nháp. Khung sai chưa thể cấp cho bước sau. |
 | [10](pr-10-body.md) | Giữ nguồn đúng khi dàn cảnh và nhận cảnh · `fix/bind-outline-to-intent` | 9 | +319 / −59 = 378 | Bắt xung đột ngay ở đề xuất, kiểm lại khi nhận và giữ nguyên sửa tay. |
-| 11 | Giữ ràng buộc qua mọi đường viết cảnh · `fix/validate-scene-against-source` | 10 | +347 / −64 = 411 | Giữ người nói, chuyển vật và điểm cắt sau rút ngữ cảnh, ghép cảnh và nhận bản. |
+| [11](pr-11-body.md) | Giữ ràng buộc qua mọi đường viết cảnh · `fix/validate-scene-against-source` | 10 | +347 / −64 = 411 | Giữ người nói, chuyển vật và điểm cắt sau rút ngữ cảnh, ghép cảnh và nhận bản. |
 | 12 | Tách tiếng mới khỏi trích dẫn và thuật ngữ · `fix/generated-language-coverage` | 9–11 | +352 / −54 = 406 | Chặn sai tiếng rõ, ghi nhận phần chưa chắc. Giữ tên và câu xen tiếng có chủ ý. |
 | 13 | Thử khung ba mốc cho một khoảnh khắc · `feat/action-first-story-plan` | 9, 12 | +365 / −54 = 419 | Thử một lần sinh, giữ đầu, giữa, điểm dừng cùng tựa và logline, đo đủ chi tiết. |
 | 14 | Suy ra trạng thái khi góp ý rỗng · `fix/derive-empty-advice-checks` | 5 | +253 / −34 = 287 | Chỉ suy ra phần hậu kiểm không áp dụng. Giữ mọi kiểm chứng cứ và đề xuất thật. |
@@ -60,11 +60,12 @@ Số trong bảng là số thứ tự kế hoạch, chưa phải số GitHub. T�
 | 7 | [#670](https://github.com/thomasMinh1995/firstframe-ai/issues/670) | [#676](https://github.com/thomasMinh1995/firstframe-ai/pull/676) · [977f26c3d](https://github.com/thomasMinh1995/firstframe-ai/pull/676/commits/977f26c3d797286352acdd6e14ead7c6f87a5873) · 451 dòng · [4/4 CI](https://github.com/thomasMinh1995/firstframe-ai/pull/676/checks) · [squash 1aed3ee34](https://github.com/thomasMinh1995/firstframe-ai/commit/1aed3ee3414e29777fde1e5bd43b8c5803b0195d) |
 | 8 | [#671](https://github.com/thomasMinh1995/firstframe-ai/issues/671) | [#677](https://github.com/thomasMinh1995/firstframe-ai/pull/677) · [696abd82e](https://github.com/thomasMinh1995/firstframe-ai/pull/677/commits/696abd82eb3bd23d8a39be5b73b5fa4805a17bdb) · 475 dòng · [4/4 CI](https://github.com/thomasMinh1995/firstframe-ai/pull/677/checks) · [squash 8442327d3](https://github.com/thomasMinh1995/firstframe-ai/commit/8442327d3bbe24c11b29050d88323c0e4ceaa68c) |
 | 9 | [#672](https://github.com/thomasMinh1995/firstframe-ai/issues/672) | [#678](https://github.com/thomasMinh1995/firstframe-ai/pull/678) · [71a377bdc](https://github.com/thomasMinh1995/firstframe-ai/pull/678/commits/71a377bdc345abdbb4a99dd49812372b8737df70) · 449 dòng · [4/4 CI](https://github.com/thomasMinh1995/firstframe-ai/pull/678/checks) · [squash 5fef5f6e4](https://github.com/thomasMinh1995/firstframe-ai/commit/5fef5f6e4e44c72619dd16d7fe1f39aec3d5f827) |
-| 10 | [#673](https://github.com/thomasMinh1995/firstframe-ai/issues/673) | Theo [phạm vi PR 10](pr-10-body.md) trên `44de81f15` |
+| 10 | [#673](https://github.com/thomasMinh1995/firstframe-ai/issues/673) | [#682](https://github.com/thomasMinh1995/firstframe-ai/pull/682) · [5c57945dd](https://github.com/thomasMinh1995/firstframe-ai/pull/682/commits/5c57945ddf6d390392fc8d303ab305e0919f896d) · 485 dòng · [4/4 CI](https://github.com/thomasMinh1995/firstframe-ai/pull/682/checks) · [squash d7bc8426b](https://github.com/thomasMinh1995/firstframe-ai/commit/d7bc8426bcdc5462059bba4f9b2ff4a1968443ef) |
+| 11 | [#674](https://github.com/thomasMinh1995/firstframe-ai/issues/674) | Theo [phạm vi PR 11](pr-11-body.md) trên `d7bc8426b` |
 
 Nền PR 6–11 `53be3b41f93853ec478e27fd8ddac4fed8bc549e` sau #651–653 và #662–665. Kế thừa kiểm thứ tự và mốc cắt hiện có. Mỗi PR giữ V1, khóa nguồn ở V2 và chạy test trên dữ liệu tạm.
 
-B0 ngày 20/12 đủ 96 lượt V1. Hai model đều 0/32 hồi quy L + H theo chấm sơ bộ bằng AI. K vẫn kín. Ở 11 lượt 7B cần sửa thoại, mọi cảnh đều có schema cấm thoại. PR 11 phải kiểm hồi quy lỗi này cùng đối chứng im lặng.
+B0 ngày 20/12 đủ 96 lượt V1. Hai model đều 0/32 hồi quy L + H theo chấm sơ bộ bằng AI. K vẫn kín. Ở 11 lượt 7B cần sửa thoại, mọi cảnh đều có schema cấm thoại. [PR 11](pr-11-body.md) kiểm `format` gửi qua Ollama với HTTP giả. V2 chỉ cấm thoại khi có lệnh im lặng áp dụng cho cảnh đó. V1 giữ hành vi cũ.
 
 Khóa trước B0 với hai tác nhân AI độc lập soạn và kiểm chéo 4 cặp K. Dữ liệu và phiếu tách ngoài Git. Mã SHA-256 đầu vào `8ad03319e4c8db73bb3826938a321f72783454331700c1a81a1e131bd1d8b6e8`, phiếu `74f30924610998fd084ecc93b67e8559ffa5b0e08539539bc497be7c72bacecb`, lịch chạy và ngân sách B0 `8bdedc192ccb5678ae8fc184b945bb12511f2b188894c2ff9cec5e661ff3224a`.
 

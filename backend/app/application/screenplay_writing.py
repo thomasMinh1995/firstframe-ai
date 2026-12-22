@@ -10,14 +10,15 @@ from app.api.schemas.projects import ScreenplayProposal
 from app.api.schemas.screenplays import SceneWritingResult, ScriptScene, BlockRevisionResult
 from app.api.schemas.provenance import TextProvenance
 from app.application.ai_provider import MalformedProviderResponseError, StructuredProvider, StructuredRequest
-from app.application import author_evidence, intent_events, writing_profile
+from app.application import author_evidence, intent_events, intent_outline, writing_profile
+from app.application.intent_validation import WARNING, IntentConflict, check_rows
 from app.application.bilingual_continuity import check_author_speech, validate_continuity
 from app.application.bilingual_story import target_code, writing_instructions
 from app.application.generated_language import QUOTES, bilingual_ai_enabled, check_generated
 from app.application.language import resolve_response_language
 from app.application.opening_activity import opening_problem
 from app.application.screenplay_context import (
-    UNANSWERED_QUESTIONS_RULE, ScreenplayContextTooLarge, check_context_budget, request_context_size,
+    UNANSWERED_QUESTIONS_RULE, ScreenplayContextTooLarge, check_context_budget, request_context_size, required_evidence,
 )
 from app.application.scene_timing import seconds_for
 from app.application.scene_rehearsal import direct_performance, measured_range, scene_range
@@ -33,16 +34,18 @@ from app.application.outline_cuts import (
 from app.application.screenplay_composition import (
     SceneSourceConflict, can_compose, cast_names, composition_request, direct_address_problem,
     preserve_continuation_actions, render_composition, required_request, speaker_addresses,
-    sentences, speaker_voices, translation_numbers, validate_required_request,
+    sentences, speaker_voices, speech_mode, translation_numbers, validate_required_request,
 )
 
 PROMPT_VERSION = "screenplay-scene-v51-unique-leads"
 
 
-def _with_scene_requirements(request, passages):
-    if not passages:
+def _with_scene_requirements(request, passages, active=()):
+    if not passages and not active:
         return request
     data = json.loads(request.input_text)
+    if active and not (passages := required_evidence(data, passages, active)):
+        return request
     data["author_scene_requirements"] = passages
     return replace(request,
         instructions=request.instructions + (
@@ -154,14 +157,28 @@ def _check_written(proposal, target, source, scene, language, position, *, addit
                     scene.blocks[-1].model_dump(exclude={"id"}) != locked.model_dump()):
                 raise MalformedProviderResponseError("Preserve the last line, speaker and cut.")
 
+    warning = None
     if evidence is not None:
+        stage = "screenplay_generation"
         check_author_speech(evidence, proposal, position, scene.blocks, blocks, originals)
-        audit = intent_events.evaluate(
-            evidence, intent_events.screenplay_evidence(script, position, scene),
-            changed={b.id for b in blocks},
-        )
-        if audit.conflict:
-            raise MalformedProviderResponseError("The visible action contradicts the author's choice.")
+        active = author_evidence.relevant(evidence, position, proposal.block_ids if scoped else ())
+        if (not scoped and speech_mode(active, position, len(script.scenes) == 1) == "required"
+                and not any(b.kind == "dialogue" for b in blocks)):
+            raise IntentConflict(stage, "dialogue", position + 1)
+        if check_rows(evidence, intent_events.screenplay_evidence(script, position, scene),
+                      stage, "action", changed={b.id for b in blocks}):
+            warning = WARNING
+        cuts = action_cuts(cut_instructions(context), include_hands=True)
+        last = next((b for b in reversed(scene.blocks) if b.kind == "action"), None)
+        if (not scoped or last in blocks) and scene_action_cuts(cuts, position + 1, len(script.scenes)):
+            expanded = " ".join(b.text for b in scene.blocks if b.kind == "action")
+            if closing_quotes(context) and position == len(script.scenes) - 1:
+                line = scene.blocks[-1]
+                expanded += f' {line.speaker} nói: “{line.text}”.'
+            current = list(script.source_outline.scenes)
+            current[position] = source.model_copy(update={"action": expanded})
+            if outline_cut_problem(context, current, target=position + 1):
+                raise IntentConflict(stage, "action", position + 1)
     validate_continuity(proposal, source, position, blocks, originals, texts, language, evidence=evidence)
     if additions is not None:
         fields = additions
@@ -174,6 +191,24 @@ def _check_written(proposal, target, source, scene, language, position, *, addit
         fields["heading"] = [scene.heading]
     check_generated(target_code(language), "screenplay_generation", fields, scene=position + 1,
                     sources=[*texts, source.action, proposal.instructions, *(b.text for b in originals)])
+    return warning
+
+
+def check_draft_choice(run, script):
+    rows = author_evidence.from_screenplay(script)
+    language = resolve_response_language(script.source_outline.source.context.idea, script.writing_language)
+    generated = TextProvenance(origin="ai_proposal")
+    for position, scene in enumerate(script.scenes):
+        ids = [b.id for b in scene.blocks if all(script.provenance.get(f"block:{b.id}:{k}") == generated
+                                                for k in ("text", "speaker"))]
+        if not ids:
+            continue
+        command = ScreenplayProposal(id=run["id"], created_at=run["created_at"], source_revision=run["source_revision"],
+            source_content=run["source_content"], prompt_version=run["config"]["writer_prompt_version"],
+            source_screenplay=script, source_outline=script.source_outline, target_scene_id=scene.id,
+            scope="scene" if len(ids) == len(scene.blocks) else "blocks", block_ids=ids)
+        source = next(s for s in script.source_outline.scenes if s.id == scene.source_scene_id)
+        _check_written(command, scene, source, scene, language, position, additions={}, evidence=rows)
 
 
 class WriterSequenceError(MalformedProviderResponseError):
@@ -231,6 +266,11 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
     intent = author_evidence.from_screenplay(
         script, instructions=command.instructions, position=position, blocks=proposal.block_ids,
     ) if profile else None
+    active, speech = (), None
+    if profile:
+        intent_outline.verify_source(script.source_outline)
+        active = author_evidence.relevant(intent, position, proposal.block_ids if scoped else ())
+        speech = speech_mode(active, position, len(script.scenes) == 1)
     speakers = cast_names([source]) if language == "Vietnamese" else []
     voices = speaker_voices(proposal, speakers) if speakers else {}
     addresses = speaker_addresses(proposal, speakers, voices, use_role_defaults=False) if len(speakers) == 2 else {}
@@ -323,14 +363,14 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
                         and can_compose(proposal, language, preserve_actions=True))
     composed = composed or preserve_actions
     if composed:
-        request, beats = composition_request(proposal, language, preserve_actions=preserve_actions)
+        request, beats = composition_request(proposal, language, preserve_actions=preserve_actions, speech=speech)
     elif paced:
         request = paced.request
     if composed and scene_seconds is not None:
         data = json.loads(request.input_text)
         data["target_scene_seconds"] = scene_seconds
         request = replace(request, input_text=json.dumps(data, ensure_ascii=False, separators=(",", ":")))
-    request = _with_scene_requirements(request, requirements)
+    request = _with_scene_requirements(request, requirements, active)
     if trial:
         request = _target_request(request, language, review_evidence)
     compacted = False
@@ -354,14 +394,14 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
         # dialogue in either format before dropping optional context. Only send the winner.
         named = "details" not in request.response_model.model_fields
         variants = [(True, False)] if named else []
-        if optional_speech or "opening_context" in source_data:
+        if speech != "required" and (optional_speech or "opening_context" in source_data):
             if named:
                 variants.append((False, True))
             variants.append((False, False))
         for optional, use_names in variants:
             candidate = plan_short_film_scene(proposal, source, target, position, verified_cut=verified_cut,
                                               optional=optional, named_slots=use_names)
-            candidate = replace(candidate, request=_with_scene_requirements(candidate.request, requirements))
+            candidate = replace(candidate, request=_with_scene_requirements(candidate.request, requirements, active))
             if trial:
                 candidate = replace(candidate, request=_target_request(candidate.request, language, review_evidence))
             if timed and use_names:
@@ -396,6 +436,7 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
         parameters["qwen_writing_rules"] = profile.rules_version
     result = provider.request_structured(request)
     with progress_step("screenplay_validation"):
+        warning = None
         try:
             if scoped:
                 output = BlockRevisionResult.model_validate(result.output.model_dump())
@@ -420,9 +461,9 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
                 ScriptScene.model_validate(scene.model_dump())
                 validate_preview(proposal, scene)
                 if trial:
-                    _check_written(command, target, source, scene, language, position, evidence=intent)
+                    warning = _check_written(command, target, source, scene, language, position, evidence=intent)
                 return proposal.model_copy(update={"scene": scene, "status": "ready", "model": result.model,
-                    "parameters": parameters})
+                    "parameters": parameters, "evidence_warning": warning})
             additions = {"action": [], "dialogue": []} if trial and paced else None
             if paced:
                 def preserves_cut(details):
@@ -464,8 +505,8 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
                 raise WriterSequenceError(error, target, request, output) from error
             raise MalformedProviderResponseError("The screenplay changed the author's sequence.") from error
         if trial:
-            _check_written(command, target, source, scene, language, position, additions=additions, evidence=intent,
-                           composition=json.loads(request.input_text) if composed else None)
+            warning = _check_written(command, target, source, scene, language, position, additions=additions,
+                                     evidence=intent, composition=json.loads(request.input_text) if composed else None)
         if paced:
             parameters = {**parameters, "target_scene_seconds": paced.seconds, "approved_action_count": len(paced.actions)}
         if composed:
@@ -473,7 +514,8 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
                           'outline_reconciled': json.loads(request.input_text)['reconciled_ai_outline']}
             if json.loads(request.input_text)['dialogue_options']:
                 parameters['dialogue_mode'] = 'bounded-reactions-v1'
-        return proposal.model_copy(update={"scene": scene, "status": "ready", "model": result.model, "parameters": parameters})
+        return proposal.model_copy(update={"scene": scene, "status": "ready", "model": result.model,
+                                           "parameters": parameters, "evidence_warning": warning})
 
 
 def validate_writing_language(output, source):

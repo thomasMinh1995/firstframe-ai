@@ -117,11 +117,16 @@ def spoken_lines(rows, cast):
 
 
 def check_author_speech(rows, proposal, position, all_blocks, changed, originals):
+    from app.application.intent_validation import IntentConflict
+
+    def conflict(reason):
+        return IntentConflict("screenplay_generation", "dialogue", position + 1, reason=reason)
+
     script = proposal.source_screenplay
     scoped = proposal.scope == "blocks"
     active = relevant(rows, position, proposal.block_ids if scoped else ())
     if any(b.kind == "dialogue" for b in changed) and silent(active):
-        raise MalformedProviderResponseError("Speech in a silent scene.")
+        raise conflict("Speech in a silent scene.")
 
     cast = {person(name) for name in cast_names(script.source_outline.scenes)}
     local = set(spoken_lines(active, cast))
@@ -129,7 +134,7 @@ def check_author_speech(rows, proposal, position, all_blocks, changed, originals
                  if r.required and r.scene not in (None, position + 1)}
     misplaced = elsewhere - {r.line for r in local}
     if any(b.kind == "dialogue" and b.text in misplaced for b in changed):
-        raise MalformedProviderResponseError("The locked line belongs to another scene.")
+        raise conflict("The locked line belongs to another scene.")
 
     def mentions(block, line):
         return block.text == line or (
@@ -148,7 +153,7 @@ def check_author_speech(rows, proposal, position, all_blocks, changed, originals
             continue
         uses = [b for b in all_blocks if mentions(b, rule.line)]
         if len(uses) != 1 or uses[0].kind != "dialogue" or person(uses[0].speaker) != rule.speaker:
-            raise MalformedProviderResponseError("The locked line or speaker changed.")
+            raise conflict("The locked line or speaker changed.")
 
 
 def _check_speech(proposal, source, position, blocks, originals, texts, cast, language, evidence):

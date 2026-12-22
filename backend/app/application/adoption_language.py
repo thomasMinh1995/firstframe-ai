@@ -28,13 +28,29 @@ def check_outline_choice(proposal, accepted):
 
 
 def check_screenplay_choice(proposal, accepted):
-    if not (bilingual_ai_enabled() and proposal.target_language):
+    if not proposal.parameters.get("qwen_writing_rules") and not (bilingual_ai_enabled() and proposal.target_language):
         return
     script = proposal.source_screenplay
     number, before = next((i, s) for i, s in enumerate(script.scenes, 1) if s.id == proposal.target_scene_id)
     source = next(s for s in script.source_outline.scenes if s.id == before.source_scene_id)
     generated = {b.id: b for b in proposal.scene.blocks}
     scoped = proposal.scope == "blocks"
+    if proposal.parameters.get("qwen_writing_rules"):
+        from app.application.author_evidence import from_screenplay
+        from app.application.language import resolve_response_language
+        from app.application.screenplay_writing import _check_written
+
+        whole = accepted == proposal.scene
+        fixed_blocks = {(b.kind, b.speaker, b.text) for b in generated.values() if not scoped or b.id in proposal.block_ids}
+        ids = [b.id for b in accepted.blocks if (not scoped or b.id in proposal.block_ids)
+               and (b.kind, b.speaker, b.text) in fixed_blocks]
+        generated.update((b.id, b) for b in accepted.blocks if b.id in ids)
+        if whole or ids:
+            command = proposal if whole else proposal.model_copy(update={"scope": "blocks", "block_ids": ids})
+            rows = from_screenplay(script, instructions=proposal.instructions, position=number - 1, blocks=proposal.block_ids)
+            language = resolve_response_language(script.source_outline.source.context.idea, proposal.target_language)
+            # The language pass below excludes approved beats copied verbatim.
+            _check_written(command, before, source, accepted, language, number - 1, additions={}, evidence=rows)
     fields = {"action": [], "dialogue": []}
     if not scoped and accepted.heading == proposal.scene.heading and accepted.heading not in (before.heading, source.title):
         fields["heading"] = [accepted.heading]
