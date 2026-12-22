@@ -4,6 +4,8 @@ python -m scripts.writer_filter_benchmark project.json receipt.json --trace obse
 The private QA receipt contains the scene number n, model, parsed provider
 response, raw, stored blocks or rejection, project_sha256 and trace fingerprints. Feed both branches the same
 receipt. The diagnostic before view is never an approved script.
+Use --recheck only after verifying the original replay at its original revision.
+It measures filtering on the recorded answer, never performance of a new prompt.
 """
 import argparse
 import json
@@ -132,8 +134,23 @@ def relaxed(source):
         yield
 
 
+def paired_fingerprints(record, request, observed, report):
+    """Permit new directions, never a new beat, slot, scene, cast, author request or schema."""
+    old_input = observed["input_sha256"]
+    if old_input != record["input_sha256"]:
+        data = json.loads(request.input_text)
+        if not isinstance(data.pop("rehearsal", None), dict):
+            raise ValueError("Changed Writer input without rehearsal")
+        core = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+        old_input = fingerprints(input=core)["input_sha256"]
+    verify(record, dict(observed, input_sha256=old_input, prompt_sha256=record["prompt_sha256"]))
+    report.update(observed, prompt_changed=record["prompt_sha256"] != observed["prompt_sha256"],
+                  added_rehearsal=old_input != observed["input_sha256"])
+
+
 class Replay:
-    def __init__(self, record):
+    def __init__(self, record, *, report=None):
+        self.report = report
         self.record = record
         self.metadata = ProviderMetadata("gemini", record["model"])
         self.used = False
@@ -143,15 +160,19 @@ class Replay:
             raise ValueError("Expected exactly one Writer request")
         self.used = True
         parsed = verify_receipt(self.record, request.response_model)
-        verify(self.record, fingerprints(
+        observed = fingerprints(
             input=request.input_text, parsed=parsed, prompt=strict_json_instructions(request),
             schema=json.dumps(response_schema(request, "gemini"), ensure_ascii=False, sort_keys=True),
-        ))
+        )
+        if self.report is None:
+            verify(self.record, observed)
+        else:
+            paired_fingerprints(self.record, request, observed, self.report)
         return StructuredResult(output=parsed, model=self.metadata.model)
 
 
-def ledger(before_rows, after_rows):
-    """Match exact utterances and action sentences once. Distinguish moved and unmatched text."""
+def ledger(before_rows, after_rows, *, cast=()):
+    """Reserve exact matches first. Attribute a repaired actor echo separately in paired QA."""
     def split(rows):
         for row in rows:
             parts = sentences(row["text"]) if row["kind"] == "action" else [row["text"]]
@@ -192,6 +213,19 @@ def ledger(before_rows, after_rows):
                 del remaining[j]
             else:
                 row["match"] = "absent"
+    for i, row in enumerate(source):
+        if row["match"] != "absent" or row["origin"] != "lead" or row["kind"] != "action":
+            continue
+        names = [name + " " for name in cast if name and row["text"].startswith(name + " ")]
+        if len(names) != 1 or not row["text"].startswith(names[0] * 2) or row["text"].startswith(names[0] * 3):
+            continue
+        cleaned = row["text"][len(names[0]):]
+        low = max((v for k, v in anchor.items() if k < i), default=-1)
+        high = min((v for k, v in anchor.items() if k > i), default=float("inf"))
+        hit = next((j for j, b in remaining.items() if low < j < high and key(b) == ("action", "", cleaned)), None)
+        if hit is not None:
+            row.update(match="actor_echo", index=hit, rendered=cleaned)
+            del remaining[hit]
     for row in source:
         if row["match"] == "absent" and row["origin"] in ("lead", "dialogue"):
             j = next((j for j, b in remaining.items() if key(b) == key(row)), None)
@@ -211,6 +245,10 @@ def verify_trace(record, trace):
     gen, = [r for r in rows if r["name"] == "screenplay_generation"]
     writer, = [r["meta"] for r in rows if r["name"] == "writer"]
     verify(record, gen["meta"])
+    if "input_sha256" in writer and writer["input_sha256"] != record.get("project_sha256"):
+        raise ValueError("Different Writer input")
+    if record.get("response_model", record["model"]) != record["model"]:
+        raise ValueError("Different returned model")
     if (gen["model"] != record["model"] or gen["meta"]["status"] != "completed"
             or gen["meta"]["raw_sha256"] != record["raw_sha256"]
             or writer["scene_number"] != record["n"]):
@@ -235,7 +273,7 @@ def verify_receipt(record, model=None):
     return parsed
 
 
-def compare(data, record):
+def frozen_proposal(data, record):
     if sha256(data).hexdigest() != record["project_sha256"]:
         raise ValueError("Different frozen input")
     p = ProjectResponse.model_validate_json(data)
@@ -245,12 +283,32 @@ def compare(data, record):
     target = p.screenplay.scenes[n-1]
     if target.blocks or fingerprints(scene=target.id)["scene_sha256"] != record["scene_sha256"]:
         raise ValueError("Unexpected Writer target")
-    proposal = ScreenplayProposal(
+    return ScreenplayProposal(
         id=str(uuid4()), created_at=p.updated_at, source_revision=p.revision,
         source_content=p.content_key(), source_screenplay=p.screenplay,
         source_outline=p.scene_outline, target_scene_id=target.id,
         prompt_version=sw.PROMPT_VERSION, target_language="vi",
     )
+
+
+def compare(data, record):
+    return _run(frozen_proposal(data, record), record)
+
+
+def recheck(data, record, trace):
+    """Refilter a verified, fixed response. A newly blocked outline has no candidate result."""
+    verify_trace(record, trace)
+    proposal = frozen_proposal(data, record)
+    outline = proposal.source_screenplay.source_outline
+    if sw.outline_cut_problem(outline.source.context, outline.scenes):
+        parsed = verify_receipt(record)
+        if fingerprints(parsed=parsed).get("parsed_sha256") != record["parsed_sha256"]:
+            raise ValueError("Different parsed response")
+        return dict(status="blocked_before_writer", original=record.get("stored"), current=None, before=None)
+    return _run(proposal, record, paired=True)
+
+
+def _run(proposal, record, *, paired=False):
     result = {}
     original = sf.ShortFilmBeats.render
 
@@ -265,7 +323,7 @@ def compare(data, record):
         return original(plan, response, *args, **kwargs)
 
     def write():
-        provider = Replay(record)
+        provider = Replay(record, report=result if paired else None)
         try:
             out = sw.write_scene(proposal.model_copy(deep=True), provider)
         except MalformedProviderResponseError:
@@ -274,10 +332,19 @@ def compare(data, record):
             return None
         if not provider.used:
             raise ValueError("Missing generation")
+        if paired:
+            result.update(performance=out.parameters.get("performance"), timing=out.parameters.get("scene_timing"))
         return [b.model_dump(include={"speaker", "text", "kind"}) for b in out.scene.blocks]
 
     with patch.object(sf.ShortFilmBeats, "render", capture):
         result["current"] = write()
+    if paired:
+        result.pop("source")
+        result.update(original=record.get("stored"), status="replayed" if result["current"] else "rejected")
+        if result["before"] is not None:
+            result["ledger"] = {k: ledger(result["before"], result[k], cast=result["cast"])
+                                for k in ("original", "current")}
+        return result
     if result["current"] != record.get("stored"):
         raise ValueError("Replay differs from the recorded outcome")
     with relaxed(result.pop("source")):
@@ -294,7 +361,14 @@ if __name__ == "__main__":
     parser.add_argument("project", type=Path)
     parser.add_argument("receipt", type=Path)
     parser.add_argument("--trace", type=Path, required=True)
+    parser.add_argument("--recheck", action="store_true", help="Refilter original response after prompt changes")
     args = parser.parse_args()
     record = json.loads(args.receipt.read_bytes())
-    verify_trace(record, json.loads(args.trace.read_bytes()))
-    print(json.dumps(compare(args.project.read_bytes(), record), ensure_ascii=False))
+    trace = json.loads(args.trace.read_bytes())
+    data = args.project.read_bytes()
+    if args.recheck:
+        result = recheck(data, record, trace)
+    else:
+        verify_trace(record, trace)
+        result = compare(data, record)
+    print(json.dumps(result, ensure_ascii=False))
