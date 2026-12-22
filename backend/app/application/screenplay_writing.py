@@ -34,7 +34,7 @@ from app.application.screenplay_composition import (
     sentences, speaker_voices, translation_numbers, validate_required_request,
 )
 
-PROMPT_VERSION = "screenplay-scene-v50-author-order"
+PROMPT_VERSION = "screenplay-scene-v51-unique-leads"
 
 
 def _with_scene_requirements(request, passages):
