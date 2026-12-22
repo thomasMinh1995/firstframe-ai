@@ -1,6 +1,7 @@
 "use client";
+import {WritingNotice} from "./WritingNotice";
 import { revisionCopy } from "./revisionCopy";
-import { problemText, UiError, type Problem } from "./uiProblems";
+import { problemText, proposalProblem, UiError, type Problem } from "./uiProblems";
 import { proposalFailure } from "./sceneSourceLabels";
 import { useLabels, useUiLanguage } from "./UiLanguage";
 import {useEffect,useId,useRef,useState} from 'react';
@@ -20,8 +21,9 @@ const scopeMessages = {
 };
 type RevisionTarget={code?: keyof typeof scopeMessages; kind:'scene'|'candidate'|'clarify';scene_id:string|null;message:string;affected_scene_ids:string[]};
 
-export function ScreenplayProposals({blocked:waiting,uncertain,project,scene,previewHost,canUse,onWrite,onInspect,onPreview,onUse,onDiscard,onUndo,onStructural,onChooseScene}: {
+export function ScreenplayProposals({activeFailure,blocked:waiting,uncertain,project,scene,previewHost,canUse,onWrite,onInspect,onPreview,onUse,onDiscard,onUndo,onStructural,onChooseScene}: {
   blocked?:boolean;uncertain?:boolean;
+  activeFailure?:string;
   previewHost?: HTMLDivElement|null;
   project:Project;scene:ScriptScene;canUse:boolean;onWrite:(input:SceneWritingInput)=>Promise<void>;onInspect:()=>Promise<boolean>;
   onChooseScene?:(id:string)=>void;onUndo?:(id:string)=>void;onStructural?:(instructions:string)=>void;
@@ -101,7 +103,7 @@ export function ScreenplayProposals({blocked:waiting,uncertain,project,scene,pre
     <button type="button" className="secondary" onClick={()=>void onInspect()}>{revisionText("Kiểm tra phương án đã lưu")}</button>
     {uncertain&&<p role="status">{revisionText("Chưa rõ kết quả viết thử. Kiểm tra phương án đã lưu trước khi yêu cầu lượt mới; không tự chạy lại.")}</p>}
     {all.length>=100&&<p role="status">{revisionText("Đã đủ 100 lượt viết thử; bạn vẫn tự viết và lưu được.")}</p>}
-    {[...all].reverse().filter(p=>p.source_screenplay.id===project.screenplay?.id&&p.target_scene_id===scene.id).map(p=><Proposal key={p.id} proposal={p}
+    {[...all].reverse().filter(p=>p.source_screenplay.id===project.screenplay?.id&&p.target_scene_id===scene.id).map(p=><Proposal key={p.id} proposal={p} explained={activeFailure===p.id}
       previewHost={previewHost} reviewed={review?.id===p.id?review.scene:null}
       setReviewed={next=>setReview(current=>next?{id:p.id,scene:next}:current?.id===p.id?null:current)}
       value={project.pending_screenplay_previews?.[p.id]??p.preview_scene??p.scene}
@@ -110,9 +112,9 @@ export function ScreenplayProposals({blocked:waiting,uncertain,project,scene,pre
     <p className="storage-note">{revisionText("Phương án mới không thay bản đang viết. Mở/đóng phần xem, chuyển cảnh và lưu không gọi lại Firstframe. Không có điểm chứng nhận chất lượng.")}</p>
   </section>;
 }
-function Proposal({proposal:p,value,eligible,selected,onPreview,onUse,onDiscard,onUndo,reviewed,setReviewed,previewHost}: {
+function Proposal({proposal:p,explained,value,eligible,selected,onPreview,onUse,onDiscard,onUndo,reviewed,setReviewed,previewHost}: {
   reviewed:ScriptScene|null; setReviewed:(value:ScriptScene|null)=>void; previewHost?:HTMLDivElement|null;
-  proposal:ScreenplayProposal;value:ScriptScene|null;eligible:boolean;selected:boolean;
+  explained:boolean;proposal:ScreenplayProposal;value:ScriptScene|null;eligible:boolean;selected:boolean;
   onUndo?:()=>void;onPreview:(scene:ScriptScene)=>void;onUse:(scene:ScriptScene)=>void;onDiscard:()=>void;
 }) {
   const revisionText = useLabels(revisionCopy);
@@ -145,11 +147,18 @@ function Proposal({proposal:p,value,eligible,selected,onPreview,onUse,onDiscard,
     }
   },[reviewed]);
 
+  const problem=proposalProblem(p);
+  function back() {
+    setReviewed(null);
+    requestAnimationFrame(()=>previewButton.current?.focus());
+  }
   return <details className="screenplay-proposal" data-proposal-id={p.id} open={p.status==='ready'} onToggle={event=>{
     if(event.target===event.currentTarget&&!event.currentTarget.open)setReviewed(null);
   }}><summary>{revisionText("Phương án ·")} {labels[p.status]} {revisionText("· bản kịch bản")} {p.source_screenplay.version}</summary>
     {selected&&<p role="status">{revisionText("Đã đưa vào bản đang sửa, chưa lưu. Bạn có thể hoàn tác hoặc lưu để giữ.")}</p>}
-    {p.error&&<p role="status">{revisionText("Lượt viết lỗi (")}{proposalFailure(p.error,language)}{revisionText("); bản tác giả vẫn giữ. Kiểm tra kết quả/nguyên nhân trước khi chủ động tạo lượt mới.")}</p>}
+    {p.status==='ready'&&<WritingNotice source={p} stage="screenplay_generation" scene={sourceIndex+1}/>}
+    {p.error&&!explained&&(problem?<p role="status" className="form-message">{problemText(problem,language)}</p>:
+      <p role="status">{revisionText("Lượt viết lỗi (")}{proposalFailure(p.error,language)}{revisionText("); bản tác giả vẫn giữ. Kiểm tra kết quả/nguyên nhân trước khi chủ động tạo lượt mới.")}</p>)}
     {p.status==='pending'&&<p>{revisionText("Bỏ lượt chỉ ngừng chờ/nhận kết quả; model có thể vẫn chạy. Không tự retry.")}</p>}
     <details><summary>{revisionText("Nguồn và yêu cầu của lượt viết")}</summary>
       <p>Model: {p.model??revisionText("chưa xác định")} · prompt {p.prompt_version}{revisionText(". Đây là nguồn tại lúc yêu cầu.")}</p>
@@ -162,7 +171,13 @@ function Proposal({proposal:p,value,eligible,selected,onPreview,onUse,onDiscard,
     {!reviewed&&<p>{revisionText("Phạm vi ·")} {scope}.</p>}
     {p.status==='applied'&&p.applied_scene&&p.undone_revision==null&&onUndo&&<button type="button" className="secondary" onClick={onUndo}>{revisionText("Hoàn tác lần nhận này")}</button>}
     {p.undone_revision!=null&&<p>{revisionText("Đã hoàn tác và giữ lịch sử.")}</p>}
-    {display&&<section className={reviewed?'revision-confirmation':undefined} aria-labelledby={reviewed?reviewId:undefined}>
+    {display&&<section onKeyDown={event=>{
+      if(reviewed&&event.key==="Escape"&&!event.nativeEvent.isComposing) {
+        event.preventDefault();
+        event.stopPropagation();
+        back();
+      }
+    }} className={reviewed?'revision-confirmation':undefined} aria-labelledby={reviewed?reviewId:undefined}>
       {reviewed&&<><h4 id={reviewId} tabIndex={-1} ref={reviewHeading}>{revisionText("Xem trước phần thay đổi")}</h4>
         <p><strong>{revisionText("Cảnh")} {sourceIndex+1} · {original?.heading||revisionText("Cảnh chưa có tiêu đề")}</strong><br/>{revisionText("Phạm vi ·")} {scope}.</p>
         <p className="storage-note">{revisionText("Nguồn · Kịch bản phiên bản")} {p.source_screenplay.version}</p>
@@ -185,10 +200,7 @@ function Proposal({proposal:p,value,eligible,selected,onPreview,onUse,onDiscard,
         : <div className="screenplay-proposal-text"><ScreenplaySceneText scene={inScope(display)}/></div>}
       {p.status==='ready'&&!selected&&(reviewed?<div className="revision-confirmation-actions">
         <p>{revisionText("Bản trước được giữ trong lịch sử khi bạn áp dụng và lưu phương án.")}</p>
-        <button type="button" className="secondary" onClick={()=>{
-          setReviewed(null);
-          requestAnimationFrame(()=>previewButton.current?.focus());
-        }}>{revisionText("Quay lại")}</button>
+        <button type="button" className="secondary" onClick={back}>{revisionText("Quay lại")}</button>
         <button type="button" disabled={!canConfirm} onClick={()=>{
           if(!canConfirm)return;
           setReviewed(null);

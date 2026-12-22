@@ -4,7 +4,7 @@ import { labelsFor } from "./labels";
 import type {DraftRun, Candidate} from './draftRunsApi';
 export type WorkflowStatus='pending'|'running'|'needs_input'|'completed'|'warning'|'failed'|'interrupted'|'cancelled'|'skipped'|'unknown';
 export type WorkflowKind='analysis'|'intent'|'plan'|'plan_review'|'outline'|'write'|'review'|'review_scene'|'draft';
-export type WorkflowItem={id:string;kind:WorkflowKind;scene_id:string|null;status:WorkflowStatus;started_at:string|null;finished_at:string|null;result:{kind:WorkflowKind;id:string|null;candidate_revision:number}|null;error_code:string|null;children:WorkflowItem[]};
+export type WorkflowItem={evidence_warning?:"writing_evidence_uncertain";id:string;kind:WorkflowKind;scene_id:string|null;status:WorkflowStatus;started_at:string|null;finished_at:string|null;result:{kind:WorkflowKind;id:string|null;candidate_revision:number}|null;error_code:string|null;children:WorkflowItem[]};
 const statuses=['pending','running','needs_input','completed','warning','failed','interrupted','cancelled','skipped','unknown'];
 const kinds=['analysis','intent','plan','plan_review','outline','write','review','review_scene','draft'];
 const integer=(v:unknown)=>Number.isSafeInteger(v)&&Number(v)>=0;

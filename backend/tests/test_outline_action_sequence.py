@@ -290,3 +290,51 @@ def test_classifier_for_boxes():
     scenes = pair("Lan đợi ở quầy.", "An bước vào. An lấy hai chiếc hộp, mở từng chiếc rồi ngồi xuống.",
                   who="Lan, An", here="Quầy", there="Sân")
     assert not outline_cut_problem(ctx, scenes)
+
+
+@pytest.mark.parametrize("action", [
+    "Bố cầm kìm bấm hai tấm vé giấy trên tay.",
+    "Bố dùng kìm bấm hai tấm vé.",
+    "Ba dùng máy dập hai vé.",
+    "Ba cầm kìm, bấm hai vé.",
+    "Ba cầm kìm rồi bấm hai vé.",
+    "Ba bấm hai tấm vé bằng kìm.",
+])
+def test_instrument_action_keeps_actor_object_and_count(action):
+    second = WAIT + "Ba bước vào. " + action + " Ba ngồi xuống bên con."
+    assert outline_cut_problem(brief(), pair(second=second)) is None
+    assert "Cảnh 1" in outline_cut_problem(brief(), pair(first=SALE + " " + action))
+
+
+@pytest.mark.parametrize("action", [
+    "Ba cầm kìm bấm vé.", "Ba cầm chiếc kìm bấm vé và hai tấm vé.",
+    "Ba cầm kìm bấm vé, hai tấm vé giấy trên tay.",
+    "Ba cầm kìm bấm hai tấm vé và một chiếc hộp.",
+    "Ba dùng kìm để bấm hai vé.", "Ba chưa dùng kìm bấm hai vé.",
+    "Ba định cầm kìm bấm hai vé.", "Linh nói: “Ba dùng kìm bấm hai vé.”",
+    "Tiếng máy bấm hai vé.", "Ba dùng kìm bấm hai tấm ảnh.",
+])
+def test_instrument_name_or_intent_cannot_prove_action(action):
+    assert not outline_cut_problem(brief(), pair(first=SALE + " " + action))
+    second = WAIT + "Ba bước vào. " + action + " Ba ngồi xuống."
+    assert "Cảnh 2" in outline_cut_problem(brief(), pair(second=second))
+
+
+@pytest.mark.parametrize("wrong", [
+    "Ba bước vào. Linh dùng kìm bấm hai vé. Ba ngồi.",
+    "Ba bước vào. Ba cầm kìm bấm một vé. Ba ngồi.",
+    "Ba dùng kìm bấm hai vé. Ba bước vào rồi ngồi.",
+    "Ba bước vào rồi ngồi. Ba cầm kìm bấm hai vé.",
+    "Ba bước vào. Ba dùng kìm bấm một vé. Ba bấm hai vé rồi ngồi.",
+])
+def test_instrument_action_still_checks_order_and_quantity(wrong):
+    assert "Cảnh 2" in outline_cut_problem(brief(), pair(second=WAIT + wrong))
+
+
+def test_instrument_can_open_other_objects():
+    source = brief(BOX.replace("mở hộp", "mở hai hộp"), BOX_RULE)
+    scenes = pair("Lan đợi.", "An đi vào. An dùng kẹp mở hai hộp rồi ngồi.",
+                  who="Lan, An", here="Quầy", there="Sân")
+    assert outline_cut_problem(source, scenes) is None
+    scenes[1].action = "An đi vào. An dùng kẹp mở một hộp rồi ngồi."
+    assert "Cảnh 2" in outline_cut_problem(source, scenes)

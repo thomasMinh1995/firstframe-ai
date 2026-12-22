@@ -1,4 +1,5 @@
 export const operationCopy = {
+  "Đối chiếu chất liệu": "Check story idea",
   "Đang mở dự án…": "Opening project…",
   "Đang mở trang…": "Opening page…",
   "Đang mở lượt nháp đã lưu…": "Opening saved draft run…",

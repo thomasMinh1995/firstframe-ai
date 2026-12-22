@@ -25,7 +25,7 @@ class Restart(BaseException):
     """Exit without entering the workflow's ordinary exception handler."""
 
 
-def experiment(drafting, monkeypatch, *, stop="received", case="safe", backend="vertex", decline=None):
+def experiment(drafting, monkeypatch, *, stop="received", case="safe", backend="vertex", decline=None, language="vi"):
     client, providers = drafting
     mentor = providers[0]
     sends = []
@@ -44,7 +44,22 @@ def experiment(drafting, monkeypatch, *, stop="received", case="safe", backend="
         sends.append(body)
         if decline and len(sends) == 1:
             return httpx.Response(decline, json=declined(decline))
-        response = answer(body, case)
+        response = answer(body, case, english=language == "en")
+        if case in {"observation", "wrong_anchor"}:
+            data = response.json()
+            part = data["candidates"][0]["content"]["parts"][0]
+            review = json.loads(part["text"])
+            text = body["contents"][0]["parts"][0]["text"]
+            cards = json.loads(text.split("Card review context (JSON data):\n", 1)[1])["cards"]
+            review["reviews"][0].update(comparison="uncertain", observation=OBSERVATIONS[language])
+            idea, target = review["decision_checks"][:2]
+            idea.update(suggestion_comparison="uncertain")
+            target.update(draft_comparison="uncertain", suggestion_comparison="uncertain",
+                          card_ids=[cards[0]["id"], cards[1]["id"]])
+            if case == "wrong_anchor":
+                target.update(draft_quote=cards[1]["text"])
+            part["text"] = json.dumps(review)
+            return httpx.Response(200, json=data)
         if case == "idea":
             data = response.json()
             part = data["candidates"][0]["content"]["parts"][0]
@@ -66,7 +81,7 @@ def experiment(drafting, monkeypatch, *, stop="received", case="safe", backend="
     providers[0] = SimpleNamespace(metadata=provider.metadata, request_structured=call)
     p = start_project(client)
     base = "/api/projects/" + p["id"]
-    p = client.put(base, json={**payload(p), "response_language": "vi",
+    p = client.put(base, json={**payload(p), "response_language": language,
                   "constraints": ["Chỉ ở quầy vé", "Hai người, không thoại", "Một bối cảnh"]}).json()
     uid = str(uuid4())
     url = base + "/draft-runs/" + uid
@@ -320,4 +335,44 @@ def test_recovery_rechecks_the_same_critic_contract_and_preserves_export(draftin
         "revision": e.p["revision"], "candidate_revision": saved["revision"]}).json()
     chosen = select(e.client, adopted)[0].json()
     assert exported(e.client, chosen).content.startswith(b"%PDF")
+    assert len(e.sends) == 1
+
+
+OBSERVATIONS = {"vi": "Chưa rõ hành động diễn ra ở đâu.", "en": "The location of the action is unclear."}
+
+
+@pytest.mark.parametrize("language", ["vi", "en"])
+@pytest.mark.parametrize("stop", ["received", "committed"])
+def test_multi_card_receipt_keeps_only_observation(drafting, monkeypatch, language, stop):
+    e = experiment(drafting, monkeypatch, case="observation", stop=stop, language=language)
+    info, saved = resume(e)
+    assert item(info, "plan_review")["status"] == "completed"
+    review = saved["plan_review"]
+    assert review["passed"] is None
+    note, = review["revision_notes"]
+    assert note["comparison"] == "uncertain" and note["suggestion"] == ""
+    assert note["observation"] == OBSERVATIONS[language]
+    finding, = review["findings"]
+    assert OBSERVATIONS[language] in finding["message"]
+    receipt = e.before["calls"][-1]
+    advice = receipt["output"]["reviews"][0]["suggestion"]
+    assert advice and advice not in str(review)
+    assert saved["project"]["draft"] == e.before["candidate"]["draft"]
+    assert e.client.get(e.url + "/candidate").json() == saved
+    adopted = e.client.post(e.url + "/adopt", json={
+        "revision": e.p["revision"], "candidate_revision": saved["revision"]}).json()
+    assert adopted["draft"] == saved["project"]["draft"] and advice not in str(adopted)
+    reopened = e.client.get("/api/projects/" + e.p["id"]).json()
+    assert reopened["draft"] == adopted["draft"] and advice not in str(reopened)
+    assert read(e)["plan_review_result"] == review
+    assert [c for c in read(e)["calls"] if c["stage"] == "evaluation"] == [receipt]
+    assert len(e.sends) == 1
+
+
+def test_multi_card_receipt_wrong_anchor_keeps_draft_and_warning(drafting, monkeypatch):
+    e = experiment(drafting, monkeypatch, case="wrong_anchor")
+    info, saved = resume(e)
+    assert item(info, "plan_review")["status"] == "warning" and not saved["plan_review"]
+    assert read(e)["plan_review_failure"]["code"] == "invalid_quote"
+    assert saved["project"]["draft"] == e.before["candidate"]["draft"]
     assert len(e.sends) == 1

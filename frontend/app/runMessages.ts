@@ -1,7 +1,25 @@
 import type {DraftRun} from "./draftRunsApi";
 import type {UiLanguage} from "./language";
 import {systemMessage} from "./systemMessage";
-import {problemText} from "./uiProblems";
+import {apiProblem, evidenceLabel, evidenceMessage, problemText} from "./uiProblems";
+import type {Candidate} from "./draftRunsApi";
+
+export function runEvidence(run: DraftRun|null, saved: Candidate|null, language: UiLanguage) {
+  if (!run || !saved || saved.project.id !== run.project_id || saved.revision !== run.candidate_revision) return "";
+  const labels: string[] = [];
+  for (const item of run.workflow_items ?? []) {
+    const result = item.result;
+    if (item.status !== "completed" || !result || result.kind !== item.kind || result.candidate_revision > saved.revision
+        || item.evidence_warning !== "writing_evidence_uncertain") continue;
+    if (item.kind === "write") {
+      const index = saved.project.screenplay?.scenes.findIndex(s=>s.id===item.scene_id) ?? -1;
+      if (index >= 0 && result.id === item.scene_id) labels.push(evidenceLabel("screenplay_generation",language,index+1));
+    } else if (item.kind === "plan" && result.id === null && saved.project.draft) labels.push(evidenceLabel("planning",language));
+    else if (item.kind === "analysis" && result.id === saved.project.analysis?.artifact_id) labels.push(evidenceLabel("reasoning",language));
+    else if (item.kind === "outline" && result.id === saved.project.scene_outline?.id) labels.push(evidenceLabel("scene_generation",language));
+  }
+  return labels.length ? evidenceMessage([...new Set(labels)],language) : "";
+}
 
 const reasons = {
   pending_turn: "Read and approve the saved middle section before outlining.",
@@ -34,6 +52,10 @@ export function continueMessage(run: DraftRun | null, language: UiLanguage, orig
     const next = saved ? "Read and accept the draft to finish writing it yourself." : "Check the outline before starting a new run.";
     return "Saved " + count + " scenes. " + why + " " + next;
   }
+  if (run?.continue_block_reason === "author_intent_conflict") {
+    return language === "vi" ? "Đọc phần đã lưu. Muốn tạo lượt mới, hãy kết thúc lượt này trước."
+      : "Read the saved work. End this run before starting a new one.";
+  }
   if (run?.continue_block_reason === "generated_language_mismatch") {
     return language === "vi"
       ? "Để thử lại, hãy kết thúc lượt này, kiểm tra ngôn ngữ sáng tác rồi bắt đầu lượt mới."
@@ -47,11 +69,10 @@ export function continueMessage(run: DraftRun | null, language: UiLanguage, orig
 
 export function runFailure(run: DraftRun, language: UiLanguage, review = false) {
   const message = failureText(run, language, review);
-  if (!review || !run.workflow_items?.some(item => item.kind === "plan_review"
-      && item.status === "warning" && item.error_code === "unsafe_suggestion")) return message;
-
-  const plan = problemText({code:"unsafe_suggestion"}, language);
-  const scenes = run.workflow_items.find(item => item.kind === "review" && item.status === "warning");
+  const code = run.workflow_items?.find(item => item.kind === "plan_review" && item.status === "warning")?.error_code;
+  if (!review || (code !== "unsafe_suggestion" && code !== "generated_language_mismatch")) return message;
+  const plan = problemText({code, planReview:true}, language);
+  const scenes = run.workflow_items?.find(item => item.kind === "review" && item.status === "warning");
   if (!scenes || !message) return plan;
   const index = scenes.children?.findIndex(item => item.status === "warning") ?? -1;
   const label = language === "vi" ? "Góp ý cảnh" : "Scene feedback";
@@ -59,6 +80,9 @@ export function runFailure(run: DraftRun, language: UiLanguage, review = false) 
 }
 
 function failureText(run: DraftRun, language: UiLanguage, review: boolean) {
+  if (!review && run.error_code === "author_intent_conflict") {
+    return problemText(apiProblem(502,{code:run.error_code,params:run.error_params}),language);
+  }
   if ((review ? run.review_error_code : run.error_code) === "generated_language_mismatch") {
     if (review) return language === "vi"
       ? "Góp ý sai ngôn ngữ sáng tác. Bạn vẫn đọc được bản đã lưu."

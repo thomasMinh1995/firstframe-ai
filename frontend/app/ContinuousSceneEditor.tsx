@@ -12,6 +12,9 @@ import {checkScriptSceneEdit, mergeScriptBlock, splitScriptBlock} from './screen
 type Part = 'action' | 'character' | 'dialogue';
 type Focus = {id: string; field: 'text' | 'speaker'; position?: number};
 
+const sceneKey = (s: ScriptScene) =>
+  JSON.stringify([s.id, s.source_scene_id, s.heading, s.blocks.map(b => [b.id, b.kind, b.text, b.speaker])]);
+
 export function ContinuousSceneEditor({scene, scope, blockLimit, onChange, hasFeedback, onFeedback}: {
   hasFeedback?: (id:string)=>boolean; onFeedback?: (opener: HTMLButtonElement, id: string)=>void;
   scene: ScriptScene; scope: string; blockLimit: number; onChange: (scene: ScriptScene) => void;
@@ -38,7 +41,7 @@ export function ContinuousSceneEditor({scene, scope, blockLimit, onChange, hasFe
   function change(next: ScriptScene, destination?: Focus, remember = false) {
     try {checkScriptSceneEdit(next, blockLimit);} catch (caught) {if (!(caught instanceof ScriptEditError)) throw caught; setError(caught); return;}
     setRedo(null);
-    if (remember) setUndo({before: structuredClone(scene), after: JSON.stringify(next), scope});
+    if (remember) setUndo({before: structuredClone(scene), after: sceneKey(next), scope});
     if (!scene.blocks.length && next.blocks.some(b => b.id === placeholderId)) setPlaceholderId(crypto.randomUUID());
     setError(null); onChange(next);
     if (destination) setFocus(destination);
@@ -124,10 +127,10 @@ export function ContinuousSceneEditor({scene, scope, blockLimit, onChange, hasFe
       <button type="button" className="secondary" onClick={()=>append('action')}><span aria-hidden="true">＋</span> {writerText("Thêm hành động")}</button>
       <button type="button" className="secondary" onClick={()=>append('dialogue')}><span aria-hidden="true">＋</span> {writerText("Thêm lời thoại")}</button>
     </div>
-    {redo && redo.scope === scope && JSON.stringify(scene) === redo.after &&
+    {redo && redo.scope === scope && sceneKey(scene) === redo.after &&
       <button type="button" onClick={()=>change(redo.before, undefined, true)}>{writerText("Làm lại thao tác đoạn")}</button>}
-    {undo && undo.scope === scope && JSON.stringify(scene) === undo.after && <button type="button" onClick={() => {
-      setRedo({before:scene, after:JSON.stringify(undo.before), scope});
+    {undo && undo.scope === scope && sceneKey(scene) === undo.after && <button type="button" onClick={() => {
+      setRedo({before:scene, after:sceneKey(undo.before), scope});
       onChange(undo.before); setUndo(null); setError(null);
     }}>{writerText("Hoàn tác thao tác đoạn")}</button>}
   </div>;
