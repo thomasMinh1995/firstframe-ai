@@ -20,6 +20,7 @@ Chạy `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --che
 ## Bằng chứng
 
 - Đỏ tại `3525303296` khi chạy `python -m pytest -q tests/test_stream_operations.py -k 'one_worker_across_processes or reopen_and_match'`. Cả hai tiến trình thiếu phương thức đăng ký lượt trong ProjectStore.
-- Xanh khi chạy `python -m pytest -q tests/test_stream_operations.py tests/test_project_ownership.py tests/test_test_environment_isolation.py tests/test_sqlite_recovery.py tests/test_sqlite_permissions.py tests/test_authentication.py tests/test_projects.py` (85 ca). Đặt `PYTHON_DOTENV_DISABLED=1`, `AUTH_MODE=local`. Dùng SQLite tạm theo từng test và provider giả.
+- Xanh khi chạy `python -m pytest -q tests/test_stream_operations.py tests/test_project_ownership.py tests/test_test_environment_isolation.py tests/test_sqlite_recovery.py tests/test_sqlite_permissions.py tests/test_authentication.py tests/test_projects.py` (86 ca). Đặt `PYTHON_DOTENV_DISABLED=1`, `AUTH_MODE=local`. Dùng SQLite tạm theo từng test và provider giả.
 - Thử thêm 4 tiến trình gửi 200 yêu cầu trên 50 mã. Đúng 50 quyền chạy. Đua kết thúc và yêu cầu dừng trên từng mã cho 32 lượt hoàn tất, 18 lượt hủy, 50 kết quả cuối. Revision giữ nguyên, `PRAGMA integrity_check` đạt.
 - Ruff đạt trên mã và test đã sửa. `mypy --follow-imports=silent` đạt trên 3 module ứng dụng. Chuỗi kiểm frontend đạt 48 bộ và build. Không thay đổi endpoint hoặc UI.
+- Bổ sung ca hồi quy cho hai route `analyze` và `clarify`. Lần đầu `claim` từ chối `clarify`. Sau sửa, chấp nhận từng loại riêng và từ chối dùng chung mã cho hai thao tác khác nhau.

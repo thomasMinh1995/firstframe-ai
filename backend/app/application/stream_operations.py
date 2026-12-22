@@ -16,7 +16,7 @@ from app.application.sqlite_storage import ensure_stream_operations
 # Wall-clock leases survive restarts. Reviews have a 60 s budget, writing can take 180 s per call.
 LEASE_SECONDS = {
     "screenplay-reviews": 90, "screenplay-proposals": 240,
-    "analyze": 240, "plan": 600, "review": 240, "scene-suggestions": 240,
+    "analyze": 240, "clarify": 240, "plan": 600, "review": 240, "scene-suggestions": 240,
     "scene-sketches": 600, "screenplay-sketches": 600,
 }
 RETAIN_SECONDS = 7 * 86400

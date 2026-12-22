@@ -237,3 +237,10 @@ def test_ticket_is_private_and_bound_to_one_request(db):
     with pytest.raises(ProjectConflict):
         ops.finish("r", winner.worker, "cancelled")
     assert ops.get("r").status == "running"
+
+
+def test_analyze_and_clarify_are_distinct_routes(db):
+    ops = operations(db)
+    assert ops.claim("r", **{**REQUEST, "kind": "clarify"}).worker
+    with pytest.raises(ProjectConflict):
+        ops.claim("r", **{**REQUEST, "kind": "analyze"})
