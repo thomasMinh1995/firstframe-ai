@@ -23,7 +23,7 @@ class WritingProfile:
     version: str = "v2"
     contract_version: str = "v2"
     prompt_version: str = "v2"
-    rules_version: int = 8
+    rules_version: int = 9
 
 
 def fingerprint(data):
@@ -67,6 +67,7 @@ def select(providers, *, bilingual: bool) -> WritingProfile | None:
         generated_language,
         intent_outline,
         moment_plan,
+        revision_review,
         scene_suggestions,
         screenplay_composition,
         screenplay_review,
@@ -93,6 +94,7 @@ def select(providers, *, bilingual: bool) -> WritingProfile | None:
     policy = {
         "language": [[sorted(group) for group in generated_language.FUNCTIONS], generated_language.TERM.pattern],
         "moment": [moment_plan.GUIDE, moment_plan.EXCLUDE, moment_plan.PLACE, moment_plan.SINGLE],
+        "empty_advice": revision_review.NO_EDIT,
         "critic": [
             workflow.card_review_guidance(english=en, trial=True, gemini=False)
             for en in (False, True)

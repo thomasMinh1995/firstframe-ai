@@ -37,6 +37,7 @@ from app.application.revision_review import (
     DecisionCheck,
     GroundedDecisionCheck,
     compact_review_prompt,
+    derive_empty_advice,
     feedback_messages,
     review_card_ids,
     review_context,
@@ -603,6 +604,8 @@ class LLMEvaluationLayer(EvaluationLayer):
             elif not ordered and isinstance(raw, _TargetedRevisionReviewOutput):
                 neutral = _observation_only(raw) if card_source else None
                 review = neutral or raw
+                if self._verify_author and not card_source:
+                    review = derive_empty_advice(raw)
                 output = revision_evaluation(review, review_context)
                 validate_feedback_for_publication(review.reviews[0], review.decision_checks, review_context)
                 if card_source:
