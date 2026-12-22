@@ -37,7 +37,7 @@ def providers():
 def brief(run):
     result = {k: v for k, v in run.items() if k not in (
         "candidate", "original", "source_content", "writing_source_key", "calls", "config", "owner",
-        "plan_review_result", "plan_review_failure",
+        "plan_review_result", "plan_review_failure", "repair_failure",
     )}
     result.update(progress.public_progress(run))
     config = None
