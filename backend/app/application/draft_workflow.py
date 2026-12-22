@@ -23,6 +23,7 @@ from app.application.ai_provider import (
 )
 from app.application.film_duration import film_duration
 from app.application.generated_language import GeneratedLanguageMismatch, MISMATCH, bilingual_ai_enabled, writing_check
+from app.application import intent_outline
 from app.application.intent_validation import CONFLICT, IntentConflict
 from app.application.outline_cuts import outline_cut_problem
 from app.application.provenance import ai_draft, scene_fields
@@ -423,18 +424,24 @@ def _execute(store, project_id, run_id, providers, trace):
                 draft=p.draft, draft_provenance=p.draft_provenance, context=p.author_context,
                 response_language=p.response_language))
             checkpoint("outline")
+        outline_warning = None
         if not p.scene_outline.scenes:
             checkpoint("outline", active=("outline",))
             proposal = suggest_scenes(SceneProposal(target_language=target, id=str(uuid4()), created_at=now(),
                 source_revision=p.revision, source_content=p.content_key(), source_outline=p.scene_outline,
                 mode="list", instructions=scene_request(p.scene_outline.source.context)),
-                TracedStoryProvider(wrapped[1]), max_scenes=MAX_AUTO_SCENES)
+                TracedStoryProvider(wrapped[1]), max_scenes=MAX_AUTO_SCENES, draft_config=config)
             if len(proposal.scenes) > MAX_AUTO_SCENES:
                 raise ValueError("Tạo tự động hỗ trợ tối đa 6 cảnh; không cắt bỏ cảnh. Hãy giữ story plan và tạo lượt mới ngắn hơn; bạn cũng có thể tiếp tục tự viết.")
             from app.application.scene_timing import approved_seconds
+            if config.get("qwen_writing"):
+                rules = intent_outline.verify_source(p.scene_outline)
+                outline_warning = intent_outline.validate(proposal, rules, proposal.scenes, proposal.transitions)
             p.scene_outline.scenes = proposal.scenes
             p.scene_outline.scene_budgets = approved_seconds(p.scene_outline)
             p.scene_outline.provenance = {k: TextProvenance(origin="ai_proposal") for k in scene_fields(proposal.scenes)}
+        if config.get("qwen_writing"):
+            intent_outline.verify_source(p.screenplay.source_outline if p.screenplay else p.scene_outline)
         if p.screenplay is None:
             problem = outline_cut_problem(p.scene_outline.source.context, p.scene_outline.scenes)
             milestone("cut_check", timing=p, value=p.scene_outline.scenes, status="blocked" if problem else "completed")
@@ -443,7 +450,7 @@ def _execute(store, project_id, run_id, providers, trace):
             p.screenplay = Screenplay(writing_language=target, id=str(uuid4()), version=1, source_revision=p.revision,
                 source_outline=p.scene_outline.model_copy(deep=True),
                 scenes=[ScriptScene(id=str(uuid4()), source_scene_id=s.id, heading=s.title) for s in p.scene_outline.scenes])
-            checkpoint("write", completed={"outline": p.scene_outline.id},
+            checkpoint("write", completed={"outline": p.scene_outline.id}, evidence_warning=outline_warning,
                        total_scenes=len(p.scene_outline.scenes))
             milestone("outline_applied", timing=p, value=p.scene_outline.scenes, status="applied")
         else:

@@ -13,6 +13,9 @@ def check_staging_choice(proposal, idea, value):
 
 
 def check_outline_choice(proposal, accepted):
+    if proposal.parameters.get("qwen_writing_rules"):
+        from app.application.intent_outline import accept
+        accept(proposal, accepted)
     if not (bilingual_ai_enabled() and proposal.target_language):
         return
     generated = {s.id: s for s in proposal.scenes}
