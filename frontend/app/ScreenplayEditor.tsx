@@ -36,8 +36,9 @@ import "./screenplayWriter.css";
 
 const undoContent = (script: Screenplay) => JSON.stringify({id:script.id, scenes:script.scenes, source:script.source_outline.id});
 
-export function ScreenplayEditor({task,targetHint,initialScene,onInitialSceneOpened,project, savedProject, onSelectSource, onDownloadPdf, onSourceInspect, dirty, sourceDirty, onChange, onStart, onSave, onInspect, sketchProgress, onSketchGenerate, onSketchInspect, onSketchDecision, onWrite, onProposalInspect, onPreview, onDiscard, canUse, onReview, onReviewInspect, onReviewDiscard, onReviewAssess, canNavigateReview,onApply,onUndoProposal,onStructural,onOpenSource,onOpenSavedVersion,busy=false}: {
+export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInitialSceneOpened,project, savedProject, onSelectSource, onDownloadPdf, onSourceInspect, dirty, sourceDirty, onChange, onStart, onSave, onInspect, sketchProgress, onSketchGenerate, onSketchInspect, onSketchDecision, onWrite, onProposalInspect, onPreview, onDiscard, canUse, onReview, onReviewInspect, onReviewDiscard, onReviewAssess, canNavigateReview,onApply,onUndoProposal,onStructural,onOpenSource,onOpenSavedVersion,busy=false}: {
   task?: SceneTask | null;
+  onStopTask?: () => void;
   targetHint?: React.ReactNode;
   initialScene?:{scriptId:string;sceneId:string}|null;
   onInitialSceneOpened?:()=>void;
@@ -252,7 +253,7 @@ export function ScreenplayEditor({task,targetHint,initialScene,onInitialSceneOpe
     && !(project.screenplay_proposals??[]).some(p=>p.status==="pending");
   function openTask() {
     if (!task) return;
-    chooseScene(task.input.target_scene_id, false);
+    if (task.status === "ready" || task.status === "failed") chooseScene(task.input.target_scene_id, false);
     if (task.status === "ready") setViewed(task.input.request_id);
     setToolsOpen(true);
     setFocused(false);
@@ -263,7 +264,11 @@ export function ScreenplayEditor({task,targetHint,initialScene,onInitialSceneOpe
       const id = CSS.escape(task.input.request_id);
       const result = tab?.querySelector<HTMLDetailsElement>('[data-review-id="' + id + '"], [data-proposal-id="' + id + '"]');
       if (result) result.open = true;
-      const control = result?.querySelector("summary") ?? host?.querySelector<HTMLElement>(".scene-progress button");
+      // Tab may already have moved focus to Stop before this animation frame.
+      const progressPanel = host?.querySelector(".scene-progress");
+      if (!result && progressPanel?.matches(":focus-within")) return;
+      const control = result?.querySelector("summary") ?? progressPanel?.querySelector("button")
+        ?? progressPanel?.querySelector<HTMLElement>('[role="status"]');
       control?.focus({preventScroll:true});
       const panel = control?.closest<HTMLElement>(".review-side-panel, .review-sheet .review-panel-body");
       if (result && panel) {
@@ -273,7 +278,7 @@ export function ScreenplayEditor({task,targetHint,initialScene,onInitialSceneOpe
     });
   }
   const progress = task && !(task.status==="ready" && viewed===task.input.request_id) && target >= 0 && !focused && <SceneProgress key={task.input.request_id} task={task}
-    number={target+1} folded={!toolsOpen} onOpen={openTask} onCheck={onReviewInspect}
+    number={target+1} folded={!toolsOpen} onStop={onStopTask} onOpen={openTask} onCheck={onReviewInspect}
     onRetry={canRetry ? ()=>void (task.tool==="feedback" ? onReview : onWrite)({...task.input,request_id:crypto.randomUUID()}) : undefined}/>;
   function openNote(opener:HTMLButtonElement, noteId?:string){
     openSupport("feedback",opener);

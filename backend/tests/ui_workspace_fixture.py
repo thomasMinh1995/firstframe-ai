@@ -107,6 +107,16 @@ provider = WorkspaceProvider()
 review_provider = ReviewProvider()
 screenplay_reviews.get_review_provider = lambda: review_provider
 writing_provider = WritingProvider()
+
+
+def hold_assistant():
+    if provider.hold_stage == "assistant":
+        provider.hold_stage = None
+        if not provider.release_stage.wait(45):
+            raise ProviderTimeoutError("UI fixture held assistant timeout")
+
+
+writing_provider.hook = review_provider.hook = hold_assistant
 from app.api.schemas.screenplays import BlockRevisionResult
 original_writing = writing_provider.request_structured
 
