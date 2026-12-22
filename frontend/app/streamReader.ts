@@ -62,7 +62,7 @@ function protocol(target: Target, options: StreamOptions, invalid: () => never, 
       if ("sequence" in event || "request_id" in event || "version" in event) invalid();
     } else {
       const seq = event.sequence;
-      if (options.version !== 2 || event.request_id !== options.requestId ||
+      if (options.version !== 2 || !options.requestId || event.request_id !== options.requestId ||
           typeof seq !== "number" || !Number.isSafeInteger(seq) || seq > next) return invalid();
       if (seq < next) {
         if (!same(recent.get(seq),event)) invalid();

@@ -138,3 +138,12 @@ test("assistant binds the body ID, source script, scene and block scope before p
   assert.equal(JSON.parse(calls[0][1].body).request_id,request_id);
   assert.equal(events,1);
 });
+
+test("the analyze action uses the clarify operation on the wire", async () => {
+  const call=()=>stream(project,"analyze",()=>{},"en",undefined,undefined,false,v2);
+  const {calls}=send(lines([{...meta,operation:"clarify"},progress,final]));
+  assert.deepEqual(await call(),result.project);
+  assert.match(calls[0][0].pathname,/\/clarify\/stream$/);
+  send(lines([{...meta,operation:"analyze"},progress,final]));
+  await assert.rejects(call,{name:"StreamProtocolError"});
+});
