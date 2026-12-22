@@ -1,6 +1,6 @@
 # Kế hoạch cải thiện kiến trúc sáng tác Firstframe và đánh giá lại Qwen 2.5
 
-**Kế hoạch ngày 19/12/2026 · 20 PR vào `dev` · Đang triển khai PR 1–5.** Nền đã kiểm trên GitHub là [`070734c727a27c0e75b5e6f4e29cd813343707e6`](https://github.com/thomasMinh1995/firstframe-ai/commit/070734c727a27c0e75b5e6f4e29cd813343707e6). Giữ `FIRSTFRAME_BILINGUAL_AI` tắt mặc định. Phạm vi là cải thiện cách sản phẩm giữ ý tác giả và kiểm chứng hai cấu hình Ollama cục bộ. Không thay `main`, production, model mặc định hay cờ giao diện.
+**Kế hoạch ngày 19/12/2026 · 20 PR vào `dev` · PR 1–5 đã squash. Đang triển khai PR 6–11.** Nền đã kiểm trên GitHub là [`070734c727a27c0e75b5e6f4e29cd813343707e6`](https://github.com/thomasMinh1995/firstframe-ai/commit/070734c727a27c0e75b5e6f4e29cd813343707e6). Giữ `FIRSTFRAME_BILINGUAL_AI` tắt mặc định. Phạm vi là cải thiện cách sản phẩm giữ ý tác giả và kiểm chứng hai cấu hình Ollama cục bộ. Không thay `main`, production, model mặc định hay cờ giao diện.
 
 [Thiết kế kỹ thuật](kien-truc.md) · [Cách đo G2](danh-gia-g2.md) · [Phiếu chấm](phieu-cham.md) · [Các mẫu thân PR](./) · [Giai đoạn 2 đã triển khai](../bilingual-workflow/giai-doan-2.md)
 
@@ -31,7 +31,7 @@ Số trong bảng là số thứ tự kế hoạch, chưa phải số GitHub. T�
 | [3](pr-3-body.md) | Khóa ma trận và các bước bắt buộc · `feat/qwen-g2-journeys` | 2 | +360 / −51 = 411 | Giữ đúng 48 lượt riêng mỗi đợt, thiếu bước nào cũng được ghi nhận. |
 | [4](pr-4-body.md) | Chấm từng hướng và kiểm lỗi nghiêm trọng · `feat/qwen-g2-scoring` | 3 | +351 / −18 = 369 | Bắt được cả ca 31/32 vẫn trượt, báo riêng hồi quy và G2. |
 | [5](pr-5-body.md) | Cô lập cấu hình thử và đo nền B0 · `feat/qwen-writing-profile` | 2–4 | +303 / −46 = 349 | Tắt thử cho kết quả cũ, đổi cấu hình giữa chừng không gửi lại. Đo nền hai model. |
-| 6 | Giữ từng yêu cầu kèm đoạn nguồn · `feat/author-intent-evidence` | 5 | +318 / −18 = 336 | Chỉ lựa chọn của tác giả tạo ràng buộc. Truy được nguồn, phiên bản và phạm vi. |
+| [6](pr-6-body.md) | Giữ từng yêu cầu kèm đoạn nguồn · `feat/author-intent-evidence` | 5 | +318 / −18 = 336 | Chỉ lựa chọn của tác giả tạo ràng buộc. Truy được nguồn, phiên bản và phạm vi. |
 | 7 | Kiểm im lặng, nguyên văn và người nói · `fix/dialogue-scope-and-speaker` | 6 | +299 / −58 = 357 | Dấu phẩy và dấu chấm cho kết quả như nhau. Không áp lệnh cấm sang cảnh khác. |
 | 8 | Kiểm hành động, phủ định và điểm dừng · `fix/action-order-and-open-cuts` | 6 | +343 / −45 = 388 | Bắt hành động ngược, lặp, đảo chủ thể hoặc tự chốt cả hai phía của lựa chọn. |
 | 9 | Chặn nguồn sai trước khi lưu khung · `fix/verify-plan-before-checkpoint` | 7, 8 | +344 / −61 = 405 | Cùng quy tắc trên luồng tay và nháp. Khung sai chưa thể cấp cho bước sau. |
@@ -55,7 +55,12 @@ Số trong bảng là số thứ tự kế hoạch, chưa phải số GitHub. T�
 | 2 | [#636](https://github.com/thomasMinh1995/firstframe-ai/issues/636) | [#641](https://github.com/thomasMinh1995/firstframe-ai/pull/641) · [199899fdf](https://github.com/thomasMinh1995/firstframe-ai/pull/641/commits/199899fdf52c1db2896235ed536aba3ff8dd05bc) · 469 dòng · [4/4 CI](https://github.com/thomasMinh1995/firstframe-ai/pull/641/checks) · [squash 3a775adde](https://github.com/thomasMinh1995/firstframe-ai/commit/3a775adde18cfeaadc4781749f965802856c26f4) |
 | 3 | [#637](https://github.com/thomasMinh1995/firstframe-ai/issues/637) | [#642](https://github.com/thomasMinh1995/firstframe-ai/pull/642) · [58213bba1](https://github.com/thomasMinh1995/firstframe-ai/pull/642/commits/58213bba1d999704d2be511f805b69afee40ffe2) · 488 dòng · [4/4 CI](https://github.com/thomasMinh1995/firstframe-ai/pull/642/checks) · [squash 0eb20d93a](https://github.com/thomasMinh1995/firstframe-ai/commit/0eb20d93acd556c7b80c5b2d905d4d97b02d0422) |
 | 4 | [#638](https://github.com/thomasMinh1995/firstframe-ai/issues/638) | [#643](https://github.com/thomasMinh1995/firstframe-ai/pull/643) · [a90fc89f4](https://github.com/thomasMinh1995/firstframe-ai/pull/643/commits/a90fc89f45581d3eac273077f4c1257ea3875c1f) · 488 dòng · [4/4 CI](https://github.com/thomasMinh1995/firstframe-ai/pull/643/checks) · [squash 53e42fe2f](https://github.com/thomasMinh1995/firstframe-ai/commit/53e42fe2f6f5c886173145ecf4685c13f265cec0) |
-| 5 | [#639](https://github.com/thomasMinh1995/firstframe-ai/issues/639) | Chốt cấu hình thử, đo B0 sau squash |
+| 5 | [#639](https://github.com/thomasMinh1995/firstframe-ai/issues/639) | [#645](https://github.com/thomasMinh1995/firstframe-ai/pull/645) · [1bf418ea3](https://github.com/thomasMinh1995/firstframe-ai/pull/645/commits/1bf418ea3879ff70481a179c0381fb8e3ea68f71) · 427 dòng · [4/4 CI](https://github.com/thomasMinh1995/firstframe-ai/pull/645/checks) · [squash a94727911](https://github.com/thomasMinh1995/firstframe-ai/commit/a9472791172923ee8581898dac3f6653e3257c2f) |
+| 6 | [#669](https://github.com/thomasMinh1995/firstframe-ai/issues/669) | Theo [phạm vi PR 6](pr-6-body.md) trên `53be3b41f` |
+
+Nền PR 6–11 `53be3b41f93853ec478e27fd8ddac4fed8bc549e` sau #651–653 và #662–665. Kế thừa kiểm thứ tự và mốc cắt hiện có. Mỗi PR giữ V1, khóa nguồn ở V2 và chạy test trên dữ liệu tạm.
+
+B0 ngày 20/12 đủ 96 lượt V1. Hai model đều 0/32 hồi quy L + H theo chấm sơ bộ bằng AI. K vẫn kín. Ở 11 lượt 7B cần sửa thoại, mọi cảnh đều có schema cấm thoại. PR 11 phải kiểm hồi quy lỗi này cùng đối chứng im lặng.
 
 Khóa trước B0 với hai tác nhân AI độc lập soạn và kiểm chéo 4 cặp K. Dữ liệu và phiếu tách ngoài Git. Mã SHA-256 đầu vào `8ad03319e4c8db73bb3826938a321f72783454331700c1a81a1e131bd1d8b6e8`, phiếu `74f30924610998fd084ecc93b67e8559ffa5b0e08539539bc497be7c72bacecb`, lịch chạy và ngân sách B0 `8bdedc192ccb5678ae8fc184b945bb12511f2b188894c2ff9cec5e661ff3224a`.
 
