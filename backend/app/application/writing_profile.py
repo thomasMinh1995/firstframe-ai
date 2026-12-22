@@ -23,7 +23,7 @@ class WritingProfile:
     version: str = "v2"
     contract_version: str = "v2"
     prompt_version: str = "v2"
-    rules_version: int = 9
+    rules_version: int = 10
 
 
 def fingerprint(data):
@@ -72,6 +72,7 @@ def select(providers, *, bilingual: bool) -> WritingProfile | None:
         screenplay_composition,
         screenplay_review,
         screenplay_writing,
+        story_evidence_checks,
         workflow,
     )
 
@@ -84,6 +85,7 @@ def select(providers, *, bilingual: bool) -> WritingProfile | None:
         workflow._CheckedRevisionReviewOutput,
         workflow._GroundedRevisionReviewOutput,
         workflow._TargetedRevisionReviewOutput,
+        story_evidence_checks.Beat,
         scene_suggestions.SceneSuggestionResult,
         screenplay_composition.SceneComposition,
         screenplay_writing.SceneWritingResult,
@@ -95,6 +97,7 @@ def select(providers, *, bilingual: bool) -> WritingProfile | None:
         "language": [[sorted(group) for group in generated_language.FUNCTIONS], generated_language.TERM.pattern],
         "moment": [moment_plan.GUIDE, moment_plan.EXCLUDE, moment_plan.PLACE, moment_plan.SINGLE],
         "empty_advice": revision_review.NO_EDIT,
+        "beats": [story_evidence_checks.GUIDE, story_evidence_checks.LAST.pattern, story_evidence_checks.CUT_AFTER.pattern],
         "critic": [
             workflow.card_review_guidance(english=en, trial=True, gemini=False)
             for en in (False, True)
