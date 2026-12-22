@@ -110,7 +110,9 @@ def event_pattern(order):
              rf"|đưa (?:một {item}|{item} thứ nhất) lên, {action} một tiếng(?: dứt khoát)?)")
     pair = rf"{first},? (?:rồi|sau đó|và) (?:tiếp tục )?{action} {item} thứ hai"
     hole = r"(?:một lỗ(?: tròn)?(?: nhỏ)? )?" if action == PUNCH else ""
-    each = rf"{action} {hole}(?:trên |vào )?(?:từng|mỗi) {item}"
+    # A bare classifier must end the phrase. Never consume the start of "từng tấm ảnh".
+    short = rf"(?P<bare>{CLASSIFIER})(?=\s*(?:$|,|(?:rồi|và|sau đó)\b))"
+    each = rf"{action} {hole}(?:trên |vào )?(?:từng|mỗi) (?:{item}|{short})"
     return re.compile(
         rf"\b(?:(?P<entry>{ENTRY}|bước qua cửa)|(?P<after>{final})|"
         rf"(?P<action>(?P<pair>{pair})|(?P<each>{each})|{action} (?:vào |trên |cho |lại )?(?:cả )?(?:(?P<count>{QUANTITY}) )?"
@@ -131,6 +133,14 @@ def performances(order, text):
                 continue
             if prefix.endswith("cầm ") and match["action"] and not match["count"]:
                 continue
+            if match["bare"]:
+                count, noun = NOUN.match(normalized(order.object)).groups()
+                context = (previous + ". " + prefix)[-180:]
+                # A single explicit group with the same classifier must be in reach.
+                group = rf"\b{QUANTITY} {match['bare']} "
+                if (not count or len(re.findall(rf"\b{match['bare']}\b", context)) != 1
+                        or not re.search(group + re.escape(noun) + r"\b", context)):
+                    continue
             if match["implied"]:
                 noun = NOUN.match(normalized(order.object))[2]
                 if re.search(rf"\b{re.escape(noun)}\b", (previous + " " + prefix)[-160:]):
