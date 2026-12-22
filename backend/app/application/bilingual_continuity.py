@@ -123,7 +123,7 @@ def check_author_speech(rows, proposal, position, all_blocks, changed, originals
     if any(b.kind == "dialogue" for b in changed) and silent(active):
         raise MalformedProviderResponseError("Speech in a silent scene.")
 
-    cast = {person(name) for name in cast_names(script.source_outline.scenes)}
+    cast = {person(name) for name in cast_names(script.source_outline.scenes, joined=True)}
     local = set(spoken_lines(active, cast))
     elsewhere = {r.line for r in spoken_lines(rows, cast)
                  if r.required and r.scene not in (None, position + 1)}

@@ -21,10 +21,9 @@ class WritingProfile:
     schema_hash: str
     policy_hash: str
     version: str = "v2"
-    # PR 5 isolates selection. Subsequent contracts must opt in explicitly.
-    contract_version: str = "v1"
-    prompt_version: str = "v1"
-    rules_version: int = 5
+    contract_version: str = "v2"
+    prompt_version: str = "v2"
+    rules_version: int = 6
 
 
 def fingerprint(data):
@@ -67,6 +66,7 @@ def select(providers, *, bilingual: bool) -> WritingProfile | None:
     from app.application import (
         intent_outline,
         scene_suggestions,
+        screenplay_composition,
         screenplay_review,
         screenplay_writing,
         workflow,
@@ -81,6 +81,7 @@ def select(providers, *, bilingual: bool) -> WritingProfile | None:
         workflow._GroundedRevisionReviewOutput,
         workflow._TargetedRevisionReviewOutput,
         scene_suggestions.SceneSuggestionResult,
+        screenplay_composition.SceneComposition,
         screenplay_writing.SceneWritingResult,
         screenplay_writing.BlockRevisionResult,
         screenplay_review.BlockCraftReview,
@@ -92,7 +93,8 @@ def select(providers, *, bilingual: bool) -> WritingProfile | None:
             for en in (False, True)
         ],
         "outline": [scene_suggestions.PROMPT_VERSION, intent_outline.COMPACT],
-        "write": screenplay_writing.PROMPT_VERSION,
+        "write": [screenplay_writing.PROMPT_VERSION, screenplay_composition.SPEECH_HINTS,
+                  screenplay_composition.NEED_DIALOGUE.pattern],
         "review": [screenplay_review.PROMPT_VERSION, screenplay_review.VERSION],
     }
     return WritingProfile(

@@ -17,6 +17,15 @@ class ScreenplayContextTooLarge(ProviderRequestError):
     pass
 
 
+def required_evidence(data, existing, rows):
+    # Keep repeated source clauses in order. A complete idea already present needs no second copy.
+    idea = data.get("author_intent", {}).get("idea")
+    selected = [r.text for r in rows if not r.uncertain and not (
+        r.source_ref == "idea" and r.scene is None and idea and r.text in idea
+    )]
+    return [*(x for x in existing or () if x not in selected), *selected]
+
+
 def request_context_size(request: StructuredRequest, provider: StructuredProvider) -> tuple[int, int]:
     # Leave room for the response and chat-template overhead.
     context_limit = provider.metadata.parameters.get("num_ctx")

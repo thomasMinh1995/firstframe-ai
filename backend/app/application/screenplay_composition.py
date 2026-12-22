@@ -75,21 +75,22 @@ class SceneComposition(BaseModel):
     dialogue: list[DialogueTurn]
 
 
-def cast_names(scenes):
+def cast_names(scenes, *, joined=False):
+    separator = r'(?i)[,;/\n]|\s+(?:và|va\u0300|and|&)\s+' if joined else r'[,;/\n]'
     names = {}
     for scene in scenes:
-        for name in re.split(r'[,;/\n]', scene.characters):
+        for name in re.split(separator, scene.characters):
             if name.strip():
                 names.setdefault(normalized(name), name.strip())
     return list(names.values())
 
 
-def per_scene_dialogue(proposal, reconciled=False):
+def per_scene_dialogue(proposal, reconciled=False, *, joined=False):
     """Bind two speakers only when the author explicitly requests that order per scene."""
     script = proposal.source_screenplay
     target = next(s for s in script.scenes if s.id == proposal.target_scene_id)
     source = next(s for s in script.source_outline.scenes if s.id == target.source_scene_id)
-    cast = cast_names(script.source_outline.scenes if reconciled else [source])
+    cast = cast_names(script.source_outline.scenes if reconciled else [source], joined=joined)
     if len(cast) != 2 or len(set(map(normalized, cast))) != 2:
         return []
     context = script.source_outline.source.context
@@ -266,7 +267,7 @@ def preserve_continuation_actions(proposal, source, index, language):
     )
 
 
-def can_compose(proposal, language=None, *, preserve_actions=False):
+def can_compose(proposal, language=None, *, preserve_actions=False, joined=False):
     if proposal.scope != 'scene':
         return False
     script = proposal.source_screenplay
@@ -294,7 +295,7 @@ def can_compose(proposal, language=None, *, preserve_actions=False):
     action = ' '.join(beats)
     if not action or not (VERB.search(normalized(action)) or VISIBLE.search(normalized(action))) or QUOTED.search(action):
         return False
-    pair = per_scene_dialogue(proposal, reconciled)
+    pair = per_scene_dialogue(proposal, reconciled, joined=joined)
     if pair and proposal.instructions.strip():
         return False  # A scene-specific refinement needs the full writer's scope handling.
     if pair:
@@ -420,7 +421,35 @@ def translation_numbers(beats, language):
     return numbers
 
 
-def composition_request(proposal, language, *, preserve_actions=False):
+SPEECH_HINTS = {
+    "required": "Include at least one short line by a character in this scene.",
+    "optional": "Use natural dialogue if it fits this scene. A silent scene is also valid.",
+    "silent": "This scene must be silent. Return dialogue=[].",
+}
+NEED_DIALOGUE = re.compile(
+    r"(?:include|write|add|must (?:include|have)) (?:some |a |short )?(?:dialogue|conversation)|"
+    r"dialogue (?:is )?(?:required|mandatory)|"
+    r"(?:cần có|phải có|thêm|viết|bắt buộc có) (?:lời |hội )?thoại"
+)
+
+
+def speech_mode(rows, position, single):
+    from app.application.bilingual_continuity import silent
+    from app.application.intent_validation import IntentConflict
+
+    # A film-wide request for dialogue does not require a line in every scene.
+    need = any(not r.uncertain and (single or r.scene == position + 1)
+               and any(NEED_DIALOGUE.fullmatch(part.strip()) for part in
+                       re.split(r",|\s+(?:và|and|nhưng|but)\s+", normalized(QUOTES.sub(" … ", r.text)).rstrip(".!;")))
+               for r in rows)
+    if silent(rows):
+        if need:
+            raise IntentConflict("screenplay_generation", "dialogue", position + 1)
+        return "silent"
+    return "required" if need else "optional"
+
+
+def composition_request(proposal, language, *, preserve_actions=False, speech=None):
     script = proposal.source_screenplay
     outline = script.source_outline
     context = outline.source
@@ -436,8 +465,10 @@ def composition_request(proposal, language, *, preserve_actions=False):
     turn_type = list[DialogueTurn]
     turn_field = Field(max_length=0)
     optional_dialogue = False
-    pair = per_scene_dialogue(proposal, reconciled)
-    speakers = pair or (cast_names([source]) if preserve_actions else [])
+    pair = per_scene_dialogue(proposal, reconciled, joined=bool(speech))
+    if speech == "silent" and (pair or roles):
+        raise SceneSourceConflict("Cảnh vừa yêu cầu thoại vừa cấm thoại. Hãy kiểm tra nguồn trước khi viết.")
+    speakers = pair or (cast_names([source], joined=bool(speech)) if preserve_actions or speech else [])
     voices = speaker_voices(proposal, speakers)
     addresses = speaker_addresses(proposal, speakers, voices, use_role_defaults=bool(pair)) if len(speakers) == 2 else {}
     trial = bilingual_ai_enabled()
@@ -468,13 +499,15 @@ def composition_request(proposal, language, *, preserve_actions=False):
             lines[f'line_{i+1}'] = (line, ...)
         turn_type = create_model('RequestedDialogue', __config__=ConfigDict(extra='forbid'), **lines)
         turn_field = Field()
-    elif preserve_actions and not any(SILENCE.search(normalized(text)) for text in author_text.splitlines()):
-        optional_dialogue = True
-        turn_field = Field(max_length=100)
+    elif speech in ("required", "optional") or (
+        speech is None and preserve_actions and not any(SILENCE.search(normalized(text)) for text in author_text.splitlines())
+    ):
+        optional_dialogue = speech is None
+        turn_field = Field(min_length=1 if speech == "required" else None, max_length=100)
         if speakers:
             turn_type = list[create_model('ContinuationLine', __base__=DialogueTurn,
                 speaker=(Literal[tuple(speakers)], ...), after_action=(int, Field(ge=0, le=len(beats))))]
-    elif (re.search(r'(?i)\b(thoại|dialogue|conversation|tranh luận|trò chuyện|talk|argue)\b', proposal.instructions)
+    elif speech is None and (re.search(r'(?i)\b(thoại|dialogue|conversation|tranh luận|trò chuyện|talk|argue)\b', proposal.instructions)
           and not re.search(r'(?i)\b(có thể|may|optional)\b', proposal.instructions)
           and not re.search(r'(?i)\b(không|no|without)\b.{0,25}\b(thoại|dialogue|speech)\b', proposal.instructions)):
         turn_field = Field(max_length=100)
@@ -534,6 +567,9 @@ def composition_request(proposal, language, *, preserve_actions=False):
         instructions += '\nTranslate explicit negation as explicit negation (not, not yet, without). Never replace a negative fact with hesitation, intention or uncertainty; preserve what has and has not happened.'
     if unanswered:
         instructions += UNANSWERED_QUESTIONS_RULE
+    if speech and not (pair or roles):
+        data["dialogue_policy"] = speech
+        instructions = instructions.replace("Only produce the requested speakers and lines.", SPEECH_HINTS[speech])
     if optional_dialogue:
         instructions += (
             '\nThoại tùy chọn. Viết lời nói đời thường, ngắn, có lý do để nói ngay lúc đó: người này muốn '
@@ -542,7 +578,7 @@ def composition_request(proposal, language, *, preserve_actions=False):
             'after_action=N nghĩa là N nhịp đầu đã xảy ra. Đừng kể lại, giao việc đã xong, '
             'chép lời cảnh trước hay nói hộ kết quả chưa xảy ra. Chừa khoảng im, có thể trả dialogue=[].'
         )
-    elif preserve_actions:
+    elif preserve_actions and speech is None:
         instructions += (
             '\nContinue from the last saved scene. The application inserts all fixed_action_beats in order. '
             'If the schema allows optional dialogue, add only short reactions that fit that moment. '

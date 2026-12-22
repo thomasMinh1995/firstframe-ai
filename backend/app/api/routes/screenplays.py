@@ -252,7 +252,10 @@ def propose_scene(project_id: str, request: SceneWritingRequest):
                 if dataset is not None:
                     dataset.complete({"id": project.id, "proposal": stored.model_dump(mode="json")}, workflow_complete=False)
         except Exception as error:
+            from app.application.intent_validation import CONFLICT, IntentConflict, IntentLocation
             proposal.status, proposal.error = "failed", type(error).__name__
+            if isinstance(error, IntentConflict):
+                proposal.error, proposal.error_params = CONFLICT, IntentLocation(**error.params)
             projects.get_project_store().update(project_id, keep_result)
             if isinstance(error, (ScreenplayContextTooLarge, SceneSourceConflict)):
                 raise HTTPException(422, str(error)) from error

@@ -20,9 +20,9 @@ class IntentLocation(BaseModel):
 
 
 class IntentConflict(MalformedProviderResponseError):
-    def __init__(self, stage, field, scene=None):
+    def __init__(self, stage, field, scene=None, *, reason=None):
         self.params = IntentLocation(stage=stage, field=field, scene=scene).model_dump()
-        super().__init__("Generated content conflicts with an author choice.")
+        super().__init__(reason or f"Generated {field} conflicts with an author choice.")
 
 
 def _sources(creator):
@@ -42,7 +42,7 @@ def check_rows(sources, rows, stage, field, *, changed=None):
     if issue := result.conflict:
         if stage == "scene_generation" and issue.target.source_ref.endswith(":transition"):
             field = "transition"
-        raise IntentConflict(stage, field, issue.target.scene if stage == "scene_generation" else None)
+        raise IntentConflict(stage, field, issue.target.scene if stage in ("scene_generation", "screenplay_generation") else None)
     locks = tuple(spoken_lines(sources, None))
     for row in rows:
         if changed is not None and row.source_ref not in changed:
@@ -53,7 +53,7 @@ def check_rows(sources, rows, stage, field, *, changed=None):
             if silent(active) or (assigned and spoken.speaker not in assigned):
                 if stage == "scene_generation" and row.source_ref.endswith(":transition"):
                     field = "transition"
-                raise IntentConflict(stage, field, row.scene if stage == "scene_generation" else None)
+                raise IntentConflict(stage, field, row.scene if stage in ("scene_generation", "screenplay_generation") else None)
     return result.uncertain
 
 
