@@ -93,6 +93,9 @@ export async function streamProjectOperation(
   if (kind === "plan" && onCheckpoint) query.set("checkpoints", "true");
   if (kind === "plan" && proposalOnly) query.set("proposal_only", "true");
   const assistant = kind === "screenplay-proposals" || kind === "screenplay-reviews";
+  if (assistant && options.version === undefined && process.env.NEXT_PUBLIC_ASSISTANT_STREAM_V2 === "true") {
+    options = {...options, version:2};
+  }
   const scene_id = input && ("scene_id" in input ? input.scene_id : input.target_scene_id ?? undefined);
   const script_id = assistant || kind === "screenplay-sketches" ? project.screenplay?.id : undefined;
   const writing = kind === "screenplay-proposals" && input && "target_scene_id" in input && !("mode" in input) ? input : undefined;

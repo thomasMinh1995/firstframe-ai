@@ -27,6 +27,16 @@ ${await response.text()}`);
   }
   return response.json();
 }
+async function waitForAssistant(page, pathname) {
+  const response = await page.waitForResponse(r => r.request().method() === 'POST'
+    && new URL(r.url()).origin === API_ORIGIN && new URL(r.url()).pathname === pathname);
+  const query = new URL(response.url()).searchParams;
+  if (query.has('stream_version')) {
+    assert.equal(query.get('stream_version'), '2');
+    assert.equal(query.get('request_id'), response.request().postDataJSON().request_id);
+  }
+  return response;
+}
 function edit(project) {
   return Object.fromEntries(['revision', 'title', 'idea', 'constraints', 'answers', 'draft', 'response_language'].map(k => [k, project[k]]));
 }
@@ -1208,7 +1218,7 @@ const cases = [
     const create = button(note, 'Đề xuất cách sửa phần được trích dẫn');
     await checkScope(create, /Cảnh 1 · NỘI\. BẾP NHÀ – ĐÊM\s+Đoạn 1 · Lời thoại · HƯƠNG/);
     await checkFit(page, width, ['.script-review-note .revision-scope']);
-    const [response] = await Promise.all([page.waitForResponse(response => response.url().endsWith('/screenplay-proposals/stream')), create.click()]);
+    const [response] = await Promise.all([waitForAssistant(page, projectPath + '/screenplay-proposals/stream'), create.click()]);
     assert.equal(response.status(), 200);
     const sent = response.request().postDataJSON();
     assert.equal(sent.scope, 'blocks');
@@ -1287,7 +1297,7 @@ const cases = [
     await verify();
     await eventual(() => checkScope(create, /Cảnh 1 · NỘI\. BẾP NHÀ – ĐÊM\s+Đoạn 1 · Lời thoại · HƯƠNG/));
     await checkFit(page, width, ['.screenplay-proposals .revision-scope']);
-    const [response] = await Promise.all([page.waitForResponse(response => response.url().endsWith('/screenplay-proposals/stream')), create.click()]);
+    const [response] = await Promise.all([waitForAssistant(page, projectPath + '/screenplay-proposals/stream'), create.click()]);
     assert.equal(response.status(), 200);
     assert.deepEqual(response.request().postDataJSON().block_ids, [project.screenplay.scenes[0].blocks[0].id]);
     await wait(details.locator('.revision-before .script-speaker'));
@@ -1405,7 +1415,7 @@ const cases = [
     const reviewPosts = async () => writes(await fixtureState()).filter(call => call.path === suffix);
     try {
       await controls({ lose_response_suffix: suffix });
-      const [response] = await Promise.all([page.waitForResponse(response => response.url().endsWith(suffix)), review.click()]);
+      const [response] = await Promise.all([waitForAssistant(page, suffix), review.click()]);
       assert.equal(response.status(), 503);
       await wait(details.getByText(/Chưa rõ kết quả/));
       assert.ok(await review.isDisabled());

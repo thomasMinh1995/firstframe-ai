@@ -4,9 +4,10 @@ from uuid import uuid4
 
 from pydantic import ValidationError
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
 from app.api.ai_usage import AI_REQUEST_DEPENDENCIES
+from app.api.assistant_stream import assistant_stream, save_item
 from app.api.routes import projects, scene_sketches
 from app.api.schemas.projects import ProjectResponse, RevisionRequest, Screenplay, ScreenplayProposal, ScreenplaySelection
 from app.api.schemas.screenplays import ScriptScene, StartScreenplay, SceneWritingRequest, SelectScreenplay
@@ -191,12 +192,16 @@ def restore_screenplay(project_id: str, version_id: SceneId, request: RevisionRe
 
 
 @router.post("/{project_id}/screenplay-proposals/stream", dependencies=AI_REQUEST_DEPENDENCIES)
-async def stream_scene_writing(project_id: str, request: SceneWritingRequest):
-    return projects.project_stream(lambda: propose_scene(project_id, request))
+async def stream_scene_writing(project_id: str, request: SceneWritingRequest, http: Request):
+    return await assistant_stream(http, project_id, request, "screenplay-proposals", _prepare_writing)
 
 
 @router.post("/{project_id}/screenplay-proposals", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
 def propose_scene(project_id: str, request: SceneWritingRequest):
+    return _prepare_writing(project_id, request)()
+
+
+def _prepare_writing(project_id, request, call=None):
     with projects.project_errors():
         with progress_step("screenplay_source"):
             project = projects.load_project(project_id)
@@ -204,7 +209,9 @@ def propose_scene(project_id: str, request: SceneWritingRequest):
             if existing:
                 if (existing.target_scene_id, existing.instructions, existing.scope, existing.block_ids, existing.review_id, existing.note_id, existing.dialogue_only) != (request.target_scene_id, request.instructions, request.scope, request.block_ids, request.review_id, request.note_id, request.dialogue_only):
                     raise HTTPException(409, "ID tác vụ đã dùng cho cảnh hoặc yêu cầu khác.")
-                return project
+                if call:
+                    call.register(existing, replay=True)
+                return lambda: project
             if project.revision != request.revision:
                 raise projects.ProjectConflict
             script = project.screenplay
@@ -224,29 +231,28 @@ def propose_scene(project_id: str, request: SceneWritingRequest):
                 target_scene_id=request.target_scene_id, instructions=request.instructions, prompt_version=PROMPT_VERSION,
                 scope=request.scope, block_ids=request.block_ids, review_id=request.review_id, note_id=request.note_id,
                 dialogue_only=request.dialogue_only)
+            if call:
+                call.register(proposal)
             project.screenplay_proposals.append(proposal)
             projects.save_project(project, "screenplay_checkpoint")
+        trace_id = script.source_outline.source.workflow_trace_id
 
-        def keep_result(raw):
-            for i, item in enumerate(raw.get("screenplay_proposals", [])):
-                if item["id"] == proposal.id and item["status"] in {"pending", "discarded"}:
-                    stored = proposal.model_copy(update={"status": "discarded"}) if item["status"] == "discarded" else proposal
-                    raw["screenplay_proposals"][i] = stored.model_dump(mode="json")
-                    break
-
+    @projects.project_errors()
+    def run():
+        nonlocal project, proposal
         try:
-            with action("writer", script.source_outline.source.workflow_trace_id, script=script, scene=request.target_scene_id), \
+            with action("writer", trace_id, script=script, scene=request.target_scene_id), \
                     capture_workflow("screenplay_writing", {"id": project.id, "proposal": proposal.model_dump(mode="json")}) as dataset:
                 provider = TracedStoryProvider(recording_provider(get_screenplay_provider()), request.target_scene_id)
                 metadata = provider.metadata
                 proposal.provider, proposal.model, proposal.parameters = metadata.provider, metadata.model, metadata.parameters
-                projects.get_project_store().update(project_id, keep_result)
+                save_item(project_id, proposal, call)
                 with progress_step("screenplay_generation"):
                     generated = write_scene(proposal.model_copy(update={"instructions": instructions}),
                                             provider, review_evidence=evidence, author_instructions=request.instructions)
                     proposal = generated.model_copy(update={"instructions": request.instructions})
                 with progress_step("screenplay_proposal_save"):
-                    project = ProjectResponse.model_validate(projects.get_project_store().update(project_id, keep_result))
+                    project = ProjectResponse.model_validate(save_item(project_id, proposal, call, "completed"))
                 stored = next(p for p in project.screenplay_proposals if p.id == proposal.id)
                 milestone("scene_ready", scene=stored.target_scene_id, value=stored.scene)
                 if dataset is not None:
@@ -256,11 +262,13 @@ def propose_scene(project_id: str, request: SceneWritingRequest):
             proposal.status, proposal.error = "failed", type(error).__name__
             if isinstance(error, IntentConflict):
                 proposal.error, proposal.error_params = CONFLICT, IntentLocation(**error.params)
-            projects.get_project_store().update(project_id, keep_result)
+            save_item(project_id, proposal, call, "failed")
             if isinstance(error, (ScreenplayContextTooLarge, SceneSourceConflict)):
                 raise HTTPException(422, str(error)) from error
             raise
         return project
+
+    return run
 
 
 @router.post("/{project_id}/screenplay-proposals/{proposal_id}/discard", response_model=ProjectResponse)

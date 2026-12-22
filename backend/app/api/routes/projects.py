@@ -1,11 +1,14 @@
 import asyncio
 import json
 import logging
+from collections import deque
+from contextvars import copy_context
 from functools import partial
 from hashlib import sha256
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from threading import Lock
 from typing import Literal
 from uuid import uuid4
 
@@ -87,13 +90,24 @@ async def stream_project_operation(
     return project_stream(lambda: handler[operation](project_id, request))
 
 
-def project_stream(action, *, checkpoints: bool = False, trace_id: str | None = None):
-    events: asyncio.Queue = asyncio.Queue()
+def project_stream(action, *, checkpoints: bool = False, trace_id: str | None = None, protocol=None) -> StreamingResponse:
+    # Assistant v2 has only replaceable progress before its single terminal frame.
+    events = deque(maxlen=32 if protocol else None)
+    ready = asyncio.Event()
+    lock = Lock()
+    closed = False
     loop = asyncio.get_running_loop()
 
     def work():
         def publish(event):
-            loop.call_soon_threadsafe(events.put_nowait, event)
+            if protocol and event["type"] == "progress":
+                protocol.progress(event)
+            with lock:
+                if closed:
+                    return
+                if not events:
+                    loop.call_soon_threadsafe(ready.set)
+                events.append(event)
 
         token = progress_listener.set(publish)
         checkpoint_token = checkpoint_listener.set(publish if checkpoints else None)
@@ -101,31 +115,54 @@ def project_stream(action, *, checkpoints: bool = False, trace_id: str | None = 
             result = action()
             publish({"type": "result", "project": result.model_dump(mode="json")})
         except HTTPException as error:
-            publish({"type": "error", **error_payload(error)})
+            payload = error_payload(error)
+            if protocol:
+                payload.pop("detail", None)
+            publish({"type": "error", **payload})
         except Exception:
-            logging.getLogger(__name__).exception("Streamed project operation failed")
+            if not protocol:
+                logging.getLogger(__name__).exception("Streamed project operation failed")
             publish({"type": "error", "code": "request_failed", "detail": "Không hoàn tất được thao tác. Hãy mở lại dự án để kiểm tra nội dung đã lưu."})
         finally:
             checkpoint_listener.reset(checkpoint_token)
             progress_listener.reset(token)
 
+    # A v2 checkpoint has already been committed. Start even if nobody reads the first byte.
+    started = loop.run_in_executor(None, copy_context().run, work) if protocol else None
+
     async def stream():
-        task = asyncio.create_task(asyncio.to_thread(work))
+        nonlocal closed
+        task = started or asyncio.create_task(asyncio.to_thread(work))
         try:
+            if protocol:
+                sequence = 0
+                yield json.dumps(protocol.meta) + "\n"
             while True:
                 try:
-                    event = await asyncio.wait_for(events.get(), timeout=15)
+                    await asyncio.wait_for(ready.wait(), timeout=15)
                 except TimeoutError:
                     yield "\n"
                     continue
+                with lock:
+                    event = events.popleft()
+                    if not events:
+                        ready.clear()
+                if protocol:
+                    sequence += 1
+                    event = dict(event, sequence=sequence, request_id=protocol.request.request_id)
                 yield json.dumps(event, ensure_ascii=False) + "\n"
                 if event["type"] in {"result", "error"}:
                     break
         finally:
+            with lock:
+                closed = True
+                events.clear()
             # The existing operation finishes saving even if the browser disconnects.
             await asyncio.shield(task)
 
     headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+    if protocol:
+        headers["Cache-Control"] = "no-store, no-transform"
     if trace_id is not None:
         headers[TRACE_ID_HEADER] = trace_id
     return StreamingResponse(stream(), media_type="application/x-ndjson", headers=headers)
