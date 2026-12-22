@@ -14,7 +14,7 @@ from app.application import author_evidence, intent_events, intent_outline, writ
 from app.application.intent_validation import WARNING, IntentConflict, check_rows
 from app.application.bilingual_continuity import check_author_speech, validate_continuity
 from app.application.bilingual_story import target_code, writing_instructions
-from app.application.generated_language import QUOTES, bilingual_ai_enabled, check_generated
+from app.application.generated_language import QUOTES, bilingual_ai_enabled, check_generated, language_warning
 from app.application.language import resolve_response_language
 from app.application.opening_activity import opening_problem
 from app.application.screenplay_context import (
@@ -192,8 +192,11 @@ def _check_written(proposal, target, source, scene, language, position, *, addit
         fields = {"action": actions, "dialogue": [b.text for b in blocks if b.kind == "dialogue"]}
     if not scoped and scene.heading not in (target.heading, source.title):
         fields["heading"] = [scene.heading]
-    check_generated(target_code(language), "screenplay_generation", fields, scene=position + 1,
-                    sources=[*texts, source.action, proposal.instructions, *(b.text for b in originals)])
+    signals = check_generated(target_code(language), "screenplay_generation", fields, scene=position + 1,
+                              v2=evidence is not None,
+                              sources=[*texts, source.action, proposal.instructions, *(b.text for b in originals)])
+    if evidence is not None:
+        return language_warning(signals) or warning
     return warning
 
 

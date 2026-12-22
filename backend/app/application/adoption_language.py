@@ -5,18 +5,19 @@ from app.application.screenplay_composition import sentences
 
 
 def check_staging_choice(proposal, idea, value):
-    if not (bilingual_ai_enabled() and proposal.target_language and value == idea.suggestion):
+    v2 = bool(proposal.parameters.get("qwen_writing_rules"))
+    if not ((v2 or bilingual_ai_enabled()) and proposal.target_language and value == idea.suggestion):
         return
     number = next(i for i, s in enumerate(proposal.source_outline.scenes, 1) if s.id == proposal.target_scene_id)
     check_generated(proposal.target_language, "staging_generation", {"suggestion": [value]},
-                    sources=[e.quote for e in idea.evidence], scene=number)
+                    sources=[e.quote for e in idea.evidence], scene=number, v2=v2)
 
 
 def check_outline_choice(proposal, accepted):
     if proposal.parameters.get("qwen_writing_rules"):
         from app.application.intent_outline import accept
         accept(proposal, accepted)
-    if not (bilingual_ai_enabled() and proposal.target_language):
+    if not ((proposal.parameters.get("qwen_writing_rules") or bilingual_ai_enabled()) and proposal.target_language):
         return
     generated = {s.id: s for s in proposal.scenes}
     sources = [*author_texts(proposal.source_outline.source.context), proposal.instructions]
@@ -24,7 +25,10 @@ def check_outline_choice(proposal, accepted):
         if original := generated.get(scene.id):
             fields = {k: [getattr(scene, k)] for k in ("title", "location", "time", "goal", "purpose", "action")
                       if getattr(scene, k) == getattr(original, k)}
-            check_generated(proposal.target_language, "scene_generation", fields, sources=sources, scene=number)
+            if proposal.parameters.get("qwen_writing_rules") and "action" in fields:
+                fields["transition"] = [proposal.transitions.get(scene.id, "")]
+            check_generated(proposal.target_language, "scene_generation", fields, sources=sources, scene=number,
+                            v2=bool(proposal.parameters.get("qwen_writing_rules")))
 
 
 def check_screenplay_choice(proposal, accepted):
@@ -67,4 +71,5 @@ def check_screenplay_choice(proposal, accepted):
         fields[original.kind].append(text)
     sources = [*author_texts(script.source_outline.source.context), source.action, proposal.instructions,
                *(b.text for b in before.blocks if not scoped or b.id in proposal.block_ids)]
-    check_generated(proposal.target_language, "screenplay_generation", fields, sources=sources, scene=number)
+    check_generated(proposal.target_language, "screenplay_generation", fields, sources=sources, scene=number,
+                    v2=bool(proposal.parameters.get("qwen_writing_rules")))

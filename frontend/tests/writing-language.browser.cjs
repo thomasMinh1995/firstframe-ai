@@ -12,6 +12,18 @@ async function saving(browser,width) {
     const choice = page.locator("#response-language");
     const preview = page.locator('.writing-language [data-writing-target="project"]');
     const writes = () => mock.calls.filter(c=>c.method!=="GET");
+    if (width < 761) {
+      await page.locator('.workspace-mobile-toggle:visible').click();
+      const nav = page.locator('.workspace-stage-nav [aria-controls="workspace-idea"]:visible');
+      await nav.focus();
+      const active = await nav.evaluate(async button => {
+        button.click();
+        document.getElementById("response-language").focus();
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return document.activeElement.id;
+      });
+      assert.equal(active, "response-language", "A deferred step change must respect newer keyboard focus");
+    }
     await reveal(page, choice);
     await preview.waitFor();
     assert.match(await preview.innerText(), /tiếng Việt/i);

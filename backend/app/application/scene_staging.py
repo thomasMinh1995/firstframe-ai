@@ -6,9 +6,10 @@ from pydantic import ValidationError
 
 from app.api.schemas.projects import SceneProposal
 from app.api.schemas.scenes import StagingIdea, StagingResult, StagingSource
+from app.application import writing_profile
 from app.application.ai_provider import MalformedProviderResponseError, StructuredProvider, StructuredRequest
 from app.application.bilingual_story import target_code, writing_instructions
-from app.application.generated_language import bilingual_ai_enabled, check_generated
+from app.application.generated_language import bilingual_ai_enabled, check_fields
 from app.application.language import resolve_response_language
 from app.application.progress import progress_step
 
@@ -53,6 +54,8 @@ def suggest_staging(proposal: SceneProposal, provider: StructuredProvider) -> Sc
     language = resolve_response_language(context.idea, target)
     instructions = PROMPT.read_text(encoding="utf-8")
     trial = bilingual_ai_enabled()
+    profile = writing_profile.for_command(provider, bilingual=trial)
+    warning = None
     if trial:
         instructions = writing_instructions(language, instructions)
     result = provider.request_structured(StructuredRequest(
@@ -82,11 +85,14 @@ def suggest_staging(proposal: SceneProposal, provider: StructuredProvider) -> Sc
             position = next(i for i, s in enumerate(proposal.source_outline.scenes, 1)
                             if s.id == proposal.target_scene_id)
             for idea in ideas:
-                check_generated(target_code(language), "staging_generation", {
+                warning = check_fields(target_code(language), "staging_generation", {
                     key: [getattr(idea, key)] for key in ("suggestion", "reason", "purpose")
-                }, sources=[e.quote for e in idea.evidence], scene=position)
-            check_generated(target_code(language), "staging_generation", {"question": [output.question]},
-                            sources=texts.values(), scene=position)
+                }, sources=[e.quote for e in idea.evidence], scene=position, v2=bool(profile)) or warning
+            warning = check_fields(target_code(language), "staging_generation", {"question": [output.question]},
+                                   sources=texts.values(), scene=position, v2=bool(profile)) or warning
+    if profile:
+        proposal = proposal.model_copy(update={"evidence_warning": warning,
+            "parameters": {**proposal.parameters, "qwen_writing_rules": profile.rules_version}})
     return proposal.model_copy(update={"status": "ready", "staging_ideas": ideas,
         "staging_sources": sources, "staging_question": output.question, "model": result.model,
         "prompt_version": PROMPT_VERSION})

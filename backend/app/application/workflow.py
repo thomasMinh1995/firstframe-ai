@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -330,10 +331,13 @@ class LLMReasoningLayer(ReasoningLayer):
         with progress_step("reasoning_validation"):
             output = _expect_output(result.output, _ReasoningOutput)
             creator = _creator_input(idea.text, idea.constraints, idea.clarifications)
+            warning = None
             if bilingual_ai_enabled():
-                check_analysis(output, target_language, source_texts(creator))
+                warning = check_analysis(output, target_language, source_texts(creator), v2=self._verify_author)
+            if self._verify_author:
+                warning = intent_validation.analysis_warning(creator, output) or warning
             return _LLMReasoningArtifact(
-                evidence_warning=intent_validation.analysis_warning(creator, output) if self._verify_author else None,
+                evidence_warning=warning,
                 metadata=_metadata(idea.metadata.domain_id, "reasoning"),
                 source_idea_id=idea.metadata.artifact_id,
                 creator_context=creator,
@@ -441,13 +445,12 @@ class LLMPlanningLayer(PlanningLayer):
                 sections = story_sections(sections, story_plan, author, locked_sections, duration)
                 if plan_order_problem(order, sections):
                     raise PlanActionConflict("Đề cương AI không giữ đúng thứ tự hành động đã chốt ở cảnh 2.")
-            title = story_plan.working_title.title
+            title, warning = story_plan.working_title.title, None
             if bilingual_ai_enabled():
                 sources = source_texts(getattr(reasoning, "creator_context", ""))
-                title = checked_title(story_plan, sections, language, sources)
-            warning = None
+                title, warning = checked_title(story_plan, sections, language, sources, v2=self._verify_author)
             if self._verify_author:
-                warning = intent_validation.plan_warning(reasoning.creator_context, story_plan, sections)
+                warning = intent_validation.plan_warning(reasoning.creator_context, story_plan, sections) or warning
             context = None
             if getattr(reasoning, "review_initial", False):
                 context = review_context(
@@ -533,7 +536,9 @@ class LLMEvaluationLayer(EvaluationLayer):
         provider: StructuredProvider,
         prompt_loader: PromptLoader,
         knowledge_loader: KnowledgeLoader,
+        *, verify_author=False,
     ) -> None:
+        self._verify_author = verify_author
         self._provider = provider
         self._prompt_loader = prompt_loader
         self._knowledge_loader = knowledge_loader
@@ -602,7 +607,7 @@ class LLMEvaluationLayer(EvaluationLayer):
                     # an explicitly attributed constraint and excerpts spanning adjacent cards.
                     fields = {"observation": [INLINE_QUOTE.sub(" ", item.observation)],
                               "suggestions": [item.suggestion]}
-                _check_feedback(target_language, fields, sources)
+                _check_feedback(target_language, fields, sources, v2=self._verify_author)
         metadata = _metadata(planning.metadata.domain_id, "evaluation")
         return EvaluationArtifact(
             metadata=metadata,
@@ -827,7 +832,7 @@ def create_story_generation_service(
         evaluation_layer=LLMEvaluationLayer(
             selected_provider,
             PromptLoader(overrides=prompt_overrides) if compact else prompt_loader,
-            knowledge_loader,
+            knowledge_loader, verify_author=bool(selected),
         ),
     )
     return StoryGenerationService(harness, selected)
@@ -1105,13 +1110,16 @@ def _feedback_language_header(target_language: str) -> str:
     )
 
 
-def _check_feedback(language, fields, sources):
+def _check_feedback(language, fields, sources, *, v2=False):
     # A new line of dialogue can be embedded in a much longer instruction.
     # Only verbatim excerpts from the cited draft can be ignored.
+    if v2:
+        sources = [unicodedata.normalize("NFC", s) for s in sources if s]
+        fields = {k: [unicodedata.normalize("NFC", s) for s in group] for k, group in fields.items()}
     samples = [m.group(m.lastindex) for group in fields.values() for text in group
                for m in INLINE_QUOTE.finditer(text)
                if not any(source and m.group(m.lastindex) in source for source in sources)]
-    check_generated(target_code(language), "evaluation", {**fields, "example": samples}, sources=sources)
+    check_generated(target_code(language), "evaluation", {**fields, "example": samples}, sources=sources, v2=v2)
 
 
 def _evaluation_input(planning: PlanningArtifact, rubric: object, *, card_source: bool = False) -> str:

@@ -70,9 +70,13 @@ export function WorkspaceNavigation({project,tourStep,draftRun,briefChanged,mobi
       openWorkspaceTarget(id,trigger);
       return;
     }
+    const previous = document.activeElement;
     setExpanded(false);
-    // Measure the target after the mobile list has collapsed.
-    requestAnimationFrame(()=>openWorkspaceTarget(id,toggleRef.current));
+    // Wait for the collapsed layout, without stealing focus from a newer interaction.
+    requestAnimationFrame(() => {
+      if (!trigger.isConnected || (document.activeElement !== previous && document.activeElement !== document.body)) return;
+      openWorkspaceTarget(id,toggleRef.current);
+    });
   }
   const rail=<aside className="workspace-rail" onKeyDown={event=>{
     if(wideLayout||!expanded)return;
