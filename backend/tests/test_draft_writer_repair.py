@@ -227,3 +227,27 @@ def test_failed_repair_stops_continue_and_rechecks_legacy_output_once(drafting, 
     assert resume(client, run).is_success
     assert snapshot(client, run)[0]["continue_block_reason"] == "repair_unchanged"
     assert resume(client, run).status_code == 409 and len(calls) == 3
+
+
+def test_implicit_ticket_group_reaches_pdf_without_repair(drafting, monkeypatch):
+    lines = [
+        DONE[0], DONE[1],
+        "Ba đưa hai tấm vé giấy cũ lên, bấm một lỗ tròn nhỏ trên từng tấm rồi cẩn thận đút chúng vào túi áo ngực.",
+        "Ba ngồi xuống bên con đúng lúc màn ảnh bừng sáng.",
+    ]
+    client, run, calls = setup_run(drafting, monkeypatch, initial=lines)
+    assert resume(client, run).is_success
+    status, actual = snapshot(client, run)
+    assert len(calls) == 2 and all("scene_repair" not in json.loads(c.input_text) for c in calls)
+    assert status["status"] == "ready" and actual == lines
+    url = run.split("/draft-runs/")[0]
+    response = client.post(run + "/adopt", json={
+        "candidate_revision": status["candidate_revision"], "revision": client.get(url).json()["revision"],
+    })
+    assert response.is_success
+    saved = client.get(url).json()
+    assert [b["text"] for b in saved["screenplay"]["scenes"][1]["blocks"]] == lines
+    frozen = select(client, saved)[0].json()
+    doc = PdfReader(BytesIO(exported(client, frozen).content))
+    text = " ".join(" ".join(page.extract_text() for page in doc.pages).split())
+    assert all(line in text for line in lines) and len(calls) == 2
