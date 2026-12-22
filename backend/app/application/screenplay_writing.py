@@ -10,7 +10,8 @@ from app.api.schemas.projects import ScreenplayProposal
 from app.api.schemas.screenplays import SceneWritingResult, ScriptScene, BlockRevisionResult
 from app.api.schemas.provenance import TextProvenance
 from app.application.ai_provider import MalformedProviderResponseError, StructuredProvider, StructuredRequest
-from app.application.bilingual_continuity import validate_continuity
+from app.application import author_evidence, writing_profile
+from app.application.bilingual_continuity import check_author_speech, validate_continuity
 from app.application.bilingual_story import target_code, writing_instructions
 from app.application.generated_language import QUOTES, bilingual_ai_enabled, check_generated
 from app.application.language import resolve_response_language
@@ -127,7 +128,7 @@ def _target_request(request, language, review_evidence):
                    input_text=json.dumps({"response_language": language, **data}, ensure_ascii=False, separators=(",", ":")))
 
 
-def _check_written(proposal, target, source, scene, language, position, *, additions=None, composition=None):
+def _check_written(proposal, target, source, scene, language, position, *, additions=None, composition=None, evidence=None):
     script = proposal.source_screenplay
     context = script.source_outline.source.context
     scoped = proposal.scope == "blocks"
@@ -152,7 +153,9 @@ def _check_written(proposal, target, source, scene, language, position, *, addit
                     scene.blocks[-1].model_dump(exclude={"id"}) != locked.model_dump()):
                 raise MalformedProviderResponseError("Preserve the last line, speaker and cut.")
 
-    validate_continuity(proposal, source, position, blocks, originals, texts, language)
+    if evidence is not None:
+        check_author_speech(evidence, proposal, position, scene.blocks, blocks, originals)
+    validate_continuity(proposal, source, position, blocks, originals, texts, language, evidence=evidence)
     if additions is not None:
         fields = additions
     else:
@@ -167,7 +170,8 @@ def _check_written(proposal, target, source, scene, language, position, *, addit
 
 
 def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
-                review_evidence: list[dict[str, str]] | None = None) -> ScreenplayProposal:
+                review_evidence: list[dict[str, str]] | None = None,
+                draft_config: dict | None = None, author_instructions: str | None = None) -> ScreenplayProposal:
     script = proposal.source_screenplay
     target = next(s for s in script.scenes if s.id == proposal.target_scene_id)
     source = next(s for s in script.source_outline.scenes if s.id == target.source_scene_id)
@@ -183,6 +187,13 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
     if duration and scene_seconds is None:
         raise SceneSourceConflict("Phân bổ giây khác bản dàn cảnh đã chọn. Hãy kiểm lại trước khi viết.")
     trial = bilingual_ai_enabled()
+    profile = writing_profile.for_command(provider, bilingual=trial, draft_config=draft_config)
+    # A feedback revision also sends the AI note. Only the original command belongs to the author.
+    command = proposal if not profile or author_instructions is None else proposal.model_copy(
+        update={"instructions": author_instructions})
+    intent = author_evidence.from_screenplay(
+        script, instructions=command.instructions, position=position, blocks=proposal.block_ids,
+    ) if profile else None
     speakers = cast_names([source]) if language == "Vietnamese" else []
     voices = speaker_voices(proposal, speakers) if speakers else {}
     addresses = speaker_addresses(proposal, speakers, voices, use_role_defaults=False) if len(speakers) == 2 else {}
@@ -333,6 +344,8 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
                   "context_compacted": compacted, "original_request_bytes": original_bytes}
     if scene_seconds is not None:
         parameters["target_scene_seconds"] = scene_seconds
+    if profile:
+        parameters["qwen_writing_rules"] = profile.rules_version
     result = provider.request_structured(request)
     with progress_step("screenplay_validation"):
         try:
@@ -359,7 +372,7 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
                 ScriptScene.model_validate(scene.model_dump())
                 validate_preview(proposal, scene)
                 if trial:
-                    _check_written(proposal, target, source, scene, language, position)
+                    _check_written(command, target, source, scene, language, position, evidence=intent)
                 return proposal.model_copy(update={"scene": scene, "status": "ready", "model": result.model,
                     "parameters": parameters})
             additions = {"action": [], "dialogue": []} if trial and paced else None
@@ -401,7 +414,7 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
         except ValueError as error:
             raise MalformedProviderResponseError("The screenplay changed the author's sequence.") from error
         if trial:
-            _check_written(proposal, target, source, scene, language, position, additions=additions,
+            _check_written(command, target, source, scene, language, position, additions=additions, evidence=intent,
                            composition=json.loads(request.input_text) if composed else None)
         if paced:
             parameters = {**parameters, "target_scene_seconds": paced.seconds, "approved_action_count": len(paced.actions)}
