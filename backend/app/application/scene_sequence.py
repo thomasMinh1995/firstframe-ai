@@ -71,7 +71,7 @@ def _wrong_quantity(order, match, before, performs, cast):
 SCREEN = r"màn (?:ảnh|hình|chiếu)"
 LIGHT = r"(?:luồng|ánh|vệt|tia) sáng"
 SCREEN_EVENT = re.compile(
-    rf"\b(?:{SCREEN}(?: rộng| phía trước| lớn)? (?:vừa |đột ngột |từ từ |bỗng |dần )?"
+    rf"\b(?:{SCREEN}(?: rộng| lớn)?(?: phía trước)? (?:vừa |đột ngột |từ từ |bỗng |dần |bắt đầu )?"
     rf"(?:bừng |rực |bật |được chiếu |lóe )?sáng"
     rf"|{LIGHT} (?:hắt |tỏa )?từ {SCREEN}"
     rf"|{LIGHT}(?: \w+){{0,10}}? (?:rọi|chiếu|phóng|hắt) (?:thẳng )?(?:lên|vào) {SCREEN}"
