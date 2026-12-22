@@ -103,3 +103,18 @@ def test_no_classification_of_transport_shape_or_second_failure(writer):
         writing.write_scene(proposal, engine, repair=error)
     assert not isinstance(final.value, writing.WriterSequenceError)
     assert len(engine.requests) == 4
+
+
+@pytest.mark.parametrize("lines,reason", [
+    ([OPEN[0], "An   ngồi xuống bên Lan."], "unchanged"),
+    ([OPEN[0], "Lan mở hộp.", OPEN[2]], "actor"),
+])
+def test_repair_outcome(writer, lines, reason):
+    engine, proposal = command(writer)
+    error = rejected(engine, proposal, [OPEN[0], OPEN[2]])
+    engine.output = output(lines)
+    with pytest.raises(MalformedProviderResponseError) as caught:
+        writing.write_scene(proposal, engine, repair=error)
+    assert getattr(caught.value, "reason", None) == reason
+    assert "entry before" in engine.requests[-1].instructions
+    assert caught.value.raw_output is None and len(engine.requests) == 2
