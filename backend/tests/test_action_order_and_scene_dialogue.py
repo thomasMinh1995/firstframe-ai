@@ -140,14 +140,15 @@ def test_the_gesture_has_to_signal_the_stop(signal, ok):
     assert (outline_cut_problem(ctx, rows) is None) is ok
 
 
-def test_a_generated_turn_cannot_change_the_authors_signal_at_the_plan_stage(project_client, monkeypatch):
+@pytest.mark.parametrize("cue", ["gõ nhẹ lên bàn để ra hiệu cho Lan bắt nhịp.", "đưa tay chạm mép màn hình."])
+def test_a_generated_turn_cannot_change_the_authors_signal_at_the_plan_stage(project_client, monkeypatch, cue):
     client, provider = project_client
-    instrument(provider, monkeypatch, "Ông Hải gõ nhẹ lên bàn để ra hiệu cho Lan bắt nhịp.")
+    instrument(provider, monkeypatch, "Ông Hải " + cue)
     _, project = create(client, ["Đúng ba cảnh.", LOCKS[1],
         RULE + " Ông đánh đàn một lần. Cảnh kết khi Lan bấm dừng theo dấu tay của ông.",
         "Cảnh ba, hai cha con đọc. Cảnh kết khi Lan tắt đèn."])
     middle = parts(develop_project(client, project))["Middle"]
-    assert "bắt nhịp" not in middle and middle.count("bấm dừng") == 1
+    assert cue not in middle and middle.count("bấm dừng") == 1
     assert middle.index("đánh đàn") < middle.index("ra hiệu dừng") < middle.index("bấm dừng")
 
 
@@ -214,9 +215,12 @@ def test_agree_who_counts_before_a_shared_lift(cue):
     assert spoken(blocks) == [("Lan", "Mẹ nhấc cùng con nhé."), ("Bà Tâm", f"Con {cue} đi để mẹ nâng cùng.")]
 
 
-def test_a_stable_end_state_needs_a_placement_after_the_joint_lift():
+@pytest.mark.parametrize("pair", ["Hai người đồng thời", "Lan và bà Tâm cùng", "Hai mẹ con cùng"])
+def test_a_stable_end_state_needs_a_placement_after_the_joint_lift(pair):
     cut = "Kệ đã đứng vững trong phòng và hai người buông tay."
     ctx = source("Hai người chuyển kệ.", "Dừng khi " + cut)
-    lift = "Hai người đồng thời nhấc bổng kệ lên."
-    assert outline_cut_problem(ctx, [scene(f"{lift} {cut}")])
-    assert not outline_cut_problem(ctx, [scene(f"{lift} Họ đặt kệ xuống. {cut}")])
+    lift = f"{pair} nhấc bổng kệ lên"
+    for end in [".", " rồi đặt túi xuống.", " rồi định đặt xuống.", ". Họ nhấc túi lên rồi đặt xuống."]:
+        assert outline_cut_problem(ctx, [scene(f"{lift}{end} {cut}")])
+    for end in [". Họ đặt kệ xuống.", " rồi đặt xuống nền phòng.", " rồi mang vào đặt xuống nền phòng."]:
+        assert not outline_cut_problem(ctx, [scene(f"{lift}{end} {cut}")])
