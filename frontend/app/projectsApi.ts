@@ -1,3 +1,4 @@
+import {readStream, StreamProtocolError, type StreamOptions} from "./streamReader";
 import { authenticatedFetch } from "./authRequest";
 import type { GenerateResponse, StoryPlanSection } from "./apiClient";
 import { progressCopy } from "./progressState";
@@ -83,100 +84,90 @@ export class ProjectLanguageSelectionRequired extends UiError {
 export async function streamProjectOperation(
   project: Project, kind: "analyze" | "plan" | "review" | "scene-suggestions" | "scene-sketches" | "screenplay-sketches" | "screenplay-proposals" | "screenplay-reviews",
   onProgress: (event: ProgressEvent) => void, language: UiLanguage = "vi", input?: SceneWritingInput | SceneSuggestionInput | {request_id: string; scene_id: string; instructions: string},
-  onCheckpoint?: (event: PlanCheckpoint) => void, proposalOnly = false,
+  onCheckpoint?: (event: PlanCheckpoint) => void, proposalOnly = false, options: StreamOptions = {},
 ): Promise<Project> {
   const copy = progressCopy[language];
-  // Backend heartbeats arrive every 15s. A silent connection must not lock the editor forever.
-  const controller = new AbortController();
-  let timer = setTimeout(() => controller.abort(), 45_000);
   let checkpoint: PlanCheckpoint | undefined;
   let counts: ExcerptProgress | undefined;
-  try {
-    const query = new URLSearchParams();
-    if (kind === "plan" && onCheckpoint) query.set("checkpoints", "true");
-    if (kind === "plan" && proposalOnly) query.set("proposal_only", "true");
-    const response = await authenticatedFetch(`${baseUrl}/api/projects/${project.id}/${kind === "analyze" ? "clarify" : kind}/stream${query.size ? "?" + query : ""}`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ revision: project.revision, ...input }), signal: controller.signal,
-    }).catch(() => { throw new UiError(copy.connectionError, {code:"connection"}); });
-    if (!response.ok) {
-      const data = await response.json().catch(() => null);
-      throw new UiError(copy.startError, apiProblem(response.status, data));
-    }
-    if (!response.body) throw new UiError(copy.startError, {code:"request_failed"});
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let pending = "";
-    try {
-      while (true) {
-        const { value, done } = await reader.read().catch(() => { throw new UiError(copy.connectionError, {code:"connection"}); });
-        clearTimeout(timer);
-        timer = setTimeout(() => controller.abort(), 45_000);
-        pending += decoder.decode(value, { stream: !done });
-        const lines = pending.split("\n");
-        pending = lines.pop() ?? "";
-        if (done && pending.trim()) lines.push(pending);
-        for (const line of lines) {
-          if (!line.trim()) continue;
-          let event: unknown;
-          try { event = JSON.parse(line); } catch { throw new UiError(copy.invalid, {code:"invalid_provider_response"}); }
-          if (!isRecord(event) || !["progress", "result", "error", "checkpoint"].includes(String(event.type))) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
-          if (event.type === "checkpoint") {
-            if (kind !== "plan" || !onCheckpoint || event.stage !== "plan_checkpoint" || typeof event.generation_id !== "string"
-                || !isProject(event.project) || event.project.id !== project.id || event.project.revision !== project.revision + 1) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
-            const generation = event.project.plan_generations?.find(item => item.id === event.generation_id);
-            if (!generation || generation.source_revision !== project.revision || generation.critic_status !== "pending"
-                || generation.feedback !== null || generation.feedback_source !== null
-                || generation.applied_revision !== (project.draft || proposalOnly ? null : event.project.revision)
-                || !sameJson(event.project.draft, proposalOnly ? project.draft : project.draft ?? generation.draft)
-                || project.plan_generations?.some(item => item.id === generation.id)
-                || !checkpointSourceMatches(generation, project)) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
-            const next = event as PlanCheckpoint;
-            if (checkpoint) {
-              if (!sameJson(checkpoint, next)) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
-            } else { checkpoint = next; onCheckpoint(next); }
-          }
-          if (event.type === "error") {
-            if (event.code === "response_language_required" && typeof event.detail === "string") {
-              throw new ProjectLanguageSelectionRequired(event.detail);
-            }
-            throw new UiError(typeof event.detail === "string" ? event.detail : copy.invalid, apiProblem(0, event));
-          }
-          if (event.type === "progress") {
-            if (typeof event.stage !== "string" || !event.stage || typeof event.status !== "string"
-              || !["active", "completed", "failed"].includes(event.status)) {
-              throw new UiError(copy.invalid, {code:"invalid_provider_response"});
-            }
-            const progress: ProgressEvent = { stage: event.stage, status: event.status as ProgressEvent["status"] };
-            const { completed_excerpts: doneCount, total_excerpts: total } = event;
-            if (kind === "screenplay-reviews" && event.stage.startsWith("screenplay_review")
-              && event.status !== "failed" && typeof total === "number" && Number.isSafeInteger(total) && total > 0
-              && typeof doneCount === "number" && Number.isSafeInteger(doneCount) && doneCount >= 0 && doneCount <= total
-              && (!counts || (total === counts.total_excerpts && doneCount >= counts.completed_excerpts))) {
-              counts = {completed_excerpts: doneCount, total_excerpts: total};
-              Object.assign(progress, counts);
-            }
-            onProgress(progress);
-          }
-          if (event.type === "result") {
-            if (!isProject(event.project) || event.project.id !== project.id) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
-            const initial = checkpoint?.project.plan_generations?.find(item => item.id === checkpoint?.generation_id);
-            if (checkpoint && (event.project.revision < checkpoint.project.revision
-                || !event.project.plan_generations?.some(item => item.id === checkpoint!.generation_id
-                  && item.critic_status !== "pending"
-                  && item.target_language === initial?.target_language
-                  && item.source_content === initial?.source_content))) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
-            return event.project;
-          }
-        }
-        if (done) break;
-      }
-    } finally { reader.releaseLock(); }
-    throw new UiError(copy.connectionError, {code:"connection"});
-  } finally {
-    clearTimeout(timer);
-    controller.abort();
+  const query = new URLSearchParams();
+  if (kind === "plan" && onCheckpoint) query.set("checkpoints", "true");
+  if (kind === "plan" && proposalOnly) query.set("proposal_only", "true");
+  const assistant = kind === "screenplay-proposals" || kind === "screenplay-reviews";
+  const scene_id = input && ("scene_id" in input ? input.scene_id : input.target_scene_id ?? undefined);
+  const script_id = assistant || kind === "screenplay-sketches" ? project.screenplay?.id : undefined;
+  const writing = kind === "screenplay-proposals" && input && "target_scene_id" in input && !("mode" in input) ? input : undefined;
+  const scope = writing ? writing.scope ?? "scene" : undefined;
+  if (options.version === 2) {
+    const requestId = options.requestId ?? input?.request_id;
+    if (!requestId?.trim() || (input && requestId !== input.request_id) || (assistant && (!scene_id || !script_id))
+        || (kind === "screenplay-proposals" && !writing))
+      throw new StreamProtocolError(copy.invalid);
+    options = {...options, requestId};
+    query.set("stream_version", "2");
+    query.set("request_id", requestId);
   }
+  const operation = kind === "analyze" ? "clarify" : kind;
+  const url = `${baseUrl}/api/projects/${project.id}/${operation}/stream${query.size ? "?" + query : ""}`;
+  const target = {operation, project_id:project.id, source_revision:project.revision, scene_id, script_id, scope};
+  return readStream<Project>(signal => authenticatedFetch(url, {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({revision:project.revision,...input}), signal,
+  }), target, options, copy, sameJson, (event,v2) => {
+    if (event.type === "checkpoint") {
+      if (kind !== "plan" || !onCheckpoint || event.stage !== "plan_checkpoint" || typeof event.generation_id !== "string"
+          || !isProject(event.project) || event.project.id !== project.id || event.project.revision !== project.revision + 1) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
+      const generation = event.project.plan_generations?.find(item => item.id === event.generation_id);
+      if (!generation || generation.source_revision !== project.revision || generation.critic_status !== "pending"
+          || generation.feedback !== null || generation.feedback_source !== null
+          || generation.applied_revision !== (project.draft || proposalOnly ? null : event.project.revision)
+          || !sameJson(event.project.draft, proposalOnly ? project.draft : project.draft ?? generation.draft)
+          || project.plan_generations?.some(item => item.id === generation.id)
+          || !checkpointSourceMatches(generation, project)) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
+      const next = event as PlanCheckpoint;
+      if (checkpoint) {
+        if (!sameJson(checkpoint, next)) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
+      } else { checkpoint = next; onCheckpoint(next); }
+    }
+    if (event.type === "error") {
+      if (event.code === "response_language_required" && typeof event.detail === "string") {
+        throw new ProjectLanguageSelectionRequired(event.detail);
+      }
+      throw new UiError(typeof event.detail === "string" ? event.detail : copy.invalid, apiProblem(0, event));
+    }
+    if (event.type === "progress") {
+      const progress: ProgressEvent = { stage: event.stage, status: event.status };
+      const { completed_excerpts: doneCount, total_excerpts: total } = event;
+      if (kind === "screenplay-reviews" && event.stage.startsWith("screenplay_review")
+        && event.status !== "failed" && typeof total === "number" && Number.isSafeInteger(total) && total > 0
+        && typeof doneCount === "number" && Number.isSafeInteger(doneCount) && doneCount >= 0 && doneCount <= total
+        && (!counts || (total === counts.total_excerpts && doneCount >= counts.completed_excerpts))) {
+        counts = {completed_excerpts: doneCount, total_excerpts: total};
+        Object.assign(progress, counts);
+      }
+      onProgress(progress);
+    }
+    if (event.type === "result") {
+      if (!isProject(event.project) || event.project.id !== project.id) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
+      if (v2) {
+        if (event.project.revision < project.revision) throw new StreamProtocolError(copy.invalid);
+        if (assistant) {
+          const matches = (item: ScreenplayProposal | ScreenplayReview) => item.id === input?.request_id
+            && item.target_scene_id === scene_id && item.source_screenplay.id === script_id && item.source_revision === project.revision;
+          const found = writing ? event.project.screenplay_proposals?.some(item => matches(item)
+            && (item.scope ?? "scene") === scope && sameJson(item.block_ids ?? [], writing.block_ids ?? []))
+            : event.project.screenplay_reviews?.some(matches);
+          if (!found) throw new StreamProtocolError(copy.invalid);
+        }
+      }
+      const initial = checkpoint?.project.plan_generations?.find(item => item.id === checkpoint?.generation_id);
+      if (checkpoint && (event.project.revision < checkpoint.project.revision
+          || !event.project.plan_generations?.some(item => item.id === checkpoint!.generation_id
+            && item.critic_status !== "pending"
+            && item.target_language === initial?.target_language
+            && item.source_content === initial?.source_content))) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
+      return event.project;
+    }
+  });
 }
 
 export function sameJson(a: unknown, b: unknown): boolean {
