@@ -185,3 +185,45 @@ def test_retrying_an_old_rejected_critic_never_sends_a_pending_plan(drafting, mo
     assert current["provider_rejection"] is None and not current["can_continue"]
     assert client.post(run + "/continue", json={"candidate_revision": current["candidate_revision"]}).status_code == 409
     assert client.get(run + "/candidate").json()["project"]["draft"] == saved
+
+
+def multi_card(review, checks):
+    checks[0].update(suggestion_comparison="uncertain")
+    checks[1].update(card_ids=["section-0", "section-1"], suggestion_comparison="uncertain")
+
+
+def test_multi_card_observation_keeps_only_grounded_draft_feedback():
+    calls = []
+    artifact = critic(edit=multi_card, calls=calls)
+    assert calls == ["evaluation"]
+    assert artifact.passed is None
+    note, = artifact.revision_notes
+    assert (note.observation, note.suggestion, note.comparison) == (NOTE, "", "uncertain")
+    finding, = artifact.findings
+    assert NOTE in finding.message and PUSH not in finding.message
+
+
+@pytest.mark.parametrize("change", [
+    lambda r, c: c[0].update(draft_comparison="uncertain"),
+    lambda r, c: c[0].update(draft_quote=""),
+    lambda r, c: c[1].update(card_ids=["section-0"]),
+    lambda r, c: c[1].update(draft_quote=c[0]["draft_quote"]),
+    lambda r, c: c[1].update(suggestion_comparison="mismatch"),
+    lambda r, c: c[1].update(draft_comparison="mismatch"),
+    lambda r, c: c[0].update(decision_id="constraint-0"),
+    lambda r, c: r.update(observation=NOTE + " Gộp hai cảnh."),
+    lambda r, c: r.update(observation="Each card counts as one scene."),
+    lambda r, c: r.update(observation="Mỗi thẻ là một cảnh."),
+])
+def test_multi_card_invalid_evidence_or_directive_stays_blocked(change):
+    def edit(review, checks):
+        multi_card(review, checks)
+        change(review, checks)
+
+    with pytest.raises(MalformedProviderResponseError):
+        critic(edit=edit)
+
+
+def test_multi_card_question_still_requires_safe_suggestion():
+    with pytest.raises(MalformedProviderResponseError):
+        critic(edit=multi_card, suggestion=QUESTION)
