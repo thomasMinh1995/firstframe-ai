@@ -15,7 +15,7 @@ from app.application.ai_provider import MalformedProviderResponseError, Structur
 from app.application.film_duration import film_duration
 from app.application.scene_timing import allocate
 from app.application.bilingual_story import target_code, writing_instructions
-from app.application.generated_language import bilingual_ai_enabled, check_generated
+from app.application.generated_language import bilingual_ai_enabled, check_fields
 from app.application.language import resolve_response_language
 from app.application.progress import progress_step
 from app.application.workflow_tracing import fingerprints, milestone, workflow_enabled
@@ -109,12 +109,12 @@ def cut_sentence(actions, stop, *, allow_partial=False, scene=None):
     return None
 
 
-def _check_scene(scene, transition, number, language, sources):
+def _check_scene(scene, transition, number, language, sources, *, v2=False):
     # A development proposal inherits viewer_intent, keep_or_avoid and staging choices.
     # Only check fields from the suggestion, before any repair and again after assembly.
     fields = {key: [getattr(scene, key)] for key in ("title", "location", "time", "goal", "purpose")}
     fields.update(action=[scene.action], transition=[transition])
-    check_generated(target_code(language), "scene_generation", fields, sources=sources, scene=number)
+    return check_fields(target_code(language), "scene_generation", fields, sources=sources, scene=number, v2=v2)
 
 
 def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *, reserved_dialogue, target=None, rules=None):
@@ -193,7 +193,7 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
                 intent_outline.timeline(rules, raw, set(intent_outline.scene_fields([raw[index - 1]])),
                                         {current.id: replacement.transition})
             if bilingual_ai_enabled():
-                _check_scene(replacement, "", index, data["response_language"], author_texts(context))
+                _check_scene(replacement, "", index, data["response_language"], author_texts(context), v2=rules is not None)
             candidates[index - 1] = current.model_copy(update=replacement.model_dump(exclude={"transition"}))
             if cross_language:
                 continue  # Check the complete result without grafting an untranslated event onto it.
@@ -448,13 +448,14 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 candidates[position] = saved
                 transitions[saved.id] = link
         def check_candidates(candidates, transitions):
+            warning = None
             if trial:
                 for i, scene in enumerate(candidates, 1):
                     number = i if proposal.mode == "list" else position
-                    _check_scene(scene, transitions[scene.id], number, language,
-                                 [*author_texts(source.source.context), proposal.instructions])
+                    warning = _check_scene(scene, transitions[scene.id], number, language,
+                        [*author_texts(source.source.context), proposal.instructions], v2=bool(profile)) or warning
             if profile:
-                return intent_outline.validate(proposal, rules, candidates, transitions)
+                return intent_outline.validate(proposal, rules, candidates, transitions) or warning
 
         check_candidates(candidates, transitions)
         # A cleanup of generated prose cannot legitimize an action performed in the wrong scene.

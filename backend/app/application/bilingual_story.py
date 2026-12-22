@@ -2,7 +2,7 @@
 import json
 import re
 
-from app.application.generated_language import check_generated
+from app.application.generated_language import check_fields
 from app.application.language import WritingLanguage, detect_response_language
 from app.application.revision_review import INLINE_QUOTE
 
@@ -64,17 +64,17 @@ def explicit_title(sources: list[str]) -> str | None:
     return next(iter(titles)) if len(titles) == 1 else None
 
 
-def check_analysis(output, language, sources):
-    check_generated(target_code(language), "reasoning", {
+def check_analysis(output, language, sources, *, v2=False):
+    return check_fields(target_code(language), "reasoning", {
         "summary": [output.summary],
         "notes": [item.content for item in output.notes],
         "note_labels": [item.label for item in output.notes],
         "missing_information": output.missing_information,
         "ai_suggestions": output.ai_suggestions,
-    }, sources=sources)
+    }, sources=sources, v2=v2)
 
 
-def checked_title(plan, sections, language, sources):
+def checked_title(plan, sections, language, sources, *, v2=False):
     locked = explicit_title(sources)
     # Only check components actually retained after assembling the final proposal.
     # A long final image must not conceal the language of the resolution before it.
@@ -87,10 +87,10 @@ def checked_title(plan, sections, language, sources):
             for piece in (value if isinstance(value, list) else [value]):
                 if piece and any(piece in text and piece != text for text in content):
                     fragments.append(piece)
-    check_generated(target_code(language), "planning", {
+    warning = check_fields(target_code(language), "planning", {
         "title": [] if locked else [plan.working_title.title],
         "logline": [plan.logline.text],
         "sections": content,
         "section_fields": fragments,
-    }, sources=sources)
-    return locked or plan.working_title.title
+    }, sources=sources, v2=v2)
+    return locked or plan.working_title.title, warning

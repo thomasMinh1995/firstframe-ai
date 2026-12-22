@@ -73,13 +73,112 @@ class GeneratedLanguageMismatch(MalformedProviderResponseError):
         super().__init__("Generated text does not match the requested language.")
 
 
+# The third-language guard requires positive grammatical evidence in one sentence.
+# It is deliberately incomplete. A lack of English or Vietnamese is not a mismatch.
+FUNCTIONS = (
+    frozenset(["la", "le", "les", "un", "une", "du", "des", "de", "dans", "qui", "que", "est", "sont",
+               "elle", "il", "ils", "elles", "avec", "pour", "pas", "mais", "quand", "où", "pourquoi"]),
+    frozenset(["la", "las", "el", "los", "un", "una", "de", "del", "en", "qué", "que", "está", "están",
+               "por", "con", "su", "para", "pero", "dónde", "ella", "él", "cómo", "sin"]),
+)
+HAN = re.compile(r"[\u3400-\u9fff]")
+TERM = re.compile(r"(?:term|thuật ngữ|tên riêng|proper name)\s*[:=]?\s*$", re.IGNORECASE)
+
+
+def _foreign(text):
+    han = HAN.findall(text)
+    if (len(han) >= 8 and len(han) * 2 >= sum(c.isalpha() for c in text)
+            and len(set(han).intersection("她他在了是的们这那还把吗为什么不有到")) >= 2):
+        return True
+    words = WORDS.findall(text.casefold())
+    if len(words) < 4:
+        return False
+    for group in FUNCTIONS:
+        hits = [w for w in words if w in group]
+        if len(set(hits)) >= 3 and 3 * len(hits) >= len(words):
+            return True
+    return False
+
+
+def _names(text, sources):
+    # Only consecutive capitalized words also present verbatim in the supplied material.
+    words = list(WORDS.finditer(text))
+    spans = []
+    start = None
+    for i, match in enumerate(words):
+        if match[0][0].isupper():
+            if start is None or not text[words[i - 1].end():match.start()].isspace():
+                start = i
+            end = match.end()
+            for j in range(max(start, i - 8), i):
+                left = words[j].start()
+                if any(text[left:end] in src for src in sources):
+                    if spans and spans[-1][1] >= left:
+                        left = min(spans.pop()[0], left)
+                    spans.append((left, end))
+                    break
+        else:
+            start = None
+    for a, b in reversed(spans):
+        text = text[:a] + " " + text[b:]
+    return text
+
+
+def _sentences(values, field, stage, sources):
+    sources = tuple(unicodedata.normalize("NFC", s) for s in sources)
+    locked, terms = set(), set()
+    for src in sources:
+        for q in QUOTES.finditer(src):
+            phrase = q[q.lastindex]
+            locked.add(phrase)
+            if TERM.search(src[:q.start()]):
+                terms.add(phrase)
+    for value in values:
+        if not value:
+            continue
+        text = unicodedata.normalize("NFC", value)
+        if field == "dialogue" and text.strip() in locked:
+            continue
+
+        def quotation(match):
+            words = match[match.lastindex]
+            if words in locked or (stage in {"evaluation", "staging_generation"} and any(words in s for s in sources)):
+                return " "
+            return "\n" + words + "\n"
+
+        text = QUOTES.sub(quotation, text)
+        for term in sorted(terms, key=len, reverse=True):
+            text = re.sub(r"(?<!\w)" + re.escape(term) + r"(?!\w)", " ", text)
+        for part in re.split(r"[\n.!?;。！？]+", _names(text, sources)):
+            if WORDS.search(part):
+                yield part
+
+
+def _evidence(parts, target):
+    short, other = [], []
+    for part in parts:
+        if _foreign(part):
+            return "mismatch"
+        if len(WORDS.findall(part)) < 4:
+            short.append(part)
+        else:
+            other.append(part)
+    if short:
+        other.append(" ".join(short))
+    signals = [classify(t) for t in other]
+    # Keep the original VI/EN whole-field guard even for fragmented prose.
+    if any(s not in {target, "unknown"} for s in [*signals, classify(" ".join(parts))]):
+        return "mismatch"
+    return target if signals and "unknown" not in signals else "unknown"
+
+
 def check_generated(target: WritingLanguage, stage: str, fields: dict[str, Iterable[str]], *,
-                    sources: Iterable[str] = (), scene: int | None = None) -> dict[str, Signal]:
+                    sources: Iterable[str] = (), scene: int | None = None, v2=False) -> dict[str, Signal]:
     """Pass only new values grouped by role. Never pass serialized schemas or user fields."""
     if target not in {"vi", "en"}:
         raise ValueError("A resolved writing language is required.")
     sources = tuple(s for s in sources if s)
-    locked = {m.group(m.lastindex) for source in sources for m in QUOTES.finditer(source)}
+    locked = set() if v2 else {m.group(m.lastindex) for source in sources for m in QUOTES.finditer(source)}
 
     def remove_quote(match):
         exact = match.group(match.lastindex)
@@ -91,6 +190,16 @@ def check_generated(target: WritingLanguage, stage: str, fields: dict[str, Itera
     for field, values in fields.items():
         if isinstance(values, str):
             raise TypeError("Group generated text by field before checking it.")
+        if v2:
+            parts = list(_sentences(values, field, stage, sources))
+            signal = _evidence(parts, target)
+            if signal == "mismatch":
+                writing_check(stage, MISMATCH, target)
+                raise GeneratedLanguageMismatch(stage, target, field, scene)
+            if parts:
+                writing_check(stage, "matched" if signal == target else "insufficient_evidence", target)
+                results[field] = signal
+            continue
         parts = []
         for value in values:
             if not value or (field == "dialogue" and value.strip() in locked):
@@ -114,3 +223,17 @@ def check_generated(target: WritingLanguage, stage: str, fields: dict[str, Itera
         if parts:
             writing_check(stage, "matched" if target in signals else "insufficient_evidence", target)
     return results
+
+
+def check_fields(target, stage, fields, *, v2=False, **options):
+    signals = check_generated(target, stage, fields, v2=v2, **options)
+    if v2:
+        return language_warning(signals)
+
+
+def language_warning(signals):
+    from app.application.intent_validation import WARNING
+
+    labels = {"title", "note_labels", "heading", "location", "time", "section_fields"}
+    if any(s == "unknown" for k, s in signals.items() if k not in labels):
+        return WARNING

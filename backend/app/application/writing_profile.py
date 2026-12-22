@@ -23,7 +23,7 @@ class WritingProfile:
     version: str = "v2"
     contract_version: str = "v2"
     prompt_version: str = "v2"
-    rules_version: int = 6
+    rules_version: int = 7
 
 
 def fingerprint(data):
@@ -64,6 +64,7 @@ def select(providers, *, bilingual: bool) -> WritingProfile | None:
         return None
 
     from app.application import (
+        generated_language,
         intent_outline,
         scene_suggestions,
         screenplay_composition,
@@ -88,6 +89,7 @@ def select(providers, *, bilingual: bool) -> WritingProfile | None:
     )
     # The existing draft fingerprint already includes the on-disk prompt pack.
     policy = {
+        "language": [[sorted(group) for group in generated_language.FUNCTIONS], generated_language.TERM.pattern],
         "critic": [
             workflow.card_review_guidance(english=en, trial=True, gemini=False)
             for en in (False, True)
