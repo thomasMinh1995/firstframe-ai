@@ -40,6 +40,8 @@ def check_rows(sources, rows, stage, field, *, changed=None):
     sources, rows = tuple(sources), tuple(rows)
     result = evaluate(sources, rows, changed=changed)
     if issue := result.conflict:
+        if stage == "scene_generation" and issue.target.source_ref.endswith(":transition"):
+            field = "transition"
         raise IntentConflict(stage, field, issue.target.scene if stage == "scene_generation" else None)
     locks = tuple(spoken_lines(sources, None))
     for row in rows:
@@ -49,6 +51,8 @@ def check_rows(sources, rows, stage, field, *, changed=None):
             active = (s for s in sources if s.scene in (None, row.scene))
             assigned = {r.speaker for r in locks if r.scene in (None, row.scene) and r.line == spoken.line}
             if silent(active) or (assigned and spoken.speaker not in assigned):
+                if stage == "scene_generation" and row.source_ref.endswith(":transition"):
+                    field = "transition"
                 raise IntentConflict(stage, field, row.scene if stage == "scene_generation" else None)
     return result.uncertain
 

@@ -24,7 +24,7 @@ class WritingProfile:
     # PR 5 isolates selection. Subsequent contracts must opt in explicitly.
     contract_version: str = "v1"
     prompt_version: str = "v1"
-    rules_version: int = 4
+    rules_version: int = 5
 
 
 def fingerprint(data):
@@ -64,7 +64,13 @@ def select(providers, *, bilingual: bool) -> WritingProfile | None:
     if digest != DIGESTS[model]:
         return None
 
-    from app.application import scene_suggestions, screenplay_review, screenplay_writing, workflow
+    from app.application import (
+        intent_outline,
+        scene_suggestions,
+        screenplay_review,
+        screenplay_writing,
+        workflow,
+    )
 
     schemas = (
         workflow._ReasoningOutput,
@@ -85,7 +91,7 @@ def select(providers, *, bilingual: bool) -> WritingProfile | None:
             workflow.card_review_guidance(english=en, trial=True, gemini=False)
             for en in (False, True)
         ],
-        "outline": scene_suggestions.PROMPT_VERSION,
+        "outline": [scene_suggestions.PROMPT_VERSION, intent_outline.COMPACT],
         "write": screenplay_writing.PROMPT_VERSION,
         "review": [screenplay_review.PROMPT_VERSION, screenplay_review.VERSION],
     }

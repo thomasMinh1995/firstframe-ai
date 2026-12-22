@@ -15,7 +15,7 @@ from pydantic import (
 
 from app.api.schemas.story import AnalysisResponse, EvaluationResponse
 from app.api.schemas.scenes import Scene, SceneId, SceneOutlineEdit, SceneText, StagingIdea, StagingSource, StagingUse
-from app.application.intent_validation import EvidenceWarning
+from app.application.intent_validation import EvidenceWarning, IntentLocation
 from app.application.language import (
     LanguageSelectionRequired, ResponseLanguage, WritingLanguage, resolve_writing_target,
 )
@@ -384,6 +384,8 @@ class SceneOutlineVersion(BaseModel):
 
 
 class SceneProposal(BaseModel):
+    evidence_warning: EvidenceWarning = None
+    error_params: IntentLocation | None = Field(default=None, exclude_if=lambda v: v is None)
     target_language: WritingLanguage | None = Field(default=None, exclude_if=lambda v: v is None)
     id: str
     created_at: str

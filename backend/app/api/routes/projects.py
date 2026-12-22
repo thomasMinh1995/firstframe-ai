@@ -375,6 +375,14 @@ def update_project(project_id: str, request: ProjectUpdate):
             proposal = next(p for p in project.scene_proposals if p.id == request.scene_proposal_id)
             if proposal.mode == "staging":
                 raise HTTPException(422, "Chọn từng ý dàn cảnh, không áp dụng cả lô.")
+            if proposal.parameters.get("qwen_writing_rules"):
+                if (request.scene_outline.id, request.scene_outline.version) != (
+                    proposal.source_outline.id, proposal.source_outline.version
+                ):
+                    raise ProjectConflict
+                allowed = {s.id for s in [*proposal.scenes, *proposal.source_outline.scenes]}
+                if any(s.id not in allowed for s in request.scene_outline.scenes):
+                    raise HTTPException(409, "Giữ ID cảnh khi nhận đề xuất hoặc lưu riêng bản tự chỉnh.")
             check_outline_choice(proposal, request.scene_outline.scenes)
             proposal.status = "applied"
             proposal.applied_revision = project.revision + 1
@@ -663,8 +671,15 @@ def scene_suggestions(project_id: str, request: SceneSuggestionRequest):
                     )
         except Exception as error:
             proposal.status = "failed"
+            from app.application.intent_validation import CONFLICT, IntentConflict, IntentLocation
+            from app.application.screenplay_context import ScreenplayContextTooLarge
             proposal.error = type(error).__name__
+            if isinstance(error, IntentConflict):
+                proposal.error = CONFLICT
+                proposal.error_params = IntentLocation(**error.params)
             get_project_store().update(project_id, keep_result)
+            if isinstance(error, ScreenplayContextTooLarge):
+                raise HTTPException(422, str(error)) from error
             raise
         return project
 

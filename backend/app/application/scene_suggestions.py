@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, ValidationError, create_model
 from pydantic.json_schema import SkipJsonSchema
 
 from app.api.schemas.projects import SceneProposal
+from app.application import intent_outline, writing_profile
 from app.api.schemas.scenes import Scene, SuggestedScene, SceneSuggestionResult, SingleSceneSuggestionResult
 from app.application.ai_provider import MalformedProviderResponseError, StructuredProvider, StructuredRequest
 from app.application.film_duration import film_duration
@@ -116,7 +117,7 @@ def _check_scene(scene, transition, number, language, sources):
     check_generated(target_code(language), "scene_generation", fields, sources=sources, scene=number)
 
 
-def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *, reserved_dialogue, target=None):
+def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *, reserved_dialogue, target=None, rules=None):
     total = len(candidates)
     final_requirements = data["author_cut_instructions"].get("final", [])
     global_requirements = [text for text in author_texts(context)[1:]
@@ -177,7 +178,20 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
                 }, ensure_ascii=False))
             if bilingual_ai_enabled():
                 request = replace(request, instructions=writing_instructions(data["response_language"], request.instructions))
+            if rules is not None:
+                local = intent_outline.relevant(rules, index - 1)
+                focus = json.loads(request.input_text)
+                focus["story"] = [r.text for r in local if r.source_ref == "idea"]
+                focus["author_scene_requirements"] = list(dict.fromkeys([*locked_scene, *(
+                    r.text for r in local if r.source_ref.startswith(("section:", "m2:", "logline")))]))
+                request = replace(request, input_text=json.dumps(focus, ensure_ascii=False))
+                intent_outline.bounded(request, provider)
             replacement = provider.request_structured(request).output.scenes[0]
+            if rules is not None:
+                raw = list(candidates)
+                raw[index - 1] = current.model_copy(update=replacement.model_dump(exclude={"transition"}))
+                intent_outline.timeline(rules, raw, set(intent_outline.scene_fields([raw[index - 1]])),
+                                        {current.id: replacement.transition})
             if bilingual_ai_enabled():
                 _check_scene(replacement, "", index, data["response_language"], author_texts(context))
             candidates[index - 1] = current.model_copy(update=replacement.model_dump(exclude={"transition"}))
@@ -294,10 +308,13 @@ class _DirectCutScene(SuggestedScene):
     transition: SkipJsonSchema[Literal[""]] = ""
 
 
-def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max_scenes: int = 60) -> SceneProposal:
+def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max_scenes: int = 60,
+                   draft_config=None) -> SceneProposal:
     source = proposal.source_outline
     language = resolve_response_language(source.source.context.idea, proposal.target_language or source.source.response_language)
     trial = bilingual_ai_enabled()
+    profile = writing_profile.for_command(provider, bilingual=trial, draft_config=draft_config)
+    rules = intent_outline.requirements(proposal, automatic=draft_config is not None) if profile else None
     response_model = SceneSuggestionResult if proposal.mode == "list" else SingleSceneSuggestionResult
     count_context = source.source.context.model_copy(update={
         "constraints": [*source.source.context.constraints, proposal.instructions]})
@@ -379,6 +396,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 )
     if trial:
         instructions = writing_instructions(language, instructions)
+    if profile:
+        intent_outline.narrow(proposal, rules, input_data)
     request = StructuredRequest(
         instructions=instructions, stage="scene_generation",
         input_text=json.dumps(input_data, ensure_ascii=False), response_model=response_model,
@@ -387,6 +406,9 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
     for attempt in range(2):
         if attempt:
             milestone("outline_retry", status="retry", attempt=attempt + 1)
+        if profile:
+            short = writing_instructions(language, intent_outline.COMPACT)
+            request = intent_outline.bounded(request, provider, short)
         result = provider.request_structured(request)
         with progress_step("scene_validation"):
             try:
@@ -414,6 +436,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             position = next(i for i, s in enumerate(raw, 1) if s.id == proposal.target_scene_id)
         elif proposal.mode == "append":
             raw, position = [*source.scenes[:after + 1], *candidates, *source.scenes[after + 1:]], after + 2
+        if profile:
+            intent_outline.validate(proposal, rules, candidates, transitions)
         raw_issue = outline_cut_problem(source.source.context, raw, target=position, transitions=transitions)
         missing_line = final_scene and quote and quote not in candidates[-1].action
         milestone("outline_raw", attempt=attempt + 1, value=candidates, timing=source.source.context,
@@ -423,14 +447,16 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 transitions.pop(candidates[position].id)
                 candidates[position] = saved
                 transitions[saved.id] = link
-        def check_candidates():
+        def check_candidates(candidates, transitions):
             if trial:
                 for i, scene in enumerate(candidates, 1):
                     number = i if proposal.mode == "list" else position
                     _check_scene(scene, transitions[scene.id], number, language,
                                  [*author_texts(source.source.context), proposal.instructions])
+            if profile:
+                return intent_outline.validate(proposal, rules, candidates, transitions)
 
-        check_candidates()
+        check_candidates(candidates, transitions)
         # A cleanup of generated prose cannot legitimize an action performed in the wrong scene.
         order_issue = (outline_sequence_problem(
             requirements, author_texts(source.source.context), raw,
@@ -463,7 +489,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
         if proposal.mode == "list":
             if attempt == 0 and cuts:
                 repair_action_cuts(candidates, transitions, cuts, source.source.context, input_data, provider,
-                                   reserved_dialogue=quote)
+                                   reserved_dialogue=quote, rules=rules)
             elif attempt and cuts:
                 prepare_retry_contact(candidates, cuts, preserved)
             if language == "Vietnamese":
@@ -485,7 +511,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                     entry.establish(candidates[0])
             problem = problem or outline_cut_problem(source.source.context, candidates, transitions=transitions)
             _record_repair(before, candidates, attempt, problem)
-            check_candidates()
+            warning = check_candidates(candidates, transitions)
             if not problem and locks:
                 review_locks = {**locks, **{key: list(dict.fromkeys([*locks.get(key, []), *required]))
                     for key, required in requirements.items() if scene_action_cuts(cuts, int(key), len(candidates))}}
@@ -511,6 +537,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 if trial:
                     review_request = replace(review_request, instructions=writing_instructions(
                         language, review_request.instructions))
+                if profile:
+                    intent_outline.bounded(review_request, provider)
                 review = provider.request_structured(review_request)
                 checked = OutlineCutReview.model_validate(review.output.model_dump())
                 problem = checked.grounded_problem(candidates, review_locks, transitions)
@@ -528,15 +556,19 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             position = next(i for i, s in enumerate(updated, 1) if s.id == proposal.target_scene_id)
             if attempt == 0 and cuts:
                 repair_action_cuts(updated, transitions, cuts, source.source.context, input_data, provider,
-                                   reserved_dialogue=quote, target=position)
+                                   reserved_dialogue=quote, target=position, rules=rules)
                 candidates = [updated[position - 1]]
             problem = problem or outline_cut_problem(source.source.context, updated, target=position, transitions=transitions)
         if proposal.mode != "list":
-            check_candidates()
+            warning = check_candidates(candidates, transitions)
             _record_repair(before, candidates, attempt, problem)
         if not problem:
+            ready = proposal
+            if profile:
+                ready = proposal.model_copy(update={"evidence_warning": warning,
+                    "parameters": {**proposal.parameters, "qwen_writing_rules": profile.rules_version}})
             milestone("outline_ready", attempt=attempt + 1, value=candidates)
-            return proposal.model_copy(update={"scenes": candidates, "transitions": transitions,
+            return ready.model_copy(update={"scenes": candidates, "transitions": transitions,
                 "status": "ready", "model": result.model, "prompt_version": version})
         milestone("cut_check", attempt=attempt + 1, status="blocked", value=candidates)
         if attempt:
