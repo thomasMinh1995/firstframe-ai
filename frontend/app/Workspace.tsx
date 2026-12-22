@@ -31,7 +31,7 @@ import { StoryPlanEditor, type DraftField } from "./StoryPlanEditor";
 import type { Scene, SceneSuggestionInput } from "./sceneTypes";
 import {sceneAfterAdoption} from "./draftWorkflowActions";
 import { ScreenplayEditor, ScreenplayHistory } from "./ScreenplayEditor";
-import { resolveSceneTask, type SceneTask } from "./SceneProgress";
+import { advanceSceneTask, resolveSceneTask, type SceneTask } from "./SceneProgress";
 import type { SketchInput } from "./SceneSketchPanel";
 import type { ScreenplaySketchProgress } from "./ScreenplaySketchPanel";
 import { SceneHistory, SavedOutline, SceneOutlineEditor } from "./SceneOutlineEditor";
@@ -357,7 +357,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   function startSceneTask(tool: SceneTask["tool"], input: SceneTask["input"]) {
     if (!project?.screenplay || operation.current) return Promise.resolve();
     const review = tool === "feedback";
-    const task: SceneTask = {tool, input, projectId:project.id, scriptId:project.screenplay.id, status:"running", stage:"prepare"};
+    let task: SceneTask = {tool, input, projectId:project.id, scriptId:project.screenplay.id, status:"running", stage:"prepare"};
     setSceneTask(task);
     let sent = false, failed = false;
     return run(review ? "Đang đọc cảnh đã lưu để góp ý…" : "Đang viết thử một cảnh…", async () => {
@@ -367,7 +367,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       setSceneTask({...task, stage:"submitted"});
       const result = await streamProjectOperation(source, review ? "screenplay-reviews" : "screenplay-proposals", event => {
         if (event.status === "failed") failed = true;
-        if (event.status === "active") setSceneTask({...task, stage:event.stage});
+        if (event.status === "active" || event.completed_excerpts !== undefined) {
+          task = advanceSceneTask(task, event);
+          setSceneTask(task);
+        }
       }, language, input);
       accept(result);
       setSceneTask(resolveSceneTask(task, result));

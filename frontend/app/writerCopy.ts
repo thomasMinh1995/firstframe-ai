@@ -9,6 +9,8 @@ export const writerCopy = {
   "Viết thử phần đã chọn": "Draft the selection",
   "Kiểm tra phạm vi sửa": "Check revision scope",
   "Lưu phương án riêng": "Save a separate option",
+  "Đã kiểm tra {0}/{1} đoạn": "Checked {0}/{1} excerpts",
+  "Đang tổng hợp góp ý…": "Compiling feedback…",
   "Đang đọc Cảnh {0}…": "Reading scene {0}…",
   "Đang viết thử Cảnh {0}…": "Drafting scene {0}…",
   "Đang lưu góp ý…": "Saving feedback…",

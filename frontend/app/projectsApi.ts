@@ -71,7 +71,8 @@ export type Project = {
 export type ProjectSummary = Pick<Project, "id" | "title" | "updated_at">;
 const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
-export type ProgressEvent = {
+export type ExcerptProgress = {completed_excerpts: number; total_excerpts: number};
+export type ProgressEvent = Partial<ExcerptProgress> & {
   stage: string; status: "active" | "completed" | "failed";
 };
 export type PlanCheckpoint = {type: "checkpoint"; stage: "plan_checkpoint"; generation_id: string; project: Project};
@@ -89,6 +90,7 @@ export async function streamProjectOperation(
   const controller = new AbortController();
   let timer = setTimeout(() => controller.abort(), 45_000);
   let checkpoint: PlanCheckpoint | undefined;
+  let counts: ExcerptProgress | undefined;
   try {
     const query = new URLSearchParams();
     if (kind === "plan" && onCheckpoint) query.set("checkpoints", "true");
@@ -145,7 +147,16 @@ export async function streamProjectOperation(
               || !["active", "completed", "failed"].includes(event.status)) {
               throw new UiError(copy.invalid, {code:"invalid_provider_response"});
             }
-            onProgress({ stage: event.stage, status: event.status as ProgressEvent["status"] });
+            const progress: ProgressEvent = { stage: event.stage, status: event.status as ProgressEvent["status"] };
+            const { completed_excerpts: doneCount, total_excerpts: total } = event;
+            if (kind === "screenplay-reviews" && event.stage.startsWith("screenplay_review")
+              && event.status !== "failed" && typeof total === "number" && Number.isSafeInteger(total) && total > 0
+              && typeof doneCount === "number" && Number.isSafeInteger(doneCount) && doneCount >= 0 && doneCount <= total
+              && (!counts || (total === counts.total_excerpts && doneCount >= counts.completed_excerpts))) {
+              counts = {completed_excerpts: doneCount, total_excerpts: total};
+              Object.assign(progress, counts);
+            }
+            onProgress(progress);
           }
           if (event.type === "result") {
             if (!isProject(event.project) || event.project.id !== project.id) throw new UiError(copy.invalid, {code:"invalid_provider_response"});

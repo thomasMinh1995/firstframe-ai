@@ -280,13 +280,16 @@ def review_scene(review: ScreenplayReview, provider: StructuredProvider) -> Scre
 
     conflicts, craft = [], []
     actual_model = None
+    checked = 0
     for group, template, rows in groups:
         request = replace(template, timeout_seconds=remaining_review_time(deadline))
         check_context_budget(request, provider)
-        with progress_step("screenplay_review"):
+        with progress_step("screenplay_review", start_count=(0, len(targets)) if not checked else None):
             result = provider.request_structured(request)
         remaining_review_time(deadline)
-        with progress_step("screenplay_review_validation"):
+        checked += len(group)
+        # The listener receives the new count only on successful exit from validation.
+        with progress_step("screenplay_review_validation", finish_count=(checked, len(targets))):
             try:
                 output = request.response_model.model_validate(result.output.model_dump())
                 checks = checked_results(output, rows) if gemini else [output]
