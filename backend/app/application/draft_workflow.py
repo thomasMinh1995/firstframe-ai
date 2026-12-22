@@ -31,10 +31,10 @@ from app.application.screenplay_composition import SceneSourceConflict
 from app.application.scene_count import SceneCountConflict
 from app.application.story_turns import pending_turn
 from app.application.scene_suggestions import suggest_scenes
-from app.application.screenplay_writing import PROMPT_VERSION as WRITING_PROMPT_VERSION, write_scene
+from app.application.screenplay_writing import PROMPT_VERSION as WRITING_PROMPT_VERSION, WriterSequenceError, write_scene
 from app.application.screenplay_review import PROMPT_VERSION as REVIEW_PROMPT_VERSION, review_scene, review_sources
 from app.application.workflow import card_review_guidance, create_story_generation_service
-from app.application.draft_run_store import DraftUnavailable, now
+from app.application.draft_run_store import DraftUnavailable, SupersededWriter, now
 
 OWNER = str(uuid4())
 POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="draft-run")
@@ -140,12 +140,15 @@ class ReceivedPlanReview:
 
 class RecordedProvider:
     """Reuse a durable received result; never repeat an uncertain model request."""
-    def __init__(self, provider, store, project_id, run_id):
+    def __init__(self, provider, store, project_id, run_id, *, scene_id=None, repair_of=None, claim=None):
+        self.scene_id, self.repair_of, self.claim = scene_id, repair_of, claim
         self.provider, self.store, self.project_id, self.run_id = provider, store, project_id, run_id
         self.metadata = provider.metadata
 
     def request_structured(self, request):
         key = _request_key(request)
+        if self.repair_of:
+            key = sha256(f"repair-v1:{self.scene_id}:{self.repair_of}:{key}".encode()).hexdigest()
         run = self.store.get_run(self.project_id, self.run_id)
         old = next((c for c in run["calls"] if c["key"] == key and not progress.confirmed_rejection(c)), None)
         if old:
@@ -162,6 +165,13 @@ class RecordedProvider:
         def begin(r):
             if r["cancel_requested"]:
                 raise InterruptedError("Đã hủy trước khi gửi AI.")
+            if self.repair_of:
+                # Reserve exactly once under the same lock as the durable send marker.
+                receipts = [c for c in r["calls"] if c.get("key") == self.repair_of
+                            and c.get("writer_scene") == self.scene_id and "output" in c]
+                if (len(receipts) != 1 or any(map(progress.unknown_call, r["calls"]))
+                        or any(c.get("writer_scene") == self.scene_id and c.get("repair_of") for c in r["calls"])):
+                    raise ProviderRequestError("Không thể gửi lại lượt sửa cảnh.")
             # All draft steps share the durable log, including calls made before a restart.
             limit = self.metadata.parameters.get("max_calls")
             if self.metadata.provider == "gemini" and isinstance(limit, int):
@@ -170,8 +180,14 @@ class RecordedProvider:
                 if len(r["calls"]) >= limit:
                     raise RunCallLimitReached("Gemini run stopped or call limit reached.")
             r["sending"] = True
-            r["calls"].append({"key": key, "stage": request.stage, "sent_at": now()})
-        self.store.change(self.project_id, self.run_id, begin)
+            call = {"key": key, "stage": request.stage, "sent_at": now()}
+            if self.scene_id:
+                call["writer_scene"] = self.scene_id
+            if self.repair_of:
+                call["repair_of"] = self.repair_of
+            r["calls"].append(call)
+        options = {"repair_claim": self.claim} if self.repair_of else {}
+        self.store.change(self.project_id, self.run_id, begin, **options)
         try:
             result = self.provider.request_structured(request)
         except InvalidCompletedReview as error:
@@ -245,7 +261,7 @@ def _execute(store, project_id, run_id, providers, trace):
     p.workflow_trace_id = draft_trace_id(project_id, run_id) if workflow_enabled() else None
     milestone("resume" if run["candidate_revision"] else "brief", timing=p, value=[p.idea, p.constraints, p.answers])
 
-    def checkpoint(step, *, completed=None, active=(), evidence_warning=None, **updates):
+    def checkpoint(step, *, completed=None, active=(), evidence_warning=None, repair_claim=None, **updates):
         def keep(r):
             progress.ensure_progress(r)
             r.update(candidate=p.model_dump(mode="json", exclude={"writing_targets"}), step=step, sending=False, **updates)
@@ -255,7 +271,8 @@ def _execute(store, project_id, run_id, providers, trace):
                 progress.complete_item(r, key, artifact_id, evidence_warning=evidence_warning)
             for key in active:
                 progress.update_item(r, key, "running")
-        return store.change(project_id, run_id, keep)
+        options = {"repair_claim": repair_claim} if repair_claim else {}
+        return store.change(project_id, run_id, keep, **options)
 
     def mark(key, status, error_code=None):
         def keep(r):
@@ -439,15 +456,24 @@ def _execute(store, project_id, run_id, providers, trace):
                 continue
             if cancelled():
                 return
-            checkpoint("write", active=(f"write:{scene.id}",))
+            pending = checkpoint("write", active=(f"write:{scene.id}",))
+            repair_claim = None
             with action("writer", scene=scene.id, script=p.screenplay):
-                result = write_scene(ScreenplayProposal(target_language=target, id=str(uuid4()), created_at=now(),
+                command = ScreenplayProposal(target_language=target, id=str(uuid4()), created_at=now(),
                     source_revision=p.revision, source_content=p.content_key(), source_screenplay=p.screenplay.model_copy(deep=True),
-                    source_outline=p.scene_outline, target_scene_id=scene.id, prompt_version=WRITING_PROMPT_VERSION),
-                    TracedStoryProvider(wrapped[2], scene.id), draft_config=config)
+                    source_outline=p.scene_outline, target_scene_id=scene.id, prompt_version=WRITING_PROMPT_VERSION)
+                writer = RecordedProvider(providers[2], store, project_id, run_id, scene_id=scene.id)
+                try:
+                    result = write_scene(command, TracedStoryProvider(writer, scene.id), draft_config=config)
+                except WriterSequenceError as problem:
+                    repair_claim = (run["owner"], pending["candidate_revision"])
+                    correction = RecordedProvider(providers[2], store, project_id, run_id, scene_id=scene.id,
+                                                  repair_of=_request_key(problem.original_request), claim=repair_claim)
+                    result = write_scene(command, TracedStoryProvider(correction, scene.id),
+                                         draft_config=config, repair=problem)
             p.screenplay.scenes[index] = result.scene
             p.screenplay.provenance.update({k: TextProvenance(origin="ai_proposal") for k in scene_fields([result.scene], True)})
-            checkpoint("write", completed={f"write:{scene.id}": scene.id},
+            checkpoint("write", completed={f"write:{scene.id}": scene.id}, repair_claim=repair_claim,
                        completed_scenes=sum(progress.valid_scene(s) for s in p.screenplay.scenes))
             milestone("scene_applied", script=p.screenplay, value=result.scene, status="applied", scene=scene.id)
         # Text is durable and readable before optional reviews begin.
@@ -490,7 +516,7 @@ def _execute(store, project_id, run_id, providers, trace):
             if r["cancel_requested"]:
                 progress.end_items(r, "cancelled", "cancelled")
         final = store.change(project_id, run_id, finish)
-    except _SupersededReview:
+    except (_SupersededReview, SupersededWriter):
         return
     except Exception as error:
         def failed(r, error=error):

@@ -183,14 +183,14 @@ class WriterSequenceError(MalformedProviderResponseError):
         super().__init__("The screenplay changed the author's sequence.")
         self.code = problem.code
         self.scene_id = target.id
-        self._original = request
+        self.original_request = request
         self._feedback = {
             "scene_id": target.id, "code": problem.code, "requirement": problem.requirement,
             "problem": str(problem), "previous_scene": output.model_dump(mode="json"),
         }
 
     def for_request(self, request, scene_id):
-        original = self._original
+        original = self.original_request
         if (scene_id != self.scene_id or request.stage != "screenplay_generation"
                 or request.instructions != original.instructions or request.input_text != original.input_text
                 or request.response_model.model_json_schema() != original.response_model.model_json_schema()):
