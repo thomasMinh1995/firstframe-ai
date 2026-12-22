@@ -98,6 +98,25 @@ PUNCH = r"(?:(?:bấm|dập)(?: lỗ)?|đục lỗ)"
 VERBS = {"bấm": PUNCH, "dập": PUNCH, "mở": r"(?:mở|khui|bật nắp)"}
 TOOL = re.compile(r"\b(?:kìm|kẹp|máy|dụng cụ|cái|nút|tiếng|âm thanh|việc|động tác|định|chưa) $")
 
+INSTRUMENT = re.compile(r"\b(?P<use>dùng|cầm) (?:kìm|kẹp|máy|dụng cụ) $")
+
+
+def _instrument_action(clause, match):
+    # Only a counted, explicit object makes the verb distinct from a tool
+    # name. Leave wrong numbers and subjects visible to the sequence checks.
+    tool = INSTRUMENT.search(clause)
+    if not tool or not match["count"]:
+        return False
+    if tool["use"] == "cầm":
+        # Holding a tool can introduce an inventory rather than an action.
+        subject = clause[:tool.start()].strip()
+        if not re.fullmatch(r"\w+(?: \w+){0,2}", subject) or subject.split()[-1] == "tay":
+            return False
+        tail = match.string[match.end():]
+        if re.match(rf"(?: giấy)?(?: trên tay)?(?:,| và) (?:{QUANTITY}|{CLASSIFIER})\b", tail):
+            return False
+    return True
+
 
 def event_pattern(order):
     verb = normalized(order.verb)
@@ -129,7 +148,7 @@ def performances(order, text):
         for match in pattern.finditer(sentence):
             prefix = sentence[:match.start()]
             clause = re.split(r",| rồi | nhưng | và | sau đó ", prefix)[-1]
-            if NON_EVENT.search(clause) or TOOL.search(prefix):
+            if NON_EVENT.search(clause) or (TOOL.search(prefix) and not _instrument_action(clause, match)):
                 continue
             if prefix.endswith("cầm ") and match["action"] and not match["count"]:
                 continue
