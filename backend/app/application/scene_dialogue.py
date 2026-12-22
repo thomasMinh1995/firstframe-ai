@@ -11,7 +11,10 @@ QUIET = re.compile(r"\b(?:không thêm (?:lời )?thoại|chỉ (?:(?:có|dùng)
 FAMILY = {"mẹ", "ba", "bố", "cha", "con"}
 PARENT = re.compile(r"\b(?:ba|bố|cha|mẹ)\b")
 SELF = re.compile(r"\b(?:để|phần|tới lượt) (ba|bố|cha|mẹ|con)\b")
-REPLY = re.compile(r"^(?:ừ|ừm|ờ|vâng|được|dạ|đúng rồi|nhất trí)(?:[,.!… ]|$)")
+REPLY = re.compile(
+    r"^(?:(?:ừ|ừm|ờ|vâng|được|dạ|đúng rồi|nhất trí)(?:[,.!… ]|$)|"
+    r"chắc chắn rồi(?:,? (?:thưa )?(?:ba|cha|bố|mẹ|con))?(?: ạ)?[.!…]?$)"
+)
 WORK = re.compile(
     r"\b(?:nhấc|nâng|ghì|giữ|kéo|gỡ|chà|mở|đóng|xỏ|luồn|khâu|chia|múc|đẩy|đặt|thả|buông|"
     r"bật|tắt|bấm|ấn|thu|ghi|trao|chuyển|dịch|dời|gập|bưng|rao|phát|nghe lại|dừng)\b"
@@ -97,7 +100,7 @@ def upcoming(action):
 
 def addressed_request(words, speaker, voice, address, cast, action):
     request = re.search(
-        r"\b(mẹ|ba|bố|cha|con) (?:cứ )?(?:(?:vào|sang|lại|đến|qua) (?:đây )?)?(ngồi|cầm (?:lấy|lên)|thử \w+|\w+ thử)\b",
+        r"\b(mẹ|ba|bố|cha|con) (?:cứ )?(?:(?:vào|sang|lại|đến|qua) (?:đây )?)?(ngồi|cầm (?:lấy|lên|đi)|thử \w+|\w+ thử)\b",
         words,
     )
     if not request or (words.endswith("?") and not re.search(r"\b(?:đi|nhé|giúp|được không)\b", words)):
@@ -106,6 +109,8 @@ def addressed_request(words, speaker, voice, address, cast, action):
         return False
     actor = speaker if request[1] == voice else next((n for n in cast if n != speaker), "")
     verb = request[2].removeprefix("thử ").split()[0]
+    if request[2] == "cầm đi":
+        verb = r"(?:cầm|nhận|đón lấy|đỡ lấy)"
     # The invited person may first approach the seat within the same action.
     approach = r"(?:(?:bước |đi )?(?:vào|tới|đến|lại|sang|qua) (?:và |rồi )?)?" if verb == "ngồi" else ""
     return bool(actor and re.match(
@@ -271,6 +276,120 @@ def observation_slot(turn, slot, source, turns):
     return None
 
 
+# A listener can be told that their current grip is right. The same words
+# before the grip must not pass the ordinary check for upcoming work.
+CONFIRM_GRIP = re.compile(
+    r"(?P<who>mẹ|ba|bố|cha|con) (?P<work>giữ|ghì) (?:(?:chặt(?: tay)?|chắc(?: tay)?|nhẹ) )?"
+    r"(?:thế(?: này)?|như (?:thế|vậy|vầy)|vậy) là (?:ổn|vừa|được|đúng)(?: rồi)?[.!…]?"
+)
+GRIP_OBJECT = re.compile(
+    r"(?:(?:chặt|chắc|nhẹ|nguyên) )?(?:(?:một|hai|cả hai|cái|chiếc) )?"
+    r"(?:đầu|mép|góc|bên|vạt|tà|nắp|miệng|quai|cán|viền|vành|thân|đáy|dây|nan|"
+    r"tấm|miếng|áo|vải|khung|chậu|bát|tô|đĩa|khay|hộp)\b(?: [\w-]+){0,7}"
+)
+RELEASE = re.compile(
+    r"\b(?:chưa|chẳng|đừng|không|rồi|nhưng|xong|thôi|và|sau|vừa|đã|thả|buông|nhả|rời|"
+    r"rút|lùi|bỏ|tuột|trượt|đổi|lại|thất bại|ngừng|được|nhớ|tưởng|đến|tới|chốc lát|một lúc)\b"
+)
+
+
+def current_grip(match, slot, source, speaker):
+    """Use only the immediately preceding approved action. Do not infer from earlier dialogue."""
+    cast = source["allowed_cast"]
+    if (len(cast) != 2 or speaker not in cast or slot not in source["dialogue_after_action"]
+            or slot <= 0 or slot >= len(source["approved_beats"]) or str(slot) in source["cooperation"]
+            or slot in source["required_coordination_after_action"]):
+        return False
+    listener = next(n for n in cast if n != speaker)
+    voices, addresses = source["speaker_self_references"], source["speaker_addresses"]
+    if (addresses.get(speaker) != match["who"] or voices.get(listener) != match["who"]
+            or voices.get(speaker) not in FAMILY - {match["who"]}):
+        return False
+    action = normalized(source["approved_beats"][slot - 1]["action"]).removesuffix(".")
+    actor, work = re.escape(normalized(listener)), match["work"]
+    grip = re.fullmatch(rf"{actor} (?:(?:đang|vẫn|vẫn đang) )?{work} (.+)", action)
+    if not grip or RELEASE.search(action):
+        return False
+    obj, purpose, partner = grip[1].partition(" để ")
+    if (not GRIP_OBJECT.fullmatch(obj) or tasks(obj)
+            or re.search(r"\b(?:tay|gối|chân|mắt|cằm|ngón|vai|tai|hàng)\b", obj)):
+        return False
+    # The listener may be holding an edge for the speaker to work on it.
+    return not purpose or bool(re.fullmatch(
+        rf"{re.escape(normalized(speaker))} (?:luồn|khâu|xỏ|may|gỡ|kéo|gập|chỉnh|đặt)(?: [\w-]+){{1,10}}",
+        partner))
+
+
+MOVE = r"(?:dịch|dời|chuyển)"
+SELF_MOVE = re.compile(rf"^(?:(?:mẹ|ba|bố|cha|con),? )?để (?:mẹ|ba|bố|cha|con) {MOVE}\b")
+
+
+def offers_move(words, speaker, voice, address, slot, source, action):
+    """In 'Mẹ để con ...', the first word addresses the listener, not the actor."""
+    cast = source["allowed_cast"]
+    if (voice not in FAMILY or address not in FAMILY - {voice} or len(cast) != 2 or speaker not in cast
+            or slot not in source["dialogue_after_action"] or str(slot) in source["cooperation"]):
+        return False
+    listener = next(n for n in cast if n != speaker)
+    if source["speaker_self_references"].get(listener) != address:
+        return False
+    # Bind the whole prop phrase to the immediate move. The speaker may point,
+    # but cannot add a destination, another task or a second attempt.
+    offer = re.fullmatch(
+        rf"(?:{address},? )?để {voice} {MOVE} (?:(?:cái|chiếc) )?([\w-]+(?: [\w-]+){{0,3}}?)"
+        r"(?: sang (?:đây|kia|(?:bên|phía) (?:này|kia)))?(?: cho (?:sáng|rộng|thoáng|tiện|gọn))?"
+        r"(?: nhé| nha| ạ)?[.?!]?", words)
+    if (not offer or tasks(offer[1]) or re.search(r"\b(?:không|chưa|lại|lần nữa|định)\b", action)
+            or len(re.findall(rf"\b{MOVE}\b", action)) != 1):
+        return False
+    return bool(re.match(
+        rf"{re.escape(normalized(speaker))} {MOVE} (?:(?:cái|chiếc) )?{re.escape(offer[1])} "
+        r"(?:khỏi|sang|về|đến|tới|ra|vào) (?:vị trí|lối|chỗ|cạnh|góc|đầu|cuối|phía|mép|sát|đây|kia|"
+        r"trái|phải|bên|trên|dưới|gần|xa|trước|sau|bàn|kệ|tủ|phòng|bếp)\b", action))
+
+
+def agreed_grip(words, speaker, voice, slot, source, action):
+    # The cooperation cue itself calls "ghì" a hold. Match the entire cue and
+    # its action, not another participant or a prop sharing its first word.
+    cue = source["cooperation"].get(str(slot))
+    part = re.match(rf"{re.escape(normalized(speaker))} ghì ([\w -]+?) để ", action)
+    return bool(part and isinstance(cue, dict) and voice in FAMILY and cue.get("speaker") == speaker
+                and cue.get("verb") == "giữ" and cue.get("prop") == part[1].split()[0]
+                and words == normalized(cue.get("line", "")) == f"{voice} giữ {part[1]} nhé.")
+
+
+def unsupported_handover(words, speaker, voice, address, before, after, cast):
+    if len(cast) != 2 or speaker not in cast or voice not in FAMILY or address not in FAMILY - {voice}:
+        return False
+    listener = next(name for name in cast if name != speaker)
+    other, actor = re.escape(normalized(listener)), re.escape(normalized(speaker))
+    take = r"(?:nhận(?! (?:ra|thấy|xét|lời|định|biết)\b)|đón lấy|đỡ lấy)"
+    if re.fullmatch(
+        rf"{address} (?:cứ )?cầm (?:hộ|giùm|giúp)(?: {voice})?(?: nhé| nha| với| ạ| được không)?[.!?…]?", words
+    ):
+        return not re.match(rf"{other} (?:đưa tay )?(?:cầm|giữ|{take})\b", after)
+    # The giver's offer and the recipient's request share a single transfer.
+    if re.fullmatch(rf"(?:để )?{voice} (?:đưa|trao)(?: cho)? {address}(?: nhé| nha| ạ)?[.!…]?", words):
+        actor, other = other, actor
+    elif not re.fullmatch(
+        rf"(?:{address} )?đưa (?:cho )?{voice} xem(?: nào| với| nhé| nha| ạ)?[.!…]?", words
+    ):
+        return False
+    receive = rf"{actor} (?:đưa tay )?(?:cầm lấy|{take})\b"
+    return bool(re.match(receive, before) and not re.match(rf"(?:{other} (?:đưa|trao)\b|{receive})", after))
+
+
+def resolved_obstruction(words, action, cast):
+    if (words.endswith("?") or re.search(r"\b(?:vừa nãy|lúc nãy|khi nãy|hôm qua|lúc trước|hồi trước)\b", words)
+            or not re.match(r"nó (?:bị |(?:vẫn|còn) (?:bị )?)(?:kẹt|mắc)(?: hẳn)?(?: ở | vào | rồi|[.!]|$)", words)):
+        return False
+    if re.search(r"\b(?:chưa|không|đừng|thử|định|nhưng|muốn|lại|chẳng|sẽ|vẫn|hỏi|nhờ|bảo)\b", action):
+        return False
+    return any(re.fullmatch(
+        rf"{re.escape(normalized(person))} (?:[\w -]+ (?:và|rồi) )?gỡ [\w -]+ khỏi [\w -]+\.", action)
+        for person in cast)
+
+
 def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False, prior=(), previous_actions=()):
     speaker, text = turn["speaker"], turn["text"]
     words = normalized(text)
@@ -291,6 +410,8 @@ def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False, p
         return False
     if len(previous) >= 2:
         return False
+    if grip := CONFIRM_GRIP.fullmatch(REPLY.sub("", words).lstrip(",.!… ")):
+        return current_grip(grip, slot, source, speaker)
     beats = source["approved_beats"]
     next_action = normalized(beats[slot]["action"])
     work = tasks(words.removeprefix("mũi khâu ") if OBSERVATION.match(words) else words)
@@ -308,8 +429,20 @@ def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False, p
         return False
     if work and not required and re.search(r"\b(?:mãi|hoài|mấy lần) (?:mà )?không được\b", words):
         return failed_attempt(words, speaker, voice, previous_actions)
+    if not required and SELF_MOVE.match(words):
+        return offers_move(words, speaker, voice, address, slot, source, next_action)
+    if not required and slot > 0:
+        before, cast = normalized(beats[slot - 1]["action"]), source["allowed_cast"]
+        if (beats[slot].get("phase") == "end" and beats[slot].get("reaction_slots") == 0
+                and re.match(r"(?:tiếng|âm thanh|âm đầu)\b", next_action)
+                and re.search(r"\b(?:bật|chạm|ấn|bấm|nhấn|gõ|đánh)\b", before)
+                and not re.search(r"\b(?:định|chưa|không|sẽ|muốn)\b", before)):
+            return False
+        if (resolved_obstruction(words, before, cast)
+                or unsupported_handover(words, speaker, voice, address, before, next_action, cast)):
+            return False
     if work and not required and not work <= upcoming(next_action):
-        return False
+        return work == {"giữ"} and agreed_grip(normalized(text), speaker, voice, slot, source, next_action)
     if work and re.search(r"\b(?:đã|xong|rồi đấy)\b", words):
         return False
     if work and not required:
