@@ -137,6 +137,7 @@ writing_provider.request_structured = scoped_writing
 screenplays.get_screenplay_provider = lambda: writing_provider
 draft_runs.providers = lambda: [provider, provider, writing_provider, review_provider]
 image_provider = FakeImageProvider()
+image_provider.hook = hold_assistant
 scene_sketches.get_image_provider = lambda: image_provider
 routes.get_project_store = lambda: ProjectStore(directory / "projects.sqlite3")
 workflow.create_provider = lambda: provider
@@ -169,7 +170,7 @@ async def record(request: Request, call_next):
 
 @app.get("/__test/state")
 def inspect():
-    return {**state, "provider_stages": [r.stage for r in provider.requests], "image_requests": len(image_provider.requests), "writing_requests": len(writing_provider.requests), "review_requests": len(review_provider.requests)}
+    return {**state, "awaiting_stage": provider.hold_stage, "provider_stages": [r.stage for r in provider.requests], "image_requests": len(image_provider.requests), "writing_requests": len(writing_provider.requests), "review_requests": len(review_provider.requests)}
 
 
 @app.post("/__test/control")

@@ -46,9 +46,9 @@ function ProcessGroup({ group, title, index, language, finished, reading }: {
   </li>;
 }
 
-export function OperationProgress({ steps, failed, timing, language, dirty = false, reading = false }: {
+export function OperationProgress({ steps, failed, timing, language, dirty = false, reading = false, stopping = false }: {
   steps: OperationStep[]; failed: boolean; language: UiLanguage; dirty?: boolean;
-  reading?: boolean;
+  reading?: boolean; stopping?:boolean;
   timing: { kind: OperationKind; startedAt: number; finishedAt: number | null };
 }) {
   const [now, setNow] = useState(timing.startedAt);
@@ -67,7 +67,7 @@ export function OperationProgress({ steps, failed, timing, language, dirty = fal
   const prepared = steps.some(step => step.stage === "prepare" && step.status === "completed");
   const groups = operationProgressGroups(timing.kind, steps, failed ? "failed" : completed ? "completed" : "running");
   const children = groups.flatMap(group => group.children);
-  const title = failed ? copy.failed : completed ? copy.done : copy.title;
+  const title = stopping ? (language === "vi" ? "Đang dừng…" : "Stopping…") : failed ? copy.failed : completed ? copy.done : copy.title;
   return <section id="workspace-operation" tabIndex={-1} className="panel status-panel inline-process" aria-label={copy.title}>
     <div className="process-heading">
       <div><h2>{title}</h2><p className="thinking-state" role="timer" aria-live="off">

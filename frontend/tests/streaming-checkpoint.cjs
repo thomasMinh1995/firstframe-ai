@@ -66,7 +66,7 @@ function response(events){return new Response(new ReadableStream({start(c){for(c
  }
  for(const kind of ['analyze','review','scene-suggestions','scene-sketches','screenplay-proposals','screenplay-reviews']){
   let requested;global.fetch=async u=>{requested=u;return response([{type:'progress',stage:'saving',status:'completed'},{type:'result',project}]);};
-  assert.deepEqual(await streamProjectOperation(project,kind,()=>{},'vi'),project);assert.doesNotMatch(requested,/checkpoints=/);
+  assert.deepEqual(await streamProjectOperation(project,kind,()=>{},'vi',undefined,undefined,false,{version:1}),project);assert.doesNotMatch(requested,/checkpoints=/);
   if(kind==='analyze')assert.match(requested,/clarify\/stream$/);
  }
  const feedback={artifact_id:'f',passed:null,rubric_scores:{},findings:[]};

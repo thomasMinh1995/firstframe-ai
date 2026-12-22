@@ -10,7 +10,7 @@ import {problemText} from "./uiProblems";
 export type PlanReading = {
   projectId: string;
   generation: PlanGeneration;
-  status: "pending" | "reviewed" | "failed" | "unknown";
+  status: "pending" | "reviewed" | "failed" | "unknown" | "cancelled";
 };
 
 export function PlanSourceChoices({context}: {context: AuthorContext}) {
@@ -29,14 +29,15 @@ export function PlanSourceChoices({context}: {context: AuthorContext}) {
   </section>;
 }
 
-export function PlanCheckpointReader({reading, onClose, firstProposal = false, onUse, onEditIntent}: {
-  reading: PlanReading; onClose: () => void; firstProposal?: boolean; onUse?: () => void; onEditIntent?: () => void;
+export function PlanCheckpointReader({reading, onClose, stopping = false, firstProposal = false, onUse, onEditIntent}: {
+  reading: PlanReading; stopping?:boolean; onClose: () => void; firstProposal?: boolean; onUse?: () => void; onEditIntent?: () => void;
 }) {
   const planText = useLabels(planCopy);
   const language = useUiLanguage();
   const sectionLabels = sectionNames(language);
   const {generation, status} = reading;
-  const label = status === "pending" ? planText("Đang góp ý") : status === "reviewed" ? planText("Góp ý đã lưu")
+  const label = stopping ? (language === "vi" ? "Đang dừng góp ý…" : "Stopping feedback…") : status === "pending" ? planText("Đang góp ý") : status === "reviewed" ? planText("Góp ý đã lưu")
+    : status === "cancelled" ? (language === "vi" ? "Đã dừng góp ý. Khung truyện vẫn được giữ." : "Feedback stopped. Your story plan is saved.")
     : status === "failed" && generation.critic_error_code === "unsafe_suggestion" ? problemText({code: generation.critic_error_code}, language)
     : status === "failed" ? planText("Chưa có góp ý hợp lệ") : planText("Chưa rõ kết quả góp ý");
   return <section className="panel form-stack plan-checkpoint-reader" aria-labelledby="workspace-draft">
