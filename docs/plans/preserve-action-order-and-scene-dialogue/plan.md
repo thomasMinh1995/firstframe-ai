@@ -1,0 +1,25 @@
+# Kiểm đúng người, thứ tự và thoại trước khi in
+
+- Loại `fix`, [#725](https://github.com/thomasMinh1995/firstframe-ai/issues/725), liên quan #330, #297 và #353. Tiếp nối [đợt kiểm Writer](../writer-opening-and-duration/plan.md).
+- Một [PR độc lập](pr-1-body.md) từ `fix/preserve-action-order-and-scene-dialogue` vào `dev`. Nền ban đầu `16a1025ab8a23dd08cddce15ea1169c9f637dde6`. Dự toán 310–450 dòng thêm và xóa, trần 499 gồm cả test và tài liệu.
+- Phạm vi từ kiểm dàn cảnh tới ghép cảnh ngắn. Giữ nguyên mô hình, số lần tự sửa, metric v1 và thời lượng tác giả chọn.
+
+## Thứ tự thực hiện
+
+1. Xác minh đúng người trao và người thao tác kể cả khi có từ bổ nghĩa. Chặn sai người, mơ hồ, ý định, phát sớm hay lặp. Chỉ báo lỗi ở cảnh vi phạm.
+2. Đối chiếu trình tự từ brief. Lời xin phải đi trước bước chuẩn bị đã nêu. Kiểm tín hiệu trước khi dừng và thao tác đặt trước khi buông. Giữ điểm cắt, giữ các cảnh đạt khi tự sửa.
+3. Tách lời trực tiếp đã có trong hành động, giữ đúng cử chỉ và người nói. Tránh tạo thêm một lượt trao đáp khi ghép. Bảo toàn lời gián tiếp và câu kết đã khóa.
+4. Nghiệm thu riêng sáu brief qua API trên VM staging với SQLite tạm, Gemini Developer không gắn billing và Langfuse. Sinh mới tất cả, không góp ý tay. Tách bản thô, sau sửa, Writer và PDF, ghi bước lệch đầu, thứ tự, điểm dừng và giây mỗi cảnh. Chỉ chấm mốc có bằng chứng theo [metric v1](../../evaluations/screenplay-quality-rubric-v1/README.md). Giữ hai ca kiểm cuối và kết quả từng ca ngoài Git.
+
+## Kiểm chứng
+
+- Chạy `cd backend && python -B -m pytest -q tests/test_action_order_and_scene_dialogue.py` trước và sau sửa trên cùng fixture độc lập. Đỏ khi bỏ sót người bấm, cho qua chuỗi đảo hoặc lặp lời. Xanh khi phân biệt đủ ca đúng và phản ví dụ.
+- Kiểm toàn bộ pytest và hai khổ Workspace 320, 390 px với fixture QA. Từ frontend chạy `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check`.
+- Đối chiếu diff, số dòng, review và CI đúng SHA. Sau khi chốt ứng viên, kiểm billing trước và sau, khớp SHA, mã nháp, trace, bản được chọn và PDF. Báo tách lỗi dịch vụ với lỗi nội dung.
+
+## Bằng chứng
+
+- Trong lúc kiểm, `dev` nhận #722, #723 và #724. Đã kiểm lại trên `9610f9e90eac6fb0dca5943b339acf7c62280005`, gồm cách Writer báo lỗi của #723. Các tệp sửa không giao nhau. `main` vẫn ở `180612ad27`.
+- Cùng 59 phép thử trên hai nền khi chưa sửa có 32 trượt và 27 đạt. Với bản sửa, 59/59 đạt. Trong bài kiểm qua API, lần tự sửa từng giữ cảnh 1 và 2. Sau sửa, cảnh 1 được làm lại, còn cảnh 2 và 3 được giữ nguyên ngay cả khi mô hình trả về thay đổi ngoài phạm vi.
+- Đã phát lại các bản lưu với kiểm tra từng cảnh. Nhận đúng thao tác phát ở cả bốn bản, vẫn chặn khi thứ tự xin phép sai. Hai câu thoại lặp khi ghép chỉ còn một lần mỗi câu. Đây là kiểm ngoại tuyến, tách khỏi sáu lượt sinh mới.
+- Trên nền ban đầu, pytest có 5.781 lượt đạt. Một module lưu trữ dùng hợp đồng đã bỏ, bảy cảnh báo nối tiếp từ fixture Writer. Trên nền mới, 50 bộ frontend và 56 bài Chrome đều đạt, chia đều cho 320 px và 390 px. Ghi kết quả pytest toàn bộ nền mới, SHA và CI vào phiếu PR khi chốt.

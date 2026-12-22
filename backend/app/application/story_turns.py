@@ -53,6 +53,16 @@ def _outside(text, author):
 
 
 def _separate_response(turn, base, stops):
+    # The author's stop already assigns this hand signal. A proposed cue to
+    # start or keep time after the performance would reverse its meaning.
+    performer = re.search(r"\bsau khi ((ông|bà)(?: \w+){1,3}) đồng ý\.", base, re.I)
+    if (performer and re.match(re.escape(performer[1]) + r"\b", turn, re.I)
+            and any(normalized(stop) in normalized(base) and STOP_BUTTON.search(normalized(stop))
+                    and re.search(rf"theo dấu tay của {performer[2]}(?:[.,]| và |$)", stop, re.I) for stop in stops)
+            and not re.search(r"\bbắt nhịp\b", base, re.I)
+            and re.search(r"\b(?:ra (?:dấu|hiệu)|làm hiệu)\b[^.!?]*\b(?:bắt nhịp|bắt đầu)\b", turn, re.I)):
+        name = performer[1]
+        return f"{name[0].upper()}{name[1:]} ra hiệu dừng bằng tay."
     # A second description of the same gesture does not license a second take.
     if any(STOP_BUTTON.search(normalized(s)) for s in stops) and (button := STOP_BUTTON.search(turn)):
         lead = turn[:button.start()].rstrip()

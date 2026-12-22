@@ -371,7 +371,17 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             "\nKeep the participant's action from the Story Plan if compatible with the brief. "
             "Make simultaneous work visible. Show who steadies what as the other person works, "
             "before either places the finished object down. Show preparation before a joint test."
+            " Show an object's placement before the hand releases it. Keep any spoken exchange once."
         )
+        if any(re.search(r"\b(?:thu|ghi)(?: âm)? sau khi .+ đồng ý\b", rule, re.I)
+               for group in requirements.values() for rule in group):
+            instructions += (
+                "\nFor a recording, follow the author's order of request and device setup. Use separate "
+                "sentences naming who agrees, who presses record, and who performs. Show the purpose "
+                "of any required signal before the stop. Name the device, giver and recipient at handoff "
+                "and show who presses play if playback is requested."
+            )
+            version = "scene-suggestions-v5-recording"
         if (quote and language == "Vietnamese" and bounds[0] == bounds[1] > 1
                 and provider.metadata.provider == "gemini"):
             stops = action_cuts(locks, include_hands=True)

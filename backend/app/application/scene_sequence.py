@@ -14,7 +14,7 @@ NON_SUBJECT = re.compile(r"\b(?:của|cho|tay|gần|cạnh|nhìn|sau|trước|v�
 REPEAT = re.compile(r"\b(?:lại|lần nữa|thêm lần|thêm lượt|lần thứ)\b")
 
 
-def _actor_matcher(actor, cast):
+def actor_matcher(actor, cast):
     expected = normalized(actor)
     others = {normalized(name) for name in cast} - {expected}
     names = {expected}
@@ -169,7 +169,7 @@ def sequence_problem(order, scene, text, cast, transition="", *, first_place="",
         if link or any(kind == "action" for kind, _, _ in events):
             return violation("wrong_scene", f"Cảnh {scene}. Dành hành động {order.verb} {order.object} cho cảnh {order.scene}.")
         return
-    performs = _actor_matcher(order.actor, cast)
+    performs = actor_matcher(order.actor, cast)
     observed = []
     track = normalized(unquoted(text))
     preceding = following = ""
