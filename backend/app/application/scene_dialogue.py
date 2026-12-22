@@ -10,6 +10,8 @@ SCOPE = re.compile(rf"\bcảnh ({NUMBER})\b")
 QUIET = re.compile(r"\b(?:không thêm (?:lời )?thoại|chỉ (?:(?:có|dùng) )?(?:hành động|âm thanh|khoảng lặng)|giữ im lặng)\b")
 FAMILY = {"mẹ", "ba", "bố", "cha", "con"}
 PARENT = re.compile(r"\b(?:ba|bố|cha|mẹ)\b")
+# Only mask a complete count for voice checks. A separate "ba" can still be an address.
+COUNTED_THREE = re.compile(r"\bđếm (?:một hai |một, ?hai, ?)ba(?=$|[,.!?…]| (?:rồi|thì|nhé|nha|xong|là)\b)")
 SELF = re.compile(r"\b(?:để|phần|tới lượt) (ba|bố|cha|mẹ|con)\b")
 REPLY = re.compile(
     r"^(?:(?:ừ|ừm|ờ|vâng|được|dạ|đúng rồi|nhất trí)(?:[,.!… ]|$)|"
@@ -74,7 +76,7 @@ def agreement_before_moving(texts, position, actions, available):
 def wrong_voice(text, voice, address):
     if voice not in FAMILY or address not in FAMILY:
         return False
-    words = normalized(text)
+    words = COUNTED_THREE.sub("đếm 3", normalized(text))
     if any(w not in (voice, address) for w in PARENT.findall(words.replace("đến ba", "").replace("đếm ba", ""))):
         return True
     if re.search(r"\b(?:em|anh|tôi|mình tôi|tao|tớ|cháu)\b", words):
