@@ -1,0 +1,9 @@
+## Giữ điểm dừng của người và chỉ nói mỗi câu một lần
+
+Closes #725
+Refs #729, #745
+
+- Nhánh `fix/distinguish-prop-motion-from-hand-stop` vào `dev`, [kế hoạch](https://github.com/thomasMinh1995/firstframe-ai/blob/fix/distinguish-prop-motion-from-hand-stop/docs/plans/distinguish-prop-motion-from-hand-stop/plan.md).
+- Giữ hai lần kéo theo nguồn. Chỉ kết cảnh ở hành động dừng của nhân vật. Kiểm cả dàn cảnh và Writer.
+- Đối chiếu cùng đầu vào, chạy kiểm hồi quy, toàn bộ backend, frontend và Chrome hai khổ mobile trong checkout Git với SQLite tạm.
+- Tách lượt thỏa thuận kể bằng “rằng” khỏi động tác của đúng người để không in lời hai lần. Phát lại bản cũ song song với kiểm mới.
