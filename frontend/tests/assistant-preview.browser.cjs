@@ -115,6 +115,12 @@ async function scenario(browser,width,mode,scoped=false) {
     if (!fallback) {
       await preview.waitFor({timeout:5000}).catch(()=>assert.fail("Missing readable blocks while provider is held"));
       assert.equal(await page.getByRole("region",{name:"Bản đang tạo · Chưa lưu"}).count(),1);
+      if (mode==="split") {
+        assert.deepEqual(await preview.locator(".script-copy").allTextContents(),[action]);
+        await page.waitForFunction(()=>Number.isFinite(window.__ffStreamMetrics.at(-1)?.readable));
+        await release();
+      }
+      await preview.locator(".script-copy").nth(scoped?0:1).waitFor({timeout:5000});
       assert.deepEqual(await preview.locator(".script-copy").allTextContents(),scoped?[line]:[action,line]);
       assert.equal(await preview.locator(".script-speaker").textContent(),"MẸ");
       assert(await preview.evaluate(n=>n.scrollWidth<=n.clientWidth && document.documentElement.scrollWidth<=innerWidth));
@@ -182,7 +188,7 @@ async function scenario(browser,width,mode,scoped=false) {
       await page.waitForFunction(id=>document.querySelector("#project-picker")?.value===id,other.id);
     }
     if (["project","stop","disconnect"].includes(mode)) assert.equal(await preview.count(),0);
-    await release();
+    if (mode==="split") await arm("finish"); else await release();
     if (mode==="revoke") {
       await preview.waitFor({state:"detached"});
       assert.equal((await req(root)).screenplay_proposals.at(-1).status,"pending");
@@ -287,6 +293,7 @@ async function scenario(browser,width,mode,scoped=false) {
       await scenario(browser,w,"ok",true);
       await scenario(browser,w,"ok");
     }
+    await scenario(browser,320,"split");
     await scenario(browser,320,"preview-only");
     await scenario(browser,1280,"source",true);
     for (const mode of ["v1","away","error","revoke","disconnect","stop","project","legacy","stale"])

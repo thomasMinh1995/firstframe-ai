@@ -59,8 +59,17 @@ def synchronous(request):
 def stream(request):
     result = response(request)
     head, end, tail = result.output.model_dump_json().rpartition("]")
-    yield ContentDelta(head)
-    pause()
+    if state["preview_mode"] == "split":
+        start, first, rest = head.partition(result.output.scene.blocks[0].model_dump_json())
+        assert first
+        yield ContentDelta(start + first)
+        pause()
+        yield ContentDelta(rest)
+        if not finish.wait(30):
+            raise ProviderTimeoutError("Waiting after second block")
+    else:
+        yield ContentDelta(head)
+        pause()
     if state["preview_mode"] == "revoke":
         yield ContentDelta("!")
         if not finish.wait(30):
