@@ -25,6 +25,7 @@ RECEIPT = "Bà Hà nhận chiếc máy nghe nhạc từ tay con gái."
 HANDS = "Lan đưa máy nghe nhạc ra phía trước và trao nó vào hai bàn tay chai sạn của bà Hà."
 REACH = "Lan cầm máy nghe nhạc lên từ mặt bàn gỗ và đưa về phía bà Hà."
 ACCEPT = "Bà Hà nhận lấy máy nghe nhạc từ tay Lan với đôi bàn tay lạnh."
+TAP = "Bà Hà chạm ngón tay vào màn hình máy nghe nhạc để phát lại."
 OFFER = "Lan nhìn bà Tâm và nói, Mẹ nhấc cùng con nhé."
 
 
@@ -34,11 +35,11 @@ def playback(action, first="Lan ngồi.", cast="Lan, Bà Hà", **kwargs):
 
 @pytest.mark.parametrize("press", [
     "Ngón cái của bà Hà chủ động nhấn vào biểu tượng phát lại.", "Ngón tay run run của bà Hà chạm nút phát.",
-    PRESS, BY_TOUCH, "Bà chạm ngón tay trỏ lên nút nghe.", "Bà Hà tự nhấn nút phát.", "Bà Hà nhấn chọn mục phát lại.",
+    TAP, PRESS, BY_TOUCH, "Bà chạm ngón tay trỏ lên nút nghe.", "Bà Hà tự nhấn nút phát.", "Bà Hà nhấn chọn mục phát lại.",
     "Bà Hà tự chọn nghe bản nhạc bằng cách chạm ngón tay vào nút phát lại.",
 ])
 @pytest.mark.parametrize("give", [
-    GIVE, f"{REACH} {ACCEPT}", f"{HANDS} {RECEIPT}", f"{OFFER_DEVICE} {RECEIPT}",
+    GIVE, "Lan cầm máy nghe nhạc lên và đưa máy nghe nhạc cho mẹ.", f"{REACH} {ACCEPT}", f"{HANDS} {RECEIPT}", f"{OFFER_DEVICE} {RECEIPT}",
     "Lan cầm chiếc máy nghe nhạc từ trên bàn lên và đưa cho bà Hà.",
     f"{OFFER_DEVICE} Bà Hà nhận máy nghe nhạc bằng cả hai tay.",
     "Lan giơ máy nghe nhạc về phía trước. Bà Hà đưa tay ra nhận lấy chiếc máy nghe nhạc.",
@@ -59,6 +60,10 @@ def test_listener_may_use_a_finger_after_receiving_the_device(give, press):
     f"{OFFER_DEVICE} Bà Hà chưa nhận máy nghe nhạc. {PRESS}", f"{OFFER_DEVICE} {RECEIPT} Lan bấm nút phát.",
     f"Lan cầm hộp đưa về phía bà Hà. {RECEIPT} {PRESS}", f"{OFFER_DEVICE} {RECEIPT} {GIVE} {PRESS}",
     f"{GIVE} {BY_TOUCH} {BY_TOUCH}", f"{GIVE} {BY_TOUCH} {PRESS}", f"{BY_TOUCH} {GIVE} {PRESS}",
+    f"{GIVE} {TAP} Bà Hà ngồi.", f"{GIVE} {TAP} {PRESS}", f"{GIVE} {TAP} {TAP}",
+    f"{TAP} {GIVE} {TAP}", f"{GIVE} {TAP.replace('Bà Hà', 'Lan')}",
+    f"{GIVE} {TAP.replace('máy nghe nhạc', 'máy ảnh')}", f"{GIVE} {TAP.replace('chạm', 'định chạm')}",
+    f"{GIVE} {TAP.replace(' để phát lại', '')}", f"{GIVE} {TAP.replace(' để phát lại', ' để chuẩn bị phát lại')}",
     PRESS + " " + GIVE, GIVE + " Lan nhấn nút phát.", GIVE + " Bà Hà định tự bấm nút phát.",
     GIVE + " Bà Hà cầm máy rồi Lan đỡ tay và bấm nút phát.",
     GIVE + " Bà Hà mở máy và Lan nhận lại rồi bấm nút phát.",
@@ -72,6 +77,10 @@ def test_listener_may_use_a_finger_after_receiving_the_device(give, press):
 ])
 def test_evidence_cannot_be_borrowed_from_a_different_person_or_object(action):
     assert playback(action)
+
+
+def test_tap_alone_cannot_replace_the_last_sound():
+    assert outline_cut_problem(LISTEN, [scene("Lan ngồi.", "Lan, Bà Hà"), scene(f"{GIVE} {TAP}", "Lan, Bà Hà")])
 
 
 def test_ambiguous_title_is_not_an_actor():
@@ -181,7 +190,7 @@ def test_the_gesture_has_to_signal_the_stop(signal, ok, sound, rule):
     assert (outline_cut_problem(ctx, rows) is None) is ok
 
 
-@pytest.mark.parametrize("cue", ["gõ nhẹ lên bàn để ra hiệu cho Lan bắt nhịp.", "đưa tay chạm mép màn hình."])
+@pytest.mark.parametrize("cue", ["gõ nhẹ lên bàn để ra hiệu cho Lan bắt nhịp.", "đưa tay chạm mép màn hình.", "chạm vào góc điện thoại."])
 def test_a_generated_turn_cannot_change_the_authors_signal_at_the_plan_stage(project_client, monkeypatch, cue):
     client, provider = project_client
     instrument(provider, monkeypatch, "Ông Hải " + cue)
@@ -194,15 +203,16 @@ def test_a_generated_turn_cannot_change_the_authors_signal_at_the_plan_stage(pro
 
 
 @pytest.mark.parametrize("answer", ["Được rồi con.", "Con nâng đi."])
-def test_an_exchange_embedded_in_actions_is_delivered_once_in_order(answer):
-    p, outline = setup_scene(OFFER, "Bà Tâm gật đầu và đáp, " + answer, MOVE)
+@pytest.mark.parametrize("look", ["nhìn", "quay sang nhìn"])
+def test_an_exchange_embedded_in_actions_is_delivered_once_in_order(answer, look):
+    p, outline = setup_scene(OFFER.replace("nhìn", look), "Bà Tâm gật đầu và đáp, " + answer, MOVE)
     assert not outline_cut_problem(outline.source.context, outline.scenes)
     lines = [(1, "Lan", "Mẹ nhấc cùng con nhé."), (1, "Bà Tâm", answer)]
     blocks, _, request = deliver(p, lines, [""] * 5)
     assert "dialogue" not in request.response_model.model_fields
     assert spoken(blocks) == [line[1:] for line in lines]
     assert [b.text for b in blocks] == [
-        LEAD, "Lan nhìn bà Tâm.", lines[0][2], "Bà Tâm gật đầu.", lines[1][2], MOVE, CUT]
+        LEAD, f"Lan {look} bà Tâm.", lines[0][2], "Bà Tâm gật đầu.", lines[1][2], MOVE, CUT]
 
 
 @pytest.mark.parametrize("text", ["Lan nói, mẹ đã về.", "Lan định nói, Mẹ nhấc cùng con nhé.",

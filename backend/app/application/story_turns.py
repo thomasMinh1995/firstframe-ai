@@ -58,8 +58,9 @@ def _separate_response(turn, base, stops):
     if (performer and re.match(re.escape(performer[1]) + r"\b", turn, re.I)
             and any(normalized(stop) in normalized(base) and STOP_BUTTON.search(normalized(stop))
                     and re.search(rf"theo dấu tay của {performer[2]}(?:[.,]| và |$)", stop, re.I) for stop in stops)
-            and not re.search(r"\b(?:bắt nhịp|chạm[^.!?]*màn hình)\b", base, re.I)
+            and not re.search(r"\b(?:bắt nhịp|chạm[^.!?]*(?:màn hình|điện thoại))\b", base, re.I)
             and re.search(r"\b(?:(?:ra (?:dấu|hiệu)|làm hiệu)\b[^.!?]*\b(?:bắt nhịp|bắt đầu)"
+                          rf"|^{re.escape(performer[1])} chạm (?:vào )?(?:góc |mép )?điện thoại(?=[.]|$)"
                           r"|(?:đưa |giơ )?(?:bàn )?tay chạm\b[^.!?]*\bmàn hình)\b", turn, re.I)):
         name = performer[1]
         return f"{name[0].upper()}{name[1:]} ra hiệu dừng bằng tay."

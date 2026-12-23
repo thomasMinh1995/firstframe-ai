@@ -232,7 +232,7 @@ def _reported_permission(action, cast):
 
 def _faces(lead, speaker, listener):
     return re.fullmatch(
-        rf"{re.escape(speaker)} (?:ngước nhìn|nhìn(?: lên| sang)?|quay sang) {re.escape(listener)}", lead, re.I)
+        rf"{re.escape(speaker)} (?:ngước nhìn|nhìn(?: lên| sang)?|quay sang(?: nhìn)?) {re.escape(listener)}", lead, re.I)
 
 
 def direct_permission(action, cast):

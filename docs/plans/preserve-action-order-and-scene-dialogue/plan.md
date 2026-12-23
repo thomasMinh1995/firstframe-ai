@@ -12,3 +12,6 @@
 Tại nền `ad101f8`, tách phần nhấc, đặt, buông cùng toàn bộ kiểm thử của phần này sang `fix/require-actions-before-claims-and-scene-cuts` để kiểm cả tên người nhận và điểm dừng bị lặp. Giữ riêng nhánh này cho chủ thể, thứ tự, hỗ trợ lẫn nhau và ghép lời. Kiểm lại từ nền và ghép độc lập cho sáu brief. Không sửa mốc chấm hoặc dữ liệu lượt cũ.
 
 Lượt 10 cũng cho thấy lời nhờ có chủ ngữ rõ tên ngay trước động tác nhìn người nhận. Tái hiện trên `dev` và `c19e7e6`. Bổ sung kiểm câu cùng chủ ngữ và câu dùng đại từ ngay sau tên. Giữ chặn khi nhầm người, thiếu vai, khác việc, chưa thực hiện, mở ứng dụng trước hoặc đồng ý sớm. Chi phí dự kiến cả PR dưới 490 dòng.
+
+### Sau lượt 11 · #729
+Giữ nhánh và base `dev` ở `ad101f8`, bổ sung 20–33 dòng từ `de8118b`. Chạy `python -B -m pytest -q tests/test_action_order_and_scene_dialogue.py` trên cả hai nền. Cần tái hiện lỗi gán lời sau cử chỉ quay nhìn, thao tác chạm để phát có âm thanh xác nhận và cử chỉ chạm thay dấu tay. Giữ đúng giọng và động tác một lần, không nhận nhầm người, thao tác dự định, thiếu kết quả hoặc lặp. Kiểm lại CI, phát lại cùng đầu vào và sinh sáu dàn cảnh độc lập sau khi kiểm nhánh.
