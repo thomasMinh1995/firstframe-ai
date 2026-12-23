@@ -25,7 +25,6 @@ RECEIPT = "Bà Hà nhận chiếc máy nghe nhạc từ tay con gái."
 HANDS = "Lan đưa máy nghe nhạc ra phía trước và trao nó vào hai bàn tay chai sạn của bà Hà."
 REACH = "Lan cầm máy nghe nhạc lên từ mặt bàn gỗ và đưa về phía bà Hà."
 ACCEPT = "Bà Hà nhận lấy máy nghe nhạc từ tay Lan với đôi bàn tay lạnh."
-AGAIN = "Lan đặt khay trà trước mẹ. Lan nâng khay trà."
 OFFER = "Lan nhìn bà Tâm và nói, Mẹ nhấc cùng con nhé."
 
 
@@ -179,22 +178,6 @@ def test_a_generated_turn_cannot_change_the_authors_signal_at_the_plan_stage(pro
     assert middle.index("đánh đàn") < middle.index("ra hiệu dừng") < middle.index("bấm dừng")
 
 
-@pytest.mark.parametrize("placement,ok", [
-    ("Lan đặt khay trà trước mặt mẹ.", True), ("Lan nhấc khay trà rồi đặt khay trà trước mẹ.", True),
-    ("Lan nhấc khay đầy trà rồi đưa về phía mẹ.", False), ("Lan nhấc khay đầy trà. Lan đặt cốc trước mẹ.", False),
-    ("Lan nhấc khay đầy trà. Lan đặt khay trà trước mẹ.", True), ("Lan nhấc khay bánh.", True),
-    ("Lan nhấc khay trà và", False), ("Lan nhấc khay trà.", False),
-    ("Lan nhấc khay trà. Bà Hà đặt khay trà trước mẹ.", False), ("Lan nhấc khay trà. Lan đặt khay trà trước bố.", False),
-    ("Lan nhấc khay trà. Lan định đặt khay trà trước mẹ.", False),
-    (AGAIN, False), (AGAIN + " Lan đặt nó xuống trước mẹ.", True),
-])
-def test_release_state_is_not_a_placement_after_a_lift(placement, ok):
-    cut = "Lan buông tay khỏi khay trà đã đặt trước mẹ."
-    ctx = source("Lan đưa khay trà về phía mẹ.", "Dừng khi " + cut)
-    row = scene(placement + " " + (cut[4:] if placement.endswith(" và") else cut), "Lan, Bà Hà")
-    assert (outline_cut_problem(ctx, [row]) is None) is ok
-
-
 @pytest.mark.parametrize("answer", ["Được rồi con.", "Con nâng đi."])
 def test_an_exchange_embedded_in_actions_is_delivered_once_in_order(answer):
     p, outline = setup_scene(OFFER, "Bà Tâm gật đầu và đáp, " + answer, MOVE)
@@ -221,14 +204,3 @@ def test_agree_who_counts_before_a_shared_lift(cue):
     assert not outline_cut_problem(outline.source.context, outline.scenes)
     blocks, _, _ = deliver(p, [], [""] * 6)
     assert spoken(blocks) == [("Lan", "Mẹ nhấc cùng con nhé."), ("Bà Tâm", f"Con {cue} đi để mẹ nâng cùng.")]
-
-
-@pytest.mark.parametrize("pair", ["Hai người đồng thời", "Lan và bà Tâm cùng", "Hai mẹ con cùng"])
-def test_a_stable_end_state_needs_a_placement_after_the_joint_lift(pair):
-    cut = "Kệ đã đứng vững trong phòng và hai người buông tay."
-    ctx = source("Hai người chuyển kệ.", "Dừng khi " + cut)
-    lift = f"{pair} nhấc bổng kệ lên"
-    for end in [".", " rồi đặt túi xuống.", " rồi định đặt xuống.", ". Họ nhấc túi lên rồi đặt xuống."]:
-        assert outline_cut_problem(ctx, [scene(f"{lift}{end} {cut}")])
-    for end in [". Họ đặt kệ xuống.", " rồi đặt xuống nền phòng.", " rồi mang vào đặt xuống nền phòng."]:
-        assert not outline_cut_problem(ctx, [scene(f"{lift}{end} {cut}")])

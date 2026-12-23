@@ -108,40 +108,6 @@ def performed_by(scene, actor, pattern):
     return sorted({at for name in subjects for at in events(scene.action, pattern, name, cast=names)})
 
 
-def missing_placement(scene, stop):
-    """A lifted object must come back to rest before the actor releases it."""
-    shared = re.match(r"([\w -]+?) (?:đã )?đứng vững\b.+ và (?:cả hai|hai người|họ) (?:cùng )?buông tay\b",
-                      normalized(stop))
-    if shared:
-        prop = OBJECT + re.escape(shared[1])
-        lift = rf"(?:nhấc|nâng) (?:bổng )?{prop}"
-        lifts = list(events(scene.action, lift))
-        if not lifts or any(at > lifts[-1] for at in events(scene.action, rf"(?:đặt|hạ) {prop}")):
-            return False
-        # A dropped object name refers to the final lift only within the same movement.
-        path = r"(?: lên|(?: \w+)? qua(?: (?!(?:và|rồi|để|nhưng)\b)\w+){1,6})?"
-        return lifts[-1] not in events(scene.action, lift + path + r" (?:rồi|và) (?:mang (?:vào|ra) )?(?:đặt|hạ) xuống")
-    release = re.fullmatch(rf"{ACTOR} (?:thả|buông) tay khỏi {OBJECT}([\w ]+?) (?:đã|vừa) đặt "
-                           r"trước (?:mặt )?([\w ]+)", normalized(stop))
-    if not release:
-        return False
-    actor, item, recipient = release.groups()
-    prop = OBJECT + re.escape(item).replace(r"\ ", "(?: đầy)? ", 1)
-    lifts = performed_by(scene, actor, rf"(?:nhấc|nâng) {prop}")
-    if not lifts:
-        return False
-    destination = rf"(?:xuống )?trước (?:mặt )?{re.escape(recipient)}"
-    places = performed_by(scene, actor, rf"(?:đặt|hạ) {prop} {destination}")
-    if places and places[-1] > lifts[-1]:
-        return False
-    # Resolve “nó” only in the same lift or immediately following sentence.
-    i, start = lifts[-1]
-    lines = sentences(normalized(scene.action))
-    link = rf"(?:[.] {re.escape(actor)}| (?:rồi|và))"
-    return not re.match(rf"(?:nhấc|nâng) {prop}{link} (?:đặt|hạ) nó {destination}\b",
-                        " ".join(lines[i:i + 2])[start:])
-
-
 def recording_cue(body, actor):
     # Only bind a one-time performance explicitly assigned to this person.
     who = rf"(?:{re.escape(actor)}|{re.escape(actor.split()[0])})"

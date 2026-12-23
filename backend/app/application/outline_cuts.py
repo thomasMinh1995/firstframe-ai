@@ -11,7 +11,7 @@ from app.application.prop_location import persistent_locations
 from app.application.review_opposition import contains, normalized
 from app.application.scene_evidence import (
     HAND_USE, STOP, attempted_movement, author_observation, dependency_problem, opening_request, pull_count,
-    missing_placement, pushes_instead, repeated_entry, shared_pull, solo_to_joint, zipper_pull_problem,
+    pushes_instead, repeated_entry, shared_pull, solo_to_joint, zipper_pull_problem,
 )
 from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
 from app.application.scene_sequence import outline_sequence_problem
@@ -520,9 +520,6 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None):
                     return f"Cảnh {index}. {instruction}"
                 if hand_stop_problem(actions, stop, cue, scene, texts):
                     return f"Cảnh {index}. Hãy giữ đúng người, số lần thao tác và kết cảnh ngay khi {stop}."
-                if missing_placement(scene, stop):
-                    return (f"Cảnh {index}. Sau khi nhấc, viết rõ người đặt vật xuống đúng chỗ "
-                            f"thành một hành động trước khi buông tay. Giữ mốc cuối ‘{stop}’.")
     for index, (left, right) in enumerate(zip(scenes, scenes[1:]), 1):
         if transitions and target in (None, index):
             if who := repeated_entry(transitions.get(left.id, ""), right):
