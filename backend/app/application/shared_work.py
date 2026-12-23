@@ -69,7 +69,8 @@ def _same_work(description, work, base):
 def _placed(line):
     match = PLACEMENT.search(line)
     if match and not line[match.end():].strip(" ."):
-        prop = OBJECT_CLASSIFIER.sub("", normalized(match[1])).removesuffix(" ngay ngắn").removesuffix(" đã sửa")
+        description = normalized(match[1]).removesuffix(" nằm ngay ngắn").removesuffix(" ngay ngắn")
+        prop = OBJECT_CLASSIFIER.sub("", description).removesuffix(" đã sửa")
         return prop, normalized(match[2]).removeprefix("mặt ")
 
 
@@ -174,20 +175,24 @@ def _continued_grip(turn, work, last, author, earlier):
     if not grip or not match:
         return None
     item = normalized(grip["part"]).split()[-1]
-    prior = _placed(last)
     held = {**grip.groupdict(), "hold": "giữ"}
-    helper = re.match(r"^([\w ]+) (?:đặt|hạ) ", last, re.I)
-    if not helper or not _helper(helper[1], work) or any(re.search(r"\bkhâu cúc\b", s, re.I) for s in earlier):
-        return False
-    if (not prior or prior[0] != item or item not in ("áo", "quần", "váy")
-            or (match[1] and normalized(match[1]) != item)
-            or not work.strip() or UNCERTAIN.search(work) or normalized(work).split()[0] not in ROLES
-            or len(re.findall(r"\b(?<!kim )khâu\b", work, re.I)) != 1
-            or not re.search(rf"\bkhâu (?:lại )?(?:chiếc )?cúc(?: {item})?(?: lại)?\.?$", work, re.I)
-            or _incompatible_time(grip, author) or _contact_forbidden(grip, author)
-            or _contact_forbidden(held, author)):
+    if ((match[1] and normalized(match[1]) != item)
+            or not _single_stitch(grip, work, last, author, earlier) or _contact_forbidden(held, author)):
         return False
     return grip
+
+
+def _single_stitch(grip, work, last, author, earlier):
+    item = normalized(grip["part"]).split()[-1]
+    prior = _placed(last)
+    helper = re.match(r"^([\w ]+) (?:đặt|hạ) ", last, re.I)
+    if not helper or not _only_helper(helper[1], work) or not prior or prior[0] != item:
+        return False
+    return (item in ("áo", "quần", "váy") and not UNCERTAIN.search(work)
+            and normalized(work).split()[0] in ROLES
+            and len(re.findall(r"\b(?<!kim )khâu\b", " ".join([*earlier, work]), re.I)) == 1
+            and re.search(rf"\bkhâu (?:lại )?(?:chiếc )?cúc(?: {item})?(?: lại)?\.?$", work, re.I)
+            and not _incompatible_time(grip, author) and not _contact_forbidden(grip, author))
 
 
 def _introduced(opening, noun):
@@ -205,6 +210,23 @@ def _only_helper(name, work):
     people = {normalized(m[0]) for m in re.finditer(rf"\b{re.escape(title)} \w+", work, re.I)
               if m[0].split()[-1].istitle()}
     return len(people) <= 1 and _helper(name, work)
+
+
+def _partner_grip(turn, work, last, opening, author, earlier):
+    """The partner in 'cùng mẹ' is not the object held, nor a new action after placement."""
+    pair = re.fullmatch(rf"(.+) cùng ({_PARENT})", turn.rstrip("."), re.I)
+    if not pair or not (grip := GRIP.fullmatch(pair[1])):
+        return None
+    name = grip["name"]
+    role = re.match(rf"^({_PARENT}) {re.escape(name)} là (?:bà|ông) \w+ ", work, re.I)
+    part = normalized(grip["part"])
+    if (not role or not _same_parent(pair[2], role[1]) or not _recipient(name, opening)
+            or not contains(opening, part) or len(_introduced(opening, part.split()[-1])) != 1
+            or re.search(r"\b(?:để|nhìn|xem|bảo|nhờ|hướng dẫn|dạy|chờ)\b", work, re.I)
+            or not _single_stitch(grip, work, last, author, earlier)
+            or _contact_forbidden(grip, author, qualifier=f"cùng {normalized(pair[2])}")):
+        return ""
+    return pair[1]
 
 
 def _named_grip(turn, work, last, opening, author):
@@ -278,6 +300,10 @@ def concurrent_response(lines, turn, opening, author):
     if len(lines) < 2 or len(sentences(turn)) != 1:
         return None
     work, last = lines[-2:]
+    if (hold := _partner_grip(turn, work, last, opening, author, lines[:-2])) is not None:
+        if not hold:
+            return ""
+        return " ".join([*lines[:-2], work.rstrip(".") + " trong lúc " + hold + ".", last])
     if (grip := _continued_grip(turn, work, last, author, lines[:-2])) is not None:
         if (not grip or not _recipient(grip["name"], opening)
                 or not contains(opening, normalized(grip["part"])) or not contains(opening, "cúc")):
@@ -380,10 +406,15 @@ def carry_support(scene, middle, ending, author, *, previous=None):
     staged = scene.action
     if ending and staged.endswith((ending + "”.", ending + '".')):
         staged = staged.rsplit(ending, 1)[0]
-    if (not recipient or contains(staged, normalized(recipient))
-            or re.search(r"\b(?:cậu|anh|cô|con|em|hai người|cả hai|cùng nhau)\b", staged, re.I)):
+    if not recipient:
         return
     partner = next(n for n in names if n != recipient)
+    # A single location reference is not a response. Keep the entire sentence in the outline.
+    seated = rf"(?:^|(?<=\. )){re.escape(partner)} ngồi(?: xuống| trên)? (?:chiếc )?ghế(?: bên bàn(?: ăn)?)? cạnh "
+    staged = re.sub(rf"({seated}){re.escape(recipient)}(?=\.)", r"\1", staged, count=1, flags=re.I)
+    if (contains(staged, normalized(recipient))
+            or re.search(r"\b(?:cậu|anh|cô|con|em|hai người|cả hai|cùng nhau)\b", staged, re.I)):
+        return
     if not _helper(partner, work):
         return
     roles = [partner]
@@ -410,7 +441,11 @@ def carry_support(scene, middle, ending, author, *, previous=None):
         beats.pop(i - 1)
         i -= 1
         placements = placements[1:]
-    if not act.fullmatch(beats[i]) or len(placements) != 1 or placements[0][0] <= i:
+    with_thread = (rf"{subject} (?:cầm|nhấc) (?:chiếc )?{garment}(?: sơ mi)? lên rồi dùng kim chỉ "
+                   rf"khâu (?:lại )?(?:chiếc )?cúc(?: {garment})?(?: đang lỏng)?\.")
+    if not act.fullmatch(beats[i]) and not re.fullmatch(with_thread, beats[i], re.I):
+        return
+    if len(placements) != 1 or placements[0][0] <= i:
         return
     item = placements[0][1]
     same_table = placement[1] == "bàn" and item == (placement[0], "bàn ăn")
