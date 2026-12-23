@@ -103,6 +103,9 @@ class WorkspaceProvider(FakeProvider):
         return result
 
 
+from app.application import writing_profile
+
+release_candidates = writing_profile.CANDIDATES
 provider = WorkspaceProvider()
 review_provider = ReviewProvider()
 screenplay_reviews.get_review_provider = lambda: review_provider
@@ -181,6 +184,8 @@ async def control(values: dict):
         from app.application.writing_profile import DIGESTS
 
         provider.moment = provider.local_ollama = values["moment"]
+        # This fixture explicitly exercises PR13's short contract alongside the full one.
+        writing_profile.CANDIDATES = {} if provider.moment else release_candidates
         provider.metadata = ProviderMetadata("ollama", "qwen2.5:3b") if provider.moment else FakeProvider.metadata
         provider.local_model_digest = lambda: DIGESTS[provider.metadata.model]
         for key in ("FIRSTFRAME_BILINGUAL_AI", "FIRSTFRAME_QWEN_WRITING_V2"):
