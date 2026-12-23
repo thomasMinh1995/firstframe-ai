@@ -29,6 +29,7 @@ NAMES = ["Beginning", "Middle", "Ending"]
 
 
 def setup(monkeypatch, p, *, model=SMALL, enabled=True, changes=None, timeout=False):
+    monkeypatch.setattr("app.application.writing_profile.CANDIDATES", {})  # isolated PR18 arm
     monkeypatch.setenv(PARENT, "true")
     monkeypatch.setenv(FLAG, str(enabled).lower())
     fixtures(monkeypatch, [p])

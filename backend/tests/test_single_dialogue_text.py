@@ -27,6 +27,7 @@ class Untrusted(BaseModel):
 
 def start(fixture, patch, *, text=SHORT, line=LINE, command=ASK, model=SMALL, on=True, multiple=False, en=False):
     client, p, before = setup_blocks(fixture, patch)
+    patch.setattr("app.application.writing_profile.CANDIDATES", {})  # isolated PR18 arm
     patch.setenv(PARENT, "true")
     patch.setenv(FLAG, str(on).lower())
     fixtures(patch, [p])
