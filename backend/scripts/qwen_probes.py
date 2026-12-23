@@ -167,7 +167,8 @@ def build(folder, task, key, version):
     provider = OllamaProvider(OllamaProviderConfig(SMALL))
     provider.local_model_digest = lambda: MODELS[SMALL]
     provider.request_structured = capture
-    with patch.dict(os.environ, FIRSTFRAME_BILINGUAL_AI="true", FIRSTFRAME_QWEN_WRITING_V2=str(version == "B").lower()):
+    with patch.object(workflow.writing_profile, "CANDIDATES", {}), patch.dict(
+            os.environ, FIRSTFRAME_BILINGUAL_AI="true", FIRSTFRAME_QWEN_WRITING_V2=str(version == "B").lower()):
         try:
             if task == "review":
                 critic(key, workflow.create_story_generation_service(provider))

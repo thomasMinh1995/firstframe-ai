@@ -420,7 +420,10 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
         data = json.loads(request.input_text)
         data["target_scene_seconds"] = scene_seconds
         request = replace(request, input_text=json.dumps(data, ensure_ascii=False, separators=(",", ":")))
-    single = bool(profile and scoped and proposal.dialogue_only and len(proposal.block_ids) == 1)
+    check_line = bool(profile and scoped and proposal.dialogue_only and len(proposal.block_ids) == 1)
+    single = check_line and not profile.candidate
+    if check_line and not single:
+        single_dialogue.checked_source(command, target, active)
     if single:
         request = single_dialogue.request(request, command, target, active)
     else:
@@ -430,6 +433,8 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
         if single and excerpts:
             excerpts = [{k: v for k, v in e.items() if k in {"quote", "speaker"}} for e in excerpts]
         request = _target_request(request, language, excerpts)
+    if profile and profile.candidate == "full-guided-scene" and not scoped and request.response_model is SceneWritingResult:
+        request = replace(request, instructions=request.instructions + "\n" + writing_profile.GUIDE)
     compacted = False
     size, budget = request_context_size(request, provider)
     original_bytes = size
@@ -491,7 +496,7 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
         parameters["target_scene_seconds"] = scene_seconds
     if profile:
         parameters["qwen_writing_rules"] = profile.rules_version
-    if single:
+    if check_line:
         parameters["dialogue_contract"] = single_dialogue.CONTRACT
     emit = None
     if offer_preview:
@@ -530,7 +535,7 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
                         raise ValueError("Invalid replacement text/speaker")
                 validate_writing_language([r.replacement.model_dump() for r in output.replacements], request.input_text)
                 ScriptScene.model_validate(scene.model_dump())
-                preview = command.model_copy(update={"parameters": parameters}) if single else proposal
+                preview = command.model_copy(update={"parameters": parameters}) if check_line else proposal
                 validate_preview(preview, scene)
                 if trial:
                     warning = _check_written(command, target, source, scene, language, position, evidence=intent)

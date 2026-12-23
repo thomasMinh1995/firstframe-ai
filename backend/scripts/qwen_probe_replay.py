@@ -39,7 +39,8 @@ def replay(row, output, v2):
 
     provider.request_structured = respond
     sample = next(s for s in probes.cases() if s["id"] == key)
-    with patch.dict(os.environ, FIRSTFRAME_BILINGUAL_AI="true", DATASET_RECORDING="off",
+    with patch.object(probes.workflow.writing_profile, "CANDIDATES", {}), patch.dict(
+            os.environ, FIRSTFRAME_BILINGUAL_AI="true", DATASET_RECORDING="off",
                     FIRSTFRAME_QWEN_WRITING_V2=str(v2).lower()), patch.object(
             probes.moment_plan, "choose", return_value=version == "C"):
         service = probes.workflow.create_story_generation_service(provider)

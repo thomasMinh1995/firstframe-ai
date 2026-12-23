@@ -44,7 +44,7 @@ Số trong bảng là số thứ tự kế hoạch, chưa phải số GitHub. T�
 | [16](pr-16-body.md) | Chỉ yêu cầu AI viết lại một câu thoại · `fix/single-dialogue-replacement` | 7, 11, 12 | +342 / −66 = 408 | Hệ thống sở hữu ID, người nói và bản gốc. Giữ đúng phạm vi đến khi lưu. |
 | [17](pr-17-body.md) | Cho tác giả biết phần cần kiểm và cách tiếp tục · `fix/writing-recovery-messages` | 9–16 | +348 / −60 = 408 | Đúng lý do ở đúng phiên bản, không mất nội dung, không tự nhận hoặc gửi lại. |
 | [18](pr-18-body.md) | Đo đối chứng trên từng nhiệm vụ · `feat/qwen-paired-probes` | 12–16 | +385 / −19 = 404 | Chạy cặp trên cùng đầu vào, tách tác dụng của model, cấu trúc và bộ kiểm. |
-| 19 | Kiểm toàn luồng, quay lui và khóa bản đo · `fix/qwen-writing-compatibility` | 17, 18 | +320 / −60 = 380 | Xác minh G1, API, ma trận, lịch sử, PDF, cấu hình và đóng băng hai ứng viên. |
+| [19](pr-19-body.md) | Kiểm toàn luồng, quay lui và khóa bản đo · `fix/qwen-writing-compatibility` | 17, 18 | +320 / −60 = 380 | Xác minh G1, API, ma trận, lịch sử, PDF, cấu hình và đóng băng hai ứng viên. |
 | 20 | Đánh giá G2, xác nhận và ghi quyết định · `docs/qwen-g2-results` | 19 | +451 / −10 = 461 | Công bố đủ lượt, chi phí, nguyên nhân và khuyến nghị riêng cho từng model. |
 
 **Theo dõi triển khai.** Nền PR 1 là [`9d33ef61c970ee7f20a895eef27e056898daa195`](https://github.com/thomasMinh1995/firstframe-ai/commit/9d33ef61c970ee7f20a895eef27e056898daa195). Giữ các PR phụ thuộc riêng và chỉ squash vào `dev` khi đủ review và CI trên SHA đã kiểm.

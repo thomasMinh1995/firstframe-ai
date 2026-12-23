@@ -7,6 +7,10 @@ from dataclasses import dataclass
 
 from app.runtime import profile
 
+# PR18 variants remain reproducible in the offline probe harness.
+CANDIDATES = {"qwen2.5:3b": "full", "qwen2.5:7b": "full-guided-scene"}
+GUIDE = ("Preserve each actor, object, quantity and action in order. Keep choices unresolved. "
+         "Retain names, terms, literal quotations and silence. Do not add another ending.")
 DIGESTS = {
     "qwen2.5:3b": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
     "qwen2.5:7b": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
@@ -23,7 +27,8 @@ class WritingProfile:
     version: str = "v2"
     contract_version: str = "v2"
     prompt_version: str = "v2"
-    rules_version: int = 11
+    rules_version: int = 12
+    candidate: str | None = None
 
 
 def fingerprint(data):
@@ -95,7 +100,9 @@ def select(providers, *, bilingual: bool) -> WritingProfile | None:
         screenplay_review.BlockCraftReview,
     )
     # The existing draft fingerprint already includes the on-disk prompt pack.
+    candidate = CANDIDATES.get(model)
     policy = {
+        "candidate": [candidate, GUIDE],
         "language": [[sorted(group) for group in generated_language.FUNCTIONS], generated_language.TERM.pattern],
         "moment": [moment_plan.GUIDE, moment_plan.EXCLUDE, moment_plan.PLACE, moment_plan.SINGLE],
         "empty_advice": revision_review.NO_EDIT,
@@ -115,6 +122,7 @@ def select(providers, *, bilingual: bool) -> WritingProfile | None:
     return WritingProfile(
         model=model,
         digest=digest,
+        candidate=candidate,
         variant="ollama-qwen2.5-3b" if model == "qwen2.5:3b" else None,
         schema_hash=fingerprint([schema.model_json_schema() for schema in schemas]),
         policy_hash=fingerprint(policy),
