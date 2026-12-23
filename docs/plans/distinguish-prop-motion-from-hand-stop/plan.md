@@ -1,38 +1,18 @@
-# Phân biệt vật bị kẹt với lúc nhân vật dừng tay
+# Đúng người, mỗi hành động và câu thoại chỉ xuất hiện một lần
 
-- Loại fix, nằm trong [#725](https://github.com/thomasMinh1995/firstframe-ai/issues/725). Nhánh `fix/distinguish-prop-motion-from-hand-stop`, base `dev` tại `0250f46e4fb3042d71d1608e776747454fca9392`. [Mẫu PR](pr-1-body.md). Dự toán 210–420 dòng thêm và xóa, gồm kiểm thử và kế hoạch.
-- Kiểm mới trên VM cho thấy bộ đếm hiểu đúng hai lần kéo nhưng lại lấy lần dừng của vật làm mốc dừng tay. Tách sửa lỗi này thành PR độc lập với #729 và #745. Dùng chung cách nhận hành động ở [bước kiểm trước Writer](../validate-outline-cuts-before-writer/plan.md) và khi viết. Giữ nguyên prompt, thứ tự, số lần thử và cảnh đã chốt.
+[PR #757](https://github.com/thomasMinh1995/firstframe-ai/pull/757) cho [#725](https://github.com/thomasMinh1995/firstframe-ai/issues/725), nhánh `fix/distinguish-prop-motion-from-hand-stop` vào `dev`, gốc `0250f46`. [Mẫu PR](pr-1-body.md). Dưới 500 dòng thêm và xóa gồm mã, kiểm thử và tài liệu.
 
-## Các bước và điều kiện đạt
+## Thứ tự xử lý
 
-1. Từ backend sạch chạy `python -B -m pytest -q tests/test_slider_and_hand_stop.py`. Tái hiện dàn cảnh bị bác nhầm khi bộ phận của khóa ngừng dịch chuyển trước khi người kéo thử tiếp. Bản thiếu điểm dừng của người phải trượt, cả khi chỉ có một nhân vật.
-2. Phân biệt chủ thể của hành động “dừng lại”. Chỉ bỏ qua khi chính bộ phận của khóa làm chủ ngữ. Vẫn chặn khi người dừng sớm, lặp, thiếu lượt kéo hoặc làm thêm sau mốc. Kiểm cả trường hợp cùng câu có hai chủ thể và chữ Unicode dạng tách dấu.
-3. Kiểm lại bằng cùng bộ test và phát lại hai bản cũ. Chạy pytest liên quan rồi toàn backend, `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` tại frontend và Chrome 320/390 px. Đối chiếu diff toàn PR, bình luận và CI ở đúng SHA.
-4. Thử ghép riêng trên VM staging. Chạy mới sáu brief theo [metric v1](../../evaluations/screenplay-quality-rubric-v1/README.md), giữ riêng hai ca kiểm cuối. So lời, thứ tự, điểm dừng, thời lượng, bản in và trace Langfuse. Không góp ý thủ công, giữ Gemini Developer tắt billing. Ghi kết quả phát lại riêng với lượt sinh mới.
+1. Khi con trượt kẹt giữa hai lần kéo, không tính vật đứng yên là lúc nhân vật dừng tay. Chặn thiếu lượt kéo, người dừng sớm, lặp mốc hoặc thêm việc sau mốc. Kiểm cả dàn cảnh và Writer.
+2. Giữ ánh nhìn và cử chỉ của người nói, lời nhờ và lời nhận đúng một lần trước khi cùng nhấc. Khi “nói rằng” hay “đáp lại rằng” không đủ căn cứ chuyển sang thoại, giữ lời kể, loại câu tùy chọn lặp nguyên ý đã nói. Giữ lời mới khác nội dung.
+3. Tách từ #729 kiểm lời đề nghị lấy dụng cụ người kia đã cầm. Đối chứng vật thứ hai, vật khác, sai vai, phủ định, đã trả, nhầm tên dụng cụ với động tác.
+4. Chấp nhận cúi người trước khi chính người đó đặt đúng vật, đúng trạng thái. Chỉ nối đại từ với vật vừa được nhấc trong cùng hành động. Vẫn đòi hỏi chuyển động trước trở ngại, không cho người khác làm thay.
+5. Bắt mốc chạm bị lặp dù vùng được nêu trước mặt đỡ. Ở cả hai lượt, chỉ biến động tác đặt thành đưa tới khi đúng vật, vùng và mặt đỡ. Giữ nguyên nếu mới dự định, sai bề mặt hay sai vùng.
 
-## Bổ sung khi phát hiện lặp trong bản in
+## Kiểm chứng
 
-Bản sinh mới còn lặp lời ở cảnh hai khi một nhân vật vừa cử động vừa nói. Dàn cảnh kể đúng một lượt bằng “nói rằng” và “đáp lại rằng”. Writer thêm hai câu rồi in nguyên lời lần nữa trong khối hành động. Vẫn ở #725, cùng chỗ phân loại hành động trong bộ dựng cảnh. Phần này làm việc độc lập với khả năng đọc lời sau dấu phẩy của #729.
-
-1. Thêm `tests/test_reported_exchange.py`. Chạy riêng trên dev, tái hiện lời lặp, đối chứng với câu tường thuật thuần, nhầm người, phủ định, việc đã làm, thiếu nửa lượt, trao đổi sau lúc nhấc và mốc cuối. Lưu lỗi trước khi sửa.
-2. Tách phần lời trực tiếp có đủ căn cứ khỏi hành động ở đúng vị trí của người nói. Giữ động tác nhìn, gật, thao tác sau trao đổi và mốc dừng. Dùng lại bước kiểm vai và thỏa thuận trước khi nhấc. Không suy diễn câu tường thuật thành lời hay âm thầm xóa hành động.
-3. Chạy lại hai tệp, các ca dàn cảnh và Writer, cả bộ kiểm và phát lại bản đã lưu. Trước khi chấm lời, so cả khối hành động với thoại trong PDF.
-
-### Kiểm tra khi lời kể chưa đủ căn cứ để chuyển thành thoại
-
-Đối chiếu luôn những từ đã được nói trong khối kể với thoại tùy chọn của Writer. Nếu trùng toàn câu chỉ giữ bản có trong nguồn, kể cả khi khác dấu kết câu. Kiểm riêng lời chưa nói, lời mới, chủ thể khác đứng sau dấu phẩy và mốc bị lặp trong một câu. Dùng lại hai tệp thử trên dev sạch.
-
-## Kiểm chứng lỗi với dữ liệu đã lưu
-
-- Dùng cả hai tệp trong một lượt `python -B -m pytest -q tests/test_slider_and_hand_stop.py tests/test_reported_exchange.py`. Ở `0250f46` có 33 bài trượt và 25 đạt. Bản sửa qua 58/58. Các biến thể trái vai sau dấu phẩy vẫn bị chặn. Khi không đủ căn cứ chuyển lời kể thành thoại, giữ nguyên lời kể và loại câu tùy chọn trùng cả nội dung, kể cả khi chỉ thêm tiểu từ cuối.
-- Trên hai dàn cảnh có vật kẹt, vẫn đếm hai lượt kéo. Trước sửa ghi nhận câu 3 và 6 là hai mốc dừng tay. Sau sửa chỉ nhận câu 6. Với cảnh phối hợp, phát lại giữ từng cử chỉ trước lời của người đó rồi mới nâng. Bản dựng dùng lại dữ liệu cũ, bỏ trường thoại mà hợp đồng mới không yêu cầu. Mỗi câu từ hai lần còn một và khối kết giữ nguyên.
-- Đối chiếu phần giao nhau với #729 và #745 bằng cây Git ghép riêng. Trong 120 cảnh cũ, thay đổi năm kết quả bác nhầm ở hai nhiệm vụ. Việc tách lời làm thay đổi hai khối thoại ở một cảnh khác. Chưa dùng phát lại làm điểm PDF. Chi tiết bản sinh mới, lệnh đã chạy và SHA lưu ở PR cùng hồ sơ nghiệm thu.
-
-## Lượt 6 và kiểm lại trên dev `9054eda0b997e7571e7bd723177ce665f7e52e10`
-
-[PR #757](https://github.com/thomasMinh1995/firstframe-ai/pull/757) ở `b10389c` qua 58 bài hồi quy, 924 bài liên quan và [CI](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/51255699403). Giữ giới hạn 499 dòng gồm cả kế hoạch. Bổ sung trong phạm vi phân biệt chủ thể trước điểm cắt và lời lặp của #725.
-
-1. Chuyển cả kiểm tra và mã loại lời đề nghị lấy đồ đã cầm từ #729 sang PR này để kiểm độc lập với các lượt thoại khác. Kiểm cả vật thứ hai, từ chỉ loại, vật khác, sai vai, câu phủ định và yêu cầu. Câu đề nghị chỉ bị loại khi người nhận vừa cầm đúng vật đó.
-2. Trước khi đề nghị viết lại, nhận diện cử chỉ cúi của đúng người rồi người đó đặt vật đúng trạng thái như tác giả chốt. Giữ cử chỉ trước điểm dừng. Không thay người, xóa hành động chen ngang hay phần sau mốc. Kiểm cả lần đầu và lần tự sửa. Với hành động dịch sau nhấc, chỉ nối đại từ với đúng vật trong cùng thao tác, giữ kiểm thứ tự dấu hiệu ánh sáng.
-3. Từ backend chạy `python -B -m pytest -q tests/test_slider_and_hand_stop.py tests/test_reported_exchange.py tests/test_action_before_stop.py` trên dev sạch, trên đầu PR rồi sau sửa. Phát lại cả dữ liệu gốc và đối chứng sai vai, sai thứ tự, thiếu mốc, lặp mốc, kể thêm sau điểm cắt. Chạy lại các bộ kiểm ở trên rồi mới nghiệm thu sáu ca mới trên VM. Không sửa dữ liệu chuẩn.
-4. Phát lại lượt 6 phát hiện một động tác đặt kết thúc trước mốc chạm khi vùng được nêu trước mặt đỡ. So cùng vật, cùng vùng và cùng mặt đỡ ở cả hai trật tự. Kiểm lần đầu và khi tự sửa chỉ còn một tiếp xúc ở cuối. Giữ nguyên nếu khác đồ vật, khác vị trí, mới dự tính hoặc câu chưa đủ căn cứ.
+- Ở `b10389c`, 58/58 bài hồi quy, 924 bài liên quan và [CI](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/51255699403) đã đạt. Dùng hai dàn cảnh cũ xác minh chỉ câu 6 dừng tay. Hai câu phối hợp từ hai lần còn một, không đổi khối cuối.
+- Ở `bd0d509`, 132 bài qua riêng. Ba bài gọi thẳng hàm thử lại vướng thay đổi tham số khi ghép #745. Chuyển các bài tiếp xúc sang API sinh dàn cảnh để kiểm đầu ra lẫn số lượt, không phụ thuộc chữ ký hàm nội bộ.
+- Từ backend chạy `python -B -m pytest -q tests/test_slider_and_hand_stop.py tests/test_reported_exchange.py tests/test_action_before_stop.py` trên dev `15ba4c222100032edd13d9cdccbb039bbe91e5b6`, PR riêng và bản ghép. Dùng SQLite tạm. Kiểm các nhóm liên quan, toàn bộ pytest, Chrome 320/390, frontend `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` và CI theo SHA.
+- Ghép riêng với #729 và #745. Phát lại dữ liệu cũ và các biến thể sai vai, sai thứ tự, lặp và vượt mốc. Tạo sáu dự án mới trên VM staging, không góp ý thủ công, Gemini không gắn billing. So [metric v1](../../evaluations/screenplay-quality-rubric-v1/README.md), Langfuse, thời lượng và văn bản ở từng bước tới PDF. Giữ dữ liệu từng ca ngoài Git.
