@@ -338,3 +338,32 @@ def test_instrument_can_open_other_objects():
     assert outline_cut_problem(source, scenes) is None
     scenes[1].action = "An đi vào. An dùng kẹp mở một hộp rồi ngồi."
     assert "Cảnh 2" in outline_cut_problem(source, scenes)
+
+
+@pytest.mark.parametrize("entry", [
+    "Bố bước vào, cầm dụng cụ bấm hai tấm vé giấy rồi ngồi xuống bên con khi màn ảnh sáng lên.",
+    "Ba đi vào, cầm kìm bấm hai tấm vé rồi ngồi xuống.",
+    "Ba tiến vào rồi cầm kìm bấm cả hai vé và ngồi.",
+    "Ba bước qua cửa, cầm máy dập hai vé rồi ngồi.",
+])
+def test_shared_entry_subject(entry):
+    assert outline_cut_problem(brief(), pair(second=WAIT + entry)) is None
+    assert "Cảnh 1" in outline_cut_problem(brief(), pair(first=entry))
+
+
+@pytest.mark.parametrize("bad", [
+    "Linh bước vào, cầm kìm bấm hai vé rồi ngồi.",
+    "Ba bước vào, Linh cầm kìm bấm hai vé. Ba ngồi.",
+    "Ba bước vào, cầm kìm bấm một vé rồi ngồi.",
+    "Ba bước vào. Cầm kìm bấm hai vé. Ba ngồi.",
+    "Ba bước vào, cầm kìm bấm vé và hai tấm vé rồi ngồi.",
+    "Ba bước vào, cầm kìm bấm hai tấm vé và một chiếc hộp rồi ngồi.",
+    "Ba bước vào, chưa cầm kìm bấm hai vé rồi ngồi.",
+    "Ba chưa bước vào, cầm kìm bấm hai vé rồi ngồi.",
+    "Ba bước vào, định cầm kìm bấm hai vé rồi ngồi.",
+    "Ba bước vào, ngồi rồi cầm kìm bấm hai vé.",
+    "Ba bước vào, nhìn Linh, cầm kìm bấm hai vé rồi ngồi.",
+    "Ba nói: “Ba bước vào, cầm kìm bấm hai vé rồi ngồi.”",
+])
+def test_shared_entry_subject_keeps_boundaries(bad):
+    assert "Cảnh 2" in outline_cut_problem(brief(), pair(second=WAIT + bad))
