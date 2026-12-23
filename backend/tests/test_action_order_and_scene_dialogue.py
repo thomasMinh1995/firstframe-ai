@@ -22,6 +22,7 @@ BY_TOUCH = "Bà Hà tự chọn nghe bản nhạc bằng cách chạm vào màn 
 PRESS = "Bà Hà tự dùng ngón tay cái chạm vào nút phát."
 OFFER_DEVICE = "Lan cầm máy nghe nhạc đưa về phía bà Hà."
 RECEIPT = "Bà Hà nhận chiếc máy nghe nhạc từ tay con gái."
+HANDS = "Lan đưa máy nghe nhạc ra phía trước và trao nó vào hai bàn tay chai sạn của bà Hà."
 REACH = "Lan cầm máy nghe nhạc lên từ mặt bàn gỗ và đưa về phía bà Hà."
 ACCEPT = "Bà Hà nhận lấy máy nghe nhạc từ tay Lan với đôi bàn tay lạnh."
 AGAIN = "Lan đặt khay trà trước mẹ. Lan nâng khay trà."
@@ -33,12 +34,13 @@ def playback(action, first="Lan ngồi.", cast="Lan, Bà Hà", **kwargs):
 
 
 @pytest.mark.parametrize("press", [
-    "Ngón cái của bà Hà chủ động nhấn vào biểu tượng phát lại.",
+    "Ngón cái của bà Hà chủ động nhấn vào biểu tượng phát lại.", "Ngón tay run run của bà Hà chạm nút phát.",
     PRESS, BY_TOUCH, "Bà chạm ngón tay trỏ lên nút nghe.", "Bà Hà tự nhấn nút phát.",
     "Bà Hà tự chọn nghe bản nhạc bằng cách chạm ngón tay vào nút phát lại.",
 ])
 @pytest.mark.parametrize("give", [
-    GIVE, f"{REACH} {ACCEPT}", "Lan cầm chiếc máy nghe nhạc từ trên bàn lên và đưa cho bà Hà.", f"{OFFER_DEVICE} {RECEIPT}",
+    GIVE, f"{REACH} {ACCEPT}", f"{HANDS} {RECEIPT}", f"{OFFER_DEVICE} {RECEIPT}",
+    "Lan cầm chiếc máy nghe nhạc từ trên bàn lên và đưa cho bà Hà.",
     f"{OFFER_DEVICE} Bà Hà nhận máy nghe nhạc bằng cả hai tay.",
     "Lan giơ máy nghe nhạc về phía trước. Bà Hà đưa tay ra nhận lấy chiếc máy nghe nhạc.",
 ])
@@ -47,6 +49,8 @@ def test_listener_may_use_a_finger_after_receiving_the_device(give, press):
 
 
 @pytest.mark.parametrize("action", [
+    f"{HANDS} {PRESS}", f"{HANDS} {RECEIPT} Ngón tay run run của Lan chạm nút phát.",
+    f"{HANDS.replace('bà Hà', 'bà Mai')} {RECEIPT} {PRESS}", f"{HANDS} {RECEIPT} {PRESS} {PRESS}",
     GIVE + " Ngón cái của bà Hồng nhấn nút phát.", GIVE + " Ngón tay của bà Hà nhấn nút phát hai lần.",
     GIVE + " Ngón cái của Lan nhấn nút phát.", GIVE + " Ngón cái của bà Hà chưa nhấn nút phát.",
     "Lan giơ máy nghe nhạc về phía trước. " + PRESS, "Lan giơ hộp về phía trước. " + RECEIPT + " " + PRESS,

@@ -618,21 +618,22 @@ def listening_problem(match, scenes, index, finding, target, transitions, requir
                  rf"cho {recipient}(?=$|[.,;!?]| (?:bằng|rồi|và|để|khi)\b)")
     transfers = performed_by(scene, giver, pass_item)
     # Reaching toward someone is not a handoff until they take the same device.
-    reach = rf"(?:{picked}(?:(?:rồi|và) )?đưa|(?:đưa|giơ) {item}) về phía (?:{recipient}|trước)(?=[.]|$)"
+    owner = rf"(?: (?:run run|gầy(?: guộc)?|chai sạn|nhăn nheo))? của {re.escape(actor)}"
+    hands = rf"ra phía trước và trao nó vào (?:đôi|hai) (?:bàn )?tay{owner}"
+    reach = (rf"(?:{picked}(?:(?:rồi|và) )?đưa|(?:đưa|giơ) {item}) "
+             rf"(?:về phía (?:{recipient}|trước)|{hands})(?=[.]|$)")
     offered = performed_by(scene, giver, reach)
-    if offered:
+    if len(offered) == 1:
         receipt = (rf"(?:đưa tay (?:ra )?)?nhận (?:lấy )?{item}(?: từ tay (?:con(?: gái| trai)?|{re.escape(giver)}))?"
                    rf"(?=[.]|$| (?:với|bằng) (?:đôi|(?:cả )?hai) (?:bàn )?tay\b)")
-        taken = performed_by(scene, actor, receipt)
-        transfers.extend(at for at in taken if len(offered) == 1 and at[0] == offered[0][0] + 1)
+        transfers.extend(at for at in performed_by(scene, actor, receipt) if at[0] == offered[0][0] + 1)
     played = performed_by(scene, actor, rf"(?:tự {ADVERB})?{PLAY}")
-    finger = rf"^(?:đầu )?ngón (?:tay(?: cái| trỏ)?|cái|trỏ) của {re.escape(actor)} "
+    finger = rf"^(?:đầu )?ngón (?:tay(?: cái| trỏ)?|cái|trỏ){owner} "
     played.extend(events(scene.action, finger + rf"(?:chủ động |tự )?{PRESS}"))
     if not played:
         choice = performed_by(scene, actor, r"(?:tự )?chọn nghe")
         taps = performed_by(scene, actor, TOUCH)
-        if choice:
-            played = [tap for tap in taps if tap > choice[0]]
+        played = [tap for tap in taps if choice and tap > choice[0]]
     if len(transfers) != 1 or not played or played[0] <= transfers[0] or played[0][0] >= len(sentences(scene.action)) - 1:
         return finding(f"Cần trao thiết bị rồi để {actor} tự phát trước âm thanh, không chỉ chuẩn bị.")
     line = normalized(sentences(scene.action)[played[0][0]])[played[0][1]:]
