@@ -123,8 +123,9 @@ def directs_lift(words, action, nod, address):
     cue = re.fullmatch(r"(mẹ|ba|bố|cha|con) (cứ )?(nhấc|nâng|bưng) đi[.!]?", words)
     if not cue or cue[1] != address or not (nod or cue[2]):
         return False
+    motion = r"(?:nhấc|nâng)" if cue[3] in {"nhấc", "nâng"} else cue[3]
     return bool(re.match(
-        rf"(?:cả hai|hai (?:người|mẹ con|ba con|bố con|cha con)|họ) (?:cùng )?{cue[3]}\b",
+        rf"(?:cả hai|hai (?:người|mẹ con|ba con|bố con|cha con)|họ) (?:cùng )?{motion}\b",
         normalized(action)))
 
 

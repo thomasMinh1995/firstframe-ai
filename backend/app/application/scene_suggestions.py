@@ -380,11 +380,11 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             instructions += (
                 "\nFor recording, stage each required action once in the author's order. Name who asks "
                 "for permission and who opens the recorder. Show those actions before setting the device "
-                "down if it must be ready then. Use separate sentences for consent, pressing Record, the "
-                "performance, any hand signal to stop, and pressing Stop. State what the signal means. "
+                "down if it must be ready then. Use separate sentences for consent, pressing the Record button, "
+                "the performance, any hand signal to stop, and pressing Stop. Name the button and signal's purpose. "
                 "At handoff name who gives the device to whom and who presses Play if required."
             )
-            version = "scene-suggestions-v6-recording"
+            version = "scene-suggestions-v7-recording"
         if (quote and language == "Vietnamese" and bounds[0] == bounds[1] > 1
                 and provider.metadata.provider == "gemini"):
             stops = action_cuts(locks, include_hands=True)

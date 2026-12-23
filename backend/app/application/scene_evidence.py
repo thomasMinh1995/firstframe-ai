@@ -125,7 +125,7 @@ def missing_placement(scene, stop):
     if not release:
         return False
     actor, item, recipient = release.groups()
-    prop = OBJECT + re.escape(item)
+    prop = OBJECT + re.escape(item).replace(r"\ ", "(?: đầy)? ", 1)
     lifts = performed_by(scene, actor, rf"(?:nhấc|nâng) {prop}")
     if not lifts:
         return False
@@ -611,6 +611,13 @@ def listening_problem(match, scenes, index, finding, target, transitions, requir
                  rf"(?:từ (?:trên )?bàn )?(?:lên )?(?:rồi|và) (?:đưa|trao)) "
                  rf"cho {recipient}(?=$|[.,;!?]| (?:bằng|rồi|và|để|khi)\b)")
     transfers = performed_by(scene, giver, pass_item)
+    # Reaching toward someone is not a handoff until they take the same device.
+    reach = rf"(?:cầm {item} đưa|đưa {item}) về phía {recipient}(?=[.]|$)"
+    offered = performed_by(scene, giver, reach)
+    if offered:
+        receipt = rf"nhận {item}(?: bằng (?:cả )?hai tay| từ tay (?:con(?: gái| trai)?|{re.escape(giver)}))?(?=[.]|$)"
+        taken = performed_by(scene, actor, receipt)
+        transfers.extend(at for at in taken if len(offered) == 1 and at[0] == offered[0][0] + 1)
     played = performed_by(scene, actor, rf"(?:tự {ADVERB})?{PLAY}")
     if not played:
         choice = performed_by(scene, actor, r"(?:tự )?chọn nghe")
