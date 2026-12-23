@@ -165,3 +165,39 @@ test("only opted-in assistant requests negotiate v2 and accept a v1 server witho
     else process.env.NEXT_PUBLIC_ASSISTANT_STREAM_V2=previous;
   }
 });
+
+test("Writer preview negotiates once, checks source blocks and retracts without ending the stream", async () => {
+  const source={...project,screenplay:{id:"a"}};
+  const input={request_id,target_scene_id:"s",instructions:"",scope:"blocks",block_ids:["b"]};
+  const target={...meta,operation:"screenplay-proposals",script_id:"a",scene_id:"s",scope:"blocks",capabilities:["preview","cancel"]};
+  const part={request_id,scene_id:"s",scope:"blocks",source_revision:4};
+  const block={kind:"dialogue",speaker:"MẸ",text:"Ngồi xuống ăn với mẹ đi. 🍃"};
+  const item={index:0,block_id:"b",block};
+  const event={...part,...item,type:"block_completed",sequence:1};
+  const drop={...part,type:"preview_invalidated",sequence:2};
+  const stop={request_id,type:"cancelled",sequence:3};
+  const seen=[];
+  const start=()=>stream(source,target.operation,()=>{},"en",input,undefined,false,{...v2,onPreview:e=>seen.push(e)});
+  const {calls}=send(lines([target,event,event,drop,stop]),true);
+  await assert.rejects(start,{name:"StreamCancelled"});
+  assert.deepEqual(seen,[item,null]);
+  assert.equal(calls[0][0].searchParams.get("preview"),"true");
+  for(const change of [{index:2},{block_id:"q"},{scene_id:undefined},{scope:"scene"},{source_revision:3},
+    {block:{...block,speaker:" "}},{block:{...block,text:"x".repeat(10001)}},{block:{...block,raw:"private"}}]){
+    seen.length=0;
+    send(lines([target,{...event,...change},drop,stop]));
+    await assert.rejects(start,{name:"StreamProtocolError"});
+    assert.deepEqual(seen,[]);
+  }
+  for(const frames of [[{...target,capabilities:[]},event],[target,event,{...event,index:1,sequence:2}],
+    [target,event,drop,{...event,sequence:3}],[target,event]]){
+    seen.length=0;
+    send(lines(frames));
+    await assert.rejects(start);
+    assert.deepEqual(seen,frames[0]===target?[item,null]:[]);
+  }
+  seen.length=0;
+  send(lines([step,result]));
+  assert.deepEqual(await start(),result.project);
+  assert.deepEqual(seen,[]);
+});
