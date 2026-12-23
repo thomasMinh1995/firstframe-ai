@@ -91,12 +91,23 @@ export function StreamPreview({source, heading}:{source:StreamPreviewSource; hea
   useLayoutEffect(() => {
     const node = viewport.current;
     if (!node) return;
-    const {follow, top} = source.reading;
-    // A wheel or keyboard scroll can reach the viewport before its scroll event.
-    if (attached.current === node && (!follow || node.scrollTop < top - 2)) return;
-    attached.current = node;
-    node.scrollTop = follow ? node.scrollHeight : top;
-    source.remember(node.scrollTop, follow);
+    const restore = () => {
+      const {follow, top} = source.reading;
+      // A wheel or keyboard scroll can reach the viewport before its scroll event.
+      if (attached.current === node && (!follow || node.scrollTop < top - 2)) return;
+      attached.current = node;
+      node.scrollTop = follow ? node.scrollHeight : top;
+      source.remember(node.scrollTop, follow);
+    };
+    if (node.clientHeight) return restore();
+    // ReviewPanel opens its dialog after mount. Do not overwrite the saved position with zero.
+    const observer = new ResizeObserver(() => {
+      if (!node.clientHeight || node !== viewport.current) return;
+      observer.disconnect();
+      restore();
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
   }, [items, source]);
   const restoreFocus = useCallback((panel:HTMLDivElement | null) => {
     if (!panel) return;
@@ -110,6 +121,7 @@ export function StreamPreview({source, heading}:{source:StreamPreviewSource; hea
     <div className="stream-preview-text" ref={viewport} role="region" aria-labelledby={id} tabIndex={0}
       onScroll={event => {
         const node = event.currentTarget;
+        if (!node.clientHeight || attached.current !== node) return;
         const atEnd = node.scrollHeight - node.clientHeight - node.scrollTop <= 2;
         if (atEnd !== source.reading.follow) setFollowing(atEnd);
         source.remember(node.scrollTop, atEnd);

@@ -14,8 +14,10 @@ Trên `15ba4c2221`, `stream-renderer.cjs` chỉ thấy tiến độ, thiếu câ
 
 `node tests/ui-language.browser.cjs` với bộ chọn bật và `--disabled` khi tắt, `node tests/writing-language.browser.cjs` cùng `node tests/streaming-acceptance.browser.cjs` đều đạt. Kiểm đủ 16 ca SI với fixture `streaming_acceptance_fixture.py`, không lọc. Dùng Chrome, provider giả và SQLite tạm, tắt dotenv. Bản QA phụ đổi cổng sang 3184/8184 do cổng mặc định bận. Đã thêm lại dữ liệu mẫu còn thiếu vào bản sao kiểm thử và bỏ dòng đếm trùng trước lượt xác nhận cuối.
 
+Khi tự review, đã tái hiện lỗi mở lại Trợ lý đưa vị trí đọc từ 83 px về 0. Chỉ khôi phục sau khi hộp thoại có kích thước. Kiểm hồi quy giữ đúng 127 px và kiểm với ReviewPanel giữ 83 px sau Escape, nhận thêm khối rồi mở lại bằng Enter ở cả ba kích thước.
+
 Đối chiếu `git diff --check origin/dev...HEAD` và `git diff --numstat origin/dev...HEAD` tại gốc.
 
-Quay lui bằng cách bỏ nguồn xem tạm. Giữ tiến độ và phương án đã lưu. Tổng 457 dòng thêm và xóa tính cả tài liệu.
+Quay lui bằng cách bỏ nguồn xem tạm. Giữ tiến độ và phương án đã lưu. Tổng 488 dòng thêm và xóa tính cả tài liệu.
 
 Closes #761

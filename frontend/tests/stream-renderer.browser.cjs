@@ -128,6 +128,23 @@ async function check(browser, script, css, width) {
     await area.evaluate(node=>{node.scrollTop=127; burst(1);paint()});
     assert.equal(await area.evaluate(n=>n.scrollTop),127);
     await follow.waitFor({state:"visible"});
+    // ReviewPanel mounts its children before opening the dialog. A hidden viewport measures zero.
+    await page.evaluate(()=>{
+      draw(false);
+      const view = document.querySelector("#root");
+      const dialog = document.createElement("dialog");
+      view.before(dialog);
+      dialog.append(view);
+      draw();
+      dialog.show();
+    });
+    await area.waitFor();
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.equal(await area.evaluate(n=>n.scrollTop),127,"reopening the assistant restores the paused position");
+    await page.evaluate(()=>{
+      const dialog=document.querySelector("dialog");
+      dialog.replaceWith(document.querySelector("#root"));
+    });
     await page.evaluate(()=>draw(true,"running","en"));
     assert.equal(await page.getByRole("region",{name:"In progress · Not saved"}).locator(".script-copy").count(),71);
     const translated = page.getByRole("region",{name:"In progress · Not saved"});
