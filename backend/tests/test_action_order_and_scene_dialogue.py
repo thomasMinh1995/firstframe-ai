@@ -25,6 +25,8 @@ RECEIPT = "Bà Hà nhận chiếc máy nghe nhạc từ tay con gái."
 HANDS = "Lan đưa máy nghe nhạc ra phía trước và trao nó vào hai bàn tay chai sạn của bà Hà."
 REACH = "Lan cầm máy nghe nhạc lên từ mặt bàn gỗ và đưa về phía bà Hà."
 ACCEPT = "Bà Hà nhận lấy máy nghe nhạc từ tay Lan với đôi bàn tay lạnh."
+HANDOFF = "Lan cầm máy nghe nhạc từ trên bàn lên và đưa máy nghe nhạc về phía bà Hà."
+TAKEN = "Bà Hà cầm lấy chiếc máy nghe nhạc từ tay Lan."
 TAP = "Bà Hà chạm ngón tay vào màn hình máy nghe nhạc để phát lại."
 OFFER = "Lan nhìn bà Tâm và nói, Mẹ nhấc cùng con nhé."
 
@@ -41,6 +43,7 @@ def playback(action, first="Lan ngồi.", cast="Lan, Bà Hà", **kwargs):
 @pytest.mark.parametrize("give", [
     GIVE, "Lan cầm máy nghe nhạc lên và đưa máy nghe nhạc cho mẹ.", f"{REACH} {ACCEPT}", f"{HANDS} {RECEIPT}", f"{OFFER_DEVICE} {RECEIPT}",
     "Lan cầm chiếc máy nghe nhạc từ trên bàn lên và đưa cho bà Hà.",
+    f"{HANDOFF} {TAKEN}", f"{HANDOFF} {RECEIPT}", f"{REACH} {TAKEN}",
     f"{OFFER_DEVICE} Bà Hà nhận máy nghe nhạc bằng cả hai tay.",
     "Lan giơ máy nghe nhạc về phía trước. Bà Hà đưa tay ra nhận lấy chiếc máy nghe nhạc.",
 ])
@@ -54,6 +57,9 @@ def test_listener_may_use_a_finger_after_receiving_the_device(give, press):
     GIVE + " Ngón cái của bà Hồng nhấn nút phát.", GIVE + " Ngón tay của bà Hà nhấn nút phát hai lần.",
     GIVE + " Ngón cái của Lan nhấn nút phát.", GIVE + " Ngón cái của bà Hà chưa nhấn nút phát.",
     "Lan giơ máy nghe nhạc về phía trước. " + PRESS, "Lan giơ hộp về phía trước. " + RECEIPT + " " + PRESS,
+    f"{HANDOFF} {PRESS}", f"{HANDOFF} {TAKEN} Lan nhấn nút phát.", f"{HANDOFF} {PRESS} {TAKEN}",
+    f"{REACH} Bà Hà cầm lấy hộp từ tay Lan. {PRESS}", f"{REACH} Bà Hà cầm lấy máy nghe nhạc từ tay An. {PRESS}",
+    f"{REACH} Bà Hà chưa cầm lấy máy nghe nhạc. {PRESS}", f"{REACH} Bà Mai cầm lấy máy nghe nhạc. {PRESS}",
     f"{REACH} {PRESS}", f"{REACH} Bà Hồng nhận lấy máy nghe nhạc. {PRESS}", f"{REACH} Bà Hà nhận lấy hộp. {PRESS}",
     f"{OFFER_DEVICE} {PRESS}", f"{OFFER_DEVICE} {PRESS} {RECEIPT}", f"{RECEIPT} {OFFER_DEVICE} {PRESS}",
     f"{OFFER_DEVICE} Bà Hà nhận hộp. {PRESS}", f"{OFFER_DEVICE} Bà Hồng nhận máy nghe nhạc. {PRESS}",
@@ -177,7 +183,12 @@ def test_retry_preserves_the_performance_and_playback_when_only_the_opening_is_o
 
 @pytest.mark.parametrize("signal,ok", [
     ("Ông Hải giơ tay ra hiệu dừng.", True), ("Ông Hải đưa tay lên làm dấu hiệu dừng lại.", True),
-    ("Ông Hải nhấc tay làm hiệu cho Lan ngừng thu.", True),
+    ("Ông Hải nhấc tay làm hiệu cho Lan ngừng thu.", True), ("Ông Hải giơ một bàn tay lên cao để ra hiệu dừng.", True),
+    ("Ông Hải giơ một tay ra hiệu dừng.", True), ("Ông Hải giơ một bàn tay ra hiệu chờ.", False),
+    ("Lan giơ một bàn tay ra hiệu dừng.", False), ("Ông Hải định giơ một tay ra hiệu dừng.", False),
+    ("Ông Hải giơ tay còn lại lên ra hiệu dừng.", True), ("Ông Hải giơ một tay, ra hiệu dừng.", True),
+    ("Ông Hải giơ bàn tay, Lan ra hiệu dừng.", False), ("Ông Hải giơ tay còn Lan ra hiệu dừng.", False),
+    ("Ông Hải giơ tay nhưng Lan ra hiệu dừng.", False), ("Ông Hải giơ tay chờ Lan ra hiệu dừng.", False),
     ("Ông Hải giơ tay ra hiệu bắt nhịp.", False), ("Ông Hải đưa tay làm dấu hiệu bắt nhịp.", False),
     ("Ông Hải giơ tay ra hiệu chưa dừng.", False), ("Ông Hải giơ tay ra hiệu cho Lan chưa dừng.", False),
     ("Ông Hải giơ tay ra hiệu cho Lan bấm dừng.", True), ("Ông Hải giơ tay và Lan ra hiệu dừng.", False),

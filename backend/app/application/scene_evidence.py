@@ -137,8 +137,11 @@ def recording_problem(scene, actor, body, start, finding):
     if "theo dấu tay" in body:
         signal = r"(?:ra (?:dấu|hiệu)|làm (?:dấu )?hiệu)"
         stop = r"(?:cho (?:(?!(?:chưa|không|đừng|khoan)\b)\w+ ){1,3})?(?:bấm )?(?:dừng|ngừng|kết thúc)"
-        gesture = (rf"(?:(?:giơ|nâng|đưa|nhấc|vẫy) (?:(?:bàn|dấu) )?tay\b"
-                   rf"(?:(?!\b(?:và|rồi|không|chưa)\b)[^.!?;])*?{signal} {stop}|"
+        hand = r"(?:(?:(?:một|hai) )?(?:bàn )?|dấu )tay\b(?: còn lại)?"
+        # Keep the signal in the same clause as the gesture, with the same subject.
+        boundary = r"và|rồi|nhưng|còn|đợi|chờ|bảo|nhờ|định|muốn|sẽ|sắp|không|chưa"
+        gesture = (rf"(?:(?:giơ|nâng|đưa|nhấc|vẫy) {hand}"
+                   rf"(?:(?!\b(?:{boundary})\b)[^.!?;,])*?(?:, (?:để )?)?{signal} {stop}|"
                    rf"{signal} (?:{stop} bằng tay|bằng tay {stop}))")
         signals = performed_by(scene, actor, gesture)
         if not signals or signals[0] <= acts[0]:
@@ -598,7 +601,8 @@ def listening_problem(match, scenes, index, finding, target, transitions, requir
              rf"(?:về phía (?:{recipient}|trước)|{hands})(?=[.]|$)")
     offered = performed_by(scene, giver, reach)
     if len(offered) == 1:
-        receipt = (rf"(?:đưa tay (?:ra )?)?nhận (?:lấy )?{item}(?: từ tay (?:con(?: gái| trai)?|{re.escape(giver)}))?"
+        take = r"(?:(?:đưa tay (?:ra )?)?nhận (?:lấy )?|cầm lấy )"
+        receipt = (rf"{take}{item}(?: từ tay (?:con(?: gái| trai)?|{re.escape(giver)}))?"
                    rf"(?=[.]|$| (?:với|bằng) (?:đôi|(?:cả )?hai) (?:bàn )?tay\b)")
         transfers.extend(at for at in performed_by(scene, actor, receipt) if at[0] == offered[0][0] + 1)
     played = performed_by(scene, actor, rf"(?:tự {ADVERB})?{play}")
