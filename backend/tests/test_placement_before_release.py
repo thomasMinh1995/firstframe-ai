@@ -78,15 +78,17 @@ def test_identity_intent_and_last_lift_are_still_enforced(line):
 @pytest.mark.parametrize("cast,tie", [
     ("Lan, Bà Hà", "Lan mang trà vào."), ("Lan, Bà Hà", "Lan gọi bà khác là mẹ."),
     ("Lan, Bà Hà", "Bà Hà gọi Lan là mẹ."), ("Lan, Bà Hà", "Lan gọi bà Hà là cô."),
+    ("", "Lan mang trà vào."), ("", "Bà Hà, mẹ Lan, và bà Thu, mẹ Lan, tới."),
     ("Lan, Bà Lựu", TIE), ("Lan, Bà Hà, Bà Lựu", TIE),
 ])
 def test_two_arbitrary_names_are_not_proof_of_parentage(cast, tie):
     assert check(f"{LIFT} {PLACE}", cast=cast, tie=tie)
 
 
+@pytest.mark.parametrize("cast", ["Lan, Bà Hà", ""])
 @pytest.mark.parametrize("role", ["Lan gọi mẹ là mẹ và bà Hà gọi Lan là con.", TIE])
-def test_when_the_idea_itself_identifies_the_mother(role):
-    assert not check(f"{LIFT} {PLACE}", tie=role, idea="Bà Hà, mẹ Lan, ngồi cạnh bàn.")
+def test_when_the_idea_itself_identifies_the_mother(role, cast):
+    assert not check(f"{LIFT} {PLACE}", cast=cast, tie=role, idea="Bà Hà, mẹ Lan, ngồi cạnh bàn.")
 
 
 def near(action, solo="Lan"):
@@ -153,3 +155,29 @@ def test_a_repaired_placement_inherits_its_actor_and_keeps_the_preparation(line,
     if ok:
         lead = line.split(" và ")[0].split(" rồi ")[0]
         assert before_cut(parts, 1, stop, row) == [parts[0], lead + "."]
+
+
+@pytest.mark.parametrize("move,ok", [
+    ("Lan đặt khay trà xuống sàn", False), ("Lan đặt khay trà vừa pha xuống bàn", False),
+    ("Lan hạ khay trà xuống kệ", True), ("Lan đặt khay trà lên mặt kệ", True),
+    ("Lan đặt khay trà xuống trước mẹ rồi nhấc cốc", True), ("Lan đặt khay trà lên kệ trước bố rồi bước tới", False),
+    ("Lan đặt khay trà lên kệ bên cạnh", False), ("Lan định đặt khay trà xuống sàn", True),
+    ("Lan đặt khay bánh lên sàn", True), ("Lan nhấc khay trà. Lan hạ khay trà xuống kệ", True),
+    ("Lan đặt khay trà lên kệ trước mẹ. Lan đặt khay trà lên bàn", False),
+    ("Lan đặt khay trà lên bàn trước mẹ. Lan hạ khay trà xuống kệ", True),
+    ("Lan nhấc khay trà. Bà Hà đặt khay trà lên kệ", False), ("Lan hạ khay trà lên mặt bàn", False),
+    ("Lan không đặt khay trà lên bàn", True), ("Lan đặt khay trà vừa pha lên kệ", True),
+])
+def test_last_placement_respects_the_surface_specified_at_the_cut(move, ok):
+    row = scene(f"Lan đặt khay trà trước mẹ. {move} trước mẹ. {CUT}", "Lan, Bà Hà")
+    ctx = source("Lan chuẩn bị trà.", f"Dừng khi {CUT} Hai khay còn trên kệ và chưa ai uống.")
+    assert (outline_cut_problem(ctx, [row]) is None) is ok
+
+
+@pytest.mark.parametrize("state,ok", [
+    ("Ba khay vẫn ở trên kệ.", False), ("Khay trà còn trên mặt kệ.", False), ("Các khay vẫn trên kệ.", False),
+    ("Hai cốc còn trên kệ.", True), ("Khay bánh còn trên kệ.", True), ("Khay trà còn trên bàn.", True),
+])
+def test_surface_belongs_to_the_named_object(state, ok):
+    ctx = source("Lan chuẩn bị trà.", f"Dừng khi {CUT} {state}")
+    assert (outline_cut_problem(ctx, [scene(f"Lan đặt khay trà lên bàn trước mẹ. {CUT}")]) is None) is ok

@@ -3,6 +3,7 @@
 import re
 
 from app.application.review_opposition import contains, normalized
+from app.application.author_sequence import unquoted
 from app.application.scene_count import WORDS
 from app.application.screenplay_composition import cast_names, sentences
 from app.application.short_film_beats import _family_roles, direct_permission
@@ -709,18 +710,23 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
 
 
 def _release_target(scene, actor, recipient, texts):
-    # Speaker conventions alone are unsafe when the person being addressed
-    # isn't named. Require the author to identify the one other cast member.
+    # Use a name for a parent only when the author identifies the relation.
     cast = {normalized(name) for name in cast_names([scene], joined=True)}
     target = re.escape(recipient)
-    if len(cast) != 2 or actor not in cast or recipient not in {"mẹ", "ba", "bố", "cha"}:
+    if recipient not in {"mẹ", "ba", "bố", "cha"}:
+        return target
+    child = re.escape(actor)
+    if not cast:
+        # An empty cast can still have a single relationship named in the source.
+        apposition = re.compile(rf"\b((?:ông|bà) \w+(?: \w+)?), {target} (?:của )?{child}(?=[,.;]|$)")
+        cast = {actor} | {name for text in texts for name in apposition.findall(text)}
+    if len(cast) != 2 or actor not in cast:
         return target
     other = re.escape((cast - {actor}).pop())
-    child = re.escape(actor)
     relation = re.compile(
         rf"\b(?:{child} gọi {other} là {target}|{other},? (?:là )?{target} (?:của )?{child})\b"
     )
-    if any(relation.search(normalized(text)) for text in texts):
+    if any(relation.search(text) for text in texts):
         return rf"(?:{target}|{other})"
     return target
 
@@ -745,6 +751,7 @@ def missing_placement(scene, stop, texts):
     actor, item, recipient = release.groups()
     prop = OBJECT + re.escape(item).replace(r"\ ", "(?: đầy)? ", 1)
     # A release of the specified object must identify it even after a valid placement.
+    texts = [unquoted(normalized(text)) for text in texts]
     target = _release_target(scene, actor, recipient, texts)
     end_action = normalized(sentences(scene.action)[-1])
     # A shortened object name needs the original destination to disambiguate it.
@@ -753,12 +760,23 @@ def missing_placement(scene, stop, texts):
     released = rf"(?:thả|rời|buông) (?:nhẹ )?tay (?:ra )?khỏi (?:mép |thành |miệng |quai )?{item_at_cut}[.!]?$"
     if not re.search(released, end_action):
         return True
+    end = r"(?=[.!;,]|$| (?:rồi|và) | (?:thật |một cách )?(?:nhẹ nhàng|chậm rãi))"
+    destination = rf"(?:(?:xuống|vào vị trí) )?trước (?:mặt )?{target}{end}"
+    put = rf"(?:đặt|hạ) {prop}(?: vừa \w+)? "
+    # Bind a surface only to a state asserted immediately after this cut.
+    group = r"(?:(?:cả )?(?:các|hai|ba|bốn|\d+) )?"
+    surface = re.compile(rf"\b{re.escape(normalized(stop))}\. {group}{OBJECT}(?:{re.escape(item)}|{item.split()[0]}) "
+                         r"(?:vẫn(?: còn)?|còn) (?:ở )?trên (?:mặt )?([\w -]+?)(?: và |[.!;]|$)")
+    if lock := next((m for text in texts if (m := surface.search(text))), None):
+        onto = r"(?:(?:xuống|lên)(?: trên)?|trên) (?:mặt )?"
+        explicit = performed_by(scene, actor, put + onto + r"(?!(?:nhẹ|chậm|trước)\b)\w+")
+        destination = rf"(?:{destination}|{onto}{re.escape(lock[1])} trước (?:mặt )?{target}{end})"
+        if explicit and explicit[-1] not in performed_by(scene, actor, put + destination):
+            return True
     lifts = performed_by(scene, actor, rf"(?:nhấc|nâng) {prop}")
     if not lifts:
         return False
-    end = r"(?=[.!;,]|$| (?:rồi|và) | (?:thật |một cách )?(?:nhẹ nhàng|chậm rãi))"
-    destination = rf"(?:(?:xuống|vào vị trí) )?trước (?:mặt )?{target}{end}"
-    places = performed_by(scene, actor, rf"(?:đặt|hạ) {prop} {destination}")
+    places = performed_by(scene, actor, put + destination)
     if places and places[-1] > lifts[-1]:
         return False
     # Resolve “nó” only in the same lift or immediately following sentence.

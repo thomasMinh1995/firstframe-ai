@@ -17,13 +17,9 @@ def accepts(line, *, before=PREPARE, after=TEST):
 
 
 @pytest.mark.parametrize(("turn", "test"), [
-    (CLAIM, TEST),
-    (unicodedata.normalize("NFD", CLAIM.upper()), TEST),
-    ("Trượt được rồi!", TEST),
-    ("Trượt qua rồi!", TEST),
-    ("Khóa đã trượt rồi.", TEST),
-    ("Giờ thì trượt rồi đấy.", TEST),
-    ("Giờ nó trượt êm rồi con ạ.", TEST),
+    (CLAIM, TEST), (unicodedata.normalize("NFD", CLAIM.upper()), TEST),
+    ("Trượt được rồi!", TEST), ("Trượt qua rồi!", TEST), ("Khóa đã trượt rồi.", TEST),
+    ("Giờ thì trượt rồi đấy.", TEST), ("Giờ nó trượt êm rồi con ạ.", TEST),
     ("Cái khóa trượt nhẹ rồi.", "Quân kéo thử. Chiếc khóa trượt qua mép túi."),
     ("Qua được rồi.", "Quân ngó xuống và nhấc quai túi lên. Khóa trượt qua chỗ vướng."),
     ("Khóa chạy êm rồi.", "Quân kéo thử, khóa chạy qua răng cuối."),
@@ -44,6 +40,10 @@ def test_no_claim_before_the_trial(turn, test):
     "Trượt thử xem nào.", "Chưa trượt được con ạ.", "Trượt được rồi thì đưa mẹ.",
     "Dây bên kia trượt được rồi.", "Cánh cửa trượt êm rồi.",
     "Mẹ trượt chân rồi.", "Quai túi chắc rồi đấy.", "Trời lại mưa rồi.",
+    "Khóa trượt không được rồi.", "Con trượt lỏng rồi.",
+    "Khóa chưa trượt qua được đâu.", "Nó trượt nhẹ rồi nhỉ?",
+    "Qua rồi.", "Bây giờ thì qua rồi.", "Ngày hôm qua được rồi.",
+    "Khoan con, nó chưa trượt đâu.", "Giờ thì cửa trượt mượt rồi.",
 ])
 def test_questions_intentions_memories_and_unrelated_results_remain(line):
     assert accepts(line)
@@ -54,6 +54,8 @@ def test_questions_intentions_memories_and_unrelated_results_remain(line):
     "Quân muốn khóa trượt nhẹ hơn.", "Quân kéo thử nhưng khóa chưa trượt được.",
     "Quân chạm vào răng khóa để khóa trượt dễ hơn.", "Cánh cửa trượt sang bên.",
     "Quân kéo khóa thử, khóa vẫn mắc.", "Quân hỏi liệu khóa có trượt được không.",
+    "Khóa trượt được không? Quân thử một lần.", "Khóa trượt một đoạn rồi kẹt.",
+    "Khóa trượt nhưng lại kẹt.", "Khóa trượt qua chỗ vướng. Khóa vẫn không trượt qua chỗ hỏng.",
 ])
 def test_intent_nouns_failed_trials_and_other_objects_cannot_prove_success(before):
     assert not accepts(CLAIM, before=before)
@@ -94,8 +96,10 @@ def test_do_not_move_a_response_or_displace_a_later_exchange():
     "Quân đặt tay lên cánh cửa trượt.", "Quân đẩy thử cánh cửa trượt sang bên.",
     "Quân cất bánh xe lăn vào hộp.", "Quân chỉnh lại bánh xe quay phim.",
     "Quân nhìn cánh cửa trượt rồi quay đi.", "Quân mở khóa chạy ra ngoài.",
+    "Quân muốn khóa trượt dễ hơn.", "Bà Mai nhìn con trượt.",
+    "Bà Mai tả lại cảnh khóa trượt qua đoạn cong.", "Bà Mai hỏi khóa trượt được không.",
 ])
-def test_descriptions_of_other_objects_do_not_establish_an_upcoming_trial(upcoming):
+def test_other_objects_questions_and_wishes_do_not_establish_an_upcoming_trial(upcoming):
     assert accepts(CLAIM, after=upcoming)
 
 
@@ -103,12 +107,6 @@ def test_descriptions_of_other_objects_do_not_establish_an_upcoming_trial(upcomi
                                   "Bây giờ thì nó trượt êm lắm rồi.", "Khóa trượt được rồi con nhé."])
 def test_an_explicit_reference_to_the_same_object(line):
     assert not accepts(line)
-
-
-@pytest.mark.parametrize("line", ["Khóa trượt không được rồi.", "Con trượt lỏng rồi.",
-                                  "Khóa chưa trượt qua được đâu.", "Nó trượt nhẹ rồi nhỉ?"])
-def test_preserves_warnings_and_questions(line):
-    assert accepts(line)
 
 
 def test_a_trial_two_slots_ahead_with_a_preparation_between():
@@ -127,33 +125,11 @@ def test_an_authored_line_is_never_removed_as_an_early_generated_claim():
     assert blocks[-1].text.endswith("Bà Tâm buông tay.")
 
 
-@pytest.mark.parametrize("after", [
-    "Quân muốn khóa trượt dễ hơn.", "Bà Mai nhìn con trượt.",
-    "Bà Mai tả lại cảnh khóa trượt qua đoạn cong.", "Bà Mai hỏi khóa trượt được không.",
-])
-def test_no_inference_from_a_wish_or_a_question(after):
-    assert accepts(CLAIM, after=after)
-
-
 def test_honor_visible_success_before_another_trial_on_a_later_beat():
     data = source(TEST, PREPARE)
     data["approved_beats"].append({"action": TEST})
     data["dialogue_after_action"].append(2)
     assert in_sequence(dict(speaker="Bà Mai", text=CLAIM), 2, [], data, set())
-
-
-@pytest.mark.parametrize("line", ["Qua rồi.", "Bây giờ thì qua rồi.", "Ngày hôm qua được rồi.",
-                                  "Khoan con, nó chưa trượt đâu.", "Giờ thì cửa trượt mượt rồi."])
-def test_ambiguous_words_and_new_subjects_do_not_prove_a_matched_claim(line):
-    assert accepts(line)
-
-
-@pytest.mark.parametrize("before", [
-    "Khóa trượt được không? Quân thử một lần.", "Khóa trượt một đoạn rồi kẹt.",
-    "Khóa trượt nhưng lại kẹt.", "Khóa trượt qua chỗ vướng. Khóa vẫn không trượt qua chỗ hỏng.",
-])
-def test_a_question_or_incomplete_result_does_not_cancel_the_guard(before):
-    assert not accepts(CLAIM, before=before)
 
 
 def test_a_successful_demonstration_can_be_observed_in_the_next_slot():
