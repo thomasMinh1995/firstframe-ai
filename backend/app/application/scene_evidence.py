@@ -346,14 +346,17 @@ def initial_movement(scene, lines, actor, noun):
                    and sum(person.split()[0] == title for person in cast if person) == 1)
     for i, line in enumerate(lines):
         subject = actor
+        text = normalized(line)
         if (abbreviated and i and normalized(lines[i - 1]).startswith(actor + " ")
-                and normalized(line).startswith(title + " ")):
+                and not text.startswith(actor + " ") and text.startswith(title + " ")):
             subject = title
-        found = next(events(line, move, actor), None)
-        if not found and subject != actor:
-            found = next(events(line, move, subject), None)
+        found = next(events(line, move, subject), None)
         if found:
             return i, found[1]
+        # "nó" refers to the object just lifted, with no change of subject or intervening action.
+        lifted = rf"{re.escape(subject)} {ADVERB}(?:nhấc|nâng) {OBJECT}{re.escape(noun)}(?: lên)? "
+        if match := re.match(rf"{lifted}(?:và|rồi) {ADVERB}({MOVE}) nó\b", text):
+            return i, match.start(1)
 
 
 def wrong_origin(rule, line, position):

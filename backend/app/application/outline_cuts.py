@@ -246,6 +246,9 @@ def contact_placement(action, stop):
     surface, destination = (re.sub(r"\b(?:chỗ|vùng) có nắng\b", "phía sáng", normalized(value))
                             .replace(" ở phía ", " phía ").removeprefix("vùng mặt ").removeprefix("mặt ")
                             for value in (cut[2], placed[2]))
+    # “vùng có nắng trên mặt kệ” identifies both the area and the supporting surface.
+    if area := re.fullmatch(r"(phía (?:sáng|trái|phải)) trên (?:mặt )?([\w -]+)", destination):
+        return placed if surface == f"{area[2]} {area[1]}" else None
     same_area = destination.startswith(("phía ", "vùng ", "chỗ ")) and surface.endswith(f" {destination}")
     # An unqualified placement on the named surface also completes contact.
     same_surface = surface.startswith(destination + " phía ")
@@ -358,6 +361,14 @@ def _cut_event(text):
         return "en", *match.groups()
 
 
+def _placement_with_gesture(beat, scene):
+    """Allow a preparatory bend by the same actor. Keep the full action and its end state."""
+    match = re.fullmatch(r"([\w -]+?) ((?:đặt|hạ) .+)", beat)
+    if match and getattr(scene, "characters", "") and match[1] in map(normalized, cast_names([scene], joined=True)):
+        return re.compile(rf"{re.escape(match[1])} (?:khẽ )?cúi (?:người(?: xuống)?|xuống) "
+                          rf"(?:rồi|và) {re.escape(match[2])}")
+
+
 def action_cut_problems(scenes, cuts, target):
     if not cuts:
         return []
@@ -369,14 +380,17 @@ def action_cut_problems(scenes, cuts, target):
             continue
         for stop in scene_action_cuts(cuts, index, len(scenes)):
             beat = normalized(stop)
+            gesture = _placement_with_gesture(beat, scenes[index - 1])
             event = _cut_event(beat) if bilingual_ai_enabled() else None
 
             def equivalent(action):
+                if gesture and gesture.fullmatch(action):
+                    return True
                 other = _cut_event(action) if event else None
                 return bool(other and event[0] != other[0] and event[1:] == other[1:])
 
-            matched = actions[-1:] == [beat] or (
-                actions and equivalent(actions[-1]) and event[1] in map(normalized, cast_names([scenes[index - 1]])))
+            matched = actions[-1:] == [beat] or (actions and equivalent(actions[-1]) and (
+                gesture is not None or event[1] in map(normalized, cast_names([scenes[index - 1]]))))
             if not matched or any(equivalent(action) or repeats_cut(action, stop)
                                   or repeats_placement(action, stop, scenes[index - 1]) for action in actions[:-1]):
                 problems.append(f"Cảnh {index}. Hãy dùng đúng mốc kết ‘{stop}’ một lần, ở cuối diễn tiến.")

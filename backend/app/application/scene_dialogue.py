@@ -88,7 +88,8 @@ def wrong_voice(text, voice, address):
 
 
 def tasks(text):
-    return set(WORK.findall(re.sub(r"\b(?:khóa kéo|dây kéo|đầu kéo|máy ghi âm)\b", "", normalized(text))))
+    tools = r"(?:khóa|dây|đầu|cái|chiếc|cây) kéo|máy ghi âm|lấy (?:cây )?kim khâu(?= cho\b)"
+    return set(WORK.findall(re.sub(rf"\b(?:{tools})\b", "", normalized(text))))
 
 
 COORDINATION = re.compile(r"\b(?:giữ|cầm|đỡ|đếm|nhịp|nhấc|nâng|bưng|bên|phía)\b")
@@ -365,6 +366,15 @@ def unsupported_handover(words, speaker, voice, address, before, after, cast):
         return False
     listener = next(name for name in cast if name != speaker)
     other, actor = re.escape(normalized(listener)), re.escape(normalized(speaker))
+    # An offer to fetch the very item just picked up is too late.
+    unit = r"(?:cái |chiếc |cây )?"
+    fetch = re.fullmatch(rf"để {voice} lấy {unit}([\w ]+?) cho {address}(?: nhé| nha| ạ)?[.!…]?", words)
+    if fetch:
+        held = rf"{other} (?:đang |vừa )?(?:cầm|nắm|giữ) "
+        pair = r"(?:(?:[\w-]+ ){1,4}và )?"
+        held_item = re.match(held + pair + unit + re.escape(fetch[1]) + r"\b(?! khác\b)", before)
+        if held_item and not re.search(r"\b(?:trao|đưa|đặt|thả|trả|buông|bỏ)\b", before[held_item.end():]):
+            return True
     take = r"(?:nhận(?! (?:ra|thấy|xét|lời|định|biết)\b)|đón lấy|đỡ lấy)"
     if re.fullmatch(
         rf"{address} (?:cứ )?cầm (?:hộ|giùm|giúp)(?: {voice})?(?: nhé| nha| với| ạ| được không)?[.!?…]?", words
