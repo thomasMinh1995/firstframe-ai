@@ -383,13 +383,13 @@
 }
 .screenplay .scene-progress[data-active=true] + .review-panel-body { display: none; }
 .screenplay .scene-progress > span { color: var(--accent); font-weight: 600; }
-.screenplay .scene-progress strong { font-weight: 600; }
-.screenplay .scene-progress[data-active=true] strong::before {
+.screenplay .scene-progress > strong { font-weight: 600; }
+.screenplay .scene-progress[data-active=true] > strong::before {
   content: "" / ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px;
   border: 2px solid var(--accent); border-right-color: transparent; border-radius: 50%; vertical-align: middle;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .scene-progress strong::before { animation: assistant-spin 1s linear infinite; }
+  .scene-progress > strong::before { animation: assistant-spin 1s linear infinite; }
 }
 @keyframes assistant-spin { to { transform: rotate(360deg); } }
 .scene-progress:is([data-state=failed],[data-state=lost]) strong { color: var(--accent-strong); }
@@ -429,4 +429,23 @@
   .screenplay .scene-progress[data-active=true] { border: 0; padding-bottom: 6px; }
   .screenplay .scene-progress:has([aria-expanded=true]) .scene-progress-track { display: none; }
   .screenplay:has(.scene-progress-mini) { padding-bottom: 112px; }
+}
+
+.screenplay .stream-preview { min-width: 0; grid-column: 1 / -1; display: grid; gap: 8px; }
+.stream-preview > [role=status] { font-weight: 600; color: var(--accent); }
+.screenplay .stream-preview-text {
+  min-width: 0; max-height: min(36dvh, 22rem); padding: 12px;
+  overflow: auto; overflow-anchor: none; overscroll-behavior: contain; scroll-behavior: auto;
+  border: 1px solid var(--field); border-radius: var(--radius);
+  background: var(--panel); color: var(--foreground);
+}
+.stream-preview-text > .script-text-block:last-child { margin-bottom: 0; }
+.screenplay .stream-preview-text:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+@media (max-width: 1000px) {
+  .screenplay .review-sheet .scene-progress:has(.stream-preview) {
+    max-height: min(64dvh, 380px); gap: 6px; grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .scene-progress:has(.stream-preview) > :not(button) { grid-column: 1 / -1; }
+  .screenplay .scene-progress:has(.stream-preview) > p { display: none; }
+  .screenplay .stream-preview-text { max-height: min(24dvh, 154px); }
 }
