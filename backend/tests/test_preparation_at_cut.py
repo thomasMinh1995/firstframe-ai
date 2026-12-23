@@ -1,9 +1,14 @@
 """The same container has one location at the cut and changes state after serving."""
+import json
 from types import SimpleNamespace
 
 import pytest
 
+from app.api.routes import projects
 from app.api.schemas.projects import AuthorContext
+from app.application.ai_provider import StructuredResult
+from test_projects import develop_project, payload, project_client, start_project  # noqa: F401
+from test_scene_suggestions import SceneProvider, suggest
 from app.application.outline_cuts import outline_cut_problem
 from app.application.scene_development import _safe_reaction
 from app.application.scene_rehearsal import rehearsal
@@ -67,3 +72,55 @@ def test_do_not_suggest_or_accept_an_empty_container_after_filling(fill, look):
 ])
 def test_keep_valid_reactions(before):
     assert _safe_reaction(LOOK, ["Linh", "Bà Hoa"], INITIAL + " " + before, {})
+
+
+@pytest.mark.parametrize("solo,cast,last,ok", [
+    (True, "Linh", "Linh đặt hộp cạnh kệ.", True),
+    (True, "Linh", "Linh đặt hộp cạnh kệ", True),
+    (True, "Linh", "Cô đặt hộp cạnh kệ.", True),
+    (False, "Linh", "Linh đặt hộp cạnh kệ.", False),
+    (True, "Linh, Hà", "Linh đặt hộp cạnh kệ.", False),
+    (True, "Hà", "Hà đặt hộp cạnh kệ.", False),
+    (True, "Linh", "Hà đặt hộp cạnh kệ.", False),
+    (True, "Linh", "Linh đặt sách cạnh kệ.", False),
+    (True, "Linh", "Linh đặt hộp lên kệ.", False),
+    (True, "Linh", "Linh định đặt hộp cạnh kệ.", False),
+    (True, "Linh", "Linh đặt hộp cạnh kệ. Linh bước đi.", False),
+    (True, "Linh", "Linh đặt hộp cạnh kệ. Linh đặt hộp cạnh kệ.", False),
+])
+def test_retry_recognizes_the_authorized_solo_actor_only_at_the_cut(project_client, monkeypatch, solo, cast, last, ok):
+    client, _ = project_client
+    p = start_project(client)
+    url = f"/api/projects/{p['id']}"
+    end = "Cô đặt hộp cạnh kệ."
+    second = "Bà Hà nhìn Linh. Bà Hà kéo ghế."
+    first = "Linh làm việc ở bàn. Linh cầm hộp. "
+    who = " chỉ có Linh và" if solo else ""
+    p = client.put(url, json={**payload(p), "response_language": "vi", "idea": "Linh làm việc ở bàn. Linh dọn sách cùng mẹ.",
+        "constraints": ["Đúng hai cảnh.", f"Cảnh một{who} dừng khi cô đặt hộp cạnh kệ.",
+                        "Cảnh hai kết khi bà Hà kéo ghế."]}).json()
+    outline = develop_project(client, p)
+    outline = client.post(url + "/scene-outline", json={"revision": outline["revision"]}).json()
+    calls = []
+
+    class Provider(SceneProvider):
+        def request_structured(self, request):
+            if request.stage == "outline_cut_review":
+                return StructuredResult(request.response_model(problem=""), "review")
+            data = json.loads(request.input_text)
+            calls.append(data)
+            retry = len(calls) > 1
+            return StructuredResult(request.response_model(scenes=[
+                dict(title="Kệ", characters=cast if retry else "Hà", action=first + (last if retry else end)),
+                dict(title="Ghế", characters="Linh, Bà Hà", action="Bà Hà ra về." if retry else second),
+            ]), "test")
+
+    monkeypatch.setattr(projects, "get_scene_provider", Provider)
+    response, _ = suggest(client, outline)
+    assert len(calls) == 2 and calls[-1].get("preserve_scenes") == [2]
+    if not ok:
+        assert response.status_code == 422, response.text
+    else:
+        assert response.status_code == 200, response.text
+        rows = response.json()["scene_proposals"][-1]["scenes"]
+        assert [s["action"] for s in rows] == [first + end, second]

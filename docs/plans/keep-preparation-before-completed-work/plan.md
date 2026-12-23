@@ -31,3 +31,9 @@
 - `cd backend && python -B -m pytest -q` tại checkout Git cách ly có 6.010 bài đạt, một bài lịch sử bỏ qua, bảy cảnh báo Pydantic. Bản sao thiếu thông tin Git từng vướng sáu bài cấu hình thử model. Đã chạy lại nguyên bộ trên checkout Git có cùng nội dung ứng dụng và kiểm thử.
 - Frontend qua typecheck, lint, 50 nhóm kiểm và build. Mobile Chrome đạt 28/28 ở 320 px và 28/28 ở 390 px. Kiểm ghép với #729 và tệp thử mới trên dev ở `70c9897` đạt 1923 bài trên 35 tệp.
 - Ghi SHA, CI và nghiệm thu trực tiếp trong mô tả PR và hồ sơ chạy cùng kế hoạch. Tách việc đối chiếu cùng một đầu vào khỏi việc sinh sáu dàn cảnh mới. Giữ hai ca kiểm cuối riêng.
+
+## Kiểm chủ thể ở lần tự sửa
+
+- Sau [PR #745](https://github.com/thomasMinh1995/firstframe-ai/pull/745) bản `0c7749f` đạt CI, khi thử chung phát hiện cảnh chỉ có một người vẫn bị từ chối khi dùng tên ở mốc đặt vật. Kiểm lại trên `1f1fbc06d1b0328ba1e885473e292222a65536d0`. Giữ PR độc lập, dự toán 405–470 dòng.
+- Trước khi kiểm lần hai, chỉ quy về đại từ tác giả ở câu cuối khi brief lẫn trường nhân vật cùng chỉ một người và động tác, vật, vị trí đều khớp. Không sửa cảnh đã giữ, hành động lặp, đoạn dư hoặc đề xuất có nhiều cách hiểu. Giữ nguyên kiểm trên bản người dùng chỉnh.
+- Chạy `cd backend && python -B -m pytest -q tests/test_preparation_at_cut.py -k retry` trên dev và nhánh trước sửa. Kỳ vọng ca tên riêng đúng bị chặn chuyển thành đạt, ca phản chứng giữ nguyên. Phát lại cùng đề xuất trước khi chạy mới, rồi kiểm toàn bộ backend, frontend, Chrome, review, CI và lưu nghiệm thu như trên.
