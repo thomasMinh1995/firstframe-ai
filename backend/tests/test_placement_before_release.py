@@ -1,0 +1,127 @@
+"""Evidence of placing an object before the hand leaves it."""
+import pytest
+
+from app.application.outline_cuts import outline_cut_problem
+from test_staging_scene_evidence import scene, source
+
+
+AGAIN = "Lan đặt khay trà trước mẹ. Lan nâng khay trà."
+
+
+@pytest.mark.parametrize("placement,ok", [
+    ("Lan đặt khay trà trước mặt mẹ.", True), ("Lan nhấc khay trà rồi đặt khay trà trước mẹ.", True),
+    ("Lan nhấc khay đầy trà rồi đưa về phía mẹ.", False), ("Lan nhấc khay đầy trà. Lan đặt cốc trước mẹ.", False),
+    ("Lan nhấc khay đầy trà. Lan đặt khay trà trước mẹ.", True), ("Lan nhấc khay bánh.", True),
+    ("Lan nhấc khay trà và", False), ("Lan nhấc khay trà.", False),
+    ("Lan nhấc khay trà. Bà Hà đặt khay trà trước mẹ.", False), ("Lan nhấc khay trà. Lan đặt khay trà trước bố.", False),
+    ("Lan nhấc khay trà. Lan định đặt khay trà trước mẹ.", False),
+    (AGAIN, False), (AGAIN + " Lan đặt nó xuống trước mẹ.", True),
+])
+def test_release_state_is_not_a_placement_after_a_lift(placement, ok):
+    cut = "Lan buông tay khỏi khay trà đã đặt trước mẹ."
+    ctx = source("Lan đưa khay trà về phía mẹ.", "Dừng khi " + cut)
+    row = scene(placement + " " + (cut[4:] if placement.endswith(" và") else cut), "Lan, Bà Hà")
+    assert (outline_cut_problem(ctx, [row]) is None) is ok
+
+
+@pytest.mark.parametrize("pair", ["Hai người đồng thời", "Lan và bà Tâm cùng", "Hai mẹ con cùng"])
+def test_a_stable_end_state_needs_a_placement_after_the_joint_lift(pair):
+    cut = "Kệ đã đứng vững trong phòng và hai người buông tay."
+    ctx = source("Hai người chuyển kệ.", "Dừng khi " + cut)
+    lift = f"{pair} nhấc bổng kệ lên"
+    for end in [".", " rồi đặt túi xuống.", " rồi định đặt xuống.", ". Họ nhấc túi lên rồi đặt xuống."]:
+        assert outline_cut_problem(ctx, [scene(f"{lift}{end} {cut}")])
+    for end in [". Họ đặt kệ xuống.", " rồi đặt xuống nền phòng.", " rồi mang vào đặt xuống nền phòng."]:
+        assert not outline_cut_problem(ctx, [scene(f"{lift}{end} {cut}")])
+
+
+CUT = "Lan buông tay khỏi khay trà đã đặt trước mẹ."
+TIE = "Lan gọi bà Hà là mẹ. Bà Hà gọi Lan là con."
+LIFT = "Lan nhấc khay trà lên."
+PLACE = "Lan đặt khay trà vào vị trí trước mặt bà Hà."
+
+
+def check(line, *, cast="Lan, Bà Hà", tie=TIE, idea="Lan chuẩn bị trà."):
+    ctx = source(idea, tie, f"Dừng khi {CUT}")
+    return outline_cut_problem(ctx, [scene(line + " " + CUT, cast)])
+
+
+@pytest.mark.parametrize("placement", [
+    PLACE, "Lan đặt khay trà xuống trước mặt bà Hà.",
+    "Lan hạ khay trà vào vị trí trước mẹ.", "Lan hạ khay trà trước bà Hà.",
+    "Lan đặt khay trà trước mặt mẹ.", "Lan đặt chiếc khay trà trước mặt bà Hà.",
+])
+def test_the_same_named_addressee_is_valid_only_when_bound_by_the_brief(placement):
+    assert not check(LIFT + " " + placement)
+
+
+@pytest.mark.parametrize("connector", [" và ", " rồi ", ". Lan "])
+def test_named_destination_in_one_continuous_movement(connector):
+    one = "Lan nhấc khay trà đã pha" + connector + "đặt khay trà vào vị trí trước mặt bà Hà."
+    assert not check(one)
+
+
+@pytest.mark.parametrize("line", [
+    "Lan không đặt khay trà trước bà Hà.", "Lan định đặt khay trà trước mẹ.",
+    "Lan hỏi mẹ có muốn đặt khay trà trước bà Hà không.",
+    "Lan nhìn bà Hà đặt khay trà trước mặt mẹ.", "Bà Hà đặt khay trà vào vị trí trước mẹ.",
+    "Lan đặt khay trà trước mặt bà Nga.", "Lan đặt khay trà vào vị trí trước mặt bố.",
+    "Lan đặt khay bánh vào vị trí trước mặt bà Hà.", "Lan đưa khay trà về phía mẹ.",
+    "Lan hạ khay trà xuống dưới chân mẹ.", "Lan đặt khay trà vào vị trí trước mặt mẹ Lan khác.",
+    PLACE + " Lan lại nhấc khay trà.", "Lan định nhấc chén rồi muốn đặt khay trà trước mẹ.",
+])
+def test_identity_intent_and_last_lift_are_still_enforced(line):
+    assert check(f"{LIFT} {line}")
+
+
+@pytest.mark.parametrize("cast,tie", [
+    ("Lan, Bà Hà", "Lan mang trà vào."), ("Lan, Bà Hà", "Lan gọi bà khác là mẹ."),
+    ("Lan, Bà Hà", "Bà Hà gọi Lan là mẹ."), ("Lan, Bà Hà", "Lan gọi bà Hà là cô."),
+    ("Lan, Bà Lựu", TIE), ("Lan, Bà Hà, Bà Lựu", TIE),
+])
+def test_two_arbitrary_names_are_not_proof_of_parentage(cast, tie):
+    assert check(f"{LIFT} {PLACE}", cast=cast, tie=tie)
+
+
+@pytest.mark.parametrize("role", ["Lan gọi mẹ là mẹ và bà Hà gọi Lan là con.", TIE])
+def test_when_the_idea_itself_identifies_the_mother(role):
+    assert not check(f"{LIFT} {PLACE}", tie=role, idea="Bà Hà, mẹ Lan, ngồi cạnh bàn.")
+
+
+def near(action, solo="Lan"):
+    cut = "Lan đặt chiếc nắp cạnh khay."
+    ctx = source("Lan nhấc nắp lên và nhìn khay.", f"Cảnh một chỉ có Lan và dừng khi {cut}")
+    row = scene(f"Lan nhấc nắp. {action} Lan nhìn khay. {cut}", solo)
+    return outline_cut_problem(ctx, [row], target=1)
+
+
+@pytest.mark.parametrize("earlier", [
+    "Nắp được đặt xuống cạnh khay trà.", "Chiếc nắp được hạ cạnh khay.",
+    "Lan đặt nắp xuống cạnh khay.", "Cô đặt nắp cạnh khay.",
+    "Lan nhẹ nhàng hạ nắp xuống cạnh khay.", "Lan đặt chiếc nắp cạnh khay trà.",
+])
+def test_do_not_repeat_a_completed_placement_before_the_cut(earlier):
+    assert near(earlier)
+
+
+@pytest.mark.parametrize("preparation", [
+    "Nắp chưa được đặt cạnh khay.", "Nắp sắp được đặt xuống cạnh khay.",
+    "Lan định đặt nắp cạnh khay.", "Các ngón tay chuẩn bị đặt nắp sát cạnh khay.",
+    "Cốc được đặt xuống cạnh khay.", "Nắp được đặt xuống cạnh đĩa.",
+    "Lan nhìn chiếc nắp cạnh khay.", "Lan nghĩ về chiếc nắp được đặt cạnh khay.",
+])
+def test_preparing_to_place_or_placing_something_else_is_not_a_repeat(preparation):
+    assert not near(preparation)
+
+
+@pytest.mark.parametrize("line", [
+    "Lan đặt khay trà trước mẹ thật nhẹ nhàng.", "Lan đặt khay trà trước mặt bà Hà một cách chậm rãi.",
+    "Lan vừa đặt khay trà xuống trước mặt mẹ.",
+])
+def test_recipient_remains_identifiable_with_a_manner_modifier(line):
+    assert not check(f"{LIFT} {line}")
+
+
+def test_another_placement_still_needs_the_right_subject_after_the_final_lift():
+    assert check(f"{LIFT} {PLACE} Lan nâng khay trà. Bà Hà đặt khay trà trước mẹ.")
+    assert not check(f"{LIFT} {PLACE} Lan nâng khay trà. Lan đặt khay trà trước mẹ.")
