@@ -25,3 +25,9 @@
 Trên [#770](https://github.com/thomasMinh1995/firstframe-ai/pull/770) tại `ee99e91580`, CI đạt 4/4. Bản ghép vẫn bỏ mất việc người con giữ vạt áo lúc mẹ khâu do chỉ thấy tên người con ở câu mẹ nhìn sang. Giữ nguyên nhánh và nền. Dự kiến thêm dưới 95 dòng, tổng thay đổi của PR dưới 500 dòng.
 1. Kiểm đỏ trên đầu PR và nền với mẫu tự tạo trong `tests/test_work_prerequisites.py`. Giữ người thực hiện khác với người được nhìn. Chỉ gắn lại phần việc đã chốt khi xác định đúng chiếc áo, thao tác duy nhất và người khâu.
 2. Giữ nguyên ánh nhìn, vị trí đặt áo, câu kết và các cảnh khác. Chặn suy diễn khi đổi chủ thể, sai áo, nhiều lần khâu hoặc tác giả cấm góp tay. Chạy lại bộ kiểm, đọc diff và CI rồi đối chiếu riêng lượt cũ với sáu ca sinh mới.
+
+## Kiểm thỏa thuận trước khi chuyển vật
+
+Phát lại lượt thứ chín cho thấy một người nói với người kia bằng tên. Bộ lọc chống lặp nhận ra câu ấy nhưng bước kiểm thỏa thuận bỏ qua, khiến Writer phải viết lại câu vừa bị lọc. Mở rộng #770 trên đầu `d99fa28a` trong 44 dòng còn lại.
+1. Tạo mẫu độc lập, kiểm đỏ trên đầu PR và dev. Chỉ nhận lời nhờ trực tiếp khi đúng hai vai, có người nghe xác định và hành động rõ. Câu kể, dự định và lời phủ định không đủ.
+2. Cặp hợp lệ chỉ xuất hiện một lần, đúng thứ tự trước động tác. Thiếu lời xác nhận phải dừng ở dàn cảnh. Kiểm phát lại, đơn vị, trình duyệt, CI và sáu brief mới theo kế hoạch trên.

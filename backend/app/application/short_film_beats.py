@@ -261,6 +261,14 @@ def _reported_lines(actions, cast):
         if request := direct_permission(action, cast):
             lines[index] = request
             continue
+        # A named listener is part of the speech cue. Parse the request once, before the lift.
+        addressed = re.fullmatch(
+            r"(\w+(?: \w+){0,3}) nói với (\w+(?: \w+){0,3}) rằng "
+            r"((?:bố|ba|cha|mẹ|con) (?:nhấc|nâng|bưng|giữ|đỡ) [^,:;.!?]+ (?:nhé|nào|đi)[.!?])",
+            unicodedata.normalize("NFC", action), re.I)
+        if (addressed and len(cast) == 2 and normalized(addressed[1]) != normalized(addressed[2])
+                and {normalized(addressed[1]), normalized(addressed[2])} == set(map(normalized, cast))):
+            action = f"{addressed[1]} nói {addressed[3]}"
         speech = re.fullmatch(r"(.+?)\s+(?:(?:và|rồi) )?(?:cất tiếng )?(?:nói|hỏi|đáp|trả lời)\s*:\s*(.+)", action, re.I)
         words = None
         if not speech:

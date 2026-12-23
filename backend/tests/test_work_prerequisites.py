@@ -10,6 +10,9 @@ from app.application.story_turns import PENDING, story_sections
 from test_performed_action_order import Section
 from test_continuous_support import END, OPENING, THREAD, stage
 from test_staging_scene_evidence import scene, source
+from test_dialogue_before_action import CUT as RELEASE, LEAD, MOVE as LIFT, REPLY, setup_scene
+from test_scene_dialogue_timing import deliver, spoken
+from app.application.short_film_beats import _reported_lines
 from test_story_turn_guidance import BUTTON, PLACE, SEW, assembled
 
 HELP = "Nam giữ chặt phần vạt áo"
@@ -266,3 +269,27 @@ def test_never_override_a_ban_or_a_second_shirt_to_restore_a_grip():
     text = f"{THREAD} {BUTTONHOLE} {DOWN} {GAZE}"
     assert stage(text, source=SHIRT, first=OPENING, extra=["Cấm Nam giữ áo."]) == f"{text} {END}"
     assert stage(text, source=SHIRT, first=OPENING + " Nam lấy áo khác.") == f"{text} {END}"
+
+
+ASK = "Lan nói với bà Tâm rằng mẹ nhấc cùng con nhé."
+
+
+def test_named_addressee_does_not_require_a_second_exchange():
+    p, o = setup_scene(ASK, REPLY, "Lan đếm đến ba.", LIFT)
+    assert not outline_cut_problem(o.source.context, o.scenes)
+    blocks, _, req = deliver(p, [], [""] * 6)
+    assert "dialogue" not in req.response_model.model_fields
+    assert spoken(blocks) == [("Lan", "Mẹ nhấc cùng con nhé."), ("Bà Tâm", "Con cứ đếm đi.")]
+    assert [b.text for b in blocks] == [LEAD, "Mẹ nhấc cùng con nhé.", "Bà Tâm gật đầu.", "Con cứ đếm đi.",
+                                       "Lan đếm đến ba.", LIFT, RELEASE]
+
+
+@pytest.mark.parametrize("parts", [(ASK, LIFT), (LIFT, ASK, REPLY), (ASK, LIFT, REPLY), (ASK, "Bà Tâm gật đầu.", LIFT)])
+def test_invalid_answer_or_order_stops_before_writer(parts):
+    _, o = setup_scene(*parts)
+    assert outline_cut_problem(o.source.context, o.scenes)
+
+
+@pytest.mark.parametrize("s", ["Lan chưa nói với bà Tâm rằng mẹ nhấc", "Lan nói với Lan rằng mẹ nhấc", "Lan nói với bà Tâm rằng mẹ đã nhấc"])
+def test_named_request_needs_two_distinct_people_and_a_present_action(s):
+    assert not _reported_lines([s + " cùng con nhé.", RELEASE], ["Lan", "Bà Tâm"])
