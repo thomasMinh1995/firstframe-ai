@@ -18,6 +18,12 @@ for(const outcome of ['left','cancelled','error']){
  const m=make();m.event('checkpoint');m.end(outcome);m.readable();
  assert.equal(m.row.outcome,outcome);assert.equal(m.row.readable,null);
 }
+const writing=measurement('writing',()=>now);
+now+=10;writing.event('progress');
+now+=30;writing.event('preview');
+now+=5;writing.readable();
+now+=90;writing.event('result');writing.end('success');
+assert.deepEqual([writing.row.first,writing.row.available,writing.row.readable,writing.row.total],[10,40,45,135]);
 const hidden=make();hidden.event('checkpoint');hidden.hide();hidden.readable();
 assert.equal(hidden.row.hidden,true);assert.equal(hidden.row.readable,null);
 console.log('PASS first event, first readable frame, terminal, background and independent measurements');

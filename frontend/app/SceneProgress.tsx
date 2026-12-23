@@ -14,6 +14,7 @@ export type SceneTask = {
   scriptId: string;
   projectId: string;
   sourceRevision?: number;
+  preview?: {source:StreamPreviewSource; revision:number};
   cancelPending?: boolean;
   status: "stopping" | "cancelled" | "running" | "checking" | "lost" | "pending" | "failed" | "ready" | "absent";
   stage: string;
@@ -106,6 +107,7 @@ export function SceneProgress({task, preview, number, folded, onOpen, onCheck, o
     <span role="status">{summary} · {heading}</span><strong>{status === "ready" ? view : t("Mở trợ lý")} ↑</strong>
   </button>;
   return <section className="scene-progress" data-state={status} data-active={active}
+    data-stream-request={preview ? task.input.request_id : undefined}
     onKeyDown={event=>{
       if (expanded && event.key === "Escape" && !event.nativeEvent.isComposing) {
         event.stopPropagation(); event.preventDefault(); setExpanded(false);

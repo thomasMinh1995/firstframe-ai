@@ -45,6 +45,7 @@ import { AuthorIntentCard, FeedbackIntent, IntentDetails } from "./AuthorIntentC
 import { OperationProgress } from "./OperationProgress";
 import {beginMeasurement} from "./streamMetrics";
 import {StreamCancelled} from "./streamReader";
+import {createStreamPreview} from "./StreamPreview";
 import {useWorkspaceStream} from "./useWorkspaceStream";
 import {operationStatus, type AssistantStatus} from "./streamControl";
 import {PlanCheckpointReader, PlanSourceChoices, type PlanReading} from "./PlanCheckpointReader";
@@ -384,6 +385,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const sceneTask = lastSceneTask && lastSceneTask.projectId === project?.id && lastSceneTask.scriptId === project.screenplay?.id
     ? lastSceneTask : null;
   const stopScene = useRef<((id:string) => void) | null>(null);
+  const reader = sceneTask?.preview?.source;
+  useEffect(() => () => reader?.close(), [reader]);
   const assisting = sceneTask?.status === "running" || sceneTask?.status === "stopping" || sceneTask?.status === "checking";
   const currentStage = useWorkspaceStage(project?.id);
   useEffect(() => {
@@ -411,6 +414,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     if (!project?.screenplay || operation.current) return Promise.resolve();
     const metric = measure(tool);
     const review = tool === "feedback";
+    const v2 = process.env.NEXT_PUBLIC_ASSISTANT_STREAM_V2 === "true";
+    const wantPreview = v2 && !review && process.env.NEXT_PUBLIC_SCREENPLAY_PREVIEW === "true";
     let task: SceneTask = {tool, input, projectId:project.id, scriptId:project.screenplay.id, status:"running", stage:"prepare"};
     setSceneTask(task);
     const controller = new AbortController();
@@ -418,8 +423,13 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     let sent = false, failed = false, epoch: number | undefined;
     const current = () => activeProjectId.current === task.projectId && (epoch === undefined || epoch === streamEpoch.current)
       && autosave.getSnapshot().project?.screenplay?.id === task.scriptId;
+    function clearPreview() {
+      task.preview?.source.close();
+      if (task.preview) task = {...task, preview:undefined};
+    }
     function stop(id: string) {
       if (id !== input.request_id || !current() || stopScene.current !== stop || task.status !== "running") return;
+      clearPreview();
       task = {...task, status:"stopping"};
       metric?.stop();
       setSceneTask(task);
@@ -441,19 +451,33 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       const result = await streamProjectOperation(source, review ? "screenplay-reviews" : "screenplay-proposals", event => {
         if (!current()) return;
         metric?.event("progress");
-        if (event.status === "failed") failed = true;
+        if (event.status === "failed") { failed = true; clearPreview(); }
         if (event.status === "active" || event.completed_excerpts !== undefined) {
           task = advanceSceneTask(task, event);
           setSceneTask(task);
         }
-      }, language, input, undefined, false, process.env.NEXT_PUBLIC_ASSISTANT_STREAM_V2 === "true" ? {
+      }, language, input, undefined, false, v2 ? {
         version:2, signal:controller.signal, onMeta:meta => {
-          if (!current() || !meta.capabilities.includes("cancel")) return;
-          task = {...task, sourceRevision:meta.source_revision};
-          stopScene.current = stop;
+          if (!current()) return;
+          if (meta.capabilities.includes("cancel")) {
+            task = {...task, sourceRevision:meta.source_revision};
+            stopScene.current = stop;
+          }
+          if (wantPreview && meta.capabilities.includes("preview")) {
+            task = {...task, preview:{source:createStreamPreview(),revision:meta.source_revision}};
+          }
           setSceneTask(task);
         },
-      } : {});
+        onPreview:wantPreview ? item => {
+          if (!current() || task.status !== "running" || !task.preview) return;
+          task.preview.source.onPreview(item);
+          if (metric && item?.index === 0) {
+            const id = CSS.escape(input.request_id);
+            metric.event("preview");
+            metric.watch(`[data-stream-request="${id}"] .stream-preview-text, [data-proposal-id="${id}"] .screenplay-proposal-text`);
+          }
+        } : undefined,
+      } : {}).finally(clearPreview);
       stopScene.current = null;
       if (!current()) return;
       accept(result);

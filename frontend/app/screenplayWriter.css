@@ -445,7 +445,8 @@
   .screenplay .review-sheet .scene-progress:has(.stream-preview) {
     max-height: min(64dvh, 380px); gap: 6px; grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .scene-progress:has(.stream-preview) > :not(button) { grid-column: 1 / -1; }
+  .scene-progress:has(.stream-preview) > :not(button),
+  .scene-progress:has(.stream-preview) > button:only-of-type { grid-column: 1 / -1; }
   .screenplay .scene-progress:has(.stream-preview) > p { display: none; }
   .screenplay .stream-preview-text { max-height: min(24dvh, 154px); }
 }
