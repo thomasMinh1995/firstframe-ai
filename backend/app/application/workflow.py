@@ -47,6 +47,7 @@ from app.application.revision_review import (
     validate_feedback_for_publication,
     validate_scene_count_basis,
     validate_observation_recovery,
+    resolve_secondary_quotes,
 )
 from app.application.workflow_tracing import TracedStoryProvider
 from app.core.artifacts import (
@@ -526,11 +527,15 @@ def card_review_guidance(*, english: bool, trial: bool, gemini: bool) -> str:
                      if gemini else " With no suggestion use not_applicable throughout.")
     if gemini:
         guidance += (
+            "\nCopy draft_quote and card_ids together from the same card for every decision. "
+            "Keep the full -part- suffix. Two fragments of one passage do not establish two scenes."
             "\nCards are evidence anchors. Acts, sections, cards, paragraphs and locations do not count as "
             "scenes. Keep the author's exact count or range separate from the draft. For a count mismatch "
             "cite the actual scene breaks, using headings or changes in time and action. If the visible "
             "excerpt does not establish a conflict, ask for clarification or mark it uncertain."
             if english else
+            "\nVới từng lựa chọn, chép draft_quote cùng card_ids từ chính thẻ chứa câu đó. "
+            "Giữ nguyên hậu tố -part-. Hai thẻ của cùng một đoạn chưa chứng minh có hai cảnh."
             "\nThẻ dùng để dẫn chứng. Không lấy số hồi, phần, thẻ, đoạn hay địa điểm làm số cảnh. "
             "Phân biệt giới hạn của tác giả với diễn biến thực tế. Muốn báo sai số cảnh, hãy dẫn đúng "
             "chỗ chuyển cảnh qua tiêu đề hoặc thay đổi thời gian và hành động. Nếu phần đang thấy "
@@ -610,8 +615,10 @@ class LLMEvaluationLayer(EvaluationLayer):
             elif review_context is None:
                 output = _expect_output(raw, _EvaluationOutput)
             elif not ordered and isinstance(raw, _TargetedRevisionReviewOutput):
-                neutral = _observation_only(raw, review_context) if card_source else None
-                review = neutral or raw
+                review = raw
+                if card_source:
+                    review = resolve_secondary_quotes(raw, review_context)
+                    review = _observation_only(review, review_context) or review
                 if self._verify_author and not card_source:
                     review = derive_empty_advice(raw)
                 output = revision_evaluation(review, review_context)
