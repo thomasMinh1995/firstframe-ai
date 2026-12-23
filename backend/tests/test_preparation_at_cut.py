@@ -8,6 +8,7 @@ from app.api.routes import projects
 from app.api.schemas.projects import AuthorContext
 from app.application.ai_provider import StructuredResult
 from test_projects import develop_project, payload, project_client, start_project  # noqa: F401
+from test_staging_scene_evidence import scene, source
 from test_scene_suggestions import SceneProvider, suggest
 from app.application.outline_cuts import outline_cut_problem
 from app.application.scene_development import _safe_reaction
@@ -124,3 +125,34 @@ def test_retry_recognizes_the_authorized_solo_actor_only_at_the_cut(project_clie
         assert response.status_code == 200, response.text
         rows = response.json()["scene_proposals"][-1]["scenes"]
         assert [s["action"] for s in rows] == [first + end, second]
+
+
+def page_problem(try_move, *, early_shadow=False):
+    stop = "bà Thư dừng dịch vở và giữ tay trên trang đang xem."
+    shade = "Tấm rèm chắn ánh nắng."
+    ctx = source("Bà Thư mang vở tới thử tìm chỗ đọc. " + shade, "Cảnh một kết khi " + stop)
+    steps = [try_move, shade] if not early_shadow else [shade, try_move]
+    text = " ".join(["Bà Thư mang cuốn vở đến.", *steps, "Bà Thư dịch vở thêm một lần.", "B" + stop[1:]])
+    return outline_cut_problem(ctx, [scene(text, "Bà Thư, Quân")])
+
+
+@pytest.mark.parametrize("first", [
+    "Bà Thư lật mở trang vở và đưa nó ra phía cửa.",
+    "Bà Thư mở cuốn vở rồi khẽ dịch nó sang bên.",
+    "Bà Thư giở vở và dời nó tới bên đèn.",
+])
+def test_a_direct_first_attempt_precedes_the_obstacle_even_if_retried(first):
+    assert not page_problem(first)
+    assert page_problem(first, early_shadow=True)
+
+
+@pytest.mark.parametrize("line", [
+    "Bà Thư lật mở trang vở.", "Bà Thư giở vở rồi nhìn nó.",
+    "Bà Thư lật mở trang báo và đưa nó ra phía cửa.", "Quân mở vở rồi dịch nó sang trái.",
+    "Bà Thư lật mở trang vở và chưa đưa nó ra phía cửa.", "Bà Thư mở vở rồi định đưa nó ra.",
+    "Bà Thư mở vở và Quân đưa nó về phía đèn.", "Bà Thư mở vở và bìa rồi dịch nó ra xa.",
+    "Bà Thư lật mở trang vở. Bà Thư đưa nó sang bên.", "Bà Thư mở vở rồi đưa nóc hộp về phía đèn.",
+    "Bà Thư nói “Bà Thư lật mở trang vở và đưa nó sang trái”.",
+])
+def test_later_movement_cannot_replace_an_unverified_attempt(line):
+    assert page_problem(line)

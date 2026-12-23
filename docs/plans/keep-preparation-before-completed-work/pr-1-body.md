@@ -7,3 +7,4 @@ Refs #725
 - Chỉ xử lý phần đề xuất làm lại bước đã kết thúc. Tôn trọng văn bản gốc, trường hợp người viết muốn làm lần nữa, cử chỉ góp tay và cả hai điểm dừng.
 - Đối chiếu cùng đề xuất đã lưu, thử mới với dữ liệu tổng hợp. Giữ hồ sơ kiểm riêng ngoài Git.
 - Kiểm đỏ rồi xanh, backend, frontend, mobile 320/390 và toàn bộ diff với `dev`.
+- Kiểm lần dịch đầu ngay sau khi mở trang, đối chiếu người, vật, trở ngại và điểm dừng riêng với việc dời thiết bị ở cảnh sau.

@@ -37,3 +37,9 @@
 - Sau [PR #745](https://github.com/thomasMinh1995/firstframe-ai/pull/745) bản `0c7749f` đạt CI, khi thử chung phát hiện cảnh chỉ có một người vẫn bị từ chối khi dùng tên ở mốc đặt vật. Kiểm lại trên `1f1fbc06d1b0328ba1e885473e292222a65536d0`. Giữ PR độc lập, dự toán 405–470 dòng.
 - Trước khi kiểm lần hai, chỉ quy về đại từ tác giả ở câu cuối khi brief lẫn trường nhân vật cùng chỉ một người và động tác, vật, vị trí đều khớp. Không sửa cảnh đã giữ, hành động lặp, đoạn dư hoặc đề xuất có nhiều cách hiểu. Giữ nguyên kiểm trên bản người dùng chỉnh.
 - Chạy `cd backend && python -B -m pytest -q tests/test_preparation_at_cut.py -k retry` trên dev và nhánh trước sửa. Kỳ vọng ca tên riêng đúng bị chặn chuyển thành đạt, ca phản chứng giữ nguyên. Phát lại cùng đề xuất trước khi chạy mới, rồi kiểm toàn bộ backend, frontend, Chrome, review, CI và lưu nghiệm thu như trên.
+
+### Phân biệt lần thử đầu và lần dịch lại
+
+Khi người đang đọc mở một trang rồi đưa nó sang chỗ khác, kiểm lần thử ngay tại đó. Từ đầu nhánh `25ea6e2`, giữ cùng PR và tối đa 65 dòng bổ sung.
+- Viết kiểm đỏ cho cuốn vở trên nền và đầu nhánh. Chỉ nối đại từ với vật vừa mở khi không thay vai hay vật trong cùng câu. Mở trang, định dịch, trích lời và chỉ nhìn đều chưa phải di chuyển.
+- Đối chiếu vị trí hành động trước trở ngại, không thay đổi điểm dừng, không suy ra di chuyển cả thiết bị chỉ từ một bộ phận. Phát lại độc lập trước khi kiểm lại các bước sau trên staging.

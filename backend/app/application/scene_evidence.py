@@ -340,6 +340,12 @@ OBSTRUCTION = r"(?:chắn|chặn|che|vướng|cản|phủ|đổ bóng)"
 
 def initial_movement(scene, lines, actor, noun):
     move = movement("dịch", noun)
+    # Opening a page is not a move. Count the immediate displacement of the same
+    # reading material, with an explicit direction and no intervening person or object.
+    if noun in {"sách", "vở", "sổ", "báo"}:
+        page = rf"(?:giở|mở|lật mở) (?:trang |{OBJECT}){noun}"
+        towards = r"(?:ra|vào|sang|tới|về|qua|lên|xuống|đến)"
+        move = rf"(?:{move}|{page} (?:và|rồi) {ADVERB}{MOVE} nó {towards})"
     title, _, name = actor.partition(" ")
     cast = [normalized(x) for x in cast_names([scene])]
     abbreviated = (title in {"ông", "bà"} and name and actor in cast
