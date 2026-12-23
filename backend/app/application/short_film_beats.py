@@ -283,7 +283,7 @@ def _utterance(words):
 def _spoken_reports(actions, cast):
     # Some reports must remain in prose. They still reserve the words the actor has spoken.
     listener = "|".join(re.escape(normalized(name)) for name in cast)
-    cue = r"(?:nói|nhắc|hỏi|bảo|đáp(?: lại)?|trả lời)"
+    cue = rf"(?:nói|nhắc|hỏi|bảo|đáp(?: lại(?: lời (?:{listener}))?)?|trả lời)"
     for action in actions:
         line = normalized(action)
         m = re.fullmatch(rf"(.+?) {cue}(?: với (?:{listener}))? rằng (.+)", line)

@@ -53,6 +53,7 @@ def test_cannot_fill_in_a_missing_late_or_wrong_confirmation(parts):
 
 
 @pytest.mark.parametrize("verb", [
+    "đáp lại lời bà Tâm rằng",
     "nói rằng", "nhắc rằng", "khẽ bảo rằng", "nói với bà Tâm rằng", "khẽ bảo với bà Tâm rằng",
 ])
 def test_generated_words_cannot_repeat_a_complete_utterance_in_a_report(verb):
@@ -68,6 +69,7 @@ def test_generated_words_cannot_repeat_a_complete_utterance_in_a_report(verb):
 
 @pytest.mark.parametrize("report", [
     "Lan chưa nói rằng mẹ giữ đầu này giúp con.",
+    "Lan chưa đáp lại lời bà Tâm rằng mẹ giữ đầu này giúp con.",
     "Lan chưa nói với bà Tâm rằng mẹ giữ đầu này giúp con.",
     "Lan nói với bà Tâm rằng mẹ giữ đầu kia giúp con.",
     "Lan nói với bà Tâm rằng mẹ giữ đầu này giúp con hôm qua.",
