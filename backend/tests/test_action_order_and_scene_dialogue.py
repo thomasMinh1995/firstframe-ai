@@ -99,6 +99,21 @@ SET = "Lan đặt máy đã mở ứng dụng thu âm xuống bàn."
 
 
 @pytest.mark.parametrize("before,ok", [
+    ("Lan nhìn ông Hải và nhờ ông cho thu lại một tiếng đàn ngoài sân. " + OPEN, True),
+    ("Lan nhìn ông Hải và mở lời nhờ ông cho thu lại tiếng đàn. " + OPEN, True),
+    ("Lan nhìn sang ông Hải rồi khẽ mở lời xin ông cho ghi âm tiếng đàn. " + OPEN, True),
+    ("Lan nhìn ông Hải rồi cất lời nhờ ông cho thu tiếng đàn. " + OPEN, True),
+    ("Lan ngồi xuống. Cô nhìn ông Hải và mở lời nhờ ông cho thu tiếng đàn. " + OPEN, True),
+    ("Lan nhìn ông Hải và nhờ ông cho thu tiếng đàn rồi mở ứng dụng thu âm.", True),
+    ("Lan nhìn ông Hậu rồi nhờ ông cho thu tiếng đàn. " + OPEN, False),
+    ("Lan nhìn ông Hải rồi định nhờ ông cho thu tiếng đàn. " + OPEN, False),
+    ("Lan nhìn ông Hải và nhờ ông cho thu tiếng suối. " + OPEN, False),
+    ("Lan nhìn ông Hải và nhờ ông cho thu hộp đàn. " + OPEN, False),
+    ("Lan nhìn ông Hải và nói cô sẽ nhờ ông cho thu tiếng đàn. " + OPEN, False),
+    ("Ông Hải nhìn Lan rồi nhờ ông cho thu tiếng đàn. " + OPEN, False),
+    ("Cô nhìn ông Hải và mở lời nhờ ông cho thu tiếng đàn. " + OPEN, False),
+    (OPEN + " Lan nhìn ông Hải và mở lời nhờ ông cho thu tiếng đàn.", False),
+    ("Lan nhìn ông Hải và nhờ ông cho thu tiếng đàn. Ông Hải gật đầu. " + OPEN, False),
     (f"{QUESTION} Lan cầm chiếc máy trên tay phải và khởi động ứng dụng thu âm.", True),
     (f"{QUESTION} Lan mở sẵn trình ghi âm.", True), (f"{QUESTION} Lan khởi chạy phần mềm thu âm.", True),
     (f"{QUESTION} Lan khởi động máy.", False), (f"{QUESTION} Lan khởi động ứng dụng vẽ.", False),

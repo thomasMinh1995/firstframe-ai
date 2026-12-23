@@ -10,3 +10,5 @@
 ## Rà lại sau lượt 10
 
 Tại nền `ad101f8`, tách phần nhấc, đặt, buông cùng toàn bộ kiểm thử của phần này sang `fix/require-actions-before-claims-and-scene-cuts` để kiểm cả tên người nhận và điểm dừng bị lặp. Giữ riêng nhánh này cho chủ thể, thứ tự, hỗ trợ lẫn nhau và ghép lời. Kiểm lại từ nền và ghép độc lập cho sáu brief. Không sửa mốc chấm hoặc dữ liệu lượt cũ.
+
+Lượt 10 cũng cho thấy lời nhờ có chủ ngữ rõ tên ngay trước động tác nhìn người nhận. Tái hiện trên `dev` và `c19e7e6`. Bổ sung kiểm câu cùng chủ ngữ và câu dùng đại từ ngay sau tên. Giữ chặn khi nhầm người, thiếu vai, khác việc, chưa thực hiện, mở ứng dụng trước hoặc đồng ý sớm. Chi phí dự kiến cả PR dưới 490 dòng.

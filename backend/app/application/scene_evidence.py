@@ -54,7 +54,7 @@ def request_task(ask):
 def request_position(scene, ask):
     actor, recipient, _ = ask.groups()
     task = request_task(ask)
-    cue = r"(?:(?:khẽ )?cất (?:lời|tiếng) )?(?:nhờ|đề nghị|xin(?: phép)?|hỏi)"
+    cue = r"(?:(?:khẽ )?(?:cất (?:lời|tiếng)|mở lời) )?(?:nhờ|đề nghị|xin(?: phép)?|hỏi)"
     job = rf"(?:cho (?:phép )?)?(?:con )?{task}"
     if at := next(events(scene.action, rf"{cue} {recipient} {job}", actor), None):
         return at
@@ -75,10 +75,16 @@ def request_position(scene, ask):
     other = next((n for n in names if n.startswith(title + " ")), "")
     if not other or names != {actor, other}:
         return None
-    indirect = rf"(?:cô|anh|cậu) nhìn {re.escape(other)} (?:và|rồi) {cue} (?:{title}|{recipient}) {job}\b"
-    lines = sentences(normalized(scene.action))
-    return next(((i, 0) for i, (a, b) in enumerate(zip(lines, lines[1:]), 1)
-                 if a.startswith(actor + " ") and re.match(indirect, b)), None)
+    addressed = rf"nhìn (?:sang )?{re.escape(other)} (?:và|rồi) {cue} (?:{title}|{recipient}) {job}\b"
+    previous = ""
+    for i, line in enumerate(sentences(normalized(scene.action))):
+        # Require the previous subject only when the new sentence starts with a pronoun.
+        if re.match(rf"{re.escape(actor)} {addressed}", line):
+            return i, 0
+        if previous.startswith(actor + " ") and re.match(rf"(?:cô|anh|cậu) {addressed}", line):
+            return i, 0
+        previous = line
+    return None
 
 
 def preparation_problem(scene, idea, ask, rules, request, finding):
