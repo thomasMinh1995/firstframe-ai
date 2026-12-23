@@ -744,10 +744,18 @@ def missing_placement(scene, stop, texts):
         return False
     actor, item, recipient = release.groups()
     prop = OBJECT + re.escape(item).replace(r"\ ", "(?: đầy)? ", 1)
+    # A release of the specified object must identify it even after a valid placement.
+    target = _release_target(scene, actor, recipient, texts)
+    end_action = normalized(sentences(scene.action)[-1])
+    # A shortened object name needs the original destination to disambiguate it.
+    state = rf" (?:(?:đã|vừa) )?đặt trước (?:mặt )?{target}"
+    item_at_cut = rf"(?:{prop}(?:{state})?|{OBJECT}{re.escape(item.split()[0])}{state})"
+    released = rf"(?:thả|rời|buông) (?:nhẹ )?tay (?:ra )?khỏi (?:mép |thành |miệng |quai )?{item_at_cut}[.!]?$"
+    if not re.search(released, end_action):
+        return True
     lifts = performed_by(scene, actor, rf"(?:nhấc|nâng) {prop}")
     if not lifts:
         return False
-    target = _release_target(scene, actor, recipient, texts)
     end = r"(?=[.!;,]|$| (?:rồi|và) | (?:thật |một cách )?(?:nhẹ nhàng|chậm rãi))"
     destination = rf"(?:(?:xuống|vào vị trí) )?trước (?:mặt )?{target}{end}"
     places = performed_by(scene, actor, rf"(?:đặt|hạ) {prop} {destination}")

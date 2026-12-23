@@ -1,7 +1,8 @@
 """Evidence of placing an object before the hand leaves it."""
 import pytest
 
-from app.application.outline_cuts import outline_cut_problem
+from app.application.outline_cuts import outline_cut_problem, repeats_placement
+from app.application.scene_suggestions import before_cut, cut_sentence
 from test_staging_scene_evidence import scene, source
 
 
@@ -125,3 +126,30 @@ def test_recipient_remains_identifiable_with_a_manner_modifier(line):
 def test_another_placement_still_needs_the_right_subject_after_the_final_lift():
     assert check(f"{LIFT} {PLACE} Lan nâng khay trà. Bà Hà đặt khay trà trước mẹ.")
     assert not check(f"{LIFT} {PLACE} Lan nâng khay trà. Lan đặt khay trà trước mẹ.")
+
+
+@pytest.mark.parametrize("link,ok", [
+    ("khỏi khay trà.", True), ("ra khỏi thành chiếc khay trà.", True), ("khỏi khay bánh.", False),
+    ("khỏi khay đặt trước mẹ.", True), ("khỏi khay bánh đặt trước mẹ.", False), ("khỏi khay đặt trước bố.", False),
+    ("khỏi khay trà đặt trước bố.", False), ("khỏi khay trà vừa đặt trước mặt mẹ.", True),
+    ("rạ khởi thành khay trà.", False), ("khỏi khay.", False),
+])
+def test_release_must_still_identify_the_placed_object(link, ok):
+    row = scene(f"{LIFT} Lan đặt khay trà trước mẹ. Lan buông tay {link}", "Lan, Bà Hà")
+    assert (outline_cut_problem(source("Lan chuẩn bị trà.", "Dừng khi " + CUT), [row]) is None) is ok
+
+
+@pytest.mark.parametrize("line,ok", [
+    ("Lan cúi người và đặt hộp xuống cạnh cửa.", True), ("Lan khom lưng rồi đặt hộp xuống cạnh cửa.", True),
+    ("Hà cúi người và đặt hộp xuống cạnh cửa.", False), ("Lan cúi người và định đặt hộp xuống cạnh cửa.", False),
+    ("Lan cúi người và đặt túi xuống cạnh cửa.", False), ("Lan cúi người và đặt hộp xuống cạnh bàn.", False),
+])
+def test_a_repaired_placement_inherits_its_actor_and_keeps_the_preparation(line, ok):
+    stop = "cô đặt hộp xuống cạnh cửa, hai tay còn giữ hộp"
+    row = scene(line, "Lan")
+    parts = ["Lan giữ hộp.", line, "Hai tay Lan giữ hai bên hộp."]
+    assert cut_sentence(parts, stop, allow_partial=True, scene=row) == (1 if ok else None)
+    assert repeats_placement(line, stop, row) == ok
+    if ok:
+        lead = line.split(" và ")[0].split(" rồi ")[0]
+        assert before_cut(parts, 1, stop, row) == [parts[0], lead + "."]

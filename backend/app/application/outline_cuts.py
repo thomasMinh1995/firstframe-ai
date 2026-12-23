@@ -289,10 +289,19 @@ def _repeats_adjacent_placement(action, stop):
     return bool(re.match(rf"{done} (?:xuống )?(?:sát )?cạnh {where}\b", normalized(action)))
 
 
+def placement_prefix(action, stop, scene):
+    # Carry the same actor across a posture change, never across another subject or an intention.
+    motion = re.fullmatch(r"(([\w -]+?) (?:cúi người|cúi xuống|khom lưng)) (?:và|rồi) ((?:đặt|hạ) .+)", action, re.I)
+    if motion:
+        placed = normalized(f"{motion[2]} {motion[3]}").rstrip(".! ")
+        if placed == normalized(placement_actor(stop, scene).split(",", 1)[0]).rstrip(".! "):
+            return motion[1]
+
+
 def repeats_placement(action, stop, scene=None):
     action, stop = (placement_actor(text, scene) for text in (action, stop))
     bare = [OBJECT_CLASSIFIER.sub("", text) for text in (action, stop)]
-    if _repeats_adjacent_placement(*bare):
+    if _repeats_adjacent_placement(*bare) or placement_prefix(action, stop, scene):
         return True
     placed, expected = PLACEMENT.search(action), PLACEMENT.search(stop)
     if not expected:

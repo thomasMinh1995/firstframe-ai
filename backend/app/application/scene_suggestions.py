@@ -25,7 +25,7 @@ from app.application.outline_cuts import (
     COLLECTIVE_RELEASE, CUT_JOIN, ENGLISH_STOP, SCENE_HEADING, SCOPED_ACTION_STOP,
     action_cut_problems, action_cuts, author_texts,
     closing_quotes, contact_placement, cut_instructions, has_cut_direction, outline_cut_problem, repeats_cut,
-    placement_actor, repeats_placement, scene_action_cuts,
+    placement_actor, placement_prefix, repeats_placement, scene_action_cuts,
     scene_requirements,
 )
 from app.application.prop_location import persistent_locations
@@ -79,6 +79,8 @@ class OutlineCutReview(BaseModel):
 
 
 def before_cut(actions, index, stop, scene=None):
+    if lead := placement_prefix(actions[index], stop, scene):
+        return [*actions[:index], lead + "."]
     if placed := contact_placement(actions[index], stop):
         return [*actions[:index], f"{actions[index][:placed.start()]}đưa {placed[1]} về phía {placed[2].strip()}."]
     action = actions[index]
@@ -105,7 +107,7 @@ def cut_sentence(actions, stop, *, allow_partial=False, scene=None):
         if (re.match(r"^(?:cô|anh|cậu|ông|bà) (?:đặt|hạ) ", stop, re.I) and CUT_JOIN.search(action)
                 and getattr(scene, "characters", "") and len(cast_names([scene])) > 1):
             continue
-        if repeats_cut(action, stop):
+        if repeats_cut(action, stop) or (allow_partial and placement_prefix(action, stop, scene)):
             return i
     return None
 
