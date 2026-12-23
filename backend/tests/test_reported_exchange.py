@@ -52,7 +52,9 @@ def test_cannot_fill_in_a_missing_late_or_wrong_confirmation(parts):
     assert outline_cut_problem(o.source.context, o.scenes)
 
 
-@pytest.mark.parametrize("verb", ["nói rằng", "nhắc rằng", "khẽ bảo rằng"])
+@pytest.mark.parametrize("verb", [
+    "nói rằng", "nhắc rằng", "khẽ bảo rằng", "nói với bà Tâm rằng", "khẽ bảo với bà Tâm rằng",
+])
 def test_generated_words_cannot_repeat_a_complete_utterance_in_a_report(verb):
     p = scene()
     row = p.source_screenplay.source_outline.scenes[-1]
@@ -66,6 +68,9 @@ def test_generated_words_cannot_repeat_a_complete_utterance_in_a_report(verb):
 
 @pytest.mark.parametrize("report", [
     "Lan chưa nói rằng mẹ giữ đầu này giúp con.",
+    "Lan chưa nói với bà Tâm rằng mẹ giữ đầu này giúp con.",
+    "Lan nói với bà Tâm rằng mẹ giữ đầu kia giúp con.",
+    "Lan nói với bà Tâm rằng mẹ giữ đầu này giúp con hôm qua.",
     "Lan nói rằng mẹ giữ đầu kia giúp con.",
     "Lan nói rằng mẹ giữ đầu này giúp con hôm qua.",
 ])

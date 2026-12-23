@@ -9,6 +9,7 @@
 3. Tách từ #729 kiểm lời đề nghị lấy dụng cụ người kia đã cầm. Đối chứng vật thứ hai, vật khác, sai vai, phủ định, đã trả, nhầm tên dụng cụ với động tác.
 4. Chấp nhận cúi người trước khi chính người đó đặt đúng vật, đúng trạng thái. Chỉ nối đại từ với vật vừa được nhấc trong cùng hành động. Vẫn đòi hỏi chuyển động trước trở ngại, không cho người khác làm thay.
 5. Bắt mốc chạm bị lặp dù vùng được nêu trước mặt đỡ. Ở cả hai lượt, chỉ biến động tác đặt thành đưa tới khi đúng vật, vùng và mặt đỡ. Giữ nguyên nếu mới dự định, sai bề mặt hay sai vùng.
+6. Phát lại mẫu “nói với [người nghe] rằng…” từ kiểm thử bổ sung trên `d6f3098`. Chỉ giữ một lần lời đã nói với người cùng cảnh. Kiểm trường hợp chưa nói, khác ý, đang dẫn lời người khác. So với dev `6c631ad` rồi ghép và nghiệm thu lại sáu ca.
 
 ## Kiểm chứng
 
