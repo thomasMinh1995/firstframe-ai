@@ -25,7 +25,8 @@ from app.application.scene_rehearsal import direct_performance, measured_range, 
 from app.application.scene_sequence import SequenceViolation, outline_sequence_problem
 from app.application.film_duration import film_duration
 from app.application.progress import progress_step
-from app.application.stream_control import request_with_cancellation
+from app.application.stream_blocks import Offer, request_blocks
+from app.application.stream_control import request_with_cancellation, supports_stream
 from app.application.provenance import scene_fields
 from app.application.short_film_beats import HAND_STOPS, _split_closing, check_coordination, plan_short_film_scene
 from app.application.outline_cuts import (
@@ -289,6 +290,7 @@ class WriterSequenceError(MalformedProviderResponseError):
 
 
 def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
+                offer_preview: Offer | None = None,
                 repair: WriterSequenceError | None = None,
                 review_evidence: list[dict[str, str]] | None = None,
                 draft_config: dict | None = None, author_instructions: str | None = None) -> ScreenplayProposal:
@@ -491,7 +493,17 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
         parameters["qwen_writing_rules"] = profile.rules_version
     if single:
         parameters["dialogue_contract"] = single_dialogue.CONTRACT
-    result = request_with_cancellation(provider, request)
+    emit = None
+    if offer_preview:
+        direct = not (paced or composed or single) and request.response_model is (
+            BlockRevisionResult if scoped else SceneWritingResult)
+        emit = offer_preview(direct and supports_stream(provider, request))
+    if emit:
+        speakers = {e["block_id"]: e["speaker"] for e in review_evidence or () if e.get("speaker")}
+        result = request_blocks(provider, request, target, proposal.block_ids, emit,
+                                dialogue_only=proposal.dialogue_only, speakers=speakers)
+    else:
+        result = request_with_cancellation(provider, request)
     with progress_step("screenplay_validation"):
         warning = None
         try:

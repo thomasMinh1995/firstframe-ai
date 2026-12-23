@@ -23,6 +23,7 @@ from app.application.stream_control import request_streamed, request_with_cancel
 ENVELOPE = 8192
 BLOCK = 128 * 1024
 Emit = Callable[[dict[str, Any] | None], None]
+Offer = Callable[[bool], Emit | None]
 
 
 def _unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:

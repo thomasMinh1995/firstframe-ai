@@ -104,7 +104,8 @@ async def stream_project_operation(
     return await asyncio.shield(start())
 
 
-def project_stream(action, *, checkpoints: bool = False, trace_id: str | None = None, protocol=None) -> StreamingResponse:
+def project_stream(action, *, checkpoints: bool = False, trace_id: str | None = None,
+                   protocol=None, preview=None) -> StreamingResponse:
     events = deque(maxlen=32 if protocol else None)
     ready = asyncio.Event()
     lock = Lock()
@@ -118,6 +119,8 @@ def project_stream(action, *, checkpoints: bool = False, trace_id: str | None = 
             with lock:
                 if closed:
                     return
+                if preview and preview.enabled and not preview.enqueue(events, event):
+                    return
                 if not events:
                     loop.call_soon_threadsafe(ready.set)
                 if protocol and len(events) == events.maxlen:
@@ -125,6 +128,8 @@ def project_stream(action, *, checkpoints: bool = False, trace_id: str | None = 
                     del events[next(i for i, queued in enumerate(events) if queued["type"] == "progress")]
                 events.append(event)
 
+        if preview:
+            protocol.offer_preview = partial(preview.offer, publish)
         token = progress_listener.set(publish)
         checkpoint_token = checkpoint_listener.set(publish if checkpoints else None)
         try:
@@ -145,6 +150,9 @@ def project_stream(action, *, checkpoints: bool = False, trace_id: str | None = 
                 logging.getLogger(__name__).exception("Streamed project operation failed")
             publish({"type": "error", "code": "request_failed", "detail": "Không hoàn tất được thao tác. Hãy mở lại dự án để kiểm tra nội dung đã lưu."})
         finally:
+            if preview:
+                preview.offer(None, False)
+                protocol.offer_preview = None
             checkpoint_listener.reset(checkpoint_token)
             progress_listener.reset(token)
 
@@ -155,6 +163,8 @@ def project_stream(action, *, checkpoints: bool = False, trace_id: str | None = 
         nonlocal closed
         task = started or asyncio.create_task(asyncio.to_thread(work))
         try:
+            if preview:
+                await preview.negotiate()
             if protocol:
                 sequence = 0
                 yield json.dumps(protocol.meta) + "\n"
@@ -163,17 +173,27 @@ def project_stream(action, *, checkpoints: bool = False, trace_id: str | None = 
                     await asyncio.wait_for(ready.wait(), timeout=15)
                 except TimeoutError:
                     yield "\n"
-                    continue
-                with lock:
-                    event = events.popleft()
-                    if not events:
-                        ready.clear()
-                if protocol:
-                    sequence += 1
-                    event = dict(event, sequence=sequence, request_id=protocol.request.request_id)
-                yield json.dumps(event, ensure_ascii=False) + "\n"
-                if event["type"] in {"result", "error", "cancelled"}:
-                    break
+                    if not preview or not preview.enabled or preview.revoked:
+                        continue
+                    event = {"type": "heartbeat"}
+                else:
+                    with lock:
+                        event = events.popleft()
+                        if not events:
+                            ready.clear()
+                frames = [event]
+                if preview and preview.enabled and event["type"] != "progress":
+                    frames = await asyncio.to_thread(preview.deliver, event)
+                for frame in frames:
+                    if len(frames) > 1 and frame["type"] == "result":
+                        # A slow reader may have lost access while receiving the retraction.
+                        frame, = await asyncio.to_thread(preview.deliver, frame)
+                    if protocol:
+                        sequence += 1
+                        frame = dict(frame, sequence=sequence, request_id=protocol.request.request_id)
+                    yield json.dumps(frame, ensure_ascii=False) + "\n"
+                    if frame["type"] in {"result", "error", "cancelled"}:
+                        return
         finally:
             with lock:
                 closed = True
