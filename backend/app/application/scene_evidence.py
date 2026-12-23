@@ -145,7 +145,8 @@ def recording_cue(body, actor):
     # Only bind a one-time performance explicitly assigned to this person.
     who = rf"(?:{re.escape(actor)}|{re.escape(actor.split()[0])})"
     if rule := re.search(rf"\. {who} ([\w ]+?) (?:một|1) lần\b", body):
-        return rf"(?:cất (?:tiếng|giọng) )?{re.escape(rule[1])}"
+        voice = r"(?:mở miệng )?" if re.match(r"(?:hát|rao|đọc|ngâm|nói)\b", rule[1]) else ""
+        return rf"(?:{voice}cất (?:tiếng|giọng) )?{re.escape(rule[1])}"
 
 
 def recording_problem(scene, actor, body, start, finding):
@@ -161,7 +162,7 @@ def recording_problem(scene, actor, body, start, finding):
     if len(acts) != 1 or multiple:
         return finding("Lặp phần trình bày trong cùng lượt thu.", position=acts[-1][0])
     if "theo dấu tay" in body:
-        signal = r"(?:ra (?:dấu|hiệu)|làm hiệu)"
+        signal = r"(?:ra (?:dấu|hiệu)|làm (?:dấu )?hiệu)"
         stop = r"(?:cho (?:(?!(?:chưa|không|đừng|khoan)\b)\w+ ){1,3})?(?:bấm )?(?:dừng|ngừng|kết thúc)"
         gesture = (rf"(?:(?:giơ|nâng|đưa|nhấc|vẫy) (?:(?:bàn|dấu) )?tay\b"
                    rf"(?:(?!\b(?:và|rồi|không|chưa)\b)[^.!?;])*?{signal} {stop}|"
@@ -607,15 +608,17 @@ def listening_problem(match, scenes, index, finding, target, transitions, requir
     item = rf"{OBJECT}{re.escape(device)}(?: di động)?"
     recipient = rf"(?:{re.escape(actor)}|{title}|{'mẹ' if title == 'bà' else 'ba|bố'})"
     # An omitted object is only licensed by the same giver carrying that device.
-    pass_item = (rf"(?:(?:đưa|trao) {item}|(?:cầm|nhấc|lấy) {item} "
-                 rf"(?:từ (?:trên )?bàn )?(?:lên )?(?:rồi|và) (?:đưa|trao)) "
+    picked = (rf"(?:cầm|nhấc|lấy) {item} (?:(?:lên )?từ (?:trên |mặt )?bàn"
+              rf"(?: (?:gỗ|đá|kính))? )?(?:lên )?")
+    pass_item = (rf"(?:(?:đưa|trao) {item}|{picked}(?:rồi|và) (?:đưa|trao)) "
                  rf"cho {recipient}(?=$|[.,;!?]| (?:bằng|rồi|và|để|khi)\b)")
     transfers = performed_by(scene, giver, pass_item)
     # Reaching toward someone is not a handoff until they take the same device.
-    reach = rf"(?:cầm {item} đưa|đưa {item}) về phía {recipient}(?=[.]|$)"
+    reach = rf"(?:{picked}(?:(?:rồi|và) )?đưa|đưa {item}) về phía {recipient}(?=[.]|$)"
     offered = performed_by(scene, giver, reach)
     if offered:
-        receipt = rf"nhận {item}(?: bằng (?:cả )?hai tay| từ tay (?:con(?: gái| trai)?|{re.escape(giver)}))?(?=[.]|$)"
+        receipt = (rf"nhận (?:lấy )?{item}(?: từ tay (?:con(?: gái| trai)?|{re.escape(giver)}))?"
+                   rf"(?=[.]|$| (?:với|bằng) (?:đôi|(?:cả )?hai) (?:bàn )?tay\b)")
         taken = performed_by(scene, actor, receipt)
         transfers.extend(at for at in taken if len(offered) == 1 and at[0] == offered[0][0] + 1)
     played = performed_by(scene, actor, rf"(?:tự {ADVERB})?{PLAY}")

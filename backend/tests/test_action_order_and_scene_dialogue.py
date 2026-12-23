@@ -21,6 +21,10 @@ LISTEN = source("Cảnh hai, Lan đưa máy nghe nhạc cho mẹ. Bà tự chọ
 PRESS = "Bà Hà tự dùng ngón tay cái chạm vào nút phát."
 OFFER_DEVICE = "Lan cầm máy nghe nhạc đưa về phía bà Hà."
 RECEIPT = "Bà Hà nhận chiếc máy nghe nhạc từ tay con gái."
+REACH = "Lan cầm máy nghe nhạc lên từ mặt bàn gỗ và đưa về phía bà Hà."
+ACCEPT = "Bà Hà nhận lấy máy nghe nhạc từ tay Lan với đôi bàn tay lạnh."
+AGAIN = "Lan đặt khay trà trước mẹ. Lan nâng khay trà."
+OFFER = "Lan nhìn bà Tâm và nói, Mẹ nhấc cùng con nhé."
 
 
 def playback(action, first="Lan ngồi.", cast="Lan, Bà Hà", **kwargs):
@@ -32,7 +36,7 @@ def playback(action, first="Lan ngồi.", cast="Lan, Bà Hà", **kwargs):
     "Bà Hà tự chọn nghe bản nhạc bằng cách chạm ngón tay vào nút phát lại.",
 ])
 @pytest.mark.parametrize("give", [
-    GIVE, "Lan cầm chiếc máy nghe nhạc từ trên bàn lên và đưa cho bà Hà.", f"{OFFER_DEVICE} {RECEIPT}",
+    GIVE, f"{REACH} {ACCEPT}", "Lan cầm chiếc máy nghe nhạc từ trên bàn lên và đưa cho bà Hà.", f"{OFFER_DEVICE} {RECEIPT}",
     f"{OFFER_DEVICE} Bà Hà nhận máy nghe nhạc bằng cả hai tay.",
 ])
 def test_listener_may_use_a_finger_after_receiving_the_device(give, press):
@@ -40,6 +44,7 @@ def test_listener_may_use_a_finger_after_receiving_the_device(give, press):
 
 
 @pytest.mark.parametrize("action", [
+    f"{REACH} {PRESS}", f"{REACH} Bà Hồng nhận lấy máy nghe nhạc. {PRESS}", f"{REACH} Bà Hà nhận lấy hộp. {PRESS}",
     f"{OFFER_DEVICE} {PRESS}", f"{OFFER_DEVICE} {PRESS} {RECEIPT}", f"{RECEIPT} {OFFER_DEVICE} {PRESS}",
     f"{OFFER_DEVICE} Bà Hà nhận hộp. {PRESS}", f"{OFFER_DEVICE} Bà Hồng nhận máy nghe nhạc. {PRESS}",
     f"{OFFER_DEVICE} Bà Hà chưa nhận máy nghe nhạc. {PRESS}", f"{OFFER_DEVICE} {RECEIPT} Lan bấm nút phát.",
@@ -135,18 +140,17 @@ def test_retry_preserves_the_performance_and_playback_when_only_the_opening_is_o
 
 
 @pytest.mark.parametrize("signal,ok", [
-    ("Ông Hải giơ tay ra hiệu dừng.", True),
+    ("Ông Hải giơ tay ra hiệu dừng.", True), ("Ông Hải đưa tay lên làm dấu hiệu dừng lại.", True),
     ("Ông Hải nhấc tay làm hiệu cho Lan ngừng thu.", True),
-    ("Ông Hải giơ tay ra hiệu bắt nhịp.", False),
-    ("Ông Hải giơ tay ra hiệu chưa dừng.", False),
-    ("Ông Hải giơ tay ra hiệu cho Lan chưa dừng.", False),
-    ("Ông Hải giơ tay ra hiệu cho Lan bấm dừng.", True),
-    ("Ông Hải giơ tay và Lan ra hiệu dừng.", False),
+    ("Ông Hải giơ tay ra hiệu bắt nhịp.", False), ("Ông Hải đưa tay làm dấu hiệu bắt nhịp.", False),
+    ("Ông Hải giơ tay ra hiệu chưa dừng.", False), ("Ông Hải giơ tay ra hiệu cho Lan chưa dừng.", False),
+    ("Ông Hải giơ tay ra hiệu cho Lan bấm dừng.", True), ("Ông Hải giơ tay và Lan ra hiệu dừng.", False),
 ])
-def test_the_gesture_has_to_signal_the_stop(signal, ok):
+@pytest.mark.parametrize("sound,rule", [(SOUND, "đánh đàn"), ("Ông Hải mở miệng cất tiếng hát.", "hát")])
+def test_the_gesture_has_to_signal_the_stop(signal, ok, sound, rule):
     cut = "Lan bấm dừng theo dấu tay của ông."
-    ctx = source("Lan tập đàn.", RULE + " Ông đánh đàn một lần. Cảnh kết khi " + cut)
-    rows = [scene(QUESTION), scene(f"{NOD} {BEGIN} {SOUND} {signal} {cut}")]
+    ctx = source("Lan tập đàn.", RULE + f" Ông {rule} một lần. Cảnh kết khi " + cut)
+    rows = [scene(QUESTION), scene(f"{NOD} {BEGIN} {sound} {signal} {cut}")]
     assert (outline_cut_problem(ctx, rows) is None) is ok
 
 
@@ -170,23 +174,13 @@ def test_a_generated_turn_cannot_change_the_authors_signal_at_the_plan_stage(pro
     ("Lan nhấc khay trà. Bà Hà đặt khay trà trước mẹ.", False),
     ("Lan nhấc khay trà. Lan định đặt khay trà trước mẹ.", False),
     ("Lan nhấc khay trà. Lan đặt khay trà trước bố.", False),
+    (AGAIN, False), (AGAIN + " Lan đặt nó xuống trước mẹ.", True),
 ])
 def test_release_state_is_not_a_placement_after_a_lift(placement, ok):
     cut = "Lan buông tay khỏi khay trà đã đặt trước mẹ."
     ctx = source("Lan đưa khay trà về phía mẹ.", "Dừng khi " + cut)
     row = scene(placement + " " + (cut[4:] if placement.endswith(" và") else cut), "Lan, Bà Hà")
     assert (outline_cut_problem(ctx, [row]) is None) is ok
-
-
-def test_a_placement_then_a_new_lift_still_requires_setting_the_prop_down_again():
-    cut = "Lan buông tay khỏi khay trà đã đặt trước mẹ."
-    ctx = source("Lan đưa khay trà về phía mẹ.", "Dừng khi " + cut)
-    lead = "Lan đặt khay trà trước mẹ. Lan nâng khay trà."
-    assert outline_cut_problem(ctx, [scene(f"{lead} {cut}")])
-    assert not outline_cut_problem(ctx, [scene(f"{lead} Lan đặt nó xuống trước mẹ. {cut}")])
-
-
-OFFER = "Lan nhìn bà Tâm và nói, Mẹ nhấc cùng con nhé."
 
 
 @pytest.mark.parametrize("answer", ["Được rồi con.", "Con nâng đi."])
