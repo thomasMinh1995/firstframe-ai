@@ -1,4 +1,6 @@
 export const writerCopy = {
+  "Bản đang tạo · Chưa lưu": "In progress · Not saved",
+  "Theo dõi tiếp": "Resume following",
   "Dừng tạo": "Stop generating",
   "Dừng góp ý": "Stop feedback",
   "Đang dừng…": "Stopping…",
