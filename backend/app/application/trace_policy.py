@@ -113,6 +113,9 @@ def export_fields(data):
         if meta.get("status") in ("completed", "failed", "blocked", "retry", "replay", "applied",
                                   "ready", "partial", "interrupted", "cancelled", "needs_input", "unverified"):
             extra["status"] = meta["status"]
+        latency = meta.get("first_delta_ms")
+        if type(latency) is int and 0 <= latency <= 86_400_000:
+            extra["first_delta_ms"] = latency
         status = meta.get("http_status")
         if provider == "gemini" and meta.get("status") == "failed" and type(status) is int and status in (429, 503):
             extra["http_status"] = status
