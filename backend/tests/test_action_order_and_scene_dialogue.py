@@ -35,7 +35,7 @@ def playback(action, first="Lan ngồi.", cast="Lan, Bà Hà", **kwargs):
 
 @pytest.mark.parametrize("press", [
     "Ngón cái của bà Hà chủ động nhấn vào biểu tượng phát lại.", "Ngón tay run run của bà Hà chạm nút phát.",
-    PRESS, BY_TOUCH, "Bà chạm ngón tay trỏ lên nút nghe.", "Bà Hà tự nhấn nút phát.",
+    PRESS, BY_TOUCH, "Bà chạm ngón tay trỏ lên nút nghe.", "Bà Hà tự nhấn nút phát.", "Bà Hà nhấn chọn mục phát lại.",
     "Bà Hà tự chọn nghe bản nhạc bằng cách chạm ngón tay vào nút phát lại.",
 ])
 @pytest.mark.parametrize("give", [
@@ -63,13 +63,13 @@ def test_listener_may_use_a_finger_after_receiving_the_device(give, press):
     PRESS + " " + GIVE, GIVE + " Lan nhấn nút phát.", GIVE + " Bà Hà định tự bấm nút phát.",
     GIVE + " Bà Hà cầm máy rồi Lan đỡ tay và bấm nút phát.",
     GIVE + " Bà Hà mở máy và Lan nhận lại rồi bấm nút phát.",
-    GIVE + " Bà Hồng nhận máy rồi bấm nút phát.",
+    GIVE + " Bà Hồng nhận máy rồi bấm nút phát.", GIVE + " Lan nhấn chọn mục phát lại.",
     GIVE + " Bà Hà tự chọn nghe nhưng nhờ Lan phát bằng cách bấm nút phát.",
     GIVE + " Bà Hà cầm máy và chờ Lan tự bấm nút phát.", GIVE + " Bà Hà nhờ Lan bấm nút phát.",
     GIVE + " Bà Hà chưa chạm ngón tay vào nút phát.", GIVE + " Bà Hà nhìn nút phát.",
     GIVE + " Bà Hà bấm nút phát hai lần.", GIVE + " Bà Hà bấm nút phát. " + PRESS,
-    "Lan đưa máy nghe nhạc cho bà Hồng. Bà Hà bấm nút phát.",
-    "Lan cầm bìa nhạc và đưa cho bà Hà. Bà Hà bấm nút phát.",
+    GIVE + " Bà Hà định nhấn chọn mục phát lại.", GIVE + " Bà Hà nhấn chọn mục phát lại. " + PRESS,
+    "Lan đưa máy nghe nhạc cho bà Hồng. Bà Hà bấm nút phát.", "Lan cầm bìa nhạc và đưa cho bà Hà. Bà Hà bấm nút phát.",
 ])
 def test_evidence_cannot_be_borrowed_from_a_different_person_or_object(action):
     assert playback(action)

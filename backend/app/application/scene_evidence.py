@@ -582,7 +582,7 @@ def extra_container(rule, lines):
 
 LISTEN = re.compile(rf"^{ACTOR} (?:đưa|trao) ([^.]+?) cho (?:ba|bố|mẹ|ông|bà)[.] (ông|bà) tự chọn nghe\b")
 PRESS = (r"(?:(?:bấm|nhấn|ấn|chạm)(?: (?:đầu )?ngón tay(?: cái| trỏ)?)?(?: vào| lên)? "
-        r"(?:nút|biểu tượng) (?:nghe|phát)|bật (?:lại )?đoạn (?:thu|ghi))")
+        r"(?:nút|biểu tượng) (?:nghe|phát)|(?:nhấn|bấm|ấn) chọn mục phát lại\b|bật (?:lại )?đoạn (?:thu|ghi))")
 TOUCH = r"chạm(?: ngón tay)? (?:vào|lên) màn hình"
 # Match one whole choice and its gesture so a second tap cannot hide in the first choice.
 PLAY = (rf"(?:{PRESS}|(?:tự )?chọn nghe (?:(?!(?:nhờ|để|chờ|nhưng|bảo|chưa|không)\b)\w+ ){{0,12}}"
