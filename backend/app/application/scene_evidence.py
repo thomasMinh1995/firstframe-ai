@@ -90,7 +90,8 @@ def preparation_problem(scene, idea, ask, rules, request, finding):
                       normalized(idea))
     if not setup or not any(re.search(rf"\b{re.escape(setup[1])} đã mở {app}\b", normalized(r)) for r in rules):
         return
-    open_app = rf"(?:mở {app}|(?:chạm|nhấn|bấm) (?:vào |lên )?biểu tượng (?:của )?{app})"
+    open_app = (rf"(?:(?:mở|khởi động|khởi chạy) (?:sẵn )?{app}|"
+                rf"(?:chạm|nhấn|bấm) (?:vào |lên )?biểu tượng (?:của )?{app})")
     opened = next(iter(performed_by(scene, ask[1], open_app)), None)
     if not request or not opened or opened <= request:
         return finding(f"Để {ask[1]} nhờ {ask[2]} trước, rồi mở ứng dụng ghi âm trước khi đặt thiết bị.",
@@ -580,9 +581,12 @@ def extra_container(rule, lines):
 
 
 LISTEN = re.compile(rf"^{ACTOR} (?:đưa|trao) ([^.]+?) cho (?:ba|bố|mẹ|ông|bà)[.] (ông|bà) tự chọn nghe\b")
-PLAY = (r"(?:(?:bấm|nhấn|ấn|chạm)(?: (?:đầu )?ngón tay(?: cái| trỏ)?)?(?: vào| lên)? "
+PRESS = (r"(?:(?:bấm|nhấn|ấn|chạm)(?: (?:đầu )?ngón tay(?: cái| trỏ)?)?(?: vào| lên)? "
         r"(?:nút|biểu tượng) (?:nghe|phát)|bật (?:lại )?đoạn (?:thu|ghi))")
 TOUCH = r"chạm(?: ngón tay)? (?:vào|lên) màn hình"
+# Match one whole choice and its gesture so a second tap cannot hide in the first choice.
+PLAY = (rf"(?:{PRESS}|(?:tự )?chọn nghe (?:(?!(?:nhờ|để|chờ|nhưng|bảo|chưa|không)\b)\w+ ){{0,12}}"
+        rf"bằng cách (?:{TOUCH}|{PRESS}))")
 
 
 def listening_problem(match, scenes, index, finding, target, transitions, requirements):
@@ -614,25 +618,21 @@ def listening_problem(match, scenes, index, finding, target, transitions, requir
                  rf"cho {recipient}(?=$|[.,;!?]| (?:bằng|rồi|và|để|khi)\b)")
     transfers = performed_by(scene, giver, pass_item)
     # Reaching toward someone is not a handoff until they take the same device.
-    reach = rf"(?:{picked}(?:(?:rồi|và) )?đưa|đưa {item}) về phía {recipient}(?=[.]|$)"
+    reach = rf"(?:{picked}(?:(?:rồi|và) )?đưa|(?:đưa|giơ) {item}) về phía (?:{recipient}|trước)(?=[.]|$)"
     offered = performed_by(scene, giver, reach)
     if offered:
-        receipt = (rf"nhận (?:lấy )?{item}(?: từ tay (?:con(?: gái| trai)?|{re.escape(giver)}))?"
+        receipt = (rf"(?:đưa tay (?:ra )?)?nhận (?:lấy )?{item}(?: từ tay (?:con(?: gái| trai)?|{re.escape(giver)}))?"
                    rf"(?=[.]|$| (?:với|bằng) (?:đôi|(?:cả )?hai) (?:bàn )?tay\b)")
         taken = performed_by(scene, actor, receipt)
         transfers.extend(at for at in taken if len(offered) == 1 and at[0] == offered[0][0] + 1)
     played = performed_by(scene, actor, rf"(?:tự {ADVERB})?{PLAY}")
+    finger = rf"^(?:đầu )?ngón (?:tay(?: cái| trỏ)?|cái|trỏ) của {re.escape(actor)} "
+    played.extend(events(scene.action, finger + rf"(?:chủ động |tự )?{PRESS}"))
     if not played:
         choice = performed_by(scene, actor, r"(?:tự )?chọn nghe")
         taps = performed_by(scene, actor, TOUCH)
         if choice:
-            # An explicit choice may be enacted in the same clause.
-            choice_play = (rf"(?:tự )?chọn nghe (?:(?!(?:nhờ|để|chờ|nhưng|bảo|chưa|không)\b)\w+ ){{0,12}}"
-                           rf"bằng cách (?:{TOUCH}|{PLAY})")
-            if performed_by(scene, actor, choice_play):
-                played = [choice[0]]
-            else:
-                played = [tap for tap in taps if tap > choice[0]]
+            played = [tap for tap in taps if tap > choice[0]]
     if len(transfers) != 1 or not played or played[0] <= transfers[0] or played[0][0] >= len(sentences(scene.action)) - 1:
         return finding(f"Cần trao thiết bị rồi để {actor} tự phát trước âm thanh, không chỉ chuẩn bị.")
     line = normalized(sentences(scene.action)[played[0][0]])[played[0][1]:]

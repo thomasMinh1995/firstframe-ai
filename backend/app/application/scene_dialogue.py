@@ -369,9 +369,6 @@ def unsupported_handover(words, speaker, voice, address, before, after, cast):
         return False
     listener = next(name for name in cast if name != speaker)
     other, actor = re.escape(normalized(listener)), re.escape(normalized(speaker))
-    fetch = re.fullmatch(rf"để {voice} lấy (?:cái |chiếc )?([\w ]+?) cho {address}(?: nhé| ạ)?[.!…]?", words)
-    if fetch and re.match(rf"{other} (?:đang |vừa )?(?:cầm|nắm|giữ) (?:cái |chiếc )?{re.escape(fetch[1])}\b", before):
-        return True
     take = r"(?:nhận(?! (?:ra|thấy|xét|lời|định|biết)\b)|đón lấy|đỡ lấy)"
     if re.fullmatch(
         rf"{address} (?:cứ )?cầm (?:hộ|giùm|giúp)(?: {voice})?(?: nhé| nha| với| ạ| được không)?[.!?…]?", words
