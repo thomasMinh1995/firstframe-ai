@@ -178,6 +178,7 @@ def test_gemini_compares_before_and_after_exactly_once(project_client, monkeypat
     assert prompt.count("what changes and what stays" if english else "điều thay đổi và điều giữ nguyên") == 1
     assert ("A paraphrase" in prompt if english else "khác cách diễn đạt" in prompt) == (trial == "true")
     assert prompt.count("Cards are evidence" if english else "Thẻ dùng để dẫn chứng") == 1
+    assert ("Keep the full -part- suffix" if english else "Giữ nguyên hậu tố -part-") in prompt
 
 
 @pytest.mark.parametrize("backend", ["vertex", "developer"])
