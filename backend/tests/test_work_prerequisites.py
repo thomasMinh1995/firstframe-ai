@@ -230,3 +230,39 @@ def test_extra_events_cannot_be_swallowed_by_the_button(reply):
 def test_a_signal_already_in_the_source_is_not_repeated():
     take = f"{TAKE} Bà Hồng ra dấu dừng bằng tay."
     assert performance(f"{SIGNAL}, {RESPONSE}", take) == f"{take} {CUT}"
+
+
+SHIRT = f"{SEW[:-1]} trong lúc Nam giữ chặt vạt áo sơ mi. {PLACE}"
+BUTTONHOLE = "Bà Thu khâu chiếc cúc áo lỏng trên chiếc áo sơ mi."
+GAZE = "Bà Thu nhìn Nam."
+
+
+@pytest.mark.parametrize("look", ["", GAZE, "Bà Thu nhìn sang Nam."])
+@pytest.mark.parametrize("work", [BUTTONHOLE, "Bà Thu khâu cúc áo."])
+def test_looking_at_someone_is_not_their_contribution(look, work):
+    text = " ".join(filter(None, (THREAD, work, DOWN, look)))
+    result = stage(text, source=SHIRT, first=OPENING)
+    joint = f"{work[:-1]} trong lúc Nam giữ chặt vạt áo sơ mi."
+    assert result == f"{text.replace(work, joint)} {END}"
+    assert stage(result.removesuffix(" " + END), source=SHIRT, first=OPENING) == result
+
+
+@pytest.mark.parametrize("text", [
+    f"{THREAD} {BUTTONHOLE} {DOWN} Nam nhìn bà Thu.",
+    f"{THREAD} {BUTTONHOLE} {DOWN} Bà Thu nhìn Nam rồi Nam gật đầu.",
+    f"{THREAD} {BUTTONHOLE} Nam thả tay. {DOWN} {GAZE}",
+    f"{THREAD} {BUTTONHOLE} {DOWN} {GAZE} {GAZE}",
+    f"{THREAD} Bà Thu khâu cúc áo trên chiếc áo khác. {DOWN} {GAZE}",
+    f"{THREAD} {BUTTONHOLE} {BUTTONHOLE} {DOWN} {GAZE}",
+    f"{THREAD} {BUTTONHOLE} Bà Thu đặt áo xuống ghế. {GAZE}",
+    f"{THREAD} {BUTTONHOLE} {DOWN} {GAZE} Nam cầm áo.",
+    f"{THREAD} {BUTTONHOLE} {DOWN} Bà Thu không nhìn Nam.",
+])
+def test_no_new_contact_when_performer_or_item_is_ambiguous(text):
+    assert stage(text, source=SHIRT, first=OPENING) == f"{text} {END}"
+
+
+def test_never_override_a_ban_or_a_second_shirt_to_restore_a_grip():
+    text = f"{THREAD} {BUTTONHOLE} {DOWN} {GAZE}"
+    assert stage(text, source=SHIRT, first=OPENING, extra=["Cấm Nam giữ áo."]) == f"{text} {END}"
+    assert stage(text, source=SHIRT, first=OPENING + " Nam lấy áo khác.") == f"{text} {END}"

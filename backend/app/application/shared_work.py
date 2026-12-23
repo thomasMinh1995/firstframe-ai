@@ -412,6 +412,15 @@ def carry_support(scene, middle, ending, author, *, previous=None):
     # A single location reference is not a response. Keep the entire sentence in the outline.
     seated = rf"(?:^|(?<=\. )){re.escape(partner)} ngồi(?: xuống| trên)? (?:chiếc )?ghế(?: bên bàn(?: ăn)?)? cạnh "
     staged = re.sub(rf"({seated}){re.escape(recipient)}(?=\.)", r"\1", staged, count=1, flags=re.I)
+    # Looking at someone after putting the garment down does not describe their work.
+    # Exclude only that passive reference from this check. Keep the shot in scene.action.
+    if qualified:
+        gaze = rf"{re.escape(partner)} nhìn(?: sang)? {re.escape(recipient)}\."
+        staged_lines = sentences(staged)
+        for before, line in zip(staged_lines, staged_lines[1:]):
+            if _placed(before) and re.fullmatch(gaze, line, re.I):
+                staged = staged.replace(line, "", 1)
+                break
     if (contains(staged, normalized(recipient))
             or re.search(r"\b(?:cậu|anh|cô|con|em|hai người|cả hai|cùng nhau)\b", staged, re.I)):
         return
@@ -444,7 +453,15 @@ def carry_support(scene, middle, ending, author, *, previous=None):
     with_thread = (rf"{subject} (?:cầm|nhấc) (?:chiếc )?{garment}(?: sơ mi)? lên rồi dùng kim chỉ "
                    rf"khâu (?:lại )?(?:chiếc )?cúc(?: {garment})?(?: đang lỏng)?\.")
     if not act.fullmatch(beats[i]) and not re.fullmatch(with_thread, beats[i], re.I):
-        return
+        if not qualified:
+            return
+        # _named_grip already matched the full name to one item in the opening.
+        noun = normalized(grip["part"]).split()[-1]
+        item = re.escape(f"{noun} {normalized(action[grip.end():])}")
+        attached = (rf"{subject} khâu (?:lại )?(?:chiếc )?cúc(?: {re.escape(noun)})?(?: lỏng)? "
+                    rf"trên (?:chiếc )?{item}\.")
+        if not re.fullmatch(attached, beats[i], re.I):
+            return
     if len(placements) != 1 or placements[0][0] <= i:
         return
     item = placements[0][1]

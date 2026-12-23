@@ -19,3 +19,9 @@
 ## Giữ cảnh kế tiếp đã đúng hướng
 
 - Nếu cảnh yêu cầu chuyển vật về vùng sáng, đích có thể là một vị trí được nêu rõ có ánh sáng. Đối chiếu đúng mệnh đề di chuyển. Không dùng vùng xuất phát hay một việc khác về sau để chứng minh hướng đi. Kiểm cả chuyển tới chỗ tối, phủ định và hướng trái phải. Chỉ yêu cầu sửa cảnh thật sự sai thứ tự. Giữ lệnh hồi quy trên và giới hạn 499 dòng.
+
+## Bổ sung sau khi phát lại thao tác của hai người
+
+Trên [#770](https://github.com/thomasMinh1995/firstframe-ai/pull/770) tại `ee99e91580`, CI đạt 4/4. Bản ghép vẫn bỏ mất việc người con giữ vạt áo lúc mẹ khâu do chỉ thấy tên người con ở câu mẹ nhìn sang. Giữ nguyên nhánh và nền. Dự kiến thêm dưới 95 dòng, tổng thay đổi của PR dưới 500 dòng.
+1. Kiểm đỏ trên đầu PR và nền với mẫu tự tạo trong `tests/test_work_prerequisites.py`. Giữ người thực hiện khác với người được nhìn. Chỉ gắn lại phần việc đã chốt khi xác định đúng chiếc áo, thao tác duy nhất và người khâu.
+2. Giữ nguyên ánh nhìn, vị trí đặt áo, câu kết và các cảnh khác. Chặn suy diễn khi đổi chủ thể, sai áo, nhiều lần khâu hoặc tác giả cấm góp tay. Chạy lại bộ kiểm, đọc diff và CI rồi đối chiếu riêng lượt cũ với sáu ca sinh mới.
