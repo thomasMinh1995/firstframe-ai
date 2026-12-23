@@ -140,6 +140,7 @@ def page_problem(try_move, *, early_shadow=False):
     "Bà Thư lật mở trang vở và đưa nó ra phía cửa.",
     "Bà Thư mở cuốn vở rồi khẽ dịch nó sang bên.",
     "Bà Thư giở vở và dời nó tới bên đèn.",
+    "Bà Thư nhích cuốn vở sang trái một đoạn.", "Bà Thư khẽ nhích vở về phía cửa.",
 ])
 def test_a_direct_first_attempt_precedes_the_obstacle_even_if_retried(first):
     assert not page_problem(first)
@@ -148,6 +149,9 @@ def test_a_direct_first_attempt_precedes_the_obstacle_even_if_retried(first):
 
 @pytest.mark.parametrize("line", [
     "Bà Thư lật mở trang vở.", "Bà Thư giở vở rồi nhìn nó.",
+    "Bà Thư định nhích vở sang trái.", "Quân nhích vở về phía cửa.", "Bà Thư nhích tờ báo ra xa.",
+    "Bà Thư nhích vở.", "Bà Thư nhích bìa vở sang trái.", "Bà Thư chưa nhích cuốn vở sang trái.",
+    "Bà Thư bảo Quân nhích vở sang trái.", "Quân nói “Bà Thư nhích vở sang trái”.",
     "Bà Thư lật mở trang báo và đưa nó ra phía cửa.", "Quân mở vở rồi dịch nó sang trái.",
     "Bà Thư lật mở trang vở và chưa đưa nó ra phía cửa.", "Bà Thư mở vở rồi định đưa nó ra.",
     "Bà Thư mở vở và Quân đưa nó về phía đèn.", "Bà Thư mở vở và bìa rồi dịch nó ra xa.",

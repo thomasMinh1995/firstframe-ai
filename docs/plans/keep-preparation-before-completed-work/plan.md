@@ -43,3 +43,6 @@
 Khi người đang đọc mở một trang rồi đưa nó sang chỗ khác, kiểm lần thử ngay tại đó. Từ đầu nhánh `25ea6e2`, giữ cùng PR và tối đa 65 dòng bổ sung.
 - Viết kiểm đỏ cho cuốn vở trên nền và đầu nhánh. Chỉ nối đại từ với vật vừa mở khi không thay vai hay vật trong cùng câu. Mở trang, định dịch, trích lời và chỉ nhìn đều chưa phải di chuyển.
 - Đối chiếu vị trí hành động trước trở ngại, không thay đổi điểm dừng, không suy ra di chuyển cả thiết bị chỉ từ một bộ phận. Phát lại độc lập trước khi kiểm lại các bước sau trên staging.
+
+### Sau lượt 11 · #745
+Bản `f2e27dc` còn bỏ sót lần dịch ngắn có hướng trước trở ngại. Trên `ad101f8` và nhánh hiện tại chạy `python -B -m pytest -q tests/test_preparation_at_cut.py tests/test_story_preparation.py`. Tái hiện bằng bài thử độc lập rồi chỉ nhận động tác chủ động của đúng người với chính vật cần dịch. Giữ chặn khi sai thứ tự, đổi vật, chưa làm hoặc không rõ hướng. Không dùng cử động nhỏ làm bằng chứng dời xong đồ vật. Dự toán thêm 9–15 dòng. Kiểm lại backend, web, mobile, CI và sáu brief.

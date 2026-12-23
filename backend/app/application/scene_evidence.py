@@ -345,7 +345,9 @@ def initial_movement(scene, lines, actor, noun):
     if noun in {"sách", "vở", "sổ", "báo"}:
         page = rf"(?:giở|mở|lật mở) (?:trang |{OBJECT}){noun}"
         towards = r"(?:ra|vào|sang|tới|về|qua|lên|xuống|đến)"
-        move = rf"(?:{move}|{page} (?:và|rồi) {ADVERB}{MOVE} nó {towards})"
+        # A small directed shift is an attempt, not proof of moving the object away.
+        shift = rf"nhích {OBJECT}{re.escape(noun)} {towards}\b"
+        move = rf"(?:{move}|{shift}|{page} (?:và|rồi) {ADVERB}{MOVE} nó {towards})"
     title, _, name = actor.partition(" ")
     cast = [normalized(x) for x in cast_names([scene])]
     abbreviated = (title in {"ông", "bà"} and name and actor in cast

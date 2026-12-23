@@ -8,3 +8,4 @@ Refs #725
 - Đối chiếu cùng đề xuất đã lưu, thử mới với dữ liệu tổng hợp. Giữ hồ sơ kiểm riêng ngoài Git.
 - Kiểm đỏ rồi xanh, backend, frontend, mobile 320/390 và toàn bộ diff với `dev`.
 - Kiểm lần dịch đầu ngay sau khi mở trang, đối chiếu người, vật, trở ngại và điểm dừng riêng với việc dời thiết bị ở cảnh sau.
+- Kiểm lần dịch ngắn có hướng ở phần mở đầu. Lần dịch phải đi trước trở ngại và không thay thế hành động hoàn tất.
