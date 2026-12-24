@@ -31,34 +31,35 @@ COMPLETE = part(TEXT, finishReason="STOP") + event(**META)
 
 
 @pytest.fixture
-def stream(wire, monkeypatch):
+def stream(request, monkeypatch):
+    state = request.getfixturevalue("wire")
     for flag in ("STRUCTURED_STREAM", "STREAM_BLOCKS", "VERTEX_STREAM"):
         monkeypatch.setenv("FIRSTFRAME_" + flag, "true")
     monkeypatch.setenv("FIRSTFRAME_VERTEX_PREVIEW_MODEL", MODEL)
-    wire.provider, wire.response, wire.events = vertex(), V1, []
-    wire.chunks, wire.closed = [COMPLETE], 0
+    state.provider, state.response, state.events = vertex(), V1, []
+    state.chunks, state.closed = [COMPLETE], 0
 
     class Body(httpx.AsyncByteStream):
         async def __aiter__(self):
-            for chunk in wire.chunks:
+            for chunk in state.chunks:
                 if isinstance(chunk, Exception):
                     raise chunk
                 if chunk is None:
                     await asyncio.sleep(5)
-                    wire.missed_stop = True
+                    state.missed_stop = True
                 else:
                     yield chunk
 
         async def aclose(self):
-            wire.closed += 1
+            state.closed += 1
 
     async def send(self, request):
-        wire.calls.append(request)
-        return httpx.Response(wire.status, stream=Body(), headers={"location": "https://example.invalid"})
+        state.calls.append(request)
+        return httpx.Response(state.status, stream=Body(), headers={"location": "https://example.invalid"})
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", send)
-    yield wire
-    assert not wire.developer
+    yield state
+    assert not state.developer
 
 
 def test_early_vertex_block_and_usage(stream, request, caplog, monkeypatch):
@@ -224,6 +225,7 @@ def test_vertex_proposal(request, monkeypatch, ok):
     assert current["applicable_screenplay_proposal_ids"] == ([body["request_id"]] if ok else [])
     assert current["screenplay_proposals"][0]["status"] == ("ready" if ok else "failed")
     assert len(stream.calls) == stream.closed == 1
+
 
 @pytest.mark.parametrize("when", ["before_headers", "partial_line"])
 def test_stop_in_flight_cancels_transport(stream, monkeypatch, when):
