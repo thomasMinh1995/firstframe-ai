@@ -9,6 +9,8 @@ from app.api.schemas.projects import AuthorContext
 from app.application.ai_provider import StructuredResult
 from test_projects import develop_project, payload, project_client, start_project  # noqa: F401
 from test_staging_scene_evidence import scene, source
+from test_dialogue_before_action import BEGIN, NOD, ORDER, QUESTION, check as recording
+from test_opening_activity import START, CUT as LETTER, END as OPENED, context as opening
 from test_scene_suggestions import SceneProvider, suggest
 from app.application.outline_cuts import outline_cut_problem
 from app.application.scene_development import _safe_reaction
@@ -160,3 +162,34 @@ def test_a_direct_first_attempt_precedes_the_obstacle_even_if_retried(first):
 ])
 def test_later_movement_cannot_replace_an_unverified_attempt(line):
     assert page_problem(line)
+
+
+@pytest.mark.parametrize("who", ["Lan", "Lan định", "Lan chưa", "Ông Hải", "Ông Hải nhờ Lan"])
+@pytest.mark.parametrize("gesture", ["chạm tay vào màn hình để bắt đầu thu", "bấm nút ghi âm"])
+@pytest.mark.parametrize("consent", [NOD, "Ông Hải nhìn đàn rồi gật đồng ý."])
+def test_only_the_authorized_recorder_starts_after_consent(who, gesture, consent):
+    order = ORDER.replace(NOD, consent)
+    start = f"{who} {gesture}."
+    assert (recording(QUESTION, order.replace(BEGIN, start)) is None) is (who == "Lan")
+    assert recording(QUESTION, start + " " + order.replace(BEGIN, ""))
+    assert bool(recording(QUESTION, order.replace(BEGIN, start + " " + BEGIN))) is (who in {"Lan", "Ông Hải"})
+
+
+@pytest.mark.parametrize("touch", ["chạm tay lên màn hình", "chạm vào màn hình để chuẩn bị thu",
+                                    "chạm vào màn hình để bắt đầu thu nhưng máy không chạy"])
+def test_touch_without_a_recorded_action_does_not_count(touch):
+    assert recording(QUESTION, ORDER.replace(BEGIN, f"Lan {touch}."))
+    assert recording(QUESTION, ORDER.replace(BEGIN, "Lan chạm vào màn hình để bắt đầu thu."), count="")
+    assert recording(QUESTION, ORDER.replace(NOD, "Ông Hải chưa gật đồng ý."))
+
+
+@pytest.mark.parametrize("lead,ok", [
+    (START[:-1], True), ("Lan ngồi làm việc ở bàn ngoài hiên", True), ("Lan đang làm việc tại bàn ngoài hiên", True),
+    ("Lan chưa làm việc ở bàn ngoài hiên", False), ("Lan làm việc ở phòng khách", False),
+    ("Lan làm việc ở bàn ngoài hiên khác", False), ("Ông Hải làm việc ở bàn ngoài hiên", False),
+])
+def test_coordinated_verb_after_an_explicit_opening_place(lead, ok):
+    rows = [scene(f"{lead} và gõ bàn phím. {LETTER}"), scene(OPENED)]
+    assert (outline_cut_problem(opening(), rows) is None) is ok
+    rows[0].action = "Ông Hải bước vào. " + rows[0].action
+    assert outline_cut_problem(opening(), rows)

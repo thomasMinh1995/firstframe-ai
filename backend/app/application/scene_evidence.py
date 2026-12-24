@@ -23,7 +23,8 @@ ADVERB = rf"(?:(?:chậm rãi|nhẹ nhàng|khẽ|bắt đầu|vừa|liền|đã|
 
 # A request in the opening and the following scene's explicit consent belong to different beats.
 ASK = re.compile(r"^([\w ]+?)(?:, \d+ tuổi,)? (?:nhờ|đề nghị|xin(?: phép)?) (ba|bố|mẹ|cha) cho (\w+)\b")
-RECORD = (r"(?:bắt đầu (?:thu|ghi)(?: âm)?|(?:bấm|nhấn|ấn|chạm)"
+TOUCH_START = r"chạm(?: tay)? (?:vào|lên) màn hình để bắt đầu (?:thu|ghi)(?: âm)?(?=[.!?]|$)"
+RECORD = (rf"(?:{TOUCH_START}|bắt đầu (?:thu|ghi)(?: âm)?|(?:bấm|nhấn|ấn|chạm)"
           r"(?: tay| ngón tay(?: trỏ| cái)?)?(?: vào| lên)? "
           r"nút (?:ghi âm|thu âm|ghi|thu))")
 DIRECTIONS = {"sáng": r"(?:sáng|có nắng|(?:có )?ánh (?:sáng|nắng)|đầy nắng|nhiều nắng|được chiếu sáng)", "trái": "trái", "phải": "phải"}
@@ -311,7 +312,7 @@ def events(text, pattern, actor=None):
         for match in re.finditer(rf"\b{pattern}\b", line):
             prefix = line[:match.start()]
             clause = re.split(r"\b(?:rồi|sau đó)\b|[,;]", prefix)[-1]
-            if PENDING.search(clause):
+            if PENDING.search(clause) or (pattern == RECORD and re.search(r"\b(?:nhờ|bảo|đề nghị)\b", clause)):
                 continue
             if actor:
                 explicit = rf"{re.escape(actor)} {ADVERB}"
@@ -647,7 +648,7 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
                 actor = None
                 if prerequisite.endswith(" đồng ý"):
                     actor = prerequisite.removesuffix(" đồng ý")
-                    prerequisite = "(?:đồng ý|gật đầu)"
+                    prerequisite = "(?:đồng ý|gật (?:đầu|đồng ý))"
                 once = action.endswith(" một lần")
                 action = action.removesuffix(" một lần")
                 pattern = RECORD if action in {"bắt đầu thu", "bắt đầu ghi", "bắt đầu ghi âm"} else action
@@ -695,6 +696,13 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
                     return finding(f"Thiếu hành động ‘{action}’.")
                 if actor and pattern == RECORD:
                     ready = next(iter(performed_by(scene, actor, prerequisite)), None)
+                    recorder = next((m[1] for r in requirements.get("1", [])
+                                     if (m := ASK.match(normalized(r))) and m[3] in ("thu", "ghi")), None)
+                    if recorder and start not in performed_by(scene, recorder, RECORD):
+                        return finding(f"Cần chính {recorder} bắt đầu thu.", number, start[0])
+                    # A bare tap for a stated purpose needs the subsequent performance as evidence.
+                    if next(events(scene.action, TOUCH_START), None) and not recording_cue(body, actor):
+                        return finding("Cần thấy thao tác bắt đầu thu hoặc kết quả cụ thể sau khi chạm.", number, start[0])
                 if consent_scene is None and (not ready or ready >= start):
                     return finding("Chưa có tiền đề trước hành động.", number, start[0])
                 if actor and pattern == RECORD:
