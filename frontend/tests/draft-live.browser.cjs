@@ -1,0 +1,112 @@
+// Only with streaming_acceptance_fixture.py. Both event flags on, production build.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const ui='http://127.0.0.1:3055',api='http://127.0.0.1:8055';
+async function fixture(path,body){
+ const res=await fetch(api+'/_fixture/'+path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{});
+ const result=await res.json();assert.ok(result.fixture);return result;
+}
+async function check(browser,width,old=false){
+ const {project}=await fixture('new',{mode:'draft',scenes:2,existing:false});
+ const release=gate=>fixture(project.id+'/release',gate?{gate}:{all:true});
+ const page=await browser.newPage({viewport:{width,height:width===320?720:900},reducedMotion:'reduce'});
+ const errors=[];
+ page.setDefaultTimeout(14000);
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',r=>[ui,api].includes(new URL(r.request().url()).origin)?r.continue():r.abort());
+ await page.addInitScript(old=>{
+  localStorage.setItem('firstframe:onboarding:v2',JSON.stringify({version:3,status:'dismissed',stepId:'new-project',projectId:null}));
+  window.__ffStreamMetrics=[];
+  const native=window.fetch,audit=window.audit={opened:0,active:0,peak:0,posts:0,pending:0,parallel:0};
+  window.fetch=async(url,init={})=>{
+   if(String(url).endsWith('/events')){
+    audit.opened++;
+    if(old)return new Response('{}',{status:404});
+    audit.peak=Math.max(audit.peak,++audit.active);
+    init.signal.addEventListener('abort',()=>audit.active--,{once:true});
+   }
+   if(String(url).includes('/draft-runs')&&init.method==='POST')audit.posts++;
+   if(String(url).endsWith('/candidate')&&init.method==='GET'){
+    audit.parallel=Math.max(audit.parallel,++audit.pending);
+    try{
+     const res=await native(url,init);
+     if((await res.clone().json()).project.screenplay_reviews.length===2)
+      await new Promise(resolve=>{window.releaseFinal=resolve});
+     return res;
+    }finally{audit.pending--}
+   }
+   return native(url,init);
+  };
+ },old);
+ const key=k=>page.keyboard.press(k);
+ async function tab(locator){
+  await locator.waitFor();
+  for(let i=0;i<90;i++){
+   if(await locator.evaluate(el=>el===document.activeElement&&el.matches(':focus-visible')&&getComputedStyle(el).outlineStyle!=='none'))return;
+   await key('Tab');
+  }
+  assert.fail('Keyboard cannot reach '+locator);
+ }
+ const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+ try{
+  await page.goto(ui+'/?project='+project.id);
+  await page.locator('.workspace-tools-at-hand select').waitFor();
+  const menu=page.locator('.workspace-mobile-toggle:visible');
+  if(await menu.count()){
+   await tab(menu);await key('Enter');await key('Escape');await frames();
+   assert.ok(await menu.evaluate(el=>el===document.activeElement));await key('Enter');
+  }
+  await tab(page.locator('.workspace-rail .workspace-run-link').first());await key('Enter');
+  const panel=page.locator('#draft-run');
+  await tab(panel.getByRole('button',{name:/^(Tạo bản nháp mới|Create a new draft)$/}));await key('Enter');
+  await tab(panel.locator('.draft-workflow-toggle input'));await key('Space');
+  await page.waitForFunction(()=>window.audit.opened===1);
+  if(!old&&width===1280){
+   const control=panel.locator('.draft-workflow-follow input');
+   await tab(control);await key('Space');await page.waitForFunction(()=>window.audit.active===0);
+   await key('Space');await page.waitForFunction(()=>window.audit.opened===2);
+  }
+  await tab(panel.locator('[data-read-target="plan"]').first());await key('Enter');
+  const picker=panel.locator('.draft-reader-picker select');
+  await picker.waitFor();assert.equal(await picker.inputValue(),'plan');
+  for(const stage of ['critic','outline','scene:0'])await release(stage);
+  await panel.locator('progress[value="1"][max="2"]').waitFor();
+  const first=panel.locator('[data-candidate-scene]').first();
+  const firstId=await first.getAttribute('data-candidate-scene');
+  await picker.locator('option[value="scene:'+firstId+'"]').waitFor({state:'attached'});
+  await tab(picker);await key('Shift+Tab');await key('Tab');
+  assert.ok(await picker.evaluate(el=>el===document.activeElement));
+  await key('c');await frames();
+  assert.equal(await picker.inputValue(),'scene:'+firstId);
+  const line=first.getByText('Cha đặt phong thư kín lên bàn rồi lùi lại.',{exact:true});
+  await line.waitFor();await line.evaluate(el=>el.scrollIntoView({block:'center'}));await frames();
+  const y=(await line.boundingBox()).y;
+  assert.ok(y>=0&&y<page.viewportSize().height);
+  assert.equal(await panel.locator('.draft-workflow-follow input').isChecked(),false);
+  await release('scene:1');
+  await panel.locator('progress[value="2"][max="2"]').first().waitFor({state:'attached'});await frames();
+  const drift=Math.abs((await line.boundingBox()).y-y);
+  assert.ok(drift<=3,'reader moved '+drift+' px');
+  assert.equal(await picker.inputValue(),'scene:'+firstId);
+  const ready=panel.locator('.draft-run-status').getByText(/Toàn bộ nháp sẵn sàng|Full draft ready/);
+  assert.equal(await ready.count(),0);await release('review');
+  await page.waitForFunction(()=>!!window.releaseFinal);await frames();
+  assert.equal(await ready.count(),0);
+  assert.equal(await page.evaluate(()=>window.__ffStreamMetrics[0].total),null);
+  await page.evaluate(()=>window.releaseFinal());await ready.first().waitFor();
+  await page.waitForFunction(()=>window.__ffStreamMetrics[0].outcome==='success');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  const audit=await page.evaluate(()=>window.audit);
+  assert.equal(audit.opened,!old&&width===1280?2:1);
+  assert.equal(audit.peak,old?0:1);assert.equal(audit.active,0);
+  assert.equal(audit.parallel,1);assert.equal(audit.posts,1);
+  const saved=await fixture(project.id);
+  assert.equal(saved.calls.length,10);assert.equal(saved.project.screenplay,null);
+  assert.deepEqual(errors,[]);console.log('PASS',width,old?'fallback':'events',{drift,...audit});
+ }finally{await release();await page.close()}
+}
+(async()=>{
+ const browser=await chromium.launch({channel:'chrome',headless:true,args:['--disable-background-networking']});
+ try{for(const w of [1280,320,390])await check(browser,w);await check(browser,390,true)}
+ finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -8,7 +8,7 @@ import {revealSceneInViewport} from './sceneViewport';
 import {runCapabilities} from './draftWorkflowActions';
 import './draftWorkflow.css';
 type Read=(target:string,trigger:HTMLButtonElement)=>void;
-export function DraftWorkflow({run,candidate,onRead,reveals=[],actions,reading=false,following,onFollowingChange}:{run:DraftRun;candidate:Candidate|null;onRead:Read;reveals?:string[];actions?:(item:WorkflowItem)=>ReactNode;reading?:boolean;following:boolean;onFollowingChange:(enabled:boolean,manual?:boolean)=>void}){
+export function DraftWorkflow({run,candidate,onRead,reveals=[],actions,reading=false,following,onFollowingChange,onToggleLive}:{run:DraftRun;candidate:Candidate|null;onRead:Read;reveals?:string[];actions?:(item:WorkflowItem)=>ReactNode;reading?:boolean;following:boolean;onToggleLive?:(enabled:boolean)=>void;onFollowingChange:(enabled:boolean,manual?:boolean)=>void}){
   const runText = useLabels(runCopy);
   const language = useUiLanguage();
  const list=useRef<HTMLOListElement>(null),[paths,setPaths]=useState<string[]>([]);
@@ -56,7 +56,7 @@ export function DraftWorkflow({run,candidate,onRead,reveals=[],actions,reading=f
     <p role="status">{current?`${current.status==='needs_input'?runText("Cần bạn xem"):runText("Đang xử lý")}: ${workflowItemLabel(current,candidate,language)}`
      :completed?(ready?runText("Đã hoàn tất {0} cảnh · Nháp đã lưu", run.completed_scenes):runText("Đã viết xong · Đang tải nháp đã lưu…")):runText("Tiến độ đã lưu")}</p>
     {current?.status==='running'&&<label className="draft-workflow-follow">
-     <input type="checkbox" checked={following&&!reading} disabled={reading} onChange={e=>onFollowingChange(e.target.checked)}/>
+     <input type="checkbox" checked={following&&!reading} disabled={reading} onChange={e=>{onToggleLive?.(e.target.checked);onFollowingChange(e.target.checked)}}/>
      {runText("Theo dõi cảnh đang chạy")}
     </label>}
     {current&&!following&&<small role="status">{runText("Đã tạm dừng theo dõi để giữ vị trí đang xem.")}</small>}

@@ -11,7 +11,7 @@ export type StreamOptions = {signal?:AbortSignal} & (
     onPreview?:(item:PreviewBlock | null)=>void}
 );
 type Frame = Record<string,unknown>;
-type Payload = Frame & ({type:"result"} | {type:"checkpoint"} | {type:"error"} |
+type Payload = Frame & ({type:"draft_state"} | {type:"result"} | {type:"checkpoint"} | {type:"error"} |
   {type:"progress"; stage:string; status:"active" | "completed" | "failed"});
 export class StreamCancelled extends Error { name = "StreamCancelled"; }
 export class StreamProtocolError extends UiError {
@@ -68,7 +68,7 @@ function protocol({block_ids, ...target}: Source, options: StreamOptions, invali
   return (event: Frame): Payload | undefined => {
     version ??= event.type === "meta" ? 2 : 1;
     if (version === 1) {
-      if ("sequence" in event || "request_id" in event || "version" in event) invalid();
+      if (target.operation === "draft-runs" || "sequence" in event || "request_id" in event || "version" in event) invalid();
     } else {
       const seq = event.sequence;
       if (options.version !== 2 || !options.requestId || event.request_id !== options.requestId ||
@@ -91,6 +91,11 @@ function protocol({block_ids, ...target}: Source, options: StreamOptions, invali
         if (options.onPreview && capabilities.has("preview") && event.scope !== target.scope) invalid();
         options.onMeta?.(structuredClone(event) as Meta);
         return;
+      }
+      if (target.operation === "draft-runs") {
+        if (!capabilities.has("draft_state") || event.type !== "draft_state" || event.run_id !== event.request_id)
+          return invalid();
+        return event as Payload;
       }
       if (event.type === "block_completed" || event.type === "preview_invalidated") {
         if (!options.onPreview || !capabilities.has("preview") || revoked || target.operation !== "screenplay-proposals"

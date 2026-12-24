@@ -2,7 +2,11 @@ import {validTarget, type UiLanguage, type WritingLanguage} from "./language";
 import { runCopy } from "./runCopy";
 import { labelsFor } from "./labels";
 import {validProgress,type WorkflowItem} from './draftWorkflowState';
-import {request, isProject, ProjectRequestError, type Project} from './projectsApi';
+import {baseUrl, request, isProject, ProjectRequestError, sameJson, type Project} from './projectsApi';
+import {authenticatedFetch} from './authRequest';
+import {progressCopy} from './progressState';
+import {readStream,StreamProtocolError} from './streamReader';
+import type {Notice} from './draftRunPolling';
 export type DraftRun = {
   error_params?: unknown;
   target_language?: WritingLanguage;
@@ -18,8 +22,11 @@ export function isDraftRun(value:unknown):value is DraftRun {
     &&['error','review_error'].every(k=>r[k]===null||typeof r[k]==='string')
     &&(r.adopted_revision===null||(Number.isInteger(r.adopted_revision)&&Number(r.adopted_revision)>=0));
 }
-export async function runRequest(path:string,method='GET',body?:unknown):Promise<DraftRun>{
-  const r=await request(path,method,body);if(!isDraftRun(r))throw Error('Trạng thái tạo nháp không hợp lệ.');return r;
+export async function runRequest(path:string,method='GET',body?:unknown,signal?:AbortSignal):Promise<DraftRun>{
+  const r=await request(path,method,body,signal);
+  const [,project,,id]=path.split('/');
+  if(!isDraftRun(r)||r.project_id!==project||(id&&r.id!==id))throw Error('Trạng thái tạo nháp không hợp lệ.');
+  return r;
 }
 export async function listRuns(projectId:string):Promise<DraftRun[]>{
  const r=await request(runPath(projectId));if(!Array.isArray(r)||!r.every(isDraftRun)||r.some(run=>run.project_id!==projectId))throw Error('Danh sách lượt tạo không hợp lệ.');return r;
@@ -48,8 +55,8 @@ export async function startOrOpenDraftRun(projectId:string,body:{revision:number
   throw error;
  }
 }
-export async function candidateRequest(path:string,method='GET',body?:unknown):Promise<Candidate>{
- const r=await request(path,method,body) as Candidate;
+export async function candidateRequest(path:string,method='GET',body?:unknown,signal?:AbortSignal):Promise<Candidate>{
+ const r=await request(path,method,body,signal) as Candidate;
  if(!r||!Number.isInteger(r.revision)||!isProject(r.project)||r.project.id!==path.split('/')[1])throw Error('Bản nháp trả về không hợp lệ.');return r;
 }
 export const statusLabels={
@@ -57,3 +64,30 @@ export const statusLabels={
  failed:'Chưa hoàn tất',interrupted:'Gián đoạn',cancelled:'Đã hủy',
 } as const satisfies Record<DraftRun['status'],string>;
 export const stepLabels={prepare:'Giữ nguồn ý tưởng',clarify:'Đọc ý tưởng',plan:'Tạo story plan',plan_review:'Đối chiếu story plan',outline:'Tạo dàn cảnh',write:'Viết nội dung cảnh',review:'Chuẩn bị góp ý',done:'Hoàn tất'} as const;
+
+// Serialize candidate reads from live updates, manual checks and autosave recovery.
+export function candidateReader(path:string){
+ let previous=Promise.resolve();
+ return (signal?:AbortSignal)=>{
+  const read=previous.then(()=>{
+   signal?.throwIfAborted();
+   return candidateRequest(path+'/candidate','GET',undefined,signal);
+  });
+  previous=read.then(()=>{},()=>{});
+  return read;
+ };
+}
+
+export function listenDraft(run:DraftRun,signal:AbortSignal,notify:(event:Notice)=>void){
+ const {project_id,id,source_revision}=run;
+ const url=`${baseUrl}/api/projects${runPath(project_id,id)}/events`;
+ return readStream<boolean>(signal=>authenticatedFetch(url,{signal,cache:'no-store'}),
+  {operation:'draft-runs',project_id,source_revision},{version:2,requestId:id,signal},progressCopy.vi,sameJson,event=>{
+   const {status,progress_revision,candidate_revision}=event;
+   if(typeof status!=='string'||!Object.hasOwn(statusLabels,status)||
+      ![progress_revision,candidate_revision].every(n=>Number.isSafeInteger(n)&&Number(n)>=0))
+    throw new StreamProtocolError(progressCopy.vi.invalid);
+   notify({status,progress_revision,candidate_revision} as Notice);
+   return status==='running'?undefined:true;
+  });
+}
