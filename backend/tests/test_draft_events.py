@@ -37,8 +37,8 @@ async def listen(client, url, headers=(), pause=None, on_meta=None, heartbeat=No
         body = message.get("body", b"")
         if heartbeat and body == b"\n":
             heartbeat.set()
-        if body.strip():
-            kind = json.loads(body)["type"]
+        if body.strip() and (pause or on_meta):
+            kind = json.loads(body).get("type")
             if pause and kind == "draft_state":
                 await pause.wait()
             if on_meta and kind == "meta":
@@ -188,8 +188,9 @@ def test_one_refresh_for_both_tabs_only_after_commit(running, monkeypatch):
     original = DraftRunStore.event_state
 
     def count(*args):
-        snapshots.append(original(*args))
-        return snapshots[-1]
+        state = original(*args)
+        snapshots.append(state)
+        return state
 
     monkeypatch.setattr(DraftRunStore, "event_state", count)
 
