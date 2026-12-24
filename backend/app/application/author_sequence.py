@@ -18,7 +18,7 @@ ORDER = re.compile(
     r",? (?:rồi|sau đó) (?P<after>[^.!?;\n]{2,120})(?=[.!?;\n]|$)", re.I)
 NON_EVENT = re.compile(
     r"\b(?:không(?! gian\b)|chưa|chẳng|đừng|sẽ|muốn|định|mong|ước|nếu|chờ|đợi|để|chuẩn bị|"
-    r"kể|nhớ|nhắc|nói|hỏi|dặn|suýt|toan|tưởng tượng|hình dung|yêu cầu|đề nghị|trước khi)\b", re.I)
+    r"kể|nhớ|nhắc|nói|hỏi|dặn|nhờ|\w+ bảo|giả vờ|suýt|toan|tưởng tượng|hình dung|yêu cầu|đề nghị|trước khi)\b", re.I)
 
 
 def unquoted(text):
@@ -132,15 +132,16 @@ def _instrument_action(prefix, clause, match):
 
 def event_pattern(order):
     verb = normalized(order.verb)
-    action = VERBS.get(verb, re.escape(verb))
+    predicate = VERBS.get(verb, re.escape(verb))
+    action = rf"{predicate}(?: nhẹ(?: nhàng)?| khẽ| dứt khoát)?"
     noun = re.escape(NOUN.match(normalized(order.object))[2])
     final = re.escape(normalized(order.after).split()[0])
     item = rf"(?:{CLASSIFIER} )?{noun}"
     # Both parts must be explicit. A sound alone never establishes the first object.
     first = (rf"(?:{action} (?:một {item}|{item} thứ nhất)"
-             rf"|đưa (?:một {item}|{item} thứ nhất) lên, {action} một tiếng(?: dứt khoát)?)")
+             rf"|đưa (?:một {item}|{item} thứ nhất) lên, {action} một tiếng(?: tách)?(?: dứt khoát)?)")
     pair = rf"{first},? (?:rồi|sau đó|và) (?:tiếp tục )?{action} {item} thứ hai"
-    hole = r"(?:một lỗ(?: tròn)?(?: nhỏ)? )?" if action == PUNCH else ""
+    hole = r"(?:một lỗ(?: tròn)?(?: nhỏ)? )?" if predicate == PUNCH else ""
     # A bare classifier must end the phrase. Never consume the start of "từng tấm ảnh".
     short = rf"(?P<bare>{CLASSIFIER})(?=\s*(?:$|,|(?:rồi|và|sau đó)\b))"
     each = rf"{action} {hole}(?:trên |vào )?(?:từng|mỗi) (?:{item}|{short})"
@@ -161,6 +162,8 @@ def performances(order, text):
             prefix = sentence[:match.start()]
             clause = re.split(r",| rồi | nhưng | và | sau đó ", prefix)[-1]
             if NON_EVENT.search(clause) or (TOOL.search(prefix) and not _instrument_action(prefix, clause, match)):
+                continue
+            if re.match(r"\s+(?:trong ký ức|trong hồi tưởng|trong giấc mơ|ngày trước)\b", sentence[match.end():]):
                 continue
             if prefix.endswith("cầm ") and match["action"] and not match["count"]:
                 continue
