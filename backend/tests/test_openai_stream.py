@@ -11,7 +11,7 @@ from openai.resources.responses import AsyncResponses
 from test_openai_provider import FakeOpenAIClient, FakeResponses
 from test_projects import project_client  # noqa: F401
 from test_screenplay_writing import writing  # noqa: F401
-from test_stream_blocks import A, D, QUERY, SCENE, SOURCE
+from test_stream_blocks import QUERY, SCENE, SOURCE, A, D
 from test_stream_protocol import frames, inputs
 from test_structured_stream import generations, layers, session  # noqa: F401
 
@@ -25,9 +25,11 @@ from app.infrastructure.openai_provider import OpenAIProvider, OpenAIProviderCon
 TEXT = json.dumps(SCENE, ensure_ascii=False)
 CONFIG = OpenAIProviderConfig("fixture-only", "gpt-fixture", 0.3)
 WRITE = replace(QUERY, timeout_seconds=10)
-LOC = dict(item_id="msg_1", output_index=1, content_index=0, logprobs=[])
-USAGE = dict(input_tokens=23, output_tokens=31, total_tokens=54,
-             input_tokens_details={"cached_tokens": 0}, output_tokens_details={"reasoning_tokens": 7})
+LOC = {"item_id": "msg_1", "output_index": 1, "content_index": 0, "logprobs": []}
+USAGE = {
+    "input_tokens": 23, "output_tokens": 31, "total_tokens": 54,
+    "input_tokens_details": {"cached_tokens": 0}, "output_tokens_details": {"reasoning_tokens": 7},
+}
 
 
 def event(kind, seq, **kwargs):
@@ -40,12 +42,14 @@ def delta(text=TEXT, seq=1, **kwargs):
 
 
 def completed(text=TEXT, *, message=None, **kwargs):
-    content = dict(type="output_text", text=text, annotations=[], logprobs=[])
-    answer = dict(type="message", id="msg_1", status="completed", role="assistant", content=[content])
+    content = {"type": "output_text", "text": text, "annotations": [], "logprobs": []}
+    answer = {"type": "message", "id": "msg_1", "status": "completed", "role": "assistant", "content": [content]}
     answer.update(message or {})
-    reasoning = dict(type="reasoning", id="reasoning", summary=[])
-    data = dict(status="completed", id="resp_qa", model="gpt-result", object="response",
-                output=[reasoning, answer], usage=USAGE, error=None, incomplete_details=None, created_at=1)
+    reasoning = {"type": "reasoning", "id": "reasoning", "summary": []}
+    data = {
+        "status": "completed", "id": "resp_qa", "model": "gpt-result", "object": "response",
+        "output": [reasoning, answer], "usage": USAGE, "error": None, "incomplete_details": None, "created_at": 1,
+    }
     return event("response.completed", 12, response={**data, **kwargs})
 
 
@@ -76,8 +80,8 @@ def wire(monkeypatch):
 
     async def send(self, request):
         state.calls.append(request)
-        return httpx.Response(state.code, stream=Body(), headers={"content-type": "text/event-stream",
-                                                                      "location": "https://redirect.invalid"})
+        headers = {"content-type": "text/event-stream", "location": "https://redirect.invalid"}
+        return httpx.Response(state.code, stream=Body(), headers=headers)
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", send)
     try:
@@ -90,7 +94,7 @@ def invoke(wire, request=WRITE):
     return request_blocks(wire.provider, request, SOURCE, [], wire.events.append)
 
 
-def test_sdk_early_block_then_one_final(wire, session, caplog):
+def test_sdk_early_block_then_one_final(wire, request, caplog):
     expected = wire.provider.request_structured(WRITE)
     original = wire.sync.calls.pop()
     seen = []
@@ -105,7 +109,7 @@ def test_sdk_early_block_then_one_final(wire, session, caplog):
         yield delta("," + tail, 3) + event("response.output_text.done", 4, **LOC, text=TEXT)
         yield completed()
 
-    _, run, root = session
+    _, run, root = request.getfixturevalue("session")
     wire.provider = layers(wire.provider, run)
     wire.chunks = split()
     result = invoke(wire)
@@ -226,9 +230,10 @@ def test_openai_proposal(request, monkeypatch, ok):
     assert current["screenplay_proposals"][0]["status"] == ("ready" if ok else "failed")
     assert not wire.sync.calls and len(wire.calls) == wire.closed == 1
 
+
 def test_separate_content_parts_match_without_usage(wire):
     start, end = TEXT[:30], TEXT[30:]
-    content = [dict(type="output_text", text=s, annotations=[], logprobs=[]) for s in (start, end)]
+    content = [{"type": "output_text", "text": s, "annotations": [], "logprobs": []} for s in (start, end)]
     wire.chunks = [delta(start), delta(end, 2, content_index=1), completed(message={"content": content}, usage=None)]
     result = invoke(wire)
     assert result.usage_details is None and result.raw_output == TEXT

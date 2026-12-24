@@ -187,8 +187,10 @@ class OpenAIProvider:
             return False
 
     def _parameters(self, request: StructuredRequest) -> dict:
-        return dict(model=self._config.model, instructions=strict_json_instructions(request),
-                    input=request.input_text, store=False, temperature=self._config.temperature)
+        return {
+            "model": self._config.model, "instructions": strict_json_instructions(request),
+            "input": request.input_text, "store": False, "temperature": self._config.temperature,
+        }
 
     async def _events(self, request: StructuredRequest, timeout: float):
         async with (
