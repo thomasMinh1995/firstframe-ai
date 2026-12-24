@@ -2,6 +2,7 @@
 import asyncio
 import json
 import re
+import typing
 from collections.abc import Generator
 from contextlib import aclosing, asynccontextmanager
 
@@ -89,11 +90,16 @@ async def _lines(url, body, timeout, headers, sse):
 
 
 def post_lines(url: str, body: dict, timeout: float, *, headers=None, sse=False) -> Generator[str, None, None]:
-    # Cancel the actual socket operation even while waiting for headers or a partial line.
-    lines = _lines(url, body, timeout, headers or {}, sse)
+    return iter_stream(_lines(url, body, timeout, headers or {}, sse), timeout)
 
+
+_Event = typing.TypeVar("_Event")
+
+
+def iter_stream(events: typing.AsyncGenerator[_Event, None], timeout: float) -> Generator[_Event, None, None]:
+    """Cancel the actual pending read, even before headers or between SDK events."""
     async def read():
-        pending = asyncio.create_task(anext(lines, None))
+        pending = asyncio.create_task(anext(events))
         try:
             while True:
                 left = deadline - loop.time()
@@ -115,13 +121,17 @@ def post_lines(url: str, body: dict, timeout: float, *, headers=None, sse=False)
         deadline = loop.time() + timeout
         check_at = 0.0
         try:
-            while (line := runner.run(read())) is not None:
+            while True:
+                try:
+                    event = runner.run(read())
+                except StopAsyncIteration:
+                    return
                 # Even a busy provider may send only heartbeats or reasoning.
                 if loop.time() >= check_at:
                     cancellation_point()
                     check_at = loop.time() + 0.1
-                yield line
+                yield event
         except httpx.TimeoutException:
             raise ProviderTimeoutError("Stream timed out") from None
         finally:
-            runner.run(lines.aclose())
+            runner.run(events.aclose())
