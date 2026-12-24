@@ -15,7 +15,7 @@ SUFFIX = "/pending-scene"
 
 
 def pending(drafting, monkeypatch, **kwargs):
-    monkeypatch.setenv(FLAG, "true")
+    monkeypatch.delenv(FLAG, raising=False)  # Coordinated rollout for clients that opt in.
     client, path, calls = setup_run(drafting, monkeypatch, review_scenes=True, **kwargs)
     if client.get(path).json()["status"] == "needs_input":
         assert resume(client, path).is_success

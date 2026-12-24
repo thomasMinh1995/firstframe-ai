@@ -145,7 +145,7 @@ def _check_writer(run, record, project, language):
 
 def enabled():
     import os
-    return os.getenv("FIRSTFRAME_PENDING_SCENES", "false") == "true"
+    return os.getenv("FIRSTFRAME_PENDING_SCENES", "true") == "true"
 
 
 def decide(run, revision, action, actions, fingerprint):

@@ -244,6 +244,8 @@ async function downloadPdf(page, button) {
   return bytes;
 }
 const cases = [
+  ...['write','outline'].map(step=>['canh-cho-'+step, args=>require('./pending-scene.browser.cjs')({...args,step})]),
+  ['canh-cho-xung-dot',args=>require('./pending-scene.browser.cjs')({...args,step:'write',discard:true})],
   ...['feedback', 'writing'].map(tool => ['tro-ly-' + tool, async ({ page, project, projectPath, width }) => {
     await openProject(page, project.id);
     const area = await openWriter(page);
