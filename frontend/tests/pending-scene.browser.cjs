@@ -97,7 +97,12 @@ module.exports = async function checkPending({page, project, width, step, englis
   const editor = step==='write'?fields.nth(2):fields.first();
   const correct = step==='write'?'Ba bấm cả hai tấm vé.':outline;
   const wrong = correct.replace('Ba bấm','Linh bấm');
+  // Try to leave in the first input event, before React can run a passive effect.
+  await editor.evaluate(el=>window.addEventListener('input',()=>{
+   el.dataset.unloadBlocked=String(!window.dispatchEvent(new Event('beforeunload',{cancelable:true})));
+  },{once:true}));
   await editor.fill(wrong);
+  assert.equal(await editor.getAttribute('data-unload-blocked'),'true');
   if(step==='write')await fields.last().fill(ending);
   assert.equal(await page.evaluate(()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true}))),false);
   const picker = page.locator('#project-picker');

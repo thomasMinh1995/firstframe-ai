@@ -112,7 +112,9 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
  const language = useUiLanguage(), runText = useLabels(runCopy);
  const sourceText = useLabels(sourceCopy);
  const [run,setRun]=useState<DraftRun|null>(null),[error,setError]=useState<Problem|null>(null),[working,setWorking]=useState(false);
- const [sceneLocked,lockScene]=useState(false);
+ const [sceneLocked,setSceneLocked]=useState(false);
+ const sceneGuard=useRef(false);
+ const lockScene=useCallback((value:boolean)=>{sceneGuard.current=value;setSceneLocked(value)},[]);
  const [decision,setDecision]=useState<DraftRun|null>(null);
  const decisionStatus=useRef<HTMLParagraphElement>(null);
  useEffect(()=>{if(decision)decisionStatus.current?.focus()},[decision]);
@@ -183,10 +185,10 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
  useEffect(()=>{if(run){const changed=revealHistory.update(run,state.saved);setReveals(cards?changed.slice(0,3):[])}},[run,state.saved,revealHistory,cards]);
  useEffect(()=>{if(state.saved&&lastRead.current){const target=lastRead.current;lastRead.current=null;if(cards){restoreRead.current=target;setSelectedTarget(target)}else focusRead(target,false)}},[state.saved,id,cards,focusRead]);
  useEffect(()=>registerFlush(async()=>{
-  if(sceneLocked)throw new UiError('Pending scene edits',{code:'pending_scene_edit'});
+  if(sceneGuard.current)throw new UiError('Pending scene edits',{code:'pending_scene_edit'});
   await queue.flush();
- }),[queue,registerFlush,sceneLocked]);
- useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(sceneLocked||dirty||state.saving||state.error){e.preventDefault();e.returnValue=''}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[sceneLocked,dirty,state.saving,state.error]);
+ }),[queue,registerFlush]);
+ useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(sceneGuard.current||dirty||state.saving||state.error){e.preventDefault();e.returnValue=''}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[dirty,state.saving,state.error]);
  async function action(fn:()=>Promise<void>){if(workingNow.current)return;workingNow.current=true;setWorking(true);setError(null);try{await queue.flush();await fn()}catch(e){setError(problemOf(e))}finally{workingNow.current=false;setWorking(false)}}
  const capabilities=run?runCapabilities(run,state.saved):null;
  const savedDraft=state.saved?.project;

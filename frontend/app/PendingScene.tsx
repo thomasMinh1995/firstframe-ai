@@ -1,4 +1,4 @@
-import {useEffect, useId, useRef, useState} from 'react';
+import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import {useUiLanguage} from './UiLanguage';
 import {ProjectRequestError} from './projectsApi';
 import {candidateRequest, decideScene, readPending, runPath, type Candidate, type PendingSceneData, type DraftRun, type SceneDecision} from './draftRunsApi';
@@ -39,7 +39,14 @@ export function PendingScene({run,disabled,lock,refresh,update,finish}:Props){
  const readOnly=!!(page&&(!page.enabled||page.stale||changed));
  const pass=page?.verdict==='PASS';
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;lock(false)}},[lock]);
- useEffect(()=>{lock(dirty||busy)},[dirty,busy,lock]);
+ useLayoutEffect(()=>{lock(dirty||busy)},[dirty,busy,lock]);
+ function edit(index:number,value:string){
+  if(!page||blocked||readOnly)return;
+  const next=texts.map((s,i)=>i===index?value:s);
+  // The browser may begin navigation before React commits the first edit.
+  lock(next.some((s,i)=>s!==page.actions[i]));
+  setTexts(next);
+ }
  useEffect(()=>{
   if(busy)return;
   if(closing.current){closing.current=false;opener.current?.focus()}
@@ -54,7 +61,7 @@ export function PendingScene({run,disabled,lock,refresh,update,finish}:Props){
   if(!decision&&dirty&&!window.confirm(t('Mở lại sẽ bỏ phần sửa chưa lưu. Tiếp tục?','Reopen and lose unsaved edits?')))return;
   if(decision?.action==='discard'&&!window.confirm(t('Bỏ cảnh chờ? Các phần trước vẫn được giữ. Lượt này sẽ không thể tiếp tục.',
     'Discard this scene? Earlier work stays saved. This run cannot resume.')))return;
-  flight.current=true;setBusy(true);setError(null);
+  flight.current=true;lock(true);setBusy(true);setError(null);
   try{
    const next=decision?await decideScene(run,decision):await refresh();
    if(!alive.current)return;
@@ -108,7 +115,7 @@ export function PendingScene({run,disabled,lock,refresh,update,finish}:Props){
    {texts.map((text,i)=><label key={page.action_numbers[i]} className={page.action_numbers[i]===page.block?'pending-highlight':undefined}>
     {t('Hành động','Action')} · {t('đoạn','block')} {page.action_numbers[i]}
     <textarea rows={page.step==='outline'?5:3} maxLength={10000} aria-describedby={id} value={text}
-     disabled={blocked} readOnly={readOnly} onChange={e=>setTexts(texts.map((s,j)=>i===j?e.target.value:s))}/>
+     disabled={blocked} readOnly={readOnly} onChange={e=>edit(i,e.target.value)}/>
    </label>)}
    <p id={id} className="storage-note" role="status">{busy?t('Đang xử lý…','Working…'):
     dirty?t('Chưa lưu. Kiểm tra và lưu trước khi rời cảnh.','Unsaved edits. Check and save before leaving.'):
