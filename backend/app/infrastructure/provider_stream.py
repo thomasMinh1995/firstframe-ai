@@ -3,6 +3,7 @@ import asyncio
 import json
 import re
 from collections.abc import Generator
+from contextlib import aclosing, asynccontextmanager
 
 import httpx
 
@@ -41,11 +42,21 @@ def json_object(text: str) -> dict:
     return value
 
 
+@asynccontextmanager
+async def _post(url, body, timeout, headers):
+    # The high-level HTTP client logs the full Vertex project URL at INFO.
+    # A direct transport also avoids redirects, retries and environment proxies.
+    async with httpx.AsyncHTTPTransport(trust_env=False, retries=0) as transport:
+        request = httpx.Request(
+            "POST", url, json=body, headers={"Accept-Encoding": "identity", **headers},
+            extensions={"timeout": httpx.Timeout(timeout).as_dict()},
+        )
+        async with aclosing(await transport.handle_async_request(request)) as response:
+            yield request, response
+
+
 async def _lines(url, body, timeout, headers, sse):
-    async with (
-        httpx.AsyncClient(timeout=timeout, trust_env=False, follow_redirects=False) as client,
-        client.stream("POST", url, json=body, headers={"Accept-Encoding": "identity", **headers}) as response,
-    ):
+    async with _post(url, body, timeout, headers) as (request, response):
         if response.headers.get("content-encoding", "identity").lower() != "identity":
             raise ProviderRequestError("Unexpected stream encoding")
         if response.status_code != 200:
@@ -55,7 +66,7 @@ async def _lines(url, body, timeout, headers, sse):
                     if len(error) + len(data) > 65536:
                         raise ProviderRequestError("Oversized provider rejection")
                     error.extend(data)
-            raise httpx.HTTPStatusError("Stream refused", request=response.request,
+            raise httpx.HTTPStatusError("Stream refused", request=request,
                                         response=httpx.Response(response.status_code, content=bytes(error)))
         line, remaining = bytearray(), WIRE_LIMIT
         after_cr = False
