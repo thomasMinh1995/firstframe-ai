@@ -165,7 +165,7 @@ def test_later_movement_cannot_replace_an_unverified_attempt(line):
 
 
 @pytest.mark.parametrize("who", ["Lan", "Lan định", "Lan chưa", "Ông Hải", "Ông Hải nhờ Lan"])
-@pytest.mark.parametrize("gesture", ["chạm tay vào màn hình để bắt đầu thu", "bấm nút ghi âm"])
+@pytest.mark.parametrize("gesture", ["chạm tay vào màn hình để bắt đầu thu", "bấm nút ghi âm", "nhấn nút Bắt đầu ghi"])
 @pytest.mark.parametrize("consent", [NOD, "Ông Hải nhìn đàn rồi gật đồng ý.", "Ông Hải nhìn đàn và nói lời đồng ý."])
 def test_only_the_authorized_recorder_starts_after_consent(who, gesture, consent):
     order = ORDER.replace(NOD, consent)
@@ -175,7 +175,7 @@ def test_only_the_authorized_recorder_starts_after_consent(who, gesture, consent
     assert bool(recording(QUESTION, order.replace(BEGIN, start + " " + BEGIN))) is (who in {"Lan", "Ông Hải"})
 
 
-@pytest.mark.parametrize("touch", ["chạm tay lên màn hình", "chạm vào màn hình để chuẩn bị thu",
+@pytest.mark.parametrize("touch", ["nhìn nút Bắt đầu ghi", "chạm tay lên màn hình", "chạm vào màn hình để chuẩn bị thu",
                                     "chạm vào màn hình để bắt đầu thu nhưng máy không chạy"])
 def test_touch_without_a_recorded_action_does_not_count(touch):
     assert recording(QUESTION, ORDER.replace(BEGIN, f"Lan {touch}."))

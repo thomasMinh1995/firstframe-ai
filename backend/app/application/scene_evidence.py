@@ -24,8 +24,8 @@ ADVERB = rf"(?:(?:chậm rãi|nhẹ nhàng|khẽ|bắt đầu|vừa|liền|đã|
 # A request in the opening and the following scene's explicit consent belong to different beats.
 ASK = re.compile(r"^([\w ]+?)(?:, \d+ tuổi,)? (?:nhờ|đề nghị|xin(?: phép)?) (ba|bố|mẹ|cha) cho (\w+)\b")
 TOUCH_START = r"chạm(?: tay)? (?:vào|lên) màn hình để bắt đầu (?:thu|ghi)(?: âm)?(?=[.!?]|$)"
-RECORD = (rf"(?:{TOUCH_START}|bắt đầu (?:thu|ghi)(?: âm)?|(?:bấm|nhấn|ấn|chạm)"
-          r"(?: tay| ngón tay(?: trỏ| cái)?)?(?: vào| lên)? "
+RECORD_PRESS = r"(?:bấm|nhấn|ấn|chạm)(?: tay| ngón tay(?: trỏ| cái)?)?(?: vào| lên)? "
+RECORD = (rf"(?:{TOUCH_START}|(?:{RECORD_PRESS}nút |(?<!nút ))bắt đầu (?:thu|ghi)(?: âm)?|{RECORD_PRESS}"
           r"nút (?:ghi âm|thu âm|ghi|thu))")
 DIRECTIONS = {"sáng": r"(?:sáng|có nắng|(?:có )?ánh (?:sáng|nắng)|đầy nắng|nhiều nắng|được chiếu sáng)", "trái": "trái", "phải": "phải"}
 
