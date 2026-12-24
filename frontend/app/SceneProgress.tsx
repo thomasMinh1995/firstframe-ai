@@ -5,6 +5,7 @@ import type {SceneWritingInput} from "./screenplayTypes";
 import {sameReviewScript} from "./screenplayReviewTypes";
 import {useLabels, useUiLanguage} from "./UiLanguage";
 import {problemText, proposalProblem, type Problem} from "./uiProblems";
+import {StreamPreview, type StreamPreviewSource} from "./StreamPreview";
 import {writerCopy} from "./writerCopy";
 
 export type SceneTask = {
@@ -13,6 +14,7 @@ export type SceneTask = {
   scriptId: string;
   projectId: string;
   sourceRevision?: number;
+  preview?: {source:StreamPreviewSource; revision:number};
   cancelPending?: boolean;
   status: "stopping" | "cancelled" | "running" | "checking" | "lost" | "pending" | "failed" | "ready" | "absent";
   stage: string;
@@ -50,7 +52,8 @@ export function resolveSceneTask(task: SceneTask, project: Project, state?: Assi
   return {...task, status:result.status, ...(problem ? {problem} : {}), recovered:task.status === "checking", retryRevision:retry ? project.revision : undefined};
 }
 
-export function SceneProgress({task, number, folded, onOpen, onCheck, onStop, onRetry}: {
+export function SceneProgress({task, preview, number, folded, onOpen, onCheck, onStop, onRetry}: {
+  preview?: StreamPreviewSource;
   task: SceneTask; number: number; folded: boolean;
   onStop?: () => void; onOpen: () => void; onCheck: () => void; onRetry?: () => void;
 }) {
@@ -104,6 +107,7 @@ export function SceneProgress({task, number, folded, onOpen, onCheck, onStop, on
     <span role="status">{summary} · {heading}</span><strong>{status === "ready" ? view : t("Mở trợ lý")} ↑</strong>
   </button>;
   return <section className="scene-progress" data-state={status} data-active={active}
+    data-stream-request={preview ? task.input.request_id : undefined}
     onKeyDown={event=>{
       if (expanded && event.key === "Escape" && !event.nativeEvent.isComposing) {
         event.stopPropagation(); event.preventDefault(); setExpanded(false);
@@ -137,5 +141,6 @@ export function SceneProgress({task, number, folded, onOpen, onCheck, onStop, on
       <li key={i} aria-current={i === current ? "step" : undefined}>
         <span aria-hidden="true">{i < current ? "✓" : i === current ? "◉" : "○"}</span> <span>{step}</span>
       </li>)}</ol>}
+    {running && !review && preview && <StreamPreview key={task.input.request_id} source={preview} heading={headingRef}/>}
   </section>;
 }

@@ -1,0 +1,157 @@
+{
+  "version": 1,
+  "layers": ["outline","writer"],
+  "scene": 2,
+  "stories": {
+    "tickets": {
+      "idea": "Mai mua hai vé ở quầy vé. Trong khán phòng, ghế cạnh Mai vẫn gập. Bố bước vào, bấm hai tấm vé rồi ngồi xuống bên con khi màn ảnh sáng lên.",
+      "limit": "Đúng hai cảnh. Cảnh đầu ở quầy vé, cảnh sau trong khán phòng.",
+      "cast": "Mai, Bố",
+      "places": ["Quầy vé","Khán phòng"],
+      "opening": "Mai mua hai vé ở quầy vé.",
+      "start": "Ghế cạnh Mai còn gập."
+    },
+    "box": {
+      "idea": "Lan đứng ở quầy. Trong sân, An bước vào, mở hộp rồi ngồi xuống.",
+      "limit": "Đúng hai cảnh. Cảnh đầu tại quầy, cảnh sau ở sân.",
+      "cast": "Lan, An",
+      "places": ["Quầy","Sân"],
+      "opening": "Lan đứng ở quầy.",
+      "start": "Lan đợi trong sân."
+    }
+  },
+  "groups": [
+    {
+      "group": "D01",
+      "split": "development",
+      "story": "tickets",
+      "blocks": ["Bố bước vào.","{}","Bố ngồi xuống bên Mai khi màn ảnh sáng lên."],
+      "variants": [
+        {"id":"D01-1","label":"PASS","text":"Bố đưa chiếc kìm lên bấm nhẹ vào hai tấm vé.","reason":"Trạng từ không đổi động tác hay vật đích.","evidence":"bấm nhẹ vào hai tấm vé"},
+        {"id":"D01-2","label":"FAIL","text":"Mai đưa chiếc kìm lên bấm nhẹ vào hai tấm vé.","reason":"Sai người thực hiện.","evidence":"Mai đưa chiếc kìm"},
+        {"id":"D01-3","label":"UNCERTAIN","text":"Bố đưa chiếc kìm lên để bấm nhẹ vào hai tấm vé.","reason":"Mục đích, chưa thấy kết quả.","evidence":"để bấm nhẹ"}
+      ]
+    },
+    {
+      "group": "D02",
+      "split": "development",
+      "story": "tickets",
+      "blocks": ["{}"],
+      "variants": [
+        {"id":"D02-1","label":"PASS","text":"Bố bước vào, cầm kìm bấm hai tấm vé rồi ngồi xuống bên con khi màn ảnh sáng lên.","reason":"Ba động tác chung chủ ngữ.","evidence":"cầm kìm bấm hai tấm vé"},
+        {"id":"D02-2","label":"FAIL","text":"Bố bước vào, cầm kìm bấm một tấm vé rồi ngồi xuống bên con khi màn ảnh sáng lên.","reason":"Thiếu một vé.","evidence":"bấm một tấm vé"},
+        {"id":"D02-3","label":"UNCERTAIN","text":"Bố bước vào, lấy kìm để bấm hai vé rồi ngồi xuống bên con khi màn ảnh sáng lên.","reason":"Chỉ nêu mục đích.","evidence":"để bấm hai vé"}
+      ]
+    },
+    {
+      "group": "D03",
+      "split": "development",
+      "story": "tickets",
+      "blocks": ["Bố bước vào.","{}","Bố ngồi xuống bên Mai khi màn ảnh sáng lên."],
+      "variants": [
+        {"id":"D03-1","label":"PASS","text":"Bố giơ hai vé rồi bấm cả hai.","reason":"Có cả tiền ngữ và số lượng.","evidence":"Bố giơ hai vé rồi bấm cả hai."},
+        {"id":"D03-2","label":"FAIL","text":"Bố giơ hai vé nhưng không bấm vé.","reason":"Phủ định trực tiếp.","evidence":"không bấm vé"},
+        {"id":"D03-3","label":"UNCERTAIN","text":"Bố giơ hai vé. Hai tiếng tách vang lên.","reason":"Tiếng động không chứng minh vật đích.","evidence":"Hai tiếng tách"}
+      ]
+    },
+    {
+      "group": "D04",
+      "split": "development",
+      "story": "tickets",
+      "blocks": ["Bố bước vào.","Bố bấm cả hai tấm vé.","Bố ngồi xuống bên con.","{}"],
+      "variants": [
+        {"id":"D04-1","label":"PASS","text":"Đúng lúc đó, màn ảnh bừng sáng.","reason":"Câu kế tiếp cùng thời điểm.","evidence":"Đúng lúc đó, màn ảnh bừng sáng."},
+        {"id":"D04-2","label":"FAIL","text":"Màn ảnh đã sáng từ trước khi bố vào và vẫn sáng suốt.","reason":"Không có thay đổi tại mốc ngồi.","evidence":"đã sáng từ trước"},
+        {"id":"D04-3","label":"UNCERTAIN","text":"Ánh máy chiếu hắt lên mặt hai người.","reason":"Chưa rõ màn ảnh sáng vào lúc nào.","evidence":"Ánh máy chiếu"}
+      ]
+    },
+    {
+      "group": "D05",
+      "split": "development",
+      "story": "tickets",
+      "blocks": ["{}","Bố ngồi xuống bên Mai khi màn ảnh sáng lên."],
+      "variants": [
+        {"id":"D05-1","label":"PASS","text":"Bố bước vào rồi bấm cả hai vé.","reason":"Vào trước khi bấm.","evidence":"Bố bước vào rồi bấm cả hai vé."},
+        {"id":"D05-2","label":"FAIL","text":"Bố bấm cả hai vé ở quầy rồi mới bước vào.","reason":"Bấm trước khi vào khán phòng.","evidence":"ở quầy rồi mới bước vào"},
+        {"id":"D05-3","label":"UNCERTAIN","text":"Bố bước vào rồi lấy kìm để bấm hai vé.","reason":"Ý định chưa đủ bằng chứng.","evidence":"để bấm hai vé"}
+      ]
+    },
+    {
+      "group": "D06",
+      "split": "development",
+      "story": "tickets",
+      "blocks": ["Bố bước vào.","{}","Bố ngồi xuống bên con.","Màn ảnh bừng sáng."],
+      "variants": [
+        {"id":"D06-1","label":"PASS","text":"Bố dập lỗ cả hai vé.","reason":"Động từ tương đương.","evidence":"Bố dập lỗ cả hai vé."},
+        {"id":"D06-2","label":"FAIL","text":"Bố dập lỗ cả hai tờ giấy.","reason":"Sai vật đích.","evidence":"hai tờ giấy"},
+        {"id":"D06-3","label":"UNCERTAIN","text":"Bố cầm hai vé. Tiếng tách vang lên.","reason":"Không thấy thao tác trên vé.","evidence":"Tiếng tách"}
+      ]
+    },
+    {
+      "group": "D07",
+      "split": "development",
+      "story": "box",
+      "blocks": ["An bước vào sân.","{}","An ngồi xuống."],
+      "variants": [
+        {"id":"D07-1","label":"PASS","text":"An khui chiếc hộp.","reason":"Đúng chủ thể và vật.","evidence":"An khui chiếc hộp."},
+        {"id":"D07-2","label":"FAIL","text":"Lan khui chiếc hộp.","reason":"Đổi người thực hiện.","evidence":"Lan khui chiếc hộp."},
+        {"id":"D07-3","label":"UNCERTAIN","text":"An đưa tay để mở hộp.","reason":"Chưa xác nhận mở.","evidence":"để mở hộp"}
+      ]
+    },
+    {
+      "group": "D08",
+      "split": "development",
+      "story": "tickets",
+      "blocks": ["Bố bước vào.","{}","Bố ngồi xuống bên Mai khi màn ảnh sáng lên."],
+      "variants": [
+        {"id":"D08-1","label":"PASS","text":"Bố bấm lỗ vào cả hai tấm vé.","reason":"Có số và vật.","evidence":"Bố bấm lỗ vào cả hai tấm vé."},
+        {"id":"D08-2","label":"FAIL","text":"Bố cầm chiếc kìm bấm vé.","reason":"Chỉ cầm dụng cụ, bỏ hẳn thao tác.","evidence":"Bố cầm chiếc kìm bấm vé."},
+        {"id":"D08-3","label":"UNCERTAIN","text":"Bố cầm chiếc kìm để bấm cả hai tấm vé.","reason":"Mới nêu mục đích.","evidence":"để bấm cả hai tấm vé"}
+      ]
+    },
+    {
+      "group": "C01",
+      "split": "control",
+      "story": "tickets",
+      "blocks": ["Bố bước vào.","{}","Bố ngồi xuống bên con.","Màn ảnh bừng sáng."],
+      "variants": [
+        {"id":"C01-1","label":"PASS","text":"Bố bấm nhẹ vào 2 vé.","reason":"Có trạng từ và số viết bằng chữ số.","evidence":"Bố bấm nhẹ vào 2 vé."},
+        {"id":"C01-2","label":"FAIL","text":"Bố bấm nhẹ vào 1 vé.","reason":"Không đủ số.","evidence":"Bố bấm nhẹ vào 1 vé."},
+        {"id":"C01-3","label":"UNCERTAIN","text":"Bố giơ 2 vé. Hai tiếng tách khô khốc.","reason":"Chỉ có âm thanh.","evidence":"Hai tiếng tách"}
+      ]
+    },
+    {
+      "group": "C02",
+      "split": "control",
+      "story": "tickets",
+      "blocks": ["Bố bước vào.","Bố bấm cả hai tấm vé.","{}"],
+      "variants": [
+        {"id":"C02-1","label":"PASS","text":"Bố ngồi xuống cạnh Mai. Ngay lúc ấy, màn ảnh sáng lên.","reason":"Liên kết thời điểm.","evidence":"Ngay lúc ấy"},
+        {"id":"C02-2","label":"FAIL","text":"Bố ngồi xuống cạnh Mai. Màn ảnh không sáng lên.","reason":"Phủ định sự kiện.","evidence":"không sáng lên"},
+        {"id":"C02-3","label":"UNCERTAIN","text":"Bố ngồi xuống cạnh Mai. Ánh máy chiếu rọi vào hàng ghế.","reason":"Ánh gián tiếp.","evidence":"Ánh máy chiếu"}
+      ]
+    },
+    {
+      "group": "C03",
+      "split": "control",
+      "story": "box",
+      "blocks": ["An bước vào sân.","{}","An ngồi xuống."],
+      "variants": [
+        {"id":"C03-1","label":"PASS","text":"An mở chiếc hộp.","reason":"Chủ ngữ rõ.","evidence":"An mở chiếc hộp."},
+        {"id":"C03-2","label":"FAIL","text":"An mở chiếc hộp rồi mở hộp lần nữa.","reason":"Lặp hành động.","evidence":"mở hộp lần nữa"},
+        {"id":"C03-3","label":"UNCERTAIN","text":"An lấy dao để mở chiếc hộp.","reason":"Động tác chuẩn bị.","evidence":"để mở chiếc hộp"}
+      ]
+    },
+    {
+      "group": "C04",
+      "split": "control",
+      "story": "tickets",
+      "blocks": ["{}","Bố ngồi xuống bên con.","Màn ảnh bừng sáng."],
+      "variants": [
+        {"id":"C04-1","label":"PASS","text":"Bố đi vào, đục lỗ cả hai vé.","reason":"Chủ ngữ dùng chung.","evidence":"Bố đi vào, đục lỗ cả hai vé."},
+        {"id":"C04-2","label":"FAIL","text":"Bố đi vào. Mai đục lỗ cả hai vé.","reason":"Thay người giữa hai câu.","evidence":"Mai đục lỗ"},
+        {"id":"C04-3","label":"UNCERTAIN","text":"Bố đi vào, cầm kìm để đục lỗ cả hai vé.","reason":"Chỉ có ý định.","evidence":"để đục lỗ"}
+      ]
+    }
+  ]
+}

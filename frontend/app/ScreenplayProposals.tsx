@@ -130,7 +130,13 @@ function Proposal({proposal:p,explained,value,eligible,selected,onPreview,onUse,
     :scopedBlocks?revisionText("{0} khối; giữ tiêu đề và các khối khác", scopedBlocks.length):revisionText("toàn bộ cảnh đã chọn");
   const inScope=(scene:ScriptScene)=>scopedBlocks?{...scene,blocks:scene.blocks.filter(block=>scopedBlocks.includes(block.id))}:scene;
   const display=reviewed??value;
-  const canConfirm=eligible&&reviewed!==null&&JSON.stringify(reviewed)===JSON.stringify(value);
+  // Once the source or proposal changes, matching the old text again is not a new review.
+  const [outdated,setOutdated]=useState(false);
+  const matches=eligible&&reviewed!==null&&JSON.stringify(reviewed)===JSON.stringify(value);
+  useEffect(()=>{
+    if (!reviewed || !matches) setOutdated(!!reviewed);
+  },[reviewed,matches]);
+  const canConfirm=matches&&!outdated;
   const context=canConfirm && p.status==='ready' && !selected && <div className="scene-in-context">
     <p role="status">{revisionText("Xem trước · Bản đang viết chưa thay đổi")}</p>
     <h4 className="script-heading">{reviewed.heading}</h4>

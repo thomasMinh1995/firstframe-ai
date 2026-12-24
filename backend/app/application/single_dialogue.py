@@ -54,7 +54,7 @@ def _shorter(command):
     return any(not NEGATED.search(words[:m.start()]) for m in SHORTER.finditer(words))
 
 
-def _source(proposal, target, active):
+def checked_source(proposal, target, active):
     selected, = [b for b in target.blocks if b.id in proposal.block_ids]
     original = _clean(selected.text)
     if not original or not selected.speaker.strip() or selected.kind != "dialogue":
@@ -77,7 +77,7 @@ def _source(proposal, target, active):
 
 
 def request(base, proposal, target, active):
-    selected = _source(proposal, target, active)
+    selected = checked_source(proposal, target, active)
     index = target.blocks.index(selected)
     context = json.loads(base.input_text)
     data = {
@@ -109,7 +109,7 @@ def validate(proposal, target, scene):
     index = script.scenes.index(target)
     rows = from_screenplay(script, instructions=proposal.instructions, position=index, blocks=proposal.block_ids)
     try:
-        selected = _source(proposal, target, relevant(rows, index, proposal.block_ids))
+        selected = checked_source(proposal, target, relevant(rows, index, proposal.block_ids))
     except SceneSourceConflict as error:
         raise ValueError(str(error)) from error
     updated = next(b for b in scene.blocks if b.id == selected.id)

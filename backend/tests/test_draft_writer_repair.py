@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 from pypdf import PdfReader
 from test_draft_runs import drafting  # noqa: F401
-from test_outline_action_sequence import SALE, VALID
+from test_outline_action_sequence import SALE, VALID, WAIT
 from test_projects import payload, project_client  # noqa: F401
 from test_screenplay_pdf import exported
 from test_screenplay_selection import select
@@ -22,7 +22,7 @@ from app.application.draft_run_store import DraftRunStore
 BAD = [DONE[0], DONE[1], DONE[2], "Ba ngồi bên con. Ánh sáng máy chiếu soi gương mặt hai người."]
 
 
-def setup_run(drafting, monkeypatch, *, limit=16, hook=None, repeat=False, early=False, initial=None, second=VALID):
+def setup_run(drafting, monkeypatch, *, limit=16, hook=None, repeat=False, early=False, initial=None, second=VALID, **options):
     client, providers = drafting
     url, project = cinema_brief(client)
     key = str(uuid4())
@@ -53,7 +53,7 @@ def setup_run(drafting, monkeypatch, *, limit=16, hook=None, repeat=False, early
 
     monkeypatch.setattr(providers[1], "request_structured", outline)
     monkeypatch.setattr(writer, "request_structured", generate)
-    assert client.post(url + "/draft-runs", json={"revision": project["revision"], "request_id": key}).is_success
+    assert client.post(url + "/draft-runs", json={"revision": project["revision"], "request_id": key, **options}).is_success
     return client, run, writer.requests
 
 
@@ -330,3 +330,21 @@ def test_instrument_writer_repair_is_bounded(drafting, monkeypatch, wrong, repea
         assert not snapshot(client, run)[1] and len(calls) == 3
     else:
         assert lines == DONE and state["status"] == "ready"
+
+
+def test_shared_entry_subject_reaches_pdf_without_repair(drafting, monkeypatch):
+    action = "Ba bước vào, cầm dụng cụ bấm hai tấm vé giấy rồi ngồi xuống bên con khi màn ảnh sáng lên."
+    lines = [DONE[0], action]
+    client, run, calls = setup_run(drafting, monkeypatch, initial=lines,
+                                   second=WAIT + action.split(" khi màn ảnh")[0] + ".")
+    assert resume(client, run).is_success
+    state = client.get(run).json()
+    assert state["status"] == "ready"
+    assert snapshot(client, run)[1] == lines
+    assert len(calls) == 2 and all("scene_repair" not in json.loads(q.input_text) for q in calls)
+    url = run.split("/draft-runs/")[0]
+    saved = client.post(run + "/adopt", json={
+        "candidate_revision": state["candidate_revision"], "revision": client.get(url).json()["revision"],
+    }).json()
+    doc = PdfReader(BytesIO(exported(client, select(client, saved)[0].json()).content))
+    assert action in " ".join(" ".join(page.extract_text() for page in doc.pages).split())

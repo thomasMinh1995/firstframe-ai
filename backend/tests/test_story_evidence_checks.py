@@ -20,7 +20,10 @@ WORDS = 'Li must say “Wait.”'
 VOICE = 'Sol says “Wait.”'
 
 
-def review(monkeypatch, end, *, idea=START, extra=(), focus=False, swap=False, change=None, fail=None, v2=True):
+def review(monkeypatch, end, *, idea=START, extra=(), focus=False, swap=False, change=None, fail=None, v2=True,
+           candidate=False):
+    if not candidate:
+        monkeypatch.setattr("app.application.writing_profile.CANDIDATES", {})  # isolated PR18 arm
     monkeypatch.setenv(PARENT, "true")
     monkeypatch.setenv(FLAG, str(v2).lower())
     draft = {"title": "Wait", "logline": "Two friends wait.", "sections": [
@@ -197,3 +200,12 @@ def test_restore_speaker_but_do_not_cross_the_last_line(monkeypatch, fix):
 @pytest.mark.parametrize("idea,ending", [(START, GOOD), ("Li gives Sol the ticket.", "Li gives Sol the ticket.")])
 def test_reject_a_false_mismatch_for_a_verified_event(monkeypatch, idea, ending):
     review(monkeypatch, ending, idea=idea, change=report(ending, "Restore the action."), fail="invalid_decision")
+
+
+@pytest.mark.parametrize("swap", [False, True])
+def test_full_card_candidate_keeps_local_guards(monkeypatch, swap):
+    result, data = review(monkeypatch, GOOD, swap=swap, candidate=True)
+    assert result.passed and "story_evidence" not in data
+    review(monkeypatch, BAD, swap=swap, fail="invalid_decision", candidate=True)
+    review(monkeypatch, BAD, swap=swap, change=report(BAD, "Show Li jumps."),
+           fail="unsafe_suggestion", candidate=True)

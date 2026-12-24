@@ -279,6 +279,9 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
   }
   const progress = task && !(task.status==="ready" && viewed===task.input.request_id) && target >= 0 && !focused && <SceneProgress key={task.input.request_id} task={task}
     number={target+1} folded={!toolsOpen} onStop={onStopTask} onOpen={openTask} onCheck={onReviewInspect}
+    preview={!dirty && task.projectId === project.id && task.scriptId === scriptId && task.input.target_scene_id === sceneId
+      && task.preview?.revision === savedProject.revision && project.revision === savedProject.revision
+      ? task.preview.source : undefined}
     onRetry={canRetry ? ()=>void (task.tool==="feedback" ? onReview : onWrite)({...task.input,request_id:crypto.randomUUID()}) : undefined}/>;
   function openNote(opener:HTMLButtonElement, noteId?:string){
     openSupport("feedback",opener);

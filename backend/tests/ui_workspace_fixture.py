@@ -42,6 +42,7 @@ from app.main import create_app
 
 
 class WorkspaceProvider(FakeProvider):
+    ticket_example = None
     moment = False
     fail_critic = False
     unsafe_suggestion = False
@@ -76,6 +77,15 @@ class WorkspaceProvider(FakeProvider):
             self.requests.append(request)
             if self.fail_scenes:
                 raise ProviderTimeoutError("UI fixture scene failure")
+            if self.ticket_example:
+                from test_pending_scene_draft import WEAK, VALID
+                from test_outline_action_sequence import SALE
+                second = WEAK if self.ticket_example == "outline" else VALID
+                return StructuredResult(request.response_model(scenes=[
+                    dict(title="Quầy vé", location="Quầy vé", action=SALE, characters="Linh, Ba"),
+                    dict(title="Khán phòng", location="Khán phòng", characters="Linh, Ba",
+                         action=second + " Màn ảnh sáng lên."),
+                ]), "fixture-scenes")
             mode = json.loads(request.input_text)["mode"]
             return StructuredResult(output=SceneSuggestionResult(scenes=[{
                 "title": f"Cảnh đề xuất {i + 1}", "action": "Cha đặt thư. Con nhìn rồi dừng lại.",
@@ -103,6 +113,9 @@ class WorkspaceProvider(FakeProvider):
         return result
 
 
+from app.application import writing_profile
+
+release_candidates = writing_profile.CANDIDATES
 provider = WorkspaceProvider()
 review_provider = ReviewProvider()
 screenplay_reviews.get_review_provider = lambda: review_provider
@@ -121,6 +134,17 @@ from app.api.schemas.screenplays import BlockRevisionResult
 original_writing = writing_provider.request_structured
 
 def scoped_writing(request):
+    if provider.ticket_example and request.stage == "screenplay_generation":
+        from test_draft_writer_repair import BAD, DONE, SALE
+        from test_writer_action_sequence import output
+        writing_provider.requests.append(request)
+        if request.response_model.__name__ == "QwenSceneComposition":
+            value = request.response_model(heading="Khán phòng", translations=[], dialogue=[])
+        elif json.loads(request.input_text)["scene_position"]["number"] == 1:
+            value = output([SALE], "Quầy vé")
+        else:
+            value = output(BAD if provider.ticket_example == "write" else DONE, "Khán phòng")
+        return StructuredResult(value, "fixture-writer")
     if request.response_model is not BlockRevisionResult:
         return original_writing(request)
     writing_provider.requests.append(request)
@@ -175,12 +199,17 @@ def inspect():
 
 @app.post("/__test/control")
 async def control(values: dict):
-    assert set(values) <= {"moment", "fail_critic", "unsafe_suggestion", "hold_suffix", "lose_response_suffix", "release", "fail_scenes", "bad_staging", "empty_staging", "fail_sketch", "fail_writing", "fail_review", "bad_review", "empty_review", "review_all_fields", "hold_provider_stage", "clear_brief_summary"}
+    assert set(values) <= {"moment", "fail_critic", "unsafe_suggestion", "hold_suffix", "lose_response_suffix", "release", "fail_scenes", "bad_staging", "empty_staging", "fail_sketch", "fail_writing", "fail_review", "bad_review", "empty_review", "review_all_fields", "hold_provider_stage", "clear_brief_summary", "ticket_example"}
+    if "ticket_example" in values:
+        assert values["ticket_example"] in (None, "outline", "write")
+        provider.ticket_example = values["ticket_example"]
     if "moment" in values:
         from app.application.ai_provider import ProviderMetadata
         from app.application.writing_profile import DIGESTS
 
         provider.moment = provider.local_ollama = values["moment"]
+        # This fixture explicitly exercises PR13's short contract alongside the full one.
+        writing_profile.CANDIDATES = {} if provider.moment else release_candidates
         provider.metadata = ProviderMetadata("ollama", "qwen2.5:3b") if provider.moment else FakeProvider.metadata
         provider.local_model_digest = lambda: DIGESTS[provider.metadata.model]
         for key in ("FIRSTFRAME_BILINGUAL_AI", "FIRSTFRAME_QWEN_WRITING_V2"):

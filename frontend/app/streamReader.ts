@@ -1,11 +1,14 @@
 import {UiError, apiProblem} from "./uiProblems";
 import type {progressCopy} from "./progressState";
+import type {ScriptBlock} from "./screenplayTypes";
 
+export type PreviewBlock = {index:number; block_id?:string; block:Omit<ScriptBlock,"id">};
 type Target = {project_id: string; operation: string; source_revision: number;
   scene_id?: string; script_id?: string; scope?: "scene" | "blocks"};
 type Meta = Target & {type:"meta"; version:2; sequence:0; request_id:string; capabilities:string[]};
 export type StreamOptions = {signal?:AbortSignal} & (
-  {version?:1} | {version:2; requestId?:string; onMeta?:(meta: Meta)=>void}
+  {version?:1} | {version:2; requestId?:string; onMeta?:(meta: Meta)=>void;
+    onPreview?:(item:PreviewBlock | null)=>void}
 );
 type Frame = Record<string,unknown>;
 type Payload = Frame & ({type:"result"} | {type:"checkpoint"} | {type:"error"} |
@@ -51,7 +54,14 @@ function frames(invalid: () => never) {
   };
 }
 
-function protocol(target: Target, options: StreamOptions, invalid: () => never, same: (a:unknown,b:unknown)=>boolean) {
+function validText(value:unknown, max:number): value is string {
+  return typeof value === "string" && !!value.trim() && !/[\uD800-\uDFFF]/u.test(value) && [...value].length <= max;
+}
+
+type Source = Target & {block_ids?:string[]};
+function protocol({block_ids, ...target}: Source, options: StreamOptions, invalid: () => never, same: (a:unknown,b:unknown)=>boolean) {
+  const remaining = new Set(block_ids);
+  let index = 0, size = 0, revoked = false;
   let version: 1 | 2 | undefined, next = 0;
   const capabilities = new Set<string>();
   const recent = new Map<number,Frame>();
@@ -78,7 +88,32 @@ function protocol(target: Target, options: StreamOptions, invalid: () => never, 
         if (event.type !== "meta" || event.version !== 2 || !Array.isArray(event.capabilities) ||
             !event.capabilities.every(c => typeof c === "string" && c.length)) return invalid();
         for (const capability of event.capabilities) capabilities.add(capability);
+        if (options.onPreview && capabilities.has("preview") && event.scope !== target.scope) invalid();
         options.onMeta?.(structuredClone(event) as Meta);
+        return;
+      }
+      if (event.type === "block_completed" || event.type === "preview_invalidated") {
+        if (!options.onPreview || !capabilities.has("preview") || revoked || target.operation !== "screenplay-proposals"
+            || !target.scope || event.scope !== target.scope || event.scene_id !== target.scene_id
+            || event.source_revision !== target.source_revision) return invalid();
+        if (event.type === "preview_invalidated") {
+          revoked = true;
+          options.onPreview(null);
+          return;
+        }
+        const b = event.block as Frame;
+        if (event.index !== index || index >= 200 || !b || Object.keys(b).length !== 3) return invalid();
+        const {kind, text, speaker} = b;
+        if (!validText(text,10000) || typeof speaker !== "string" || (kind !== "action" && kind !== "dialogue")
+            || (kind === "action" ? speaker !== "" : !validText(speaker,200))) return invalid();
+        size += [...text].length + [...speaker].length;
+        if (size > 200000) return invalid();
+        const item: PreviewBlock = {index:index++, block:{kind,text,speaker}};
+        if (target.scope === "blocks") {
+          if (typeof event.block_id !== "string" || !remaining.delete(event.block_id)) return invalid();
+          item.block_id = event.block_id;
+        } else if ("block_id" in event) return invalid();
+        options.onPreview(item);
         return;
       }
       if (event.type === "cancelled" && capabilities.has("cancel")) throw new StreamCancelled();
@@ -92,12 +127,18 @@ function protocol(target: Target, options: StreamOptions, invalid: () => never, 
 }
 
 export async function readStream<T>(
-  open: (signal: AbortSignal) => Promise<Response>, target: Target, options: StreamOptions,
+  open: (signal: AbortSignal) => Promise<Response>, target: Source, options: StreamOptions,
   copy: (typeof progressCopy)[keyof typeof progressCopy], same: (a:unknown,b:unknown)=>boolean,
   accept: (event:Payload, v2:boolean) => T | undefined,
 ): Promise<T> {
   const invalid = (): never => { throw new StreamProtocolError(copy.invalid); };
   const disconnected = () => new UiError(copy.connectionError,{code:"connection"});
+  let provisional = false;
+  const notify = options.version === 2 && options.onPreview;
+  if (notify) options = {...options, version:2, onPreview:item => {
+    provisional = item !== null;
+    notify(item);
+  }};
   const parse = frames(invalid), validate = protocol(target,options,invalid,same);
   const controller = new AbortController();
   const leave = () => controller.abort();
@@ -133,6 +174,7 @@ export async function readStream<T>(
     }
     throw disconnected();
   } catch (error) {
+    if (provisional && notify) notify(null);
     if (options.signal?.aborted) throw left();
     throw error;
   } finally {

@@ -108,10 +108,12 @@ export async function streamProjectOperation(
     options = {...options, requestId};
     query.set("stream_version", "2");
     query.set("request_id", requestId);
+    if (writing && options.onPreview) query.set("preview", "true");
   }
   const operation = kind === "analyze" ? "clarify" : kind;
   const url = `${baseUrl}/api/projects/${project.id}/${operation}/stream${query.size ? "?" + query : ""}`;
-  const target = {operation, project_id:project.id, source_revision:project.revision, scene_id, script_id, scope};
+  const target = {operation, project_id:project.id, source_revision:project.revision, scene_id, script_id, scope,
+    block_ids:writing?.block_ids};
   return readStream<Project>(signal => authenticatedFetch(url, {
     method:"POST", headers:{"Content-Type":"application/json"},
     body:JSON.stringify({revision:project.revision,...input}), signal,
