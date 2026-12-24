@@ -18,6 +18,7 @@ from app.application.bilingual_story import target_code, writing_instructions
 from app.application.generated_language import bilingual_ai_enabled, check_fields
 from app.application.language import resolve_response_language
 from app.application.progress import progress_step
+from app.application.stream_control import request_with_cancellation
 from app.application.workflow_tracing import fingerprints, milestone, workflow_enabled
 from app.application.opening_activity import opening_activity
 from app.application.outline_cuts import (
@@ -186,7 +187,7 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
                     r.text for r in local if r.source_ref.startswith(("section:", "m2:", "logline")))]))
                 request = replace(request, input_text=json.dumps(focus, ensure_ascii=False))
                 intent_outline.bounded(request, provider)
-            replacement = provider.request_structured(request).output.scenes[0]
+            replacement = request_with_cancellation(provider, request).output.scenes[0]
             if rules is not None:
                 raw = list(candidates)
                 raw[index - 1] = current.model_copy(update=replacement.model_dump(exclude={"transition"}))
@@ -309,7 +310,7 @@ class _DirectCutScene(SuggestedScene):
 
 
 def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max_scenes: int = 60,
-                   draft_config=None) -> SceneProposal:
+                   draft_config=None, review_uncertain=False) -> SceneProposal:
     source = proposal.source_outline
     language = resolve_response_language(source.source.context.idea, proposal.target_language or source.source.response_language)
     trial = bilingual_ai_enabled()
@@ -372,18 +373,16 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             "Make simultaneous work visible. Show who steadies what as the other person works, "
             "before either places the finished object down. Show preparation before a joint test."
             " Follow the source order, including when an attempt precedes its obstacle. Show the person "
-            "setting a lifted object down before the hand releases it. Keep a spoken exchange once. "
-            "End on the action itself, with no cut directions."
+            "setting a lifted object down before the hand releases it. Keep a spoken exchange once. End on the "
+            "action itself, with no cut directions."
         )
         if any(re.search(r"\b(?:thu|ghi)(?: âm)? sau khi .+ đồng ý\b", rule, re.I)
                for group in requirements.values() for rule in group):
-            instructions += (
-                "\nFor recording, stage each required action once in the author's order. Name who asks "
-                "for permission and who opens the recorder. Show those actions before setting the device "
-                "down if it must be ready then. Use separate sentences for consent, pressing the Record button, "
-                "the performance, any hand signal to stop, and pressing Stop. Name the button and signal's purpose. "
-                "At handoff name who gives the device to whom and who presses Play if required."
-            )
+            instructions += ("\nFor recording, stage each required action once in the author's order. Name who asks "
+                             "for permission and who opens the recorder. Show those actions before setting the device "
+                             "down if it must be ready then. Use separate sentences for consent, pressing the Record button, "
+                             "the performance, any hand signal to stop, and pressing Stop. Name the button and signal's purpose. "
+                             "At handoff name who gives the device to whom and who presses Play if required.")
             version = "scene-suggestions-v7-recording"
         if (quote and language == "Vietnamese" and bounds[0] == bounds[1] > 1
                 and provider.metadata.provider == "gemini"):
@@ -422,7 +421,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
         if profile:
             short = writing_instructions(language, intent_outline.COMPACT)
             request = intent_outline.bounded(request, provider, short)
-        result = provider.request_structured(request)
+        result = request_with_cancellation(provider, request)
         with progress_step("scene_validation"):
             try:
                 output = response_model.model_validate(result.output.model_dump())
@@ -499,6 +498,20 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                     final.action = completed
         reviewer_scene = None
         speaker_error = bool(problem)
+        def defer_review():
+            from app.application.pending_scene import SceneReviewNeeded
+            decisions = []
+            other = outline_cut_problem(source.source.context, candidates, transitions=transitions,
+                                        decisions=decisions, defer_uncertain=True)
+            if (not other and len(candidates) <= max_scenes and decisions
+                    and decisions[-1].verdict == "UNCERTAIN"):
+                # A retry can preserve scenes from the previous attempt. Validate the
+                # actual set to be held, including all transitions, before pausing.
+                check_candidates(candidates, transitions)
+                raise SceneReviewNeeded(decisions[-1], scenes=candidates, transitions=transitions)
+
+        if review_uncertain and proposal.mode == "list" and not problem and order_issue:
+            defer_review()
         problem = problem or order_issue
         if proposal.mode == "list":
             if attempt == 0 and cuts:
@@ -526,6 +539,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             problem = problem or outline_cut_problem(source.source.context, candidates, transitions=transitions)
             _record_repair(before, candidates, attempt, problem)
             warning = check_candidates(candidates, transitions)
+            if review_uncertain and problem and not speaker_error and not order_issue:
+                defer_review()
             if not problem and locks:
                 review_locks = {**locks, **{key: list(dict.fromkeys([*locks.get(key, []), *required]))
                     for key, required in requirements.items() if scene_action_cuts(cuts, int(key), len(candidates))}}
@@ -553,7 +568,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                         language, review_request.instructions))
                 if profile:
                     intent_outline.bounded(review_request, provider)
-                review = provider.request_structured(review_request)
+                review = request_with_cancellation(provider, review_request)
                 checked = OutlineCutReview.model_validate(review.output.model_dump())
                 problem = checked.grounded_problem(candidates, review_locks, transitions)
                 if problem:

@@ -15,8 +15,8 @@ from test_scene_dialogue_timing import deliver, spoken
 from test_staging_scene_evidence import ASK, BEGIN, END, NOD, RULE, scene, source
 
 
-LISTEN = source("Cảnh hai, Lan đưa máy nghe nhạc cho mẹ. Bà tự chọn nghe bản nhạc. "
-                "Cắt ở nốt đàn đầu tiên vang lên.")
+LISTEN = source("Cảnh hai, Lan đưa máy nghe nhạc cho mẹ. Bà tự chọn nghe bản nhạc. Cắt ở nốt đàn đầu tiên vang lên.")
+LAST_CUE = "Cảnh ba, Lan đưa máy cho bố. Ông tự chọn nghe nhạc. Cắt ở nốt đàn đầu tiên vang lên."
 BY_TOUCH = "Bà Hà tự chọn nghe bản nhạc bằng cách chạm vào màn hình."
 PRESS = "Bà Hà tự dùng ngón tay cái chạm vào nút phát."
 OFFER_DEVICE = "Lan cầm máy nghe nhạc đưa về phía bà Hà."
@@ -63,12 +63,11 @@ def test_listener_may_use_a_finger_after_receiving_the_device(give, press):
     GIVE + " Ngón cái của Lan nhấn nút phát.", GIVE + " Ngón cái của bà Hà chưa nhấn nút phát.",
     "Lan giơ máy nghe nhạc về phía trước. " + PRESS, "Lan giơ hộp về phía trước. " + RECEIPT + " " + PRESS,
     f"{HANDOFF} {PRESS}", f"{HANDOFF} {TAKEN} Lan nhấn nút phát.", f"{HANDOFF} {PRESS} {TAKEN}",
-    *[f"{offer} {action}" for offer in (REACH, OFFER_DEVICE, WAITING) for action in (
-        PRESS, f"{PRESS} {RECEIPT}", f"{RECEIPT} Lan bấm nút phát.", f"Bà Hà nhận hộp. {PRESS}",
-        f"Bà Hà cầm lấy hộp từ tay Lan. {PRESS}", f"Bà Hà cầm lấy máy nghe nhạc từ tay An. {PRESS}",
-        f"Bà Hà chưa cầm lấy máy nghe nhạc. {PRESS}", f"Bà Mai cầm lấy máy nghe nhạc. {PRESS}",
-        f"Bà Hồng nhận lấy máy nghe nhạc. {PRESS}", f"Bà Hà nhận lấy hộp. {PRESS}",
-        f"Bà Hà chưa nhận máy nghe nhạc. {PRESS}", f"Bà Hồng nhận máy nghe nhạc. {PRESS}")],
+    *[f"{offer} {act}" for offer in (REACH, OFFER_DEVICE, WAITING) for act in (
+        PRESS, f"{PRESS} {RECEIPT}", f"{RECEIPT} Lan bấm nút phát.", *[f"{bad}. {PRESS}" for bad in (
+            "Bà Hà nhận hộp", "Bà Hà cầm lấy hộp từ tay Lan", "Bà Hà cầm lấy máy nghe nhạc từ tay An",
+            "Bà Hà chưa cầm lấy máy nghe nhạc", "Bà Mai cầm lấy máy nghe nhạc", "Bà Hồng nhận lấy máy nghe nhạc",
+            "Bà Hà nhận lấy hộp", "Bà Hà chưa nhận máy nghe nhạc", "Bà Hồng nhận máy nghe nhạc")])],
     f"{RECEIPT} {OFFER_DEVICE} {PRESS}", f"{WAITING.replace('bà Hà', 'bà Nga')} {RECEIPT} {PRESS}",
     f"Lan cầm hộp đưa về phía bà Hà. {RECEIPT} {PRESS}", f"{OFFER_DEVICE} {RECEIPT} {GIVE} {PRESS}",
     *[f"{GIVE} {HAND.replace('của bà', who)}" for who in ("của Lan", "của bà Nga", "của bà chưa", "của bà định")],
@@ -97,6 +96,12 @@ def test_evidence_cannot_be_borrowed_from_a_different_person_or_object(action):
     assert playback(action)
 
 
+def test_a_count_does_not_switch_the_listener_to_the_father():
+    cast = "Lan, Bà Hà, Ba"
+    assert not playback(f"{GIVE} Bà Hà xếp ba tấm ảnh rồi bấm nút phát.", cast=cast)
+    assert playback(f"{GIVE} Bà Hà xếp ảnh rồi Ba ngồi xuống và bấm nút phát.", cast=cast)
+
+
 @pytest.mark.parametrize("tap", [HAND, TAP, "Bà bấm nút phát.", "Bà Hà chạm ngón tay vào nút nghe."])
 def test_playback_requires_a_single_actor_and_sound_in_the_correct_scene(tap):
     assert outline_cut_problem(LISTEN, [listening("Lan ngồi."), listening(f"{GIVE} {tap}")])
@@ -107,8 +112,7 @@ def test_playback_requires_a_single_actor_and_sound_in_the_correct_scene(tap):
 
 @pytest.mark.parametrize("who,ok", [("Ông Hải", True), ("Ông Tư", False), ("Lan", False)])
 def test_listener_identity_from_the_author_with_or_without_proposed_cast(who, ok):
-    ctx = source("Lan tập đàn.", RULE, "Cảnh ba, Lan đưa máy cho bố. Ông tự chọn nghe nhạc. "
-                 "Cắt ở nốt đàn đầu tiên vang lên.")
+    ctx = source("Lan tập đàn.", RULE, LAST_CUE)
     rows = [scene(QUESTION, ""), scene(ORDER, ""), scene(f"Lan đưa máy cho bố. {who} tự bấm nút phát. {STOP}", "")]
     assert (outline_cut_problem(ctx, rows, target=3) is None) is ok
     rows[-1].characters = f"Lan, {who}"
@@ -130,17 +134,16 @@ SET = "Lan đặt máy đã mở ứng dụng thu âm xuống bàn."
     *[(f"Lan nhìn ông Hải và nhờ ông cho thu {wrong}. {OPEN}", False) for wrong in ("tiếng suối", "hộp đàn")],
     (OPEN + " Lan nhìn ông Hải và mở lời nhờ ông cho thu tiếng đàn.", False),
     ("Lan nhìn ông Hải và nhờ ông cho thu tiếng đàn. Ông Hải gật đầu. " + OPEN, False),
-    (f"{QUESTION} Lan cầm chiếc máy trên tay phải và khởi động ứng dụng thu âm.", True),
-    (f"{QUESTION} Lan mở sẵn trình ghi âm.", True), (f"{QUESTION} Lan khởi chạy phần mềm thu âm.", True),
-    (f"{QUESTION} Lan khởi động máy.", False), (f"{QUESTION} Lan khởi động ứng dụng vẽ.", False),
-    (f"{QUESTION} Ông Hải khởi động ứng dụng thu âm.", False), (f"{QUESTION} Lan định mở sẵn trình ghi âm.", False),
-    (f"Lan khởi động ứng dụng thu âm. {QUESTION} {OPEN}", False),
-    (QUESTION + " " + OPEN, True), (OPEN + " " + QUESTION, False),
-    ("Lan chạm vào biểu tượng ứng dụng thu âm để mở ứng dụng. " + QUESTION, False),
-    ("Lan chưa mở ứng dụng thu âm. " + QUESTION + " " + OPEN, True),
+    *[(f"{QUESTION} Lan {act}.", True) for act in ("cầm chiếc máy trên tay phải và khởi động ứng dụng thu âm",
+        "mở sẵn trình ghi âm", "khởi chạy phần mềm thu âm")],
+    *[(f"{QUESTION} {act}.", False) for act in ("Lan khởi động máy", "Lan khởi động ứng dụng vẽ",
+        "Ông Hải khởi động ứng dụng thu âm", "Lan định mở sẵn trình ghi âm")],
+    (f"Lan khởi động ứng dụng thu âm. {QUESTION} {OPEN}", False), (f"{OPEN} {QUESTION}", False),
+    (f"Lan chạm vào biểu tượng ứng dụng thu âm để mở ứng dụng. {QUESTION}", False),
+    *[(f"{lead}{QUESTION} {OPEN}", True) for lead in ("", "Lan chưa mở ứng dụng thu âm. ", "Lan mở cửa. ")],
     ("Lan mở ứng dụng thu âm rồi nhờ bố cho thu tiếng đàn.", False), ("Lan nhờ bố cho thu tiếng đàn rồi mở ứng dụng thu âm.", True),
-    ("Lan mở cửa. " + QUESTION + " " + OPEN, True), (f"{QUESTION} Lan đặt chiếc máy lên bàn. {OPEN}", False),
-    (f"{QUESTION} {OPEN} Lan đặt máy xuống bàn.", False), (f"{QUESTION} Lan đặt sách xuống bàn. {OPEN}", True),
+    (f"{QUESTION} Lan đặt chiếc máy lên bàn. {OPEN}", False), (f"{QUESTION} {OPEN} Lan đặt máy xuống bàn.", False),
+    (f"{QUESTION} Lan đặt sách xuống bàn. {OPEN}", True),
 ])
 def test_permission_precedes_the_authored_preparation(before, ok):
     ctx = source(ASK + " Cô chuẩn bị máy, đợi bố đồng ý.", "Cảnh một kết khi " + SET, RULE + " " + END)
@@ -153,8 +156,7 @@ def test_retry_preserves_the_performance_and_playback_when_only_the_opening_is_o
     client, _ = project_client
     p = start_project(client)
     url = f"/api/projects/{p['id']}"
-    constraints = ["Phim 2–3 phút, đúng ba cảnh.", "Cảnh một kết khi " + SET, RULE + " Ông đánh đàn một lần. " + END,
-                   "Cảnh ba, Lan đưa máy cho bố. Ông tự chọn nghe nhạc. Cắt ở nốt đàn đầu tiên vang lên."]
+    constraints = ["Phim 2–3 phút, đúng ba cảnh.", "Cảnh một kết khi " + SET, RULE + " Ông đánh đàn một lần. " + END, LAST_CUE]
     p = client.put(url, json={**payload(p), "idea": ASK + " Cô chuẩn bị máy, đợi bố đồng ý.",
                                "constraints": constraints, "response_language": "vi"}).json()
     p = develop_project(client, p)
@@ -181,15 +183,14 @@ def test_retry_preserves_the_performance_and_playback_when_only_the_opening_is_o
 
 
 @pytest.mark.parametrize("signal,ok", [
-    ("Ông Hải giơ tay ra hiệu dừng.", True), ("Ông Hải đưa tay lên làm dấu hiệu dừng lại.", True),
-    ("Ông Hải nhấc tay làm hiệu cho Lan ngừng thu.", True), ("Ông Hải giơ một bàn tay lên cao để ra hiệu dừng.", True),
-    ("Ông Hải giơ một tay ra hiệu dừng.", True), ("Ông Hải giơ một bàn tay ra hiệu chờ.", False),
+    *[(f"Ông Hải giơ {hand} ra hiệu dừng.", True) for hand in ("tay", "một tay", "tay còn lại lên", "một tay,")],
+    ("Ông Hải đưa tay lên làm dấu hiệu dừng lại.", True), ("Ông Hải nhấc tay làm hiệu cho Lan ngừng thu.", True),
+    ("Ông Hải giơ một bàn tay lên cao để ra hiệu dừng.", True), ("Ông Hải giơ một bàn tay ra hiệu chờ.", False),
     ("Lan giơ một bàn tay ra hiệu dừng.", False), ("Ông Hải định giơ một tay ra hiệu dừng.", False),
-    ("Ông Hải giơ tay còn lại lên ra hiệu dừng.", True), ("Ông Hải giơ một tay, ra hiệu dừng.", True),
     *[(f"Ông Hải giơ tay {link} Lan ra hiệu dừng.", False) for link in ("còn", "nhưng", "chờ", "và")],
-    ("Ông Hải giơ tay ra hiệu bắt nhịp.", False), ("Ông Hải đưa tay làm dấu hiệu bắt nhịp.", False),
-    ("Ông Hải giơ tay ra hiệu chưa dừng.", False), ("Ông Hải giơ tay ra hiệu cho Lan chưa dừng.", False),
-    ("Ông Hải giơ tay ra hiệu cho Lan bấm dừng.", True), ("Ông Hải giơ bàn tay, Lan ra hiệu dừng.", False),
+    *[(f"Ông Hải giơ tay ra hiệu {cue}.", False) for cue in ("bắt nhịp", "chưa dừng", "cho Lan chưa dừng")],
+    ("Ông Hải đưa tay làm dấu hiệu bắt nhịp.", False), ("Ông Hải giơ bàn tay, Lan ra hiệu dừng.", False),
+    ("Ông Hải giơ tay ra hiệu cho Lan bấm dừng.", True),
 ])
 @pytest.mark.parametrize("sound,rule", [(SOUND, "đánh đàn"), ("Ông Hải mở miệng cất tiếng hát.", "hát")])
 def test_the_gesture_has_to_signal_the_stop(signal, ok, sound, rule):

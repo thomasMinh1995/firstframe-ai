@@ -150,7 +150,8 @@ async function concurrent(late=false){
     await until(()=>state(p.id),s=>s.project.idea!==p.idea);
     await release(p.id);await a.page.locator('.plan-checkpoint-reader [role="status"]').filter({hasText:'Chưa rõ kết quả góp ý'}).waitFor();
     assert.match((await state(p.id)).project.idea,/Chất liệu mới/);assert.match(await b.page.locator('#idea').inputValue(),/Chất liệu mới/);
-    assert.equal((await state(p.id)).project.plan_generations.at(-1).critic_status,'pending');
+    const v2=await a.page.evaluate(()=>window.__si03.events.some(e=>e.kind==='event:meta'));
+    assert.equal((await state(p.id)).project.plan_generations.at(-1).critic_status,v2?'failed':'pending');
    }finally{await b.context.close();}
   }
   row.calls=(await state(p.id)).calls;assert.deepEqual(row.calls.map(c=>c.stage),['planning','evaluation']);row.result='passed';

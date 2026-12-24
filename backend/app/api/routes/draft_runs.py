@@ -1,6 +1,7 @@
 from hashlib import sha256
 from contextlib import asynccontextmanager
 from uuid import uuid4
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -10,8 +11,9 @@ from app.api.routes import projects, screenplays, screenplay_reviews
 from app.api.schemas.projects import ProjectResponse, StoryDraft
 from app.api.schemas.screenplays import ScreenplayEdit
 from app.api.schemas.scenes import SceneId
-from app.api.schemas.draft_runs import DraftRunResponse
-from app.application import draft_workflow as workflow
+from app.api.schemas.draft_runs import DraftRunResponse, PendingSceneResponse
+from app.application import draft_workflow as workflow, pending_scene
+from app.application.ai_provider import MalformedProviderResponseError
 from app.application.film_duration import target_for, film_duration, EXPLICIT
 from app.application.workflow_tracing import draft_trace_id, milestone
 from app.application import draft_progress as progress
@@ -20,7 +22,7 @@ from app.application.intent_validation import CONFLICT
 from app.application.draft_run_store import DraftRunStore, active_run
 from app.application.language import resolve_writing_target
 from app.application.provenance import attribute_edits, draft_fields, scene_fields
-from app.application.project_store import ProjectConflict
+from app.application.project_store import ProjectConflict, ProjectNotFound
 from app.application.workflow import create_provider
 
 router = APIRouter(prefix="/api/projects/{project_id}/draft-runs", tags=["draft-runs"])
@@ -37,7 +39,8 @@ def providers():
 def brief(run):
     result = {k: v for k, v in run.items() if k not in (
         "candidate", "original", "source_content", "writing_source_key", "calls", "config", "owner",
-        "plan_review_result", "plan_review_failure", "repair_failure",
+        "plan_review_result", "plan_review_failure", "repair_failure", "pending_scene", "review_scenes", "review_uid",
+        "review_receipt", "pending_discarded",
     )}
     result.update(progress.public_progress(run))
     config = None
@@ -91,6 +94,7 @@ def brief(run):
 
 
 class Start(BaseModel):
+    review_scenes: bool = Field(default=False, strict=True)
     revision_instructions: str = Field(default="", max_length=2000)
     model_config = ConfigDict(extra="forbid")
     request_id: SceneId
@@ -155,8 +159,10 @@ def start(project_id: str, request: Start, http_request: Request):
         check_ai_usage(http_request)
         selected = providers()
         try:
+            options = {"review_scenes": True} if request.review_scenes and pending_scene.enabled() else {}
             run, created = s.create_run(project_id, request.request_id, request.revision,
-                workflow.configuration(selected), workflow.OWNER, request.revision_instructions, target_language=target)
+                workflow.configuration(selected), workflow.OWNER, request.revision_instructions, target_language=target,
+                **options)
         except ProjectConflict:
             blocking = next((r for r in s.rows(project_id) if active_run(r)), None)
             if blocking:
@@ -184,6 +190,42 @@ def candidate_response(run):
             "plan_review": run.get("plan_review_result")}
 
 
+class SceneDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    candidate_revision: int = Field(ge=0)
+    action: Literal["check", "use", "discard"]
+    actions: list[Annotated[str, Field(min_length=1, max_length=10000)]] | None = Field(default=None, max_length=200)
+
+
+@router.get("/{run_id}/pending-scene", response_model=PendingSceneResponse)
+def read_pending(project_id: str, run_id: SceneId, request: Request):
+    with projects.project_errors():
+        record, revision, stale = store().pending_snapshot(project_id, run_id, request.state.owner_uid)
+        numbers = [1] if record["step"] == "outline" else [
+            i for i, b in enumerate(record["scene"]["blocks"], 1) if b["kind"] == "action"
+        ]
+        return dict(project_id=project_id, run_id=run_id, candidate_revision=revision, action_numbers=numbers,
+                    step=record["step"], number=record["number"], block=record["block"],
+                    requirement=record["requirement"], reason=record["reason"], verdict=record["verdict"],
+                    actions=pending_scene.action_texts(record), stale=stale, enabled=pending_scene.enabled())
+
+
+@router.post("/{run_id}/pending-scene", response_model=DraftRunResponse)
+def decide_pending(project_id: str, run_id: SceneId, request: SceneDecision, http_request: Request):
+    fingerprint = sha256(request.model_dump_json().encode()).hexdigest()
+
+    def apply(run):
+        if run.get("review_uid") != http_request.state.owner_uid:
+            raise ProjectNotFound
+        try:
+            return pending_scene.decide(run, request.candidate_revision, request.action, request.actions, fingerprint)
+        except (ValueError, MalformedProviderResponseError) as error:
+            raise HTTPException(422, "Hãy kiểm tra nội dung, ngôn ngữ và giới hạn của cảnh.") from error
+
+    with projects.project_errors():
+        return brief(store().change(project_id, run_id, apply, review_source=True))
+
+
 @router.get("/{run_id}/candidate")
 def candidate(project_id: str, run_id: SceneId):
     with projects.project_errors():
@@ -195,6 +237,8 @@ def edit_candidate(project_id: str, run_id: SceneId, request: CandidateEdit):
     with projects.project_errors():
         fingerprint = sha256(request.model_dump_json().encode()).hexdigest()
         def edit(r):
+            if r.get("pending_scene"):
+                raise ProjectConflict
             if request.save_id and r.get("last_candidate_save_id") == request.save_id:
                 if r.get("candidate_fingerprint") != fingerprint or r["candidate_revision"] != request.revision + 1:
                     raise ProjectConflict
@@ -274,6 +318,7 @@ def cancel(project_id: str, run_id: SceneId):
         def stop(r):
             if r["adopted_revision"] is not None:
                 raise ProjectConflict
+            r.pop("pending_scene", None)
             r["cancel_requested"] = True
             if r["status"] != "running":
                 r["status"] = "cancelled"

@@ -10,7 +10,7 @@ const clone = x => structuredClone(x);
 const writes = mock => mock.calls.filter(c => c.method !== 'GET');
 const exactBuffer = page => page.evaluate(() => ({
   fields: [...document.querySelectorAll('input, textarea, select')]
-    .filter(n => !n.closest('.story-field') && !n.id.startsWith('answer-')).map(n => [n.id, n.value]),
+    .filter(n => !n.closest('.story-field, .workspace-tool-picker') && !n.id.startsWith('answer-')).map(n => [n.id, n.value]),
   answers: [...document.querySelectorAll('[data-answer-open]')].map(n => {
     const id = n.dataset.answerOpen;
     return [id, document.getElementById(id)?.value ?? document.getElementById(id + '-value')?.textContent];
@@ -49,8 +49,17 @@ async function openFeedback(page) {
   const details = page.locator('#workspace-feedback');
   if (await details.getAttribute('open') === null) await details.locator(':scope > summary').click();
 }
-const actions = page => page.locator('#workspace-feedback').getByRole('button', { name: /^Sửa phần này:/ });
+const actions = page => page.locator('#workspace-feedback button').filter({hasText:/^Sửa phần này:/});
+async function checkCard(page,id) {
+  if (page.viewportSize().width > 1000) return page.waitForFunction(id => document.activeElement?.id === id, id);
+  await page.locator('.is-selected #'+id).waitFor({state:'attached'});
+  await page.locator('.review-sheet:modal :focus').waitFor();
+}
+async function closeSheet(page) {
+  if (await page.locator('.review-sheet:modal').count()) await page.keyboard.press('Escape');
+}
 async function go(page, target) {
+  await closeSheet(page);
   await page.locator('#workspace-feedback').getByRole('button', { name: `Sửa phần này: ${target}`, exact: true }).click();
 }
 (async () => {
@@ -82,10 +91,14 @@ async function go(page, target) {
         assert.doesNotMatch(await panel.innerText(), /Ưu tiên cân nhắc sửa|Gợi ý tùy chọn:/);
         assert.equal(await actions(page).count(), 0);
         await reveal(page, page.locator('#project-title'));
+        await page.clock.install({ time: 0 }); await page.clock.pauseAt(60_000); // Inspect the draft before autosave.
         await page.locator('#project-title').fill('Tên còn trong buffer');
+        await openFeedback(page);
+        await page.clock.runFor(60);
         const before = await exactBuffer(page), calls = mock.calls.length, server = clone(mock.projects);
         await panel.getByRole('button', { name: 'Xem phần này: Kết thúc · Card 5', exact: true }).click();
-        await page.waitForFunction(() => document.activeElement?.id === 'section-3');
+        await page.clock.runFor(60);
+        await checkCard(page,'section-3');
         const inspector = page.locator('.card-feedback');
         assert.match(await inspector.innerText(), /Giữ kết mở\.[\s\S]*Con đặt tay xuống\.[\s\S]*Câu hỏi đối chiếu/);
         assert.doesNotMatch(await inspector.innerText(), /Chưa xác định đây là lỗi|Gợi ý tùy chọn:/);
@@ -95,10 +108,15 @@ async function go(page, target) {
         await inspector.screenshot({ path: path.join(output, `uncertain-${viewport.width}.png`) });
         assert.deepEqual(await exactBuffer(page), before);
         assert.deepEqual(mock.projects, server); assert.equal(mock.calls.length, calls);
+        await closeSheet(page);
         await page.locator('#section-3').fill('Cử chỉ tác giả tự sửa.');
         assert.equal(await panel.getByRole('button', { name: /^Xem phần này:/ }).count(), 0);
+        if (viewport.width <= 1000) await page.locator('[data-card-id="section-3"] .card-feedback-trigger').click();
         assert.match(await inspector.innerText(), /Góp ý cũ thuộc bản trước/);
         assert.equal(writes(mock).length, 0);
+        await page.clock.runFor(1000);
+        await page.locator("#save-status").filter({hasText: /^Đã lưu$/}).waitFor();
+        assert.deepEqual(writes(mock).map(r => r.method), ["PUT"]);
       }, uncertain);
       for (const state of ['stale', 'wrong-source']) {
         const readonly = clone(uncertain);
@@ -114,18 +132,20 @@ async function go(page, target) {
       await run('duplicate-title-focus-buffer', viewport, async ({ page, mock }) => {
         await reveal(page, page.locator('#project-title'));
         await page.locator('#project-title').fill('Tên dự án chưa lưu');
+        await openFeedback(page);
         const before = await exactBuffer(page), server = clone(mock.projects), calls = mock.calls.length;
         const first = page.locator('#workspace-feedback article').first();
         assert.match(await first.innerText(), /Nhận xét n1[\s\S]*Bước sửa n1/);
         await first.scrollIntoViewIfNeeded();
         await page.screenshot({ path: path.join(output, `priorities-${viewport.width}.png`) });
         await first.getByRole('button', { name: 'Sửa phần này: Kết thúc · Card 5', exact: true }).click();
-        await page.waitForFunction(() => document.activeElement?.id === 'section-3');
+        await checkCard(page,'section-3');
         const inspector = page.locator('.card-feedback');
         assert.match(await inspector.innerText(), /có thể sai hoặc bỏ sót[\s\S]*bạn quyết định giữ hay tự sửa/);
         await inspector.screenshot({ path: path.join(output, `hitl-inspector-${viewport.width}.png`) });
         assert.deepEqual(await exactBuffer(page), before);
         assert.deepEqual(mock.projects, server); assert.equal(mock.calls.length, calls);
+        await closeSheet(page);
         await page.locator('#section-3').fill('Bản tự sửa chưa lưu.');
         assert.equal(await actions(page).count(), 0);
         await page.locator('#section-3').fill('Con đặt tay xuống.');
@@ -142,7 +162,7 @@ async function go(page, target) {
         assert.equal(await pair.getByRole('button', { name: /^Sửa phần này:/ }).count(), 2);
         assert.notEqual(await page.evaluate(() => document.activeElement?.id), 'draft-logline');
         await pair.getByRole('button', { name: 'Sửa phần này: Kết thúc · Card 4', exact: true }).click();
-        await page.waitForFunction(() => document.activeElement?.id === 'section-2');
+        await checkCard(page,'section-2');
         assert.deepEqual(await exactBuffer(page), before); assert.equal(mock.calls.length, calls);
         await go(page, 'Tóm tắt một câu');
         await page.waitForFunction(() => document.activeElement?.id === 'draft-logline');
@@ -151,7 +171,9 @@ async function go(page, target) {
       await run('author-buffer-and-undo', viewport, async ({ page, mock }) => {
         const before = await exactBuffer(page), calls = mock.calls.length;
         for (const id of ['idea', 'constraints']) {
-          const field = page.locator(`#${id}`); await reveal(page, field);
+          const field = page.locator(`#${id}`);
+          if (id === 'idea') await reveal(page,field);
+          else await page.locator('[data-workspace-stage="workspace-idea"]:not([open]) > summary').press('Enter');
           const original = await field.inputValue(); await field.fill(original + ' Nội dung chưa lưu.');
           assert.equal(await actions(page).count(), 0);
           await field.fill(original); assert.equal(await actions(page).count(), 4);
@@ -166,9 +188,9 @@ async function go(page, target) {
         assert.equal(await actions(page).count(), 2);
         const before = await exactBuffer(page), calls = mock.calls.length;
         await go(page, 'Kết thúc · Card 5');
-        await page.waitForFunction(() => document.activeElement?.id === 'section-3');
+        await checkCard(page,'section-3');
         await go(page, 'Kết thúc · Card 4');
-        await page.waitForFunction(() => document.activeElement?.id === 'section-2');
+        await checkCard(page,'section-2');
         assert.deepEqual(await exactBuffer(page), before); assert.equal(mock.calls.length, calls);
       }, duplicates);
       for (const corruption of ['wrong-section', 'partial-pair', 'artifact', 'question', 'missing-source', 'stale', 'legacy']) {

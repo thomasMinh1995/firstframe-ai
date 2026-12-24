@@ -81,11 +81,9 @@ def request_position(scene, ask):
         subject = rf"(?:{re.escape(actor)}|cô|anh|cậu)" if i and lines[i - 1].startswith(actor + " ") else re.escape(actor)
         if re.match(rf"{subject} {addressed}", line):
             return i, 0
-    return None
 
 
 def preparation_problem(scene, idea, ask, rules, request, finding):
-    # Only bind the device when the author places its preparation after the request.
     if ask[3] not in {"thu", "ghi"}:
         return
     app = r"(?:ứng dụng|trình|phần mềm) (?:thu|ghi)(?: âm)?"
@@ -577,7 +575,6 @@ def listening_problem(match, scenes, index, finding, target, transitions, requir
             return finding("Chỉ phát sau khi nhận thiết bị ở cảnh sau.", j + 1, early[0])
     if target not in (None, index + 1):
         return
-    # A proposal cannot rename the participant identified by the preceding recording.
     people = {normalized(n) for n in cast_names([scene], joined=True) if normalized(n).startswith(title + " ")}
     people.update(m[1] for rule in requirements.get(str(index), [])
                   if (m := re.search(rf"\b(?:thu|ghi)(?: âm)? sau khi ({title} [\w ]+?) đồng ý\b", normalized(rule))))
@@ -624,7 +621,7 @@ def listening_problem(match, scenes, index, finding, target, transitions, requir
         return finding(f"Cần trao thiết bị rồi để {actor} tự phát trước âm thanh, không chỉ chuẩn bị.")
     if next(events(scene.action, playback_tap), None) and played[0][0] != len(lines) - 2:
         return finding("Cần nghe ngay kết quả sau khi chạm để phát lại.")
-    line = normalized(sentences(scene.action)[played[0][0]])[played[0][1]:]
+    line = normalized(lines[played[0][0]])[played[0][1]:]
     if (len(played) != 1 or len(list(events(scene.action, play))) > 1
             or re.search(r"\b(?:hai|ba|nhiều|[2-9]|\d{2,}) lần\b", line)):
         return finding("Chỉ thực hiện thao tác phát một lần.", position=played[-1][0])

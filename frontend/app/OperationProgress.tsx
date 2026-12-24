@@ -46,9 +46,11 @@ function ProcessGroup({ group, title, index, language, finished, reading }: {
   </li>;
 }
 
-export function OperationProgress({ steps, failed, timing, language, dirty = false, reading = false }: {
+export function OperationProgress({ steps, failed, timing, language, dirty = false, reading = false, rejectionShown = false, stopping = false }: {
   steps: OperationStep[]; failed: boolean; language: UiLanguage; dirty?: boolean;
   reading?: boolean;
+  rejectionShown?: boolean;
+  stopping?: boolean;
   timing: { kind: OperationKind; startedAt: number; finishedAt: number | null };
 }) {
   const [now, setNow] = useState(timing.startedAt);
@@ -67,7 +69,7 @@ export function OperationProgress({ steps, failed, timing, language, dirty = fal
   const prepared = steps.some(step => step.stage === "prepare" && step.status === "completed");
   const groups = operationProgressGroups(timing.kind, steps, failed ? "failed" : completed ? "completed" : "running");
   const children = groups.flatMap(group => group.children);
-  const title = failed ? copy.failed : completed ? copy.done : copy.title;
+  const title = stopping ? (language === "vi" ? "Đang dừng…" : "Stopping…") : failed ? copy.failed : completed ? copy.done : copy.title;
   return <section id="workspace-operation" tabIndex={-1} className="panel status-panel inline-process" aria-label={copy.title}>
     <div className="process-heading">
       <div><h2>{title}</h2><p className="thinking-state" role="timer" aria-live="off">
@@ -75,10 +77,10 @@ export function OperationProgress({ steps, failed, timing, language, dirty = fal
       </p></div>
       <span className={`process-badge${failed ? " is-failed" : ""}`}>{!failed && !completed && <span className="process-spinner" aria-hidden="true" />}{failed ? ui.stopped : completed ? ui.done : ui.running}</span>
     </div>
-    <p className="process-notice" role="status" aria-live="polite">{reading ? (language === "vi"
+    {!(failed && prepared && rejectionShown && !dirty && !reading) && <p className="process-notice" role="status" aria-live="polite">{reading ? (language === "vi"
       ? "Story plan đã lưu. Trạng thái góp ý cập nhật ngay tại bản đọc."
       : "The story plan is saved. Feedback status updates in the reader.") : failed ? (dirty ? copy.unsavedError : prepared ? copy.error : copy.prepareError)
-      : completed ? (dirty ? copy.savedWithEdits : copy.saved) : active ? copy.stages[active.stage] ?? copy.other : copy.preparing}</p>
+      : completed ? (dirty ? copy.savedWithEdits : copy.saved) : active ? copy.stages[active.stage] ?? copy.other : copy.preparing}</p>}
     <ol className="process-groups" aria-label={copy.title}>
       {groups.map(group => {
         const index = ["prepare", "develop", "review"].indexOf(group.id);

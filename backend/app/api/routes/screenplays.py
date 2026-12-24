@@ -253,7 +253,8 @@ def _prepare_writing(project_id, request, call=None):
                 save_item(project_id, proposal, call)
                 with progress_step("screenplay_generation"):
                     generated = write_scene(proposal.model_copy(update={"instructions": instructions}),
-                                            provider, review_evidence=evidence, author_instructions=request.instructions)
+                                            provider, review_evidence=evidence, author_instructions=request.instructions,
+                                            offer_preview=call.offer_preview if call else None)
                     proposal = generated.model_copy(update={"instructions": request.instructions})
                 with progress_step("screenplay_proposal_save"):
                     project = ProjectResponse.model_validate(save_item(project_id, proposal, call, "completed"))
@@ -266,6 +267,8 @@ def _prepare_writing(project_id, request, call=None):
         except Exception as error:
             from app.application.intent_validation import CONFLICT, IntentConflict, IntentLocation
             proposal.status, proposal.error = "failed", type(error).__name__
+            if call and "preview" in call.meta["capabilities"]:
+                proposal.scene = None
             if isinstance(error, IntentConflict):
                 proposal.error, proposal.error_params = CONFLICT, IntentLocation(**error.params)
             save_item(project_id, proposal, call, "failed")

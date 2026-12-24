@@ -193,6 +193,35 @@ def derive_empty_advice(review):
     return review.model_copy(update={"decision_checks": checks})
 
 
+def resolve_secondary_quotes(output, context: dict):
+    """Repair only a dropped part suffix in a Gemini supporting check, on a copy."""
+    if len(output.reviews) != 1:
+        return output
+    target = output.reviews[0].decision_id
+    scope = set(review_card_ids(context))
+    cards = {card["id"]: card["text"] for card in context["cards"]}
+    choices = {d["id"]: d["text"] for d in context["decisions"]}
+    parts = {p["card_ids"][0]: p["card_ids"][1:] for p in context.get("passages", [])
+             if len(p["card_ids"]) > 1}
+    checks = list(output.decision_checks)
+    for i, check in enumerate(checks):
+        if (check.decision_id == target or check.draft_comparison != "aligned"
+                or len(check.card_ids) != 1 or not check.draft_quote):
+            continue
+        source = check.card_ids[0]
+        quote = check.draft_quote
+        if (source not in parts or source not in scope or quote in cards[source]
+                or _explicit_disclosure(choices[check.decision_id], cards[source])):
+            continue
+        # Require one whole card. Never guess among repeated or partial phrases,
+        # search a different passage, or introduce a card hidden by focus.
+        hits = [key for key, text in cards.items() if quote in text]
+        if (len(hits) == 1 and hits[0] in parts[source] and hits[0] in scope
+                and cards[hits[0]] == quote):
+            checks[i] = check.model_copy(update={"card_ids": hits})
+    return output.model_copy(update={"decision_checks": checks})
+
+
 def validate_decision_checks(reviews: list[CardReview], checks: list[DecisionCheck], context: dict,
                              *, require_target_quote: bool = False) -> None:
     choices = {d["id"]: d["text"] for d in context["decisions"]}
@@ -369,6 +398,9 @@ _LAYOUT = re.compile(
 )
 _COUNT_CLAIM = re.compile(
     r"\b(?:số cảnh|(?:thừa|thiếu|quá nhiều|thêm một|tính là một) cảnh|"
+    r"(?:thẻ|cards?)\s*(?:=\s*|là |tức là |nghĩa là |tương ứng với |cho thấy (?:có )?|"
+    r"are |equal |represent |show |indicate )"
+    r"(?:\d+|một|hai|ba|bốn|năm|sáu|one|two|three|four|five|six) (?:cảnh|scenes?)|"
     r"(?:mỗi|từng) (?:thẻ|phần|hồi|đoạn|địa điểm|card) (?:là|tính là|tương ứng với) (?:một|1) cảnh|"
     r"(?:each|every) (?:card|section|act|paragraph|location) (?:is|counts as|equals) (?:a|one) scene|"
     r"(?:vượt|giới hạn|tương ứng|thay vì|tính thành|nhiều hơn|ít hơn|nên có|nên thành) "
@@ -377,6 +409,15 @@ _COUNT_CLAIM = re.compile(
     r"scene (?:count|limit)|scenes? instead of)\b"
 )
 _CHANGE_COUNT = re.compile(r"\b(?:thu gọn|gộp|rút xuống|reduce|merge|combine)\b.{0,45}\b(?:cảnh|scenes?)\b")
+
+
+def validate_observation_recovery(review: CardReview, context: dict) -> None:
+    """Check the original advice before dropping it and validating the remaining draft evidence."""
+    if _extends_final_cut(review, context) or _forces_dialogue(review.suggestion, context):
+        raise ReviewEvidenceError("unsafe_suggestion", "Advice contradicts the author's dialogue or ending.")
+    rationale = normalized(review.observation)
+    if _LAYOUT.search(rationale) and (_COUNT_CLAIM.search(rationale) or _CHANGE_COUNT.search(rationale)):
+        raise ReviewEvidenceError("invalid_decision", "Card structure cannot establish a scene count violation.")
 
 
 def validate_scene_count_basis(review: CardReview, checks: list[GroundedDecisionCheck], context: dict) -> None:

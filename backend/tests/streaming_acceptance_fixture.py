@@ -146,8 +146,8 @@ draft_runs.providers = lambda: active.providers
 save_project = projects.save_project
 
 
-def save_with_trace(project, stage="saving"):
-    result = save_project(project, stage)
+def save_with_trace(project, stage="saving", *, stream=None):
+    result = save_project(project, stage, stream=stream)
     c = cases.get(project.id)
     if c:
         if stage == "plan_checkpoint":

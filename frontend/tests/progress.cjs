@@ -80,7 +80,7 @@ function stream(text, chunkSize=7) {
    {type:'progress',stage:'screenplay_review',status:'active'},update(23)];
  const events=[];
  global.fetch=async()=>stream([...stepsIn,{type:'result',project}].map(e=>JSON.stringify(e)).join('\n'));
- await streamProjectOperation(project,'screenplay-reviews',e=>events.push(e));
+ await streamProjectOperation(project,'screenplay-reviews',e=>events.push(e),'vi',undefined,undefined,false,{version:1});
  assert.deepEqual(events.map(e=>e.completed_excerpts),[0,20,...Array(7).fill(undefined),23]);
  const {SceneProgress,advanceSceneTask}=require(process.argv[2]+'/SceneProgress.js');
  const {UiLanguageProvider}=require(process.argv[2]+'/UiLanguage.js');

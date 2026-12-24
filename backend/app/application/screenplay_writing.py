@@ -10,7 +10,7 @@ from app.api.schemas.projects import ScreenplayProposal
 from app.api.schemas.screenplays import SceneWritingResult, ScriptScene, BlockRevisionResult
 from app.api.schemas.provenance import TextProvenance
 from app.application.ai_provider import MalformedProviderResponseError, StructuredProvider, StructuredRequest
-from app.application import author_evidence, intent_events, intent_outline, writing_profile
+from app.application import author_evidence, intent_events, intent_outline, single_dialogue, writing_profile
 from app.application.intent_validation import WARNING, IntentConflict, check_rows
 from app.application.bilingual_continuity import check_author_speech, validate_continuity
 from app.application.bilingual_story import target_code, writing_instructions
@@ -25,7 +25,8 @@ from app.application.scene_rehearsal import direct_performance, measured_range, 
 from app.application.scene_sequence import SequenceViolation, outline_sequence_problem
 from app.application.film_duration import film_duration
 from app.application.progress import progress_step
-from app.application.stream_control import request_with_cancellation
+from app.application.stream_blocks import Offer, request_blocks
+from app.application.stream_control import request_with_cancellation, supports_stream
 from app.application.provenance import scene_fields
 from app.application.short_film_beats import HAND_STOPS, _split_closing, check_coordination, plan_short_film_scene
 from app.application.outline_cuts import (
@@ -58,7 +59,7 @@ def _with_scene_requirements(request, passages, active=()):
         input_text=json.dumps(data, ensure_ascii=False, separators=(",", ":")))
 
 
-def _scene_order_error(script, target, replacement=None):
+def _scene_order_error(script, target, replacement=None, *, decisions=None):
     """Use the frozen outline, never a newer draft or the text of an AI suggestion."""
     outline = script.source_outline
     context = outline.source.context
@@ -80,7 +81,8 @@ def _scene_order_error(script, target, replacement=None):
             "action": action, "location": replacement.heading or sources[position].location,
         })
     return outline_sequence_problem(requirements, author_texts(context), sources, target=position + 1,
-                                    diagnose=replacement is not None, blocks=replacement.blocks if replacement else ())
+                                    diagnose=replacement is not None, decisions=decisions,
+                                    blocks=replacement.blocks if replacement else ())
 
 
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/screenplay_scene_prompt.md"
@@ -289,7 +291,8 @@ class WriterSequenceError(MalformedProviderResponseError):
 
 
 def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
-                repair: WriterSequenceError | None = None,
+                offer_preview: Offer | None = None,
+                repair: WriterSequenceError | None = None, review_uncertain=False,
                 review_evidence: list[dict[str, str]] | None = None,
                 draft_config: dict | None = None, author_instructions: str | None = None) -> ScreenplayProposal:
     script = proposal.source_screenplay
@@ -418,9 +421,21 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
         data = json.loads(request.input_text)
         data["target_scene_seconds"] = scene_seconds
         request = replace(request, input_text=json.dumps(data, ensure_ascii=False, separators=(",", ":")))
-    request = _with_scene_requirements(request, requirements, active)
+    check_line = bool(profile and scoped and proposal.dialogue_only and len(proposal.block_ids) == 1)
+    single = check_line and not profile.candidate
+    if check_line and not single:
+        single_dialogue.checked_source(command, target, active)
+    if single:
+        request = single_dialogue.request(request, command, target, active)
+    else:
+        request = _with_scene_requirements(request, requirements, active)
     if trial:
-        request = _target_request(request, language, review_evidence)
+        excerpts = review_evidence
+        if single and excerpts:
+            excerpts = [{k: v for k, v in e.items() if k in {"quote", "speaker"}} for e in excerpts]
+        request = _target_request(request, language, excerpts)
+    if profile and profile.candidate == "full-guided-scene" and not scoped and request.response_model is SceneWritingResult:
+        request = replace(request, instructions=request.instructions + "\n" + writing_profile.GUIDE)
     compacted = False
     size, budget = request_context_size(request, provider)
     original_bytes = size
@@ -460,7 +475,7 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
                 compacted = True
                 if size <= budget:
                     break
-    if size > budget and not (paced or composed):
+    if size > budget and not (single or paced or composed):
         request = compact_scene_request(request, script, position)
         compacted = True
         size, budget = request_context_size(request, provider)
@@ -482,12 +497,26 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
         parameters["target_scene_seconds"] = scene_seconds
     if profile:
         parameters["qwen_writing_rules"] = profile.rules_version
-    result = request_with_cancellation(provider, request)
+    if check_line:
+        parameters["dialogue_contract"] = single_dialogue.CONTRACT
+    emit = None
+    if offer_preview:
+        direct = not (paced or composed or single) and request.response_model is (
+            BlockRevisionResult if scoped else SceneWritingResult)
+        emit = offer_preview(direct and supports_stream(provider, request))
+    if emit:
+        speakers = {e["block_id"]: e["speaker"] for e in review_evidence or () if e.get("speaker")}
+        result = request_blocks(provider, request, target, proposal.block_ids, emit,
+                                dialogue_only=proposal.dialogue_only, speakers=speakers)
+    else:
+        result = request_with_cancellation(provider, request)
     with progress_step("screenplay_validation"):
         warning = None
         try:
             if scoped:
-                output = BlockRevisionResult.model_validate(result.output.model_dump())
+                raw = result.output.model_dump()
+                output = (single_dialogue.reconstruct(raw, proposal, target) if single
+                          else BlockRevisionResult.model_validate(raw))
                 by_id = {r.block_id: r for r in output.replacements}
                 if len(by_id) != len(output.replacements) or set(by_id) != set(proposal.block_ids):
                     raise ValueError("Replacement IDs differ from selected scope")
@@ -507,7 +536,8 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
                         raise ValueError("Invalid replacement text/speaker")
                 validate_writing_language([r.replacement.model_dump() for r in output.replacements], request.input_text)
                 ScriptScene.model_validate(scene.model_dump())
-                validate_preview(proposal, scene)
+                preview = command.model_copy(update={"parameters": parameters}) if check_line else proposal
+                validate_preview(preview, scene)
                 if trial:
                     warning = _check_written(command, target, source, scene, language, position, evidence=intent)
                 return proposal.model_copy(update={"scene": scene, "status": "ready", "model": result.model,
@@ -546,17 +576,24 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
             raise MalformedProviderResponseError("Invalid single-scene screenplay", raw_output=result.raw_output) from error
         scene = ScriptScene(id=target.id, source_scene_id=target.source_scene_id, heading=output.heading,
                             blocks=[{**b.model_dump(), "id": str(uuid4())} for b in output.blocks])
+        deferred = None
         try:
             validate_preview(proposal, scene)
         except ValueError as error:
-            if isinstance(error, SequenceViolation):
+            if review_uncertain and isinstance(error, SequenceViolation) and error.verdict == "UNCERTAIN":
+                deferred = error.decision
+            elif isinstance(error, SequenceViolation):
                 if repair is not None:
                     raise repair.rejection(output, error) from error
                 raise WriterSequenceError(error, target, request, output) from error
-            raise MalformedProviderResponseError("The screenplay changed the author's sequence.") from error
+            else:
+                raise MalformedProviderResponseError("The screenplay changed the author's sequence.") from error
         if trial:
             warning = _check_written(command, target, source, scene, language, position, additions=additions,
                                      evidence=intent, composition=json.loads(request.input_text) if composed else None)
+        if deferred:
+            from app.application.pending_scene import SceneReviewNeeded
+            raise SceneReviewNeeded(deferred, scene=scene)
         if paced:
             parameters = {**parameters, "target_scene_seconds": paced.seconds, "approved_action_count": len(paced.actions)}
         if composed:
@@ -592,5 +629,7 @@ def validate_preview(proposal, scene):
             for old, new in zip(target.blocks, scene.blocks) if old.id in proposal.block_ids
         ):
             raise ValueError("Chỉ được đổi nội dung lời thoại. Giữ nguyên người nói và loại khối.")
+        if proposal.parameters.get("dialogue_contract") == single_dialogue.CONTRACT:
+            single_dialogue.validate(proposal, target, scene)
     if not proposal.dialogue_only and (problem := _scene_order_error(proposal.source_screenplay, target, scene)):
         raise ValueError(problem)

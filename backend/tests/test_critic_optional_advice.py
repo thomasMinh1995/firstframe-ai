@@ -27,8 +27,7 @@ def decision(code, card, quote, status, suggestion="not_applicable"):
                 suggestion_reason="Đối chiếu với ý của tác giả.")
 
 
-def critic(*, suggestion=PUSH, edit=None, provider="gemini", calls=None):
-    setup = "Bình gấp tấm bản đồ."
+def critic(*, suggestion=PUSH, edit=None, provider="gemini", calls=None, setup="Bình gấp tấm bản đồ."):
     draft = dict(title="Đường về", logline="Bình chuẩn bị.", sections=[
         dict(title="Beginning", content=setup), dict(title="Ending", content=LINE)])
     author = dict(idea="Bình chuẩn bị ra ngoài.", constraints=[RULE], clarifications=[])
@@ -185,3 +184,120 @@ def test_retrying_an_old_rejected_critic_never_sends_a_pending_plan(drafting, mo
     assert current["provider_rejection"] is None and not current["can_continue"]
     assert client.post(run + "/continue", json={"candidate_revision": current["candidate_revision"]}).status_code == 409
     assert client.get(run + "/candidate").json()["project"]["draft"] == saved
+
+
+def multi_card(review, checks):
+    checks[0].update(suggestion_comparison="uncertain")
+    checks[1].update(card_ids=["section-0", "section-1"], suggestion_comparison="uncertain")
+
+
+def test_multi_card_observation_keeps_only_grounded_draft_feedback():
+    calls = []
+    artifact = critic(edit=multi_card, calls=calls)
+    assert calls == ["evaluation"]
+    assert artifact.passed is None
+    note, = artifact.revision_notes
+    assert (note.observation, note.suggestion, note.comparison) == (NOTE, "", "uncertain")
+    finding, = artifact.findings
+    assert NOTE in finding.message and PUSH not in finding.message
+
+
+@pytest.mark.parametrize("change", [
+    lambda r, c: c[0].update(draft_comparison="uncertain"),
+    lambda r, c: c[0].update(draft_quote=""),
+    lambda r, c: c[1].update(card_ids=["section-0"]),
+    lambda r, c: c[1].update(draft_quote=c[0]["draft_quote"]),
+    lambda r, c: c[1].update(suggestion_comparison="mismatch"),
+    lambda r, c: c[1].update(draft_comparison="mismatch"),
+    lambda r, c: c[0].update(decision_id="constraint-0"),
+    lambda r, c: r.update(observation=NOTE + " Gộp hai cảnh."),
+    lambda r, c: r.update(observation="Each card counts as one scene."),
+    lambda r, c: r.update(observation="Mỗi thẻ là một cảnh."),
+])
+def test_multi_card_invalid_evidence_or_directive_stays_blocked(change):
+    def edit(review, checks):
+        multi_card(review, checks)
+        change(review, checks)
+
+    with pytest.raises(MalformedProviderResponseError):
+        critic(edit=edit)
+
+
+def test_multi_card_question_still_requires_safe_suggestion():
+    with pytest.raises(MalformedProviderResponseError):
+        critic(edit=multi_card, suggestion=QUESTION)
+
+
+FIRST = "Bình gấp tấm bản đồ."
+NEXT = "Bình đặt tiền lẻ lên quầy."
+PASSAGE = FIRST + " " + NEXT
+
+
+def misplaced(review, checks):
+    checks[0].update(draft_quote=NEXT)
+
+
+def test_gemini_secondary_quote_recovers_one_exact_sibling_without_resending():
+    calls = []
+    artifact = critic(edit=misplaced, setup=PASSAGE, calls=calls)
+    assert calls == ["evaluation"]
+    assert artifact.passed is None
+    note, = artifact.revision_notes
+    assert note.targets[0].quote == LINE and note.observation == NOTE and not note.suggestion
+
+
+@pytest.mark.parametrize("setup,provider,change", [
+    (PASSAGE + " " + NEXT, "gemini", lambda r, c: None),
+    (PASSAGE, "gemini", lambda r, c: c[0].update(draft_quote="đặt tiền lẻ")),
+    (PASSAGE, "gemini", lambda r, c: c[0].update(draft_quote=NEXT.lower())),
+    (PASSAGE, "gemini", lambda r, c: c[0].update(draft_quote=LINE)),
+    (PASSAGE, "gemini", lambda r, c: c[0].update(draft_comparison="uncertain")),
+    (PASSAGE, "gemini", lambda r, c: c[1].update(card_ids=["section-0"], draft_quote=NEXT)),
+    (PASSAGE, "ollama", lambda r, c: None),
+])
+def test_secondary_quote_requires_exact_scoped_evidence(setup, provider, change):
+    def edit(review, checks):
+        misplaced(review, checks)
+        change(review, checks)
+
+    with pytest.raises(MalformedProviderResponseError):
+        critic(suggestion="", edit=edit, setup=setup, provider=provider)
+
+
+@pytest.mark.parametrize("claim", [
+    "Ba thẻ cho thấy có ba cảnh.",
+    "3 thẻ = 3 cảnh.",
+    "Three cards are three scenes.",
+    "Three cards imply three scenes.",
+])
+def test_secondary_quote_does_not_license_layout_claim(claim):
+    from app.application.review_failure import ReviewEvidenceError
+
+    def edit(review, checks):
+        misplaced(review, checks)
+        review.update(comparison="mismatch", observation=claim)
+        checks[1].update(draft_comparison="mismatch")
+
+    with pytest.raises(ReviewEvidenceError) as error:
+        critic(suggestion="Kiểm tra lại.", setup=PASSAGE, edit=edit)
+    assert error.value.code == "invalid_decision"
+
+
+def test_secondary_quote_never_imports_a_hidden_sibling():
+    from app.application.revision_review import resolve_secondary_quotes
+    from app.application.workflow import _card_review_schema
+
+    draft = dict(title="Vé", logline="Bình mua vé.", sections=[
+        dict(title="Beginning", content=PASSAGE), dict(title="Ending", content=LINE)])
+    ctx = review_context(draft, None, dict(idea="Bình đi xem phim.", constraints=[RULE], clarifications=[]), True)
+    ctx["focus_card_ids"] = ["section-0", "section-1"]
+    raw = _card_review_schema(ctx)(
+        reviews=[dict(card_id="section-1", related_card_id=None, decision_id="constraint-0",
+                      comparison="uncertain", observation=NOTE, suggestion="")],
+        decision_checks=[decision("idea", "section-0", NEXT, "aligned"),
+                         decision("constraint-0", "section-1", LINE, "uncertain")],
+        passed=False, rubric_scores=None)
+    assert resolve_secondary_quotes(raw, ctx).decision_checks[0].card_ids == ["section-0"]
+    ctx["focus_card_ids"] = []
+    assert resolve_secondary_quotes(raw, ctx).decision_checks[0].card_ids == ["section-0-part-1"]
+    assert raw.decision_checks[0].card_ids == ["section-0"]

@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
+from app.application.stream_control import request_with_cancellation
 from app.application.ai_provider import (
     MalformedProviderResponseError,
     StructuredProvider,
@@ -19,7 +20,7 @@ from app.application.ai_provider import (
 )
 from app.application.bilingual_story import check_analysis, checked_title, has_vietnamese_source, source_texts
 from app.application.bilingual_story import checked_plan_fields, explicit_title, target_code, writing_instructions
-from app.application import intent_validation, moment_plan, writing_profile
+from app.application import intent_validation, moment_plan, story_evidence_checks, writing_profile
 from app.application.generated_language import bilingual_ai_enabled, check_generated
 from app.application.revision_review import INLINE_QUOTE
 from app.application.dataset import recording_provider
@@ -45,6 +46,8 @@ from app.application.revision_review import (
     validate_decision_checks,
     validate_feedback_for_publication,
     validate_scene_count_basis,
+    validate_observation_recovery,
+    resolve_secondary_quotes,
 )
 from app.application.workflow_tracing import TracedStoryProvider
 from app.core.artifacts import (
@@ -148,7 +151,7 @@ class RevisionEvaluation:
     rubric_scores: EvaluationRubricScores | None = None
 
 
-def _card_review_schema(context: dict) -> type[_RevisionReviewOutput]:
+def _card_review_schema(context: dict, *, with_beats=False) -> type[_RevisionReviewOutput]:
     neighbors = list(dict.fromkeys(pair["related_card_id"] for pair in context["neighbor_checks"]))
     cards = review_card_ids(context)
     decisions = [item["id"] for item in context["decisions"]]
@@ -157,9 +160,10 @@ def _card_review_schema(context: dict) -> type[_RevisionReviewOutput]:
                                card_id=(Literal[tuple(cards)], ...),
                                decision_id=(Literal[tuple(decisions)], ...),
                                related_card_id=(related, ...))
+    details = {"beats": (list[story_evidence_checks.Beat], ...)} if with_beats else {}
     decision_check = create_model("ScopedDecisionCheck", __base__=GroundedDecisionCheck,
                                   decision_id=(Literal[tuple(decisions)], ...),
-                                  card_ids=(list[Literal[tuple(cards)]], ...))
+                                  card_ids=(list[Literal[tuple(cards)]], ...), **details)
     return create_model("_RevisionReviewOutput", __base__=_TargetedRevisionReviewOutput,
                         reviews=(list[card_review], Field(min_length=1, max_length=1)),
                         decision_checks=(list[decision_check], Field(min_length=len(decisions), max_length=len(decisions))),
@@ -328,7 +332,7 @@ class LLMReasoningLayer(ReasoningLayer):
                 response_model=_ReasoningOutput,
                 stage="reasoning",
             )
-        result = self._provider.request_structured(request)
+        result = request_with_cancellation(self._provider, request)
         with progress_step("reasoning_validation"):
             output = _expect_output(result.output, _ReasoningOutput)
             creator = _creator_input(idea.text, idea.constraints, idea.clarifications)
@@ -362,6 +366,7 @@ class LLMPlanningLayer(PlanningLayer):
         *,
         compact_context: bool = False,
         planner_override: bool = False,
+        candidate=None,
         verify_author: bool = False,
     ) -> None:
         self._verify_author = verify_author
@@ -370,6 +375,7 @@ class LLMPlanningLayer(PlanningLayer):
         self._knowledge_loader = knowledge_loader
         self._compact_context = compact_context
         self._planner_override = planner_override
+        self._candidate = candidate
 
     def plan(self, reasoning: ReasoningArtifact, domain: DomainPlugin) -> PlanningArtifact:
         from app.application.author_sequence import PlanActionConflict, author_order, plan_order_problem
@@ -382,7 +388,7 @@ class LLMPlanningLayer(PlanningLayer):
         requirements = scene_requirements(author, prose_only=True) if author and not locked_sections else {}
         order = author_order(requirements)
         duration = _planning_duration(reasoning)
-        short = self._verify_author and moment_plan.choose(
+        short = self._verify_author and not self._candidate and moment_plan.choose(
             reasoning.creator_context, fixed=bool(duration or locked_sections or requirements),
             override=self._planner_override,
         )
@@ -429,10 +435,12 @@ class LLMPlanningLayer(PlanningLayer):
                 "place and action order. An action follows the entry in its scene and precedes the event "
                 "in after. A mention of a tool does not perform an action. Story sections can span scenes."
             )
+        if self._candidate and not self._planner_override:
+            instructions += "\n" + writing_profile.GUIDE
         if duration and locked_sections:
             instructions += SHARED_WORK
-        result = self._provider.request_structured(
-            StructuredRequest(
+        result = request_with_cancellation(
+            self._provider, StructuredRequest(
                 instructions=instructions + (
                     "\nUnanswered questions are intentionally left open. Do not attribute proposed answers, "
                     "endings or messages to the creator. Your additions are proposals, not author constraints. "
@@ -523,11 +531,15 @@ def card_review_guidance(*, english: bool, trial: bool, gemini: bool) -> str:
                      if gemini else " With no suggestion use not_applicable throughout.")
     if gemini:
         guidance += (
+            "\nCopy draft_quote and card_ids together from the same card for every decision. "
+            "Keep the full -part- suffix. Two fragments of one passage do not establish two scenes."
             "\nCards are evidence anchors. Acts, sections, cards, paragraphs and locations do not count as "
             "scenes. Keep the author's exact count or range separate from the draft. For a count mismatch "
             "cite the actual scene breaks, using headings or changes in time and action. If the visible "
             "excerpt does not establish a conflict, ask for clarification or mark it uncertain."
             if english else
+            "\nVới từng lựa chọn, chép draft_quote cùng card_ids từ chính thẻ chứa câu đó. "
+            "Giữ nguyên hậu tố -part-. Hai thẻ của cùng một đoạn chưa chứng minh có hai cảnh."
             "\nThẻ dùng để dẫn chứng. Không lấy số hồi, phần, thẻ, đoạn hay địa điểm làm số cảnh. "
             "Phân biệt giới hạn của tác giả với diễn biến thực tế. Muốn báo sai số cảnh, hãy dẫn đúng "
             "chỗ chuyển cảnh qua tiêu đề hoặc thay đổi thời gian và hành động. Nếu phần đang thấy "
@@ -553,8 +565,9 @@ class LLMEvaluationLayer(EvaluationLayer):
         provider: StructuredProvider,
         prompt_loader: PromptLoader,
         knowledge_loader: KnowledgeLoader,
-        *, verify_author=False,
+        *, verify_author=False, candidate=None,
     ) -> None:
+        self._candidate = candidate
         self._verify_author = verify_author
         self._provider = provider
         self._prompt_loader = prompt_loader
@@ -580,20 +593,26 @@ class LLMEvaluationLayer(EvaluationLayer):
                 review = _RevisionReviewOutput(reviews=[conflict], passed=False)
                 output = revision_evaluation(review, review_context)
         else:
+            checks = (story_evidence_checks.collect(review_context)
+                        if self._verify_author and review_context is not None and not ordered else None)
+            evidence = None if self._candidate else checks
             if ordered:
                 schema = ordered_story_review_schema(review_context)
                 prompt_name = "card_review_compact_vi"
             else:
-                schema = _card_review_schema(review_context) if review_context is not None else _EvaluationOutput
+                schema = (_card_review_schema(review_context, with_beats=evidence is not None)
+                          if review_context is not None else _EvaluationOutput)
             instructions = self._prompt_loader.writing_prompt(prompt_name, domain, target_language)
             card_source = review_context is not None and provider.provider == "gemini"
             if review_context is not None and not ordered:
                 instructions += card_review_guidance(english=english, trial=trial, gemini=card_source)
+            if evidence is not None:
+                instructions += story_evidence_checks.GUIDE[english]
             if ordered:
                 instructions = compact_review_prompt(instructions, review_context)
-            raw = self._provider.request_structured(StructuredRequest(
+            raw = request_with_cancellation(self._provider, StructuredRequest(
                 instructions=instructions,
-                input_text=_evaluation_input(planning, rubric, card_source=card_source),
+                input_text=_evaluation_input(planning, rubric, card_source=card_source, evidence=evidence),
                 response_model=schema, stage="evaluation",
                 prompt_name=prompt_name, prompt_variant=self._prompt_loader.variant, think=False if ordered else None,
             )).output
@@ -602,12 +621,16 @@ class LLMEvaluationLayer(EvaluationLayer):
             elif review_context is None:
                 output = _expect_output(raw, _EvaluationOutput)
             elif not ordered and isinstance(raw, _TargetedRevisionReviewOutput):
-                neutral = _observation_only(raw) if card_source else None
-                review = neutral or raw
+                review = raw
+                if card_source:
+                    review = resolve_secondary_quotes(raw, review_context)
+                    review = _observation_only(review, review_context) or review
                 if self._verify_author and not card_source:
                     review = derive_empty_advice(raw)
                 output = revision_evaluation(review, review_context)
                 validate_feedback_for_publication(review.reviews[0], review.decision_checks, review_context)
+                if checks is not None:
+                    story_evidence_checks.validate(review, checks, review_context, local_only=bool(self._candidate))
                 if card_source:
                     validate_scene_count_basis(review.reviews[0], review.decision_checks, review_context)
             else:
@@ -846,6 +869,7 @@ def create_story_generation_service(
             knowledge_loader,
             compact_context=compact,
             planner_override="story_planner" in (prompt_overrides or {}),
+            candidate=selected.candidate if selected else None,
             verify_author=bool(selected),
         ),
         # Compact critic trials broke intent/feedback pairing; retain its full prompt and context.
@@ -853,6 +877,7 @@ def create_story_generation_service(
             selected_provider,
             PromptLoader(overrides=prompt_overrides) if compact else prompt_loader,
             knowledge_loader, verify_author=bool(selected),
+            candidate=selected.candidate if selected else None,
         ),
     )
     return StoryGenerationService(harness, selected)
@@ -1142,7 +1167,7 @@ def _check_feedback(language, fields, sources, *, v2=False):
     check_generated(target_code(language), "evaluation", {**fields, "example": samples}, sources=sources, v2=v2)
 
 
-def _evaluation_input(planning: PlanningArtifact, rubric: object, *, card_source: bool = False) -> str:
+def _evaluation_input(planning: PlanningArtifact, rubric: object, *, card_source: bool = False, evidence=None) -> str:
     target_language = getattr(planning, "target_response_language", "English")
     review_context = getattr(planning, "review_context", None)
     if review_context is not None:
@@ -1155,7 +1180,9 @@ def _evaluation_input(planning: PlanningArtifact, rubric: object, *, card_source
                    "open_questions": review_context.get("open_questions", []),
                    "neighbor_checks": review_context["neighbor_checks"],
                    "focus_card_ids": review_context["focus_card_ids"]}
-        if card_source:
+        if evidence is not None:
+            context["story_evidence"] = [ref.wire(key) for key, ref in evidence.items()]
+        if card_source or evidence is not None:
             # Each sentence has one source ID. Keep the complete passages server-side for validation.
             context["passages"] = [
                 {"section": p["section"], "card_ids": [key for key in p["card_ids"] if key in card_ids]}
@@ -1181,7 +1208,7 @@ def revision_evaluation(review: _RevisionReviewOutput, context: dict) -> Revisio
                               suggestions=suggestions, clarifications=clarifications)
 
 
-def _observation_only(review: _TargetedRevisionReviewOutput) -> _TargetedRevisionReviewOutput | None:
+def _observation_only(review: _TargetedRevisionReviewOutput, context: dict) -> _TargetedRevisionReviewOutput | None:
     """Propose an observation without a directive. All source checks still apply before publication."""
     if len(review.reviews) != 1:
         return None
@@ -1192,18 +1219,22 @@ def _observation_only(review: _TargetedRevisionReviewOutput) -> _TargetedRevisio
     if len(target) != 1:
         return None
     selected = target[0]
-    # Only the discarded suggestion on this exact card may itself be uncertain.
+    # Only discard uncertainty about the same proposal. The draft evidence
+    # for any other affected decision must independently pass as aligned.
     for check in review.decision_checks:
-        if check.suggestion_comparison == "mismatch" or (
-            check.suggestion_comparison == "uncertain"
-            and (check is not selected or check.card_ids != [card.card_id])
-        ):
+        if check.suggestion_comparison == "mismatch":
             return None
-    directive = r"(?:^|[.!?]\s+)(?:hãy|cần|nên|phải|bổ sung|thêm|viết|please|add|write|you should)\b"
+        if check.suggestion_comparison == "uncertain" and check is not selected:
+            if (selected.suggestion_comparison != "uncertain" or len(set(selected.card_ids)) < 2
+                    or check.draft_comparison != "aligned"):
+                return None
+    directive = (r"(?:^|[.!?;:\n]\s*)(?:hãy|cần|nên|phải|bổ sung|thêm|viết|gộp|làm rõ|"
+                 r"please|add|write|you should|merge|combine|clarify)\b")
     if (selected.draft_comparison != "uncertain" or not selected.draft_quote.strip()
             or card.suggestion.casefold().rstrip(".!") in card.observation.casefold()
             or re.search(directive, card.observation, re.IGNORECASE)):
         return None
+    validate_observation_recovery(card, context)
     # Do not change the provider response in the durable call log. Validate the
     # published view separately so findings and actionable notes stay consistent.
     checks = [check.model_copy(update={"suggestion_comparison": "not_applicable",

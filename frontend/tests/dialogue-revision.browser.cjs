@@ -19,7 +19,7 @@ const {randomUUID:uuid}=require('node:crypto');
       draft:{title:'Lượt thử hội thoại',logline:'Hai cha con ngồi cạnh bàn.',sections:[{title:'Bàn ăn',purpose:'',content:'Cha đặt thư lên bàn.'}]}});
     project=await req(url+'/scene-outline','POST',{revision:project.revision,source_version_id:'current'});
     project=await req(url,'PUT',{...body(),scene_outline:{id:project.scene_outline.id,version:project.scene_outline.version,
-      scenes:[{id:uuid(),title:'Bàn ăn',action:'Cha đặt thư lên bàn.'}]}});
+      scenes:[{id:uuid(),title:'Bàn ăn',action:'Cha đặt thư lên bàn.'},{id:uuid(),title:'Ngoài sân',action:'Mưa vẫn rơi.'}]}});
     project=await req(url+'/screenplay','POST',{revision:project.revision,request_id:uuid()});
     const script=project.screenplay;
     const scene={...script.scenes[0],blocks:[
@@ -27,7 +27,8 @@ const {randomUUID:uuid}=require('node:crypto');
       {id:uuid(),kind:'dialogue',text:'Con ngồi đây với cha.',speaker:'Con gái'},
       {id:uuid(),kind:'dialogue',text:'Con cứ ngồi.',speaker:'Cha'},
     ]};
-    project=await req(url,'PUT',{...body(),screenplay:{id:script.id,version:script.version,scenes:[scene]}});
+    const source=[scene,script.scenes[1]];
+    project=await req(url,'PUT',{...body(),screenplay:{id:script.id,version:script.version,scenes:source}});
     await page.goto('http://127.0.0.1:3034/?project='+project.id);
     await page.locator('.workspace-stage-nav button[aria-controls="workspace-script"]').click();
     await page.locator('.screenplay-scene-list').getByRole('button').first().click();
@@ -38,11 +39,28 @@ const {randomUUID:uuid}=require('node:crypto');
     assert.equal(await options.getByRole('checkbox').count(),2);
     await options.getByRole('checkbox',{name:/Con gái · Con ngồi/}).check();
     await panel.getByRole('button',{name:'Xem phạm vi sửa'}).click();
+    const nav=page.locator('.screenplay-scene-list button');
+    const path='**'+url+'/screenplay-proposals/stream*';
+    let requests=0;
+    await page.route(path,async route=>{
+      requests++;
+      assert.equal(route.request().postDataJSON().target_scene_id,scene.id);
+      await nav.nth(1).click();
+      await route.continue();
+    });
+    const done=page.waitForResponse(path);
     await panel.getByRole('button',{name:'Tạo phương án sửa trong phạm vi này'}).click();
+    assert.equal((await done).status(),200);
+    await page.locator('.screenplay-author-fields:not([inert])').waitFor();
+    assert.equal(await nav.nth(1).getAttribute('aria-pressed'),'true');
+    assert.equal(await panel.locator('.screenplay-proposal').count(),0);
+    await nav.first().click();
+    const tools=page.locator('.screenplay-writing-tools');
+    if(!await tools.evaluate(el=>el.open)) await tools.locator(':scope > summary').click();
     const proposal=panel.locator(':scope > .screenplay-proposal').first();
     await proposal.getByRole('button',{name:'Chỉnh phương án',exact:true}).click();
     const saved=await req(url);
-    assert.deepEqual(saved.screenplay.scenes,[scene]);
+    assert.deepEqual(saved.screenplay.scenes,source);
     assert.equal(saved.screenplay_proposals.at(-1).dialogue_only,true);
     assert.deepEqual(saved.screenplay_proposals.at(-1).block_ids,[scene.blocks[1].id]);
     await proposal.getByRole('textbox').fill('Con ngồi thêm một lát.');
@@ -52,7 +70,15 @@ const {randomUUID:uuid}=require('node:crypto');
     assert.deepEqual(await context.locator('.script-copy').allTextContents(),
       ['Cha vẫn giữ thư.', 'Con ngồi thêm một lát.', 'Con cứ ngồi.']);
     assert.equal(await context.locator('[data-changed=true] .script-speaker').innerText(), 'Con gái');
-    assert.deepEqual((await req(url)).screenplay.scenes,[scene]);
+    assert.deepEqual((await req(url)).screenplay.scenes,source);
+    await proposal.getByRole('button',{name:'Quay lại',exact:true}).press('Enter');
+    await context.waitFor({state:'hidden'});
+    const preview=proposal.getByRole('button',{name:'Xem trước khi áp dụng',exact:true});
+    const original=page.getByLabel('Lời thoại đoạn 2',{exact:true});
+    await original.fill('Con tự viết lời mới.');
+    assert.equal(await preview.isDisabled(),true);
+    await original.fill(scene.blocks[1].text);
+    await preview.press('Enter');
     await proposal.getByRole('button',{name:'Dùng phương án và lưu'}).click();
     await context.waitFor({state:'hidden'});
     await proposal.getByText(/đã dùng và lưu/).waitFor();
@@ -61,7 +87,8 @@ const {randomUUID:uuid}=require('node:crypto');
     await proposal.locator(':scope > summary').click();
     await proposal.getByRole('button',{name:'Hoàn tác lần nhận này'}).click();
     await proposal.getByText('Đã hoàn tác và giữ lịch sử.').waitFor({state:'attached'});
-    assert.deepEqual((await req(url)).screenplay.scenes,[scene]);
+    assert.deepEqual((await req(url)).screenplay.scenes,source);
+    assert.equal(requests,1);
     console.log('PASS dialogue-only selection, editable preview, apply and undo');
   } finally {
     await browser.close();

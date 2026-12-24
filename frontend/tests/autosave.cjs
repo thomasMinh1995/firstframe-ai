@@ -146,9 +146,10 @@ const acknowledge = (sent,body) => ({...structuredClone(sent),revision:sent.revi
  const gate=deferred(),old=project(),other=project();const switched=new ProjectAutosave(async(sent,body)=>{await gate.promise;return acknowledge(sent,body);},async()=>old,5,randomUUID);
  switched.accept(old);switched.setProject(p=>({...p,title:'Đang lưu'}));const pending=switched.flush();switched.accept(other);gate.resolve();await assert.rejects(pending,/không khớp/);assert.equal(switched.getSnapshot().project.id,other.id);
  // A rejected text PUT may rebase once over a sketch revision, with the latest buffer.
- for (const scenario of ['sketch','other-tab','lost-response','second-conflict','selection']) {
+ for (const scenario of ['sketch','other-tab','lost-response','second-conflict','selection','cancelled','discarded','other-id']) {
    const base=project(),requests=[],id=randomUUID();
-   const image={id,status:'ready'};
+   const image=['cancelled','discarded','other-id'].includes(scenario)
+     ? {id,status:'discarded',asset_id:scenario==='discarded'?randomUUID():null} : {id,status:'ready'};
    let server={...base,revision:2,screenplay_sketches:[image]};
    if(scenario==='other-tab')server.title='Chữ từ tab khác';
    if(scenario==='selection')server.selected_screenplay_sketches={[randomUUID()]:id};
@@ -162,8 +163,10 @@ const acknowledge = (sent,body) => ({...structuredClone(sent),revision:sent.revi
      return server;
    },5,randomUUID);
    autosave.accept(base);
+   autosave.sketchRequest.current=scenario==='other-id'?randomUUID():id;
    autosave.setProject(current=>({...current,title:'Chữ lúc gửi'}));
-   if(scenario==='sketch'){
+   const rebase=scenario==='sketch'||scenario==='cancelled';
+   if(rebase){
      await autosave.flush();
      assert.equal(autosave.getSnapshot().saved.title,'Chữ gõ thêm trong GET');
      assert.equal(autosave.dirty,false);
@@ -172,7 +175,7 @@ const acknowledge = (sent,body) => ({...structuredClone(sent),revision:sent.revi
      assert.equal(autosave.getSnapshot().project.title,'Chữ gõ thêm trong GET');
      assert.ok(autosave.dirty);
    }
-   const retried=scenario==='sketch'||scenario==='second-conflict';
+   const retried=rebase||scenario==='second-conflict';
    assert.equal(requests.length,retried?2:1);
    if(retried){assert.equal(requests[1].revision,2);assert.notEqual(requests[1].save_id,requests[0].save_id);}
  }

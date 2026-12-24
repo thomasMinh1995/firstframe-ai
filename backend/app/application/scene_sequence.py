@@ -1,8 +1,10 @@
 """Compare a concrete action sequence with the author's own scene assignment."""
 import re
+from dataclasses import dataclass
+from typing import Literal
 
 from app.application.author_sequence import (
-    CLASSIFIER, NON_EVENT, NOUN, PLACE, QUANTITY, author_order, performances, unquoted,
+    CLASSIFIER, NON_EVENT, NOUN, PLACE, QUANTITY, author_order, event_pattern, performances, unquoted,
 )
 from app.application.generated_language import classify
 from app.application.review_opposition import normalized
@@ -14,7 +16,7 @@ NON_SUBJECT = re.compile(r"\b(?:của|cho|tay|gần|cạnh|nhìn|sau|trước|v�
 REPEAT = re.compile(r"\b(?:lại|lần nữa|thêm lần|thêm lượt|lần thứ)\b")
 
 
-def actor_matcher(actor, cast):
+def actor_matcher(actor, cast, noun=None):
     expected = normalized(actor)
     others = {normalized(name) for name in cast} - {expected}
     names = {expected}
@@ -22,9 +24,17 @@ def actor_matcher(actor, cast):
         if expected in relatives:
             names.update(relatives - others)
     pattern = re.compile(r"\b(?:" + "|".join(map(re.escape, sorted(names | others, key=len, reverse=True))) + r")\b")
+    counted = rf"{CLASSIFIER}|{re.escape(noun)}" if noun else CLASSIFIER
 
     def performs(prefix):
-        speakers = [m[0] for m in pattern.finditer(prefix) if not NON_SUBJECT.search(prefix[:m.start()])]
+        speakers = []
+        for m in pattern.finditer(prefix):
+            before, after = prefix[:m.start()], prefix[m.end():]
+            if m[0] == "ba" and re.match(rf" (?:{counted})\b", after):
+                continue
+            if NON_SUBJECT.search(before) and not (before.endswith("nhìn ") and not after.strip()):
+                continue
+            speakers.append(m[0])
         return speakers[-1] in names if speakers else False
 
     return performs
@@ -42,30 +52,29 @@ def _wrong_quantity(order, match, before, performs, cast):
         return _number(count) != "2"
     if match["ordinal"]:
         return True  # A single item identified by position is not the whole set.
-    if match["each"]:
-        # Resolve "mỗi" only within the same local subject and object context.
-        context = before[-180:]
-        items = list(re.finditer(rf"\b({QUANTITY}) (?:{CLASSIFIER} )?{re.escape(noun)}\b", context))
-        if not items or _number(items[-1][1]) != _number(count):
-            return True
-        reference = items[-1]
-        clause = re.split(r"[.!?;]", context[:reference.start()])[-1]
-        if not performs(clause) or NON_EVENT.search(clause):
-            return True
-        gap = context[reference.end():]
-        if re.search(rf"\b(?:{QUANTITY}) {CLASSIFIER} |\b(?:đổi|trao|đưa cho|trả lại)\b", gap):
-            return True
-        for name in cast:
-            if not performs(normalized(name)) and re.search(rf"\b{re.escape(normalized(name))}\b", gap):
-                return True
-        return False
     if match["count"]:
         return _number(match["count"]) != _number(count)
-    if match["implied"] and match["implied"].endswith("cả hai"):
-        return _number(count) != "2"
-    # An implicit object is safe only with a nearby, explicitly quantified antecedent.
-    prior = re.findall(rf"\b({QUANTITY}) (?:{CLASSIFIER} )?{re.escape(noun)}\b", before[-160:])
-    return not prior or _number(prior[-1]) != _number(count)
+    if match["implied"] and match["implied"].endswith("cả hai") and _number(count) != "2":
+        return True
+    # Distribution or elision requires a quantified antecedent in the same beat.
+    context = re.split(r"\b(?:cắt cảnh|chuyển cảnh|lát sau)\b|⟂", before[-180:])[-1]
+    context = ".".join([s for s in re.split(r"[.!?;]", context) if s.strip()][-2:])
+    items = list(re.finditer(rf"\b({QUANTITY}) (?:{CLASSIFIER} )?{re.escape(noun)}\b", context))
+    if not items or _number(items[-1][1]) != _number(count):
+        return True
+    reference = items[-1]
+    clause = re.split(r"[.!?;]", context[:reference.start()])[-1]
+    if not performs(clause) or NON_EVENT.search(clause):
+        return True
+    gap = context[reference.end():]
+    if re.search(rf"\b{QUANTITY} {CLASSIFIER} |\b(?:đổi|trao|đưa cho|trả lại|cho)\b", gap):
+        return True
+    for name in cast:
+        if not performs(normalized(name)):
+            for mention in re.finditer(rf"\b{re.escape(normalized(name))}\b", gap):
+                if not gap[:mention.start()].endswith("từ tay "):
+                    return True
+    return False
 
 
 SCREEN = r"màn (?:ảnh|hình|chiếu)"
@@ -77,22 +86,29 @@ SCREEN_EVENT = re.compile(
     rf"|{LIGHT}(?: \w+){{0,10}}? (?:rọi|chiếu|phóng|hắt) (?:thẳng )?(?:lên|vào) {SCREEN}"
     rf"|(?:rọi|chiếu|hắt) {LIGHT}(?: \w+){{0,5}}? (?:lên|vào) {SCREEN}"
     r"|phim (?:vừa )?(?:bắt đầu chiếu|khởi chiếu))\b")
-TIME_SHIFT = re.compile(r"\b(?:sau (?:đó|đấy|một lúc)|lát sau|(?:giây|phút|giờ|ngày) sau|trước đó|mãi sau)\b")
+TIME_SHIFT = re.compile(
+    rf"⟂|\b(?:cắt cảnh|chuyển cảnh|từ trước|từ lâu|sau (?:đó|đấy|một lúc|{QUANTITY} (?:giây|phút|giờ))|"
+    r"lát sau|(?:giây|phút|giờ|ngày) sau|trước đó|mãi sau|ký ức|hồi tưởng|giấc mơ)\b")
+AMBIGUOUS = re.compile(r"\b(?:không rõ (?:lúc|khi|từ)|hình như|dường như|có lẽ)\b")
 
 
-def _screen_illuminated(following):
+def _screen_illuminated(following, cast):
     # A contiguous beat can span a block boundary. A cut or explicit delay ends it.
-    sentences = [s for s in re.split(r"[.!?;]", following) if s.strip()]
+    sentences = re.split(r"(?:[.!?;]\s*)+", following, maxsplit=2)
     for sentence in sentences[:2]:
+        if AMBIGUOUS.search(sentence):
+            return False
         for clause in sentence.split(","):
             if TIME_SHIFT.search(clause):
+                return False
+            if any(re.match(rf"\s*{re.escape(normalized(name))}\s+", clause) for name in cast):
                 return False
             if not NON_EVENT.search(clause) and SCREEN_EVENT.search(clause):
                 return True
     return False
 
 
-def _missing_cue(order, following, preceding):
+def _missing_cue(order, following, preceding, cast):
     # Only enforce an explicit "khi <subject> <predicate> lên" following the action.
     cue = re.search(r"\bkhi (\w+(?: \w+){0,2}) (\w+) lên$", normalized(order.after))
     if not cue:
@@ -100,9 +116,9 @@ def _missing_cue(order, following, preceding):
     if cue[1] in {"màn ảnh", "màn hình", "màn chiếu"} and cue[2] == "sáng":
         # "Màn ảnh bừng sáng khi Ba ngồi" is simultaneous despite clause order.
         link = re.search(r"\b(?:đúng lúc|ngay khi|(?<!trước )(?<!sau )khi) (?:\w+ ){1,5}$", preceding)
-        if link and _screen_illuminated(preceding[:link.start()]):
+        if link and _screen_illuminated(preceding[:link.start()], cast):
             return False
-        return not _screen_illuminated(following)
+        return not _screen_illuminated(following, cast)
     following = ". ".join(c for c in re.split(r"[.,!?;]", following) if not NON_EVENT.search(c))
     subject = re.escape(cue[1])
     if cue[1] in {"màn ảnh", "màn hình", "màn chiếu"}:
@@ -140,67 +156,181 @@ def _block_number(order, blocks, detail):
     return None
 
 
+@dataclass(frozen=True)
+class SequenceDecision:
+    verdict: Literal["PASS", "FAIL", "UNCERTAIN"]
+    reason: str
+    scene: int
+    requirement: str
+    evidence: str
+    field: str
+    block_number: int | None = None
+    message: str = ""
+    code: str = ""
+    detail: str = ""
+
+
 class SequenceViolation(ValueError):
-    """Machine-readable decision for a generated scene, with the existing preview message."""
+    """Keep repair diagnostics stable while exposing the semantic outcome."""
 
-    def __init__(self, code, message, requirement, detail, block_number):
-        super().__init__(message)
-        self.code = code
-        self.requirement = requirement
-        self.detail = detail
-        self.block_number = block_number
+    def __init__(self, decision):
+        super().__init__(decision.message)
+        self.decision = decision
+        self.verdict = decision.verdict
+        self.code = decision.code
+        self.requirement = decision.requirement
+        self.detail = decision.detail
+        self.block_number = decision.block_number
 
 
-def sequence_problem(order, scene, text, cast, transition="", *, first_place="", diagnose=False, blocks=()):
-    """Apply to the entire action track of a scene, including a merged partial rewrite."""
+def _problem(decision, diagnose):
+    if not decision or decision.verdict == "PASS":
+        return None
+    if diagnose and decision.field != "location":
+        raise SequenceViolation(decision)
+    return decision.message
+
+
+SOUND = re.compile(r"\btiếng (?:kêu )?tách\b", re.I)
+
+
+def _indirect_action(order, text, performs, cast):
+    """Require the correct action window, subject and object even for weak signals."""
+    track = normalized(unquoted(text))
+    count, noun = NOUN.match(normalized(order.object)).groups()
+    if re.search(r"\b(?:không(?! gian\b)|chưa|chẳng|đừng|ký ức|giấc mơ|hồi tưởng|tưởng tượng)\b", track):
+        return None
+    pattern = event_pattern(order)
+    for match in pattern.finditer(track):
+        if not match["action"]:
+            continue
+        prefix = re.split(r"[.!?;]", track[:match.start()])[-1]
+        intent = re.search(r"\b(?:để|định|chuẩn bị|toan) $", prefix)
+        if not intent or NON_EVENT.search(prefix[:intent.start()]) or not performs(prefix):
+            return None
+        if count and _wrong_quantity(order, match, track[:match.start()], performs, cast):
+            return None
+        return "intention", intent[0] + match[0]
+
+    if normalized(order.verb) not in {"bấm", "dập"}:
+        return None
+    for sound in SOUND.finditer(track):
+        before = track[:sound.start()]
+        clauses = [s for s in re.split(r"[.!?;]", before) if s.strip()]
+        context = ". ".join(clauses[-2:])
+        obj = re.search(rf"\b({QUANTITY}) (?:{CLASSIFIER} )?{re.escape(noun)}\b", context)
+        if (obj and performs(context[:obj.start()]) and performs(context)
+                and (not count or _number(obj[1]) == _number(count))
+                and not NON_EVENT.search(context) and not TIME_SHIFT.search(context)):
+            return "indirect_action", sound[0]
+
+
+def _weak_screen_cue(order, following):
+    if not re.search(rf"\bkhi {SCREEN} sáng lên$", normalized(order.after)):
+        return None
+    following = ". ".join(re.split(r"(?:[.!?;]\s*)+", following, maxsplit=2)[:2])
+    if TIME_SHIFT.search(following) or NON_EVENT.search(AMBIGUOUS.sub("", following)):
+        return None
+    if re.search(rf"\b{SCREEN}\b.{{0,30}}\b(?:vẫn|tối|đã sáng|từ trước)\b", following):
+        return None
+    if AMBIGUOUS.search(following) and (light := SCREEN_EVENT.search(following)):
+        return light
+    return re.search(r"\b(?:ánh|luồng) (?:sáng )?(?:từ )?máy chiếu\b", following)
+
+
+def assess_sequence(order, scene, text, cast, transition="", *, first_place="", blocks=()):
+    """None means there is no applicable rule. Never promote missing context to a pass."""
     if order is None:
-        return
-    def violation(code, message, detail=None):
-        if diagnose:
-            detail = detail or code
-            raise SequenceViolation(code, message, order.source, detail, _block_number(order, blocks, detail))
-        return message
+        return None
 
-    events = list(performances(order, text))
+    def decision(code="", message="", detail=None, *, uncertain=None, evidence=None, reason=None):
+        detail = detail or code
+        verdict = "UNCERTAIN" if uncertain else "FAIL" if code else "PASS"
+        number = _block_number(order, blocks, reason or detail) if blocks else None
+        if evidence:
+            hit = re.search(re.escape(evidence), text, re.I)
+            if not hit and uncertain == "indirect_action":
+                hit = re.search(r'(?<=tiếng )[“"«]tách[”"»]', text, re.I)
+            evidence = hit[0] if hit else None
+        if evidence and blocks:
+            hits = [i for i, b in enumerate(blocks, 1) if b.kind == "action" and evidence in b.text]
+            number = hits[0] if len(hits) == 1 else None
+        field = "blocks" if blocks else "action"
+        if code == "wrong_scene" and link:
+            field, evidence, number = "transition", transition, None
+        excerpt = evidence or (blocks[number - 1].text if number else text)
+        return SequenceDecision(verdict, reason or uncertain or detail or "satisfied", scene, order.source, excerpt,
+                                field, number, message, code, detail)
+
+    # Dialogue separates local references. Its words are never evidence.
+    action_track = text
+    if blocks and any(b.kind != "action" for b in blocks):
+        action_track = ". ".join(b.text if b.kind == "action" else "⟂" for b in blocks)
+    action_track = re.sub(r'(?<=tiếng )[“"«]tách[”"»]', "tách", action_track, flags=re.I)
+    events = list(performances(order, action_track))
     link = [m for kind, _, m in performances(order, transition) if kind == "action"]
     if not events and not link and classify(unquoted(text)) == "en":
         return  # Translation is checked by the language and continuity contracts.
     if scene != order.scene:
         if link or any(kind == "action" for kind, _, _ in events):
-            return violation("wrong_scene", f"Cảnh {scene}. Dành hành động {order.verb} {order.object} cho cảnh {order.scene}.")
-        return
-    performs = actor_matcher(order.actor, cast)
+            return decision("wrong_scene", f"Cảnh {scene}. Dành hành động {order.verb} {order.object} cho cảnh {order.scene}.")
+        return decision()
+    performs = actor_matcher(order.actor, cast, NOUN.match(normalized(order.object))[2])
     observed = []
-    track = normalized(unquoted(text))
+    track = normalized(unquoted(action_track))
     preceding = following = ""
+    entry_start = after_start = cursor = 0
     for kind, prefix, match in events:
+        # Equal sentences can occur on opposite sides of an action or a cut.
+        start = track.index(match.string, max(0, cursor - match.start())) + match.start()
+        cursor = start + len(match[0])
         if kind == "action":
             if not performs(prefix):
-                return violation("actor", f"Cảnh {scene}. Giữ đúng người thực hiện là {order.actor}.")
-            start = track.find(match.string) + match.start()
+                return decision("actor", f"Cảnh {scene}. Giữ đúng người thực hiện là {order.actor}.")
             following = track[start + len(match[0]):]
             if first_place and re.match(rf" (?:ngay )?(?:ở|tại|trong) {re.escape(first_place)}\b", following):
-                return violation("location", f"Cảnh {scene}. Hành động này cần diễn ra sau khi rời địa điểm của cảnh đầu.")
+                return decision("location", f"Cảnh {scene}. Hành động này cần diễn ra sau khi rời địa điểm của cảnh đầu.")
             if _wrong_quantity(order, match, track[:start], performs, cast):
-                return violation("quantity", f"Cảnh {scene}. Giữ đúng số lượng trong hành động {order.verb} {order.object}.")
+                return decision("quantity", f"Cảnh {scene}. Giữ đúng số lượng trong hành động {order.verb} {order.object}.")
         if performs(prefix):
+            if kind == "entry" and "entry" not in observed:
+                entry_start = start - len(prefix.lstrip())
             if kind == "after" and "after" not in observed:
-                start = track.find(match.string) + match.start()
+                after_start = start
                 preceding = re.split(r"[.!?;]", track[:start])[-1]
                 following = track[start + len(match[0]):]
             observed.append(kind)
     if observed.count("action") > 1 or (link and REPEAT.search(normalized(transition))):
-        return violation("repeated_action", f"Cảnh {scene}. Không thực hiện lại hành động {order.verb} {order.object}.")
+        return decision("repeated_action", f"Cảnh {scene}. Không thực hiện lại hành động {order.verb} {order.object}.")
     if ("action" not in observed or "entry" not in observed or "after" not in observed
             or not observed.index("entry") < observed.index("action") < observed.index("after")):
-        return violation("order", f"Cảnh {scene}. Giữ đúng thứ tự hành động của tác giả. {order.source}.",
-                         _order_detail(observed))
-    if _missing_cue(order, following, preceding):
-        return violation("closing_cue", f"Cảnh {scene}. Giữ mốc cuối tác giả đã chốt. {order.after}.")
+        detail = _order_detail(observed)
+        reason = uncertain = evidence = None
+        if detail == "missing_action" and (hint := _indirect_action(
+                order, track[entry_start:after_start], performs, cast)):
+            if _missing_cue(order, following, preceding, cast) and not _weak_screen_cue(order, following):
+                reason = "closing_cue"
+            else:
+                uncertain, evidence = hint
+        return decision("order", f"Cảnh {scene}. Giữ đúng thứ tự hành động của tác giả. {order.source}.",
+                        detail, uncertain=uncertain, evidence=evidence, reason=reason)
+    if _missing_cue(order, following, preceding, cast):
+        hint = _weak_screen_cue(order, following)
+        return decision("closing_cue", f"Cảnh {scene}. Giữ mốc cuối tác giả đã chốt. {order.after}.",
+                        uncertain="indirect_light" if hint else None, evidence=hint[0] if hint else None)
+    return decision()
 
 
-def outline_sequence_problem(requirements, sources, scenes, *, target=None, transitions=None, diagnose=False, blocks=()):
-    if not requirements.get("2") or not re.match(r"^(?:ở|trong|tại|ngoài) ", normalized(requirements["2"][0])):
+def sequence_problem(order, scene, text, cast, transition="", *, first_place="", diagnose=False, blocks=()):
+    return _problem(assess_sequence(order, scene, text, cast, transition,
+                                    first_place=first_place, blocks=blocks), diagnose)
+
+
+def assess_outline(requirements, sources, scenes, *, target=None, transitions=None, blocks=()):
+    passages = (requirements or {}).get("2")
+    if not passages or any(not isinstance(p, str) for p in passages):
+        return None
+    if not re.match(r"^(?:ở|trong|tại|ngoài) ", normalized(passages[0])):
         return
     order = author_order(requirements)
     if not order:
@@ -208,14 +338,31 @@ def outline_sequence_problem(requirements, sources, scenes, *, target=None, tran
     cast = cast_names(scenes)
     places = {1 if name.startswith("đầu") else 2: place.strip()
               for source in sources for name, place in PLACE.findall(unquoted(normalized(source)))}
+    result = None
     for number, scene in enumerate(scenes, 1):
         if target is not None and target != number:
             continue
         if len(places) == 2 and number in places:
             location = normalized(scene.location)
             if places[number] not in location and re.search(rf"\b{re.escape(places[3 - number])}\b", location):
-                return f"Cảnh {number}. Hãy giữ địa điểm tác giả chọn là {places[number]}."
+                message = f"Cảnh {number}. Hãy giữ địa điểm tác giả chọn là {places[number]}."
+                return SequenceDecision("FAIL", "location", number, places[number], scene.location, "location",
+                                        message=message, code="location", detail="location")
         transition = (transitions or {}).get(scene.id, "")
-        if problem := sequence_problem(order, number, scene.action, cast, transition, first_place=places.get(1),
-                                       diagnose=diagnose, blocks=blocks):
-            return problem
+        decision = assess_sequence(order, number, scene.action, cast, transition,
+                                   first_place=places.get(1), blocks=blocks)
+        if number == order.scene and decision is None:
+            return None
+        if decision and decision.verdict == "FAIL":
+            return decision
+        if decision and (not result or result.verdict == "PASS"):
+            result = decision
+    return result
+
+
+def outline_sequence_problem(requirements, sources, scenes, *, target=None, transitions=None, diagnose=False,
+                             blocks=(), decisions=None):
+    result = assess_outline(requirements, sources, scenes, target=target, transitions=transitions, blocks=blocks)
+    if result and decisions is not None:
+        decisions.append(result)
+    return _problem(result, diagnose)

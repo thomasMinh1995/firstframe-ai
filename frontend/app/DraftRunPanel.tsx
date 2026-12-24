@@ -1,4 +1,6 @@
 "use client";
+import {createPortal} from "react-dom";
+import {enabledFor, StopControl} from "./useWorkspaceStream";
 import { formatUiTime, writingLanguageNames, responseLanguageLabels } from "./language";
 import { candidateCopy } from "./candidateCopy";
 import { UiError, problemOf, problemText, type Problem } from "./uiProblems";
@@ -7,7 +9,7 @@ import {useCallback,useEffect,useRef,useState,useSyncExternalStore,useId} from '
 import type {Project} from './projectsApi';
 import {DraftWorkflow,WorkflowSkeleton} from './DraftWorkflow';
 import { useLabels, useUiLanguage } from "./UiLanguage";
-import { runFailure, continueMessage, repairStopped } from "./runMessages";
+import { runEvidence, runFailure, continueMessage, repairStopped } from "./runMessages";
 import { runCopy } from "./runCopy";
 import {newerRun,draftRunSummary,nextDraftFollow,draftReaderHeading,currentWorkflowItem,workflowItemLabel,type WorkflowItem} from './draftWorkflowState';
 import {runCapabilities,continuationBody,sceneAfterAdoption} from './draftWorkflowActions';
@@ -24,7 +26,7 @@ import {ScreenplaySceneText} from './ScreenplayText';
 import {guideCopy} from './guideCopy';
 
 export type DraftRunLookup = {projectId:string;status:'loading'|'ready'|'error';blocking:DraftRun|null;retry:()=>void};
-type Props={targetHint?:React.ReactNode;project:Project;opened:DraftRun|null;onStart:(existing?:DraftRun|null)=>Promise<void>;onLookup:(lookup:DraftRunLookup)=>void;onViewedRun?:(run:DraftRun)=>void;onAdopt:(run:DraftRun,revision:number,sceneId?:string|null)=>Promise<void>;registerFlush:(flush:()=>Promise<void>)=>()=>void};
+type Props={stopHost?:HTMLElement|null;targetHint?:React.ReactNode;project:Project;opened:DraftRun|null;onStart:(existing?:DraftRun|null)=>Promise<void>;onLookup:(lookup:DraftRunLookup)=>void;onViewedRun?:(run:DraftRun)=>void;onAdopt:(run:DraftRun,revision:number,sceneId?:string|null)=>Promise<void>;registerFlush:(flush:()=>Promise<void>)=>()=>void};
 export function DraftRunPanel(props:Props){
   const candidateText = useLabels(candidateCopy);
  const language = useUiLanguage(), runText = useLabels(runCopy);
@@ -194,7 +196,12 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
  const show=(target:string)=>!cards||selectedTarget===target;
  const showScript=!cards||selectedTarget==='script'||!!selectedTarget?.startsWith('scene:');
  async function continueRun(){await action(async()=>{const fresh=await inspect();const body=continuationBody(fresh,queue.getSnapshot().saved,run);const next=await runRequest(path+'/continue','POST',body);receive(next);if(fresh.status==='needs_input'&&next.status==='running'&&!followRef.current.manual)changeFollowing(true,false);await inspect()})}
- const cancelRun=()=>action(async()=>{receive(await runRequest(path+'/cancel','POST'))});
+ const [stop,setStop]=useState<"sent"|"lost"|null>(null);
+ const cancelRun=()=>action(async()=>{
+   const next=await runRequest(path+'/cancel','POST');
+   if(next.id!==id||next.project_id!==props.project.id)throw new Error();
+   receive(next);
+ });
  const adoptRun=(sceneId?:string|null)=>action(async()=>{setAdopting(true);try{const c=queue.getSnapshot().saved;const fresh=await runRequest(path);receive(fresh);if(!c||c.revision!==fresh.candidate_revision||!runCapabilities(fresh,c).canAdopt)throw new UiError('Bản nháp đã đổi hoặc chưa thể nhận. Hãy kiểm tra và đọc lại bản đã lưu.', {code:'candidate_changed'});await props.onAdopt(fresh,c.revision,sceneId??lastScene.current);const checked=await inspect();if(checked.adopted_revision===null)throw new UiError('Chưa xác nhận nhận bản nháp. Phần đang sửa vẫn được giữ.', {code:'candidate_unconfirmed'});setEditing(false)}finally{setAdopting(false)}});
  const readerScene=sceneAfterAdoption(state.saved?.project.screenplay,selectedTarget?.startsWith('scene:')?selectedTarget.slice(6):lastScene.current);
  const readerOptions=[...(edited?.analysis?[{value:'understanding',label:candidateText("Ý tưởng và ý đồ đã lưu")}]:[]),...(state.saved?.plan_review?[{value:'plan-review',label:candidateText("Góp ý Story plan")}]:[]),...(edited?.draft?[{value:'plan',label:'Story plan'}]:[]),...(edited?.scene_outline?.scenes.length?[{value:'outline',label:candidateText("Dàn cảnh")}]:[]),...(edited?.screenplay?[{value:'script',label:candidateText("Toàn bộ kịch bản")},...edited.screenplay.scenes.map((scene,index)=>({value:`scene:${scene.id}`,label:candidateText("Cảnh {0} · {1}", index+1, scene.heading||candidateText("Cảnh chưa đặt tên"))}))]:[]),...(edited?.screenplay_reviews?.length?[{value:'reviews',label:candidateText("Góp ý kịch bản")}]:[])];
@@ -239,9 +246,11 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
   button?.focus();
   button?.scrollIntoView({block:'nearest',behavior:'auto'});
  });
+ const warning=runEvidence(run,state.saved,language);
  const saveStatus=state.saving?candidateText("Đang lưu bản nháp riêng…"):state.error?candidateText("Chưa xác nhận lưu bản nháp riêng")
    :dirty?candidateText("Chờ tự lưu bản nháp riêng"):candidateText("Bản nháp riêng đã lưu");
- const cancelButton=run&&capabilities?.canCancel&&<button type="button" className="secondary" disabled={working} onClick={()=>void cancelRun()}>{run.status==='running'?candidateText("Hủy các bước tiếp theo"):candidateText("Kết thúc lượt này")}</button>;
+ const shared=enabledFor("draft") && run?.adopted_revision===null && (run.status==="running" || stop) && props.stopHost;
+ const cancelButton=!shared&&run&&capabilities?.canCancel&&<button type="button" className="secondary" disabled={working} onClick={()=>void cancelRun()}>{run.status==='running'?candidateText("Hủy các bước tiếp theo"):candidateText("Kết thúc lượt này")}</button>;
  const controls=run&&<div className="draft-run-actions">
   {run.status!=='running'&&run.status!=='needs_input'&&cancelButton}
   {adoptionChoice()}
@@ -265,6 +274,19 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
    {syncError&&<p role="status" className="draft-workflow-network">{candidateText("Chưa cập nhật được tiến độ. Bản đã tải vẫn được giữ; FirstFrame sẽ tự thử kết nối lại.")} {syncError}</p>}
    {!run&&!syncError&&<div role="status"><p>{candidateText("Đang tải lượt tạo đã lưu…")}</p><WorkflowSkeleton/></div>}
    {run&&<>
+     {shared&&createPortal(<StopControl control={{kind:"draft",
+       phase:run.status==="cancelled"?"cancelled":run.status==="ready"?"completed":run.status!=="running"?"failed"
+         :run.cancel_requested?"stopping":stop==="lost"?"lost":stop?"stopping":"running",
+       activate:()=>{
+         if (workingNow.current) return;
+         if (run.status!=="running") { setStop(null); return; }
+         if (!capabilities?.canCancel) return;
+         if (stop==="lost") { void action(async()=>{await inspect();setStop(null)}); return; }
+         if (stop) return;
+         setStop("sent");
+         void cancelRun().then(()=>{if(!latest.current?.cancel_requested)setStop("lost")});
+       },
+     }} />,shared)}
      <section className="draft-run-status" aria-label={candidateText("Tiến độ lượt tạo")}>
        <div className="draft-run-status-row">
          <div role="status">
@@ -276,10 +298,11 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
          </div>
          {needsDecision&&<button type="button" aria-controls={decisionId} disabled={!edited?.analysis||working}
            onClick={openDecisions}>{candidateText("Tiếp tục làm rõ")}</button>}
-         {canResume&&!repairStopped(run)&&!['outline_rejected','pending_turn','call_limit','unknown_result','generated_language_mismatch'].includes(run.continue_block_reason??'')&&<button type="button" disabled={working||!capabilities?.canContinue||!!state.error}
+         {canResume&&!repairStopped(run)&&!['outline_rejected','pending_turn','call_limit','unknown_result','generated_language_mismatch','author_intent_conflict'].includes(run.continue_block_reason??'')&&<button type="button" disabled={working||!capabilities?.canContinue||!!state.error}
            onClick={()=>void continueRun()}>{run.provider_rejection?candidateText("Thử lại bước bị từ chối")
              :run.continue_block_reason?candidateText("Tiếp tục"):candidateText("Tiếp tục bước chưa gửi")}</button>}
        </div>
+       {warning&&<p className="form-message" data-writing-warning="" role="status">{warning}</p>}
        {run.error&&!repairStopped(run)&&<p role="alert" className="error">{runFailure(run,language)}</p>}
        {run.provider_rejection&&capabilities?.canContinue&&<p className="storage-note">
          {run.provider_rejection==='rate_limited'?candidateText("Chờ hạn mức được cấp lại."):candidateText("Chờ dịch vụ sẵn sàng.")} {candidateText("FirstFrame chỉ thử lại khi bạn chọn, mỗi lần đều tính vào giới hạn của lượt này.")}

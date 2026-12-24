@@ -16,6 +16,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from app.api.ai_usage import AI_REQUEST_DEPENDENCIES
+from app.api.story_stream import StoryStream
 from app.api.routes.generate import _to_response, get_story_generation_service
 from app.api.schemas.projects import (
     AuthorContext,
@@ -56,7 +57,7 @@ from app.application.clarification import MAX_CHOICES, conversation_questions
 from app.api.error_codes import CodedError, error_payload
 from app.application.language import LanguageSelectionRequired, resolve_writing_target, writing_language_name
 from app.application.progress import checkpoint_listener, progress_listener, report_progress, progress_step
-from app.application.stream_control import StreamCancelled
+from app.application.stream_control import StreamCancelled, cancellation_point
 from app.application.stream_operations import CancellationRequested
 from app.application.project_store import ProjectConflict, ProjectNotFound, ProjectStore
 from app.application.review_failure import critic_error_code
@@ -72,28 +73,39 @@ router = APIRouter(prefix="/api/projects", tags=["projects"])
 
 
 @router.post("/{project_id}/scene-suggestions/stream", dependencies=AI_REQUEST_DEPENDENCIES)
-async def stream_scene_suggestions(project_id: str, request: SceneSuggestionRequest):
-    return project_stream(lambda: scene_suggestions(project_id, request))
+async def stream_scene_suggestions(project_id: str, request: SceneSuggestionRequest, http: Request):
+    from app.api.assistant_stream import assistant_stream
+    return await assistant_stream(http, project_id, request, "scene-suggestions", _prepare_suggestions,
+                                  supports_cancel=True)
 
 
 @router.post("/{project_id}/{operation}/stream", dependencies=AI_REQUEST_DEPENDENCIES)
 async def stream_project_operation(
     project_id: str, operation: Literal["analyze", "clarify", "plan", "review"], request: RevisionRequest,
-    checkpoints: bool = False, proposal_only: bool = False,
+    checkpoints: bool = False, proposal_only: bool = False, http: Request = None,
 ):
-    if operation == "plan":
-        trace = await asyncio.to_thread(prepare_project_trace, project_id) if tracing_enabled() else PlanTrace()
-        return project_stream(
-            lambda: plan_project(project_id, request, proposal_only, _trace=trace),
-            checkpoints=checkpoints,
-            trace_id=trace.id,
-        )
-    handler = {"analyze": analyze_project, "clarify": clarify_project, "review": review_project}
-    return project_stream(lambda: handler[operation](project_id, request))
+    trace = (await asyncio.to_thread(prepare_project_trace, project_id)
+             if operation == "plan" and tracing_enabled() else PlanTrace())
+
+    async def start():
+        with project_errors():
+            call = await asyncio.to_thread(StoryStream.start, http, get_project_store(), project_id,
+                                           operation, request, checkpoints, proposal_only) if http else None
+        if operation == "plan":
+            work = partial(_plan_project, project_id, request, proposal_only, _trace=trace, stream=call)
+        elif operation == "review":
+            work = partial(_review_project, project_id, request, stream=call)
+        else:
+            work = partial(_analyze_project, project_id, request, operation == "clarify", stream=call)
+        return project_stream(partial(call.run, work) if call else work, protocol=call,
+                              checkpoints=checkpoints and operation == "plan", trace_id=trace.id)
+
+    # Once admitted, losing the HTTP request cannot strand a running claim.
+    return await asyncio.shield(start())
 
 
-def project_stream(action, *, checkpoints: bool = False, trace_id: str | None = None, protocol=None) -> StreamingResponse:
-    # Assistant v2 has only replaceable progress before its single terminal frame.
+def project_stream(action, *, checkpoints: bool = False, trace_id: str | None = None,
+                   protocol=None, preview=None) -> StreamingResponse:
     events = deque(maxlen=32 if protocol else None)
     ready = asyncio.Event()
     lock = Lock()
@@ -107,10 +119,17 @@ def project_stream(action, *, checkpoints: bool = False, trace_id: str | None = 
             with lock:
                 if closed:
                     return
+                if preview and preview.enabled and not preview.enqueue(events, event):
+                    return
                 if not events:
                     loop.call_soon_threadsafe(ready.set)
+                if protocol and len(events) == events.maxlen:
+                    # Only progress can be evicted. A committed checkpoint must reach a slow reader.
+                    del events[next(i for i, queued in enumerate(events) if queued["type"] == "progress")]
                 events.append(event)
 
+        if preview:
+            protocol.offer_preview = partial(preview.offer, publish)
         token = progress_listener.set(publish)
         checkpoint_token = checkpoint_listener.set(publish if checkpoints else None)
         try:
@@ -131,6 +150,9 @@ def project_stream(action, *, checkpoints: bool = False, trace_id: str | None = 
                 logging.getLogger(__name__).exception("Streamed project operation failed")
             publish({"type": "error", "code": "request_failed", "detail": "Không hoàn tất được thao tác. Hãy mở lại dự án để kiểm tra nội dung đã lưu."})
         finally:
+            if preview:
+                preview.offer(None, False)
+                protocol.offer_preview = None
             checkpoint_listener.reset(checkpoint_token)
             progress_listener.reset(token)
 
@@ -141,6 +163,8 @@ def project_stream(action, *, checkpoints: bool = False, trace_id: str | None = 
         nonlocal closed
         task = started or asyncio.create_task(asyncio.to_thread(work))
         try:
+            if preview:
+                await preview.negotiate()
             if protocol:
                 sequence = 0
                 yield json.dumps(protocol.meta) + "\n"
@@ -149,17 +173,27 @@ def project_stream(action, *, checkpoints: bool = False, trace_id: str | None = 
                     await asyncio.wait_for(ready.wait(), timeout=15)
                 except TimeoutError:
                     yield "\n"
-                    continue
-                with lock:
-                    event = events.popleft()
-                    if not events:
-                        ready.clear()
-                if protocol:
-                    sequence += 1
-                    event = dict(event, sequence=sequence, request_id=protocol.request.request_id)
-                yield json.dumps(event, ensure_ascii=False) + "\n"
-                if event["type"] in {"result", "error", "cancelled"}:
-                    break
+                    if not preview or not preview.enabled or preview.revoked:
+                        continue
+                    event = {"type": "heartbeat"}
+                else:
+                    with lock:
+                        event = events.popleft()
+                        if not events:
+                            ready.clear()
+                frames = [event]
+                if preview and preview.enabled and event["type"] != "progress":
+                    frames = await asyncio.to_thread(preview.deliver, event)
+                for frame in frames:
+                    if len(frames) > 1 and frame["type"] == "result":
+                        # A slow reader may have lost access while receiving the retraction.
+                        frame, = await asyncio.to_thread(preview.deliver, frame)
+                    if protocol:
+                        sequence += 1
+                        frame = dict(frame, sequence=sequence, request_id=protocol.request.request_id)
+                    yield json.dumps(frame, ensure_ascii=False) + "\n"
+                    if frame["type"] in {"result", "error", "cancelled"}:
+                        return
         finally:
             with lock:
                 closed = True
@@ -233,11 +267,14 @@ def load_project(project_id: str, revision: int | None = None) -> ProjectRespons
     return project
 
 
-def save_project(project: ProjectResponse, stage: str = "saving") -> ProjectResponse:
+def save_project(project: ProjectResponse, stage: str = "saving", *, stream: StoryStream | None = None) -> ProjectResponse:
     with progress_step(stage):
         if stage != "autosaving":
             project.edit_sessions = {}
         data = project.model_dump(exclude_computed_fields=True)
+        if stream:
+            return ProjectResponse.model_validate(stream.store.save_story(
+                stream.request.request_id, stream.worker, data, checkpoint=stage == "plan_checkpoint"))
         return ProjectResponse.model_validate(get_project_store().save(data, project.revision))
 
 
@@ -651,6 +688,11 @@ def get_scene_provider():
 
 @router.post("/{project_id}/scene-suggestions", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
 def scene_suggestions(project_id: str, request: SceneSuggestionRequest):
+    return _prepare_suggestions(project_id, request)()
+
+
+def _prepare_suggestions(project_id, request, call=None):
+    from app.api.assistant_stream import save_item
     with project_errors():
         with progress_step("scene_source"):
             project = load_project(project_id)
@@ -662,7 +704,9 @@ def scene_suggestions(project_id: str, request: SceneSuggestionRequest):
                     request.mode, request.target_scene_id, request.instructions
                 ):
                     raise HTTPException(409, "ID tác vụ đã được dùng cho yêu cầu khác.")
-                return project
+                if call:
+                    call.register(existing, replay=True)
+                return lambda: project
             if request.revision != project.revision:
                 raise ProjectConflict
             outline = project.scene_outline
@@ -688,17 +732,16 @@ def scene_suggestions(project_id: str, request: SceneSuggestionRequest):
                 target_scene_id=request.target_scene_id, instructions=request.instructions,
             )
             pool.append(proposal)
+            if call:
+                call.register(proposal)
             project = save_project(project, "scene_checkpoint")
 
-        def keep_result(raw):
-            # This transaction changes only the proposal; concurrent author edits stay intact.
-            for index, item in enumerate(raw.get(pool_name, [])):
-                if item["id"] == proposal.id and item["status"] in {"pending", "discarded"}:
-                    stored = proposal.model_copy(update={"status": "discarded"}) if item["status"] == "discarded" else proposal
-                    raw[pool_name][index] = stored.model_dump(mode="json")
-                    break
+    @project_errors()
+    def work():
+        nonlocal proposal, project
 
         try:
+            cancellation_point()
             with action("outline_proposal", outline.source.workflow_trace_id, timing=outline.source.context), capture_workflow("scene_suggestions", {"id": project.id, "revision": project.revision,
                                                        "proposal": proposal.model_dump(mode="json")}) as dataset:
                 provider = TracedStoryProvider(recording_provider(get_scene_provider()), request.target_scene_id)
@@ -707,7 +750,8 @@ def scene_suggestions(project_id: str, request: SceneSuggestionRequest):
                 proposal = (suggest_staging(proposal, provider) if request.mode == "staging"
                             else suggest_scenes(proposal, provider))
                 with progress_step("scene_proposal_save"):
-                    project = ProjectResponse.model_validate(get_project_store().update(project_id, keep_result))
+                    project = ProjectResponse.model_validate(
+                        save_item(project_id, proposal, call, "completed", collection=pool_name))
                 stored = next(p for p in getattr(project, pool_name) if p.id == proposal.id)
                 if dataset is not None:
                     dataset.complete(
@@ -715,6 +759,8 @@ def scene_suggestions(project_id: str, request: SceneSuggestionRequest):
                          "proposal": stored.model_dump(mode="json")},
                         workflow_complete=False,
                     )
+        except CancellationRequested:
+            raise
         except Exception as error:
             proposal.status = "failed"
             from app.application.intent_validation import CONFLICT, IntentConflict, IntentLocation
@@ -723,11 +769,13 @@ def scene_suggestions(project_id: str, request: SceneSuggestionRequest):
             if isinstance(error, IntentConflict):
                 proposal.error = CONFLICT
                 proposal.error_params = IntentLocation(**error.params)
-            get_project_store().update(project_id, keep_result)
+            save_item(project_id, proposal, call, "failed", collection=pool_name)
             if isinstance(error, ScreenplayContextTooLarge):
                 raise HTTPException(422, str(error)) from error
             raise
         return project
+
+    return work
 
 
 @router.post("/{project_id}/scene-proposals/{proposal_id}/discard", response_model=ProjectResponse)
@@ -766,7 +814,7 @@ def clarify_project(project_id: str, request: RevisionRequest):
     return _analyze_project(project_id, request, conversation=True)
 
 
-def _analyze_project(project_id: str, request: RevisionRequest, conversation: bool = False):
+def _analyze_project(project_id: str, request: RevisionRequest, conversation: bool = False, *, stream=None):
     with project_errors():
         project = load_project(project_id, request.revision)
         if not project.idea.strip():
@@ -802,15 +850,19 @@ def _analyze_project(project_id: str, request: RevisionRequest, conversation: bo
             project.answers = [
                 previous_answers.get(question, "") for question in project.analysis.missing_information
             ]
-            saved = save_project(project)
+            saved = save_project(project, stream=stream)
             if dataset is not None:
                 dataset.complete(dataset_snapshot(saved))
             return saved
 
 
 @router.post("/{project_id}/plan", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
-@partial(trace_plan_request, prepare=prepare_project_trace)
 def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool = False):
+    return _plan_project(project_id, request, proposal_only)
+
+
+@partial(trace_plan_request, prepare=prepare_project_trace)
+def _plan_project(project_id: str, request: RevisionRequest, proposal_only: bool, *, stream=None):
     with project_errors():
         project = load_project(project_id, request.revision)
         with progress_step("plan_choices"):
@@ -821,6 +873,13 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
                 raise HTTPException(422, "Câu trả lời phải khớp với bộ câu hỏi hiện tại.")
         target = resolve_writing_target(project.idea, project.response_language)
         generation_id = None
+
+        def apply_first(generation):
+            if project.draft is None and not proposal_only:
+                project.draft = generation.draft.model_copy(deep=True)
+                project.draft_provenance = ai_draft(generation.draft)
+                project.feedback = project.feedback_source = project.reviewed_content = None
+                generation.applied_revision = project.revision + 1
 
         def keep_plan(plan: StoryPlanArtifact) -> None:
             nonlocal project, generation_id
@@ -836,13 +895,10 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
                                "content": section.content} for section in plan.sections],
                 ), project.author_context, writing_language_name(target)),
             )
-            if project.draft is None and not proposal_only:
-                project.draft = generation.draft.model_copy(deep=True)
-                project.draft_provenance = ai_draft(generation.draft)
-                project.feedback = project.feedback_source = project.reviewed_content = None
-                generation.applied_revision = project.revision + 1
+            if not stream:
+                apply_first(generation)
             project.plan_generations.append(generation)
-            project = save_project(project, "plan_checkpoint")
+            project = save_project(project, "plan_checkpoint", stream=stream)
             trace_saved_plan(generation, checkpoint=True)
             if generation.applied_revision:
                 milestone("plan_applied", status="applied", timing=project, value=generation.draft)
@@ -869,12 +925,16 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
                 reviewed.feedback = generation.feedback
                 attach_feedback_source(reviewed, generation.context)
                 generation.feedback_source = reviewed.feedback_source
+                if stream:
+                    apply_first(generation)
                 if generation.applied_revision is not None:
                     project.feedback = reviewed.feedback
                     project.feedback_source = reviewed.feedback_source
                     project.reviewed_content = reviewed.reviewed_content
                     add_version(project)
-                project = save_project(project, "plan_save")
+                project = save_project(project, "plan_save", stream=stream)
+                if stream and generation.applied_revision:
+                    milestone("plan_applied", status="applied", timing=project, value=generation.draft)
                 trace_saved_plan(project.plan_generations[-1])
                 if dataset is not None:
                     dataset.complete(
@@ -888,7 +948,7 @@ def plan_project(project_id: str, request: RevisionRequest, proposal_only: bool 
             project.plan_generations[-1].critic_status = "failed"
             project.plan_generations[-1].critic_error_code = critic_error_code(error)
             # Use only the checkpoint revision: a late critic must not overwrite a newer save.
-            project = save_project(project, "plan_save")
+            project = save_project(project, "plan_save", stream=stream)
             trace_saved_plan(project.plan_generations[-1])
         return project
 
@@ -920,6 +980,10 @@ def accept_plan(project_id: str, generation_id: str, request: RevisionRequest):
 
 @router.post("/{project_id}/review", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
 def review_project(project_id: str, request: RevisionRequest):
+    return _review_project(project_id, request)
+
+
+def _review_project(project_id: str, request: RevisionRequest, *, stream=None):
     with project_errors():
         project = load_project(project_id, request.revision)
         if project.draft is None:
@@ -970,7 +1034,7 @@ def review_project(project_id: str, request: RevisionRequest):
             )
             attach_feedback_source(project, context)
             add_version(project)
-            saved = save_project(project)
+            saved = save_project(project, stream=stream)
             if dataset is not None:
                 dataset.complete(dataset_snapshot(saved))
             return saved

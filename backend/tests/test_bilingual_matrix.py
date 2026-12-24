@@ -43,6 +43,14 @@ def record(provider, transcript, target):
             assert f"Target response language: {language}" in req.input_text
         else:
             assert json.loads(req.input_text)["response_language"] == language
+        if req.response_model.__name__ == "QwenSceneComposition":
+            from app.application.ai_provider import StructuredResult
+            provider.requests.append(req)
+            fields = req.response_model.model_json_schema()["properties"]
+            line = "The father waits in the kitchen." if target == "en" else "Người cha vẫn chờ con trong bếp."
+            output = req.response_model(heading=fields["heading"]["const"], dialogue=[],
+                                        translations=[line] * fields["translations"]["minItems"])
+            return StructuredResult(output=output, model=provider.metadata.model)
         result = original(req)
         value = result.output
         if target == "vi" and req.stage == "reasoning":
@@ -77,7 +85,7 @@ def record(provider, transcript, target):
     provider.request_structured = request
 
 
-@pytest.mark.parametrize("trial", [False, True], ids=["default", "trial"])
+@pytest.mark.parametrize("trial", [False, True, "qwen2.5:3b", "qwen2.5:7b"], ids=["default", "trial", "3b", "7b"])
 @pytest.mark.parametrize(("idea", "choice", "expected"), CASES)
 @pytest.mark.parametrize("automatic", [False, True], ids=["manual", "draft"])
 def test_ui_pair_leaves_commands_sources_and_pdf_identical(drafting, monkeypatch, idea, choice, expected, automatic, trial):
@@ -89,6 +97,9 @@ def test_ui_pair_leaves_commands_sources_and_pdf_identical(drafting, monkeypatch
     monkeypatch.setattr(socket, "getaddrinfo", forbid_network)
     monkeypatch.setenv("FIRSTFRAME_BILINGUAL_AI", "true" if trial else "false")
     client, providers = drafting
+    if isinstance(trial, str):
+        from test_qwen_release_matrix import enable
+        enable(monkeypatch, providers, trial)
     providers[1].count = 1
     trace = []
     target = expected or "en"
@@ -191,6 +202,8 @@ def test_ui_pair_leaves_commands_sources_and_pdf_identical(drafting, monkeypatch
         assert p["writing_targets"]["screenplay"] == switched
         with monkeypatch.context() as patch:
             writer = WritingProvider()
+            if isinstance(trial, str):
+                enable(patch, [writer], trial)
             record(writer, trace, switched)
             patch.setattr(screenplays, "get_screenplay_provider", lambda: writer)
             rid = str(uuid4())
