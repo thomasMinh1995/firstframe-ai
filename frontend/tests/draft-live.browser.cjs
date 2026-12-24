@@ -110,10 +110,7 @@ async function check(browser,width,old=false,leave=false){
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.waitForFunction(el=>!el.disabled,await inspect.elementHandle());
   const audit=await page.evaluate(()=>window.audit);
-  assert.equal(audit.pending,0);
-  assert.equal(audit.opened,!old&&width===1280?2:1);
-  assert.equal(audit.peak,old?0:1);assert.equal(audit.active,0);
-  assert.equal(audit.parallel,1);assert.equal(audit.posts,1);
+  assert.deepEqual(audit,{opened:!old&&width===1280?2:1,active:0,peak:old?0:1,posts:1,pending:0,parallel:1});
   const saved=await fixture(project.id);
   assert.equal(saved.calls.length,10);assert.equal(saved.project.screenplay,null);
   assert.deepEqual(errors,[]);console.log('PASS',width,old?'fallback':'events',{drift,...audit});
