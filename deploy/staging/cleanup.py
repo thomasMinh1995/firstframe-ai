@@ -348,6 +348,114 @@ def matching_images(record, rows):
     return True
 
 
+def build_groups(items):
+    groups = {}
+    for name, item in items.items():
+        if RELEASE.fullmatch(name) and SHA.fullmatch(item["sha"]):
+            groups.setdefault(item["sha"], {})[name] = item
+    return groups
+
+
+def build_tags(sha):
+    return [f"firstframe-staging-{role}:{sha}" for role in ("frontend", "backend")]
+
+
+def image_evidence(image, sha, expected_tags):
+    """Inspect only a recorded ID. A named image can have its own repository digest."""
+    fmt = ('{{.Id}}|{{index .Config.Labels "org.opencontainers.image.revision"}}|'
+           '{{json .RepoTags}}|{{json .RepoDigests}}|{{.Size}}')
+    line, = docker("image", "inspect", "--format", fmt, image)
+    actual, revision_label, tags, digests, size = line.split("|")
+    if actual != image or revision_label != sha:
+        return "wrong image or revision", 0
+    tags, digests = json.loads(tags), json.loads(digests)
+    if not isinstance(tags, list) or not isinstance(digests, list) or int(size) < 0:
+        raise ValueError
+    repos = {t.split(":")[0] for t in expected_tags}
+    if (sorted(tags) != sorted(expected_tags) or len(digests) > len(repos)
+            or any(d.partition("@")[0] not in repos or not IMAGE_ID.fullmatch(d.partition("@")[2])
+                   for d in digests)):
+        return "tag or digest alias", 0
+    return None, int(size)
+
+
+def build_evidence(root, sha, group, rows, sizes):
+    """Return a fixed, log-safe reason whenever the complete chain cannot be verified."""
+    tags = build_tags(sha)
+    try:
+        stamps, hold = [], None
+        ids, mounts, _ = containers()
+        for name, item in group.items():
+            order, end = item.get("order"), item["ended"]
+            if (type(order) is not int or order < 1 or type(end) is not int or not 0 <= end <= time.time()
+                    or item["status"] not in ("success", "retired") or item.get("incomplete")
+                    or set(item["images"]) != set(tags) or not all(IMAGE_ID.fullmatch(i) for i in item["images"].values())
+                    or not {".", "staging.env"} <= item["files"].keys()):
+                return "unverified build history"
+            stamps.append((order, end, name))
+            path = root / "releases" / name
+            if any(m == path or m in path.parents or path in m.parents for m in mounts):
+                hold = "mount reference"
+            if item["status"] == "retired":
+                if path.exists() or path.is_symlink():
+                    return "retired path present"
+            elif (rows.get(name, {}).get("reason") == "bind mount" or revision(path) != sha
+                  or fingerprint(path, os.geteuid()) != item["files"] or busy(path, item["files"])):
+                hold = "mount, open or changed release"
+        stamps.sort()
+        if any(a[0] == b[0] or a[1] > b[1] for a, b in zip(stamps, stamps[1:])):
+            return "ambiguous build history"
+        owner = group[stamps[-1][2]]
+        if not matching_images(owner, rows):
+            return "unknown owner of current tag"
+        for item in group.values():
+            for image in item["images"].values():
+                if image in ids:
+                    hold = "container reference"
+                if image in sizes:
+                    continue
+                expected = [t for t in tags if owner["images"][t] == image]
+                problem, sizes[image] = image_evidence(image, sha, expected)
+                if problem:
+                    return problem
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError, subprocess.SubprocessError):
+        return "unverified release or Docker evidence"
+    return hold
+
+
+def describe_builds(root, items, report):
+    # Only annotate a completed inventory. Never feed these rows to release/tag selection.
+    rows = {r["name"]: r for r in report["resources"]}
+    for sha, group in build_groups(items).items():
+        if len(group) == 1:
+            item, = group.values()
+            if item["status"] != "success" or (isinstance(item.get("images"), dict) and matching_images(item, rows)):
+                continue
+        protected = sha in report["protected"].values() or any(
+            rows.get(t, {}).get("reason") == "retained successful release" for t in build_tags(sha))
+        sizes = {}
+        problem = build_evidence(root, sha, group, rows, sizes)
+        for name, item in group.items():
+            for tag in build_tags(sha):
+                recorded = [i["images"].get(tag) for i in group.values() if isinstance(i.get("images"), dict)]
+                image = item["images"].get(tag) if isinstance(item.get("images"), dict) else None
+                live = rows.get(tag, {}).get("id")
+                if not isinstance(image, str) or not IMAGE_ID.fullmatch(image):
+                    image = None
+                kind = "shared ID" if recorded.count(image) > 1 else "owner" if image == live else "superseded ID"
+                state = "keep" if protected else "skip" if problem else "review"
+                reason = ("protected " if protected else "") + (problem or kind)
+                role = IMAGE.fullmatch(tag)[1]
+                row = entry(name + "/" + role, state, "same SHA " + reason)
+                order, end = item.get("order"), item.get("ended")
+                status = item.get("status")
+                row.update(tag=tag, id=image, live_id=live, order=order if type(order) is int else None,
+                           ended=end if type(end) is int else None, role=role,
+                           status=status if status in ("success", "retired", "failed") else "unknown",
+                           size_bytes=sizes.get(image))
+                report["resources"].append(row)
+
+
 def retention_rows(root, items, pins, report):
     """Keep three distinct, recoverable revisions regardless of free space."""
     rows = {row["name"]: row for row in report["resources"]}
@@ -658,6 +766,9 @@ def deploy(root, home, sha, sizes, args):
                 save(control, ledger)
                 report = deployment_check(scan, "after")
             retention_rows(root, ledger["items"], releases(root), report)
+            describe_builds(root, ledger["items"], report)
+            if any(r["reason"].startswith("same SHA protected") for r in report["resources"]):
+                print("::warning::Repeated or unresolved build of a protected revision. Check image IDs.")
             print("cleanup=" + result.get("cleanup", mode), "mode=" + mode, "removed=", result["removed"])
             if action == "finish" and report["level"] == "critical":
                 print("::error::Staging disk still at or above 90%. Review retained resources.")
@@ -777,6 +888,7 @@ def cycle(root, home, sha, request, *, timer=False):
                     retention_rows(root, ledger["items"], pins, report)
                 else:
                     sweep(root, home, control, ledger, scan, work, preview=report)
+                describe_builds(root, ledger["items"], report)
                 for key in ("resources", "level", "blockers"):
                     result[key] = report[key]
                 result["after"] = report["filesystems"]
