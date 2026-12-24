@@ -27,6 +27,8 @@ from app.application import intent_outline
 from app.application.intent_validation import CONFLICT, IntentConflict
 from app.application.outline_cuts import outline_cut_problem
 from app.application.provenance import ai_draft, scene_fields
+from app.application.pending_scene import SceneReviewNeeded
+from app.application.project_store import ProjectConflict, ProjectNotFound
 from app.application.review_failure import plan_review_failure
 from app.application.screenplay_composition import SceneSourceConflict
 from app.application.scene_count import SceneCountConflict
@@ -195,6 +197,9 @@ class RecordedProvider:
                 call["repair_of"] = self.repair_of
             r["calls"].append(call)
         options = {"repair_claim": self.claim} if self.repair_of else {}
+        review_call = run.get("review_scenes") and request.stage in {"scene_generation", "screenplay_generation"}
+        if review_call and not self.repair_of:
+            options["repair_claim"] = self.claim or (run["owner"], run["candidate_revision"])
         self.store.change(self.project_id, self.run_id, begin, **options)
         try:
             result = self.provider.request_structured(request)
@@ -215,13 +220,17 @@ class RecordedProvider:
             def rejected(r):
                 r["calls"][-1]["rejection"] = reason
                 r["sending"] = False
-            self.store.change(self.project_id, self.run_id, rejected)
+            self.store.change(self.project_id, self.run_id, rejected, **(options if review_call else {}))
             raise
 
         def received(r):
             call = r["calls"][-1]
+            if call["key"] != key or "output" in call:
+                raise SupersededWriter
             call.update(output=result.output.model_dump(mode="json"), model=result.model)
-        self.store.change(self.project_id, self.run_id, received)
+
+        # The same source and worker must own both send and receipt.
+        self.store.change(self.project_id, self.run_id, received, **(options if review_call else {}))
         return result
 
 
@@ -265,6 +274,8 @@ def _execute(store, project_id, run_id, providers, trace):
     final = None
     wrapped = [RecordedProvider(p, store, project_id, run_id) for p in providers]
     run = store.get_run(project_id, run_id)
+    if run.get("pending_scene") or run.get("review_scenes") and run["status"] != "running":
+        return
     p = ProjectResponse.model_validate(run["candidate"])
     p.workflow_trace_id = draft_trace_id(project_id, run_id) if workflow_enabled() else None
     milestone("resume" if run["candidate_revision"] else "brief", timing=p, value=[p.idea, p.constraints, p.answers])
@@ -293,6 +304,7 @@ def _execute(store, project_id, run_id, providers, trace):
     def cancelled():
         return store.get_run(project_id, run_id)["cancel_requested"]
 
+    review_options = {"review_uncertain": True} if run.get("review_scenes") else {}
     scene = repair_claim = None
     try:
         # A queued worker can outlive the prompt and language policy it was created under.
@@ -434,11 +446,12 @@ def _execute(store, project_id, run_id, providers, trace):
             checkpoint("outline")
         outline_warning = None
         if not p.scene_outline.scenes:
-            checkpoint("outline", active=("outline",))
+            pending = checkpoint("outline", active=("outline",))
+            wrapped[1].claim = (run["owner"], pending["candidate_revision"])
             proposal = suggest_scenes(SceneProposal(target_language=target, id=str(uuid4()), created_at=now(),
                 source_revision=p.revision, source_content=p.content_key(), source_outline=p.scene_outline,
                 mode="list", instructions=scene_request(p.scene_outline.source.context)),
-                TracedStoryProvider(wrapped[1]), max_scenes=MAX_AUTO_SCENES, draft_config=config)
+                TracedStoryProvider(wrapped[1]), max_scenes=MAX_AUTO_SCENES, draft_config=config, **review_options)
             if len(proposal.scenes) > MAX_AUTO_SCENES:
                 raise ValueError("Tạo tự động hỗ trợ tối đa 6 cảnh; không cắt bỏ cảnh. Hãy giữ story plan và tạo lượt mới ngắn hơn; bạn cũng có thể tiếp tục tự viết.")
             from app.application.scene_timing import approved_seconds
@@ -477,15 +490,16 @@ def _execute(store, project_id, run_id, providers, trace):
                 command = ScreenplayProposal(target_language=target, id=str(uuid4()), created_at=now(),
                     source_revision=p.revision, source_content=p.content_key(), source_screenplay=p.screenplay.model_copy(deep=True),
                     source_outline=p.scene_outline, target_scene_id=scene.id, prompt_version=WRITING_PROMPT_VERSION)
-                writer = RecordedProvider(providers[2], store, project_id, run_id, scene_id=scene.id)
+                writer = RecordedProvider(providers[2], store, project_id, run_id, scene_id=scene.id,
+                                          claim=(run["owner"], pending["candidate_revision"]))
                 try:
-                    result = write_scene(command, TracedStoryProvider(writer, scene.id), draft_config=config)
+                    result = write_scene(command, TracedStoryProvider(writer, scene.id), draft_config=config, **review_options)
                 except WriterSequenceError as problem:
                     repair_claim = (run["owner"], pending["candidate_revision"])
                     correction = RecordedProvider(providers[2], store, project_id, run_id, scene_id=scene.id,
                                                   repair_of=_request_key(problem.original_request), claim=repair_claim)
                     result = write_scene(command, TracedStoryProvider(correction, scene.id),
-                                         draft_config=config, repair=problem)
+                                         draft_config=config, repair=problem, **review_options)
             p.screenplay.scenes[index] = result.scene
             p.screenplay.provenance.update({k: TextProvenance(origin="ai_proposal") for k in scene_fields([result.scene], True)})
             checkpoint("write", completed={f"write:{scene.id}": scene.id}, evidence_warning=result.evidence_warning,
@@ -532,10 +546,28 @@ def _execute(store, project_id, run_id, providers, trace):
             if r["cancel_requested"]:
                 progress.end_items(r, "cancelled", "cancelled")
         final = store.change(project_id, run_id, finish)
+    except SceneReviewNeeded as problem:
+        claim = (run["owner"], pending["candidate_revision"])
+        try:
+            final = store.change(project_id, run_id, problem.pause, repair_claim=claim)
+        except (SupersededWriter, InterruptedError):
+            return
+        except (ProjectConflict, ProjectNotFound):
+            def stale(r):
+                if (r["owner"], r["candidate_revision"]) != claim or r["status"] != "running":
+                    raise SupersededWriter
+                r.update(status="partial", source_conflict=True, error="Nguồn đã đổi.", sending=False)
+                progress.end_items(r, "failed", "provider_error")
+            try:
+                final = store.change(project_id, run_id, stale)
+            except SupersededWriter:
+                return
     except (_SupersededReview, SupersededWriter):
         return
     except Exception as error:
         def failed(r, error=error):
+            if run.get("review_scenes") and (r["owner"] != run["owner"] or r["status"] != "running"):
+                raise SupersededWriter
             uncertain = any(map(progress.unknown_call, r["calls"]))
             r.update(status="cancelled" if r["cancel_requested"] else "interrupted" if uncertain else "partial" if p.draft else "failed",
                 error=str(error), source_conflict=isinstance(error, SceneSourceConflict), sending=uncertain)

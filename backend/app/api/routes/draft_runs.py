@@ -37,7 +37,7 @@ def providers():
 def brief(run):
     result = {k: v for k, v in run.items() if k not in (
         "candidate", "original", "source_content", "writing_source_key", "calls", "config", "owner",
-        "plan_review_result", "plan_review_failure", "repair_failure",
+        "plan_review_result", "plan_review_failure", "repair_failure", "pending_scene", "review_scenes", "review_uid",
     )}
     result.update(progress.public_progress(run))
     config = None
@@ -195,6 +195,8 @@ def edit_candidate(project_id: str, run_id: SceneId, request: CandidateEdit):
     with projects.project_errors():
         fingerprint = sha256(request.model_dump_json().encode()).hexdigest()
         def edit(r):
+            if r.get("pending_scene"):
+                raise ProjectConflict
             if request.save_id and r.get("last_candidate_save_id") == request.save_id:
                 if r.get("candidate_fingerprint") != fingerprint or r["candidate_revision"] != request.revision + 1:
                     raise ProjectConflict
@@ -274,6 +276,7 @@ def cancel(project_id: str, run_id: SceneId):
         def stop(r):
             if r["adopted_revision"] is not None:
                 raise ProjectConflict
+            r.pop("pending_scene", None)
             r["cancel_requested"] = True
             if r["status"] != "running":
                 r["status"] = "cancelled"
