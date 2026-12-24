@@ -49,7 +49,7 @@ def playback(action, first="Lan ngồi.", cast="Lan, Bà Hà", **kwargs):
     GIVE, "Lan cầm máy nghe nhạc lên và đưa máy nghe nhạc cho mẹ.", f"{REACH} {ACCEPT}", f"{HANDS} {RECEIPT}", f"{OFFER_DEVICE} {RECEIPT}",
     "Lan cầm chiếc máy nghe nhạc từ trên bàn lên và đưa cho bà Hà.",
     *[f"{offer} {take}" for offer in (GIVE, HANDOFF, REACH, WAITING) for take in (
-        TAKEN, "Bà Hà nhận lấy thiết bị từ tay Lan.", "Bà Hà nhận thiết bị.", *[RECEIPT.replace("nhận", v) for v in RECEIVE])],
+        TAKEN, "Bà Hà nhận máy nghe nhạc vừa được trao từ tay Lan.", "Bà Hà nhận lấy thiết bị từ tay Lan.", "Bà Hà nhận thiết bị.", *[RECEIPT.replace("nhận", v) for v in RECEIVE])],
     f"{GIVE} Lan hạ tầm mắt xuống máy nghe nhạc. Bà Hà quan sát chiếc máy nghe nhạc. {RECEIPT}",
     f"{GIVE} Bà Hà nhận máy nghe nhạc và cầm thiết bị trong lòng bàn tay.", f"{OFFER_DEVICE} Bà Hà nhận máy nghe nhạc bằng cả hai tay.",
     f"{GIVE} Bà Hà nhận lấy thiết bị và đặt xuống lòng bàn tay nhăn nheo.",
@@ -69,7 +69,7 @@ def test_listener_may_use_a_finger_after_receiving_the_device(give, press):
     *[f"{offer} {act}" for offer in (HANDOFF, REACH, OFFER_DEVICE, WAITING) for act in (
         PRESS, f"{PRESS} {TAKEN}", f"{TAKEN} Lan nhấn nút phát.", f"{PRESS} {RECEIPT}", f"{RECEIPT} Lan bấm nút phát.",
         *[f"{bad}. {PRESS}" for bad in (
-            "Bà Hà nhận hộp", "Bà Hà cầm lấy hộp từ tay Lan", "Bà Hà cầm lấy máy nghe nhạc từ tay An",
+            "Bà Hà nhận máy nghe nhạc vừa được trao từ tay An", "Bà Hà nhận hộp", "Bà Hà cầm lấy hộp từ tay Lan", "Bà Hà cầm lấy máy nghe nhạc từ tay An",
             "Bà Hà chưa cầm lấy máy nghe nhạc", "Bà Mai cầm lấy máy nghe nhạc", "Bà Hồng nhận lấy máy nghe nhạc",
             "Bà Hà nhận lấy hộp", "Bà Hà chưa nhận máy nghe nhạc", "Bà Hồng nhận máy nghe nhạc")])],
     f"{RECEIPT} {OFFER_DEVICE} {PRESS}", f"{WAITING.replace('bà Hà', 'bà Nga')} {RECEIPT} {PRESS}",
@@ -109,7 +109,8 @@ def test_a_count_does_not_switch_the_listener_to_the_father():
 
 @pytest.mark.parametrize("tap", [HAND, TAP, "Bà bấm nút phát.", "Bà Hà chạm ngón tay vào nút nghe."])
 def test_playback_requires_a_single_actor_and_sound_in_the_correct_scene(tap):
-    assert outline_cut_problem(LISTEN, [listening("Lan ngồi."), listening(f"{GIVE} {tap}")])
+    for tail in (".", ", rồi lặng im.", ", " + STOP + " Lan cười.", ", " + STOP + " " + STOP):
+        assert outline_cut_problem(LISTEN, [listening("Lan ngồi."), listening(f"{GIVE} {tap[:-1]}{tail}")])
     assert playback(f"{GIVE} {tap}", cast="Lan, Bà Hà, Bà Hồng")
     assert playback(f"{GIVE} {PRESS}", tap, target=1)
     assert not playback(f"{GIVE} {PRESS}", tap, target=2)
@@ -128,6 +129,9 @@ def test_listener_identity_from_the_author_with_or_without_proposed_cast(who, ok
        "Lan nhìn ông Hải và mở lời nhờ ông cho thu lại tiếng đàn", "Lan nhìn sang ông Hải rồi khẽ mở lời xin ông cho ghi âm tiếng đàn",
        "Lan nhìn ông Hải rồi cất lời nhờ ông cho thu tiếng đàn", "Lan ngồi xuống. Cô nhìn ông Hải và mở lời nhờ ông cho thu tiếng đàn")],
     ("Lan nhìn ông Hải và nhờ ông cho thu tiếng đàn rồi mở ứng dụng thu âm.", True),
+    ("Lan nói với bố để nhờ ông cho thu tiếng đàn. Lan chạm tay mở màn hình và bật trình ghi âm.", True),
+    *[(f"{lead} để nhờ ông cho thu tiếng đàn. {OPEN}", False) for lead in (
+       "Lan định nói với bố", "Lan nói với mẹ", "Ông Hải nói với bố", "Lan nhìn bố")],
     *[(f"{lead} cho thu tiếng đàn. {OPEN}", False) for lead in (
         "Lan nhìn ông Hậu rồi nhờ ông", "Lan nhìn ông Hải rồi định nhờ ông", "Lan nhìn ông Hải và nói cô sẽ nhờ ông",
         "Ông Hải nhìn Lan rồi nhờ ông", "Cô nhìn ông Hải và mở lời nhờ ông")],
@@ -135,8 +139,8 @@ def test_listener_identity_from_the_author_with_or_without_proposed_cast(who, ok
     (OPEN + " Lan nhìn ông Hải và mở lời nhờ ông cho thu tiếng đàn.", False),
     ("Lan nhìn ông Hải và nhờ ông cho thu tiếng đàn. Ông Hải gật đầu. " + OPEN, False),
     *[(f"{QUESTION} Lan {act}.", True) for act in ("cầm chiếc máy trên tay phải và khởi động ứng dụng thu âm",
-        "mở sẵn trình ghi âm", "khởi chạy phần mềm thu âm")],
-    *[(f"{QUESTION} {act}.", False) for act in ("Lan khởi động máy", "Lan khởi động ứng dụng vẽ",
+        "mở sẵn trình ghi âm", "khởi chạy phần mềm thu âm", "bật trình ghi âm")],
+    *[(f"{QUESTION} {act}.", False) for act in ("Lan khởi động máy", "Lan khởi động ứng dụng vẽ", "Lan bật máy",
         "Ông Hải khởi động ứng dụng thu âm", "Lan định mở sẵn trình ghi âm")],
     (f"Lan khởi động ứng dụng thu âm. {QUESTION} {OPEN}", False), (f"{OPEN} {QUESTION}", False),
     (f"Lan chạm vào biểu tượng ứng dụng thu âm để mở ứng dụng. {QUESTION}", False),
@@ -152,17 +156,17 @@ def test_permission_precedes_the_authored_preparation(before, ok):
     assert not outline_cut_problem(ctx, rows, target=2)
 
 
-def test_retry_preserves_the_performance_and_playback_when_only_the_opening_is_out_of_order(project_client, monkeypatch):
+@pytest.mark.parametrize("join", [". ", ", "])
+def test_retry_preserves_the_performance_and_playback_after_a_bad_opening(project_client, monkeypatch, join):
     client, _ = project_client
     p = start_project(client)
     url = f"/api/projects/{p['id']}"
     constraints = ["Phim 2–3 phút, đúng ba cảnh.", "Cảnh một kết khi " + SET, RULE + " Ông đánh đàn một lần. " + END, LAST_CUE]
-    p = client.put(url, json={**payload(p), "idea": ASK + " Cô chuẩn bị máy, đợi bố đồng ý.",
-                               "constraints": constraints, "response_language": "vi"}).json()
-    p = develop_project(client, p)
-    outline = client.post(url + "/scene-outline", json={"revision": p["revision"]}).json()
+    brief = dict(payload(p), idea=ASK + " Cô chuẩn bị máy, đợi bố đồng ý.", constraints=constraints, response_language="vi")
+    revision = develop_project(client, client.put(url, json=brief).json())["revision"]
+    outline = client.post(url + "/scene-outline", json={"revision": revision}).json()
     inputs = []
-    last = f"Lan đưa máy cho bố. Ông Hải tự dùng tay trái bấm nút phát. {STOP}"
+    play = "Lan đưa máy cho bố. Ông Hải tự dùng tay trái bấm nút phát"
 
     class Provider(SceneProvider):
         def request_structured(self, request):
@@ -170,7 +174,7 @@ def test_retry_preserves_the_performance_and_playback_when_only_the_opening_is_o
                 return StructuredResult(request.response_model(problem=""), "test")
             assert "Record button" in request.instructions
             inputs.append(json.loads(request.input_text))
-            actions = ([f"{OPEN} {QUESTION} {SET}", ORDER, last] if len(inputs) == 1 else
+            actions = ([f"{OPEN} {QUESTION} {SET}", ORDER, play + join + STOP] if len(inputs) == 1 else
                        [f"{QUESTION} {OPEN} {SET}", "Lan đổi đàn.", "Lan rời đi."])
             return StructuredResult(request.response_model(scenes=[
                 dict(title="Đàn", characters="Lan, Ông Hải", action=a) for a in actions]), "test")
@@ -179,7 +183,7 @@ def test_retry_preserves_the_performance_and_playback_when_only_the_opening_is_o
     response, _ = suggest(client, outline)
     assert len(inputs) == 2 and inputs[1].get("preserve_scenes") == [2, 3]
     assert response.status_code == 200, response.text
-    assert [s["action"] for s in response.json()["scene_proposals"][-1]["scenes"]] == [f"{QUESTION} {OPEN} {SET}", ORDER, last]
+    assert [s["action"] for s in response.json()["scene_proposals"][-1]["scenes"]] == [f"{QUESTION} {OPEN} {SET}", ORDER, play + ". " + STOP]
 
 
 @pytest.mark.parametrize("signal,ok", [
@@ -212,17 +216,18 @@ def test_a_generated_turn_cannot_change_the_authors_signal_at_the_plan_stage(pro
     assert middle.index("đánh đàn") < middle.index("ra hiệu dừng") < middle.index("bấm dừng")
 
 
-@pytest.mark.parametrize("answer", ["Được rồi con.", "Con nâng đi."])
+@pytest.mark.parametrize("answer", ["Được rồi con.", "Con nâng đi.", "Con đếm đi để mẹ nâng cùng.", "Con cứ đếm đi để mẹ nâng cùng."])
 @pytest.mark.parametrize("look", ["nhìn", "quay sang nhìn"])
 def test_an_exchange_embedded_in_actions_is_delivered_once_in_order(answer, look):
-    p, outline = setup_scene(OFFER.replace("nhìn", look), "Bà Tâm gật đầu và đáp, " + answer, MOVE)
+    count = ["Lan đếm đến ba."] if "đếm" in answer else []
+    reply = "Bà Tâm gật đầu và đáp" + (" " + answer.lower() if count else ", " + answer)
+    p, outline = setup_scene(OFFER.replace("nhìn", look), reply, *count, MOVE)
     assert not outline_cut_problem(outline.source.context, outline.scenes)
     lines = [(1, "Lan", "Mẹ nhấc cùng con nhé."), (1, "Bà Tâm", answer)]
-    blocks, _, request = deliver(p, lines, [""] * 5)
+    blocks, _, request = deliver(p, [] if count else lines, [""] * (5 + len(count)))
     assert "dialogue" not in request.response_model.model_fields
     assert spoken(blocks) == [line[1:] for line in lines]
-    assert [b.text for b in blocks] == [
-        LEAD, f"Lan {look} bà Tâm.", lines[0][2], "Bà Tâm gật đầu.", lines[1][2], MOVE, CUT]
+    assert [b.text for b in blocks] == [LEAD, f"Lan {look} bà Tâm.", lines[0][2], "Bà Tâm gật đầu.", answer, *count, MOVE, CUT]
 
 
 @pytest.mark.parametrize("text", ["Lan nói, mẹ đã về.", "Lan định nói, Mẹ nhấc cùng con nhé.",
@@ -230,12 +235,3 @@ def test_an_exchange_embedded_in_actions_is_delivered_once_in_order(answer, look
                                   "Bà Tâm chưa đáp, Được rồi con.", "Lan nói, mẹ sẽ đi."])
 def test_indirect_or_unspoken_words_remain_prose(text):
     assert not _reported_lines([text, CUT], ["Lan", "Bà Tâm"])
-
-
-@pytest.mark.parametrize("cue", ["đếm", "cứ đếm"])
-def test_agree_who_counts_before_a_shared_lift(cue):
-    reply = f"Bà Tâm gật đầu và đáp con {cue} đi để mẹ nâng cùng."
-    p, outline = setup_scene(OFFER, reply, "Lan đếm đến ba.", MOVE)
-    assert not outline_cut_problem(outline.source.context, outline.scenes)
-    blocks, _, _ = deliver(p, [], [""] * 6)
-    assert spoken(blocks) == [("Lan", "Mẹ nhấc cùng con nhé."), ("Bà Tâm", f"Con {cue} đi để mẹ nâng cùng.")]

@@ -372,18 +372,15 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             "\nKeep the participant's action from the Story Plan if compatible with the brief. "
             "Make simultaneous work visible. Show who steadies what as the other person works, "
             "before either places the finished object down. Show preparation before a joint test."
-            " Follow the source order, including when an attempt precedes its obstacle. Show the person "
-            "setting a lifted object down before the hand releases it. Keep a spoken exchange once. End on the "
-            "action itself, with no cut directions."
+            " Follow the author’s order. Place any lifted object before releasing it. State an agreed plan in both"
+            " voices when required, before moving. Keep each line once. End on action without cut directions."
         )
         if any(re.search(r"\b(?:thu|ghi)(?: âm)? sau khi .+ đồng ý\b", rule, re.I)
                for group in requirements.values() for rule in group):
-            instructions += ("\nFor recording, stage each required action once in the author's order. Name who asks "
-                             "for permission and who opens the recorder. Show those actions before setting the device "
-                             "down if it must be ready then. Use separate sentences for consent, pressing the Record button, "
-                             "the performance, any hand signal to stop, and pressing Stop. Name the button and signal's purpose. "
-                             "At handoff name who gives the device to whom and who presses Play if required.")
-            version = "scene-suggestions-v7-recording"
+            instructions += ("\nKeep each device in its last known place until someone moves it. Follow the source."
+                             " Name the actor for each request, setup, consent, Record button press, performance,"
+                             " stop signal, stop, handoff or playback it requires. Use one sentence per event.")
+            version = "scene-suggestions-v8-recording"
         if (quote and language == "Vietnamese" and bounds[0] == bounds[1] > 1
                 and provider.metadata.provider == "gemini"):
             stops = action_cuts(locks, include_hands=True)
@@ -514,6 +511,11 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             defer_review()
         problem = problem or order_issue
         if proposal.mode == "list":
+            stops = scene_action_cuts(cuts, len(candidates), len(candidates))
+            if len(stops) == 1 and candidates and len(candidates) - 1 not in preserved:
+                lead, _, sound = candidates[-1].action.rpartition(", ")
+                if lead and re.match(r"(?:tiếng|nốt|âm thanh)\b", sound, re.I) and normalized(sound).rstrip(".!?") == normalized(stops[0]):
+                    candidates[-1].action = lead + ". " + sound[0].upper() + sound[1:]
             if attempt == 0 and cuts:
                 repair_action_cuts(candidates, transitions, cuts, source.source.context, input_data, provider,
                                    reserved_dialogue=quote, rules=rules)
