@@ -760,7 +760,7 @@ def missing_placement(scene, stop, texts):
     released = rf"(?:thả|rời|buông) (?:nhẹ )?tay (?:ra )?khỏi (?:mép |thành |miệng |quai )?{item_at_cut}[.!]?$"
     if not re.search(released, end_action):
         return True
-    end = r"(?=[.!;,]|$| (?:rồi|và) | (?:thật |một cách )?(?:nhẹ nhàng|chậm rãi))"
+    end = rf"(?=[.!;,]|$| (?:rồi|và) | trước khi {released}| (?:thật |một cách )?(?:nhẹ nhàng|chậm rãi))"
     destination = rf"(?:(?:xuống|vào vị trí) )?trước (?:mặt )?{target}{end}"
     put = rf"(?:đặt|hạ) {prop}(?: đó| vừa \w+)? "
     # Bind a surface only to a state asserted immediately after this cut.

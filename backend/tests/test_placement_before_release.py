@@ -6,6 +6,7 @@ from app.application.scene_suggestions import before_cut, cut_sentence
 from test_staging_scene_evidence import scene, source
 
 
+CUT = "Lan buông tay khỏi khay trà đã đặt trước mẹ."
 AGAIN = "Lan đặt khay trà trước mẹ. Lan nâng khay trà."
 
 
@@ -17,12 +18,11 @@ AGAIN = "Lan đặt khay trà trước mẹ. Lan nâng khay trà."
     ("Lan nhấc khay trà. Bà Hà đặt khay trà trước mẹ.", False), ("Lan nhấc khay trà. Lan đặt khay trà trước bố.", False),
     ("Lan nhấc khay trà. Lan định đặt khay trà trước mẹ.", False),
     (AGAIN, False), (AGAIN + " Lan đặt nó xuống trước mẹ.", True),
+    ("Lan nhấc khay trà rồi đặt khay trà trước mẹ trước khi", True), ("Lan nhấc khay trà trước khi", False),
 ])
 def test_release_state_is_not_a_placement_after_a_lift(placement, ok):
-    cut = "Lan buông tay khỏi khay trà đã đặt trước mẹ."
-    ctx = source("Lan đưa khay trà về phía mẹ.", "Dừng khi " + cut)
-    row = scene(placement + " " + (cut[4:] if placement.endswith(" và") else cut), "Lan, Bà Hà")
-    assert (outline_cut_problem(ctx, [row]) is None) is ok
+    row = scene(placement + " " + (CUT[4:] if placement.endswith((" và", " trước khi")) else CUT), "Lan, Bà Hà")
+    assert (outline_cut_problem(source("Lan đưa khay trà về phía mẹ.", "Dừng khi " + CUT), [row]) is None) is ok
 
 
 @pytest.mark.parametrize("pair", ["Hai người đồng thời", "Lan và bà Tâm cùng", "Hai mẹ con cùng"])
@@ -36,7 +36,6 @@ def test_a_stable_end_state_needs_a_placement_after_the_joint_lift(pair):
         assert not outline_cut_problem(ctx, [scene(f"{lift}{end} {cut}")])
 
 
-CUT = "Lan buông tay khỏi khay trà đã đặt trước mẹ."
 TIE = "Lan gọi bà Hà là mẹ. Bà Hà gọi Lan là con."
 LIFT = "Lan nhấc khay trà lên."
 PLACE = "Lan đặt khay trà vào vị trí trước mặt bà Hà."
@@ -170,8 +169,9 @@ def test_a_repaired_placement_inherits_its_actor_and_keeps_the_preparation(line,
     ("Lan nhấc khay trà. Lan đặt khay trà đó xuống trên kệ", True), ("Lan hạ khay trà đó xuống sàn", False),
     ("Lan nhấc khay trà. Lan đặt khay trà đó lên bàn", False), ("Lan hạ khay trà đó lên kệ trước bố rồi bước tới", False),
 ])
-def test_last_placement_respects_the_surface_specified_at_the_cut(move, ok):
-    row = scene(f"Lan đặt khay trà trước mẹ. {move} trước mẹ. {CUT}", "Lan, Bà Hà")
+@pytest.mark.parametrize("join", [". Lan ", " trước khi "])
+def test_last_placement_respects_the_surface_specified_at_the_cut(move, ok, join):
+    row = scene(f"Lan đặt khay trà trước mẹ. {move} trước mẹ{join}{CUT[4:]}", "Lan, Bà Hà")
     ctx = source("Lan chuẩn bị trà.", f"Dừng khi {CUT} Hai khay còn trên kệ và chưa ai uống.")
     assert (outline_cut_problem(ctx, [row]) is None) is ok
 
