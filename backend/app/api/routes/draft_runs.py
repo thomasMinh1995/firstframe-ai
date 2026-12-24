@@ -1,17 +1,23 @@
+import asyncio
+import json
+import os
+from contextlib import aclosing, asynccontextmanager, suppress
+from functools import partial
 from hashlib import sha256
-from contextlib import asynccontextmanager
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.api import auth
 from app.api.ai_usage import AI_REQUEST_DEPENDENCIES, check_ai_usage
 from app.api.routes import projects, screenplays, screenplay_reviews
 from app.api.schemas.projects import ProjectResponse, StoryDraft
 from app.api.schemas.screenplays import ScreenplayEdit
 from app.api.schemas.scenes import SceneId
 from app.api.schemas.draft_runs import DraftRunResponse
-from app.application import draft_workflow as workflow
+from app.application import draft_events, draft_workflow as workflow
 from app.application.film_duration import target_for, film_duration, EXPLICIT
 from app.application.workflow_tracing import draft_trace_id, milestone
 from app.application import draft_progress as progress
@@ -20,7 +26,7 @@ from app.application.intent_validation import CONFLICT
 from app.application.draft_run_store import DraftRunStore, active_run
 from app.application.language import resolve_writing_target
 from app.application.provenance import attribute_edits, draft_fields, scene_fields
-from app.application.project_store import ProjectConflict
+from app.application.project_store import ProjectConflict, ProjectNotFound
 from app.application.workflow import create_provider
 
 router = APIRouter(prefix="/api/projects/{project_id}/draft-runs", tags=["draft-runs"])
@@ -176,6 +182,69 @@ def active_conflict(run):
 def status(project_id: str, run_id: SceneId):
     with projects.project_errors():
         return brief(store().get_run(project_id, run_id))
+
+
+HEARTBEAT = 15
+
+
+class _DraftResponse(StreamingResponse):
+    async def stream_response(self, send):
+        # Also release the subscription when send itself fails or is cancelled.
+        async with aclosing(self.body_iterator):
+            await super().stream_response(send)
+
+
+@router.get("/{run_id}/events")
+async def events(project_id: str, run_id: SceneId, request: Request):
+    if os.getenv("FIRSTFRAME_DRAFT_RUN_EVENTS") != "true":
+        raise HTTPException(404)
+    db, uid = store(), request.state.owner_uid
+    read = partial(db.event_state, project_id, run_id, uid)
+    with projects.project_errors():
+        source, *_ = await asyncio.to_thread(read)
+
+    async def stream():
+        loop = asyncio.get_running_loop()
+        heartbeat = loop.time() + HEARTBEAT
+        seq = 0
+        previous = None
+        yield json.dumps({
+            "type": "meta", "version": 2, "request_id": run_id, "sequence": 0, "project_id": project_id,
+            "source_revision": source, "operation": "draft-runs", "capabilities": ["draft_state"],
+        }) + "\n"
+        with draft_events.subscribe((db.path, project_id, run_id), uid) as feed:
+            while True:
+                due = loop.time() >= heartbeat
+                try:
+                    if due and uid is not None:
+                        token = request.headers["authorization"].partition(" ")[2].strip()
+                        if (await asyncio.to_thread(auth.verify_google_token, token)).uid != uid:
+                            return
+                    state, changed, expires = await feed.snapshot(read)
+                except (ProjectNotFound, HTTPException):
+                    return  # No further data after access loss. GET will reconcile.
+                if state[0] != source:
+                    return
+                if state != previous:
+                    _, status, progress_revision, candidate_revision = state
+                    seq += 1
+                    yield json.dumps({
+                        "type": "draft_state", "request_id": run_id, "run_id": run_id, "sequence": seq,
+                        "status": status, "progress_revision": progress_revision, "candidate_revision": candidate_revision,
+                    }) + "\n"
+                    previous = state
+                    if status != "running":
+                        return
+                elif due:
+                    yield "\n"
+                if due:
+                    heartbeat = loop.time() + HEARTBEAT
+                with suppress(TimeoutError):
+                    async with asyncio.timeout_at(min(expires, heartbeat)):
+                        await changed.wait()
+
+    return _DraftResponse(stream(), media_type="application/x-ndjson",
+                          headers={"Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no"})
 
 
 def candidate_response(run):

@@ -3,7 +3,7 @@ import json
 from hashlib import sha256
 from datetime import UTC, datetime
 from app.application.project_store import ProjectStore, ProjectConflict, ProjectNotFound
-from app.application import draft_progress as progress
+from app.application import draft_events, draft_progress as progress
 from app.application.language import WritingLanguage, resolve_writing_target
 
 ACTIVE = ("running", "needs_input", "partial", "failed", "interrupted")
@@ -65,6 +65,21 @@ class DraftRunStore(ProjectStore):
         if row is None:
             raise ProjectNotFound
         return json.loads(row[0])
+
+    def event_state(self, project_id, run_id, uid):
+        # Authorize in the same SQLite snapshot. Keep candidate and provider data out of the feed.
+        with self.connect() as c:
+            self.setup(c)
+            row = c.execute("""
+                SELECT json_extract(r.data, '$.source_revision'), json_extract(r.data, '$.status'),
+                       coalesce(json_extract(r.data, '$.progress_revision'), 0),
+                       json_extract(r.data, '$.candidate_revision')
+                FROM draft_runs r JOIN projects p ON p.id = r.project_id
+                WHERE p.id=? AND r.id=? AND p.owner_uid IS ?
+            """, (project_id, run_id, uid)).fetchone()
+        if row is None:
+            raise ProjectNotFound
+        return row
 
     def pending_snapshot(self, project_id, run_id, owner_uid):
         """Read the owner, source and private record in a single database snapshot."""
@@ -157,6 +172,7 @@ class DraftRunStore(ProjectStore):
                 if project.revision != run["source_revision"] or source_key(project) != run["source_content"]:
                     raise ProjectConflict("Nguồn đã đổi, dừng sửa cảnh.")
             previous_status = run["status"]
+            revisions = run.get("progress_revision", 0), run["candidate_revision"]
             progress_keys = ("workflow_items", "status", "step", "cancel_requested", "adopted_revision")
             before = json.dumps({k: run.get(k) for k in progress_keys}, sort_keys=True)
             fn(run)
@@ -168,7 +184,9 @@ class DraftRunStore(ProjectStore):
                     run["progress_revision"] = run.get("progress_revision", 0) + 1
             run["updated_at"] = now()
             c.execute("UPDATE draft_runs SET data=? WHERE id=?", (json.dumps(run, ensure_ascii=False), run_id))
-            return run
+        if previous_status != run["status"] or revisions != (run.get("progress_revision", 0), run["candidate_revision"]):
+            draft_events.committed((self.path, project_id, run_id))
+        return run
 
     def recover(self, owner):
         with self.connect() as c:
