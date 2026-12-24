@@ -1,6 +1,6 @@
 """Run both deterministic sequence checks offline. From backend:
 
-    python -m scripts.sequence_benchmark --compare-baseline
+    python -m scripts.sequence_benchmark --compare-baseline --verdicts
 
 The frozen binary result records what the old validators did, including
 mistakes. A technical failure is never an observation of a narrative error.
@@ -152,7 +152,8 @@ def report(data, observed, reference, *, columns=BINARY):
             if new != columns[BINARY.index(old)]:
                 changed.append(dict(layer=layer, split=sample.split, id=key, expected=sample.label,
                                     before=old, after=new))
-            if (sample.label != "PASS" and new == columns[0]
+            if (columns == EXPECTED and new != sample.label
+                    or sample.label != "PASS" and new == columns[0]
                     or sample.label == "FAIL" and new != columns[1]
                     or sample.label == "PASS" and old == "ALLOW" and new != columns[0]):
                 errors.append(f"{layer}/{key}: regression {new} for {sample.label}")
