@@ -81,6 +81,18 @@ Trước SCP, [cleanup.py](cleanup.py) đo lại sau khi dọn. Cần tối thi�
 | Deploy lỗi | Xem `install_rc`, kết quả rollback và probe. Nếu chưa xác minh được bản đang phục vụ, giữ tài nguyên và kiểm tra theo mục Rollback. |
 | Deploy thành công nhưng dọn lỗi | Xác minh HTTPS và bản đang phục vụ, đọc cảnh báo, kiểm tra dry-run và sổ. Không chạy lại deploy chỉ để dọn. Không dùng `docker system prune`. |
 
+### Khi một SHA được build nhiều lần
+
+Một SHA có thể có nhiều cặp ID. Luôn đối chiếu riêng hai vai trò. Nếu cặp không đổi, dùng chính sách giữ bản thông thường. Nếu khác, Bot đòi hỏi lịch sử theo thứ tự, dấu tệp, nhãn revision và chủ cuối của từng tag. Giữ nhóm khi SHA còn được bảo vệ, khi không chứng minh đủ ba SHA tốt khác mới hơn hoặc khi có bất kỳ tham chiếu nào chưa rõ.
+
+1. **Trước thay đổi**, dùng chế độ `dry-run` theo hướng dẫn tạm dừng bên dưới. Kiểm mount dữ liệu riêng, khóa bảo trì, sổ rảnh, hai pin và bản tốt thứ ba. Xác nhận phiên bản bằng log deploy, `current`, `timer.sha`, `timer.tool` và SHA-256 của công cụ. Nếu deploy đổi công cụ rồi dừng trước khi phục vụ thì phải đối chiếu lại. Không sửa sổ hoặc giả lập UID.
+2. **Xem trước trên VM** bằng lệnh `--timer dry-run` bên dưới. Lưu báo cáo riêng. Đối chiếu `candidate_names` với thư mục, tag và ID đầy đủ. Trong `items` và `rebuilds[sha].records`, kiểm mọi chủ của ID. Đối chiếu container đang chạy và đã dừng, nhãn, tag và digest bằng `docker image inspect`. Đo byte khả dụng cùng phân vùng trước và sau. `docker system df -v` giúp phân biệt lớp riêng và dùng chung. Không cộng các lớp dùng chung hoặc lấy kích cỡ logic làm số byte thực thu.
+3. **Chỉ áp dụng khi có phê duyệt và danh sách khớp.** `prepare`, `finish` và lượt đầy đủ của timer dùng cùng bước đối chiếu dưới khóa. Rút thư mục trước, tiếp đến tag của chủ cuối. Bot lưu nhóm đã rút trong `rebuilds`. Chỉ ID cũ thuộc nhóm này, không còn tag, digest, chủ khác hoặc container mới được xét. Mỗi lệnh chỉ gỡ một ID đầy đủ với `--no-prune`. Không chạy thao tác Docker khác, QA hay khôi phục song song.
+4. **Khi bị ngắt**, giữ nguyên `intent`, `done`, `id_intent` và `removed_ids`. Lượt tiếp theo kiểm lại hiệu ứng, toàn bộ bản dự phòng và tham chiếu. Lỗi Docker, ID biến mất thiếu ý định, alias mới hoặc không rõ chủ đều cần điều tra. Chỉ kết thúc hồ sơ sau khi xác minh ảnh đã mất. Không dùng lệnh dọn ảnh hàng loạt. Khi đổi về bản cũ, dừng apply trước và bảo toàn sổ. Revert mã không khôi phục ảnh. Chỉ dùng một trong các cặp đã xác minh còn tốt theo hướng dẫn rollback.
+5. **Sau dọn**, so log `prepare` và `finish` trong Actions với journal của timer. Kiểm SHA, cặp ID của từng bản được giữ, dữ liệu, inode, cổng dung lượng và HTTPS 200/200/401. Lặp lại preview, xác nhận không còn ứng viên cũ và lượt sau không gỡ thêm khi đầu vào không đổi. Tách riêng thao tác thủ công, deploy và bốn mốc timer thật trong 24 giờ.
+
+Kiểm hồi quy cục bộ bằng `python3 -B -m unittest discover -s deploy/staging/tests` và smoke Compose với dữ liệu giả. Runner GitHub dùng một lần còn thử hai build thực có lớp dùng chung, container dừng và ảnh đối chứng. Xem dòng `Hosted rebuild` trong job Compose. Không bật cờ giả runner ở máy đang sử dụng hoặc trên VM.
+
 ### Workflow dọn độc lập
 
 Staging đã chọn systemd làm lịch duy nhất. Giữ `FIRSTFRAME_CLEANUP_SCHEDULE_ENABLED` tắt. Không đổi WIF để xử lý sự cố lịch trên VM.

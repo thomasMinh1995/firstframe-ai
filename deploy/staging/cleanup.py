@@ -379,7 +379,7 @@ def image_evidence(image, sha, expected_tags):
     return None, int(size)
 
 
-def build_evidence(root, sha, group, rows, sizes, done=()):
+def build_evidence(root, sha, group, rows, sizes, done=(), gone=()):
     """Return a fixed, log-safe reason whenever the complete chain cannot be verified."""
     tags = build_tags(sha)
     try:
@@ -414,7 +414,7 @@ def build_evidence(root, sha, group, rows, sizes, done=()):
             for image in item["images"].values():
                 if image in ids:
                     hold = "container reference"
-                if image in sizes:
+                if image in sizes or image in gone:
                     continue
                 expected = [t for t in tags if t not in done and owner["images"][t] == image]
                 if not expected and image in owner["images"].values():
@@ -540,6 +540,43 @@ def rebuild_groups(ledger):
     return repeated
 
 
+def superseded(group):
+    # Candidate IDs come exclusively from this chain, never from a dangling image scan.
+    owner = max(group.values(), key=lambda r: r["order"])
+    ids = {image for r in group.values() for image in r["images"].values()}
+    return sorted(ids.difference(owner["images"].values()))
+
+
+def verified_absences(group, rows, debt, tags, done):
+    try:
+        candidates = superseded(group)
+        gone = debt.get("removed_ids", [])[:]
+        intent = debt.get("id_intent")
+        if (not all(IMAGE_ID.fullmatch(i) for i in candidates)
+                or gone != candidates[:len(gone)]
+                or (intent is not None and [intent] != candidates[len(gone):len(gone)+1])
+                or ((gone or intent) and (debt.get("done") != tags or debt.get("intent")))):
+            raise HoldRebuild("invalid ID progress")
+        # Inspect failure alone cannot distinguish a missing image from engine failure.
+        # Demand a successful full-ID listing including all live Staging tags.
+        present = set(docker("image", "ls", "-a", "--no-trunc", "--quiet"))
+        known = {r["id"] for name, r in rows.items() if IMAGE.fullmatch(name)}
+        if (not known or not known <= present or not all(IMAGE_ID.fullmatch(i) for i in present)
+                or present.intersection(gone)):
+            raise HoldRebuild("inconsistent image listing")
+        if intent and intent not in present:
+            gone.append(intent)
+        if not set(candidates[len(gone):]) <= present:
+            raise HoldRebuild("ID missing without recorded intent")
+        owner = max(group.values(), key=lambda r: r["order"])["images"]
+        untagged = set(owner.values()).difference(owner[t] for t in tags if t not in done)
+        if present.intersection(untagged):
+            raise HoldRebuild("former tag owner still present")
+        return gone
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError, subprocess.SubprocessError):
+        raise HoldRebuild("unverified ID history or Docker listing") from None
+
+
 def verify_rebuild(root, ledger, sha, group, pins, refresh):
     retained = {}
     report, rows = refresh(retained)
@@ -555,7 +592,8 @@ def verify_rebuild(root, ledger, sha, group, pins, refresh):
     if (sha in report["protected"].values() or sha in retained.values()
             or len(set(retained.values())) < 3 or any(p.name not in retained for p, _ in pins.values())):
         raise HoldRebuild("protected or insufficient backups")
-    reason = build_evidence(root, sha, group, rows, {}, done)
+    gone = verified_absences(group, rows, debt or {}, tags, done)
+    reason = build_evidence(root, sha, group, rows, {}, done, gone)
     if reason:
         raise HoldRebuild(reason)
     last = max(group.values(), key=lambda r: r["order"])
@@ -579,7 +617,37 @@ def verify_rebuild(root, ledger, sha, group, pins, refresh):
             raise HoldRebuild("release not eligible")
     if any(rows[t]["state"] != "review" for t in tags if t not in done):
         raise HoldRebuild("referenced tag")
-    return rows, done
+    return rows, done, gone
+
+
+def remove_superseded(control, ledger, sha, group, check, armed, result):
+    debt = ledger["rebuilds"][sha]
+    candidates = superseded(group)
+    for image in candidates[len(debt.get("removed_ids", [])):]:
+        _, _, gone = check()
+        if image not in gone:
+            armed()
+            debt["id_intent"] = image
+            save(control, ledger)
+            _, _, gone = check()
+            if image in gone or image in containers()[0] or image_evidence(image, sha, [])[0]:
+                raise HoldRebuild("image or reference changed")
+            armed()
+            docker("image", "rm", "--no-prune", image)
+            _, _, gone = check()
+            if image not in gone:
+                raise HoldRebuild("ID removal unconfirmed")
+            result["removed"].append(image)
+        armed()
+        debt["removed_ids"] = gone
+        del debt["id_intent"]
+        save(control, ledger)
+    _, _, gone = check()
+    if gone != candidates:
+        raise HoldRebuild("ID verification pending")
+    armed()
+    del ledger["rebuilds"][sha]
+    save(control, ledger)
 
 
 def retire_rebuild(root, control, ledger, sha, group, pins, refresh, result, preview, fd):
@@ -598,14 +666,14 @@ def retire_rebuild(root, control, ledger, sha, group, pins, refresh, result, pre
             raise ValueError
         require_apply(control)
 
-    rows, done = check()
+    rows, done, gone = check()
     folders = [name for name, r in group.items() if r["status"] != "retired"]
     tags = build_tags(sha)
     if preview is not None:
         for name in folders + tags[len(done):]:
             rows[name].update(state="candidate", reason="verified expired rebuild, releases before tags")
-        if done == tags:
-            raise HoldRebuild("untagged ID verification pending")
+        for image in superseded(group)[len(gone):]:
+            result.setdefault("notes", []).append(entry(image, "candidate", "verified obsolete ID after final tag"))
         return
 
     for name in folders:
@@ -626,12 +694,12 @@ def retire_rebuild(root, control, ledger, sha, group, pins, refresh, result, pre
     debt = ledger["rebuilds"][sha]
     owner = max(group.values(), key=lambda r: r["order"])
     for tag in tags[len(debt["done"]):]:
-        rows, done = check()
+        rows, done, _ = check()
         if tag not in done:
             armed()
             debt["intent"] = tag
             save(control, ledger)
-            rows, _ = check()
+            rows, _, _ = check()
             fmt = '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}}'
             image = owner["images"][tag]
             if (rows.get(tag, {}).get("id") != image or image in containers()[0]
@@ -640,14 +708,14 @@ def retire_rebuild(root, control, ledger, sha, group, pins, refresh, result, pre
             armed()
             docker("image", "rm", "--no-prune", tag)
             result["removed"].append(tag)
-            _, done = check()
+            _, done, _ = check()
             if tag not in done:
                 raise HoldRebuild("tag removal unconfirmed")
         armed()
         debt["done"] = done
         del debt["intent"]
         save(control, ledger)
-    raise HoldRebuild("untagged ID verification pending")
+    remove_superseded(control, ledger, sha, group, check, armed, result)
 
 
 def sweep(root, home, control, ledger, scan, result, *, fd, preview=None):
