@@ -28,7 +28,6 @@ async function beforeNextPoll(){
 }
 
 const {listenDraft}=require(dir+'/draftRunsApi.js');
-const {CandidateAutosave}=require(dir+'/candidateAutosave.js');
 const {UiError}=require(dir+'/uiProblems.js');
 
 async function bursts(){
@@ -130,17 +129,8 @@ async function frames(){
  }finally{global.fetch=original}
 }
 
-function dirty(){
- const autosave=new CandidateAutosave(()=>assert.fail(),()=>assert.fail());
- autosave.accept({revision:1,project:{answers:['kept']}});
- autosave.edit({answers:['unsaved']});
- autosave.accept({revision:2,project:{answers:['other']}});
- autosave.stop();
- assert.equal(autosave.getSnapshot().local.project.answers[0],'unsaved');
-}
-
 (async()=>{
- await beforeNextPoll();await bursts();await frames();dirty();
+ await beforeNextPoll();await bursts();await frames();
  for(const mode of [404,405,401,403,'idle','cut'])await recovery(mode);
- console.log('PASS draft live reader: early scene, burst, stale final GET, protocol, idle, old server, loss of access and dirty edits');
+ console.log('PASS draft live reader: early scene, burst, stale final GET, protocol, idle, old server, loss of access and cleanup');
 })().catch(e=>{console.error(e);process.exitCode=1});

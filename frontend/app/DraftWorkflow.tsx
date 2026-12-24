@@ -18,11 +18,13 @@ export function DraftWorkflow({run,candidate,onRead,reveals=[],actions,reading=f
  const completed=run.status==='ready'&&run.adopted_revision===null;
  const {canAdopt,canRead}=runCapabilities(run,candidate);
  const ready=completed&&canAdopt;
+ const pending=run.continue_block_reason==='pending_scene';
  const goCurrent=useCallback((focus=true)=>{
-  const target=[...list.current?.querySelectorAll<HTMLElement>('[data-workflow-id]')??[]].find(el=>el.dataset.workflowId===current?.id);
+  const target=pending?list.current?.closest('#draft-run')?.querySelector<HTMLElement>('.pending-scene .pending-verdict,.pending-scene>button')
+   :[...list.current?.querySelectorAll<HTMLElement>('[data-workflow-id]')??[]].find(el=>el.dataset.workflowId===current?.id);
   const details=target?.closest('details');if(details)details.open=true;
   if(target?.getClientRects().length){revealSceneInViewport(target,'center');if(focus)target.focus({preventScroll:true});}
- },[current?.id]);
+ },[current?.id,pending]);
  useEffect(()=>{if(reading)onFollowingChange(false)},[reading,onFollowingChange]);
  useEffect(()=>{
   if(!following||reading||current?.status!=='running')return;
@@ -64,7 +66,7 @@ export function DraftWorkflow({run,candidate,onRead,reveals=[],actions,reading=f
     {ready&&run.review_error&&<small>{runText("Góp ý chưa hoàn tất; bạn vẫn có thể đọc bản nháp đã lưu.")}</small>}
    </div>
    {current&&<button type="button" className="secondary" onClick={()=>goCurrent()}>
-    {current.status==='needs_input'?runText("Đến phần cần làm rõ"):runText("Đến bước đang chạy")}
+    {pending?(language==='en'?'Go to pending scene':'Đến cảnh chờ'):current.status==='needs_input'?runText("Đến phần cần làm rõ"):runText("Đến bước đang chạy")}
    </button>}
    {canRead&&<button type="button" data-read-opener="summary" onClick={e=>read('script',e.currentTarget)}>{runText("Đọc nháp")}</button>}
   </div>

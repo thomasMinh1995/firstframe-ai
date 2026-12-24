@@ -30,7 +30,7 @@ async function check(browser,width,old=false){
     audit.parallel=Math.max(audit.parallel,++audit.pending);
     try{
      const res=await native(url,init);
-     if((await res.clone().json()).project.screenplay_reviews.length===2)
+     if(!window.releaseFinal&&(await res.clone().json()).project.screenplay_reviews.length===2)
       await new Promise(resolve=>{window.releaseFinal=resolve});
      return res;
     }finally{audit.pending--}
@@ -92,11 +92,16 @@ async function check(browser,width,old=false){
   assert.equal(await ready.count(),0);await release('review');
   await page.waitForFunction(()=>!!window.releaseFinal);await frames();
   assert.equal(await ready.count(),0);
+  const inspect=panel.getByRole('button',{name:/^(Kiểm tra tiến độ|Check progress)$/});
+  const checked=page.waitForResponse(r=>/\/draft-runs\/[^/]+$/.test(r.url())&&r.request().method()==='GET');
+  await inspect.press('Enter');await checked;await frames();
   assert.equal(await page.evaluate(()=>window.__ffStreamMetrics[0].total),null);
   await page.evaluate(()=>window.releaseFinal());await ready.first().waitFor();
   await page.waitForFunction(()=>window.__ffStreamMetrics[0].outcome==='success');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await page.waitForFunction(el=>!el.disabled,await inspect.elementHandle());
   const audit=await page.evaluate(()=>window.audit);
+  assert.equal(audit.pending,0);
   assert.equal(audit.opened,!old&&width===1280?2:1);
   assert.equal(audit.peak,old?0:1);assert.equal(audit.active,0);
   assert.equal(audit.parallel,1);assert.equal(audit.posts,1);

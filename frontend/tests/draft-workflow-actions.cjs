@@ -49,3 +49,7 @@ try {
 } catch (error) {
  assert.equal(error.problem?.code,'candidate_changed');
 }
+
+const pending={...run,status:'partial',continue_block_reason:'pending_scene',can_continue:false};
+for(const key of ['canEdit','canContinue','canAdopt'])assert.equal(runCapabilities(pending,candidate)[key],false,key);
+assert.equal(runCapabilities(pending,candidate).canRead,true);
