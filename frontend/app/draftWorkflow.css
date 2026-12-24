@@ -83,3 +83,22 @@
 .draft-candidate-reader-header{position:sticky;top:76px;z-index:5;background:var(--panel);padding:8px 0 12px}
 
 .draft-reader-picker{display:block;max-width:560px;margin:12px 0;font-size:13px;font-weight:600;color:var(--muted)}.draft-reader-picker select{display:block;box-sizing:border-box;width:100%;min-height:44px;padding:10px 12px;margin-top:6px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--foreground);font:inherit;font-weight:400}.draft-candidate-reader-header .draft-run-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:560px}.draft-candidate-reader-header .draft-run-actions button{min-width:0;min-height:44px;width:100%;margin:0;white-space:normal;line-height:1.4}
+
+.pending-scene{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);margin:16px 0;overflow-wrap:anywhere}
+.pending-scene:has(h3){background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.pending-scene h3,.draft-run-panel .pending-scene p{margin:0}
+.pending-scene [tabindex],.pending-scene textarea{scroll-margin-top:110px}
+.pending-scene .pending-verdict{line-height:1.55}
+.pending-scene .pending-source{padding:10px 12px;background:var(--soft);border-left:3px solid var(--accent)}
+.pending-source blockquote{margin:4px 0 0;white-space:pre-wrap;line-height:1.5}
+.pending-scene label{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;font-size:14px}
+.pending-scene textarea{width:100%;min-width:0;field-sizing:content;min-height:4rem;max-height:20rem;line-height:1.5;font-size:16px;font-weight:400;resize:vertical}
+.pending-scene .pending-highlight{color:var(--accent-strong)}
+.pending-highlight textarea{border-color:var(--accent)}
+.pending-scene .draft-run-actions{margin:0;gap:8px;align-items:stretch;flex-wrap:wrap}
+.pending-scene button{min-height:44px;min-width:0;max-width:100%;white-space:normal}
+.pending-scene>button{justify-self:start}
+@media(max-width:600px){
+ .pending-scene:has(h3){padding:12px}
+ .pending-scene .draft-run-actions button{flex:1 1 100%}
+}

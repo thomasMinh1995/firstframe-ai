@@ -37,7 +37,7 @@ export function draftRunActionLabel(run:DraftRun|null,language:UiLanguage="vi"):
 export async function startOrOpenDraftRun(projectId:string,body:{revision:number;request_id:string;revision_instructions?:string}):Promise<DraftRun>{
  const existing=blockingDraftRun(await listRuns(projectId));
  if(existing)return existing;
- try{return await runRequest(runPath(projectId),'POST',body)}catch(error){
+ try{return await runRequest(runPath(projectId),'POST',{...body,review_scenes:true})}catch(error){
   if(!(error instanceof ProjectRequestError)||error.status!==409)throw error;
   const detail=error.detail;
   if(detail&&typeof detail==='object'&&'code' in detail&&detail.code==='active_draft_run'&&'run' in detail
@@ -57,3 +57,28 @@ export const statusLabels={
  failed:'Chưa hoàn tất',interrupted:'Gián đoạn',cancelled:'Đã hủy',
 } as const satisfies Record<DraftRun['status'],string>;
 export const stepLabels={prepare:'Giữ nguồn ý tưởng',clarify:'Đọc ý tưởng',plan:'Tạo story plan',plan_review:'Đối chiếu story plan',outline:'Tạo dàn cảnh',write:'Viết nội dung cảnh',review:'Chuẩn bị góp ý',done:'Hoàn tất'} as const;
+
+export type PendingSceneData={
+ project_id:string;run_id:string;candidate_revision:number;step:'outline'|'write';number:number;
+ block:number|null;action_numbers:number[];actions:string[];requirement:string;reason:string;
+ verdict:'UNCERTAIN'|'FAIL'|'PASS';stale:boolean;enabled:boolean;
+};
+const pendingPath=(run:DraftRun)=>runPath(run.project_id,run.id)+'/pending-scene';
+export async function readPending(run:DraftRun):Promise<PendingSceneData>{
+ const p=await request(pendingPath(run)) as PendingSceneData;
+ if(!p||p.project_id!==run.project_id||p.run_id!==run.id||p.candidate_revision!==run.candidate_revision||
+   (p.step!=='outline'&&p.step!=='write')||p.step!==run.step||!Number.isInteger(p.number)||p.number<1||
+   typeof p.enabled!=='boolean'||typeof p.stale!=='boolean'||typeof p.reason!=='string'||typeof p.requirement!=='string'||
+   !['PASS','FAIL','UNCERTAIN'].includes(p.verdict)||!Array.isArray(p.actions)||!p.actions.length||
+   p.actions.some(t=>typeof t!=='string')||!Array.isArray(p.action_numbers)||p.action_numbers.length!==p.actions.length||
+   p.action_numbers.some((n,i,a)=>!Number.isInteger(n)||n<=(a[i-1]??0))||
+   (p.block!==null&&!p.action_numbers.includes(p.block)))throw Error('Invalid pending scene');
+ return p;
+}
+export type SceneDecision={action:'check';actions:string[]}|{action:'use'|'discard'};
+export async function decideScene(run:DraftRun,decision:SceneDecision){
+ const next=await runRequest(pendingPath(run),'POST',{...decision,candidate_revision:run.candidate_revision});
+ if(next.project_id!==run.project_id||next.id!==run.id||next.candidate_revision!==run.candidate_revision+1||
+   (next.continue_block_reason==='pending_scene')!==(decision.action==='check'))throw Error('Unexpected decision');
+ return next;
+}

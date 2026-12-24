@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {blockingDraftRun,draftRunActionLabel,startOrOpenDraftRun}=require(process.argv[2]+'/draftRunsApi.js');
+const {blockingDraftRun,draftRunActionLabel,startOrOpenDraftRun,readPending,decideScene}=require(process.argv[2]+'/draftRunsApi.js');
 const {ProjectRequestError}=require(process.argv[2]+'/projectsApi.js');
 const run={id:'existing',project_id:'p',source_revision:1,status:'running',step:'write',sending:true,
  cancel_requested:false,candidate_revision:3,completed_scenes:1,total_scenes:3,error:null,review_error:null,adopted_revision:null};
@@ -27,6 +27,20 @@ async function scenario(responses,check){
  try{await check(calls);assert.equal(responses.length,0)}finally{global.fetch=original}
 }
 (async()=>{
+ const held={...run,status:'partial',continue_block_reason:'pending_scene'};
+ const view={project_id:'p',run_id:run.id,candidate_revision:3,step:'write',number:2,block:3,action_numbers:[1,3],
+   actions:['Ba bước vào.','Hai tiếng tách.'],requirement:'Ba bấm vé.',reason:'indirect_action',verdict:'UNCERTAIN',stale:false,enabled:true};
+ await scenario([{body:view},{body:{...held,candidate_revision:4}}],async calls=>{
+  assert.deepEqual(await readPending(held),view);
+  const command={action:'check',actions:view.actions};
+  await decideScene(held,command);
+  assert.deepEqual(JSON.parse(calls[1].body),{...command,candidate_revision:3});
+  assert.ok(calls.every(c=>c.url.endsWith('/p/draft-runs/existing/pending-scene')));
+ });
+ for(const diff of [{project_id:'x'},{run_id:'x'},{candidate_revision:4},{block:2},{action_numbers:[3,1]},{actions:[{}]},{verdict:'pass'},{stale:null}]){
+  await scenario([{body:{...view,...diff}}],()=>assert.rejects(readPending(held)));
+ }
+ await scenario([{body:held}],()=>assert.rejects(decideScene(held,{action:'use'})));
  await scenario([{body:[run]}],async calls=>{
   assert.deepEqual(await startOrOpenDraftRun('p',body),run);
   assert.deepEqual(calls.map(c=>c.method),['GET'],'existing work opens without POST');
@@ -34,7 +48,7 @@ async function scenario(responses,check){
  await scenario([{body:[]},{body:run}],async calls=>{
   await startOrOpenDraftRun('p',body);
   assert.deepEqual(calls.map(c=>c.method),['GET','POST']);
-  assert.deepEqual(JSON.parse(calls[1].body),body,'keep the original idempotency key');
+  assert.deepEqual(JSON.parse(calls[1].body),{...body,review_scenes:true},'keep the original idempotency key');
  });
  await scenario([{body:[]},{status:409,body:{detail:{code:'active_draft_run',message:'Mở lượt đã có',run}}}],async calls=>{
   assert.deepEqual(await startOrOpenDraftRun('p',body),run);
