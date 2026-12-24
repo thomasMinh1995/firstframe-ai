@@ -87,3 +87,20 @@ def test_no_rule_is_distinct_from_allow_and_runtime_error(source):
         assert rows["not_applicable"]["count"] == 21
         assert rows["false_blocks"]["total"] == 1
     assert result["errors"]
+
+
+def test_semantic_matrix_preserves_the_original_reference(source):
+    data, base = source
+    result = bench.compare(verdicts=True)
+    assert not result["errors"]
+    for layer in data["layers"]:
+        matrix = result["verdicts"]["results"][layer + "/development"]
+        assert matrix["uncertain"]["total"] == 24
+        assert matrix["pass_to_uncertain"] == bench.ratio(0, 8)
+        assert matrix["fail_to_uncertain"] == bench.ratio(0, 8)
+        assert "D03-3" in matrix["cells"]["UNCERTAIN"]["UNCERTAIN"]["ids"]
+        assert "D03-3" in result["baseline"][layer + "/development"]["cells"]["UNCERTAIN"]["BLOCK"]["ids"]
+    observed = bench.observe(data, lambda s, _: s.label)
+    observed["outline"]["D03-2"] = "UNCERTAIN"
+    invalid = bench.report(data, observed, base, columns=bench.EXPECTED)
+    assert len(invalid["errors"]) == 1 and "D03-2" in invalid["errors"][0]

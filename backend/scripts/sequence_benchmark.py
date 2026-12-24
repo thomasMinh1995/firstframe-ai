@@ -54,14 +54,15 @@ def inputs(sample):
     return context, scenes
 
 
-def evaluate(sample, layer):
+def evaluate(sample, layer, *, semantic=False):
+    decisions = [] if semantic else None
     context, scenes = inputs(sample)
     if not author_order(scene_requirements(context, prose_only=True)):
         return "NOT_APPLICABLE"
     n = sample.number
     if layer == "outline":
         scenes[n - 1].action = " ".join(sample.blocks)
-        problem = outline_cut_problem(context, scenes, target=n)
+        problem = outline_cut_problem(context, scenes, target=n, decisions=decisions)
     elif layer == "writer":
         outline = SimpleNamespace(source=SimpleNamespace(context=context), scenes=scenes)
         target = SimpleNamespace(source_scene_id=scenes[n - 1].id)
@@ -69,11 +70,18 @@ def evaluate(sample, layer):
             dict(kind="action", speaker="", text=line) for line in sample.blocks
         ])).scene
         try:
-            problem = _scene_order_error(SimpleNamespace(source_outline=outline), target, scene)
-        except SequenceViolation:
-            return "BLOCK"
+            problem = _scene_order_error(SimpleNamespace(source_outline=outline), target, scene, decisions=decisions)
+        except SequenceViolation as error:
+            problem = str(error)
     else:
         raise ValueError(layer)
+    if semantic:
+        if not decisions:
+            return "NOT_APPLICABLE"
+        decision, = decisions
+        if bool(problem) != (decision.verdict != "PASS"):
+            raise ValueError("Independent blocker or inconsistent sequence adapter")
+        return decision.verdict
     return "BLOCK" if problem else "ALLOW"
 
 
@@ -94,12 +102,12 @@ def ratio(count, total):
     return dict(count=count, total=total, rate=count / total if total else "N/A")
 
 
-def matrix(cases, rows):
+def matrix(cases, rows, columns=BINARY):
     cells = {}
     for label in EXPECTED:
         group = [s.key for s in cases if s.label == label]
         cells[label] = {}
-        for outcome in BINARY:
+        for outcome in columns:
             ids = [k for k in group if rows.get(k) == outcome]
             cells[label][outcome] = dict(count=len(ids), ids=ids)
 
@@ -109,13 +117,20 @@ def matrix(cases, rows):
 
     technical = [s.key for s in cases if str(rows.get(s.key)).startswith("ERROR:")]
     skipped = [s.key for s in cases if rows.get(s.key) == "NOT_APPLICABLE"]
-    return dict(cells=cells, technical=dict(count=len(technical), ids=technical),
-                not_applicable=dict(count=len(skipped), ids=skipped),
-                false_blocks=measure("PASS", "BLOCK"), false_accepts=measure("FAIL", "ALLOW"),
-                ambiguous_accepted=measure("UNCERTAIN", "ALLOW"), uncertain="N/A")
+    passed, blocked = columns[:2]
+    result = dict(cells=cells, technical=dict(count=len(technical), ids=technical),
+                  not_applicable=dict(count=len(skipped), ids=skipped),
+                  false_blocks=measure("PASS", blocked), false_accepts=measure("FAIL", passed),
+                  ambiguous_accepted=measure("UNCERTAIN", passed), uncertain="N/A")
+    if columns == EXPECTED:
+        total = sum(cell["count"] for row in cells.values() for cell in row.values())
+        result.update(pass_to_uncertain=measure("PASS", "UNCERTAIN"),
+                      fail_to_uncertain=measure("FAIL", "UNCERTAIN"),
+                      uncertain=ratio(sum(row["UNCERTAIN"]["count"] for row in cells.values()), total))
+    return result
 
 
-def report(data, observed, reference):
+def report(data, observed, reference, *, columns=BINARY):
     cases = list(samples(data))
     results, changed, errors = {}, [], []
     keys = {s.key for s in cases}
@@ -131,37 +146,42 @@ def report(data, observed, reference):
         for sample in cases:
             key = sample.key
             old, new = before.get(key), rows.get(key)
-            if sample.label not in EXPECTED or old not in BINARY or new not in BINARY:
+            if sample.label not in EXPECTED or old not in BINARY or new not in columns:
                 errors.append(f"{layer}/{key}: invalid or missing observation {old} -> {new}")
                 continue
-            if new != old:
+            if new != columns[BINARY.index(old)]:
                 changed.append(dict(layer=layer, split=sample.split, id=key, expected=sample.label,
                                     before=old, after=new))
-            if (sample.label != "PASS" and new == "ALLOW") or (
-                sample.label == "PASS" and old == "ALLOW" and new != "ALLOW"
-            ):
+            if (sample.label != "PASS" and new == columns[0]
+                    or sample.label == "FAIL" and new != columns[1]
+                    or sample.label == "PASS" and old == "ALLOW" and new != columns[0]):
                 errors.append(f"{layer}/{key}: regression {new} for {sample.label}")
         for split in sorted({s.split for s in cases}):
             group = [s for s in cases if s.split == split]
-            results[f"{layer}/{split}"] = matrix(group, rows)
+            results[f"{layer}/{split}"] = matrix(group, rows, columns)
     return dict(results=results, changed=changed, errors=errors)
 
 
-def compare():
+def compare(*, verdicts=False):
     raw = CORPUS.read_bytes()
     data, baseline = json.loads(raw), json.loads(BASELINE.read_bytes())
     if baseline["version"] != data["version"] or baseline["corpus_sha256"] != sha256(raw).hexdigest():
         raise ValueError("Corpus changed. Review the labels and replay the frozen revision separately.")
     reference = baseline["results"]
-    return dict(source=baseline["source"], baseline=report(data, reference, reference)["results"],
-                **report(data, observe(data), reference))
+    result = dict(source=baseline["source"], baseline=report(data, reference, reference)["results"],
+                  **report(data, observe(data), reference))
+    if verdicts:
+        observed = observe(data, lambda s, layer: evaluate(s, layer, semantic=True))
+        result["verdicts"] = report(data, observed, reference, columns=EXPECTED)
+        result["errors"].extend(result["verdicts"]["errors"])
+    return result
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compare-baseline", action="store_true", required=True)
-    parser.parse_args(argv)
-    result = compare()
+    parser.add_argument("--verdicts", action="store_true", help="Also compare three-way decisions")
+    result = compare(verdicts=parser.parse_args(argv).verdicts)
     print(json.dumps(result, indent=2, sort_keys=True))
     return int(bool(result["errors"]))
 

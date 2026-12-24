@@ -437,7 +437,7 @@ def hand_stop_problem(actions, stop, cue, scene, texts):
     return pull_count(actions, actor) != 2
 
 
-def outline_cut_problem(context, scenes, *, target=None, transitions=None):
+def outline_cut_problem(context, scenes, *, target=None, transitions=None, decisions=None):
     low, high = scene_count_bounds(context)
     from app.application.scene_timing import last_timed_scene
     requirements = scene_requirements(context)
@@ -449,7 +449,7 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None):
     if scenes and target in (None, 1) and (problem := opening_problem(context, requirements, scenes[0])):
         return problem
     if issue := outline_sequence_problem(requirements, author_texts(context), scenes,
-                                         target=target, transitions=transitions):
+                                         target=target, transitions=transitions, decisions=decisions):
         return issue
     texts = [unicodedata.normalize("NFC", text) for text in author_texts(context)]
     quotes = closing_quotes(context)
