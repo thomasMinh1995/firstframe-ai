@@ -174,6 +174,27 @@ After generation completes, the UI shows:
 - Story Plan card;
 - Evaluation card with score indicators.
 
+### Pending scene review in automatic drafts
+
+New Workspace runs send `review_scenes: true`. When the evidence for an ordered action
+is ambiguous, the run pauses during outlining or scene writing. The author can open
+**Review pending scene** to compare the action text with the original requirement.
+**Check and save** stores the text privately and rechecks it without a model call.
+Only a passing version offers **Use in draft**. Continuing the run, accepting the
+draft into the workspace and selecting a version for PDF each require a separate action.
+
+**Keep for later** closes the saved review. Escape returns focus to the opener.
+Save changes before leaving. If a different tab saved first, copy any unsaved text
+before reopening. A change to the source makes the old review read-only.
+**Discard pending scene** keeps earlier work and prevents this run from continuing.
+
+To pause rollout, set `FIRSTFRAME_PENDING_SCENES=false` on the backend. Existing reviews
+remain readable, checking and applying are blocked, and new runs follow the legacy
+path. Restore the default to allow review again. Keep the stored runs and decision receipts.
+The mobile suite covers both steps. For the bilingual matrix, use the same local fixture
+and ports with `NEXT_PUBLIC_ENABLE_UI_LANGUAGE=true` at build and runtime, then run
+`node tests/pending-scene.browser.cjs` from `frontend`.
+
 ## Why Harness Owns Workflow
 
 Reasoning, planning, and evaluation are shared creative workflow concerns. They should not be duplicated inside each domain or controller.
