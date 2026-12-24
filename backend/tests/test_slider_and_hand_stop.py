@@ -73,10 +73,8 @@ def test_the_person_after_a_mechanical_pause_owns_the_cut(who):
 
 
 @pytest.mark.parametrize("stop", [
-    "Lan dừng tay, rồi Lan dừng tay.",
-    "Con trượt dừng lại, ông Quân dừng tay.",
-    "Con trượt dừng lại, ông Hải dừng tay.",
-    "Lan dừng tay, con trượt dừng lại rồi Lan kéo tiếp.",
+    "Lan dừng tay, rồi Lan dừng tay.", "Con trượt dừng lại, ông Quân dừng tay.",
+    "Con trượt dừng lại, ông Hải dừng tay.", "Lan dừng tay, con trượt dừng lại rồi Lan kéo tiếp.",
 ])
 def test_a_different_person_or_second_cut_in_the_same_sentence_is_not_ok(stop):
     assert check(f"{FIRST} {SECOND} {stop}")

@@ -13,7 +13,6 @@ from app.application.scene_suggestions import repair_action_cuts
 from test_performed_action_handoff import CUT, FINAL, HERE, PAIR, TRIAL, WHO
 from test_staging_scene_evidence import scene, source
 
-
 PUT = "đặt máy đã mở trình ghi âm xuống bàn, chưa bắt đầu thu"
 STOP = "Lan " + PUT
 BEND = "Lan cúi người xuống và " + PUT
@@ -47,7 +46,6 @@ def test_still_require_one_exact_action_and_state_as_the_ending(line):
 def test_the_placement_cannot_be_repeated_in_another_scene_or_invent_the_subject():
     assert action_cut_problems([scene(STOP), scene(BEND)], LOCK, 1)
     assert action_cut_problems([scene(BEND, "Ông Hải")], LOCK, 1)
-
 
 BLOCK = "Cành cây chắn tầm nhìn."
 
@@ -115,3 +113,18 @@ def test_area_before_surface_still_needs_one_contact_at_the_cut(project_client, 
 ])
 def test_no_early_contact_for_a_different_surface_area_or_object(line):
     assert not contact_placement(line, "cái cốc vừa chạm mặt kệ phía sáng")
+
+
+@pytest.mark.parametrize("action", ["Bà Ngọc dịch chiếc hộp", "Bà Ngọc di chuyển hộp sang phải"])
+def test_movement_before_the_stop_in_one_sentence(action):
+    row = scene(f"{HERE} {action} rồi {FINAL.lower()}", WHO)
+    assert not outline_cut_problem(source(HERE, CUT), [row])
+    assert outline_cut_problem(source(TRIAL, CUT), [row])
+    row.action = f"{HERE} {BLOCK} {action} rồi {FINAL.lower()}"
+    assert "trước trở ngại" in (outline_cut_problem(source(TRIAL, CUT), [row]) or "")
+
+
+@pytest.mark.parametrize("start", ["Thảo dịch hộp", "Bà Ngọc định dịch hộp", "Bà Ngọc dịch nắp hộp",
+                                   "Bà Ngọc dừng dịch hộp", "Bà Ngọc nói: “Bà Ngọc dịch hộp”"])
+def test_same_sentence_still_needs_performed_movement(start):
+    assert outline_cut_problem(source(HERE, CUT), [scene(f"{HERE} {start} rồi {FINAL.lower()}", WHO)])

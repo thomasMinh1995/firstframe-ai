@@ -338,6 +338,16 @@ def movement(verb, noun):
 OBSTRUCTION = r"(?:chắn|chặn|che|vướng|cản|phủ|đổ bóng)"
 
 
+def motion_steps(lines):
+    if lines:
+        pair = re.split(r" (?:rồi|sau đó) ", normalized(lines[-1]), maxsplit=1)
+        if len(pair) == 2 and (cut := STOP.match("kết khi " + pair[1])):
+            actor, noun = cut.groups()
+            if next(events(pair[0], movement("dịch", noun), actor), None):
+                return [*lines[:-1], pair[0] + ".", pair[1]]
+    return lines
+
+
 def initial_movement(scene, lines, actor, noun):
     move = movement("dịch", noun)
     title, _, name = actor.partition(" ")
@@ -697,8 +707,9 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
                         return issue
             if target in (None, number) and (stop := STOP.search(rule)):
                 actor, noun = stop.groups()
-                setup = " ".join(lines[:-1])
-                moved = initial_movement(scene, lines[:-1], actor, noun)
+                before = motion_steps(lines)[:-1]
+                setup = " ".join(before)
+                moved = initial_movement(scene, before, actor, noun)
                 if moved is None:
                     return finding(f"Thiếu chuyển động của {noun} trước khi dừng.")
                 if any(attempted_movement(s, stop) for s in requirements[str(number)]):

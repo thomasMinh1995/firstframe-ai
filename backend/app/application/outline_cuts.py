@@ -10,6 +10,7 @@ from app.application.opening_activity import opening_activity, opening_problem
 from app.application.prop_location import persistent_locations
 from app.application.review_opposition import contains, normalized
 from app.application.scene_evidence import (
+    motion_steps,
     HAND_USE, STOP, attempted_movement, author_observation, dependency_problem, opening_request, pull_count,
     pushes_instead, repeated_entry, shared_pull, solo_to_joint, zipper_pull_problem,
 )
@@ -373,7 +374,7 @@ def action_cut_problems(scenes, cuts, target):
     if not cuts:
         return []
     problems = []
-    actions_by_scene = [[normalized(action).rstrip(".!? ") for action in sentences(scene.action)] for scene in scenes]
+    actions_by_scene = [[normalized(action).rstrip(".!? ") for action in motion_steps(sentences(scene.action))] for scene in scenes]
     expected = [set(map(normalized, scene_action_cuts(cuts, index, len(scenes)))) for index in range(1, len(scenes) + 1)]
     for index, actions in enumerate(actions_by_scene, 1):
         if target is not None and target != index:
