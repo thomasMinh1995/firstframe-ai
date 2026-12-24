@@ -597,8 +597,9 @@ def listening_problem(match, scenes, index, finding, target, transitions, requir
     # Reaching toward someone is not a handoff until they take the same device.
     owner = rf"(?: (?:run run|gầy(?: guộc)?|chai sạn|nhăn nheo))? của {re.escape(actor)}"
     hands = rf"ra phía trước và trao nó vào (?:đôi|hai) (?:bàn )?tay{owner}"
+    waiting = rf"cho {recipient} đang (?:ngồi|đứng)(?: (?:chờ|đợi))?(?: sẵn)?"
     reach = (rf"(?:{picked}(?:(?:rồi|và) )?đưa|(?:đưa|giơ) {item}) "
-             rf"(?:về phía (?:{recipient}|trước)|{hands})(?=[.]|$)")
+             rf"(?:về phía (?:{recipient}|trước)|{hands}|{waiting})(?=[.]|$)")
     offered = performed_by(scene, giver, reach)
     if len(offered) == 1:
         take = r"(?:(?:đưa tay (?:ra )?)?nhận (?:lấy )?|cầm lấy )"

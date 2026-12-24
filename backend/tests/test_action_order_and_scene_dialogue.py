@@ -27,6 +27,7 @@ REACH = "Lan cầm máy nghe nhạc lên từ mặt bàn gỗ và đưa về ph�
 ACCEPT = "Bà Hà nhận lấy máy nghe nhạc từ tay Lan với đôi bàn tay lạnh."
 HANDOFF = "Lan cầm máy nghe nhạc từ trên bàn lên và đưa máy nghe nhạc về phía bà Hà."
 TAKEN = "Bà Hà cầm lấy chiếc máy nghe nhạc từ tay Lan."
+WAITING = "Lan đưa máy nghe nhạc cho bà Hà đang ngồi chờ sẵn."
 TAP = "Bà Hà chạm ngón tay vào màn hình máy nghe nhạc để phát lại."
 OFFER = "Lan nhìn bà Tâm và nói, Mẹ nhấc cùng con nhé."
 
@@ -43,8 +44,9 @@ def playback(action, first="Lan ngồi.", cast="Lan, Bà Hà", **kwargs):
 @pytest.mark.parametrize("give", [
     GIVE, "Lan cầm máy nghe nhạc lên và đưa máy nghe nhạc cho mẹ.", f"{REACH} {ACCEPT}", f"{HANDS} {RECEIPT}", f"{OFFER_DEVICE} {RECEIPT}",
     "Lan cầm chiếc máy nghe nhạc từ trên bàn lên và đưa cho bà Hà.",
-    f"{HANDOFF} {TAKEN}", f"{HANDOFF} {RECEIPT}", f"{REACH} {TAKEN}",
+    *[f"{offer} {take}" for offer in (HANDOFF, REACH, WAITING) for take in (TAKEN, RECEIPT)],
     f"{OFFER_DEVICE} Bà Hà nhận máy nghe nhạc bằng cả hai tay.",
+    f"{WAITING} Bà Hà cầm lấy chiếc máy nghe nhạc bằng đôi bàn tay lạnh và nhìn xuống.",
     "Lan giơ máy nghe nhạc về phía trước. Bà Hà đưa tay ra nhận lấy chiếc máy nghe nhạc.",
 ])
 def test_listener_may_use_a_finger_after_receiving_the_device(give, press):
@@ -58,12 +60,13 @@ def test_listener_may_use_a_finger_after_receiving_the_device(give, press):
     GIVE + " Ngón cái của Lan nhấn nút phát.", GIVE + " Ngón cái của bà Hà chưa nhấn nút phát.",
     "Lan giơ máy nghe nhạc về phía trước. " + PRESS, "Lan giơ hộp về phía trước. " + RECEIPT + " " + PRESS,
     f"{HANDOFF} {PRESS}", f"{HANDOFF} {TAKEN} Lan nhấn nút phát.", f"{HANDOFF} {PRESS} {TAKEN}",
-    f"{REACH} Bà Hà cầm lấy hộp từ tay Lan. {PRESS}", f"{REACH} Bà Hà cầm lấy máy nghe nhạc từ tay An. {PRESS}",
-    f"{REACH} Bà Hà chưa cầm lấy máy nghe nhạc. {PRESS}", f"{REACH} Bà Mai cầm lấy máy nghe nhạc. {PRESS}",
-    f"{REACH} {PRESS}", f"{REACH} Bà Hồng nhận lấy máy nghe nhạc. {PRESS}", f"{REACH} Bà Hà nhận lấy hộp. {PRESS}",
-    f"{OFFER_DEVICE} {PRESS}", f"{OFFER_DEVICE} {PRESS} {RECEIPT}", f"{RECEIPT} {OFFER_DEVICE} {PRESS}",
-    f"{OFFER_DEVICE} Bà Hà nhận hộp. {PRESS}", f"{OFFER_DEVICE} Bà Hồng nhận máy nghe nhạc. {PRESS}",
-    f"{OFFER_DEVICE} Bà Hà chưa nhận máy nghe nhạc. {PRESS}", f"{OFFER_DEVICE} {RECEIPT} Lan bấm nút phát.",
+    *[f"{offer} {action}" for offer in (REACH, OFFER_DEVICE, WAITING) for action in (
+        PRESS, f"{PRESS} {RECEIPT}", f"{RECEIPT} Lan bấm nút phát.", f"Bà Hà nhận hộp. {PRESS}",
+        f"Bà Hà cầm lấy hộp từ tay Lan. {PRESS}", f"Bà Hà cầm lấy máy nghe nhạc từ tay An. {PRESS}",
+        f"Bà Hà chưa cầm lấy máy nghe nhạc. {PRESS}", f"Bà Mai cầm lấy máy nghe nhạc. {PRESS}",
+        f"Bà Hồng nhận lấy máy nghe nhạc. {PRESS}", f"Bà Hà nhận lấy hộp. {PRESS}",
+        f"Bà Hà chưa nhận máy nghe nhạc. {PRESS}", f"Bà Hồng nhận máy nghe nhạc. {PRESS}")],
+    f"{RECEIPT} {OFFER_DEVICE} {PRESS}", f"{WAITING.replace('bà Hà', 'bà Nga')} {RECEIPT} {PRESS}",
     f"Lan cầm hộp đưa về phía bà Hà. {RECEIPT} {PRESS}", f"{OFFER_DEVICE} {RECEIPT} {GIVE} {PRESS}",
     f"{GIVE} {BY_TOUCH} {BY_TOUCH}", f"{GIVE} {BY_TOUCH} {PRESS}", f"{BY_TOUCH} {GIVE} {PRESS}",
     f"{GIVE} {TAP} Bà Hà ngồi.", f"{GIVE} {TAP} {PRESS}", f"{GIVE} {TAP} {TAP}",
@@ -71,8 +74,7 @@ def test_listener_may_use_a_finger_after_receiving_the_device(give, press):
     f"{GIVE} {TAP.replace('máy nghe nhạc', 'máy ảnh')}", f"{GIVE} {TAP.replace('chạm', 'định chạm')}",
     f"{GIVE} {TAP.replace(' để phát lại', '')}", f"{GIVE} {TAP.replace(' để phát lại', ' để chuẩn bị phát lại')}",
     PRESS + " " + GIVE, GIVE + " Lan nhấn nút phát.", GIVE + " Bà Hà định tự bấm nút phát.",
-    GIVE + " Bà Hà cầm máy rồi Lan đỡ tay và bấm nút phát.",
-    GIVE + " Bà Hà mở máy và Lan nhận lại rồi bấm nút phát.",
+    GIVE + " Bà Hà cầm máy rồi Lan đỡ tay và bấm nút phát.", GIVE + " Bà Hà mở máy và Lan nhận lại rồi bấm nút phát.",
     GIVE + " Bà Hồng nhận máy rồi bấm nút phát.", GIVE + " Lan nhấn chọn mục phát lại.",
     GIVE + " Bà Hà tự chọn nghe nhưng nhờ Lan phát bằng cách bấm nút phát.",
     GIVE + " Bà Hà cầm máy và chờ Lan tự bấm nút phát.", GIVE + " Bà Hà nhờ Lan bấm nút phát.",
@@ -122,8 +124,7 @@ SET = "Lan đặt máy đã mở ứng dụng thu âm xuống bàn."
     ("Lan nhìn ông Hải và nhờ ông cho thu tiếng đàn rồi mở ứng dụng thu âm.", True),
     ("Lan nhìn ông Hậu rồi nhờ ông cho thu tiếng đàn. " + OPEN, False),
     ("Lan nhìn ông Hải rồi định nhờ ông cho thu tiếng đàn. " + OPEN, False),
-    ("Lan nhìn ông Hải và nhờ ông cho thu tiếng suối. " + OPEN, False),
-    ("Lan nhìn ông Hải và nhờ ông cho thu hộp đàn. " + OPEN, False),
+    *[(f"Lan nhìn ông Hải và nhờ ông cho thu {wrong}. " + OPEN, False) for wrong in ("tiếng suối", "hộp đàn")],
     ("Lan nhìn ông Hải và nói cô sẽ nhờ ông cho thu tiếng đàn. " + OPEN, False),
     ("Ông Hải nhìn Lan rồi nhờ ông cho thu tiếng đàn. " + OPEN, False),
     ("Cô nhìn ông Hải và mở lời nhờ ông cho thu tiếng đàn. " + OPEN, False),
