@@ -59,7 +59,7 @@ def _with_scene_requirements(request, passages, active=()):
         input_text=json.dumps(data, ensure_ascii=False, separators=(",", ":")))
 
 
-def _scene_order_error(script, target, replacement=None):
+def _scene_order_error(script, target, replacement=None, *, decisions=None):
     """Use the frozen outline, never a newer draft or the text of an AI suggestion."""
     outline = script.source_outline
     context = outline.source.context
@@ -81,7 +81,8 @@ def _scene_order_error(script, target, replacement=None):
             "action": action, "location": replacement.heading or sources[position].location,
         })
     return outline_sequence_problem(requirements, author_texts(context), sources, target=position + 1,
-                                    diagnose=replacement is not None, blocks=replacement.blocks if replacement else ())
+                                    diagnose=replacement is not None, decisions=decisions,
+                                    blocks=replacement.blocks if replacement else ())
 
 
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/screenplay_scene_prompt.md"
