@@ -8,6 +8,7 @@ from uuid import uuid4
 import pytest
 from test_authentication import signed_in  # noqa: F401
 from test_draft_runs import begin, drafting  # noqa: F401
+from test_pending_scene_decisions import DONE, decide, pending
 from test_projects import project_client  # noqa: F401
 
 from app.api.routes import draft_runs as api
@@ -149,6 +150,22 @@ def test_terminal_is_minimal_and_read_only(request, monkeypatch, status):
     assert event == {"type": "draft_state", "sequence": 1, "request_id": rid, "run_id": rid, "status": status,
                      "progress_revision": before["progress_revision"], "candidate_revision": before["candidate_revision"]}
     assert store.get_run(p["id"], rid) == before and counts == [len(x.requests) for x in providers]
+
+
+def test_pending_scene_retry_does_not_republish_or_disclose_text(request, monkeypatch):
+    client, url, calls = pending(request.getfixturevalue("drafting"), monkeypatch)
+    before = client.get(url).json()
+    notifications = []
+    monkeypatch.setattr(api.draft_events, "committed", notifications.append)
+    for _ in range(2):
+        assert decide(client, url, before["candidate_revision"], "check", actions=DONE).is_success
+    assert len(notifications) == 1 and len(calls) == 2
+    meta, event = [json.loads(line) for line in client.get(url + "/events").iter_lines()]
+    assert meta["request_id"] == before["id"]
+    assert event == {"type": "draft_state", "status": "partial", "sequence": 1,
+                     "run_id": before["id"], "request_id": before["id"],
+                     "progress_revision": before["progress_revision"] + 1,
+                     "candidate_revision": before["candidate_revision"] + 1}
 
 
 def test_disabled_and_missing(request, monkeypatch):

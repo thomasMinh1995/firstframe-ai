@@ -163,7 +163,8 @@ class DraftRunStore(ProjectStore):
                     raise SupersededWriter
                 if run["cancel_requested"]:
                     raise InterruptedError("Đã hủy lượt sửa cảnh.")
-            if repair_claim is not None or review_source:
+
+            def verify_source():
                 from app.api.schemas.projects import ProjectResponse
                 raw = c.execute("SELECT data,owner_uid FROM projects WHERE id=?", (project_id,)).fetchone()
                 if raw is None or (run.get("review_scenes") and raw[1] != run.get("review_uid")):
@@ -171,12 +172,19 @@ class DraftRunStore(ProjectStore):
                 project = ProjectResponse.model_validate_json(raw[0])
                 if project.revision != run["source_revision"] or source_key(project) != run["source_content"]:
                     raise ProjectConflict("Nguồn đã đổi, dừng sửa cảnh.")
+
+            if repair_claim is not None or review_source:
+                verify_source()
             previous_status = run["status"]
             revisions = run.get("progress_revision", 0), run["candidate_revision"]
             progress_keys = ("workflow_items", "status", "step", "cancel_requested", "adopted_revision")
             before = json.dumps({k: run.get(k) for k in progress_keys}, sort_keys=True)
-            fn(run)
+            if fn(run) is False and review_source:
+                # Exact retry of an acknowledged decision. Keep the saved timestamp.
+                return run
             if previous_status != "running" and run["status"] == "running":
+                if run.get("review_receipt"):
+                    verify_source()
                 check_capacity(c)
             if "workflow_items" in run:
                 progress.validate_progress(run)
@@ -221,6 +229,7 @@ class DraftRunStore(ProjectStore):
                     raise ProjectConflict
                 return p
             if (p.revision != revision or source_key(p) != run["source_content"]
+                or (run.get("review_receipt") and p.revision != run["source_revision"])
                 or run["candidate_revision"] != candidate_revision or run["status"] not in ("ready", "partial")
                 or run["cancel_requested"] or run.get("pending_scene")):
                 raise ProjectConflict

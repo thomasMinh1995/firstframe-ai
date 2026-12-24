@@ -40,6 +40,23 @@ class WorkflowItem(BaseModel):
     children: list["WorkflowItem"] = Field(default_factory=list, max_length=6)
 
 
+class PendingSceneResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    project_id: str
+    run_id: str
+    candidate_revision: int = Field(ge=0)
+    step: Literal["outline", "write"]
+    number: int = Field(ge=1)
+    block: int | None
+    action_numbers: list[int]
+    reason: str
+    requirement: str
+    verdict: Literal["UNCERTAIN", "FAIL", "PASS"]
+    actions: list[str]
+    stale: bool
+    enabled: bool
+
+
 class DraftRunResponse(BaseModel):
     # Whitelist public fields so future private run metadata cannot leak through GET.
     model_config = ConfigDict(extra="ignore")
@@ -75,6 +92,6 @@ class DraftRunResponse(BaseModel):
     continue_block_reason: Literal[
         "adopted", "cancelled", "not_resumable", "provider_unavailable", "generated_language_mismatch",
         "configuration_changed", "unknown_result", "candidate_edited", "call_limit", "outline_rejected", "pending_turn",
-        "author_intent_conflict", "repair_unchanged", "repair_rejected", "pending_scene",
+        "author_intent_conflict", "repair_unchanged", "repair_rejected", "pending_scene", "pending_discarded",
     ] | None
     continue_block_message: str | None
