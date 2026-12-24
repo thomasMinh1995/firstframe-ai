@@ -47,6 +47,7 @@ from app.application.revision_review import (
     validate_feedback_for_publication,
     validate_scene_count_basis,
     validate_observation_recovery,
+    resolve_secondary_quotes,
 )
 from app.application.workflow_tracing import TracedStoryProvider
 from app.core.artifacts import (
@@ -365,6 +366,7 @@ class LLMPlanningLayer(PlanningLayer):
         *,
         compact_context: bool = False,
         planner_override: bool = False,
+        candidate=None,
         verify_author: bool = False,
     ) -> None:
         self._verify_author = verify_author
@@ -373,6 +375,7 @@ class LLMPlanningLayer(PlanningLayer):
         self._knowledge_loader = knowledge_loader
         self._compact_context = compact_context
         self._planner_override = planner_override
+        self._candidate = candidate
 
     def plan(self, reasoning: ReasoningArtifact, domain: DomainPlugin) -> PlanningArtifact:
         from app.application.author_sequence import PlanActionConflict, author_order, plan_order_problem
@@ -385,7 +388,7 @@ class LLMPlanningLayer(PlanningLayer):
         requirements = scene_requirements(author, prose_only=True) if author and not locked_sections else {}
         order = author_order(requirements)
         duration = _planning_duration(reasoning)
-        short = self._verify_author and moment_plan.choose(
+        short = self._verify_author and not self._candidate and moment_plan.choose(
             reasoning.creator_context, fixed=bool(duration or locked_sections or requirements),
             override=self._planner_override,
         )
@@ -432,6 +435,8 @@ class LLMPlanningLayer(PlanningLayer):
                 "place and action order. An action follows the entry in its scene and precedes the event "
                 "in after. A mention of a tool does not perform an action. Story sections can span scenes."
             )
+        if self._candidate and not self._planner_override:
+            instructions += "\n" + writing_profile.GUIDE
         if duration and locked_sections:
             instructions += SHARED_WORK
         result = request_with_cancellation(
@@ -526,11 +531,15 @@ def card_review_guidance(*, english: bool, trial: bool, gemini: bool) -> str:
                      if gemini else " With no suggestion use not_applicable throughout.")
     if gemini:
         guidance += (
+            "\nCopy draft_quote and card_ids together from the same card for every decision. "
+            "Keep the full -part- suffix. Two fragments of one passage do not establish two scenes."
             "\nCards are evidence anchors. Acts, sections, cards, paragraphs and locations do not count as "
             "scenes. Keep the author's exact count or range separate from the draft. For a count mismatch "
             "cite the actual scene breaks, using headings or changes in time and action. If the visible "
             "excerpt does not establish a conflict, ask for clarification or mark it uncertain."
             if english else
+            "\nVới từng lựa chọn, chép draft_quote cùng card_ids từ chính thẻ chứa câu đó. "
+            "Giữ nguyên hậu tố -part-. Hai thẻ của cùng một đoạn chưa chứng minh có hai cảnh."
             "\nThẻ dùng để dẫn chứng. Không lấy số hồi, phần, thẻ, đoạn hay địa điểm làm số cảnh. "
             "Phân biệt giới hạn của tác giả với diễn biến thực tế. Muốn báo sai số cảnh, hãy dẫn đúng "
             "chỗ chuyển cảnh qua tiêu đề hoặc thay đổi thời gian và hành động. Nếu phần đang thấy "
@@ -556,8 +565,9 @@ class LLMEvaluationLayer(EvaluationLayer):
         provider: StructuredProvider,
         prompt_loader: PromptLoader,
         knowledge_loader: KnowledgeLoader,
-        *, verify_author=False,
+        *, verify_author=False, candidate=None,
     ) -> None:
+        self._candidate = candidate
         self._verify_author = verify_author
         self._provider = provider
         self._prompt_loader = prompt_loader
@@ -583,8 +593,9 @@ class LLMEvaluationLayer(EvaluationLayer):
                 review = _RevisionReviewOutput(reviews=[conflict], passed=False)
                 output = revision_evaluation(review, review_context)
         else:
-            evidence = (story_evidence_checks.collect(review_context)
+            checks = (story_evidence_checks.collect(review_context)
                         if self._verify_author and review_context is not None and not ordered else None)
+            evidence = None if self._candidate else checks
             if ordered:
                 schema = ordered_story_review_schema(review_context)
                 prompt_name = "card_review_compact_vi"
@@ -610,14 +621,16 @@ class LLMEvaluationLayer(EvaluationLayer):
             elif review_context is None:
                 output = _expect_output(raw, _EvaluationOutput)
             elif not ordered and isinstance(raw, _TargetedRevisionReviewOutput):
-                neutral = _observation_only(raw, review_context) if card_source else None
-                review = neutral or raw
+                review = raw
+                if card_source:
+                    review = resolve_secondary_quotes(raw, review_context)
+                    review = _observation_only(review, review_context) or review
                 if self._verify_author and not card_source:
                     review = derive_empty_advice(raw)
                 output = revision_evaluation(review, review_context)
                 validate_feedback_for_publication(review.reviews[0], review.decision_checks, review_context)
-                if evidence is not None:
-                    story_evidence_checks.validate(review, evidence, review_context)
+                if checks is not None:
+                    story_evidence_checks.validate(review, checks, review_context, local_only=bool(self._candidate))
                 if card_source:
                     validate_scene_count_basis(review.reviews[0], review.decision_checks, review_context)
             else:
@@ -856,6 +869,7 @@ def create_story_generation_service(
             knowledge_loader,
             compact_context=compact,
             planner_override="story_planner" in (prompt_overrides or {}),
+            candidate=selected.candidate if selected else None,
             verify_author=bool(selected),
         ),
         # Compact critic trials broke intent/feedback pairing; retain its full prompt and context.
@@ -863,6 +877,7 @@ def create_story_generation_service(
             selected_provider,
             PromptLoader(overrides=prompt_overrides) if compact else prompt_loader,
             knowledge_loader, verify_author=bool(selected),
+            candidate=selected.candidate if selected else None,
         ),
     )
     return StoryGenerationService(harness, selected)

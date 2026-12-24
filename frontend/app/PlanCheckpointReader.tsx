@@ -1,4 +1,5 @@
 "use client";
+import {WritingNotice} from "./WritingNotice";
 
 import { planCopy } from "./planCopy";
 import { useLabels, useUiLanguage } from "./UiLanguage";
@@ -10,7 +11,7 @@ import {problemText} from "./uiProblems";
 export type PlanReading = {
   projectId: string;
   generation: PlanGeneration;
-  status: "pending" | "reviewed" | "failed" | "unknown";
+  status: "pending" | "reviewed" | "failed" | "unknown" | "cancelled";
 };
 
 export function PlanSourceChoices({context}: {context: AuthorContext}) {
@@ -29,15 +30,16 @@ export function PlanSourceChoices({context}: {context: AuthorContext}) {
   </section>;
 }
 
-export function PlanCheckpointReader({reading, onClose, firstProposal = false, onUse, onEditIntent}: {
-  reading: PlanReading; onClose: () => void; firstProposal?: boolean; onUse?: () => void; onEditIntent?: () => void;
+export function PlanCheckpointReader({reading, onClose, stopping = false, firstProposal = false, onUse, onEditIntent}: {
+  reading: PlanReading; stopping?:boolean; onClose: () => void; firstProposal?: boolean; onUse?: () => void; onEditIntent?: () => void;
 }) {
   const planText = useLabels(planCopy);
   const language = useUiLanguage();
   const sectionLabels = sectionNames(language);
   const {generation, status} = reading;
-  const label = status === "pending" ? planText("Đang góp ý") : status === "reviewed" ? planText("Góp ý đã lưu")
-    : status === "failed" && generation.critic_error_code === "unsafe_suggestion" ? problemText({code: generation.critic_error_code}, language)
+  const label = stopping ? (language === "vi" ? "Đang dừng góp ý…" : "Stopping feedback…") : status === "pending" ? planText("Đang góp ý") : status === "reviewed" ? planText("Góp ý đã lưu")
+    : status === "cancelled" ? (language === "vi" ? "Đã dừng góp ý. Khung truyện vẫn được giữ." : "Feedback stopped. Your story plan is saved.")
+    : status === "failed" && (generation.critic_error_code === "unsafe_suggestion" || generation.critic_error_code === "generated_language_mismatch") ? problemText({code: generation.critic_error_code, planReview:true}, language)
     : status === "failed" ? planText("Chưa có góp ý hợp lệ") : planText("Chưa rõ kết quả góp ý");
   return <section className="panel form-stack plan-checkpoint-reader" aria-labelledby="workspace-draft">
     <h2 id="workspace-draft" data-tour={firstProposal ? "draft" : undefined} tabIndex={-1}>{generation.applied_revision === null && !firstProposal ? planText("Đề xuất Story plan đã lưu") : planText("Story plan đã lưu")}</h2>
@@ -47,6 +49,7 @@ export function PlanCheckpointReader({reading, onClose, firstProposal = false, o
     {firstProposal && <><p className="storage-note">{planText("Đề xuất của Firstframe · Chờ bạn chọn")}</p>
       <PlanSourceChoices context={generation.context} />
     </>}
+    <WritingNotice source={generation} stage="planning" />
     <h3>{generation.draft.title}</h3>
     <p id="plan-checkpoint-logline" tabIndex={-1} className="preserve-lines">{generation.draft.logline}</p>
     {generation.draft.sections.map((section, i) => <div key={i}>

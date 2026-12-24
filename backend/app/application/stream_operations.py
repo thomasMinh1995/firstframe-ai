@@ -134,6 +134,19 @@ class StreamOperations:
                 raise self._write_conflict(db, request_id, worker)
             return self._read(db, request_id)
 
+    def preview_state(self, request_id: str, worker: str) -> tuple[int, bool]:
+        """One read-only snapshot. Only Writer's pending, metadata and final saves may advance revision."""
+        with self.store._connect() as db:
+            row = db.execute("""SELECT p.revision, o.source_revision, o.status, o.worker, o.expires
+                                FROM projects p JOIN stream_operations o ON o.project_id=p.id
+                                WHERE p.id=? AND p.owner_uid IS ? AND o.request_id=?""",
+                             (self.project_id, self.owner_uid, request_id)).fetchone()
+        if not row:
+            raise ProjectNotFound
+        revision, source, status, owner, expires = row
+        current = (status == "running" and owner == worker and expires > now() and revision == source + 2)
+        return revision, current or (status == "completed" and revision == source + 3)
+
     def request_cancel(self, request_id: str) -> Operation:
         with self._transaction() as (db, _, _):
             db.execute("""UPDATE stream_operations SET status='cancel_requested'

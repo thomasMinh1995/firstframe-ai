@@ -13,10 +13,10 @@ export function measurement(kind: Kind, now = () => performance.now()) {
   const elapsed = () => now() - row.start;
   return {
     row,
-    event(type: "heartbeat" | "progress" | "checkpoint" | "result") {
+    event(type: "heartbeat" | "progress" | "checkpoint" | "preview" | "result") {
       if (row.outcome || type === "heartbeat") return;
       row.first ??= elapsed();
-      if (type === "checkpoint" || type === "result") row.available ??= elapsed();
+      if (type === "checkpoint" || type === "preview" || type === "result") row.available ??= elapsed();
     },
     stop() { if (!row.outcome) row.stopAt ??= elapsed(); },
     hide() { row.hidden = true; },

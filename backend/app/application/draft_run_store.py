@@ -3,7 +3,7 @@ import json
 from hashlib import sha256
 from datetime import UTC, datetime
 from app.application.project_store import ProjectStore, ProjectConflict, ProjectNotFound
-from app.application import draft_progress as progress
+from app.application import draft_events, draft_progress as progress
 from app.application.language import WritingLanguage, resolve_writing_target
 
 ACTIVE = ("running", "needs_input", "partial", "failed", "interrupted")
@@ -66,8 +66,42 @@ class DraftRunStore(ProjectStore):
             raise ProjectNotFound
         return json.loads(row[0])
 
+    def event_state(self, project_id, run_id, uid):
+        # Authorize in the same SQLite snapshot. Keep candidate and provider data out of the feed.
+        with self.connect() as c:
+            self.setup(c)
+            row = c.execute("""
+                SELECT json_extract(r.data, '$.source_revision'), json_extract(r.data, '$.status'),
+                       coalesce(json_extract(r.data, '$.progress_revision'), 0),
+                       json_extract(r.data, '$.candidate_revision')
+                FROM draft_runs r JOIN projects p ON p.id = r.project_id
+                WHERE p.id=? AND r.id=? AND p.owner_uid IS ?
+            """, (project_id, run_id, uid)).fetchone()
+        if row is None:
+            raise ProjectNotFound
+        return row
+
+    def pending_snapshot(self, project_id, run_id, owner_uid):
+        """Read the owner, source and private record in a single database snapshot."""
+        from app.api.schemas.projects import ProjectResponse
+        with self.connect() as c:
+            self.setup(c)
+            row = c.execute(
+                "SELECT r.data, p.data, p.owner_uid FROM draft_runs r JOIN projects p ON r.project_id=p.id "
+                "WHERE r.id=? AND p.id=?", (run_id, project_id),
+            ).fetchone()
+        if not row or row[2] != owner_uid:
+            raise ProjectNotFound
+        run = json.loads(row[0])
+        if (not run.get("pending_scene") or not run.get("review_scenes") or run.get("review_uid") != owner_uid
+                or run["status"] != "partial" or run["cancel_requested"] or run["adopted_revision"] is not None):
+            raise ProjectNotFound
+        project = ProjectResponse.model_validate_json(row[1])
+        stale = project.revision != run["source_revision"] or source_key(project) != run["source_content"]
+        return run["pending_scene"], run["candidate_revision"], stale
+
     def create_run(self, project_id, run_id, revision, config, owner, revision_instructions="",
-                   *, target_language: WritingLanguage | None = None):
+                   *, target_language: WritingLanguage | None = None, review_scenes=False):
         with self.connect() as c:
             self.setup(c)
             c.execute("BEGIN IMMEDIATE")
@@ -77,7 +111,7 @@ class DraftRunStore(ProjectStore):
                 if run["project_id"] != project_id or run["source_revision"] != revision or run.get("revision_instructions", "") != revision_instructions:
                     raise ProjectConflict
                 return run, False
-            row = c.execute("SELECT data FROM projects WHERE id=?", (project_id,)).fetchone()
+            row = c.execute("SELECT data,owner_uid FROM projects WHERE id=?", (project_id,)).fetchone()
             if row is None:
                 raise ProjectNotFound
             from app.api.schemas.projects import ProjectResponse
@@ -107,13 +141,15 @@ class DraftRunStore(ProjectStore):
                 created_at=now(), updated_at=now(), candidate_revision=0,
                 completed_scenes=0, total_scenes=0, error=None, review_error=None,
                 adopted_revision=None, calls=[], candidate=candidate.model_dump(mode="json", exclude={"writing_targets"}), original=None)
+            if review_scenes:
+                run.update(review_scenes=True, review_uid=row[1])
             run.update(target_language=target, writing_source_key=progress.writing_source_key(run["candidate"], target))
             run.update(progress_version=1, progress_revision=0,
                        workflow_items=[progress.new_item(k) for k in progress.BASE])
             c.execute("INSERT INTO draft_runs VALUES (?,?,?)", (run_id, project_id, json.dumps(run, ensure_ascii=False)))
             return run, True
 
-    def change(self, project_id, run_id, fn, *, repair_claim=None):
+    def change(self, project_id, run_id, fn, *, repair_claim=None, review_source=False):
         with self.connect() as c:
             self.setup(c)
             c.execute("BEGIN IMMEDIATE")
@@ -122,23 +158,33 @@ class DraftRunStore(ProjectStore):
                 raise ProjectNotFound
             run = json.loads(row[0])
             if repair_claim is not None:
-                from app.api.schemas.projects import ProjectResponse
                 if (run["status"] != "running" or run["adopted_revision"] is not None
                         or (run["owner"], run["candidate_revision"]) != repair_claim):
                     raise SupersededWriter
                 if run["cancel_requested"]:
                     raise InterruptedError("Đã hủy lượt sửa cảnh.")
-                raw = c.execute("SELECT data FROM projects WHERE id=?", (project_id,)).fetchone()
-                if raw is None:
+
+            def verify_source():
+                from app.api.schemas.projects import ProjectResponse
+                raw = c.execute("SELECT data,owner_uid FROM projects WHERE id=?", (project_id,)).fetchone()
+                if raw is None or (run.get("review_scenes") and raw[1] != run.get("review_uid")):
                     raise ProjectNotFound
                 project = ProjectResponse.model_validate_json(raw[0])
                 if project.revision != run["source_revision"] or source_key(project) != run["source_content"]:
                     raise ProjectConflict("Nguồn đã đổi, dừng sửa cảnh.")
+
+            if repair_claim is not None or review_source:
+                verify_source()
             previous_status = run["status"]
+            revisions = run.get("progress_revision", 0), run["candidate_revision"]
             progress_keys = ("workflow_items", "status", "step", "cancel_requested", "adopted_revision")
             before = json.dumps({k: run.get(k) for k in progress_keys}, sort_keys=True)
-            fn(run)
+            if fn(run) is False and review_source:
+                # Exact retry of an acknowledged decision. Keep the saved timestamp.
+                return run
             if previous_status != "running" and run["status"] == "running":
+                if run.get("review_receipt"):
+                    verify_source()
                 check_capacity(c)
             if "workflow_items" in run:
                 progress.validate_progress(run)
@@ -146,7 +192,9 @@ class DraftRunStore(ProjectStore):
                     run["progress_revision"] = run.get("progress_revision", 0) + 1
             run["updated_at"] = now()
             c.execute("UPDATE draft_runs SET data=? WHERE id=?", (json.dumps(run, ensure_ascii=False), run_id))
-            return run
+        if previous_status != run["status"] or revisions != (run.get("progress_revision", 0), run["candidate_revision"]):
+            draft_events.committed((self.path, project_id, run_id))
+        return run
 
     def recover(self, owner):
         with self.connect() as c:
@@ -170,17 +218,20 @@ class DraftRunStore(ProjectStore):
             self.setup(c)
             c.execute("BEGIN IMMEDIATE")
             row = c.execute("SELECT data FROM draft_runs WHERE id=? AND project_id=?", (run_id, project_id)).fetchone()
-            raw = c.execute("SELECT data FROM projects WHERE id=?", (project_id,)).fetchone()
+            raw = c.execute("SELECT data,owner_uid FROM projects WHERE id=?", (project_id,)).fetchone()
             if row is None or raw is None:
                 raise ProjectNotFound
             run, p = json.loads(row[0]), ProjectResponse.model_validate_json(raw[0])
+            if run.get("review_scenes") and raw[1] != run.get("review_uid"):
+                raise ProjectNotFound
             if run["adopted_revision"] is not None:
                 if run["candidate_revision"] != candidate_revision:
                     raise ProjectConflict
                 return p
             if (p.revision != revision or source_key(p) != run["source_content"]
+                or (run.get("review_receipt") and p.revision != run["source_revision"])
                 or run["candidate_revision"] != candidate_revision or run["status"] not in ("ready", "partial")
-                or run["cancel_requested"]):
+                or run["cancel_requested"] or run.get("pending_scene")):
                 raise ProjectConflict
             draft = ProjectResponse.model_validate(run["candidate"])
             if not draft.screenplay or not any(s.blocks for s in draft.screenplay.scenes):

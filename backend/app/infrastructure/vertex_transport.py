@@ -1,6 +1,7 @@
 """Gemini on Vertex AI using the caller's Application Default Credentials."""
 
 import re
+from collections.abc import Generator
 from time import monotonic
 
 import google.auth
@@ -15,6 +16,8 @@ from app.application.ai_provider import (
     ProviderRequestError,
     ProviderTimeoutError,
 )
+from app.application.stream_control import cancellation_point
+from app.infrastructure.provider_stream import post_lines
 
 
 def _remaining(deadline: float) -> float:
@@ -62,6 +65,16 @@ class VertexTransport:
                 # ADC exceptions may include credential paths, project IDs or raw HTTP bodies.
                 _remaining(deadline)
                 raise ProviderRequestError("Vertex AI authentication failed.") from None
+
+    def stream(self, model: str, body: dict, timeout: float) -> Generator[str, None, None]:
+        deadline = monotonic() + timeout
+        url = f"{self._base}{model}:streamGenerateContent?alt=sse"
+        cancellation_point()
+        authorization = self._authorization(url, deadline)
+        # A stop requested during credential discovery must prevent inference.
+        cancellation_point()
+        headers = {"Authorization": authorization, "Accept": "text/event-stream"}
+        yield from post_lines(url, body, _remaining(deadline), headers=headers, sse=True)
 
     def post(self, model: str, body: dict, timeout: float) -> httpx.Response:
         deadline = monotonic() + timeout

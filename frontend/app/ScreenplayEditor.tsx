@@ -279,6 +279,9 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
   }
   const progress = task && !(task.status==="ready" && viewed===task.input.request_id) && target >= 0 && !focused && <SceneProgress key={task.input.request_id} task={task}
     number={target+1} folded={!toolsOpen} onStop={onStopTask} onOpen={openTask} onCheck={onReviewInspect}
+    preview={!dirty && task.projectId === project.id && task.scriptId === scriptId && task.input.target_scene_id === sceneId
+      && task.preview?.revision === savedProject.revision && project.revision === savedProject.revision
+      ? task.preview.source : undefined}
     onRetry={canRetry ? ()=>void (task.tool==="feedback" ? onReview : onWrite)({...task.input,request_id:crypto.randomUUID()}) : undefined}/>;
   function openNote(opener:HTMLButtonElement, noteId?:string){
     openSupport("feedback",opener);
@@ -404,7 +407,8 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
               onNavigate={source=>{if(canNavigateReview&&source.scene_id){chooseScene(source.scene_id,false);setUseBlockEditor(true);setToolsOpen(false);setPendingReference(source);}}}/>
             </details>
             <details name={editorId} className="screenplay-writing-tools"><summary>{writerText("Sửa")}</summary>
-            <ScreenplayProposals blocked={uncertainTask} uncertain={uncertainTask && task.tool==="writing"} previewHost={previewHost} key={`${script.id}:${scene.id}`} project={project} scene={scene} canUse={canUse}
+            <ScreenplayProposals activeFailure={progress && toolsOpen && task?.problem ? task.input.request_id : undefined}
+              blocked={uncertainTask} uncertain={uncertainTask && task.tool==="writing"} previewHost={previewHost} key={`${script.id}:${scene.id}`} project={project} scene={scene} canUse={canUse}
               onChooseScene={id=>chooseScene(id,false)} onWrite={onWrite} onUndo={onUndoProposal} onStructural={onStructural} onInspect={onProposalInspect} onPreview={onPreview} onDiscard={onDiscard}
               onUse={(id,replacement)=>{
                 if(onApply){onApply(id,replacement);return;}

@@ -332,7 +332,7 @@ class _DirectCutScene(SuggestedScene):
 
 
 def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max_scenes: int = 60,
-                   draft_config=None) -> SceneProposal:
+                   draft_config=None, review_uncertain=False) -> SceneProposal:
     source = proposal.source_outline
     language = resolve_response_language(source.source.context.idea, proposal.target_language or source.source.response_language)
     trial = bilingual_ai_enabled()
@@ -509,6 +509,20 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                     final.action = completed
         reviewer_scene = None
         speaker_error = bool(problem)
+        def defer_review():
+            from app.application.pending_scene import SceneReviewNeeded
+            decisions = []
+            other = outline_cut_problem(source.source.context, candidates, transitions=transitions,
+                                        decisions=decisions, defer_uncertain=True)
+            if (not other and len(candidates) <= max_scenes and decisions
+                    and decisions[-1].verdict == "UNCERTAIN"):
+                # A retry can preserve scenes from the previous attempt. Validate the
+                # actual set to be held, including all transitions, before pausing.
+                check_candidates(candidates, transitions)
+                raise SceneReviewNeeded(decisions[-1], scenes=candidates, transitions=transitions)
+
+        if review_uncertain and proposal.mode == "list" and not problem and order_issue:
+            defer_review()
         problem = problem or order_issue
         if proposal.mode == "list":
             if attempt == 0 and cuts:
@@ -536,6 +550,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             problem = problem or outline_cut_problem(source.source.context, candidates, transitions=transitions)
             _record_repair(before, candidates, attempt, problem)
             warning = check_candidates(candidates, transitions)
+            if review_uncertain and problem and not speaker_error and not order_issue:
+                defer_review()
             if not problem and locks:
                 review_locks = {**locks, **{key: list(dict.fromkeys([*locks.get(key, []), *required]))
                     for key, required in requirements.items() if scene_action_cuts(cuts, int(key), len(candidates))}}

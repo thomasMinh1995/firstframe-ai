@@ -16,8 +16,6 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from app.runtime import load_dotenv
-
 from app.application.ai_provider import (
     ProviderMetadata,
     StructuredProvider,
@@ -28,8 +26,14 @@ from app.application.ai_provider import (
 from app.application.progress import progress_listener, progress_step, report_progress
 from app.application.project_store import ProjectConflict
 from app.application.sqlite_storage import connect_private_sqlite
-from app.application.stream_control import cancellation_point, send_structured
+from app.application.stream_control import (
+    StreamCall,
+    StreamLayer,
+    cancellation_point,
+    send_structured,
+)
 from app.application.stream_operations import CancellationRequested
+from app.runtime import load_dotenv
 
 logger = logging.getLogger(__name__)
 _active_run: ContextVar["DatasetRun | None"] = ContextVar("dataset_run", default=None)
@@ -210,7 +214,7 @@ class DatasetRun:
             self._warn(error)
 
 
-class RecordingProvider:
+class RecordingProvider(StreamLayer):
     def __init__(self, provider: StructuredProvider, run: DatasetRun | None) -> None:
         self.provider = provider
         self.run = run
@@ -219,10 +223,13 @@ class RecordingProvider:
     def metadata(self) -> ProviderMetadata:
         return self.provider.metadata
 
-    def request_structured(self, request: StructuredRequest) -> StructuredResult:
+    def request_structured(self, request: StructuredRequest, *, stream: StreamCall | None = None) -> StructuredResult:
+        def send():
+            return stream.send(self.provider) if stream else send_structured(self.provider, request)
+
         if self.run is None:
             with progress_step(request.stage):
-                return send_structured(self.provider, request)
+                return send()
 
         metadata = self.metadata
         schema = request.response_model.model_json_schema()
@@ -256,7 +263,7 @@ class RecordingProvider:
         started = time.monotonic()
         report_progress(request.stage, "active")
         try:
-            result = send_structured(self.provider, request)
+            result = send()
         except CancellationRequested:
             step.update(status="cancelled")
             raise
@@ -264,7 +271,7 @@ class RecordingProvider:
             step.update(
                 status="failed",
                 error_type=type(error).__name__,
-                raw_output=getattr(error, "raw_output", None),
+                raw_output=None if stream else getattr(error, "raw_output", None),
             )
             cancellation_point()
             report_progress(request.stage, "failed")
@@ -280,6 +287,8 @@ class RecordingProvider:
             )
             return result
         finally:
+            if stream:
+                step.update(stream.timing)
             step["duration_ms"] = round((time.monotonic() - started) * 1000)
             self.run.persist()
 

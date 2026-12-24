@@ -50,6 +50,7 @@ export function acknowledgeSave(current: Project, sent: Project, next: Project):
 export class ProjectAutosave {
   private state: Snapshot = {project: null, saved: null, saving: false, error: null, problem: null};
   private listeners = new Set<() => void>();
+  readonly sketchRequest = {current: null as string | null};
   private enabled = false;
   private composing = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -102,6 +103,13 @@ export class ProjectAutosave {
   }
   idle = async () => {if (this.flight) await this.flight;};
 
+  private sameEdits(base:Project, remote:Project) {
+    const id = this.sketchRequest.current;
+    // Ignore the empty attempt left by cancellation only for our own sketch.
+    return sameEditableContent(base, !id ? remote : {...remote, screenplay_sketches:
+      remote.screenplay_sketches?.filter(s => s.id !== id || s.status !== "discarded" || s.asset_id !== null)});
+  }
+
   /** Inspect after queued saves settle, preserving edits against the latest baseline. */
   inspect = async (refreshSelections = false) => {
     await this.idle();
@@ -113,7 +121,7 @@ export class ProjectAutosave {
       throw new Error("Bản đang xem đã đổi trong lúc kiểm tra. Hãy kiểm tra lại.");
     }
     const compared = refreshSelections ? {...baseline, screenplay_selections: next.screenplay_selections} : baseline;
-    if (this.dirty && !sameEditableContent(compared, next)) {
+    if (this.dirty && !this.sameEdits(compared, next)) {
       throw new Error("Nội dung đã đổi ở cửa sổ khác. Bản đang sửa vẫn giữ; hãy tải bản sao trước khi mở lại.");
     }
     this.update({project: acknowledgeSave(current, baseline, next), saved: next});
@@ -137,7 +145,7 @@ export class ProjectAutosave {
           && current?.id === sent.id && remote.id === sent.id && remote.revision > body.revision
           && remote.last_save_id !== body.save_id && plainSave(sent) && plainSave(current)
           && !equal(baseline.screenplay_sketches ?? [], remote.screenplay_sketches ?? [])
-          && sameEditableContent(baseline, remote)) {
+          && this.sameEdits(baseline, remote)) {
           this.acknowledge(baseline, remote);
           return null;
         }

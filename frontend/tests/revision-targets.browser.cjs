@@ -91,10 +91,13 @@ async function go(page, target) {
         assert.doesNotMatch(await panel.innerText(), /Ưu tiên cân nhắc sửa|Gợi ý tùy chọn:/);
         assert.equal(await actions(page).count(), 0);
         await reveal(page, page.locator('#project-title'));
+        await page.clock.install({ time: 0 }); await page.clock.pauseAt(60_000); // Inspect the draft before autosave.
         await page.locator('#project-title').fill('Tên còn trong buffer');
         await openFeedback(page);
+        await page.clock.runFor(60);
         const before = await exactBuffer(page), calls = mock.calls.length, server = clone(mock.projects);
         await panel.getByRole('button', { name: 'Xem phần này: Kết thúc · Card 5', exact: true }).click();
+        await page.clock.runFor(60);
         await checkCard(page,'section-3');
         const inspector = page.locator('.card-feedback');
         assert.match(await inspector.innerText(), /Giữ kết mở\.[\s\S]*Con đặt tay xuống\.[\s\S]*Câu hỏi đối chiếu/);
@@ -111,6 +114,9 @@ async function go(page, target) {
         if (viewport.width <= 1000) await page.locator('[data-card-id="section-3"] .card-feedback-trigger').click();
         assert.match(await inspector.innerText(), /Góp ý cũ thuộc bản trước/);
         assert.equal(writes(mock).length, 0);
+        await page.clock.runFor(1000);
+        await page.locator("#save-status").filter({hasText: /^Đã lưu$/}).waitFor();
+        assert.deepEqual(writes(mock).map(r => r.method), ["PUT"]);
       }, uncertain);
       for (const state of ['stale', 'wrong-source']) {
         const readonly = clone(uncertain);

@@ -1,12 +1,14 @@
 import logging
 import math
 import os
+from collections.abc import Generator
+from contextlib import closing
 from dataclasses import dataclass
 
 import httpx
-from app.runtime import load_dotenv
 
 from app.application.ai_provider import (
+    ContentDelta,
     MalformedProviderResponseError,
     MissingProviderConfigurationError,
     ProviderMetadata,
@@ -16,8 +18,9 @@ from app.application.ai_provider import (
     StructuredResult,
     strict_json_instructions,
 )
-
 from app.application.screenplay_context import SCREENPLAY_OUTPUT_TOKENS
+from app.infrastructure.provider_stream import json_object, post_lines, writer_request
+from app.runtime import load_dotenv
 
 logger = logging.getLogger(__name__)
 
@@ -90,28 +93,38 @@ class OllamaProvider:
             raise MissingProviderConfigurationError("Invalid Ollama configuration.") from error
         return cls(OllamaProviderConfig(model, base_url, temperature, timeout, context_length))
 
-    def request_structured(self, request: StructuredRequest) -> StructuredResult:
+    def _body(self, request: StructuredRequest, *, stream: bool) -> dict:
         logger.info("Sending structured Ollama request with model=%s", self._config.model)
         options = {"temperature": self._config.temperature, "num_ctx": self._config.context_length}
         if request.stage == "screenplay_review" or request.prompt_name == "card_review_compact_vi":
             options["temperature"] = 0.0
         if request.stage in {"screenplay_review", "screenplay_generation"}:
             options["num_predict"] = SCREENPLAY_OUTPUT_TOKENS
+        return {
+            "model": self._config.model,
+            "messages": [
+                {"role": "system", "content": strict_json_instructions(request)},
+                {"role": "user", "content": request.input_text},
+            ],
+            "stream": stream,
+            **({"think": request.think} if request.think is not None else {}),
+            "format": request.response_model.model_json_schema(),
+            "options": options,
+        }
+
+    def _timeout(self, request: StructuredRequest) -> float:
+        if request.timeout_seconds is None:
+            return self._config.timeout_seconds
+        if not math.isfinite(request.timeout_seconds) or request.timeout_seconds <= 0:
+            raise ProviderTimeoutError("Ollama deadline elapsed.")
+        return min(self._config.timeout_seconds, request.timeout_seconds)
+
+    def request_structured(self, request: StructuredRequest) -> StructuredResult:
         try:
             response = httpx.post(
                 f"{self._config.base_url}/api/chat",
-                json={
-                    "model": self._config.model,
-                    "messages": [
-                        {"role": "system", "content": strict_json_instructions(request)},
-                        {"role": "user", "content": request.input_text},
-                    ],
-                    "stream": False,
-                    **({"think": request.think} if request.think is not None else {}),
-                    "format": request.response_model.model_json_schema(),
-                    "options": options,
-                },
-                timeout=min(self._config.timeout_seconds, request.timeout_seconds) if request.timeout_seconds is not None else self._config.timeout_seconds,
+                json=self._body(request, stream=False),
+                timeout=self._timeout(request),
                 trust_env=False,
             )
             response.raise_for_status()
@@ -143,13 +156,70 @@ class OllamaProvider:
                 raise ValueError("Ollama returned no text.")
             if payload.get("done_reason") == "length":
                 raise ValueError("Ollama response was truncated.")
-            output = request.response_model.model_validate_json(content)
+            return self._result(request, payload, content)
         except ValueError as error:
             logger.warning("Ollama output validation failed model=%s", self._config.model)
             raise MalformedProviderResponseError(
                 "Ollama returned an invalid structured response.",
                 raw_output=content if isinstance(content, str) else None,
             ) from error
+
+    def supports_stream(self, request: StructuredRequest) -> bool:
+        return (os.getenv("FIRSTFRAME_OLLAMA_STREAM") == "true"
+                and writer_request(request))
+
+    def stream_structured(self, request: StructuredRequest) -> Generator[ContentDelta, None, StructuredResult]:
+        if not self.supports_stream(request):
+            raise ProviderRequestError("Unsupported Ollama stream")
+        url = f"{self._config.base_url}/api/chat"
+        chunks: list[str] = []
+        done = False
+        actual = None
+        try:
+            with closing(post_lines(url, self._body(request, stream=True), self._timeout(request))) as lines:
+                for line in lines:
+                    if not line.strip():
+                        continue
+                    payload = json_object(line)
+                    if done or "error" in payload or type(payload.get("done")) is not bool:
+                        raise ValueError
+                    done = payload["done"]
+                    reason = payload.get("done_reason")
+                    if reason is not None and (not done or reason != "stop"):
+                        raise ValueError
+                    model = payload.get("model")
+                    if model:
+                        if not isinstance(model, str) or (actual and actual != model):
+                            raise ValueError
+                        actual = model
+                    message = payload.get("message", {} if done else None)
+                    if message.get("role", "assistant") != "assistant" or message.get("tool_calls"):
+                        raise ValueError
+                    if "content" not in message and (done or isinstance(message.get("thinking"), str)):
+                        continue
+                    text = message["content"]
+                    if not isinstance(text, str):
+                        raise TypeError
+                    if text:
+                        text.encode("utf-8")
+                        chunks.append(text)
+                        yield ContentDelta(text)
+            if not done:
+                raise ValueError
+            content = "".join(chunks)
+            json_object(content)
+            return self._result(request, {"model": actual}, content)
+        except (ValueError, KeyError, AttributeError, TypeError, RecursionError):
+            raise MalformedProviderResponseError("Invalid Ollama stream") from None
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code == 404:
+                raise MissingProviderConfigurationError("The configured Ollama model is not installed.") from None
+            raise ProviderRequestError("Ollama stream refused") from None
+        except httpx.RequestError:
+            raise ProviderRequestError("Ollama could not be reached.") from None
+
+    def _result(self, request, payload, content) -> StructuredResult:
+        output = request.response_model.model_validate_json(content)
         actual_model = payload.get("model")
         return StructuredResult(
             output=output,

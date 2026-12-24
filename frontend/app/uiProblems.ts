@@ -14,6 +14,7 @@ const issues = {
   invalid_pdf: ["Chưa nhận được tệp PDF hợp lệ. Bản đã chọn vẫn giữ.", "The PDF is invalid. Your selected version is still available."],
   incomplete_screenplay: ["Cần tên cảnh, nội dung và người nói cho lời thoại. Bạn vẫn lưu nháp được.", "Add scene headings, text and speakers for dialogue. You can still save a draft."],
   selection_limit: ["Đã đủ 100 lần chọn nguồn. Bạn vẫn có thể sửa và lưu.", "You’ve reached 100 selections. You can still edit and save."],
+  pending_scene_edit: ["Hãy kiểm tra và lưu phần sửa trong cảnh chờ trước khi tiếp tục.", "Check and save your pending scene edits before continuing."],
   candidate_changed: ["Bản nháp đã đổi. Hãy kiểm tra và đọc lại bản đã lưu.", "The draft changed. Check and reread the saved version."],
   candidate_unconfirmed: ["Chưa xác nhận nhận bản nháp. Phần đang sửa vẫn được giữ.", "Acceptance is unconfirmed. Your edits are still available."],
   candidate_save: ["Chưa xác nhận được lần lưu bản nháp. Hãy giữ bản sao trước khi mở lại.", "Draft save unconfirmed. Keep a backup before reopening."],
@@ -60,6 +61,8 @@ const issues = {
   provider_not_configured: ["Chưa cấu hình Firstframe. Bạn vẫn có thể viết tay.", "Firstframe is not configured. You can still write manually."],
   provider_timeout: ["Firstframe phản hồi quá lâu. Hãy kiểm tra tiến trình trước khi thử lại.",
     "Firstframe timed out. Check progress before trying again."],
+  author_intent_conflict: ["Phần mới trái với lựa chọn của bạn nên chưa được dùng. Hãy đối chiếu nguồn trước khi tự sửa hoặc gửi yêu cầu mới.",
+    "New text conflicts with your choices and was not used. Compare the source before editing or sending a new request."],
   generated_language_mismatch: ["Phần mới viết khác ngôn ngữ sáng tác đã chọn. Bản trước vẫn được giữ.",
     "New text was written in another language. Your previous work is preserved."],
   unsafe_suggestion: ["Firstframe chưa thể xác nhận cách sửa này phù hợp với mọi lựa chọn của bạn. Khung truyện đã lưu vẫn giữ nguyên.",
@@ -70,17 +73,54 @@ const issues = {
   request_failed: ["Chưa hoàn tất thao tác. Bản đang sửa vẫn được giữ.",
     "The operation did not finish. Your edits are preserved."],
 } as const;
-export type Problem = {code: keyof typeof issues; seconds?: number; scene?: number};
+const stages = {
+  reasoning:["Làm rõ","Clarify"], planning:["Story plan","Story plan"],
+  scene_generation:["Dàn cảnh","Outline"], screenplay_generation:["Viết & sửa","Write & edit"],
+} as const;
+const fields = {
+  summary:["Tóm tắt","Summary"], notes:["Ghi chú","Notes"], ai_suggestions:["Gợi ý","Suggestions"],
+  missing_information:["Câu hỏi","Questions"], logline:["Tóm tắt một câu","Logline"], sections:["Mạch truyện","Story beats"],
+  action:["Hành động","Action"], dialogue:["Lời thoại","Dialogue"], transition:["Chuyển cảnh","Transition"],
+  goal:["Mục tiêu","Goal"], purpose:["Mục đích","Purpose"],
+} as const;
+type Stage = keyof typeof stages;
+export type Problem = {code: keyof typeof issues; seconds?: number; scene?: number; stage?: Stage; field?: keyof typeof fields; planReview?: true};
+
+export function evidenceMessage(parts: string[], language: UiLanguage) {
+  return parts.join(" · ") + (language === "vi"
+    ? " · Chưa đủ căn cứ để kiểm tra. Hãy đối chiếu với nguồn trước khi dùng hoặc viết tiếp."
+    : " · Some details could not be verified. Compare with the source before using this or writing more.");
+}
+
+export function evidenceLabel(stage: Stage, language: UiLanguage, scene?: number) {
+  const label = stages[stage][language === "vi" ? 0 : 1];
+  return scene ? label + (language === "vi" ? " · Cảnh " : " · Scene ") + scene : label;
+}
+
+export function proposalProblem(value: {error: string|null; error_params?: unknown}): Problem | undefined {
+  if (value.error === "author_intent_conflict") return apiProblem(502, {code:value.error, params:value.error_params});
+  if (value.error === "GeneratedLanguageMismatch" || value.error === "generated_language_mismatch")
+    return {code:"generated_language_mismatch"};
+}
 const byStatus: Partial<Record<number, Problem["code"]>> = {
   401:"sign_in_required",403:"access_denied",404:"not_found",409:"conflict",413:"request_too_large",
   422:"invalid_request",429:"rate_limited",502:"invalid_provider_response",503:"temporarily_unavailable",504:"provider_timeout",
 };
 
 export function apiProblem(status: number, data: unknown): Problem {
-  const body = data as {code?:unknown; detail?:{code?:unknown}; params?:{retry_after?:unknown; scene?:unknown}} | null;
+  const body = data as {code?:unknown; detail?:{code?:unknown}; params?:{retry_after?:unknown; scene?:unknown; stage?:unknown; field?:unknown}} | null;
   const id = body?.code ?? body?.detail?.code;
   const code = typeof id === "string" && Object.hasOwn(issues, id) && !id.startsWith("duration_")
     ? id as Problem["code"] : byStatus[status] ?? "request_failed";
+  if (code === "author_intent_conflict") {
+    const {stage, field, scene} = body?.params ?? {};
+    const result: Problem = {code};
+    if (typeof stage === "string" && Object.hasOwn(stages,stage)) result.stage = stage as Stage;
+    if (typeof field === "string" && Object.hasOwn(fields,field)) result.field = field as keyof typeof fields;
+    if ((stage === "scene_generation" || stage === "screenplay_generation") &&
+        typeof scene === "number" && Number.isInteger(scene) && scene > 0 && scene <= 60) result.scene = scene;
+    return result;
+  }
   if (code === "generated_language_mismatch") {
     const scene = body?.params?.scene;
     return typeof scene === "number" && Number.isInteger(scene) && scene > 0 && scene <= 60
@@ -98,6 +138,13 @@ export class UiError extends Error {
 export function problemText(problem: Problem, language: UiLanguage) {
   const {code, seconds} = problem;
   const message = issues[code][language === "en" ? 1 : 0];
+  if (code === "author_intent_conflict") {
+    return [problem.stage && evidenceLabel(problem.stage, language, problem.scene),
+      problem.field && fields[problem.field][language === "vi" ? 0 : 1], message].filter(Boolean).join(" · ");
+  }
+  if (code === "generated_language_mismatch" && problem.planReview) return language === "vi"
+    ? "Góp ý sai ngôn ngữ sáng tác. Bạn vẫn có thể đọc khung truyện đã lưu."
+    : "Feedback used a different writing language. You can still read the saved story plan.";
   if (code === "generated_language_mismatch" && problem.scene) {
     return (language === "vi" ? "Cảnh " : "Scene ") + problem.scene + " · " + message;
   }

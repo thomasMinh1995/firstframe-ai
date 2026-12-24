@@ -1,4 +1,5 @@
 "use client";
+import {WritingNotice} from "./WritingNotice";
 import { libraryCopy } from "./libraryCopy";
 import { operationCopy } from "./operationCopy";
 import { feedbackCopy } from "./feedbackCopy";
@@ -44,6 +45,8 @@ import { AuthorIntentCard, FeedbackIntent, IntentDetails } from "./AuthorIntentC
 import { OperationProgress } from "./OperationProgress";
 import {beginMeasurement} from "./streamMetrics";
 import {StreamCancelled} from "./streamReader";
+import {createStreamPreview} from "./StreamPreview";
+import {useWorkspaceStream} from "./useWorkspaceStream";
 import {operationStatus, type AssistantStatus} from "./streamControl";
 import {PlanCheckpointReader, PlanSourceChoices, type PlanReading} from "./PlanCheckpointReader";
 import { OnboardingTour, useOnboarding } from "./OnboardingTour";
@@ -118,9 +121,9 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     : sketchStatus.stage === "received" ? (en ? "Result received. Check the saved image." : "Đã nhận kết quả. Kiểm tra ảnh đã lưu.")
     : sketchStatus.stage === "unknown" ? (en ? "Outcome unknown. Check before retrying." : "Chưa rõ kết quả. Hãy kiểm tra trước khi thử lại.")
     : progressCopy[language].stages[sketchStatus.stage] ?? progressCopy[language].other};
-  const sketchRequest = useRef<string | null>(null);
-  useEffect(() => { streamEpoch.current++; sketchRequest.current = null; setPlanReading(null); setSketchProgress(null); }, [project?.id]);
-  useEffect(() => () => { streamEpoch.current++; sketchRequest.current = null; }, []);
+  const sketchRequest = autosave.sketchRequest;
+  useEffect(() => { streamEpoch.current++; sketchRequest.current = null; setPlanReading(null); setSketchProgress(null); }, [project?.id, sketchRequest]);
+  useEffect(() => () => { streamEpoch.current++; sketchRequest.current = null; }, [sketchRequest]);
   const candidateFlush = useRef<()=>Promise<void>>(async()=>{});
   const registerCandidateFlush=useCallback((fn:()=>Promise<void>)=>{candidateFlush.current=fn;return()=>{if(candidateFlush.current===fn)candidateFlush.current=async()=>{}}},[]);
   const draftStart = useRef<{projectId:string;revision:number;request_id:string}|null>(null);
@@ -276,6 +279,20 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     if (next) syncProjectUi(next, previous);
     return next;
   }
+  const [draftStopHost, setDraftStopHost] = useState<HTMLDivElement|null>(null);
+  const foreground = useWorkspaceStream(project?.id, inspectProject, (status, latest, kind) => {
+    setSteps([]);
+    setOperationTiming(null);
+    if (kind === "plan") setPlanReading(previous => {
+      if (!previous) return null;
+      const generation = latest?.plan_generations?.find(g => g.id === previous.generation.id);
+      if (!generation || generation.critic_status === "pending") return {...previous, status:"unknown"};
+      return {...previous, generation, status: status === "cancelled" ? status : generation.critic_status};
+    });
+  });
+  const sketchStream = useWorkspaceStream(project?.id, inspectProject, (_, latest) => {
+    if (latest) { sketchRequest.current = null; setSketchProgress(null); }
+  });
   useEffect(() => {
     let cancelled = false;
     async function openLastProject() {
@@ -368,6 +385,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const sceneTask = lastSceneTask && lastSceneTask.projectId === project?.id && lastSceneTask.scriptId === project.screenplay?.id
     ? lastSceneTask : null;
   const stopScene = useRef<((id:string) => void) | null>(null);
+  const reader = sceneTask?.preview?.source;
+  useEffect(() => () => reader?.close(), [reader]);
   const assisting = sceneTask?.status === "running" || sceneTask?.status === "stopping" || sceneTask?.status === "checking";
   const currentStage = useWorkspaceStage(project?.id);
   useEffect(() => {
@@ -395,6 +414,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     if (!project?.screenplay || operation.current) return Promise.resolve();
     const metric = measure(tool);
     const review = tool === "feedback";
+    const v2 = process.env.NEXT_PUBLIC_ASSISTANT_STREAM_V2 === "true";
+    const wantPreview = v2 && !review && process.env.NEXT_PUBLIC_SCREENPLAY_PREVIEW === "true";
     let task: SceneTask = {tool, input, projectId:project.id, scriptId:project.screenplay.id, status:"running", stage:"prepare"};
     setSceneTask(task);
     const controller = new AbortController();
@@ -402,8 +423,13 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     let sent = false, failed = false, epoch: number | undefined;
     const current = () => activeProjectId.current === task.projectId && (epoch === undefined || epoch === streamEpoch.current)
       && autosave.getSnapshot().project?.screenplay?.id === task.scriptId;
+    function clearPreview() {
+      task.preview?.source.close();
+      if (task.preview) task = {...task, preview:undefined};
+    }
     function stop(id: string) {
       if (id !== input.request_id || !current() || stopScene.current !== stop || task.status !== "running") return;
+      clearPreview();
       task = {...task, status:"stopping"};
       metric?.stop();
       setSceneTask(task);
@@ -425,19 +451,33 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       const result = await streamProjectOperation(source, review ? "screenplay-reviews" : "screenplay-proposals", event => {
         if (!current()) return;
         metric?.event("progress");
-        if (event.status === "failed") failed = true;
+        if (event.status === "failed") { failed = true; clearPreview(); }
         if (event.status === "active" || event.completed_excerpts !== undefined) {
           task = advanceSceneTask(task, event);
           setSceneTask(task);
         }
-      }, language, input, undefined, false, process.env.NEXT_PUBLIC_ASSISTANT_STREAM_V2 === "true" ? {
+      }, language, input, undefined, false, v2 ? {
         version:2, signal:controller.signal, onMeta:meta => {
-          if (!current() || !meta.capabilities.includes("cancel")) return;
-          task = {...task, sourceRevision:meta.source_revision};
-          stopScene.current = stop;
+          if (!current()) return;
+          if (meta.capabilities.includes("cancel")) {
+            task = {...task, sourceRevision:meta.source_revision};
+            stopScene.current = stop;
+          }
+          if (wantPreview && meta.capabilities.includes("preview")) {
+            task = {...task, preview:{source:createStreamPreview(),revision:meta.source_revision}};
+          }
           setSceneTask(task);
         },
-      } : {});
+        onPreview:wantPreview ? item => {
+          if (!current() || task.status !== "running" || !task.preview) return;
+          task.preview.source.onPreview(item);
+          if (metric && item?.index === 0) {
+            const id = CSS.escape(input.request_id);
+            metric.event("preview");
+            metric.watch(`[data-stream-request="${id}"] .stream-preview-text, [data-proposal-id="${id}"] .screenplay-proposal-text`);
+          }
+        } : undefined,
+      } : {}).finally(clearPreview);
       stopScene.current = null;
       if (!current()) return;
       accept(result);
@@ -534,12 +574,16 @@ export default function Workspace({ library = false }: { library?: boolean }) {
 
     const labels: Record<string, string> = progressCopy[language].stages;
     try {
-      const result = await streamProjectOperation(source, "screenplay-sketches", event => {
+      const result = await sketchStream.send(source, "screenplay-sketches", event => {
         if (current() && event.status === "active" && labels[event.stage]) {
           setSketchProgress({sceneId, receiving: true, stage: event.stage});
         }
       }, language, input);
       if (!current()) return;
+      if (!result) {
+        setSketchProgress({sceneId, receiving: false, stage: "unknown"});
+        return;
+      }
       const sketch = result.screenplay_sketches?.find(item => item.id === input.request_id);
       if (sketch?.source.target_scene_id !== sceneId || sketch.source.source_revision !== source.revision
         || sketch.source.source_screenplay.id !== scriptId) throw new OperationError("Kết quả ảnh không khớp yêu cầu.");
@@ -574,7 +618,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         const current = () => streamEpoch.current === epoch && activeProjectId.current === next.id;
         let receivedCheckpoint = false;
         setSteps((items) => items.map((step) => step.stage === "prepare" ? { ...step, status: "completed" } : step));
-        const result = await streamProjectOperation(next, kind, (event) => {
+        const result = await foreground.send(next, kind, (event) => {
           metric?.event("progress");
           if (current()) setSteps((items) => applyProgress(items, event));
         }, language, undefined, kind === "plan" ? event => {
@@ -583,8 +627,12 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           metric?.watch("#plan-checkpoint-logline");
           receivedCheckpoint = true;
           setPlanReading({projectId: next.id, generation: event.project.plan_generations!.find(g => g.id === event.generation_id)!, status: "pending", open: true});
-        } : undefined, kind === "plan");
+        } : undefined, metric);
         if (!current()) return;
+        if (!result) {
+          tour.failed(tourRequest);
+          return;
+        }
         metric?.event("result");
         if (receivedCheckpoint) setPlanReading(previous => {
           const generation = result.plan_generations?.find(g => g.id === previous?.generation.id);
@@ -617,8 +665,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             setOperationFailed(true);
             // The reader already explains the saved result. Reuse the progress row for its alert.
             if (receivedCheckpoint && generation.critic_status === "failed") return;
-            if (generation.critic_error_code === "unsafe_suggestion") {
-              setError(new UiError(generation.critic_error_code, {code: generation.critic_error_code}));
+            if (generation.critic_error_code === "unsafe_suggestion" || generation.critic_error_code === "generated_language_mismatch") {
+              setError(new UiError(generation.critic_error_code, {code: generation.critic_error_code, planReview:true}));
               return;
             }
             setError(generation.applied_revision === null
@@ -759,6 +807,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             <summary>{generation.draft.title} · {generation.applied_revision === null ? planText("Bản đề xuất") : planText("Đã dùng làm bản nháp")}
               {generation.critic_status === "pending" ? (" " + planText("· Đang góp ý"))
                 : generation.critic_status !== "reviewed" || !generation.feedback_source ? (" " + planText("· Chưa có góp ý hợp lệ")) : (" " + planText("· Có góp ý riêng"))}</summary>
+            <WritingNotice source={generation} stage="planning" />
             <p className="storage-note preserve-lines">{planText("Lượt tạo")} {generation.id} {planText("· nguồn revision")} {generation.source_revision}.
               {generation.applied_revision !== null && (" " + planText("Đã nhận tại revision {0}. Bản đang viết có thể đã được sửa hoặc review sau đó.", generation.applied_revision))}</p>
             {generation.critic_status === "pending" ? <>
@@ -773,7 +822,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                 }, true, {readOnly: true});
               }}>{planText("Cập nhật góp ý đã lưu")}</button>
             </> : (generation.critic_status !== "reviewed" || !generation.feedback_source) && <p className="form-message">
-              {generation.critic_error_code === "unsafe_suggestion" ? problemText({code: generation.critic_error_code}, language)
+              {generation.critic_error_code === "unsafe_suggestion" || generation.critic_error_code === "generated_language_mismatch" ? problemText({code: generation.critic_error_code, planReview:true}, language)
                 : planText("Bản phác thảo đã được giữ; lượt tạo này chưa có góp ý hợp lệ. Bạn có thể dùng bản này, tự sửa và nhận phản hồi riêng mà không cần tạo lại.")}</p>}
             {!project.draft && generation.applied_revision === null ? <PlanSourceChoices context={generation.context} />
               : <details className="feedback-context">
@@ -882,7 +931,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       ? operationTiming.finishedAt === null ? "Working…" : operationFailed ? "See the error and saved work" : "See the last operation"
       : operationTiming.finishedAt === null ? "Đang xử lý…" : operationFailed ? "Xem lỗi và phần đã giữ" : "Xem tiến trình lần vừa hoàn tất"}</summary>
     <OperationProgress steps={steps} failed={operationFailed}
-      timing={operationTiming} dirty={dirty} language={language} reading={!!visiblePlanReading} />
+      rejectionShown={failure instanceof UiError && ["author_intent_conflict","generated_language_mismatch","unsafe_suggestion"].includes(failure.problem.code)}
+      timing={operationTiming} stopping={foreground.stopping} dirty={dirty} language={language} reading={!!visiblePlanReading} />
   </details>;
 
   return (
@@ -946,7 +996,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           <p id="save-status" role="status" tabIndex={-1}>{en
             ? saving ? "Saving…" : saveError ? "Could not save · Your edits are preserved" : dirty ? "Changes will save automatically" : "Saved"
             : saving ? "Đang lưu…" : saveError ? "Chưa lưu được · Bản đang sửa vẫn được giữ" : dirty ? "Có thay đổi · Sẽ tự lưu" : "Đã lưu"}</p>
-          {visiblePlanReading && <button type="button" className="secondary" aria-controls="plan-checkpoint-logline"
+          {visiblePlanReading && <button type="button" className="secondary" style={{minHeight:44}} aria-controls="plan-checkpoint-logline"
             onClick={() => openWorkspaceTarget("plan-checkpoint-logline")}>{tr("Đọc Story plan đã lưu")}</button>}
           {saveError && <>
             <p id="save-error" className="error" role="alert" tabIndex={-1}>{displaySaveError}</p>
@@ -979,12 +1029,18 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             <summary title={project.title}>{project.title}</summary>
             <p>{project.title}</p>
           </details>
-          {(planning || reviewFailed) && <div className="save-plan-progress">
-            {reviewFailed ? <p role="alert">{en ? "No valid feedback yet" : "Chưa có góp ý hợp lệ"}</p> : <p role="status">{en ? "Creating the story plan" : "Đang tạo Story plan"}</p>}
-            <button type="button" id="view-plan-progress" className="secondary" aria-controls="workspace-operation"
-              onClick={() => openWorkspaceTarget("workspace-operation")}>{en ? "View progress" : "Xem tiến độ"}</button>
+          {sketchStream.button}
+          <div ref={setDraftStopHost} style={{display:"contents"}} />
+          {(foreground.button || planning || reviewFailed) && <div className={planning || reviewFailed ? "save-plan-progress" : undefined} style={{flexWrap:"wrap"}}>
+            {foreground.button}
+            {reviewFailed ? <p role="alert">{en ? "No valid feedback yet" : "Chưa có góp ý hợp lệ"}</p>
+              : planning && !foreground.stopping && !(visiblePlanReading && foreground.button) && <p role="status">{en ? "Creating the story plan" : "Đang tạo Story plan"}</p>}
+            {(planning || reviewFailed) && <button type="button" id="view-plan-progress" className="secondary" aria-controls="workspace-operation"
+              onClick={() => openWorkspaceTarget("workspace-operation")}>{en ? "View progress" : "Xem tiến độ"}</button>}
           </div>}
           {error && error !== saveError && <p id="workspace-error" tabIndex={-1} className="error" role="alert">{displayError}</p>}
+          {failure instanceof UiError && failure.problem.code === "author_intent_conflict" &&
+            <button type="button" className="secondary" onClick={() => openWorkspaceTarget("idea")}>{operationText("Đối chiếu chất liệu")}</button>}
           {error && languageSelectionRequired && <button type="button" className="secondary"
             onClick={() => openWorkspaceTarget("response-language")}>{showLanguages && !en ? "Chọn ngôn ngữ sáng tác" : briefText("Chọn ngôn ngữ đầu ra")}</button>}
         </div>
@@ -993,7 +1049,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         {!library && saved && <WorkspaceTools key={project.id} project={project} saved={saved} dirty={dirty} busy={!!busy} hasSaveError={!!saveError} run={projectBlockingRun} steps={steps} timing={operationTiming && {...operationTiming, failed:operationFailed}} briefChanged={briefChanged}
           storyPlanProgressHost={storyPlanProgressHost} secondaryToolsHost={secondaryToolsHost} />}
         {currentPlanReading && <div data-progress-stage="workspace-draft">
-          {visiblePlanReading && <PlanCheckpointReader reading={visiblePlanReading} onClose={() => setPlanReaderOpen(false)}
+          {visiblePlanReading && <PlanCheckpointReader stopping={planning && foreground.stopping} reading={visiblePlanReading} onClose={() => setPlanReaderOpen(false)}
             firstProposal={!project.draft && visiblePlanReading.generation.applied_revision === null}
             onUse={canUsePlan(visiblePlanReading.generation) ? () => adoptPlan(visiblePlanReading.generation) : undefined}
             onEditIntent={() => openWorkspaceTarget("idea")} />}
@@ -1047,6 +1103,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               briefText("{0}/{1} câu đã trả lời · Mở để xem hoặc sửa", project.analysis.missing_information.filter((_, i) => project.answers[i]?.trim()).length, project.analysis.missing_information.length)}>
             <div>
             {targetHint("project")}
+            <WritingNotice source={project.analysis} stage="reasoning" />
             <ClarificationConversation key={`${project.id}:${project.analysis.artifact_id}`}
               aiSuggestions={project.analysis.ai_suggestions ?? []}
               onEditBrief={() => { const input=document.getElementById("idea"); revealWorkspaceTarget(input); input?.focus(); input?.scrollIntoView({block:"center"}); }}
@@ -1063,7 +1120,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               })} />
             </div>
           </WorkspaceStage>}
-          <DraftRunPanel targetHint={targetHint("project")} key={`draft-run:${project.id}`} project={project} opened={openedRun?.project_id===project.id?openedRun:null} onStart={startDraftRun} onLookup={setRunLookup} onViewedRun={setViewedDraftRun}
+          <DraftRunPanel stopHost={draftStopHost} targetHint={targetHint("project")} key={`draft-run:${project.id}`} project={project} opened={openedRun?.project_id===project.id?openedRun:null} onStart={startDraftRun} onLookup={setRunLookup} onViewedRun={setViewedDraftRun}
             registerFlush={registerCandidateFlush}
             onAdopt={async(selected,revision,sceneId)=>{await run("Đang giữ bản hiện tại và nhận bản nháp…",async()=>{
               const next=await persist();if(!next)return;const adopted=await confirmedAdoption(
@@ -1133,7 +1190,9 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                 try {
                   const next=await persist();if(!next)return;
                   setSteps(items=>applyProgress(items,{stage:"prepare",status:"completed"}));
-                  accept(await streamProjectOperation(next,"scene-sketches",event=>setSteps(items=>applyProgress(items,event)),language,input));
+                  const result = await foreground.send(next,"scene-sketches",event=>setSteps(items=>applyProgress(items,event)),language,input);
+                  if (!result) return;
+                  accept(result);
                   setNotice("Đã giữ ảnh xem trước riêng; chưa thay ảnh đã chọn. Hãy đối chiếu nguồn rồi chọn giữ hoặc bỏ.");
                 } catch(caught){setOperationFailed(true);throw caught;}
                 finally{setOperationTiming(t=>t?{...t,finishedAt:performance.now()}:t);}
@@ -1176,8 +1235,9 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                 try {
                   const next = await persist(); if (!next) return;
                   setSteps(items => applyProgress(items, { stage: "prepare", status: "completed" }));
-                  const result = await streamProjectOperation(next, "scene-suggestions",
+                  const result = await foreground.send(next, "scene-suggestions",
                     event => setSteps(items => applyProgress(items, event)), language, input);
+                  if (!result) return;
                   accept(result); setNotice("Đã giữ đề xuất riêng. Hãy đọc, tự chỉnh rồi chọn dùng; cảnh đang viết chưa đổi.");
                 } catch (caught) {
                   setOperationFailed(true); setSteps(items => items.map(s => s.status === "active" ? { ...s, status: "failed" } : s));

@@ -1,13 +1,16 @@
 "use client";
+import {createPortal} from "react-dom";
+import {enabledFor, StopControl} from "./useWorkspaceStream";
 import { formatUiTime, writingLanguageNames, responseLanguageLabels } from "./language";
 import { candidateCopy } from "./candidateCopy";
 import { UiError, problemOf, problemText, type Problem } from "./uiProblems";
 import { sourceCopy } from "./sourceCopy";
 import {useCallback,useEffect,useRef,useState,useSyncExternalStore,useId} from 'react';
 import type {Project} from './projectsApi';
+import {PendingScene} from './PendingScene';
 import {DraftWorkflow,WorkflowSkeleton} from './DraftWorkflow';
 import { useLabels, useUiLanguage } from "./UiLanguage";
-import { runFailure, continueMessage, repairStopped } from "./runMessages";
+import { runEvidence, runFailure, continueMessage, repairStopped } from "./runMessages";
 import { runCopy } from "./runCopy";
 import {newerRun,draftRunSummary,nextDraftFollow,draftReaderHeading,currentWorkflowItem,workflowItemLabel,type WorkflowItem} from './draftWorkflowState';
 import {runCapabilities,continuationBody,sceneAfterAdoption} from './draftWorkflowActions';
@@ -24,7 +27,7 @@ import {ScreenplaySceneText} from './ScreenplayText';
 import {guideCopy} from './guideCopy';
 
 export type DraftRunLookup = {projectId:string;status:'loading'|'ready'|'error';blocking:DraftRun|null;retry:()=>void};
-type Props={targetHint?:React.ReactNode;project:Project;opened:DraftRun|null;onStart:(existing?:DraftRun|null)=>Promise<void>;onLookup:(lookup:DraftRunLookup)=>void;onViewedRun?:(run:DraftRun)=>void;onAdopt:(run:DraftRun,revision:number,sceneId?:string|null)=>Promise<void>;registerFlush:(flush:()=>Promise<void>)=>()=>void};
+type Props={stopHost?:HTMLElement|null;targetHint?:React.ReactNode;project:Project;opened:DraftRun|null;onStart:(existing?:DraftRun|null)=>Promise<void>;onLookup:(lookup:DraftRunLookup)=>void;onViewedRun?:(run:DraftRun)=>void;onAdopt:(run:DraftRun,revision:number,sceneId?:string|null)=>Promise<void>;registerFlush:(flush:()=>Promise<void>)=>()=>void};
 export function DraftRunPanel(props:Props){
   const candidateText = useLabels(candidateCopy);
  const language = useUiLanguage(), runText = useLabels(runCopy);
@@ -109,6 +112,12 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
  const language = useUiLanguage(), runText = useLabels(runCopy);
  const sourceText = useLabels(sourceCopy);
  const [run,setRun]=useState<DraftRun|null>(null),[error,setError]=useState<Problem|null>(null),[working,setWorking]=useState(false);
+ const [sceneLocked,setSceneLocked]=useState(false);
+ const sceneGuard=useRef(false);
+ const lockScene=useCallback((value:boolean)=>{sceneGuard.current=value;setSceneLocked(value)},[]);
+ const [decision,setDecision]=useState<DraftRun|null>(null);
+ const decisionStatus=useRef<HTMLParagraphElement>(null);
+ useEffect(()=>{if(decision)decisionStatus.current?.focus()},[decision]);
  const [adopting,setAdopting]=useState(false);
  const followRef=useRef({enabled:true,manual:false}),[follow,setFollow]=useState(followRef.current);
  const changeFollowing=useCallback((enabled:boolean,manual=true)=>{const next=nextDraftFollow(followRef.current,enabled,manual);if(next.enabled===followRef.current.enabled&&next.manual===followRef.current.manual)return;followRef.current=next;setFollow(next)},[]);
@@ -159,7 +168,14 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
  }
  useEffect(()=>{if(selectedTarget===pendingRead.current&&selectedTarget){focusRead(selectedTarget);pendingRead.current=null}else if(selectedTarget===restoreRead.current&&selectedTarget){focusRead(selectedTarget,false);restoreRead.current=null}},[selectedTarget,focusRead]);
  const edited=state.local?.project,dirty=queue.dirty;
- async function inspect(){const r=await runRequest(path);receive(r);const c=await candidateRequest(path+'/candidate');queue.accept(c);return latest.current!;}
+ async function inspect(){
+  const r=await runRequest(path);
+  if(r.project_id!==props.project.id||r.id!==id)throw new UiError('Unexpected run',{code:'candidate_changed'});
+  receive(r);
+  const c=await candidateRequest(path+'/candidate');
+  queue.accept(c);
+  return latest.current!;
+ }
  useEffect(()=>{
    const poller=new DraftRunPoller({readRun:()=>runRequest(path),readCandidate:()=>candidateRequest(path+'/candidate'),
      current:()=>latest.current,receive,candidateRevision:()=>queue.getSnapshot().saved?.revision??-1,accept:queue.accept,onError:setSyncError});
@@ -168,15 +184,19 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
  useEffect(()=>()=>queue.stop(),[queue]);
  useEffect(()=>{if(run){const changed=revealHistory.update(run,state.saved);setReveals(cards?changed.slice(0,3):[])}},[run,state.saved,revealHistory,cards]);
  useEffect(()=>{if(state.saved&&lastRead.current){const target=lastRead.current;lastRead.current=null;if(cards){restoreRead.current=target;setSelectedTarget(target)}else focusRead(target,false)}},[state.saved,id,cards,focusRead]);
- useEffect(()=>registerFlush(()=>queue.flush()),[queue,registerFlush]);
- useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(dirty||state.saving||state.error){e.preventDefault();e.returnValue=''}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[dirty,state.saving,state.error]);
+ useEffect(()=>registerFlush(async()=>{
+  if(sceneGuard.current)throw new UiError('Pending scene edits',{code:'pending_scene_edit'});
+  await queue.flush();
+ }),[queue,registerFlush]);
+ useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(sceneGuard.current||dirty||state.saving||state.error){e.preventDefault();e.returnValue=''}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[dirty,state.saving,state.error]);
  async function action(fn:()=>Promise<void>){if(workingNow.current)return;workingNow.current=true;setWorking(true);setError(null);try{await queue.flush();await fn()}catch(e){setError(problemOf(e))}finally{workingNow.current=false;setWorking(false)}}
  const capabilities=run?runCapabilities(run,state.saved):null;
  const savedDraft=state.saved?.project;
  const currentStep=run&&currentWorkflowItem(run.workflow_items??[]);
  const runningStep=run&&(currentStep?.scene_id?workflowItemLabel(currentStep,state.saved,language):Object.hasOwn(stepLabels,run.step)?runText(stepLabels[run.step as keyof typeof stepLabels]):language==="en"?"Create draft":candidateText("Tạo bản nháp"));
  const needsDecision=run?.status==='needs_input';
- const canResume=!!run&&['partial','failed','interrupted'].includes(run.status);
+ const pending=run?.continue_block_reason==='pending_scene';
+ const canResume=!!run&&!pending&&run.continue_block_reason!=='pending_discarded'&&['partial','failed','interrupted'].includes(run.status);
  const savedParts=[
   savedDraft?.analysis&&candidateText("Làm rõ"),
   savedDraft?.draft&&'Story plan',
@@ -194,7 +214,13 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
  const show=(target:string)=>!cards||selectedTarget===target;
  const showScript=!cards||selectedTarget==='script'||!!selectedTarget?.startsWith('scene:');
  async function continueRun(){await action(async()=>{const fresh=await inspect();const body=continuationBody(fresh,queue.getSnapshot().saved,run);const next=await runRequest(path+'/continue','POST',body);receive(next);if(fresh.status==='needs_input'&&next.status==='running'&&!followRef.current.manual)changeFollowing(true,false);await inspect()})}
- const cancelRun=()=>action(async()=>{receive(await runRequest(path+'/cancel','POST'))});
+ const [stop,setStop]=useState<"sent"|"lost"|null>(null);
+ const cancelRun=()=>action(async()=>{
+   if(pending&&!window.confirm(language==='en'?'End this run and discard the pending scene?':'Kết thúc lượt này và bỏ cảnh chờ?'))return;
+   const next=await runRequest(path+'/cancel','POST');
+   if(next.id!==id||next.project_id!==props.project.id)throw new Error();
+   receive(next);
+ });
  const adoptRun=(sceneId?:string|null)=>action(async()=>{setAdopting(true);try{const c=queue.getSnapshot().saved;const fresh=await runRequest(path);receive(fresh);if(!c||c.revision!==fresh.candidate_revision||!runCapabilities(fresh,c).canAdopt)throw new UiError('Bản nháp đã đổi hoặc chưa thể nhận. Hãy kiểm tra và đọc lại bản đã lưu.', {code:'candidate_changed'});await props.onAdopt(fresh,c.revision,sceneId??lastScene.current);const checked=await inspect();if(checked.adopted_revision===null)throw new UiError('Chưa xác nhận nhận bản nháp. Phần đang sửa vẫn được giữ.', {code:'candidate_unconfirmed'});setEditing(false)}finally{setAdopting(false)}});
  const readerScene=sceneAfterAdoption(state.saved?.project.screenplay,selectedTarget?.startsWith('scene:')?selectedTarget.slice(6):lastScene.current);
  const readerOptions=[...(edited?.analysis?[{value:'understanding',label:candidateText("Ý tưởng và ý đồ đã lưu")}]:[]),...(state.saved?.plan_review?[{value:'plan-review',label:candidateText("Góp ý Story plan")}]:[]),...(edited?.draft?[{value:'plan',label:'Story plan'}]:[]),...(edited?.scene_outline?.scenes.length?[{value:'outline',label:candidateText("Dàn cảnh")}]:[]),...(edited?.screenplay?[{value:'script',label:candidateText("Toàn bộ kịch bản")},...edited.screenplay.scenes.map((scene,index)=>({value:`scene:${scene.id}`,label:candidateText("Cảnh {0} · {1}", index+1, scene.heading||candidateText("Cảnh chưa đặt tên"))}))]:[]),...(edited?.screenplay_reviews?.length?[{value:'reviews',label:candidateText("Góp ý kịch bản")}]:[])];
@@ -239,9 +265,11 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
   button?.focus();
   button?.scrollIntoView({block:'nearest',behavior:'auto'});
  });
+ const warning=runEvidence(run,state.saved,language);
  const saveStatus=state.saving?candidateText("Đang lưu bản nháp riêng…"):state.error?candidateText("Chưa xác nhận lưu bản nháp riêng")
    :dirty?candidateText("Chờ tự lưu bản nháp riêng"):candidateText("Bản nháp riêng đã lưu");
- const cancelButton=run&&capabilities?.canCancel&&<button type="button" className="secondary" disabled={working} onClick={()=>void cancelRun()}>{run.status==='running'?candidateText("Hủy các bước tiếp theo"):candidateText("Kết thúc lượt này")}</button>;
+ const shared=enabledFor("draft") && run?.adopted_revision===null && (run.status==="running" || stop) && props.stopHost;
+ const cancelButton=!shared&&run&&capabilities?.canCancel&&<button type="button" className="secondary" disabled={working||sceneLocked} onClick={()=>void cancelRun()}>{run.status==='running'?candidateText("Hủy các bước tiếp theo"):candidateText("Kết thúc lượt này")}</button>;
  const controls=run&&<div className="draft-run-actions">
   {run.status!=='running'&&run.status!=='needs_input'&&cancelButton}
   {adoptionChoice()}
@@ -265,6 +293,19 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
    {syncError&&<p role="status" className="draft-workflow-network">{candidateText("Chưa cập nhật được tiến độ. Bản đã tải vẫn được giữ; FirstFrame sẽ tự thử kết nối lại.")} {syncError}</p>}
    {!run&&!syncError&&<div role="status"><p>{candidateText("Đang tải lượt tạo đã lưu…")}</p><WorkflowSkeleton/></div>}
    {run&&<>
+     {shared&&createPortal(<StopControl control={{kind:"draft",
+       phase:run.status==="cancelled"?"cancelled":run.status==="ready"?"completed":run.status!=="running"?"failed"
+         :run.cancel_requested?"stopping":stop==="lost"?"lost":stop?"stopping":"running",
+       activate:()=>{
+         if (workingNow.current) return;
+         if (run.status!=="running") { setStop(null); return; }
+         if (!capabilities?.canCancel) return;
+         if (stop==="lost") { void action(async()=>{await inspect();setStop(null)}); return; }
+         if (stop) return;
+         setStop("sent");
+         void cancelRun().then(()=>{if(!latest.current?.cancel_requested)setStop("lost")});
+       },
+     }} />,shared)}
      <section className="draft-run-status" aria-label={candidateText("Tiến độ lượt tạo")}>
        <div className="draft-run-status-row">
          <div role="status">
@@ -276,10 +317,11 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
          </div>
          {needsDecision&&<button type="button" aria-controls={decisionId} disabled={!edited?.analysis||working}
            onClick={openDecisions}>{candidateText("Tiếp tục làm rõ")}</button>}
-         {canResume&&!repairStopped(run)&&!['outline_rejected','pending_turn','call_limit','unknown_result','generated_language_mismatch'].includes(run.continue_block_reason??'')&&<button type="button" disabled={working||!capabilities?.canContinue||!!state.error}
+         {canResume&&!repairStopped(run)&&!['outline_rejected','pending_turn','call_limit','unknown_result','generated_language_mismatch','author_intent_conflict'].includes(run.continue_block_reason??'')&&<button type="button" disabled={working||!capabilities?.canContinue||!!state.error}
            onClick={()=>void continueRun()}>{run.provider_rejection?candidateText("Thử lại bước bị từ chối")
              :run.continue_block_reason?candidateText("Tiếp tục"):candidateText("Tiếp tục bước chưa gửi")}</button>}
        </div>
+       {warning&&<p className="form-message" data-writing-warning="" role="status">{warning}</p>}
        {run.error&&!repairStopped(run)&&<p role="alert" className="error">{runFailure(run,language)}</p>}
        {run.provider_rejection&&capabilities?.canContinue&&<p className="storage-note">
          {run.provider_rejection==='rate_limited'?candidateText("Chờ hạn mức được cấp lại."):candidateText("Chờ dịch vụ sẵn sàng.")} {candidateText("FirstFrame chỉ thử lại khi bạn chọn, mỗi lần đều tính vào giới hạn của lượt này.")}
@@ -287,17 +329,24 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
        {canResume&&capabilities?.continueReason&&<p className="storage-note">{continueMessage(run,language,capabilities.continueReason)}</p>}
        {run.total_scenes>0&&<progress aria-label={candidateText("Số cảnh đã lưu")} max={run.total_scenes} value={run.completed_scenes}/>}
      </section>
+     {pending&&<PendingScene run={run} disabled={working} lock={lockScene} refresh={inspect} update={(next,saved)=>{queue.accept(saved);receive(next)}} finish={next=>{
+       receive(next);setDecision(next);void action(async()=>{await inspect()});
+     }}/>}
+     {decision&&run.status==='partial'&&run.candidate_revision===decision.candidate_revision&&
+       <p ref={decisionStatus} tabIndex={-1} role="status">{run.continue_block_reason==='pending_discarded'
+         ?(language==='en'?'You can end this run.':'Bạn có thể kết thúc lượt này.')
+         :(language==='en'?'Scene added to the separate draft. Your working draft is unchanged.':'Đã dùng cảnh trong bản nháp riêng. Bản đang viết vẫn giữ nguyên.')}</p>}
      <label className="draft-workflow-toggle"><input type="checkbox" disabled={!run.workflow_items?.length} checked={cards} onChange={e=>{setReveals([]);setCards(e.target.checked);try{sessionStorage.setItem(`firstframe-draft-cards:${id}`,e.target.checked?'1':'0')}catch{}}}/>{candidateText("Xem thử tiến độ dạng card")}</label>
      {cards&&<DraftWorkflow run={run} candidate={state.saved} following={follow.enabled} onFollowingChange={changeFollowing} reading={!!selectedTarget} reveals={reveals} actions={cardActions} onRead={(target,trigger)=>void action(async()=>{readCard(target,trigger)})}/>}
      {run.revision_instructions&&<p className="preserve-lines">{candidateText("Yêu cầu thay đổi cấu trúc:")} {run.revision_instructions} · {run.affected_scene_ids?.length??0} {candidateText("cảnh nguồn có thể bị ảnh hưởng. Bản đang viết được giữ nguyên cho đến khi bạn nhận bản nháp mới.")}</p>}
      <p>{candidateText("Tiến độ được giữ trên máy chủ. Mở lại trang không gọi Firstframe lần nữa.")}</p>
      {run.review_error&&<p className="form-message preserve-lines">{runFailure(run,language,true)}</p>}
      {run.adopted_revision===null&&run.source_revision!==props.project.revision&&<p className="storage-note">{candidateText("Bản nguồn đã thay đổi từ khi khởi động. Khi nhận, hệ thống sẽ đối chiếu lại nội dung; phần bản nháp riêng vẫn giữ.")}</p>}
-     <button type="button" className="secondary" disabled={working} onClick={()=>void action(async()=>{await inspect()})}>{candidateText("Kiểm tra tiến độ")}</button>
+     <button type="button" className="secondary" disabled={working||sceneLocked} onClick={()=>void action(async()=>{await inspect()})}>{candidateText("Kiểm tra tiến độ")}</button>
      {!cards&&<>{controls}{run.status==='running'&&cancelButton}</>}
    </>}
    {error&&<p role="alert" className="error">{problemText(error,language)}</p>}
-   {state.local&&!(cards&&selectedTarget)&&<p role="status">{saveStatus}</p>}
+   {state.local&&!pending&&!(cards&&selectedTarget)&&<p role="status">{saveStatus}</p>}
    {state.error&&<div role="alert"><p>{problemText(state.error,language)}</p><button type="button" onClick={()=>void queue.flush(true).catch(e=>setError(problemOf(e)))}>{candidateText("Thử lưu lại bản nháp")}</button><button type="button" disabled={state.saving} onClick={()=>{if(window.confirm(candidateText("Mở lại sẽ bỏ phần candidate chưa xác nhận lưu. Hãy tải bản sao trước nếu cần giữ.")))void queue.reopen().then(()=>setError(null)).catch(e=>setError(problemOf(e)))}}>{candidateText("Mở lại bản nháp đã lưu")}</button><button type="button" onClick={()=>{const blob=new Blob([JSON.stringify(state.local,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`draft-${id}.json`;a.click();URL.revokeObjectURL(url)}}>{candidateText("Tải bản sao bản nháp")}</button></div>}
    {!cards&&intentActions}
    <div className={cards?'draft-candidate-reader':undefined} role={cards?'region':undefined} aria-label={cards?candidateText("Đọc và sửa bản nháp"):undefined} hidden={cards&&!selectedTarget}>

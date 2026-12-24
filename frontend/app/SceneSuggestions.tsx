@@ -1,6 +1,8 @@
 "use client";
+import {WritingNotice} from "./WritingNotice";
 import { formatUiTime } from "./language";
 
+import { problemText, proposalProblem } from "./uiProblems";
 import { proposalFailure } from "./sceneSourceLabels";
 import { suggestionCopy } from "./suggestionCopy";
 import { useLabels, useUiLanguage } from "./UiLanguage";
@@ -53,10 +55,16 @@ export function SceneSuggestions({ project, dirty, onSuggest, onInspect, onDisca
     {dirty && <p className="storage-note">{suggestionText("Có sửa chưa lưu, gồm cả chỉnh trong bản xem trước. Nút Lưu thay đổi giữ bản xem trước riêng; chỉ Dùng mới đưa vào dàn cảnh.")}</p>}
     {(project.pending_scene_proposal_id || project.pending_staging_use) && <div><p className="storage-note">{suggestionText("Đề xuất đang nằm trong bản sửa, chưa đánh dấu đã dùng cho tới khi lưu. Nếu muốn tiếp tục tự chỉnh cả story plan/ý đồ, có thể giữ cảnh như bản tự sửa; nguồn cũ và đề xuất gốc vẫn được giữ.")}</p>
       <button type="button" className="secondary" onClick={onKeepManual}>{suggestionText("Giữ cảnh đang sửa như bản tự chỉnh")}</button></div>}
-    {[...proposals].reverse().map(p => <details key={p.id} className="scene-proposal" open={p.status === "ready"}>
+    {[...proposals].reverse().map(p => {
+      const problem = proposalProblem(p);
+      return <details key={p.id} className="scene-proposal" open={p.status === "ready"}>
       <summary>{suggestionText("Đề xuất")} {p.mode === "list" ? suggestionText("danh sách") : p.mode === "append" ? suggestionText("thêm cảnh") : suggestionText("phát triển cảnh")} · {suggestionText(statusLabels[p.status])} · {formatUiTime(p.created_at, language)}</summary>
       <p className="storage-note">{suggestionText("Nguồn dàn cảnh phiên bản")} {p.source_outline.version} · {p.model ?? suggestionText("chưa gọi được model")} · {p.prompt_version}.</p>
-      {p.status === "failed" && <p role="status">{suggestionText("Lượt này lỗi (")}{proposalFailure(p.error, language)}{suggestionText("). Cảnh đang viết vẫn được giữ. Không tự retry.")}</p>}
+      {p.status === "ready" && <WritingNotice source={p} stage="scene_generation"
+        scene={p.mode === "develop" ? p.source_outline.scenes.findIndex(s => s.id === p.target_scene_id) + 1 : undefined} />}
+      {p.status === "failed" && (problem
+        ? <p role="status" className="form-message">{problemText(problem,language)}</p>
+        : <p role="status">{suggestionText("Lượt này lỗi (")}{proposalFailure(p.error, language)}{suggestionText("). Cảnh đang viết vẫn được giữ. Không tự retry.")}</p>)}
       {p.status === "pending" && <p role="status">{suggestionText("Chưa có kết quả được lưu. Không coi đây là thất bại hay tự gọi lại model.")}</p>}
       <details><summary>{suggestionText("Đối chiếu story plan và ý đồ đã dùng")}</summary>
         <p className="preserve-lines">{p.source_outline.source.draft.title}{"\n"}{p.source_outline.source.draft.logline}</p>
@@ -72,7 +80,8 @@ export function SceneSuggestions({ project, dirty, onSuggest, onInspect, onDisca
       {!dirty && p.status === "ready" && !(project.applicable_scene_proposal_ids ?? []).includes(p.id) && <p role="status">{suggestionText("Nguồn đã đổi; chỉ đọc để tham khảo, không tự gắn lại nguồn hoặc áp dụng.")}</p>}
       {p.status === "pending" && <p className="storage-note">{suggestionText("Bỏ yêu cầu chỉ dừng chờ và không dùng kết quả; model trên máy chủ có thể vẫn chạy. Không tự gọi lại.")}</p>}
       {p.status !== "applied" && p.status !== "discarded" && <button type="button" className="secondary" onClick={() => onDiscard(p.id)}>{p.status === "pending" ? suggestionText("Lưu sửa và bỏ yêu cầu đang chờ") : suggestionText("Lưu sửa đang chờ và bỏ đề xuất")}</button>}
-    </details>)}
+      </details>;
+    })}
   </details>;
 }
 const statusLabels = { pending: "chờ kết quả", ready: "chờ tác giả chọn", failed: "lỗi", applied: "đã dùng và lưu", discarded: "đã bỏ" } as const;

@@ -158,7 +158,7 @@ def collect(context):
     return {f"b{i}": span for i, span in enumerate(selected.values())}
 
 
-def validate(review, evidence, context):
+def validate(review, evidence, context, *, local_only=False):
     from app.application.author_evidence import passages
     from app.application.bilingual_continuity import silent, spoken_lines
     from app.application.intent_validation import IntentConflict, check_rows
@@ -171,7 +171,16 @@ def validate(review, evidence, context):
         deny("invalid_decision")
     seen, flagged = set(), defaultdict(list)
     for check in review.decision_checks:
-        for beat in check.beats:
+        if local_only:
+            # Full-card answers have no generated beat labels. Enforce known conflicts locally.
+            relevant = [s for s in evidence.values() if s.decision_id == check.decision_id]
+            for span in relevant:
+                if span.conflict:
+                    flagged[check.decision_id].append(span)
+                elif (span.confirmed and check.draft_comparison == "mismatch"
+                      and span.card_id in check.card_ids and span.draft_quote == check.draft_quote):
+                    deny("invalid_decision")
+        for beat in (() if local_only else check.beats):
             ref = evidence.get(beat.evidence_id)
             if not ref or beat.evidence_id in seen or ref.decision_id != check.decision_id:
                 deny("invalid_decision")
@@ -184,7 +193,7 @@ def validate(review, evidence, context):
             elif beat.comparison == "uncertain" and check.draft_comparison not in {"uncertain", "mismatch"}:
                 deny("invalid_decision")
         problems = flagged[check.decision_id]
-        if check.beats and (check.draft_comparison == "not_applicable" or
+        if not local_only and check.beats and (check.draft_comparison == "not_applicable" or
                             (check.draft_comparison == "mismatch" and not problems)):
             deny("invalid_decision")
         if problems:
@@ -194,7 +203,7 @@ def validate(review, evidence, context):
             if not any(s.card_id in check.card_ids and s.draft_quote in check.draft_quote
                        and (main.decision_id != s.decision_id or main.card_id == s.card_id) for s in primary):
                 deny("invalid_quote")
-    if seen != evidence.keys():
+    if not local_only and seen != evidence.keys():
         deny("invalid_decision")
     if not main.suggestion.strip():
         return

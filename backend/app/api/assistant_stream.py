@@ -21,7 +21,9 @@ from app.api.schemas.projects import (
 )
 from app.api.schemas.scenes import SceneSuggestionRequest, SketchRequest
 from app.api.schemas.screenplays import SceneWritingRequest
+from app.api.stream_preview import WriterPreview
 from app.application.project_store import ProjectConflict
+from app.application.stream_blocks import Offer
 from app.application.stream_control import run_cancellable
 from app.application.stream_operations import CancellationRequested, StreamOperations
 
@@ -37,6 +39,7 @@ class AssistantCall:
     meta: dict[str, Any] = field(default_factory=dict)
     worker: str | None = None
     supports_cancel: bool = False
+    offer_preview: Offer | None = None
 
     def register(self, item: Item, *, replay: bool = False) -> None:
         request = self.request
@@ -127,7 +130,12 @@ async def assistant_stream(http: Request, project_id: str, request: Input, kind:
             raise
         if call.worker and "cancel" in call.meta["capabilities"]:
             work = partial(run_cancellable, store, request.request_id, call.worker, work)
-        return projects.project_stream(work, protocol=call)
+        preview = None
+        if (call.worker and kind == "screenplay-proposals" and query.getlist("preview") == ["true"]
+                and os.getenv("FIRSTFRAME_SCREENPLAY_PREVIEW") == "true"
+                and os.getenv("FIRSTFRAME_STREAM_BLOCKS") == "true"):
+            preview = WriterPreview(call.meta, partial(store.preview_state, request.request_id, call.worker))
+        return projects.project_stream(work, protocol=call, preview=preview)
 
     # Once admitted, even a disconnect during checkpoint creation must start the worker.
     return await asyncio.shield(start())
