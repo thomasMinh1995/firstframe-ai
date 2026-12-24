@@ -1,4 +1,5 @@
 import json
+import os
 import unittest
 from unittest.mock import patch
 
@@ -158,3 +159,204 @@ class RetentionTest(unittest.TestCase):
                          {fixture.CURRENT, fixture.PREVIOUS, fixture.NEXT})
         self.assertFalse(deploy.package.exists())
         self.assertIs(json.loads(deploy.ledger.read_text())["active"], False)
+
+
+class RebuildTest(unittest.TestCase):
+    def setUp(self):
+        self.f = f = fixture.Repeat(self)
+        self.t = t = f.trial
+        for folder, sha in bot.releases(t.root).values():
+            bot.record_release(t.items, folder, sha, t.vm.report(), "success")
+        t.write()
+
+    def candidates(self):
+        before = self.f.ledger.read_bytes()
+        result = self.f.cycle()
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(before, self.f.ledger.read_bytes())
+        return [r["name"] for r in result["resources"] if r["state"] == "candidate"]
+
+    def debt(self):
+        return json.loads(self.f.ledger.read_bytes())["rebuilds"][fixture.OLD]
+
+    def test_expired_rebuild_retires_a_then_b_tags_and_preserves_ids(self):
+        f, t = self.f, self.t
+        expected = [f.a, *test_apply.TAGS]
+        self.assertCountEqual(self.candidates(), expected)
+        self.assertTrue(t.release.exists())
+        result = f.cycle("apply")
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["removed"], expected)
+        self.assertFalse(t.release.exists())
+        self.assertEqual(t.removed, test_apply.TAGS)
+        self.assertEqual(self.debt()["records"][f.a]["images"], f.old)
+        self.assertEqual(self.debt()["records"][f.b]["images"], f.live)
+        self.assertEqual(self.debt()["done"], test_apply.TAGS)
+        self.assertTrue(any("pending" in r["reason"] for r in result["resources"]))
+        self.assertEqual(self.candidates(), [])
+        self.assertEqual(f.cycle("apply")["removed"], [])
+        self.assertTrue(f.backup.exists() and t.partial.exists())
+
+    def test_one_role_reused(self):
+        tag = test_apply.TAGS[1]
+        self.t.items[self.f.a]["images"][tag] = self.f.live[tag]
+        self.t.write()
+        self.assertEqual(self.f.cycle("apply")["removed"], [self.f.a, *test_apply.TAGS])
+        self.assertEqual(self.debt()["records"][self.f.a]["images"][tag], self.f.live[tag])
+
+    def test_missing_history_new_alias_tied_backup_and_mount(self):
+        f, t = self.f, self.t
+        for item, diff in ((f.b, {"order": 1}), (f.b, {"status": "failed"}),
+                           (f.a, {"images": {}}), (f.a, {"files": {}}),
+                           (f.backup.name, {"order": 2}), (f.backup.name, {"images": {}})):
+            with self.subTest(diff=diff), patch.dict(t.items[item], diff):
+                t.write()
+                self.assertNotIn(f.a, self.candidates())
+                self.assertEqual(f.cycle("apply")["removed"], [])
+        t.write()
+        for mock in (patch.object(f, "extra", ["other:hold"]),
+                     patch.object(t.vm, "protected", next(iter(f.old.values()))),
+                     patch.object(t.vm, "mounts", [{"Type": "bind", "Source": str(t.release)}])):
+            with mock:
+                self.assertEqual(self.candidates(), [])
+                self.assertEqual(f.cycle("apply")["removed"], [])
+        self.assertTrue(t.release.exists())
+
+    def test_conflicting_ledger_and_unknown_same_sha_folder(self):
+        f, t = self.f, self.t
+        other = dict(t.items[f.a], sha=fixture.NEXT, status="retired")
+        with patch.dict(t.items, {"release.001100": other}):
+            t.write()
+            self.assertNotIn(f.a, self.candidates())
+            self.assertNotIn(f.a, f.cycle("apply")["removed"])
+        t.write()
+        (t.partial / "staging.env").write_text(f"FIRSTFRAME_SHA={fixture.OLD}\n")
+        self.assertEqual(self.candidates(), [])
+        self.assertEqual(f.cycle("apply")["removed"], [])
+
+    def test_both_pins_same_sha_and_incoming(self):
+        t = self.t
+        with patch("builtins.print"):
+            self.assertEqual(bot.deploy(t.root, t.home, fixture.OLD, (1, 1, 1),
+                                        ["prepare", "42", "1", test_deploy.DIGEST]), 0)
+        self.assertTrue(t.release.exists())
+        (t.root / "previous/staging.env").write_text(f"FIRSTFRAME_SHA={fixture.CURRENT}\n")
+        previous = (t.root / "previous").resolve()
+        bot.record_release(t.items, previous, fixture.CURRENT, t.vm.report(), "success")
+        t.write()
+        with patch.object(bot, "image_evidence", return_value=(None, 200)):
+            self.assertEqual(self.candidates(), [])
+            self.assertEqual(self.f.cycle("apply")["removed"], [])
+
+    def test_lost_backup_between_release_and_tag(self):
+        f = self.f
+        retire = bot.retire
+
+        def change(*args):
+            ok = retire(*args)
+            (f.backup / "deploy").mkdir()
+            return ok
+
+        with patch.object(bot, "retire", change):
+            self.assertEqual(f.cycle("apply")["removed"], [f.a])
+        self.assertFalse(self.t.removed)
+        self.assertEqual(json.loads(f.ledger.read_bytes())["items"][f.a]["images"], f.old)
+
+    def test_interruption_after_tag_then_mode_or_alias_blocks_resume(self):
+        f, t = self.f, self.t
+
+        def stop(*args):
+            response = f.docker(*args)
+            if args[:2] == ("image", "rm"):
+                raise OSError
+            return response
+
+        with patch.object(bot, "docker", stop):
+            self.assertEqual(f.cycle("apply")["status"], "failed")
+        self.assertEqual(t.removed, test_apply.TAGS[:1])
+        self.assertEqual(self.debt()["intent"], test_apply.TAGS[0])
+        t.mode.write_text("off")
+        self.assertEqual(f.cycle("apply")["status"], "denied")
+        t.mode.write_text("apply")
+        with patch.object(f, "extra", ["outside:hold"]):
+            self.assertEqual(f.cycle("apply")["removed"], [])
+        self.assertEqual(self.candidates(), test_apply.TAGS[1:])
+        self.assertEqual(f.cycle("apply")["removed"], test_apply.TAGS[1:])
+        self.assertEqual(t.removed, test_apply.TAGS)
+
+    def test_lost_mode_after_first_tag(self):
+        f, t = self.f, self.t
+
+        def disarm(*args):
+            response = f.docker(*args)
+            if args[:2] == ("image", "rm"):
+                t.mode.write_text("dry-run")
+            return response
+
+        with patch.object(bot, "docker", disarm):
+            self.assertEqual(f.cycle("apply")["status"], "failed")
+        self.assertEqual(t.removed, test_apply.TAGS[:1])
+        t.mode.write_text("apply")
+        self.assertEqual(f.cycle("apply")["removed"], test_apply.TAGS[1:])
+
+    def test_retag_after_first_removal_cannot_redirect_second(self):
+        f, t = self.f, self.t
+        tag = test_apply.TAGS[1]
+        saved = f.live[tag]
+
+        def changed(*args):
+            lines = f.docker(*args)
+            if t.removed and args[0] == "image":
+                return [s.replace(saved, "sha256:" + "9"*64) for s in lines]
+            return lines
+
+        with patch.object(bot, "docker", changed):
+            result = f.cycle("apply")
+            self.assertTrue(any("unknown owner" in r["reason"] for r in result["resources"]))
+        self.assertEqual(t.removed, test_apply.TAGS[:1])
+        self.assertEqual(self.debt()["records"][f.b]["images"][tag], saved)
+        self.assertEqual(f.cycle("apply")["removed"], [tag])
+
+    def test_saved_first_retirement_then_restart_with_second_folder(self):
+        f, t = self.f, self.t
+        second = t.vm.releases / f.b
+        second.mkdir()
+        (second / "staging.env").write_text(f"FIRSTFRAME_SHA={fixture.OLD}\n")
+        t.items[f.b].update(status="success", files=bot.fingerprint(second, os.geteuid()))
+        t.write()
+        retire = bot.retire
+
+        def interrupted(*args):
+            retire(*args)
+            raise OSError
+
+        with patch.object(bot, "retire", interrupted):
+            self.assertEqual(f.cycle("apply")["status"], "failed")
+        self.assertTrue(second.is_dir() and not t.release.exists() and not t.removed)
+        self.assertCountEqual(self.candidates(), [f.b, *test_apply.TAGS])
+        self.assertEqual(f.cycle("apply")["removed"], [f.b, *test_apply.TAGS])
+        self.assertEqual(self.debt()["records"][f.a]["images"], f.old)
+
+    def test_incomplete_retirement_evidence_blocks_the_exception(self):
+        f, t = self.f, self.t
+        for change in ({"files": {".": [], "staging.env": []}}, {"ended": test_apply.NOW}):
+            with patch.dict(t.items[f.b], change):
+                with patch.dict(t.items[f.backup.name], ended=test_apply.NOW-1):
+                    t.write()
+                    self.assertEqual(self.candidates(), [])
+                    self.assertEqual(f.cycle("apply")["removed"], [])
+
+    def test_two_recoverable_pins_can_share_a_sha_when_two_others_remain(self):
+        t, f = self.t, self.f
+        t.items.pop((t.root / "previous").resolve().name)
+        path = t.vm.releases / "release.22ff22"
+        path.mkdir()
+        (path / "staging.env").write_text(f"FIRSTFRAME_SHA={fixture.PREVIOUS}\n")
+        bot.record_release(t.items, path, fixture.PREVIOUS, t.vm.report(), "success")
+        previous = (t.root / "previous").resolve()
+        (previous / "staging.env").write_text(f"FIRSTFRAME_SHA={fixture.CURRENT}\n")
+        bot.record_release(t.items, previous, fixture.CURRENT, t.vm.report(), "success")
+        t.write()
+        with patch.object(bot, "image_evidence", return_value=(None, 200)):
+            self.assertEqual(f.cycle("apply")["removed"], [f.a, *test_apply.TAGS])
+        self.assertTrue(path.is_dir() and f.backup.is_dir())
