@@ -261,20 +261,30 @@ class GeminiProvider:
     def supports_stream(self, request: StructuredRequest) -> bool:
         # Explicitly qualify the deployment for provisional display. Final-only
         # moderation must stay on the progress + checked result path.
-        return (self._vertex is None and os.getenv("FIRSTFRAME_GEMINI_STREAM") == "true"
+        if self._vertex is not None:
+            return (isinstance(self._vertex, VertexTransport) and callable(getattr(self._vertex, "stream", None))
+                    and os.getenv("FIRSTFRAME_VERTEX_STREAM") == "true"
+                    and os.getenv("FIRSTFRAME_VERTEX_PREVIEW_MODEL") == self._model
+                    and writer_request(request))
+        return (os.getenv("FIRSTFRAME_GEMINI_STREAM") == "true"
                 and os.getenv("FIRSTFRAME_GEMINI_PREVIEW_MODEL") == self._model
                 and writer_request(request))
+
+    def _stream_lines(self, body: dict, timeout: float) -> Generator[str, None, None]:
+        if self._vertex is not None:
+            return self._vertex.stream(self._model, body, timeout)
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self._model}:streamGenerateContent?alt=sse"
+        headers = {"x-goog-api-key": self._api_key, "Accept": "text/event-stream"}
+        return post_lines(url, body, timeout, headers=headers, sse=True)
 
     def stream_structured(self, request: StructuredRequest) -> Generator[ContentDelta, None, StructuredResult]:
         if not self.supports_stream(request):
             raise ProviderRequestError("Unsupported Gemini stream")
         body, timeout = self._prepare(request)
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self._model}:streamGenerateContent?alt=sse"
-        headers = {"x-goog-api-key": self._api_key, "Accept": "text/event-stream"}
         meta, usage, chunks = {}, {}, []
         stopped = False
         try:
-            with closing(post_lines(url, body, timeout, headers=headers, sse=True)) as lines:
+            with closing(self._stream_lines(body, timeout)) as lines:
                 for data in _events(lines):
                     if "error" in data:
                         raise ValueError

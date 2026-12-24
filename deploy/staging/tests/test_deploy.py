@@ -218,6 +218,34 @@ curl() {
         self.assertEqual(bot.releases(self.root)["current"][1], SHA)
         self.assertFalse(json.loads(self.ledger.read_text())["active"])
 
+    def test_failed_repeat_with_new_image_id_does_not_certify_rollback(self):
+        original = fixture.image_id
+
+        def changed(role, sha):
+            if role == fixture.IMAGES[1] and sha == fixture.CURRENT:
+                return "sha256:" + "e"*64
+            return original(role, sha)
+
+        self.fault = "start"
+        with patch.dict(globals(), SHA=fixture.CURRENT):
+            self.assertEqual(self.invoke("prepare"), 0)
+            self.package.write_bytes(BUNDLE)
+            with patch.object(fixture, "image_id", changed):
+                self.assertNotEqual(self.invoke("install"), 0)
+                self.assertEqual(json.loads(self.ledger.read_text())["active"]["phase"], "install")
+                self.assertIn("unverified", self.output)
+                self.assertNotIn("rollback=success", self.output)
+                self.assertNotEqual(self.invoke("finish"), 0)
+
+    def test_repeat_failed_before_load_keeps_original_pair(self):
+        self.fault = "tar"
+        with patch.dict(globals(), SHA=fixture.CURRENT):
+            self.assertEqual(self.invoke("prepare"), 0)
+            self.package.write_bytes(BUNDLE)
+            self.assertEqual(self.invoke("install"), 12)
+            self.assertEqual(json.loads(self.ledger.read_text())["active"]["phase"], "restored")
+            self.assertEqual(self.invoke("finish"), 0)
+
     def test_install_failures_preserve_status_and_rollback(self):
         for self.fault, code in (("tar", 12), ("load", 13), ("start", 14), ("probe", 1), ("rollback", 1)):
             with self.subTest(fault=self.fault):
