@@ -25,6 +25,7 @@ services:
     environment:
       FIRSTFRAME_ENV: staging
       FIRSTFRAME_RELEASE: ${FIRSTFRAME_SHA}
+      FIRSTFRAME_PENDING_SCENES:  # Optional override of the backend rollout default.
       AI_PROVIDER: ${STAGING_AI_PROVIDER:-disabled}
       GEMINI_BACKEND: ${STAGING_GEMINI_BACKEND-developer}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
