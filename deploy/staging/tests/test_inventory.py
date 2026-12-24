@@ -177,3 +177,129 @@ class InventoryTest(unittest.TestCase):
             fs.f_files = 0
             with self.assertRaises(ValueError):
                 cleanup.disk(self.home)
+
+
+class Repeat:
+    """A is still on disk. B replaced both tags, then retired before A."""
+    def __init__(self, case):
+        import test_apply
+        from deploy.staging import cleanup as bot
+        self.trial = t = test_apply.ApplyTest()
+        t.setUp()
+        case.addCleanup(t.doCleanups)
+        t.items.pop(t.package.name)
+        self.a, self.b = t.release.name, "release.ffee00"
+        old = t.items[self.a]
+        old.update(status="success", order=1)
+        self.live = old["images"].copy()
+        self.old = {tag: "sha256:" + c * 64 for tag, c in zip(self.live, "ef")}
+        old["images"] = self.old.copy()
+        t.items[self.b] = dict(old, order=2, ended=old["ended"]+1, status="retired", images=self.live.copy())
+        self.backup = t.add_success(NEXT)
+        self.ledger = t.control / "ledger.json"
+        self.extra, self.digests, self.label = [], [], OLD
+        for mock in (patch.object(bot, "disk", t.vm.disk), patch.object(bot, "docker", self.docker),
+                     patch.object(bot, "busy", return_value=False), patch.object(bot.time, "time", return_value=test_apply.NOW)):
+            mock.start()
+            case.addCleanup(mock.stop)
+
+    def docker(self, kind, *args):
+        if kind == "image" and args[0] == "inspect" and args[-1].startswith("sha256:"):
+            image = args[-1]
+            if image not in {*self.live.values(), *self.old.values()}:
+                raise AssertionError("Unexpected image inspection")
+            tags = [k for k, v in self.live.items() if v == image and k not in self.trial.removed]
+            return ["|".join([image, self.label, json.dumps(tags + self.extra), json.dumps(self.digests), "200"])]
+        return self.trial.docker(kind, *args)
+
+    def cycle(self, request="dry-run"):
+        from deploy.staging import cleanup
+        return cleanup.cycle(self.trial.root, self.trial.home, CURRENT, request)
+
+
+class RepeatInventoryTest(unittest.TestCase):
+    def setUp(self):
+        self.f = Repeat(self)
+
+    def history(self):
+        report = self.f.cycle()
+        self.assertEqual(report["status"], "ok")
+        self.assertNotIn("private", json.dumps(report))
+        return {r["name"]: r for r in report["resources"] if "live_id" in r}
+
+    def test_repeat_records_both_builds_without_granting_removal(self):
+        f = self.f
+        before = f.ledger.read_bytes()
+        rows = self.history()
+        self.assertEqual(len(rows), 4, "Missing release-to-image history after tag replacement")
+        for prefix, expected in ((f.a, f.old), (f.b, f.live)):
+            for tag, image in expected.items():
+                row = rows[prefix + "/" + tag.split(":")[0].split("-")[-1]]
+                self.assertEqual((row["tag"], row["id"], row["live_id"]), (tag, image, f.live[tag]))
+                self.assertEqual((row["order"], row["status"]), (1, "success") if prefix == f.a else (2, "retired"))
+                self.assertEqual(row["size_bytes"], 200)
+                self.assertIn("superseded" if prefix == f.a else "owner", row["reason"])
+                self.assertEqual(row["state"], "review")
+        self.assertEqual(f.ledger.read_bytes(), before)
+        self.assertTrue(f.trial.release.exists())
+        self.assertFalse(f.trial.removed)
+
+    def test_one_or_both_shared_and_protected(self):
+        f = self.f
+        for tag in f.live:
+            f.trial.items[f.a]["images"][tag] = f.live[tag]
+            f.trial.write()
+            role = tag.split(":")[0].split("-")[-1]
+            self.assertIn("shared", self.history()[f.a + "/" + role]["reason"])
+        del f.trial.items[self.f.backup.name]
+        f.trial.write()
+        rows = self.history()
+        self.assertEqual(len(rows), 4)
+        self.assertTrue(all("protected" in r["reason"] and r["state"] == "keep" for r in rows.values()))
+
+    def test_ambiguous_history_docker_error_and_external_refs(self):
+        from deploy.staging import cleanup
+        f = self.f
+
+        def held(reason):
+            rows = self.history()
+            self.assertIn(reason, rows[f.a + "/frontend"]["reason"])
+            self.assertFalse(any(r["state"] in ("review", "candidate") for r in rows.values()))
+
+        for field, value, reason in (("extra", ["other:keep"], "alias"), ("label", PREVIOUS, "revision"),
+                                     ("digests", ["other@sha256:" + "e"*64], "alias")):
+            with patch.object(f, field, value):
+                held(reason)
+        with patch.object(f.trial.vm, "protected", next(iter(f.old.values()))):
+            held("container")
+        with patch.object(f.trial.vm, "mounts", [{"Type": "bind", "Source": str(f.trial.release)}]):
+            held("mount")
+
+        def timeout(*args):
+            if args[-1] in f.old.values():
+                raise subprocess.TimeoutExpired("docker", 15)
+            return f.docker(*args)
+
+        with patch.object(cleanup, "docker", timeout):
+            held("unverified")
+        f.trial.items[f.b].pop("order")
+        f.trial.write()
+        held("history")
+        del f.trial.items[f.b]
+        f.trial.write()
+        held("unknown owner")
+
+    def test_only_canonical_repository_digests_match_live_tags(self):
+        from deploy.staging import cleanup
+        tag, image = next(iter(self.f.live.items()))
+        self.f.digests = [tag.split(":")[0] + "@" + image]
+        self.assertEqual(cleanup.image_evidence(image, OLD, [tag]), (None, 200))
+        self.f.digests.append("unrelated@" + image)
+        self.assertIn("alias", cleanup.image_evidence(image, OLD, [tag])[0])
+
+    def test_invalid_id_is_never_exposed_or_inspected(self):
+        f = self.f
+        f.trial.items[f.a]["images"][next(iter(f.old))] = "private\n::warning::bad"
+        f.trial.write()
+        row = self.history()[f.a + "/frontend"]
+        self.assertEqual((row["state"], row["id"]), ("skip", None))
