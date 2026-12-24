@@ -50,8 +50,8 @@ def playback(action, first="Lan ngồi.", cast="Lan, Bà Hà", **kwargs):
     *[f"{offer} {take}" for offer in (GIVE, HANDOFF, REACH, WAITING) for take in (
         TAKEN, RECEIPT, "Bà Hà nhận lấy thiết bị từ tay Lan.", "Bà Hà nhận thiết bị.")],
     f"{GIVE} Lan hạ tầm mắt xuống máy nghe nhạc. Bà Hà quan sát chiếc máy nghe nhạc. {RECEIPT}",
-    f"{GIVE} Bà Hà nhận máy nghe nhạc và cầm thiết bị trong lòng bàn tay.",
-    f"{OFFER_DEVICE} Bà Hà nhận máy nghe nhạc bằng cả hai tay.",
+    f"{GIVE} Bà Hà nhận máy nghe nhạc và cầm thiết bị trong lòng bàn tay.", f"{OFFER_DEVICE} Bà Hà nhận máy nghe nhạc bằng cả hai tay.",
+    f"{GIVE} Bà Hà nhận lấy thiết bị và đặt xuống lòng bàn tay nhăn nheo.",
     f"{WAITING} Bà Hà cầm lấy chiếc máy nghe nhạc bằng đôi bàn tay lạnh và nhìn xuống.",
     "Lan giơ máy nghe nhạc về phía trước. Bà Hà đưa tay ra nhận lấy chiếc máy nghe nhạc.",
 ])
@@ -65,9 +65,9 @@ def test_listener_may_use_a_finger_after_receiving_the_device(give, press):
     GIVE + " Ngón cái của bà Hồng nhấn nút phát.", GIVE + " Ngón tay của bà Hà nhấn nút phát hai lần.",
     GIVE + " Ngón cái của Lan nhấn nút phát.", GIVE + " Ngón cái của bà Hà chưa nhấn nút phát.",
     "Lan giơ máy nghe nhạc về phía trước. " + PRESS, "Lan giơ hộp về phía trước. " + RECEIPT + " " + PRESS,
-    f"{HANDOFF} {PRESS}", f"{HANDOFF} {TAKEN} Lan nhấn nút phát.", f"{HANDOFF} {PRESS} {TAKEN}",
-    *[f"{offer} {act}" for offer in (REACH, OFFER_DEVICE, WAITING) for act in (
-        PRESS, f"{PRESS} {RECEIPT}", f"{RECEIPT} Lan bấm nút phát.", *[f"{bad}. {PRESS}" for bad in (
+    *[f"{offer} {act}" for offer in (HANDOFF, REACH, OFFER_DEVICE, WAITING) for act in (
+        PRESS, f"{PRESS} {TAKEN}", f"{TAKEN} Lan nhấn nút phát.", f"{PRESS} {RECEIPT}", f"{RECEIPT} Lan bấm nút phát.",
+        *[f"{bad}. {PRESS}" for bad in (
             "Bà Hà nhận hộp", "Bà Hà cầm lấy hộp từ tay Lan", "Bà Hà cầm lấy máy nghe nhạc từ tay An",
             "Bà Hà chưa cầm lấy máy nghe nhạc", "Bà Mai cầm lấy máy nghe nhạc", "Bà Hồng nhận lấy máy nghe nhạc",
             "Bà Hà nhận lấy hộp", "Bà Hà chưa nhận máy nghe nhạc", "Bà Hồng nhận máy nghe nhạc")])],
@@ -76,9 +76,9 @@ def test_listener_may_use_a_finger_after_receiving_the_device(give, press):
     *[f"{GIVE} {HAND.replace('của bà', who)}" for who in ("của Lan", "của bà Nga", "của bà chưa", "của bà định")],
     *[f"{GIVE} {who} nhận lấy {item} từ tay Lan. {play}" for play in (HAND, PRESS) for who, item in (
         ("Ông Hải", "máy nghe nhạc"), ("Bà Hà", "hộp bút"), ("Lan", "máy nghe nhạc"), ("Bà Hà", "thiết bị khác"), ("Bà Nga", "thiết bị"))],
-    *[f"{GIVE} {gap}. {RECEIPT} {HAND}" for gap in (
-        "Lan đổi máy", "An nhìn máy nghe nhạc", "Bà Hà nhìn chiếc bút", "Lan nhìn máy nghe nhạc rồi bấm phát")],
-    *[f"{GIVE} {act}. {HAND}" for act in (
+    *[f"{GIVE} {gap}. {RECEIPT} {HAND}" for gap in ("Lan đổi máy", "An nhìn máy nghe nhạc",
+        "Bà Hà nhìn chiếc bút", "Lan nhìn máy nghe nhạc rồi bấm phát")],
+    *[f"{GIVE} {act}. {HAND}" for act in ("Bà Hà nhận thiết bị và đặt xuống lòng bàn tay của Lan",
         "Bà Hà nhận máy nghe nhạc rồi đưa lại cho Lan", "Bà Nga nhận thiết bị", "Bà Hà chưa nhận thiết bị",
         "Lan đổi máy. Bà Hà nhận thiết bị", "Bà Hà nhận thiết bị. Bà Hà nhận thiết bị")],
     f"{GIVE} Bà Hà chưa nhận máy nghe nhạc. {HAND}", f"{GIVE} Bà Hà nhận hộp bút từ tay Lan. {PRESS}",

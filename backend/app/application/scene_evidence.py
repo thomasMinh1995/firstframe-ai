@@ -87,8 +87,7 @@ def preparation_problem(scene, idea, ask, rules, request, finding):
     if ask[3] not in {"thu", "ghi"}:
         return
     app = r"(?:ứng dụng|trình|phần mềm) (?:thu|ghi)(?: âm)?"
-    setup = re.search(rf"{re.escape(ask.string)} (?:cô|anh|cậu|{re.escape(ask[1])}) chuẩn bị ([\w ]+)[,.]",
-                      normalized(idea))
+    setup = re.search(rf"{re.escape(ask.string)} (?:cô|anh|cậu|{re.escape(ask[1])}) chuẩn bị ([\w ]+)[,.]", normalized(idea))
     if not setup or not any(re.search(rf"\b{re.escape(setup[1])} đã mở {app}\b", normalized(r)) for r in rules):
         return
     open_app = (rf"(?:(?:mở|khởi động|khởi chạy) (?:sẵn )?{app}|"
@@ -599,7 +598,8 @@ def listening_problem(match, scenes, index, finding, target, transitions, requir
     received = rf"(?:{item}|{OBJECT}thiết bị)" if re.match(rf"{OBJECT}(?:điện thoại|máy|loa|radio)\b", device) else item
     receipt = (rf"{take}{received}(?: từ tay (?:con(?: gái| trai)?|{re.escape(giver)}))?"
                rf"(?=[.]|$| (?:với|bằng) (?:đôi|(?:cả )?hai) (?:bàn )?tay\b"
-               rf"| và (?:cầm|giữ) (?:thiết bị|{item}) trong (?:lòng )?(?:bàn )?tay\b)")
+               rf"| và (?:(?:cầm|giữ) (?:thiết bị|{item}) trong (?:lòng )?(?:bàn )?|đặt xuống lòng bàn )"
+               rf"tay(?:{owner}| (?:trái|phải|chai sần|chai sạn|nhăn nheo|gầy))?(?=[.]|$))")
     given = transfers + offered
     lines = sentences(scene.action)
     claims = [n for n, line in enumerate(lines) if given and n > given[0][0]
