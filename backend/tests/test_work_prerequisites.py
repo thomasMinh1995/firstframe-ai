@@ -52,10 +52,10 @@ def test_no_reordering_another_event_or_an_unresolved_partner(suffix):
     assert " trong lúc " not in assembled(HELP + suffix, BUTTON, OPENING)
 
 
-def test_a_seat_next_to_the_recipient_does_not_mean_the_recipient_helped():
-    middle = assembled(TOGETHER_WITH_MOM, BUTTON, OPENING)
-    result = stage(CHAIR, THREAD, STITCH, DOWN, source=middle, first=OPENING)
-    assert result == f"{CHAIR} {THREAD} {STITCH[:-1]} trong lúc {HELP}. {DOWN} {END}"
+@pytest.mark.parametrize("work", [STITCH, "Bà Thu khâu chiếc cúc áo lại vào vạt áo.", "Bà khâu cúc vào vạt áo."])
+def test_seat_is_not_help_and_grip_belongs_at_the_matching_stitch(work):
+    result = stage(CHAIR, THREAD, work, DOWN, source=assembled(TOGETHER_WITH_MOM, BUTTON, OPENING), first=OPENING)
+    assert result == f"{CHAIR} {THREAD} {work[:-1]} trong lúc {HELP}. {DOWN} {END}"
 
 
 @pytest.mark.parametrize("other", [
@@ -252,6 +252,7 @@ def test_looking_at_someone_is_not_their_contribution(look, work):
     f"{THREAD} {BUTTONHOLE} Nam thả tay. {DOWN} {GAZE}",
     f"{THREAD} {BUTTONHOLE} {DOWN} {GAZE} {GAZE}",
     f"{THREAD} Bà Thu khâu cúc áo trên chiếc áo khác. {DOWN} {GAZE}",
+    f"{THREAD} Bà Thu khâu cúc áo lại vào vạt váy. {DOWN}", f"{THREAD} Bà Thu khâu cúc vào nẹp áo. {DOWN}",
     f"{THREAD} {BUTTONHOLE} {BUTTONHOLE} {DOWN} {GAZE}",
     f"{THREAD} {BUTTONHOLE} Bà Thu đặt áo xuống ghế. {GAZE}",
     f"{THREAD} {BUTTONHOLE} {DOWN} {GAZE} Nam cầm áo.",

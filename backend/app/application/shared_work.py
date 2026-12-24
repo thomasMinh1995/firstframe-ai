@@ -452,7 +452,8 @@ def carry_support(scene, middle, ending, author, *, previous=None):
         placements = placements[1:]
     with_thread = (rf"{subject} (?:cầm|nhấc) (?:chiếc )?{garment}(?: sơ mi)? lên rồi dùng kim chỉ "
                    rf"khâu (?:lại )?(?:chiếc )?cúc(?: {garment})?(?: đang lỏng)?\.")
-    if not act.fullmatch(beats[i]) and not re.fullmatch(with_thread, beats[i], re.I):
+    at_grip = rf"{subject} khâu (?:lại )?(?:chiếc )?cúc(?: {garment})?(?: lại)? vào {part}\."
+    if not act.fullmatch(beats[i]) and not re.fullmatch(f"{with_thread}|{at_grip}", beats[i], re.I):
         if not qualified:
             return
         # _named_grip already matched the full name to one item in the opening.
