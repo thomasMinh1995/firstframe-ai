@@ -146,6 +146,16 @@ class ApplyTest(unittest.TestCase):
             self.assertTrue(self.release.exists())
             self.assertFalse(self.removed)
 
+    def test_retired_unknown_owner_cannot_discard_mismatched_id(self):
+        self.release.rename(self.root / "gone")
+        record = self.items[self.release.name]
+        record.update(status="retired", images={TAGS[0]: "sha256:" + "f"*64})
+        self.write()
+        self.invoke()
+        items = json.loads((self.control / "ledger.json").read_text())["items"]
+        self.assertEqual(items.get(self.release.name), record)
+        self.assertFalse(self.removed)
+
     def test_stopped_container_and_shared_revision(self):
         self.vm.protected = fixture.image_id(fixture.IMAGES[0], OLD)
         other = self.vm.releases / "release.zzzzzz"
