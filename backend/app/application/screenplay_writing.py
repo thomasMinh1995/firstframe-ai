@@ -59,7 +59,7 @@ def _with_scene_requirements(request, passages, active=()):
         input_text=json.dumps(data, ensure_ascii=False, separators=(",", ":")))
 
 
-def _scene_order_error(script, target, replacement=None):
+def _scene_order_error(script, target, replacement=None, *, decisions=None):
     """Use the frozen outline, never a newer draft or the text of an AI suggestion."""
     outline = script.source_outline
     context = outline.source.context
@@ -81,7 +81,8 @@ def _scene_order_error(script, target, replacement=None):
             "action": action, "location": replacement.heading or sources[position].location,
         })
     return outline_sequence_problem(requirements, author_texts(context), sources, target=position + 1,
-                                    diagnose=replacement is not None, blocks=replacement.blocks if replacement else ())
+                                    diagnose=replacement is not None, decisions=decisions,
+                                    blocks=replacement.blocks if replacement else ())
 
 
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/screenplay_scene_prompt.md"
@@ -291,7 +292,7 @@ class WriterSequenceError(MalformedProviderResponseError):
 
 def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
                 offer_preview: Offer | None = None,
-                repair: WriterSequenceError | None = None,
+                repair: WriterSequenceError | None = None, review_uncertain=False,
                 review_evidence: list[dict[str, str]] | None = None,
                 draft_config: dict | None = None, author_instructions: str | None = None) -> ScreenplayProposal:
     script = proposal.source_screenplay
@@ -575,17 +576,24 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
             raise MalformedProviderResponseError("Invalid single-scene screenplay", raw_output=result.raw_output) from error
         scene = ScriptScene(id=target.id, source_scene_id=target.source_scene_id, heading=output.heading,
                             blocks=[{**b.model_dump(), "id": str(uuid4())} for b in output.blocks])
+        deferred = None
         try:
             validate_preview(proposal, scene)
         except ValueError as error:
-            if isinstance(error, SequenceViolation):
+            if review_uncertain and isinstance(error, SequenceViolation) and error.verdict == "UNCERTAIN":
+                deferred = error.decision
+            elif isinstance(error, SequenceViolation):
                 if repair is not None:
                     raise repair.rejection(output, error) from error
                 raise WriterSequenceError(error, target, request, output) from error
-            raise MalformedProviderResponseError("The screenplay changed the author's sequence.") from error
+            else:
+                raise MalformedProviderResponseError("The screenplay changed the author's sequence.") from error
         if trial:
             warning = _check_written(command, target, source, scene, language, position, additions=additions,
                                      evidence=intent, composition=json.loads(request.input_text) if composed else None)
+        if deferred:
+            from app.application.pending_scene import SceneReviewNeeded
+            raise SceneReviewNeeded(deferred, scene=scene)
         if paced:
             parameters = {**parameters, "target_scene_seconds": paced.seconds, "approved_action_count": len(paced.actions)}
         if composed:

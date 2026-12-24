@@ -348,7 +348,119 @@ def matching_images(record, rows):
     return True
 
 
-def retention_rows(root, items, pins, report):
+def build_groups(items):
+    groups = {}
+    for name, item in items.items():
+        if RELEASE.fullmatch(name) and SHA.fullmatch(item["sha"]):
+            groups.setdefault(item["sha"], {})[name] = item
+    return groups
+
+
+def build_tags(sha):
+    return [f"firstframe-staging-{role}:{sha}" for role in ("frontend", "backend")]
+
+
+def image_evidence(image, sha, expected_tags):
+    """Inspect only a recorded ID. A named image can have its own repository digest."""
+    fmt = ('{{.Id}}|{{index .Config.Labels "org.opencontainers.image.revision"}}|'
+           '{{json .RepoTags}}|{{json .RepoDigests}}|{{.Size}}')
+    line, = docker("image", "inspect", "--format", fmt, image)
+    actual, revision_label, tags, digests, size = line.split("|")
+    if actual != image or revision_label != sha:
+        return "wrong image or revision", 0
+    tags, digests = json.loads(tags), json.loads(digests)
+    if not isinstance(tags, list) or not isinstance(digests, list) or int(size) < 0:
+        raise ValueError
+    repos = {t.split(":")[0] for t in expected_tags}
+    if (sorted(tags) != sorted(expected_tags) or len(digests) > len(repos)
+            or any(d.partition("@")[0] not in repos or not IMAGE_ID.fullmatch(d.partition("@")[2])
+                   for d in digests)):
+        return "tag or digest alias", 0
+    return None, int(size)
+
+
+def build_evidence(root, sha, group, rows, sizes, done=(), gone=()):
+    """Return a fixed, log-safe reason whenever the complete chain cannot be verified."""
+    tags = build_tags(sha)
+    try:
+        stamps, hold = [], None
+        ids, mounts, _ = containers()
+        for name, item in group.items():
+            order, end = item.get("order"), item["ended"]
+            if (type(order) is not int or order < 1 or type(end) is not int or not 0 <= end <= time.time()
+                    or item["status"] not in ("success", "retired") or item.get("incomplete")
+                    or set(item["images"]) != set(tags) or not all(IMAGE_ID.fullmatch(i) for i in item["images"].values())
+                    or not {".", "staging.env"} <= item["files"].keys()
+                    or any(not isinstance(s, list) or len(s) != 5 or s[2] != os.geteuid()
+                           or any(type(n) is not int or n < 0 for n in s) for s in item["files"].values())):
+                return "unverified build history"
+            stamps.append((order, end, name))
+            path = root / "releases" / name
+            if any(m == path or m in path.parents or path in m.parents for m in mounts):
+                hold = "mount reference"
+            if item["status"] == "retired":
+                if path.exists() or path.is_symlink():
+                    return "retired path present"
+            elif (rows.get(name, {}).get("reason") == "bind mount" or revision(path) != sha
+                  or fingerprint(path, os.geteuid()) != item["files"] or busy(path, item["files"])):
+                hold = "mount, open or changed release"
+        stamps.sort()
+        if any(a[0] == b[0] or a[1] > b[1] for a, b in zip(stamps, stamps[1:])):
+            return "ambiguous build history"
+        owner = group[stamps[-1][2]]
+        if any(t in rows if t in done else rows.get(t, {}).get("id") != owner["images"][t] for t in tags):
+            return "unknown owner of current tag"
+        for item in group.values():
+            for image in item["images"].values():
+                if image in ids:
+                    hold = "container reference"
+                if image in sizes or image in gone:
+                    continue
+                expected = [t for t in tags if t not in done and owner["images"][t] == image]
+                if not expected and image in owner["images"].values():
+                    continue  # Removed by a verified tag operation. Keep the original record.
+                problem, sizes[image] = image_evidence(image, sha, expected)
+                if problem:
+                    return problem
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError, subprocess.SubprocessError):
+        return "unverified release or Docker evidence"
+    return hold
+
+
+def describe_builds(root, items, report):
+    # Only annotate a completed inventory. Never feed these rows to release/tag selection.
+    rows = {r["name"]: r for r in report["resources"]}
+    for sha, group in build_groups(items).items():
+        if len(group) == 1:
+            item, = group.values()
+            if item["status"] != "success" or (isinstance(item.get("images"), dict) and matching_images(item, rows)):
+                continue
+        protected = sha in report["protected"].values() or any(
+            rows.get(t, {}).get("reason") == "retained successful release" for t in build_tags(sha))
+        sizes = {}
+        problem = build_evidence(root, sha, group, rows, sizes)
+        for name, item in group.items():
+            for tag in build_tags(sha):
+                recorded = [i["images"].get(tag) for i in group.values() if isinstance(i.get("images"), dict)]
+                image = item["images"].get(tag) if isinstance(item.get("images"), dict) else None
+                live = rows.get(tag, {}).get("id")
+                if not isinstance(image, str) or not IMAGE_ID.fullmatch(image):
+                    image = None
+                kind = "shared ID" if recorded.count(image) > 1 else "owner" if image == live else "superseded ID"
+                state = "keep" if protected else "skip" if problem else "review"
+                reason = ("protected " if protected else "") + (problem or kind)
+                role = IMAGE.fullmatch(tag)[1]
+                row = entry(name + "/" + role, state, "same SHA " + reason)
+                order, end = item.get("order"), item.get("ended")
+                status = item.get("status")
+                row.update(tag=tag, id=image, live_id=live, order=order if type(order) is int else None,
+                           ended=end if type(end) is int else None, role=role,
+                           status=status if status in ("success", "retired", "failed") else "unknown",
+                           size_bytes=sizes.get(image))
+                report["resources"].append(row)
+
+
+def retention_rows(root, items, pins, report, retained=None):
     """Keep three distinct, recoverable revisions regardless of free space."""
     rows = {row["name"]: row for row in report["resources"]}
     pinned = {path.name: sha for path, sha in pins.values()}
@@ -367,6 +479,8 @@ def retention_rows(root, items, pins, report):
 
     # Inventory verifies both live pins even when bootstrapping an older ledger.
     kept = {sha for name, sha in pinned.items() if name not in items or verified(name, sha)}
+    if retained is not None:
+        retained.update({name: sha for name, sha in pinned.items() if name in items and verified(name, sha)})
     history = [((v.get("order", 0), v["ended"]), name) for name, v in items.items()
                if RELEASE.fullmatch(name) and name not in pinned and v["status"] == "success"]
     cutoff = None
@@ -381,6 +495,8 @@ def retention_rows(root, items, pins, report):
                 rows[name].update(state="skip", reason="unverified backup")
             continue
         kept.add(sha)
+        if retained is not None:
+            retained[name] = sha
         cutoff = stamp  # Keep all successes tied at the boundary in older ledgers.
         for key in (name, f"firstframe-staging-frontend:{sha}", f"firstframe-staging-backend:{sha}"):
             if rows[key]["state"] == "review":
@@ -388,7 +504,7 @@ def retention_rows(root, items, pins, report):
     return rows
 
 
-def eligible(path, record, rows):
+def eligible(path, record, rows, *, tag_owner=None):
     row = rows[path.name]
     age = time.time() - record["ended"]
     if age < 0 or not isinstance(record["ended"], int):
@@ -398,33 +514,231 @@ def eligible(path, record, rows):
                 or (record["status"] == "abandoned" and row["state"] == "review" and age >= 86400))
     if row["state"] != "review" or revision(path) != record["sha"]:
         return False
-    if not matching_images(record, rows):
+    if not matching_images(record if tag_owner is None else tag_owner, rows):
         return False
     return ((record["status"] == "success" or (record["status"] == "failed" and age >= 86400))
             and ("images.tar.gz" not in record["files"]
                  or time.time() - (path / "images.tar.gz").stat().st_mtime >= 86400))
 
 
-def sweep(root, home, control, ledger, scan, result, *, preview=None):
+class HoldRebuild(Exception):
+    """Only fixed, non-sensitive reasons may appear in the inventory."""
+
+
+def rebuild_groups(ledger):
+    groups = build_groups(ledger["items"])
+    # Identical pairs still follow the existing retention and tag path.
+    repeated = {}
+    for sha, group in groups.items():
+        first = next(iter(group.values()))
+        if any(r.get("images") != first.get("images") for r in group.values()):
+            repeated[sha] = group
+    for sha, debt in ledger.get("rebuilds", {}).items():
+        if not SHA.fullmatch(sha):
+            raise ValueError
+        repeated[sha] = debt["records"]
+    return repeated
+
+
+def superseded(group):
+    # Candidate IDs come exclusively from this chain, never from a dangling image scan.
+    owner = max(group.values(), key=lambda r: r["order"])
+    ids = {image for r in group.values() for image in r["images"].values()}
+    return sorted(ids.difference(owner["images"].values()))
+
+
+def verified_absences(group, rows, debt, tags, done):
+    try:
+        candidates = superseded(group)
+        gone = debt.get("removed_ids", [])[:]
+        intent = debt.get("id_intent")
+        if (not all(IMAGE_ID.fullmatch(i) for i in candidates)
+                or gone != candidates[:len(gone)]
+                or (intent is not None and [intent] != candidates[len(gone):len(gone)+1])
+                or ((gone or intent) and (debt.get("done") != tags or debt.get("intent")))):
+            raise HoldRebuild("invalid ID progress")
+        # Inspect failure alone cannot distinguish a missing image from engine failure.
+        # Demand a successful full-ID listing including all live Staging tags.
+        present = set(docker("image", "ls", "-a", "--no-trunc", "--quiet"))
+        known = {r["id"] for name, r in rows.items() if IMAGE.fullmatch(name)}
+        if (not known or not known <= present or not all(IMAGE_ID.fullmatch(i) for i in present)
+                or present.intersection(gone)):
+            raise HoldRebuild("inconsistent image listing")
+        if intent and intent not in present:
+            gone.append(intent)
+        if not set(candidates[len(gone):]) <= present:
+            raise HoldRebuild("ID missing without recorded intent")
+        owner = max(group.values(), key=lambda r: r["order"])["images"]
+        untagged = set(owner.values()).difference(owner[t] for t in tags if t not in done)
+        if present.intersection(untagged):
+            raise HoldRebuild("former tag owner still present")
+        return gone
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError, subprocess.SubprocessError):
+        raise HoldRebuild("unverified ID history or Docker listing") from None
+
+
+def verify_rebuild(root, ledger, sha, group, pins, refresh):
+    retained = {}
+    report, rows = refresh(retained)
+    tags = build_tags(sha)
+    debt = ledger.get("rebuilds", {}).get(sha)
+    done, intent = (debt["done"][:], debt.get("intent")) if debt is not None else ([], None)
+    if (len(group) < 2 or any(not RELEASE.fullmatch(k) or r["sha"] != sha for k, r in group.items())
+            or done != tags[:len(done)] or (intent is not None and [intent] != tags[len(done):len(done)+1])
+            or (debt is not None and any(r["status"] != "retired" for r in group.values()))):
+        raise HoldRebuild("unverified records")
+    if intent and intent not in rows:
+        done.append(intent)  # Resume only after a successful scan proves this name absent.
+    if (sha in report["protected"].values() or sha in retained.values()
+            or len(set(retained.values())) < 3 or any(p.name not in retained for p, _ in pins.values())):
+        raise HoldRebuild("protected or insufficient backups")
+    gone = verified_absences(group, rows, debt or {}, tags, done)
+    reason = build_evidence(root, sha, group, rows, {}, done, gone)
+    if reason:
+        raise HoldRebuild(reason)
+    last = max(group.values(), key=lambda r: r["order"])
+    backups = (ledger["items"][k] for k in retained)
+    if any(type(r.get("order")) is not int or r["order"] <= last["order"] or r["ended"] < last["ended"]
+           for r in backups):
+        raise HoldRebuild("backup order not proven")
+    ids = {i for r in group.values() for i in r["images"].values()}
+    others = [r for k, r in ledger["items"].items() if debt is not None or k not in group]
+    for key, other in ledger.get("rebuilds", {}).items():
+        if key != sha:
+            others.extend(other["records"].values())
+    if any(r.get("sha") == sha or ids.intersection(r.get("images", {}).values()) for r in others):
+        raise HoldRebuild("another ledger owner")
+    for path in (root / "releases").iterdir():
+        if RELEASE.fullmatch(path.name) and path.name not in group and revision(path, allow_empty=True) == sha:
+            raise HoldRebuild("other release reference")
+    for name, item in group.items():
+        if item["status"] != "retired" and (name not in rows or not eligible(
+                root / "releases" / name, item, rows, tag_owner=last)):
+            raise HoldRebuild("release not eligible")
+    if any(rows[t]["state"] != "review" for t in tags if t not in done):
+        raise HoldRebuild("referenced tag")
+    return rows, done, gone
+
+
+def remove_superseded(control, ledger, sha, group, check, armed, result):
+    debt = ledger["rebuilds"][sha]
+    candidates = superseded(group)
+    for image in candidates[len(debt.get("removed_ids", [])):]:
+        _, _, gone = check()
+        if image not in gone:
+            armed()
+            debt["id_intent"] = image
+            save(control, ledger)
+            _, _, gone = check()
+            if image in gone or image in containers()[0] or image_evidence(image, sha, [])[0]:
+                raise HoldRebuild("image or reference changed")
+            armed()
+            docker("image", "rm", "--no-prune", image)
+            _, _, gone = check()
+            if image not in gone:
+                raise HoldRebuild("ID removal unconfirmed")
+            result["removed"].append(image)
+        armed()
+        debt["removed_ids"] = gone
+        del debt["id_intent"]
+        save(control, ledger)
+    _, _, gone = check()
+    if gone != candidates:
+        raise HoldRebuild("ID verification pending")
+    armed()
+    del ledger["rebuilds"][sha]
+    save(control, ledger)
+
+
+def retire_rebuild(root, control, ledger, sha, group, pins, refresh, result, preview, fd):
+    def check():
+        return verify_rebuild(root, ledger, sha, group, pins, refresh)
+
+    def armed():
+        if not os.path.samestat(os.fstat(fd), control.lstat()) or releases(root) != pins:
+            raise ValueError
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        saved = json.loads(read_private(control / "ledger.json"))
+        if (ledger["active"] is not False or saved["active"] is not False
+                or saved.get("rebuilds") != ledger.get("rebuilds")
+                or any(saved["items"].get(name) != r for name, r in ledger["items"].items()
+                       if RELEASE.fullmatch(name) and r["status"] == "success")):
+            raise ValueError
+        require_apply(control)
+
+    rows, done, gone = check()
+    folders = [name for name, r in group.items() if r["status"] != "retired"]
+    tags = build_tags(sha)
+    if preview is not None:
+        for name in folders + tags[len(done):]:
+            rows[name].update(state="candidate", reason="verified expired rebuild, releases before tags")
+        for image in superseded(group)[len(gone):]:
+            result.setdefault("notes", []).append(entry(image, "candidate", "verified obsolete ID after final tag"))
+        return
+
+    for name in folders:
+        check()
+        armed()
+        if not retire(root / "releases" / name, os.geteuid(), group[name], control, ledger):
+            raise HoldRebuild("release changed")
+        result["removed"].append(name)
+
+    # Move the whole chain out of legacy tag handling before the first untag.
+    if sha not in ledger.get("rebuilds", {}):
+        check()
+        armed()
+        ledger.setdefault("rebuilds", {})[sha] = dict(records=group, done=[])
+        for name in group:
+            del ledger["items"][name]
+        save(control, ledger)
+    debt = ledger["rebuilds"][sha]
+    owner = max(group.values(), key=lambda r: r["order"])
+    for tag in tags[len(debt["done"]):]:
+        rows, done, _ = check()
+        if tag not in done:
+            armed()
+            debt["intent"] = tag
+            save(control, ledger)
+            rows, _, _ = check()
+            fmt = '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}}'
+            image = owner["images"][tag]
+            if (rows.get(tag, {}).get("id") != image or image in containers()[0]
+                    or docker("image", "inspect", "--format", fmt, tag) != [image + " " + sha]):
+                raise HoldRebuild("changed tag or container")
+            armed()
+            docker("image", "rm", "--no-prune", tag)
+            result["removed"].append(tag)
+            _, done, _ = check()
+            if tag not in done:
+                raise HoldRebuild("tag removal unconfirmed")
+        armed()
+        debt["done"] = done
+        del debt["intent"]
+        save(control, ledger)
+    remove_superseded(control, ledger, sha, group, check, armed, result)
+
+
+def sweep(root, home, control, ledger, scan, result, *, fd, preview=None):
     items = ledger["items"]
     if not isinstance(items, dict) or any(PACKAGE.fullmatch(p.name) or RELEASE.fullmatch(p.name)
                                           for p in control.iterdir()):
         raise ValueError  # A quarantined object needs inspection after an interrupted move.
     releases_dir = root / "releases"
     pins = releases(root)
+    repeated = rebuild_groups(ledger)
 
-    def refresh():
+    def refresh(retained=None):
         report = scan() if preview is None else preview
         if not report["resources"] or releases(root) != pins:
             raise ValueError
-        return report, retention_rows(root, items, pins, report)
+        return report, retention_rows(root, items, pins, report, retained)
 
     def drop_images():
         # A preview leaves folders in place. Simulate their retirement only for this report.
         planned = {r["name"] for r in (preview or {}).get("resources", ()) if r["state"] == "candidate"}
         for name, item in list(items.items()):
             if (not RELEASE.fullmatch(name) or (item["status"] != "retired" and name not in planned)
-                    or (control / name).exists()):
+                    or (control / name).exists() or item["sha"] in repeated):
                 continue
             sha = item["sha"]
             for role in ("frontend", "backend"):
@@ -436,12 +750,14 @@ def sweep(root, home, control, ledger, scan, result, *, preview=None):
                     continue
                 _, rows = refresh()
                 row = rows.get(tag)
-                if preview is not None:
-                    if row and row["state"] == "review" and row["id"] == item["images"][tag]:
-                        row.update(state="candidate", reason="only after last matching release and container are gone")
-                    continue
                 if not row or row["id"] != item["images"][tag]:
-                    del item["images"][tag]
+                    if preview is None and not row and tag in result["removed"]:
+                        del item["images"][tag]
+                    else:
+                        result.setdefault("notes", []).append(entry(tag, "skip", "unverified retired tag"))
+                elif preview is not None:
+                    if row["state"] == "review":
+                        row.update(state="candidate", reason="only after last matching release and container are gone")
                 elif row["state"] == "review":
                     fmt = '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}}'
                     expected = row["id"] + " " + sha
@@ -458,7 +774,8 @@ def sweep(root, home, control, ledger, scan, result, *, preview=None):
     for group in ("uploads", "failed", "expired"):
         for name, item in list(items.items()):
             package = PACKAGE.fullmatch(name)
-            if not (package or RELEASE.fullmatch(name)) or item["status"] == "retired":
+            if (not (package or RELEASE.fullmatch(name)) or item["status"] == "retired"
+                    or (not package and item["sha"] in repeated)):
                 continue
             tier = "uploads" if package else "failed" if item["status"] == "failed" else "expired"
             if group != tier:
@@ -487,6 +804,11 @@ def sweep(root, home, control, ledger, scan, result, *, preview=None):
         result["samples"][group] = report["filesystems"]
     # Measure the final reserve after dropping expired tags. Backups are never a deletion tier.
     drop_images()
+    for sha, records in repeated.items():
+        try:
+            retire_rebuild(root, control, ledger, sha, records, pins, refresh, result, preview, fd)
+        except HoldRebuild as hold:
+            result.setdefault("notes", []).append(entry("rebuild/" + sha, "skip", "same SHA " + str(hold)))
     report, _ = refresh()
     result["samples"]["reserve"] = report["filesystems"]
     result.update(upload=report["upload"], blockers=report["blockers"], cleanup="success")
@@ -501,14 +823,14 @@ def maintain(root, home, incoming, sizes, apply=False):
     result = dict(mode="apply", cleanup="failed", upload="blocked", removed=[], samples={})
     control = root / "maintenance"
     try:
-        with locked(control):
+        with locked(control) as fd:
             require_apply(control)
             ledger = json.loads(read_private(control / "ledger.json"))
             if ledger["active"] is not False:
                 result["cleanup"] = "deferred"
                 return result
             result["before"] = scan()["filesystems"]
-            sweep(root, home, control, ledger, scan, result)
+            sweep(root, home, control, ledger, scan, result, fd=fd)
             ledger["last"] = dict(at=int(time.time()), removed=result["removed"])
             save(control, ledger)
     except BlockingIOError:
@@ -591,11 +913,18 @@ def install_bundle(root, package, control, ledger, sha, scan, fd):
     rollback = "none"
     if rc and "switching" in output:
         rollback = "success" if output[-1] == "rollback=success" else "failed"
-    print("rollback=" + rollback, "install_rc=" + str(rc))
     try:
         report = deployment_check(scan, "probe")
         if rollback == "failed" or report["protected"]["current"] != (active["before"] if rc else sha):
             raise ValueError
+        if rc:
+            rows = {r["name"]: r for r in report["resources"]}
+            for path, rev in releases(root).values():
+                if rev in (sha, active["before"]):
+                    record = ledger["items"][path.name]
+                    if (record["status"] != "success" or record["sha"] != rev or not matching_images(record, rows)
+                            or fingerprint(path, os.geteuid()) != record["files"]):
+                        raise ValueError
         if not rc and (output[-1:] != ["probe=200/200/401"] or releases(root)["current"][0] != release):
             raise ValueError
         record_release(ledger["items"], release, sha, report, "failed" if rc else "success")
@@ -604,7 +933,10 @@ def install_bundle(root, package, control, ledger, sha, scan, fd):
         active["phase"] = "restored" if rc else "served"
         save(control, ledger)
     except (ValueError, OSError, KeyError):
+        print("rollback=" + ("failed" if rollback == "failed" else "unverified"), "install_rc=" + str(rc))
+        print("::warning::Release or rollback image pair unverified. Preserve the reservation.")
         return rc or 1
+    print("rollback=" + rollback, "install_rc=" + str(rc))
     if not rc:
         print("probe=200/200/401")
         print("Deployed", sha)
@@ -654,10 +986,14 @@ def deploy(root, home, sha, sizes, args):
                 raise ValueError
             result = dict(removed=[], samples={})
             if mode == "apply":
-                sweep(root, home, control, ledger, scan, result)
+                sweep(root, home, control, ledger, scan, result, fd=fd)
                 save(control, ledger)
                 report = deployment_check(scan, "after")
             retention_rows(root, ledger["items"], releases(root), report)
+            describe_builds(root, ledger["items"], report)
+            report["resources"].extend(result.get("notes", []))
+            if any(r["reason"].startswith("same SHA protected") for r in report["resources"]):
+                print("::warning::Repeated or unresolved build of a protected revision. Check image IDs.")
             print("cleanup=" + result.get("cleanup", mode), "mode=" + mode, "removed=", result["removed"])
             if action == "finish" and report["level"] == "critical":
                 print("::error::Staging disk still at or above 90%. Review retained resources.")
@@ -686,6 +1022,8 @@ def schedule_window(now):
 
 
 def pending(control, ledger, now, pins=None):
+    if ledger.get("rebuilds"):
+        return True
     if any(PACKAGE.fullmatch(p.name) or RELEASE.fullmatch(p.name) for p in control.iterdir()):
         return True
     if pins:
@@ -724,7 +1062,7 @@ def cycle(root, home, sha, request, *, timer=False):
         elif not SHA.fullmatch(sha) or request not in ("scheduled", "dry-run", "apply"):
             raise ValueError
         scheduled = request == "scheduled"
-        with locked(control):
+        with locked(control) as fd:
             ledger = json.loads(read_private(control / "ledger.json"))
             if ledger["active"] is not False:
                 result.update(status="deferred")
@@ -770,13 +1108,15 @@ def cycle(root, home, sha, request, *, timer=False):
                 report = scan()
                 work = dict(removed=result["removed"], samples={})
                 if request != "dry-run" and mode == "apply":
-                    sweep(root, home, control, ledger, scan, work)
+                    sweep(root, home, control, ledger, scan, work, fd=fd)
                     ledger["last"] = dict(at=now, removed=work["removed"])
                     save(control, ledger)
                     report = scan()
                     retention_rows(root, ledger["items"], pins, report)
                 else:
-                    sweep(root, home, control, ledger, scan, work, preview=report)
+                    sweep(root, home, control, ledger, scan, work, fd=fd, preview=report)
+                describe_builds(root, ledger["items"], report)
+                report["resources"].extend(work.get("notes", []))
                 for key in ("resources", "level", "blockers"):
                     result[key] = report[key]
                 result["after"] = report["filesystems"]

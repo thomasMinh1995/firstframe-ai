@@ -3,10 +3,13 @@
 import math
 import os
 import re
+from collections.abc import Generator
+from contextlib import closing
 
 import httpx
 
 from app.application.ai_provider import (
+    ContentDelta,
     InvalidCompletedReview,
     MalformedProviderResponseError,
     MissingProviderConfigurationError,
@@ -21,6 +24,7 @@ from app.application.ai_provider import (
     strict_json_instructions,
 )
 from app.application.screenplay_context import SCREENPLAY_OUTPUT_TOKENS
+from app.infrastructure.provider_stream import json_object, post_lines, writer_request
 from app.infrastructure.vertex_transport import VertexTransport
 from app.runtime import load_dotenv, profile, required
 
@@ -36,6 +40,64 @@ TOKEN_FIELDS = {
 
 def _blocked(item) -> bool:
     return any(rating.get("blocked") for rating in item.get("safetyRatings", []))
+
+
+def _candidate(data):
+    if data.get("error"):
+        raise ValueError
+    feedback = data.get("promptFeedback", {})
+    if feedback.get("blockReason") or _blocked(feedback):
+        raise ProviderRequestError("Gemini blocked the prompt.")
+    if "candidates" not in data and data.keys() & {"usageMetadata", "promptFeedback", "modelVersion", "responseId"}:
+        return None
+    (candidate,) = data["candidates"]
+    reason = candidate.get("finishReason")
+    if _blocked(candidate) or reason in (
+        "SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "RECITATION", "SPII",
+    ):
+        raise ProviderRequestError("Gemini blocked the response.")
+    return candidate
+
+
+def _events(lines):
+    data = []
+    for number, line in enumerate(lines):
+        if number == 0:
+            line = line.removeprefix("\ufeff")
+        if line == "":
+            if data:
+                yield json_object("\n".join(data))
+                data.clear()
+            continue
+        name, _, value = line.partition(":")
+        value = value.removeprefix(" ")
+        if name == "data":
+            data.append(value)
+        elif name == "event" and value not in ("", "message"):
+            raise ProviderRequestError("Unexpected Gemini event")
+        elif name not in ("", "id", "event", "retry"):
+            raise ValueError
+    if data:
+        raise ValueError
+
+
+def _stream_text(candidate):
+    index = candidate.get("index", 0)
+    if type(index) is not int or index != 0:
+        raise ValueError
+    content = candidate.get("content", {})
+    if content.get("role", "model") != "model":
+        raise ValueError
+    parts = content.get("parts", [])
+    if not isinstance(parts, list) or (not parts and not candidate.get("finishReason")):
+        raise ValueError
+    for part in parts:
+        if (set(part) - {"text", "thought", "thoughtSignature"}
+                or type(part.get("thought", False)) is not bool or not isinstance(part.get("text"), str)):
+            raise ValueError
+        if not part.get("thought") and part["text"]:
+            part["text"].encode("utf-8")
+            yield part["text"]
 
 
 def _usage(data) -> dict[str, int] | None:
@@ -149,7 +211,7 @@ class GeminiProvider:
             trust_env=False,
         )
 
-    def request_structured(self, request: StructuredRequest) -> StructuredResult:
+    def _prepare(self, request: StructuredRequest) -> tuple[dict, float]:
         timeout = self._timeout
         if request.timeout_seconds is not None:
             if not math.isfinite(request.timeout_seconds) or request.timeout_seconds <= 0:
@@ -173,42 +235,104 @@ class GeminiProvider:
         if self._limits:
             self._sent += 1
             self._stopped = True
-        try:
-            response = self._post(body, timeout)
-        except httpx.TimeoutException:
-            raise ProviderTimeoutError("Gemini timed out.") from None
-        except httpx.RequestError:
-            raise ProviderRequestError("Gemini could not be reached.") from None
+        return body, timeout
+
+    def _check_status(self, response: httpx.Response) -> None:
         if _confirmed_rejection(response):
             if response.status_code == 429:
                 raise ProviderRateLimitError("Gemini HTTP 429.")
             raise ProviderUnavailableError("Gemini HTTP 503.")
         if response.status_code != 200:
             raise ProviderRequestError(f"Gemini HTTP {response.status_code}.")
+
+    def request_structured(self, request: StructuredRequest) -> StructuredResult:
+        body, timeout = self._prepare(request)
+        try:
+            response = self._post(body, timeout)
+        except httpx.TimeoutException:
+            raise ProviderTimeoutError("Gemini timed out.") from None
+        except httpx.RequestError:
+            raise ProviderRequestError("Gemini could not be reached.") from None
+        self._check_status(response)
         result = self._parse(response, request)
+        self._stopped = False
+        return result
+
+    def supports_stream(self, request: StructuredRequest) -> bool:
+        # Explicitly qualify the deployment for provisional display. Final-only
+        # moderation must stay on the progress + checked result path.
+        if self._vertex is not None:
+            return (isinstance(self._vertex, VertexTransport) and callable(getattr(self._vertex, "stream", None))
+                    and os.getenv("FIRSTFRAME_VERTEX_STREAM") == "true"
+                    and os.getenv("FIRSTFRAME_VERTEX_PREVIEW_MODEL") == self._model
+                    and writer_request(request))
+        return (os.getenv("FIRSTFRAME_GEMINI_STREAM") == "true"
+                and os.getenv("FIRSTFRAME_GEMINI_PREVIEW_MODEL") == self._model
+                and writer_request(request))
+
+    def _stream_lines(self, body: dict, timeout: float) -> Generator[str, None, None]:
+        if self._vertex is not None:
+            return self._vertex.stream(self._model, body, timeout)
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self._model}:streamGenerateContent?alt=sse"
+        headers = {"x-goog-api-key": self._api_key, "Accept": "text/event-stream"}
+        return post_lines(url, body, timeout, headers=headers, sse=True)
+
+    def stream_structured(self, request: StructuredRequest) -> Generator[ContentDelta, None, StructuredResult]:
+        if not self.supports_stream(request):
+            raise ProviderRequestError("Unsupported Gemini stream")
+        body, timeout = self._prepare(request)
+        meta, usage, chunks = {}, {}, []
+        stopped = False
+        try:
+            with closing(self._stream_lines(body, timeout)) as lines:
+                for data in _events(lines):
+                    if "error" in data:
+                        raise ValueError
+                    candidate = _candidate(data)
+                    for key in ("responseId", "modelVersion"):
+                        if key in data and meta.setdefault(key, data[key]) != data[key]:
+                            raise ValueError
+                    if "usageMetadata" in data:
+                        if not isinstance(data["usageMetadata"], dict):
+                            raise TypeError
+                        usage.update(data["usageMetadata"])
+                    if candidate is None:
+                        continue
+                    reason = candidate.get("finishReason")
+                    if stopped or reason not in (None, "STOP"):
+                        raise ValueError
+                    stopped = reason == "STOP"
+                    for text in _stream_text(candidate):
+                        chunks.append(text)
+                        yield ContentDelta(text)
+            if not stopped:
+                raise ValueError
+            answer = "".join(chunks)
+            json_object(answer)
+            result = self._result(request, {**meta, "usageMetadata": usage}, answer, [])
+        except httpx.HTTPStatusError as error:
+            self._check_status(error.response)
+            raise ProviderRequestError("Gemini stream refused") from None
+        except httpx.RequestError:
+            raise ProviderRequestError("Gemini could not be reached.") from None
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            raise MalformedProviderResponseError("Invalid Gemini stream") from None
         self._stopped = False
         return result
 
     def _parse(self, response: httpx.Response, request: StructuredRequest) -> StructuredResult:
         try:
             data = response.json()
-            if data.get("error"):
-                raise ValueError
-            feedback = data.get("promptFeedback", {})
-            if feedback.get("blockReason") or _blocked(feedback):
-                raise ProviderRequestError("Gemini blocked the prompt.")
-            (candidate,) = data["candidates"]
-            reason = candidate.get("finishReason")
-            if _blocked(candidate) or reason in (
-                "SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "RECITATION", "SPII",
-            ):
-                raise ProviderRequestError("Gemini blocked the response.")
-            if reason != "STOP":
+            candidate = _candidate(data)
+            if candidate.get("finishReason") != "STOP":
                 raise ValueError
             parts = candidate["content"]["parts"]
             text = "".join(p["text"] for p in parts if not p.get("thought"))
         except (ValueError, KeyError, TypeError, AttributeError):
             raise MalformedProviderResponseError("Gemini returned an invalid structured response.") from None
+        return self._result(request, data, text, parts)
+
+    def _result(self, request, data, text, parts) -> StructuredResult:
         try:
             output = request.response_model.model_validate_json(text)
         except (ValueError, KeyError, TypeError, AttributeError):
