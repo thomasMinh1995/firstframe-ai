@@ -209,12 +209,13 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
   return latest.current!;
  }
  const events=live&&process.env.NEXT_PUBLIC_DRAFT_RUN_EVENTS==='true';
+ const [canStopHere,setCanStopHere]=useState(false);
  useEffect(()=>{
-   if(!props.visible)return;
+   if(!props.visible){setCanStopHere(false);return}
    const poller=new DraftRunPoller({
      readRun:signal=>runRequest(path,'GET',undefined,signal),readCandidate,
-     current:()=>latest.current,receive,candidateRevision:()=>queue.getSnapshot().saved?.revision??-1,
-     accept:queue.accept,onError:setSyncError,denied:e=>setError(problemOf(e)),
+     current:()=>latest.current,receive:r=>{receive(r);setCanStopHere(true)},candidateRevision:()=>queue.getSnapshot().saved?.revision??-1,
+     accept:queue.accept,onError:setSyncError,denied:e=>{setCanStopHere(false);setError(problemOf(e))},
      listen:events?listenDraft:undefined,
    });
    void poller.start();return poller.stop;
@@ -311,7 +312,7 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
  const saveStatus=state.saving?candidateText("Đang lưu bản nháp riêng…"):state.error?candidateText("Chưa xác nhận lưu bản nháp riêng")
    :dirty?candidateText("Chờ tự lưu bản nháp riêng"):candidateText("Bản nháp riêng đã lưu");
  const shared=enabledFor("draft") && run?.adopted_revision===null && (run.status==="running" || stop) && props.stopHost;
- const cancelButton=!shared&&run&&capabilities?.canCancel&&<button type="button" className="secondary" disabled={working||sceneLocked} onClick={()=>void cancelRun()}>{run.status==='running'?candidateText("Hủy các bước tiếp theo"):candidateText("Kết thúc lượt này")}</button>;
+ const cancelButton=canStopHere&&!shared&&run&&capabilities?.canCancel&&<button type="button" className="secondary" disabled={working||sceneLocked} onClick={()=>void cancelRun()}>{run.status==='running'?candidateText("Hủy các bước tiếp theo"):candidateText("Kết thúc lượt này")}</button>;
  const controls=run&&<div className="draft-run-actions">
   {run.status!=='running'&&run.status!=='needs_input'&&cancelButton}
   {adoptionChoice()}
@@ -335,7 +336,7 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
    {syncError&&<p role="status" className="draft-workflow-network">{candidateText("Chưa cập nhật được tiến độ. Bản đã tải vẫn được giữ; FirstFrame sẽ tự thử kết nối lại.")} {syncError}</p>}
    {!run&&!syncError&&!error&&<div role="status"><p>{candidateText("Đang tải lượt tạo đã lưu…")}</p><WorkflowSkeleton/></div>}
    {run&&<>
-     {shared&&createPortal(<StopControl control={{kind:"draft",
+     {props.visible&&canStopHere&&shared&&createPortal(<StopControl control={{kind:"draft",
        phase:run.status==="cancelled"?"cancelled":run.status==="ready"?"completed":run.status!=="running"?"failed"
          :run.cancel_requested?"stopping":stop==="lost"?"lost":stop?"stopping":"running",
        activate:()=>{

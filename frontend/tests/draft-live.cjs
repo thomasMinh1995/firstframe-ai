@@ -2,12 +2,11 @@ const assert=require('node:assert/strict');
 const dir=process.argv[2];
 const {DraftRunPoller}=require(dir+'/draftRunPolling.js');
 const {newerRun}=require(dir+'/draftWorkflowState.js');
+const {listenDraft}=require(dir+'/draftRunsApi.js');
+const {UiError}=require(dir+'/uiProblems.js');
 const turn=()=>new Promise(resolve=>setImmediate(resolve));
 const run=(n,status='running')=>({id:'r',project_id:'p',source_revision:7,status,
  progress_revision:n,candidate_revision:n});
-
-const {listenDraft}=require(dir+'/draftRunsApi.js');
-const {UiError}=require(dir+'/uiProblems.js');
 
 async function beforeNextPoll(){
  let current=null,saved=0,remote=run(0),notify,feed,release,reads=0,active=0;
@@ -38,10 +37,8 @@ async function beforeNextPoll(){
  notify(remote=run(12,'ready'));notify(run(8));notify(remote);
  assert.equal(reads,3);
  release();await turn();
- assert.equal(feed.aborted,true);
- assert.deepEqual(attempts,[1,2,12]);
- assert.deepEqual(accepted,[1,2]);
- assert.equal(timers.size,1,'stale final GET must retry');
+ assert.deepEqual({closed:feed.aborted,attempts,accepted,retries:timers.size},
+  {closed:true,attempts:[1,2,12],accepted:[1,2],retries:1},'stale final GET must retry');
  [...timers][0]();await turn();
  assert.equal(timers.size,0);
  assert.deepEqual(accepted,[1,2,12]);
@@ -51,9 +48,8 @@ async function beforeNextPoll(){
 }
 
 async function recovery(mode){
- const timers=new Set();
+ const timers=new Set(),original=global.fetch,later=global.setTimeout;
  let current=null,denied=false,opens=0,deadline,cancelled=false,reads=0;
- const original=global.fetch,later=global.setTimeout;
  global.setTimeout=(f,ms,...args)=>{if(ms===45000)deadline=f;return later(f,ms,...args)};
  global.fetch=async(url,init)=>{
   assert.equal(new URL(url).pathname,'/api/projects/p/draft-runs/r/events');
@@ -80,9 +76,7 @@ async function recovery(mode){
   else{
    assert.equal(timers.size,1);
    [...timers][0]();await turn();
-   assert.equal(reads,2);
-   assert.equal(denied,mode===404);
-   assert.equal(timers.size,denied?0:1);
+   assert.deepEqual([reads,denied,timers.size],mode===404?[2,true,0]:[2,false,1]);
   }
   assert.equal(opens,1);
  }finally{reader.stop();global.fetch=original;global.setTimeout=later}

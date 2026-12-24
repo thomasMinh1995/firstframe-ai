@@ -37,9 +37,7 @@ export class DraftRunPoller {
   this.stream=undefined;
  }
  stop=()=>{this.lifetime.abort();this.detach();this.cancel?.()};
- private retry(){
-  this.cancel=this.later(()=>void this.start(),this.delay);
- }
+ private retry(){this.cancel=this.later(()=>void this.start(),this.delay)}
  private denied(error:unknown,events=false){
   const {code}=problemOf(error);
   if(code!=='access_denied'&&code!=='sign_in_required'&&(events||code!=='not_found'))return false;

@@ -1,4 +1,4 @@
-// Only with streaming_acceptance_fixture.py. Both event flags on, production build.
+// streaming_acceptance_fixture.py, both event flags on. Also run with NEXT_PUBLIC_WORKSPACE_STREAM_V2=draft.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const ui='http://127.0.0.1:3055',api='http://127.0.0.1:8055';
@@ -62,11 +62,14 @@ async function check(browser,width,old=false,leave=false){
   await tab(panel.locator('.draft-workflow-toggle input'));await key('Space');
   await page.waitForFunction(()=>window.audit.opened===1);
   if(leave){
+   const stop=page.getByRole('button',{name:/^(Dừng · Bản nháp|Hủy các bước tiếp theo)$/});
+   await stop.waitFor();
    await page.locator('.workspace-stage-nav [aria-controls="workspace-idea"]:visible').press('Enter');
    await panel.waitFor({state:'hidden'});await frames();
    assert.equal(await page.evaluate(()=>window.audit.active),0,'hidden reader must release its stream');
+   assert.equal(await stop.count(),0,'do not offer Stop for a hidden reader');
    await page.locator('.workspace-rail .workspace-run-link').first().press('Enter');
-   await page.waitForFunction(()=>window.audit.opened===2);await frames();
+   await page.waitForFunction(()=>window.audit.opened===2);await stop.waitFor();await frames();
    assert.deepEqual(await page.evaluate(()=>[window.audit.peak,window.audit.posts]),[1,1]);
    console.log('PASS leave and reopen the draft stage');return;
   }
