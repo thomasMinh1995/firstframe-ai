@@ -4,18 +4,20 @@ from types import SimpleNamespace
 import pytest
 
 from app.api.schemas.projects import AuthorContext
-
 from app.application.outline_cuts import outline_cut_problem
+from app.application.scene_dialogue import in_sequence
 from app.application.story_turns import PENDING, story_sections
+from app.application.short_film_beats import _reported_lines
+from test_dialogue_confirmation import source as dialogue_source
 from test_performed_action_order import Section
 from test_continuous_support import END, OPENING, THREAD, stage
 from test_staging_scene_evidence import scene, source
 from test_dialogue_before_action import CUT as RELEASE, LEAD, MOVE as LIFT, REPLY, setup_scene
 from test_scene_dialogue_timing import deliver, spoken
-from app.application.short_film_beats import _reported_lines
 from test_story_turn_guidance import BUTTON, PLACE, SEW, assembled
 
 HELP = "Nam giữ chặt phần vạt áo"
+TOGETHER_WITH_MOM = f"{HELP} cùng mẹ."
 SHARED = f"{SEW[:-1]} trong lúc {HELP}. {PLACE}"
 CHAIR = "Bà Thu ngồi trên ghế cạnh Nam."
 STITCH = "Bà Thu cầm chiếc áo sơ mi lên rồi dùng kim chỉ khâu lại chiếc cúc áo đang lỏng."
@@ -31,21 +33,15 @@ def test_partner_belongs_to_the_one_visible_task(hold):
     result = assembled(f"{hold} cùng mẹ.", BUTTON, beginning)
     assert result == SHARED.replace(HELP, hold)
 
-
 @pytest.mark.parametrize("turn,task,first,extra", [
-    (f"{HELP} cùng mẹ.", BUTTON, OPENING, ["Cấm Nam giữ vạt áo cùng mẹ."]),
-    (f"{HELP} cùng mẹ.", BUTTON.replace("xỏ chỉ và", "nhìn Minh"), OPENING, []),
-    (f"{HELP} cùng mẹ.", BUTTON.replace("xỏ chỉ và", "để Minh"), OPENING, []),
+    *((TOGETHER_WITH_MOM, BUTTON, OPENING, [ban]) for ban in (
+        "Cấm Nam giữ vạt áo cùng mẹ.", "Không để Nam chạm vào áo.", "Nam chỉ giữ vạt áo sau khi bà khâu.")),
+    *((TOGETHER_WITH_MOM, BUTTON.replace(a, b), OPENING, []) for a, b in (
+        ("xỏ chỉ và", "nhìn Minh"), ("xỏ chỉ và", "để Minh"), ("Bà đặt", "Ông đặt"), ("Bà đặt", "Bà Mai đặt"),
+        ("áo", "váy"), ("khâu cúc", "chưa khâu cúc"), ("xỏ chỉ", "khâu cúc lần đầu"))),
     (f"{HELP} cùng ba.", BUTTON, OPENING, []),
-    (f"{HELP} cùng mẹ.", BUTTON.replace("Bà đặt", "Ông đặt"), OPENING, []),
-    (f"{HELP} cùng mẹ.", BUTTON.replace("Bà đặt", "Bà Mai đặt"), OPENING, []),
-    (f"{HELP} cùng mẹ.", BUTTON, OPENING.replace("Nam", "Minh"), []),
-    (f"{HELP} cùng mẹ.", BUTTON, OPENING, ["Không để Nam chạm vào áo."]),
-    (f"{HELP} cùng mẹ.", BUTTON, OPENING, ["Nam chỉ giữ vạt áo sau khi bà khâu."]),
-    (f"{HELP} cùng mẹ.", BUTTON, OPENING.replace("xếp áo", "xếp hai chiếc áo"), []),
-    (f"{HELP} cùng mẹ.", BUTTON.replace("áo", "váy"), OPENING, []),
-    (f"{HELP} cùng mẹ.", BUTTON.replace("khâu cúc", "chưa khâu cúc"), OPENING, []),
-    (f"{HELP} cùng mẹ.", BUTTON.replace("xỏ chỉ", "khâu cúc lần đầu"), OPENING, []),
+    (TOGETHER_WITH_MOM, BUTTON, OPENING.replace("Nam", "Minh"), []),
+    (TOGETHER_WITH_MOM, BUTTON, OPENING.replace("xếp áo", "xếp hai chiếc áo"), []),
 ])
 def test_uncertain_partner_or_timing_needs_review(turn, task, first, extra):
     assert PENDING in assembled(turn, task, first, extra=extra)
@@ -57,7 +53,7 @@ def test_no_reordering_another_event_or_an_unresolved_partner(suffix):
 
 
 def test_a_seat_next_to_the_recipient_does_not_mean_the_recipient_helped():
-    middle = assembled(f"{HELP} cùng mẹ.", BUTTON, OPENING)
+    middle = assembled(TOGETHER_WITH_MOM, BUTTON, OPENING)
     result = stage(CHAIR, THREAD, STITCH, DOWN, source=middle, first=OPENING)
     assert result == f"{CHAIR} {THREAD} {STITCH[:-1]} trong lúc {HELP}. {DOWN} {END}"
 
@@ -270,7 +266,6 @@ def test_never_override_a_ban_or_a_second_shirt_to_restore_a_grip():
     assert stage(text, source=SHIRT, first=OPENING, extra=["Cấm Nam giữ áo."]) == f"{text} {END}"
     assert stage(text, source=SHIRT, first=OPENING + " Nam lấy áo khác.") == f"{text} {END}"
 
-
 ASK = "Lan nói với bà Tâm rằng mẹ nhấc cùng con nhé."
 
 
@@ -293,3 +288,25 @@ def test_invalid_answer_or_order_stops_before_writer(parts):
 @pytest.mark.parametrize("s", ["Lan chưa nói với bà Tâm rằng mẹ nhấc", "Lan nói với Lan rằng mẹ nhấc", "Lan nói với bà Tâm rằng mẹ đã nhấc"])
 def test_named_request_needs_two_distinct_people_and_a_present_action(s):
     assert not _reported_lines([s + " cùng con nhé.", RELEASE], ["Lan", "Bà Tâm"])
+
+GRIP = "Lan nói với bà Tâm rằng mẹ giữ cạnh bên này với con."
+TOGETHER = "Bà Tâm đáp lại lời Lan rằng con nhấc cùng mẹ nhịp này nhé."
+
+@pytest.mark.parametrize("parts", [(LIFT, GRIP, TOGETHER), (GRIP, LIFT, TOGETHER), (GRIP, TOGETHER, LIFT)])
+@pytest.mark.parametrize("names", ["", "Lan", "Lan, Bà Tâm"])
+def test_agree_before_first_lift_with_both_roles_known(parts, names):
+    p, o = setup_scene(*parts)
+    o.scenes[-1].characters = names
+    if names == "Lan, Bà Tâm" and parts[-1] == LIFT:
+        assert not outline_cut_problem(o.source.context, o.scenes)
+        assert spoken(deliver(p, [], [""] * 5)[0]) == [("Lan", "Mẹ giữ cạnh bên này với con."), ("Bà Tâm", "Con nhấc cùng mẹ nhịp này nhé.")]
+    else:
+        assert "Cảnh 2" in (outline_cut_problem(o.source.context, o.scenes, target=2) or "")
+
+@pytest.mark.parametrize("cue", ["Bà Mai ra dấu dừng bằng tay.", "Bà Mai giơ tay lên làm hiệu dừng."])
+def test_preserve_the_signal_to_stop_without_silencing_other_turns(cue):
+    turn = dict(speaker="Bà Mai", text="Để mẹ xem nào.")
+    stop = "Quân bấm dừng theo dấu tay của bà."
+    assert not in_sequence(turn, 1, [], dialogue_source(cue, stop), ())
+    assert in_sequence(turn, 1, [], dialogue_source(cue, "Quân nhìn mẹ."), ())
+    assert in_sequence(turn, 1, [], dialogue_source("Bà Mai gật đầu.", stop), ())

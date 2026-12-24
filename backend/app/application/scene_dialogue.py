@@ -139,7 +139,8 @@ def agreement_words(words, offer, next_action, *, nod=False, address=None):
         if directs_lift(words, next_action, nod, address):
             return True
         confirms = REPLY.match(words) or re.search(
-            r"\b(?:sẵn sàng|đồng ý|nhất trí|chờ|đợi|cùng (?:nhấc|nâng|bưng|giữ)|theo nhịp|cứ đếm)\b", words)
+            r"\b(?:sẵn sàng|đồng ý|nhất trí|chờ|đợi|cùng (?:nhấc|nâng|bưng|giữ)|theo nhịp|cứ đếm|"
+            r"(?:nhấc|nâng|bưng) cùng (?:mẹ|ba|bố|cha|con) nhịp này)\b", words)
         return bool(confirms and not re.search(r"\b(?:chưa|không)\b", words)
                     and COORDINATION.search(offer + " " + words))
     if re.search(r"\b(?:chưa|không) (?:giữ|đỡ|nhấc|nâng|bưng|cùng)\b", words):
@@ -412,9 +413,12 @@ def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False, p
         return False
     if len(previous) >= 2:
         return False
+    beats = source["approved_beats"]
+    if (slot and re.search(r"\b(?:ra (?:dấu|hiệu)|làm (?:dấu )?hiệu) dừng\b", normalized(beats[slot - 1]["action"]))
+            and re.search(r"\bdừng\b.*\btheo dấu tay\b", normalized(beats[slot]["action"]))):
+        return False
     if grip := CONFIRM_GRIP.fullmatch(REPLY.sub("", words).lstrip(",.!… ")):
         return current_grip(grip, slot, source, speaker)
-    beats = source["approved_beats"]
     next_action = normalized(beats[slot]["action"])
     work = tasks(words.removeprefix("mũi khâu ") if OBSERVATION.match(words) else words)
     required = slot in source["required_coordination_after_action"]

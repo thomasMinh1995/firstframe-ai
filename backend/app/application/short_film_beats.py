@@ -263,12 +263,15 @@ def _reported_lines(actions, cast):
             continue
         # A named listener is part of the speech cue. Parse the request once, before the lift.
         addressed = re.fullmatch(
-            r"(\w+(?: \w+){0,3}) nói với (\w+(?: \w+){0,3}) rằng "
-            r"((?:bố|ba|cha|mẹ|con) (?:nhấc|nâng|bưng|giữ|đỡ) [^,:;.!?]+ (?:nhé|nào|đi)[.!?])",
+            r"(\w+(?: \w+){0,3}) (?:nói với|đáp lại lời) (\w+(?: \w+){0,3}) rằng "
+            r"((?:bố|ba|cha|mẹ|con) (?:nhấc|nâng|bưng|giữ|đỡ) [^,:;.!?]+ (?:nhé|nào|đi|với (?:mẹ|bố|ba|cha|con))[.!?])",
             unicodedata.normalize("NFC", action), re.I)
         if (addressed and len(cast) == 2 and normalized(addressed[1]) != normalized(addressed[2])
                 and {normalized(addressed[1]), normalized(addressed[2])} == set(map(normalized, cast))):
-            action = f"{addressed[1]} nói {addressed[3]}"
+            words = addressed[3]
+            if re.search(r"\b(?:đã|vừa|đang|sẽ|sắp|định|chuẩn bị|không|chưa|muốn|hôm qua)\b", normalized(words)):
+                continue
+            action = f"{addressed[1]} nói: {words[0].upper() + words[1:]}"
         speech = re.fullmatch(r"(.+?)\s+(?:(?:và|rồi) )?(?:cất tiếng )?(?:nói|hỏi|đáp|trả lời)\s*:\s*(.+)", action, re.I)
         words = None
         if not speech:
@@ -307,7 +310,9 @@ def check_coordination(texts, position, scene):
     at, = cutoff
     if markers and (reported or max(markers) >= at):
         raise SceneSourceConflict("Giữ một nhịp thỏa thuận trước hành động, không lặp lại phần đã nói.")
-    if not reported:
+    if not reported and not any(re.search(
+            r"\b(?:nói với|đáp lại lời) .+? rằng (?:mẹ|ba|bố|cha|con) (?:nhấc|nâng|bưng|giữ|đỡ)\b",
+            normalized(line)) for line in actions):
         return
     one = any(applies(line, m.start(), position) for text in texts for line in sentences(normalized(text))
               if (m := re.search(r"\b(?:một|1) lượt\b[^.!?]*thống nhất", line)))
