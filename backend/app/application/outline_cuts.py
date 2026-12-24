@@ -426,7 +426,7 @@ def after_hand_stop(actions, cue):
     return None
 
 
-def hand_stop_problem(actions, stop, cue, scene, texts):
+def hand_stop_problem(actions, stop, cue, scene, texts, cast):
     actions = [re.sub(r'“[^”]*”|"[^"]*"', "", line) for line in actions]
     matches = [i for i, action in enumerate(actions) if performed_hand_stop(cue, action)]
     if matches != [len(actions) - 1]:
@@ -445,12 +445,11 @@ def hand_stop_problem(actions, stop, cue, scene, texts):
     if ending.startswith("bàn tay ") and not re.match(rf"bàn tay (?:của )?{re.escape(actor)}\b", ending):
         return True
     start = re.split(r"[,;]\s*|\brồi ", start)[-1]
-    # After an inanimate subject the person's name must be explicit, even if the
-    # model left the other person out of the proposed cast.
+    # A change from a mechanical subject to the actor must be explicit.
     if hand.start() != cue.search(ending).start() and not re.match(rf"^{re.escape(actor)}\b", start):
         return True
     if any(name != actor and re.fullmatch(re.escape(name) + r"(?: (?:khẽ|nhẹ nhàng|chậm rãi))?", start)
-           for name in names):
+           for name in map(normalized, cast)):
         return True
     if not re.search(rf"\b(?:{re.escape(actor)}|cô|anh|cậu) (?:{HAND_USE} )?(?:kéo|giật) (?:hai|2) lần\b",
                      normalized(" ".join(texts))):
@@ -542,7 +541,7 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
                             f"Bỏ phần sau mốc “{tail[:160]}”. {instruction}")
                 if pull_error:
                     return f"Cảnh {index}. {instruction}"
-                if hand_stop_problem(actions, stop, cue, scene, texts):
+                if hand_stop_problem(actions, stop, cue, scene, texts, cast_names(scenes, joined=True)):
                     return f"Cảnh {index}. Hãy giữ đúng người, số lần thao tác và kết cảnh ngay khi {stop}."
     for index, (left, right) in enumerate(zip(scenes, scenes[1:]), 1):
         if transitions and target in (None, index):

@@ -33,6 +33,9 @@ def test_a_mechanical_pause_does_not_cut_the_outline_or_writer(jam, form):
     row = p.source_screenplay.source_outline.scenes[0]
     row.action = action
     assert plan_short_film_scene(p, row, p.source_screenplay.scenes[0], 0)
+    row.action = f"{TRIED} {jam}"
+    with pytest.raises(SceneSourceConflict):
+        plan_short_film_scene(p, row, p.source_screenplay.scenes[0], 0)
 
 
 @pytest.mark.parametrize("action", [
@@ -47,18 +50,9 @@ def test_a_missing_early_or_misattributed_hand_stop_blocks_the_outline(action):
     assert check(action)
 
 
-def test_the_writer_does_not_accept_a_slider_as_the_final_hand_action():
-    p = basket(0)
-    row = p.source_screenplay.source_outline.scenes[0]
-    row.action = f"{FIRST} {SECOND} {JAM}"
-    with pytest.raises(SceneSourceConflict):
-        plan_short_film_scene(p, row, p.source_screenplay.scenes[0], 0)
-
-
 def test_report_the_tail_after_the_hand_even_if_the_slider_pauses_in_the_same_sentence():
-    line = "Thanh trượt dừng lại, Lan dừng tay rồi ngoảnh mặt."
-    assert performed_hand_stop(HAND_STOPS[0], line)
     line = "Thanh trượt dừng lại, Lan dừng tay rồi quay đi."
+    assert performed_hand_stop(HAND_STOPS[0], line)
     assert after_hand_stop([line], HAND_STOPS[0]) == (1, "rồi quay đi.")
 
 
@@ -70,8 +64,10 @@ def test_the_author_can_lock_the_mechanical_pause_itself():
     assert outline_cut_problem(ctx, [scene(move + "Con trượt dừng lại. Lan nhìn xuống.", "Lan")])
 
 
-@pytest.mark.parametrize("who", ["Lan", "Ông Hải"])
+@pytest.mark.parametrize("who", ["Lan", "Ông Hải", "Ông Hải khẽ"])
 def test_the_person_after_a_mechanical_pause_owns_the_cut(who):
     action = f"{FIRST} {SECOND} Con trượt dừng lại, {who} dừng tay."
     problem = outline_cut_problem(source(IDEA, LOCK), [scene(action)])
     assert bool(problem) == (who != "Lan")
+    rows = [scene(f"{TRIED} {who} dừng tay.", "Lan"), scene("Ông Hải đến bên con.", "Ông Hải")]
+    assert bool(outline_cut_problem(source(IDEA, LOCK), rows, target=1)) == (who != "Lan")
