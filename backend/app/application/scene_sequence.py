@@ -1,5 +1,7 @@
 """Compare a concrete action sequence with the author's own scene assignment."""
 import re
+from dataclasses import dataclass
+from typing import Literal
 
 from app.application.author_sequence import (
     CLASSIFIER, NON_EVENT, NOUN, PLACE, QUANTITY, author_order, performances, unquoted,
@@ -140,26 +142,68 @@ def _block_number(order, blocks, detail):
     return None
 
 
+@dataclass(frozen=True)
+class SequenceDecision:
+    verdict: Literal["PASS", "FAIL", "UNCERTAIN"]
+    reason: str
+    scene: int
+    requirement: str
+    evidence: str
+    field: str
+    block_number: int | None = None
+    message: str = ""
+    code: str = ""
+    detail: str = ""
+
+
 class SequenceViolation(ValueError):
-    """Machine-readable decision for a generated scene, with the existing preview message."""
+    """Keep repair diagnostics stable while exposing the semantic outcome."""
 
-    def __init__(self, code, message, requirement, detail, block_number):
-        super().__init__(message)
-        self.code = code
-        self.requirement = requirement
-        self.detail = detail
-        self.block_number = block_number
+    def __init__(self, decision):
+        super().__init__(decision.message)
+        self.decision = decision
+        self.verdict = decision.verdict
+        self.code = decision.code
+        self.requirement = decision.requirement
+        self.detail = decision.detail
+        self.block_number = decision.block_number
 
 
-def sequence_problem(order, scene, text, cast, transition="", *, first_place="", diagnose=False, blocks=()):
-    """Apply to the entire action track of a scene, including a merged partial rewrite."""
+def _problem(decision, diagnose):
+    if not decision or decision.verdict == "PASS":
+        return None
+    if diagnose and decision.field != "location":
+        raise SequenceViolation(decision)
+    return decision.message
+
+
+SOUND = re.compile(r"\btiếng (?:kêu )?tách\b", re.I)
+
+
+def _indirect_action(order, text):
+    _, noun = NOUN.match(normalized(order.object)).groups()
+    if normalized(order.verb) in {"bấm", "dập"} and re.search(rf"\b{re.escape(noun)}\b", normalized(text)):
+        return SOUND.search(unquoted(text))
+
+
+def assess_sequence(order, scene, text, cast, transition="", *, first_place="", blocks=()):
+    """None means there is no applicable rule. Never promote missing context to a pass."""
     if order is None:
-        return
-    def violation(code, message, detail=None):
-        if diagnose:
-            detail = detail or code
-            raise SequenceViolation(code, message, order.source, detail, _block_number(order, blocks, detail))
-        return message
+        return None
+
+    def decision(code="", message="", detail=None, *, uncertain=None, evidence=None, reason=None):
+        detail = detail or code
+        verdict = "UNCERTAIN" if uncertain else "FAIL" if code else "PASS"
+        number = _block_number(order, blocks, reason or detail) if blocks else None
+        if evidence and blocks:
+            hits = [i for i, b in enumerate(blocks, 1) if b.kind == "action" and evidence in b.text]
+            number = hits[0] if len(hits) == 1 else None
+        field = "blocks" if blocks else "action"
+        if code == "wrong_scene" and link:
+            field, evidence, number = "transition", transition, None
+        excerpt = evidence or (blocks[number - 1].text if number else text)
+        return SequenceDecision(verdict, reason or uncertain or detail or "satisfied", scene, order.source, excerpt,
+                                field, number, message, code, detail)
 
     events = list(performances(order, text))
     link = [m for kind, _, m in performances(order, transition) if kind == "action"]
@@ -167,8 +211,8 @@ def sequence_problem(order, scene, text, cast, transition="", *, first_place="",
         return  # Translation is checked by the language and continuity contracts.
     if scene != order.scene:
         if link or any(kind == "action" for kind, _, _ in events):
-            return violation("wrong_scene", f"Cảnh {scene}. Dành hành động {order.verb} {order.object} cho cảnh {order.scene}.")
-        return
+            return decision("wrong_scene", f"Cảnh {scene}. Dành hành động {order.verb} {order.object} cho cảnh {order.scene}.")
+        return decision()
     performs = _actor_matcher(order.actor, cast)
     observed = []
     track = normalized(unquoted(text))
@@ -176,13 +220,13 @@ def sequence_problem(order, scene, text, cast, transition="", *, first_place="",
     for kind, prefix, match in events:
         if kind == "action":
             if not performs(prefix):
-                return violation("actor", f"Cảnh {scene}. Giữ đúng người thực hiện là {order.actor}.")
+                return decision("actor", f"Cảnh {scene}. Giữ đúng người thực hiện là {order.actor}.")
             start = track.find(match.string) + match.start()
             following = track[start + len(match[0]):]
             if first_place and re.match(rf" (?:ngay )?(?:ở|tại|trong) {re.escape(first_place)}\b", following):
-                return violation("location", f"Cảnh {scene}. Hành động này cần diễn ra sau khi rời địa điểm của cảnh đầu.")
+                return decision("location", f"Cảnh {scene}. Hành động này cần diễn ra sau khi rời địa điểm của cảnh đầu.")
             if _wrong_quantity(order, match, track[:start], performs, cast):
-                return violation("quantity", f"Cảnh {scene}. Giữ đúng số lượng trong hành động {order.verb} {order.object}.")
+                return decision("quantity", f"Cảnh {scene}. Giữ đúng số lượng trong hành động {order.verb} {order.object}.")
         if performs(prefix):
             if kind == "after" and "after" not in observed:
                 start = track.find(match.string) + match.start()
@@ -190,17 +234,33 @@ def sequence_problem(order, scene, text, cast, transition="", *, first_place="",
                 following = track[start + len(match[0]):]
             observed.append(kind)
     if observed.count("action") > 1 or (link and REPEAT.search(normalized(transition))):
-        return violation("repeated_action", f"Cảnh {scene}. Không thực hiện lại hành động {order.verb} {order.object}.")
+        return decision("repeated_action", f"Cảnh {scene}. Không thực hiện lại hành động {order.verb} {order.object}.")
     if ("action" not in observed or "entry" not in observed or "after" not in observed
             or not observed.index("entry") < observed.index("action") < observed.index("after")):
-        return violation("order", f"Cảnh {scene}. Giữ đúng thứ tự hành động của tác giả. {order.source}.",
-                         _order_detail(observed))
+        detail = _order_detail(observed)
+        reason = uncertain = evidence = None
+        if detail == "missing_action" and (hint := _indirect_action(order, text)):
+            if _missing_cue(order, following, preceding):
+                reason = "closing_cue"
+            else:
+                uncertain, evidence = "indirect_action", text[hint.start():hint.end()]
+        return decision("order", f"Cảnh {scene}. Giữ đúng thứ tự hành động của tác giả. {order.source}.",
+                        detail, uncertain=uncertain, evidence=evidence, reason=reason)
     if _missing_cue(order, following, preceding):
-        return violation("closing_cue", f"Cảnh {scene}. Giữ mốc cuối tác giả đã chốt. {order.after}.")
+        return decision("closing_cue", f"Cảnh {scene}. Giữ mốc cuối tác giả đã chốt. {order.after}.")
+    return decision()
 
 
-def outline_sequence_problem(requirements, sources, scenes, *, target=None, transitions=None, diagnose=False, blocks=()):
-    if not requirements.get("2") or not re.match(r"^(?:ở|trong|tại|ngoài) ", normalized(requirements["2"][0])):
+def sequence_problem(order, scene, text, cast, transition="", *, first_place="", diagnose=False, blocks=()):
+    return _problem(assess_sequence(order, scene, text, cast, transition,
+                                    first_place=first_place, blocks=blocks), diagnose)
+
+
+def assess_outline(requirements, sources, scenes, *, target=None, transitions=None, blocks=()):
+    passages = (requirements or {}).get("2")
+    if not passages or any(not isinstance(p, str) for p in passages):
+        return None
+    if not re.match(r"^(?:ở|trong|tại|ngoài) ", normalized(passages[0])):
         return
     order = author_order(requirements)
     if not order:
@@ -208,14 +268,31 @@ def outline_sequence_problem(requirements, sources, scenes, *, target=None, tran
     cast = cast_names(scenes)
     places = {1 if name.startswith("đầu") else 2: place.strip()
               for source in sources for name, place in PLACE.findall(unquoted(normalized(source)))}
+    result = None
     for number, scene in enumerate(scenes, 1):
         if target is not None and target != number:
             continue
         if len(places) == 2 and number in places:
             location = normalized(scene.location)
             if places[number] not in location and re.search(rf"\b{re.escape(places[3 - number])}\b", location):
-                return f"Cảnh {number}. Hãy giữ địa điểm tác giả chọn là {places[number]}."
+                message = f"Cảnh {number}. Hãy giữ địa điểm tác giả chọn là {places[number]}."
+                return SequenceDecision("FAIL", "location", number, places[number], scene.location, "location",
+                                        message=message, code="location", detail="location")
         transition = (transitions or {}).get(scene.id, "")
-        if problem := sequence_problem(order, number, scene.action, cast, transition, first_place=places.get(1),
-                                       diagnose=diagnose, blocks=blocks):
-            return problem
+        decision = assess_sequence(order, number, scene.action, cast, transition,
+                                   first_place=places.get(1), blocks=blocks)
+        if number == order.scene and decision is None:
+            return None
+        if decision and decision.verdict == "FAIL":
+            return decision
+        if decision and (not result or result.verdict == "PASS"):
+            result = decision
+    return result
+
+
+def outline_sequence_problem(requirements, sources, scenes, *, target=None, transitions=None, diagnose=False,
+                             blocks=(), decisions=None):
+    result = assess_outline(requirements, sources, scenes, target=target, transitions=transitions, blocks=blocks)
+    if result and decisions is not None:
+        decisions.append(result)
+    return _problem(result, diagnose)
