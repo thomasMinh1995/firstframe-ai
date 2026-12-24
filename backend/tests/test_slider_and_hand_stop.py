@@ -11,6 +11,7 @@ from test_staging_scene_evidence import scene, source
 from test_stopped_slider import CUT, FIRST, IDEA, LOCK, SECOND, STUCK
 
 JAM = "Thanh trượt dừng lại khi mắc vào vải."
+TRIED = f"{FIRST} {SECOND}"
 
 
 def check(action):
@@ -27,6 +28,7 @@ def test_a_mechanical_pause_does_not_cut_the_outline_or_writer(jam, form):
     assert not performed_hand_stop(HAND_STOPS[0], jam)
     action = f"{FIRST} {jam} {SECOND} {STUCK} {CUT}"
     assert check(action) is None
+    assert not check(f"{FIRST} {jam} {SECOND} {STUCK} Lan dừng tay và vẫn giữ đầu khóa.")
     p = basket(0)
     row = p.source_screenplay.source_outline.scenes[0]
     row.action = action
@@ -37,8 +39,11 @@ def test_a_mechanical_pause_does_not_cut_the_outline_or_writer(jam, form):
     f"{FIRST} {SECOND} {JAM}", f"{FIRST} {JAM} {CUT}", f"{FIRST} {CUT} {SECOND} {JAM}",
     f"{FIRST} {JAM} {SECOND} {CUT} Lan quay đi.", f"{FIRST} Lan dừng lại. {SECOND} {CUT}",
     f"{FIRST} {JAM} {SECOND} {CUT} {CUT}", f"{FIRST} {JAM} {SECOND} Lan chưa dừng tay.",
+    f"{TRIED} Lan dừng tay, rồi Lan dừng tay.", f"{TRIED} Con trượt dừng lại, ông Quân dừng tay.",
+    f"{TRIED} Con trượt dừng lại, ông Hải dừng tay.", f"{TRIED} Lan dừng tay, con trượt dừng lại rồi Lan kéo tiếp.",
+    f"{TRIED} Lan dừng tay và buông hẳn tay nắm khóa.", f"{TRIED} Lan dừng tay và thả nhẹ tay khỏi khóa.",
 ])
-def test_a_missing_early_or_repeated_hand_stop_is_still_blocked(action):
+def test_a_missing_early_or_misattributed_hand_stop_blocks_the_outline(action):
     assert check(action)
 
 
@@ -70,11 +75,3 @@ def test_the_person_after_a_mechanical_pause_owns_the_cut(who):
     action = f"{FIRST} {SECOND} Con trượt dừng lại, {who} dừng tay."
     problem = outline_cut_problem(source(IDEA, LOCK), [scene(action)])
     assert bool(problem) == (who != "Lan")
-
-
-@pytest.mark.parametrize("stop", [
-    "Lan dừng tay, rồi Lan dừng tay.", "Con trượt dừng lại, ông Quân dừng tay.",
-    "Con trượt dừng lại, ông Hải dừng tay.", "Lan dừng tay, con trượt dừng lại rồi Lan kéo tiếp.",
-])
-def test_a_different_person_or_second_cut_in_the_same_sentence_is_not_ok(stop):
-    assert check(f"{FIRST} {SECOND} {stop}")
