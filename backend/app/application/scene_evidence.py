@@ -598,17 +598,20 @@ def listening_problem(match, scenes, index, finding, target, transitions, requir
     reach = (rf"(?:{picked}(?:(?:rồi|và) )?đưa|(?:đưa|giơ) {item}) "
              rf"(?:về phía (?:{recipient}|trước)|{hands}|{waiting})(?=[.]|$)")
     offered = performed_by(scene, giver, reach)
-    # A separate receipt must support even an explicit transfer, never contradict it.
     take = r"(?:(?:đưa tay (?:ra )?)?nhận (?:lấy )?|cầm lấy )"
     receipt = (rf"{take}{item}(?: từ tay (?:con(?: gái| trai)?|{re.escape(giver)}))?"
                rf"(?=[.]|$| (?:với|bằng) (?:đôi|(?:cả )?hai) (?:bàn )?tay\b"
                rf"| và (?:cầm|giữ) (?:thiết bị|{item}) trong (?:lòng )?(?:bàn )?tay\b)")
     given = transfers + offered
-    claims = [n for n, line in enumerate(sentences(scene.action)) if given and n > given[0][0]
+    lines = sentences(scene.action)
+    claims = [n for n, line in enumerate(lines) if given and n > given[0][0]
               and re.search(rf"\b{take}(?:{item}\b|[^.!?]* từ tay\b)", normalized(line))]
     if offered or claims:
         transfers = performed_by(scene, actor, receipt)
-        if len(given) != 1 or claims != [given[0][0] + 1] or [n for n, _ in transfers] != claims:
+        gaze = rf"(?:{re.escape(giver)}|{recipient}) (?:{OBSERVE}|quan sát|hạ tầm mắt)(?: xuống| vào)? {item}[.]?"
+        gap = lines[given[0][0] + 1:claims[0]] if claims else []
+        if (len(given) != 1 or len(claims) != 1 or [n for n, _ in transfers] != claims
+                or any(not re.fullmatch(gaze, normalized(s)) for s in gap)):
             return finding(f"Cần {actor} nhận đúng thiết bị vừa được trao trước khi tự phát.")
     played = performed_by(scene, actor, rf"(?:tự {ADVERB})?{play}")
     hand = rf"^(?:bàn tay|(?:đầu )?ngón (?:tay(?: cái| trỏ)?|cái|trỏ)){owner} "
@@ -617,10 +620,9 @@ def listening_problem(match, scenes, index, finding, target, transitions, requir
         choice = performed_by(scene, actor, r"(?:tự )?chọn nghe")
         taps = performed_by(scene, actor, TOUCH)
         played = [tap for tap in taps if choice and tap > choice[0]]
-    if len(transfers) != 1 or not played or played[0] <= transfers[0] or played[0][0] >= len(sentences(scene.action)) - 1:
+    if len(transfers) != 1 or not played or played[0] <= transfers[0] or played[0][0] >= len(lines) - 1:
         return finding(f"Cần trao thiết bị rồi để {actor} tự phát trước âm thanh, không chỉ chuẩn bị.")
-    # A tap described by its purpose needs the locked sound in the very next beat.
-    if next(events(scene.action, playback_tap), None) and played[0][0] != len(sentences(scene.action)) - 2:
+    if next(events(scene.action, playback_tap), None) and played[0][0] != len(lines) - 2:
         return finding("Cần nghe ngay kết quả sau khi chạm để phát lại.")
     line = normalized(sentences(scene.action)[played[0][0]])[played[0][1]:]
     if (len(played) != 1 or len(list(events(scene.action, play))) > 1

@@ -46,6 +46,7 @@ def playback(action, first="Lan ngồi.", cast="Lan, Bà Hà", **kwargs):
     GIVE, "Lan cầm máy nghe nhạc lên và đưa máy nghe nhạc cho mẹ.", f"{REACH} {ACCEPT}", f"{HANDS} {RECEIPT}", f"{OFFER_DEVICE} {RECEIPT}",
     "Lan cầm chiếc máy nghe nhạc từ trên bàn lên và đưa cho bà Hà.",
     *[f"{offer} {take}" for offer in (HANDOFF, REACH, WAITING) for take in (TAKEN, RECEIPT)],
+    f"{GIVE} Lan hạ tầm mắt xuống máy nghe nhạc. Bà Hà quan sát chiếc máy nghe nhạc. {RECEIPT}",
     f"{GIVE} Bà Hà nhận máy nghe nhạc và cầm thiết bị trong lòng bàn tay.",
     f"{GIVE} {RECEIPT}", f"{OFFER_DEVICE} Bà Hà nhận máy nghe nhạc bằng cả hai tay.",
     f"{WAITING} Bà Hà cầm lấy chiếc máy nghe nhạc bằng đôi bàn tay lạnh và nhìn xuống.",
@@ -73,6 +74,8 @@ def test_listener_may_use_a_finger_after_receiving_the_device(give, press):
     *[f"{GIVE} {HAND.replace('của bà', who)}" for who in ("của Lan", "của bà Nga", "của bà chưa", "của bà định")],
     *[f"{GIVE} {who} nhận lấy {item} từ tay Lan. {play}" for play in (HAND, PRESS) for who, item in (
         ("Ông Hải", "máy nghe nhạc"), ("Bà Hà", "hộp bút"), ("Lan", "máy nghe nhạc"))],
+    *[f"{GIVE} {gap}. {RECEIPT} {HAND}" for gap in (
+        "Lan đổi máy", "An nhìn máy nghe nhạc", "Bà Hà nhìn chiếc bút", "Lan nhìn máy nghe nhạc rồi bấm phát")],
     f"{GIVE} Bà Hà nhận máy nghe nhạc rồi đưa lại cho Lan. {HAND}",
     f"{GIVE} Bà Hà chưa nhận máy nghe nhạc. {HAND}", f"{GIVE} Bà Hà nhận hộp bút từ tay Lan. {PRESS}",
     f"{GIVE} {RECEIPT} {RECEIPT} {HAND}", f"{GIVE} {HAND} {RECEIPT}", f"{GIVE} {PRESS} {RECEIPT}",
@@ -183,11 +186,10 @@ def test_retry_preserves_the_performance_and_playback_when_only_the_opening_is_o
     ("Ông Hải giơ một tay ra hiệu dừng.", True), ("Ông Hải giơ một bàn tay ra hiệu chờ.", False),
     ("Lan giơ một bàn tay ra hiệu dừng.", False), ("Ông Hải định giơ một tay ra hiệu dừng.", False),
     ("Ông Hải giơ tay còn lại lên ra hiệu dừng.", True), ("Ông Hải giơ một tay, ra hiệu dừng.", True),
-    ("Ông Hải giơ bàn tay, Lan ra hiệu dừng.", False), ("Ông Hải giơ tay còn Lan ra hiệu dừng.", False),
-    ("Ông Hải giơ tay nhưng Lan ra hiệu dừng.", False), ("Ông Hải giơ tay chờ Lan ra hiệu dừng.", False),
+    *[(f"Ông Hải giơ tay {link} Lan ra hiệu dừng.", False) for link in ("còn", "nhưng", "chờ", "và")],
     ("Ông Hải giơ tay ra hiệu bắt nhịp.", False), ("Ông Hải đưa tay làm dấu hiệu bắt nhịp.", False),
     ("Ông Hải giơ tay ra hiệu chưa dừng.", False), ("Ông Hải giơ tay ra hiệu cho Lan chưa dừng.", False),
-    ("Ông Hải giơ tay ra hiệu cho Lan bấm dừng.", True), ("Ông Hải giơ tay và Lan ra hiệu dừng.", False),
+    ("Ông Hải giơ tay ra hiệu cho Lan bấm dừng.", True), ("Ông Hải giơ bàn tay, Lan ra hiệu dừng.", False),
 ])
 @pytest.mark.parametrize("sound,rule", [(SOUND, "đánh đàn"), ("Ông Hải mở miệng cất tiếng hát.", "hát")])
 def test_the_gesture_has_to_signal_the_stop(signal, ok, sound, rule):
