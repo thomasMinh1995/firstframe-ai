@@ -27,7 +27,7 @@ import {ScreenplaySceneText} from './ScreenplayText';
 import {guideCopy} from './guideCopy';
 
 export type DraftRunLookup = {projectId:string;status:'loading'|'ready'|'error';blocking:DraftRun|null;retry:()=>void};
-type Props={stopHost?:HTMLElement|null;targetHint?:React.ReactNode;project:Project;opened:DraftRun|null;onStart:(existing?:DraftRun|null)=>Promise<void>;onLookup:(lookup:DraftRunLookup)=>void;onViewedRun?:(run:DraftRun)=>void;onAdopt:(run:DraftRun,revision:number,sceneId?:string|null)=>Promise<void>;registerFlush:(flush:()=>Promise<void>)=>()=>void};
+type Props={visible:boolean;stopHost?:HTMLElement|null;targetHint?:React.ReactNode;project:Project;opened:DraftRun|null;onStart:(existing?:DraftRun|null)=>Promise<void>;onLookup:(lookup:DraftRunLookup)=>void;onViewedRun?:(run:DraftRun)=>void;onAdopt:(run:DraftRun,revision:number,sceneId?:string|null)=>Promise<void>;registerFlush:(flush:()=>Promise<void>)=>()=>void};
 export function DraftRunPanel(props:Props){
   const candidateText = useLabels(candidateCopy);
  const language = useUiLanguage(), runText = useLabels(runCopy);
@@ -71,6 +71,9 @@ export function DraftRunPanel(props:Props){
  const register=useCallback((fn:()=>Promise<void>)=>{flush.current=fn;const remove=registerFlush(fn);return()=>{flush.current=async()=>{};remove()}},[registerFlush]);
  const onStatus=useCallback((r:DraftRun)=>setRuns(rows=>rows.map(row=>row.id===r.id?r:row)),[]);
  const activeRun=runs.find(r=>r.id===active);
+ const {visible,onViewedRun}=props;
+ // Keep the navigation hint from the run list without monitoring a hidden reader.
+ useEffect(()=>{if(!visible&&activeRun)onViewedRun?.(activeRun)},[visible,activeRun,onViewedRun]);
  const createdAt=activeRun?.created_at??undefined;
  const createdDate=createdAt?new Date(createdAt):null;
  return <section id="draft-run" data-tour="draft-run" className="panel draft-run-panel" data-workspace-stage="draft-run" tabIndex={-1}>
@@ -207,6 +210,7 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
  }
  const events=live&&process.env.NEXT_PUBLIC_DRAFT_RUN_EVENTS==='true';
  useEffect(()=>{
+   if(!props.visible)return;
    const poller=new DraftRunPoller({
      readRun:signal=>runRequest(path,'GET',undefined,signal),readCandidate,
      current:()=>latest.current,receive,candidateRevision:()=>queue.getSnapshot().saved?.revision??-1,
@@ -214,7 +218,7 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
      listen:events?listenDraft:undefined,
    });
    void poller.start();return poller.stop;
- },[path,queue,readCandidate,receive,session,events]);
+ },[path,queue,readCandidate,receive,session,events,props.visible]);
  useEffect(()=>{
    const scope=new AbortController();
    manual.current=scope;

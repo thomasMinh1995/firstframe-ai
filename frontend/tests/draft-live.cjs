@@ -6,31 +6,10 @@ const turn=()=>new Promise(resolve=>setImmediate(resolve));
 const run=(n,status='running')=>({id:'r',project_id:'p',source_revision:7,status,
  progress_revision:n,candidate_revision:n});
 
-async function beforeNextPoll(){
- let current=null,saved=0,remote=run(0),notify,feed;
- const timers=new Set();
- const reader=new DraftRunPoller({
-  current:()=>current,receive:value=>{current=newerRun(current,value)},
-  candidateRevision:()=>saved,accept:c=>{saved=c.revision},onError:e=>assert.equal(e,null),
-  readRun:async()=>remote,readCandidate:async()=>({revision:remote.candidate_revision}),
-  listen:(_,signal,emit)=>new Promise(resolve=>{notify=emit;feed=signal;signal.onabort=resolve}),
- },fn=>{timers.add(fn);return()=>timers.delete(fn)});
- await reader.start();
- remote=run(1);
- notify?.(remote);
- await turn();
- assert.equal(saved,1,'scene one must be readable while the polling clock is paused');
- assert.equal(timers.size,0);
- reader.stop();
- assert.ok(feed.aborted);
- notify(remote=run(2));await turn();
- assert.equal(saved,1);assert.equal(timers.size,0);
-}
-
 const {listenDraft}=require(dir+'/draftRunsApi.js');
 const {UiError}=require(dir+'/uiProblems.js');
 
-async function bursts(){
+async function beforeNextPoll(){
  let current=null,saved=0,remote=run(0),notify,feed,release,reads=0,active=0;
  const attempts=[],timers=new Set(),accepted=[];
  const reader=new DraftRunPoller({
@@ -41,27 +20,33 @@ async function bursts(){
    const n=remote.candidate_revision;
    attempts.push(n);
    assert.equal(++active,1);
-   if(n===1)await new Promise(resolve=>{release=resolve});
+   if(n===2)await new Promise(resolve=>{release=resolve});
    active--;
-   return {revision:n===12&&attempts.length===2?10:n};
+   return {revision:n===12&&attempts.length===3?10:n};
   },
   listen:(_,signal,emit)=>new Promise(resolve=>{feed=signal;notify=emit;signal.onabort=resolve}),
  },(fn,ms)=>{assert.ok(ms>=1500&&ms<=8000);timers.add(fn);return()=>timers.delete(fn)});
  await reader.start();
- notify(remote=run(1));await turn();
- for(let i=2;i<12;i++)notify(remote=run(i));
+ remote=run(1);
+ notify?.(remote);
+ await turn();
+ assert.equal(saved,1,'scene one must be readable while the polling clock is paused');
+ assert.equal(timers.size,0);
+ // While scene two is downloading, coalesce every later notice through completion.
+ notify(remote=run(2));await turn();
+ for(let i=3;i<12;i++)notify(remote=run(i));
  notify(remote=run(12,'ready'));notify(run(8));notify(remote);
- assert.equal(reads,2);
+ assert.equal(reads,3);
  release();await turn();
  assert.equal(feed.aborted,true);
- assert.deepEqual(attempts,[1,12]);
- assert.deepEqual(accepted,[1]);
+ assert.deepEqual(attempts,[1,2,12]);
+ assert.deepEqual(accepted,[1,2]);
  assert.equal(timers.size,1,'stale final GET must retry');
  [...timers][0]();await turn();
  assert.equal(timers.size,0);
- assert.deepEqual(accepted,[1,12]);
+ assert.deepEqual(accepted,[1,2,12]);
  notify(run(13));await turn();
- assert.equal(reads,4,'ignore detached listener');
+ assert.equal(reads,5,'ignore detached listener');
  reader.stop();
 }
 
@@ -130,7 +115,7 @@ async function frames(){
 }
 
 (async()=>{
- await beforeNextPoll();await bursts();await frames();
+ await beforeNextPoll();await frames();
  for(const mode of [404,405,401,403,'idle','cut'])await recovery(mode);
  console.log('PASS draft live reader: early scene, burst, stale final GET, protocol, idle, old server, loss of access and cleanup');
 })().catch(e=>{console.error(e);process.exitCode=1});

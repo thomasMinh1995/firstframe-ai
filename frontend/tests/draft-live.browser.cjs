@@ -6,7 +6,7 @@ async function fixture(path,body){
  const res=await fetch(api+'/_fixture/'+path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{});
  const result=await res.json();assert.ok(result.fixture);return result;
 }
-async function check(browser,width,old=false){
+async function check(browser,width,old=false,leave=false){
  const {project}=await fixture('new',{mode:'draft',scenes:2,existing:false});
  const release=gate=>fixture(project.id+'/release',gate?{gate}:{all:true});
  const page=await browser.newPage({viewport:{width,height:width===320?720:900},reducedMotion:'reduce'});
@@ -61,6 +61,15 @@ async function check(browser,width,old=false){
   await tab(panel.getByRole('button',{name:/^(Tạo bản nháp mới|Create a new draft)$/}));await key('Enter');
   await tab(panel.locator('.draft-workflow-toggle input'));await key('Space');
   await page.waitForFunction(()=>window.audit.opened===1);
+  if(leave){
+   await page.locator('.workspace-stage-nav [aria-controls="workspace-idea"]:visible').press('Enter');
+   await panel.waitFor({state:'hidden'});await frames();
+   assert.equal(await page.evaluate(()=>window.audit.active),0,'hidden reader must release its stream');
+   await page.locator('.workspace-rail .workspace-run-link').first().press('Enter');
+   await page.waitForFunction(()=>window.audit.opened===2);await frames();
+   assert.deepEqual(await page.evaluate(()=>[window.audit.peak,window.audit.posts]),[1,1]);
+   console.log('PASS leave and reopen the draft stage');return;
+  }
   if(!old&&width===1280){
    const control=panel.locator('.draft-workflow-follow input');
    await tab(control);await key('Space');await page.waitForFunction(()=>window.audit.active===0);
@@ -112,6 +121,6 @@ async function check(browser,width,old=false){
 }
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--disable-background-networking']});
- try{for(const w of [1280,320,390])await check(browser,w);await check(browser,390,true)}
+ try{await check(browser,1280,false,true);for(const w of [1280,320,390])await check(browser,w);await check(browser,390,true)}
  finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
