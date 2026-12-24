@@ -238,6 +238,8 @@ def continuation_block(run, config):
         return "cancelled"
     if run.get("pending_scene"):
         return "pending_scene"
+    if run.get("pending_discarded"):
+        return "pending_discarded"
     if run["status"] not in {"needs_input", "partial", "failed", "interrupted"}:
         return "not_resumable"
     if (run.get("source_conflict") and run.get("step") == "plan_review"
@@ -275,6 +277,7 @@ def continuation_block(run, config):
 
 
 CONTINUE_MESSAGES = {
+    "pending_discarded": "Đã bỏ cảnh chờ. Bạn có thể đọc phần đã giữ hoặc kết thúc lượt này.",
     "pending_scene": "Hãy xem lại cảnh chưa đủ căn cứ trước khi tiếp tục.",
     "repair_unchanged": "AI đã trả lại cùng nội dung sau khi sửa. Hãy xem phần đã viết hoặc tạo lượt mới.",
     "repair_rejected": "Cảnh sau khi sửa vẫn chưa đạt yêu cầu. Hãy xem phần đã viết hoặc tạo lượt mới.",

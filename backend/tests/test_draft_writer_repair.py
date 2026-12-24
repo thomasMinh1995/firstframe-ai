@@ -22,7 +22,7 @@ from app.application.draft_run_store import DraftRunStore
 BAD = [DONE[0], DONE[1], DONE[2], "Ba ngồi bên con. Ánh sáng máy chiếu soi gương mặt hai người."]
 
 
-def setup_run(drafting, monkeypatch, *, limit=16, hook=None, repeat=False, early=False, initial=None, second=VALID):
+def setup_run(drafting, monkeypatch, *, limit=16, hook=None, repeat=False, early=False, initial=None, second=VALID, **options):
     client, providers = drafting
     url, project = cinema_brief(client)
     key = str(uuid4())
@@ -53,7 +53,7 @@ def setup_run(drafting, monkeypatch, *, limit=16, hook=None, repeat=False, early
 
     monkeypatch.setattr(providers[1], "request_structured", outline)
     monkeypatch.setattr(writer, "request_structured", generate)
-    assert client.post(url + "/draft-runs", json={"revision": project["revision"], "request_id": key}).is_success
+    assert client.post(url + "/draft-runs", json={"revision": project["revision"], "request_id": key, **options}).is_success
     return client, run, writer.requests
 
 
