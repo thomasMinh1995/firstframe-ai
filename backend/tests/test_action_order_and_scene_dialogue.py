@@ -28,6 +28,7 @@ REACH = "Lan cầm máy nghe nhạc lên từ mặt bàn gỗ và đưa về ph�
 ACCEPT = "Bà Hà nhận lấy máy nghe nhạc từ tay Lan với đôi bàn tay lạnh."
 HANDOFF = "Lan cầm máy nghe nhạc từ trên bàn lên và đưa máy nghe nhạc về phía bà Hà."
 TAKEN = "Bà Hà cầm lấy chiếc máy nghe nhạc từ tay Lan."
+RECEIVE = ("nhận", "đón lấy", "đón nhận", "đỡ lấy", "tiếp lấy")
 WAITING = "Lan đưa máy nghe nhạc cho bà Hà đang ngồi chờ sẵn."
 TAP = "Bà Hà chạm ngón tay vào màn hình máy nghe nhạc để phát lại."
 HAND = "Bàn tay của bà chạm vào màn hình và tự chọn nghe bản nhạc."
@@ -48,7 +49,7 @@ def playback(action, first="Lan ngồi.", cast="Lan, Bà Hà", **kwargs):
     GIVE, "Lan cầm máy nghe nhạc lên và đưa máy nghe nhạc cho mẹ.", f"{REACH} {ACCEPT}", f"{HANDS} {RECEIPT}", f"{OFFER_DEVICE} {RECEIPT}",
     "Lan cầm chiếc máy nghe nhạc từ trên bàn lên và đưa cho bà Hà.",
     *[f"{offer} {take}" for offer in (GIVE, HANDOFF, REACH, WAITING) for take in (
-        TAKEN, RECEIPT, "Bà Hà nhận lấy thiết bị từ tay Lan.", "Bà Hà nhận thiết bị.")],
+        TAKEN, "Bà Hà nhận lấy thiết bị từ tay Lan.", "Bà Hà nhận thiết bị.", *[RECEIPT.replace("nhận", v) for v in RECEIVE])],
     f"{GIVE} Lan hạ tầm mắt xuống máy nghe nhạc. Bà Hà quan sát chiếc máy nghe nhạc. {RECEIPT}",
     f"{GIVE} Bà Hà nhận máy nghe nhạc và cầm thiết bị trong lòng bàn tay.", f"{OFFER_DEVICE} Bà Hà nhận máy nghe nhạc bằng cả hai tay.",
     f"{GIVE} Bà Hà nhận lấy thiết bị và đặt xuống lòng bàn tay nhăn nheo.",
@@ -78,7 +79,7 @@ def test_listener_may_use_a_finger_after_receiving_the_device(give, press):
         ("Ông Hải", "máy nghe nhạc"), ("Bà Hà", "hộp bút"), ("Lan", "máy nghe nhạc"), ("Bà Hà", "thiết bị khác"), ("Bà Nga", "thiết bị"))],
     *[f"{GIVE} {gap}. {RECEIPT} {HAND}" for gap in ("Lan đổi máy", "An nhìn máy nghe nhạc",
         "Bà Hà nhìn chiếc bút", "Lan nhìn máy nghe nhạc rồi bấm phát")],
-    *[f"{GIVE} {act}. {HAND}" for act in ("Bà Hà nhận thiết bị và đặt xuống lòng bàn tay của Lan",
+    *[f"{GIVE} {act.replace('nhận', v)}. {HAND}" for v in RECEIVE for act in ("Bà Hà nhận thiết bị và đặt xuống lòng bàn tay của Lan",
         "Bà Hà nhận máy nghe nhạc rồi đưa lại cho Lan", "Bà Nga nhận thiết bị", "Bà Hà chưa nhận thiết bị",
         "Lan đổi máy. Bà Hà nhận thiết bị", "Bà Hà nhận thiết bị. Bà Hà nhận thiết bị")],
     f"{GIVE} Bà Hà chưa nhận máy nghe nhạc. {HAND}", f"{GIVE} Bà Hà nhận hộp bút từ tay Lan. {PRESS}",
@@ -117,10 +118,9 @@ def test_playback_requires_a_single_actor_and_sound_in_the_correct_scene(tap):
 @pytest.mark.parametrize("who,ok", [("Ông Hải", True), ("Ông Tư", False), ("Lan", False)])
 def test_listener_identity_from_the_author_with_or_without_proposed_cast(who, ok):
     ctx = source("Lan tập đàn.", RULE, LAST_CUE)
-    rows = [scene(QUESTION, ""), scene(ORDER, ""), scene(f"Lan đưa máy cho bố. {who} tự bấm nút phát. {STOP}", "")]
-    assert (outline_cut_problem(ctx, rows, target=3) is None) is ok
-    rows[-1].characters = f"Lan, {who}"
-    assert (outline_cut_problem(ctx, rows, target=3) is None) is ok
+    for cast in ("", f"Lan, {who}"):
+        rows = [scene(QUESTION, ""), scene(ORDER, ""), scene(f"Lan đưa máy cho bố. {who} tự bấm nút phát. {STOP}", cast)]
+        assert (outline_cut_problem(ctx, rows, target=3) is None) is ok
 
 
 @pytest.mark.parametrize("before,ok", [

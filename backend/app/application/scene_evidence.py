@@ -594,7 +594,7 @@ def listening_problem(match, scenes, index, finding, target, transitions, requir
     reach = (rf"(?:{picked}(?:(?:rồi|và) )?đưa|(?:đưa|giơ) {item}) "
              rf"(?:về phía (?:{recipient}|trước)|{hands}|{waiting})(?=[.]|$)")
     offered = performed_by(scene, giver, reach)
-    take = r"(?:(?:đưa tay (?:ra )?)?nhận (?:lấy )?|cầm lấy )"
+    take = r"(?:đưa tay (?:ra )?)?(?:(?:đón )?nhận(?: lấy)?|(?:cầm|đón|đỡ|tiếp) lấy) "
     received = rf"(?:{item}|{OBJECT}thiết bị)" if re.match(rf"{OBJECT}(?:điện thoại|máy|loa|radio)\b", device) else item
     receipt = (rf"{take}{received}(?: từ tay (?:con(?: gái| trai)?|{re.escape(giver)}))?"
                rf"(?=[.]|$| (?:với|bằng) (?:đôi|(?:cả )?hai) (?:bàn )?tay\b"
