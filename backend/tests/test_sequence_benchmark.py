@@ -104,3 +104,12 @@ def test_semantic_matrix_preserves_the_original_reference(source):
     observed["outline"]["D03-2"] = "UNCERTAIN"
     invalid = bench.report(data, observed, base, columns=bench.EXPECTED)
     assert len(invalid["errors"]) == 1 and "D03-2" in invalid["errors"][0]
+
+
+@pytest.mark.parametrize("case,label", [("D01-1", "FAIL"), ("D01-1", "UNCERTAIN"), ("D01-3", "FAIL")])
+def test_newly_correct_classifications_cannot_regress_to_the_binary_baseline(source, case, label):
+    data, base = source
+    observed = bench.observe(data, lambda s, _: s.label)
+    observed["writer"][case] = label
+    failed = bench.report(data, observed, base, columns=bench.EXPECTED)
+    assert len(failed["errors"]) == 1 and case in failed["errors"][0]
