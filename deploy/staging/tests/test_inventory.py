@@ -198,15 +198,30 @@ class Repeat:
         self.backup = t.add_success(NEXT)
         self.ledger = t.control / "ledger.json"
         self.extra, self.digests, self.label = [], [], OLD
+        self.deleted, self.at_removal = [], []
+        self.untagged = set(self.old.values())
         for mock in (patch.object(bot, "disk", t.vm.disk), patch.object(bot, "docker", self.docker),
                      patch.object(bot, "busy", return_value=False), patch.object(bot.time, "time", return_value=test_apply.NOW)):
             mock.start()
             case.addCleanup(mock.stop)
 
     def docker(self, kind, *args):
+        if kind == "image" and args[0] == "ls" and "--quiet" in args:
+            return [s.split()[1] for s in self.trial.docker(kind, *args)] + sorted(self.untagged)
+        if kind == "image" and args[0] == "rm" and args[-1].startswith("sha256:"):
+            image = args[-1]
+            self.trial.assertEqual(args, ("rm", "--no-prune", image))
+            self.trial.assertEqual(self.trial.removed, list(self.live))
+            self.trial.assertFalse(self.trial.release.exists())
+            self.at_removal.append(json.loads(self.ledger.read_bytes())["rebuilds"][OLD])
+            self.untagged.remove(image)
+            self.deleted.append(image)
+            return []
         if kind == "image" and args[0] == "inspect" and args[-1].startswith("sha256:"):
             image = args[-1]
-            if image not in {*self.live.values(), *self.old.values()}:
+            if image in self.old.values() and image not in self.untagged:
+                raise subprocess.CalledProcessError(1, ["docker", "image", "inspect"])
+            if image not in {*self.live.values(), *self.untagged}:
                 raise AssertionError("Unexpected image inspection")
             tags = [k for k, v in self.live.items() if v == image and k not in self.trial.removed]
             return ["|".join([image, self.label, json.dumps(tags + self.extra), json.dumps(self.digests), "200"])]

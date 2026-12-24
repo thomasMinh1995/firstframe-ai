@@ -181,7 +181,7 @@ class RebuildTest(unittest.TestCase):
 
     def test_expired_rebuild_retires_a_then_b_tags_and_preserves_ids(self):
         f, t = self.f, self.t
-        expected = [f.a, *test_apply.TAGS]
+        expected = [f.a, *test_apply.TAGS, *sorted(f.old.values())]
         self.assertCountEqual(self.candidates(), expected)
         self.assertTrue(t.release.exists())
         result = f.cycle("apply")
@@ -189,10 +189,11 @@ class RebuildTest(unittest.TestCase):
         self.assertEqual(result["removed"], expected)
         self.assertFalse(t.release.exists())
         self.assertEqual(t.removed, test_apply.TAGS)
-        self.assertEqual(self.debt()["records"][f.a]["images"], f.old)
-        self.assertEqual(self.debt()["records"][f.b]["images"], f.live)
-        self.assertEqual(self.debt()["done"], test_apply.TAGS)
-        self.assertTrue(any("pending" in r["reason"] for r in result["resources"]))
+        archived = f.at_removal[0]
+        self.assertEqual(archived["records"][f.a]["images"], f.old)
+        self.assertEqual(archived["records"][f.b]["images"], f.live)
+        self.assertEqual(archived["done"], test_apply.TAGS)
+        self.assertFalse(json.loads(f.ledger.read_bytes()).get("rebuilds"))
         self.assertEqual(self.candidates(), [])
         self.assertEqual(f.cycle("apply")["removed"], [])
         self.assertTrue(f.backup.exists() and t.partial.exists())
@@ -201,8 +202,9 @@ class RebuildTest(unittest.TestCase):
         tag = test_apply.TAGS[1]
         self.t.items[self.f.a]["images"][tag] = self.f.live[tag]
         self.t.write()
-        self.assertEqual(self.f.cycle("apply")["removed"], [self.f.a, *test_apply.TAGS])
-        self.assertEqual(self.debt()["records"][self.f.a]["images"][tag], self.f.live[tag])
+        single = self.f.old[test_apply.TAGS[0]]
+        self.assertEqual(self.f.cycle("apply")["removed"], [self.f.a, *test_apply.TAGS, single])
+        self.assertEqual(self.f.at_removal[0]["records"][self.f.a]["images"][tag], self.f.live[tag])
 
     def test_missing_history_new_alias_tied_backup_and_mount(self):
         f, t = self.f, self.t
@@ -280,8 +282,9 @@ class RebuildTest(unittest.TestCase):
         t.mode.write_text("apply")
         with patch.object(f, "extra", ["outside:hold"]):
             self.assertEqual(f.cycle("apply")["removed"], [])
-        self.assertEqual(self.candidates(), test_apply.TAGS[1:])
-        self.assertEqual(f.cycle("apply")["removed"], test_apply.TAGS[1:])
+        remaining = [test_apply.TAGS[1], *sorted(f.old.values())]
+        self.assertCountEqual(self.candidates(), remaining)
+        self.assertEqual(f.cycle("apply")["removed"], remaining)
         self.assertEqual(t.removed, test_apply.TAGS)
 
     def test_lost_mode_after_first_tag(self):
@@ -297,7 +300,7 @@ class RebuildTest(unittest.TestCase):
             self.assertEqual(f.cycle("apply")["status"], "failed")
         self.assertEqual(t.removed, test_apply.TAGS[:1])
         t.mode.write_text("apply")
-        self.assertEqual(f.cycle("apply")["removed"], test_apply.TAGS[1:])
+        self.assertEqual(f.cycle("apply")["removed"], [test_apply.TAGS[1], *sorted(f.old.values())])
 
     def test_retag_after_first_removal_cannot_redirect_second(self):
         f, t = self.f, self.t
@@ -315,7 +318,7 @@ class RebuildTest(unittest.TestCase):
             self.assertTrue(any("unknown owner" in r["reason"] for r in result["resources"]))
         self.assertEqual(t.removed, test_apply.TAGS[:1])
         self.assertEqual(self.debt()["records"][f.b]["images"][tag], saved)
-        self.assertEqual(f.cycle("apply")["removed"], [tag])
+        self.assertEqual(f.cycle("apply")["removed"], [tag, *sorted(f.old.values())])
 
     def test_saved_first_retirement_then_restart_with_second_folder(self):
         f, t = self.f, self.t
@@ -333,9 +336,10 @@ class RebuildTest(unittest.TestCase):
         with patch.object(bot, "retire", interrupted):
             self.assertEqual(f.cycle("apply")["status"], "failed")
         self.assertTrue(second.is_dir() and not t.release.exists() and not t.removed)
-        self.assertCountEqual(self.candidates(), [f.b, *test_apply.TAGS])
-        self.assertEqual(f.cycle("apply")["removed"], [f.b, *test_apply.TAGS])
-        self.assertEqual(self.debt()["records"][f.a]["images"], f.old)
+        expected = [f.b, *test_apply.TAGS, *sorted(f.old.values())]
+        self.assertCountEqual(self.candidates(), expected)
+        self.assertEqual(f.cycle("apply")["removed"], expected)
+        self.assertEqual(f.at_removal[0]["records"][f.a]["images"], f.old)
 
     def test_incomplete_retirement_evidence_blocks_the_exception(self):
         f, t = self.f, self.t
@@ -358,5 +362,5 @@ class RebuildTest(unittest.TestCase):
         bot.record_release(t.items, previous, fixture.CURRENT, t.vm.report(), "success")
         t.write()
         with patch.object(bot, "image_evidence", return_value=(None, 200)):
-            self.assertEqual(f.cycle("apply")["removed"], [f.a, *test_apply.TAGS])
+            self.assertEqual(f.cycle("apply")["removed"], [f.a, *test_apply.TAGS, *sorted(f.old.values())])
         self.assertTrue(path.is_dir() and f.backup.is_dir())
