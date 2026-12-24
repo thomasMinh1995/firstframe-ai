@@ -762,7 +762,7 @@ def missing_placement(scene, stop, texts):
         return True
     end = r"(?=[.!;,]|$| (?:rồi|và) | (?:thật |một cách )?(?:nhẹ nhàng|chậm rãi))"
     destination = rf"(?:(?:xuống|vào vị trí) )?trước (?:mặt )?{target}{end}"
-    put = rf"(?:đặt|hạ) {prop}(?: vừa \w+)? "
+    put = rf"(?:đặt|hạ) {prop}(?: đó| vừa \w+)? "
     # Bind a surface only to a state asserted immediately after this cut.
     group = r"(?:(?:cả )?(?:các|hai|ba|bốn|\d+) )?"
     surface = re.compile(rf"\b{re.escape(normalized(stop))}\. {group}{OBJECT}(?:{re.escape(item)}|{item.split()[0]}) "

@@ -167,6 +167,8 @@ def test_a_repaired_placement_inherits_its_actor_and_keeps_the_preparation(line,
     ("Lan đặt khay trà lên bàn trước mẹ. Lan hạ khay trà xuống kệ", True),
     ("Lan nhấc khay trà. Bà Hà đặt khay trà lên kệ", False), ("Lan hạ khay trà lên mặt bàn", False),
     ("Lan không đặt khay trà lên bàn", True), ("Lan đặt khay trà vừa pha lên kệ", True),
+    ("Lan nhấc khay trà. Lan đặt khay trà đó xuống trên kệ", True), ("Lan hạ khay trà đó xuống sàn", False),
+    ("Lan nhấc khay trà. Lan đặt khay trà đó lên bàn", False), ("Lan hạ khay trà đó lên kệ trước bố rồi bước tới", False),
 ])
 def test_last_placement_respects_the_surface_specified_at_the_cut(move, ok):
     row = scene(f"Lan đặt khay trà trước mẹ. {move} trước mẹ. {CUT}", "Lan, Bà Hà")
