@@ -15,6 +15,8 @@ from test_scene_dialogue_timing import deliver, spoken
 from test_staging_scene_evidence import ASK, BEGIN, END, NOD, RULE, scene, source
 
 
+OPEN = "Lan mở ứng dụng thu âm."
+SET = "Lan đặt máy đã mở ứng dụng thu âm xuống bàn."
 LISTEN = source("Cảnh hai, Lan đưa máy nghe nhạc cho mẹ. Bà tự chọn nghe bản nhạc. Cắt ở nốt đàn đầu tiên vang lên.")
 LAST_CUE = "Cảnh ba, Lan đưa máy cho bố. Ông tự chọn nghe nhạc. Cắt ở nốt đàn đầu tiên vang lên."
 BY_TOUCH = "Bà Hà tự chọn nghe bản nhạc bằng cách chạm vào màn hình."
@@ -45,10 +47,11 @@ def playback(action, first="Lan ngồi.", cast="Lan, Bà Hà", **kwargs):
 @pytest.mark.parametrize("give", [
     GIVE, "Lan cầm máy nghe nhạc lên và đưa máy nghe nhạc cho mẹ.", f"{REACH} {ACCEPT}", f"{HANDS} {RECEIPT}", f"{OFFER_DEVICE} {RECEIPT}",
     "Lan cầm chiếc máy nghe nhạc từ trên bàn lên và đưa cho bà Hà.",
-    *[f"{offer} {take}" for offer in (HANDOFF, REACH, WAITING) for take in (TAKEN, RECEIPT)],
+    *[f"{offer} {take}" for offer in (GIVE, HANDOFF, REACH, WAITING) for take in (
+        TAKEN, RECEIPT, "Bà Hà nhận lấy thiết bị từ tay Lan.", "Bà Hà nhận thiết bị.")],
     f"{GIVE} Lan hạ tầm mắt xuống máy nghe nhạc. Bà Hà quan sát chiếc máy nghe nhạc. {RECEIPT}",
     f"{GIVE} Bà Hà nhận máy nghe nhạc và cầm thiết bị trong lòng bàn tay.",
-    f"{GIVE} {RECEIPT}", f"{OFFER_DEVICE} Bà Hà nhận máy nghe nhạc bằng cả hai tay.",
+    f"{OFFER_DEVICE} Bà Hà nhận máy nghe nhạc bằng cả hai tay.",
     f"{WAITING} Bà Hà cầm lấy chiếc máy nghe nhạc bằng đôi bàn tay lạnh và nhìn xuống.",
     "Lan giơ máy nghe nhạc về phía trước. Bà Hà đưa tay ra nhận lấy chiếc máy nghe nhạc.",
 ])
@@ -72,18 +75,19 @@ def test_listener_may_use_a_finger_after_receiving_the_device(give, press):
     f"Lan cầm hộp đưa về phía bà Hà. {RECEIPT} {PRESS}", f"{OFFER_DEVICE} {RECEIPT} {GIVE} {PRESS}",
     *[f"{GIVE} {HAND.replace('của bà', who)}" for who in ("của Lan", "của bà Nga", "của bà chưa", "của bà định")],
     *[f"{GIVE} {who} nhận lấy {item} từ tay Lan. {play}" for play in (HAND, PRESS) for who, item in (
-        ("Ông Hải", "máy nghe nhạc"), ("Bà Hà", "hộp bút"), ("Lan", "máy nghe nhạc"))],
+        ("Ông Hải", "máy nghe nhạc"), ("Bà Hà", "hộp bút"), ("Lan", "máy nghe nhạc"), ("Bà Hà", "thiết bị khác"), ("Bà Nga", "thiết bị"))],
     *[f"{GIVE} {gap}. {RECEIPT} {HAND}" for gap in (
         "Lan đổi máy", "An nhìn máy nghe nhạc", "Bà Hà nhìn chiếc bút", "Lan nhìn máy nghe nhạc rồi bấm phát")],
-    f"{GIVE} Bà Hà nhận máy nghe nhạc rồi đưa lại cho Lan. {HAND}",
+    *[f"{GIVE} {act}. {HAND}" for act in (
+        "Bà Hà nhận máy nghe nhạc rồi đưa lại cho Lan", "Bà Nga nhận thiết bị", "Bà Hà chưa nhận thiết bị",
+        "Lan đổi máy. Bà Hà nhận thiết bị", "Bà Hà nhận thiết bị. Bà Hà nhận thiết bị")],
     f"{GIVE} Bà Hà chưa nhận máy nghe nhạc. {HAND}", f"{GIVE} Bà Hà nhận hộp bút từ tay Lan. {PRESS}",
-    f"{GIVE} {RECEIPT} {RECEIPT} {HAND}", f"{GIVE} {HAND} {RECEIPT}", f"{GIVE} {PRESS} {RECEIPT}",
-    f"{HAND} {GIVE} {HAND}", f"{GIVE} {HAND} Lan gật đầu.", f"{BY_TOUCH} {GIVE} {PRESS}",
+    f"{GIVE} {RECEIPT} {RECEIPT} {HAND}", f"{GIVE} {PRESS} {RECEIPT}", f"{GIVE} {HAND} Lan gật đầu.",
     f"{GIVE} {HAND.replace('bản nhạc', 'tin nhắn')}", f"{GIVE} {HAND.replace('và tự', 'và Lan tự')}",
-    *[f"{GIVE} {a} {b}" for a in (TAP, BY_TOUCH, HAND) for b in (a, PRESS)],
-    *[f"{a} {GIVE} {a}" for a in (TAP, BY_TOUCH)], f"{GIVE} {TAP} Bà Hà ngồi.", f"{GIVE} {TAP.replace('Bà Hà', 'Lan')}",
-    f"{GIVE} {TAP.replace('máy nghe nhạc', 'máy ảnh')}", f"{GIVE} {TAP.replace('chạm', 'định chạm')}",
-    f"{GIVE} {TAP.replace(' để phát lại', '')}", f"{GIVE} {TAP.replace(' để phát lại', ' để chuẩn bị phát lại')}",
+    *[f"{GIVE} {a} {b}" for a in (TAP, BY_TOUCH, HAND) for b in (a, PRESS, RECEIPT)],
+    *[f"{a} {GIVE} {b}" for a in (TAP, BY_TOUCH, HAND) for b in (a, PRESS)], f"{GIVE} {TAP} Bà Hà ngồi.",
+    *[f"{GIVE} {TAP.replace(a, b)}" for a, b in (("Bà Hà", "Lan"), ("máy nghe nhạc", "máy ảnh"),
+        ("chạm", "định chạm"), (" để phát lại", ""), (" để phát lại", " để chuẩn bị phát lại"))],
     PRESS + " " + GIVE, GIVE + " Bà Hồng nhận máy rồi bấm nút phát.", GIVE + " Lan nhấn chọn mục phát lại.",
     GIVE + " Lan nhấn nút phát.", *[f"{GIVE} Bà Hà {bad}." for bad in (
         "định tự bấm nút phát", "cầm máy rồi Lan đỡ tay và bấm nút phát", "mở máy và Lan nhận lại rồi bấm nút phát",
@@ -117,10 +121,6 @@ def test_listener_identity_from_the_author_with_or_without_proposed_cast(who, ok
     assert (outline_cut_problem(ctx, rows, target=3) is None) is ok
     rows[-1].characters = f"Lan, {who}"
     assert (outline_cut_problem(ctx, rows, target=3) is None) is ok
-
-
-OPEN = "Lan mở ứng dụng thu âm."
-SET = "Lan đặt máy đã mở ứng dụng thu âm xuống bàn."
 
 
 @pytest.mark.parametrize("before,ok", [

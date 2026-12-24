@@ -596,13 +596,14 @@ def listening_problem(match, scenes, index, finding, target, transitions, requir
              rf"(?:về phía (?:{recipient}|trước)|{hands}|{waiting})(?=[.]|$)")
     offered = performed_by(scene, giver, reach)
     take = r"(?:(?:đưa tay (?:ra )?)?nhận (?:lấy )?|cầm lấy )"
-    receipt = (rf"{take}{item}(?: từ tay (?:con(?: gái| trai)?|{re.escape(giver)}))?"
+    received = rf"(?:{item}|{OBJECT}thiết bị)" if re.match(rf"{OBJECT}(?:điện thoại|máy|loa|radio)\b", device) else item
+    receipt = (rf"{take}{received}(?: từ tay (?:con(?: gái| trai)?|{re.escape(giver)}))?"
                rf"(?=[.]|$| (?:với|bằng) (?:đôi|(?:cả )?hai) (?:bàn )?tay\b"
                rf"| và (?:cầm|giữ) (?:thiết bị|{item}) trong (?:lòng )?(?:bàn )?tay\b)")
     given = transfers + offered
     lines = sentences(scene.action)
     claims = [n for n, line in enumerate(lines) if given and n > given[0][0]
-              and re.search(rf"\b{take}(?:{item}\b|[^.!?]* từ tay\b)", normalized(line))]
+              and re.search(rf"\b{take}(?:{received}\b|[^.!?]* từ tay\b)", normalized(line))]
     if offered or claims:
         transfers = performed_by(scene, actor, receipt)
         gaze = rf"(?:{re.escape(giver)}|{recipient}) (?:{OBSERVE}|quan sát|hạ tầm mắt)(?: xuống| vào)? {item}[.]?"
