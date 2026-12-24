@@ -648,7 +648,7 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
                 actor = None
                 if prerequisite.endswith(" đồng ý"):
                     actor = prerequisite.removesuffix(" đồng ý")
-                    prerequisite = "(?:đồng ý|gật (?:đầu|đồng ý))"
+                    prerequisite = "(?:(?:nói lời )?đồng ý|gật (?:đầu|đồng ý))"
                 once = action.endswith(" một lần")
                 action = action.removesuffix(" một lần")
                 pattern = RECORD if action in {"bắt đầu thu", "bắt đầu ghi", "bắt đầu ghi âm"} else action
