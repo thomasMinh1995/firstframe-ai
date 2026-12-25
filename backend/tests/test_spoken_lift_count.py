@@ -155,3 +155,28 @@ def test_short_reply_still_needs_the_other_person_to_count_once_before_lifting(a
     _, outline = setup_scene(OFFER, "Bà Tâm gật đầu và đáp: " + answer, *actions, limit=RULE)
     assert outline_cut_problem(outline.source.context, outline.scenes, target=2)
     assert not outline_cut_problem(outline.source.context, outline.scenes, target=1)
+
+
+@pytest.mark.parametrize("lead", [
+    "Lan nhìn bà Nga và nói", "Lan quay sang nhìn bà Nga rồi nói", "Lan nhìn Quân và nói",
+    "Lan đợi nói", "Lan chờ nói",
+])
+@pytest.mark.parametrize("punctuation", [": ", ", "])
+def test_a_wrong_listener_or_a_pending_signal_does_not_trigger_the_lift(lead, punctuation):
+    cue = lead + punctuation + SIGNAL
+    assert not _reported_lines([cue, CUT], ["Lan", "Bà Tâm"])
+    _, outline = setup_scene(OFFER, "Bà Tâm gật đầu và đáp: Con cứ đếm đi.", cue, MOVE, limit=RULE)
+    assert "Cảnh 2" in (outline_cut_problem(outline.source.context, outline.scenes) or "")
+
+
+@pytest.mark.parametrize("lead", [
+    "Lan nhìn bà Tâm", "Lan nhìn khung đan", "Lan nắm quai", "Lan đợi",
+    "Lan nhìn bà Tâm rồi gật đầu", "Lan nhìn bà Tâm một thoáng", "Lan nhìn Mẹ",
+])
+def test_colon_count_keeps_the_approved_gesture_once(lead):
+    cue = lead + " rồi nói: " + SIGNAL
+    proposal, outline = setup_scene(OFFER, "Bà Tâm gật đầu và đáp: Con cứ đếm đi.", cue, MOVE, limit=RULE)
+    assert not outline_cut_problem(outline.source.context, outline.scenes)
+    blocks, _, _ = deliver(proposal, [], [""] * 6)
+    assert [b.text for b in blocks][-4:] == [lead + ".", SIGNAL, MOVE, CUT]
+    assert spoken(blocks)[-1] == ("Lan", SIGNAL)

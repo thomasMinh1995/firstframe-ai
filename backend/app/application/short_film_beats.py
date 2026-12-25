@@ -20,7 +20,7 @@ from app.application.scene_development import (
     performed_seconds, scene_pacing, timed_beats,
 )
 from app.application.scene_dialogue import (
-    LIFT_COUNT, WORK, agreement_before_moving, agreement_words, applies, in_sequence, observation_slot, quiet_scene,
+    FAMILY, LIFT_COUNT, WORK, agreement_before_moving, agreement_words, applies, in_sequence, observation_slot, quiet_scene,
     recording_windows, requires_agreement, spoken_offer, wrong_voice,
 )
 from app.application.screenplay_composition import (
@@ -265,6 +265,18 @@ def _reported_lines(actions, cast):
         if speech and (LIFT_COUNT.fullmatch(speech[2]) or _count_reply(speech[2])):
             if re.search(r"\b(?:định|muốn|sẽ|chưa|không|sắp|chuẩn bị|nhờ)\b", normalized(speech[1])):
                 continue
+            # Waiting to speak is not a cue. Waiting, then speaking is.
+            if re.search(r"\b(?:đợi|chờ) (?:cất tiếng )?(?:nói|hỏi|đáp|trả lời)\s*:", action, re.I):
+                continue
+            # Keep an independent gesture or a glance at the prop. Only a named
+            # listener has to match the other member of this exchange.
+            gaze = re.search(r"\b(?:nhìn(?: sang| lên)?|quay sang(?: nhìn)?) (.+?)(?= (?:và|rồi|một|trong)\b|$)",
+                             speech[1], re.I)
+            if (gaze and normalized(gaze[1]) not in FAMILY
+                    and (gaze[1][0].isupper() or re.match(r"(?:ông|bà|anh|chị|cô|chú) ", gaze[1], re.I))):
+                actor = _leading_actor(speech[1], cast)
+                if not any(name != actor and normalized(name) == normalized(gaze[1]) for name in cast):
+                    continue
         words = None
         if not speech:
             cue = re.fullmatch(r"(.+?) (?:(?:và|rồi) )?(?:nói|đáp|bảo|trả lời), (.+)", action, re.I)
