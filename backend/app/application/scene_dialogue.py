@@ -10,6 +10,7 @@ SCOPE = re.compile(rf"\bcảnh ({NUMBER})\b")
 QUIET = re.compile(r"\b(?:không thêm (?:lời )?thoại|chỉ (?:(?:có|dùng) )?(?:hành động|âm thanh|khoảng lặng)|giữ im lặng)\b")
 FAMILY = {"mẹ", "ba", "bố", "cha", "con"}
 PARENT = re.compile(r"\b(?:ba|bố|cha|mẹ)\b")
+LIFT_COUNT = re.compile(r"một, ?hai, ?ba, ?(nhấc|nâng|bưng)(?: lên)?[.!]", re.I)
 # Only mask a complete count for voice checks. A separate "ba" can still be an address.
 COUNTED_THREE = re.compile(r"\bđếm (?:một hai |một, ?hai, ?)ba(?=$|[,.!?…]| (?:rồi|thì|nhé|nha|xong|là)\b)")
 SELF = re.compile(r"\b(?:để|phần|tới lượt) (ba|bố|cha|mẹ|con)\b")
@@ -61,15 +62,16 @@ def recording_windows(actions):
             yield i
 
 
+def requires_agreement(texts, position):
+    return any(applies(line, m.start(), position) for text in texts for line in sentences(normalized(text))
+               if (m := re.search(r"\b(?:nói|bằng lời|trao đổi) .*?thống nhất .+? trước khi\b", line)))
+
+
 def agreement_before_moving(texts, position, actions, available):
-    for text in texts:
-        for line in sentences(normalized(text)):
-            match = re.search(r"\b(?:nói|bằng lời|trao đổi) .*?thống nhất .+? trước khi\b", line)
-            if not match or not applies(line, match.start(), position):
-                continue
-            for i, action in enumerate(actions):
-                if re.search(r"\b(?:nhấc|nâng|bưng|đếm nhịp|đưa .+? qua|di chuyển)\b", normalized(action)):
-                    return {max((p for p in available if p <= i), default=-1)}
+    if requires_agreement(texts, position):
+        for i, action in enumerate(actions):
+            if re.search(r"\b(?:nhấc|nâng|bưng|đếm nhịp|đưa .+? qua|di chuyển)\b", normalized(action)):
+                return {max((p for p in available if p <= i), default=-1)}
     return set()
 
 
@@ -77,6 +79,8 @@ def wrong_voice(text, voice, address):
     if voice not in FAMILY or address not in FAMILY:
         return False
     words = COUNTED_THREE.sub("đếm 3", normalized(text))
+    if LIFT_COUNT.fullmatch(words):
+        return False
     if any(w not in (voice, address) for w in PARENT.findall(words.replace("đến ba", "").replace("đếm ba", ""))):
         return True
     if re.search(r"\b(?:em|anh|tôi|mình tôi|tao|tớ|cháu)\b", words):
@@ -123,8 +127,9 @@ def directs_lift(words, action, nod, address):
     cue = re.fullmatch(r"(mẹ|ba|bố|cha|con) (cứ )?(nhấc|nâng|bưng) đi[.!]?", words)
     if not cue or cue[1] != address or not (nod or cue[2]):
         return False
+    motion = r"(?:nhấc|nâng)" if cue[3] in {"nhấc", "nâng"} else cue[3]
     return bool(re.match(
-        rf"(?:cả hai|hai (?:người|mẹ con|ba con|bố con|cha con)|họ) (?:cùng )?{cue[3]}\b",
+        rf"(?:cả hai|hai (?:người|mẹ con|ba con|bố con|cha con)|họ) (?:cùng )?{motion}\b",
         normalized(action)))
 
 
@@ -136,6 +141,9 @@ def agreement_words(words, offer, next_action, *, nod=False, address=None):
     if offer:
         if words.endswith("?"):
             return False
+        if nod and address and re.fullmatch(
+                rf"{re.escape(address)} (?:cứ )?đếm đi để (?:mẹ|ba|bố|cha|con) (?:nhấc|nâng|bưng) cùng[.!]?", words):
+            return True
         if directs_lift(words, next_action, nod, address):
             return True
         confirms = REPLY.match(words) or re.search(

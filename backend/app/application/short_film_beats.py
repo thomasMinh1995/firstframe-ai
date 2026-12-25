@@ -20,8 +20,8 @@ from app.application.scene_development import (
     performed_seconds, scene_pacing, timed_beats,
 )
 from app.application.scene_dialogue import (
-    WORK, agreement_before_moving, agreement_words, applies, in_sequence, observation_slot, quiet_scene,
-    recording_windows, spoken_offer, wrong_voice,
+    LIFT_COUNT, WORK, agreement_before_moving, agreement_words, applies, in_sequence, observation_slot, quiet_scene,
+    recording_windows, requires_agreement, spoken_offer, wrong_voice,
 )
 from app.application.screenplay_composition import (
     DialogueTurn, SceneSourceConflict, cast_names, dialogue_key, dialogue_problem,
@@ -232,7 +232,7 @@ def _reported_permission(action, cast):
 
 def _faces(lead, speaker, listener):
     return re.fullmatch(
-        rf"{re.escape(speaker)} (?:ngước nhìn|nhìn(?: lên| sang)?|quay sang) {re.escape(listener)}", lead, re.I)
+        rf"{re.escape(speaker)} (?:(?:ngẩng đầu |ngước (?:lên )?)?nhìn(?: lên| sang)?|quay sang(?: nhìn)?) {re.escape(listener)}", lead, re.I)
 
 
 def direct_permission(action, cast):
@@ -264,17 +264,33 @@ def _reported_lines(actions, cast):
         speech = re.fullmatch(r"(.+?)\s+(?:(?:và|rồi) )?(?:cất tiếng )?(?:nói|hỏi|đáp|trả lời)\s*:\s*(.+)", action, re.I)
         words = None
         if not speech:
+            cue = re.fullmatch(r"(.+?) (?:(?:và|rồi) )?(?:nói|đáp|bảo|trả lời), (.+)", action, re.I)
+            if cue and (LIFT_COUNT.fullmatch(cue[2]) or COUNT_REPLY.fullmatch(cue[2])):
+                speech = cue
+                words = cue[2]
+        if not speech:
             # Unquoted family imperatives, not indirect statements like "nói mẹ đã về".
             speech = re.fullmatch(
-                r"(.+?)\s+(?:(?:và|rồi) )?(?:nói|bảo|đáp) ((?:bố|ba|cha|mẹ|con) [^,:;.!?]+ "
-                r"(?:nhé|đi|nào|nhé (?:con|bố|ba|cha|mẹ) (?:nhấc|nâng|bưng) cùng)[.!?])", action, re.I)
-            if not speech or re.search(r"\b(?:định|muốn|sẽ|chưa|không|sắp|chuẩn bị)\b", normalized(speech[1])):
+                r"(.+?)\s+(?:(?:và|rồi) )?(?:nói|bảo|đáp|trả lời),? ("
+                r"(?:(?:bố|ba|cha|mẹ|con) (?:giữ|đỡ|nhấc|nâng|bưng) [^,:;.!?]+ giúp (?:con|bố|ba|cha|mẹ)|"
+                r"(?:bố|ba|cha|mẹ|con) [^,:;.!?]+ "
+                r"(?:đi để (?:bố|ba|cha|mẹ|con) (?:nhấc|nâng|bưng) cùng|nhé|đi|nào|nhé (?:con|bố|ba|cha|mẹ) (?:nhấc|nâng|bưng) cùng)|"
+                r"(?:được(?: rồi)?|ừ|vâng|dạ|nhất trí),? (?:bố|ba|cha|mẹ|con)(?: ạ)?)[.!?])", action, re.I)
+            if not speech or re.search(r"\b(?:định|muốn|sẽ|chưa|không|sắp|chuẩn bị|nhờ)\b", normalized(speech[1])):
+                continue
+            # Permission has its own stricter speaker/listener check above.
+            if re.match(r"(?:bố|ba|cha|mẹ) cho (?:phép )?con\b", normalized(speech[2])):
                 continue
             if re.search(r"\b(?:đã|vừa|đang|sẽ|sắp|định|chuẩn bị)\b", normalized(speech[2])):
                 continue
             words = speech[2][0].upper() + speech[2][1:]
         lead = speech[1].rstrip(",")
         speaker = _leading_actor(lead, cast)
+        if words and ("," in action or " giúp " in normalized(words)) and speaker and normalized(lead) != normalized(speaker):
+            other = next((n for n in cast if n != speaker), None)
+            if not (other and _faces(lead, speaker, other)) and not re.fullmatch(
+                    rf"{re.escape(speaker)} (?:khẽ )?gật đầu", lead, re.I):
+                continue
         ambiguous = any(normalized(lead).endswith(" " + normalized(other)) and
                         not re.search(r"\b(?:nhìn|sang|về|với|cạnh) " + re.escape(normalized(other)) + "$", normalized(lead))
                         for other in cast if other != speaker)
@@ -283,6 +299,49 @@ def _reported_lines(actions, cast):
         prefix = "" if normalized(lead) == normalized(speaker) else lead + "."
         lines[index] = prefix, WrittenDialogue(kind="dialogue", speaker=speaker, text=words or speech[2])
     return lines
+
+
+COUNT_REPLY = re.compile(
+    r"(?:được(?: chứ| rồi)?|ừ|vâng|dạ), (con|mẹ|ba|bố|cha) (?:cứ )?đếm đi rồi "
+    r"(?:mình|ta|cả hai) cùng (nhấc|nâng|bưng)(?: lên)?[.!]", re.I)
+
+
+SHORT_COUNT_REPLY = re.compile(r"(con|mẹ|ba|bố|cha) (?:cứ )?đếm đi[.!]", re.I)
+
+
+def _agreement_turns(reported, moves, at, cast, addresses):
+    """Keep the spoken count in the script, but outside the two-turn negotiation."""
+    replies = [(i, line, m) for i, (_, line) in reported.items() if (m := COUNT_REPLY.fullmatch(line.text))]
+    signals = [(i, line, m) for i, (_, line) in reported.items() if (m := LIFT_COUNT.fullmatch(line.text))]
+    if not replies and not signals:
+        return reported
+    if not replies:
+        replies = [(i, line, m) for i, (_, line) in reported.items() if (m := SHORT_COUNT_REPLY.fullmatch(line.text))]
+    error = "Xác nhận cách phối hợp, để đúng người đếm một lần rồi hai người mới cùng nhấc."
+    counts = [(i, m[1]) for i, move in enumerate(moves)
+              if (m := re.fullmatch(r"(.+?) đếm (?:đến ba|một, hai, ba)[.!]", move, re.I))]
+    if len(replies) != 1 or len(signals) + len(counts) != 1:
+        raise SceneSourceConflict(error)
+    index, reply, promise = replies[0]
+    if index + 2 != at or normalized(promise[1]) != addresses.get(reply.speaker):
+        raise SceneSourceConflict(error)
+    if signals:
+        number, line, signal = signals[0]
+        counter, verb = line.speaker, normalized(signal[1])
+        if promise.re == COUNT_REPLY and normalized(promise[2]) != verb:
+            raise SceneSourceConflict(error)
+    else:
+        number, counter = counts[0]
+        verb = normalized(promise[2])
+    other = next(name for name in cast if name != reply.speaker)
+    if number != at - 1 or normalized(counter) != normalized(other):
+        raise SceneSourceConflict(error)
+    first, second = map(re.escape, cast)
+    together = (rf"(?:cả hai|họ|hai (?:người|mẹ con|ba con|bố con|cha con)|"
+                rf"{first} và {second}|{second} và {first})")
+    if not re.match(rf"{together} (?:cùng )?{verb}\b", moves[at], re.I):
+        raise SceneSourceConflict(error)
+    return {i: pair for i, pair in reported.items() if i != number}
 
 
 def check_coordination(texts, position, scene):
@@ -295,6 +354,9 @@ def check_coordination(texts, position, scene):
     moves = ["" if i in markers else reported[i][0] if i in reported else line for i, line in enumerate(actions)]
     cutoff = agreement_before_moving(texts, position, moves, range(len(moves)))
     if not cutoff:
+        if requires_agreement(texts, position) and any(
+                COUNT_REPLY.fullmatch(line.text) or LIFT_COUNT.fullmatch(line.text) for _, line in reported.values()):
+            raise SceneSourceConflict("Cần có động tác nhấc chung sau hiệu lệnh.")
         return
     at, = cutoff
     if markers and (reported or max(markers) >= at):
@@ -303,11 +365,14 @@ def check_coordination(texts, position, scene):
         return
     one = any(applies(line, m.start(), position) for text in texts for line in sentences(normalized(text))
               if (m := re.search(r"\b(?:một|1) lượt\b[^.!?]*thống nhất", line)))
+    if len(cast) != 2:
+        raise SceneSourceConflict("Cần ghi rõ hai người tham gia thỏa thuận.")
+    voices, addresses = _family_roles(cast, texts, {}, {})
+    reported = _agreement_turns(reported, moves, at, cast, addresses)
     pair = [item for i, item in reported.items() if i < at][-2:]
-    if len(pair) != 2 or (one and len(reported) != 2) or len(cast) != 2:
+    if len(pair) != 2 or (one and len(reported) != 2):
         raise SceneSourceConflict("Cần lời đề nghị và xác nhận của hai người trước lúc chuyển vật.")
     (_, first), (gesture, second) = pair
-    voices, addresses = _family_roles(cast, texts, {}, {})
     nod = bool(re.fullmatch(re.escape(second.speaker) + r" (?:khẽ )?gật đầu\.", gesture, re.I))
     if (first.speaker == second.speaker or re.search(r"\blắc đầu\b", gesture, re.I)
             or not agreement_words(normalized(first.text), None, moves[at])
