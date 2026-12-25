@@ -55,8 +55,8 @@ def check(line, *, cast="Lan, Bà Hà", tie=TIE, idea="Lan chuẩn bị trà."):
 
 
 @pytest.mark.parametrize("placement", [
-    PLACE, "Lan đặt khay trà xuống trước mặt bà Hà.",
-    "Lan hạ khay trà vào vị trí trước mẹ.", "Lan hạ khay trà trước bà Hà.",
+    PLACE, *[f"Lan đặt khay trà xuống {where}trước mặt bà Hà." for where in ("", "vị trí ", "đúng vị trí ")],
+    *[f"Lan hạ khay trà vào {v}vị trí trước mẹ." for v in ("", "đúng ")], "Lan hạ khay trà trước bà Hà.",
     "Lan đặt khay trà trước mặt mẹ.", "Lan đặt chiếc khay trà trước mặt bà Hà.",
 ])
 def test_the_same_named_addressee_is_valid_only_when_bound_by_the_brief(placement):
@@ -73,7 +73,7 @@ def test_named_destination_in_one_continuous_movement(connector):
     "Lan không đặt khay trà trước bà Hà.", "Lan định đặt khay trà trước mẹ.",
     "Lan hỏi mẹ có muốn đặt khay trà trước bà Hà không.",
     "Lan nhìn bà Hà đặt khay trà trước mặt mẹ.", "Bà Hà đặt khay trà vào vị trí trước mẹ.",
-    "Lan đặt khay trà trước mặt bà Nga.", "Lan đặt khay trà vào vị trí trước mặt bố.",
+    "Lan đặt khay trà trước mặt bà Nga.", *[PLACE.replace("bà Hà", "bố").replace("vào", v) for v in ("vào", "xuống đúng")],
     "Lan đặt khay bánh vào vị trí trước mặt bà Hà.", "Lan đưa khay trà về phía mẹ.",
     "Lan hạ khay trà xuống dưới chân mẹ.", "Lan đặt khay trà vào vị trí trước mặt mẹ Lan khác.",
     PLACE + " Lan nâng khay trà. Bà Hà đặt khay trà trước mẹ.",

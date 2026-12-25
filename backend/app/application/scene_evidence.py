@@ -3,7 +3,7 @@
 import re
 
 from app.application.review_opposition import contains, normalized
-from app.application.author_sequence import unquoted
+from app.application import author_sequence
 from app.application.scene_count import WORDS
 from app.application.screenplay_composition import cast_names, sentences
 from app.application.short_film_beats import _family_roles, direct_permission
@@ -752,7 +752,7 @@ def missing_placement(scene, stop, texts):
     actor, item, recipient = release.groups()
     prop = OBJECT + re.escape(item).replace(r"\ ", "(?: đầy)? ", 1)
     # A release of the specified object must identify it even after a valid placement.
-    texts = [unquoted(normalized(text)) for text in texts]
+    texts = [author_sequence.unquoted(normalized(text)) for text in texts]
     target = _release_target(scene, actor, recipient, texts)
     end_action = normalized(sentences(scene.action)[-1])
     # A shortened object name needs the original destination to disambiguate it.
@@ -762,7 +762,7 @@ def missing_placement(scene, stop, texts):
     if not re.search(released, end_action):
         return True
     end = rf"(?=[.!;,]|$| (?:rồi|và) | trước khi {released}| (?:thật |một cách )?(?:nhẹ nhàng|chậm rãi))"
-    destination = rf"(?:(?:xuống|vào vị trí) )?trước (?:mặt )?{target}{end}"
+    destination = rf"(?:(?:xuống|(?:xuống|vào) (?:đúng )?vị trí) )?trước (?:mặt )?{target}{end}"
     put = rf"(?:đặt|hạ) {prop}(?: đó| vừa \w+)? "
     # Bind a surface only to a state asserted immediately after this cut.
     group = r"(?:(?:cả )?(?:các|hai|ba|bốn|\d+) )?"
