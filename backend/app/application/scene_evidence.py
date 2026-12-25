@@ -552,17 +552,31 @@ def noticed_before(lines, notice, move, previous, scene):
     names = {whom, *(match[1] for s in previous if (match := STOP.search(normalized(s))))}
     if whom in FATHER_TERMS:
         names.update(FATHER_TERMS)
-    observe = rf"^{re.escape(who)} {ADVERB}{OBSERVE}\b"
+    performs = actor_matcher(who, cast_names([scene], joined=True))
+    holder = "(?:" + "|".join(map(re.escape, names)) + ")"
+    hand = rf"\btay (?:của )?{holder}\b"
+    link = r"\b(?:rồi|và|sau đó)\b"
+    observe = rf"(?:^{re.escape(who)} |, | {link} ){ADVERB}(?P<verb>{OBSERVE}|quan sát|đưa mắt)\b"
     for i, line in enumerate(lines[:move[0] + 1]):
-        text = normalized(line)
+        text = QUOTED.sub("", normalized(line))
         if i == move[0]:
             text = text[:move[1]]
-        if not re.match(observe, text):
+        if not text.startswith(who + " ") or "?" in text:
             continue
         if re.search(r"\b(?:buông|thả|rời|không|chưa|nhờ|bảo|nhưng|tay mình|tay " + re.escape(who) + r")\b", text):
             continue
-        if (contains(text, obj) or contains(text, "tay")) and any(contains(text, person) for person in names):
-            return True
+        for match in re.finditer(observe, text):
+            prefix = text[:match.start("verb")]
+            lead = prefix[len(who):]
+            if not performs(prefix) or NON_EVENT.search(lead) or re.search(r"\b(?:sắp|tính|nhằm)\b", lead):
+                continue
+            # Only the observed clause can identify the hand and the named object.
+            seen = re.split(rf"[,;]|{link}", text[match.end():], maxsplit=1)[0].rstrip(".! ")
+            if re.search(hand + "$", seen):
+                return True
+            if contains(seen, obj) and (re.search(hand, seen) or re.search(
+                    rf"\b{holder} (?:vẫn |còn |đang )*(?:giữ|cầm|nắm)\b", seen)):
+                return True
     return False
 
 
@@ -1042,3 +1056,14 @@ def missing_placement(scene, stop, texts):
     link = rf"(?:[.] {re.escape(actor)}| (?:rồi|và))"
     return not re.match(rf"{lift}{link} (?:đặt|hạ) nó {destination}\b",
                         " ".join(lines[i:i + 2])[start:])
+
+
+def observations(scene, number, *, field="action", block=None):
+    """Analyze only the supplied field. A transition may flag leakage but never prove an action."""
+    from app.application.scene_observations import collect
+
+    if field not in {"action", "transition"}:
+        return ()
+    cast = tuple(map(normalized, cast_names([scene], joined=True)))
+    text = getattr(scene, field, "")
+    return tuple(collect(text, number, cast, field, block))
