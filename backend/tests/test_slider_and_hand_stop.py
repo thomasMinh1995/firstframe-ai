@@ -65,10 +65,10 @@ def test_the_author_can_lock_the_mechanical_pause_itself():
 
 
 @pytest.mark.parametrize("who", ["Lan", "Ông Hải", "Ông Hải khẽ"])
-def test_the_person_after_a_mechanical_pause_owns_the_cut(who):
-    action = f"{FIRST} {SECOND} Con trượt dừng lại, {who} dừng tay."
-    problem = outline_cut_problem(source(IDEA, LOCK), [scene(action)])
-    assert bool(problem) == (who != "Lan")
+@pytest.mark.parametrize("join", [", ", " và ", " rồi "])
+def test_the_person_after_a_mechanical_pause_owns_the_cut(who, join):
+    action = f"{TRIED} Con trượt dừng lại{join}{who} dừng tay."
+    assert bool(outline_cut_problem(source(IDEA, LOCK), [scene(action)])) == (who != "Lan")
     rows = [scene(f"{TRIED} {who} dừng tay.", "Lan"), scene("Ông Hải đến bên con.", "Ông Hải")]
     assert bool(outline_cut_problem(source(IDEA, LOCK), rows, target=1)) == (who != "Lan")
 

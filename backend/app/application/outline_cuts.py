@@ -445,7 +445,7 @@ def hand_stop_problem(actions, stop, cue, scene, texts, cast):
         return False
     if ending.startswith("bàn tay ") and not re.match(rf"bàn tay (?:của )?{re.escape(actor)}\b", ending):
         return True
-    start = re.split(r"[,;]\s*|\brồi ", start)[-1]
+    start = re.split(r"[,;]\s*|\b(?:rồi|và) ", start)[-1]
     # A change from a mechanical subject to the actor must be explicit.
     if hand.start() != cue.search(ending).start() and not re.match(rf"^{re.escape(actor)}\b", start):
         return True
