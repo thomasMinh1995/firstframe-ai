@@ -232,7 +232,7 @@ def _reported_permission(action, cast):
 
 def _faces(lead, speaker, listener):
     return re.fullmatch(
-        rf"{re.escape(speaker)} (?:ngước nhìn|nhìn(?: lên| sang)?|quay sang(?: nhìn)?) {re.escape(listener)}", lead, re.I)
+        rf"{re.escape(speaker)} (?:(?:ngẩng đầu |ngước (?:lên )?)?nhìn(?: lên| sang)?|quay sang(?: nhìn)?) {re.escape(listener)}", lead, re.I)
 
 
 def direct_permission(action, cast):
@@ -267,7 +267,8 @@ def _reported_lines(actions, cast):
             # Unquoted family imperatives, not indirect statements like "nói mẹ đã về".
             speech = re.fullmatch(
                 r"(.+?)\s+(?:(?:và|rồi) )?(?:nói|bảo|đáp|trả lời),? ("
-                r"(?:(?:bố|ba|cha|mẹ|con) [^,:;.!?]+ "
+                r"(?:(?:bố|ba|cha|mẹ|con) (?:giữ|đỡ|nhấc|nâng|bưng) [^,:;.!?]+ giúp (?:con|bố|ba|cha|mẹ)|"
+                r"(?:bố|ba|cha|mẹ|con) [^,:;.!?]+ "
                 r"(?:đi để (?:bố|ba|cha|mẹ|con) (?:nhấc|nâng|bưng) cùng|nhé|đi|nào|nhé (?:con|bố|ba|cha|mẹ) (?:nhấc|nâng|bưng) cùng)|"
                 r"(?:được(?: rồi)?|ừ|vâng|dạ|nhất trí),? (?:bố|ba|cha|mẹ|con)(?: ạ)?)[.!?])", action, re.I)
             if not speech or re.search(r"\b(?:định|muốn|sẽ|chưa|không|sắp|chuẩn bị|nhờ)\b", normalized(speech[1])):
@@ -280,7 +281,7 @@ def _reported_lines(actions, cast):
             words = speech[2][0].upper() + speech[2][1:]
         lead = speech[1].rstrip(",")
         speaker = _leading_actor(lead, cast)
-        if words and "," in action and speaker and normalized(lead) != normalized(speaker):
+        if words and ("," in action or " giúp " in normalized(words)) and speaker and normalized(lead) != normalized(speaker):
             other = next((n for n in cast if n != speaker), None)
             if not (other and _faces(lead, speaker, other)) and not re.fullmatch(
                     rf"{re.escape(speaker)} (?:khẽ )?gật đầu", lead, re.I):
