@@ -32,3 +32,13 @@ Thực hiện 01 → 08. Mỗi nhánh xuất phát từ `origin/dev` sau khi PR 
 ## 01 · Rà nguồn
 
 [Thân PR](pr-1-body.md) · [Đối chiếu hai lượt](../../evaluations/family-source-audit-25-26.md). Từ backend chạy `python -m pytest -q tests/test_metric_v1.py tests/test_metric_v1_1.py tests/test_golden_run_evidence.py`. Kiểm tái lập 12 phiếu, đếm 580 dòng, so nhãn và dẫn chứng ở 130 điểm dừng. Bàn giao bảng nguồn đã khóa cho 02.
+
+## 02 · Chuẩn hóa golden dataset gia đình v1.1 và bảo toàn bộ v1
+
+[Thân PR](pr-2-body.md) · Sau 01 trên `e397b6554`. Tách phiên bản bộ QA, brief và phiếu. Manifest v1.1 dẫn về tệp gốc, chỉ cho phép bốn trường brief vào đầu vào sinh. Theo quyết định ngày 25/12/2026, Huy giữ vạt áo là tùy sáng tác ở phiếu v1.1 từ brief, vẫn bắt buộc khi tiếp tục cảnh đã duyệt có chi tiết này. Giữ nguyên v1.
+
+RED/GREEN không áp dụng cho tài liệu và manifest. Chạy `shasum -a 256 -c SHA256SUMS` và đoạn kiểm trong README của bộ v1.1. Đối chiếu số ca, dấu băm và thứ tự các trường. Chạy riêng hai phiếu trên cùng đầu ra.
+
+## Mốc riêng sau 05
+
+Chốt đúng SHA sau #725 và đo một lượt sáu nháp trên staging trước 06. Áp dụng quy trình, hạn mức và tiêu chí trên. Ghi riêng metric v1 và nguyên nhân chênh lệch theo nguồn. Không gộp số với hai lượt sau 06 và 08.

@@ -1,0 +1,76 @@
+{
+  "id": "family-short-film-golden",
+  "version": "v1.1",
+  "purpose": "fresh_brief_evaluation",
+  "source_manifest": "../family-short-film-golden-v1/manifest.json",
+  "source_manifest_sha256": "5dca7b9a2bcd8b73070bdf1e32aaa365674bf461bb6cfafaefc4544e03f47484",
+  "capture_dataset_version": "v1",
+  "brief_version": "v1",
+  "metrics": [
+    "v1",
+    "v1.1"
+  ],
+  "target_duration_seconds": [
+    120,
+    180
+  ],
+  "case_count": 6,
+  "scene_count": 13,
+  "required_marks": 58,
+  "accepted_input_fields": [
+    "title",
+    "idea",
+    "constraints",
+    "response_language"
+  ],
+  "sources": {
+    "working_set": {
+      "sha256": "9c566eb23c909e2f37d7585d637fba009294aa0c8adad6fabc9572d0ac65c727",
+      "audit_digest": "9bdf146fefff3c165e31ad16138d2756de86e94310cd028ab652aa8fcd67e4ce",
+      "access": "repository"
+    },
+    "holdout": {
+      "sha256": "7597b806033aee759feeb1f3de531859a0fbeaffde1dcaff330e991e4193085c",
+      "audit_digest": "7c44c3621d617e288999865d26e76684353f3db365aada6e30ce2ef0c73623fd",
+      "access": "explicit_qa_file"
+    }
+  },
+  "cases": [
+    {
+      "id": "chiec-khoa-keo",
+      "source": "working_set",
+      "role": "regression",
+      "brief_sha256": "9b7b7e7fb14c5c92faacf327d5cae030fc56e0a838c154d5d3a255bb1eb0a73d"
+    },
+    {
+      "id": "chiec-cuc-ao",
+      "source": "working_set",
+      "role": "regression",
+      "brief_sha256": "798b844d676d395b8787507eee701757de3cea82bc19d1d96aa0d997aead9a57"
+    },
+    {
+      "id": "bat-canh-de-phan",
+      "source": "working_set",
+      "role": "development",
+      "brief_sha256": "dae3eacd4e9b5a518827114b2ab0838a46fa0ba8d3f8719158ab4662e31cf61a"
+    },
+    {
+      "id": "chau-hung-qua-nguong-cua",
+      "source": "working_set",
+      "role": "development",
+      "brief_sha256": "1a364ada227b0f86921d8f5a822879a0f743aec41c7150c126a13405c615e810"
+    },
+    {
+      "id": "kiem-cuoi-a",
+      "source": "holdout",
+      "role": "qa_regression",
+      "brief_sha256": "9487ff8afcab273cd3af2713f802b7738e5c37d69653f30cb19ef6fd4b737eae"
+    },
+    {
+      "id": "kiem-cuoi-b",
+      "source": "holdout",
+      "role": "qa_regression",
+      "brief_sha256": "36b8e2a8500a4c25a006cad695aaf0b07066b32b33303c554453fda68474dd0a"
+    }
+  ]
+}
