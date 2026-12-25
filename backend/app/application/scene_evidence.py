@@ -653,8 +653,9 @@ def listening_problem(match, scenes, index, finding, target, transitions, requir
     if re.search(surface + rf"(?!{received}\b(?! (?:khác|thứ|di động khác)\b)){devices}", line):
         return finding("Cần phát trên chính thiết bị vừa nhận.", position=played[0][0])
     repeat = r"(?:bấm|nhấn|ấn|chạm) lại (?:vào )?(?:nút|biểu tượng) (?:nghe|phát)"
-    times = r"(?:(?:hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|nhiều|[2-9]|\d{2,}) lần|lần (?:nữa|thứ hai))"
-    tap = rf"(?:{PRESS}|{TOUCH})(?: lại)?(?: (?:trên|ở|của) {received})?"
+    many = r"(?:hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|[2-9]|\d{2,})"
+    times = rf"(?:liên tiếp )?(?:{many} lần|nhiều lần|lần (?:nữa|thứ {many}))"
+    tap = rf"(?:{PRESS}|{TOUCH})(?: lại)?(?: (?:trên|ở|của) (?:màn hình(?: (?:của )?{received})?|{received}))?"
     if (len(played) != 1 or len(list(events(scene.action, play))) > 1
             or next(events(scene.action, rf"(?:{repeat}|{tap} {times})"), None)):
         return finding("Chỉ thực hiện thao tác phát một lần.", position=played[-1][0])

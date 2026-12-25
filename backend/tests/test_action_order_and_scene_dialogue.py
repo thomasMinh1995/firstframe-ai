@@ -81,8 +81,7 @@ class TestPlayback:
             "bà Hà chưa bấm nút phát", "bà Hà định nhấn nút phát", "bà Hà nhìn nút phát")],
         *[f"{GIVE} Bà Hà {bad}. {PRESS}" for bad in (
             "cầm máy nghe nhạc từ tay bà Hồng", "chưa cầm máy nghe nhạc từ tay Lan",
-            "cầm máy nghe nhạc từ tay Lan và đặt lên lòng bàn tay của Lan",
-            "cầm máy nghe nhạc từ tay Lan sang và trao lại cho Lan")],
+            "cầm máy nghe nhạc từ tay Lan và đặt lên lòng bàn tay của Lan", "cầm máy nghe nhạc từ tay Lan sang và trao lại cho Lan")],
         *[f"{lead} Bà Hà cầm máy nghe nhạc. {PRESS}" for lead in (HANDOFF, REACH)],
         GIVE + " Ngón cái của bà Hồng nhấn nút phát.", GIVE + " Ngón tay của bà Hà nhấn nút phát hai lần.",
         GIVE + " Ngón cái của Lan nhấn nút phát.", GIVE + " Ngón cái của bà Hà chưa nhấn nút phát.",
@@ -120,8 +119,8 @@ class TestPlayback:
         *[f"{GIVE} Bà Hà {first}. {PRESS}" for first in ("bấm nút phát", "nhấn chọn mục phát lại")],
         "Lan đưa máy nghe nhạc cho bà Hồng. Bà Hà bấm nút phát.", "Lan cầm bìa nhạc và đưa cho bà Hà. Bà Hà bấm nút phát.",
         *[f"{GIVE} Bà Hà nhận {item}. {PRESS}" for item in ("điện thoại", "chiếc loa", "máy ảnh")],
-        *[f"{GIVE} Bà Hà bấm nút phát {suffix}." for suffix in (
-            "ở máy nghe nhạc khác", "bốn lần", "lần nữa", "lần thứ hai", "rồi bấm lại nút phát")],
+        *[f"{GIVE} Bà Hà bấm nút phát {suffix}." for suffix in ("ở máy nghe nhạc khác", "bốn lần", "lần nữa",
+            "lần thứ hai", "lần thứ ba", "liên tiếp hai lần", "lại trên màn hình hai lần", "rồi bấm lại nút phát")],
         f"{GIVE} {PRESS} Lan nhấn lại nút phát.",
     ])
     def test_evidence_cannot_be_borrowed_from_a_different_person_or_object(self, action):
@@ -130,7 +129,7 @@ class TestPlayback:
     def test_a_count_does_not_switch_the_listener_to_the_father(self):
         assert not playback(f"{GIVE} Bà Hà nhận chiếc máy nghe nhạc. Bà Hà nhấn nút phát ở máy nghe nhạc.")
         assert not playback(f"{GIVE} {PRESS} Bà Hà chưa bấm lại nút phát.")
-        assert not playback(f"{GIVE} Bà Hà bấm nút phát rồi nhìn Lan lần nữa.")
+        assert all(not playback(f"{GIVE} Bà Hà bấm nút phát rồi nhìn Lan {n}.") for n in ("lần nữa", "hai lần"))
         assert not playback(f"{GIVE} Bà Hà xếp ba tấm ảnh rồi bấm nút phát.", cast="Lan, Bà Hà, Ba")
         assert playback(f"{GIVE} Bà Hà xếp ảnh rồi Ba ngồi xuống và bấm nút phát.", cast="Lan, Bà Hà, Ba")
 
