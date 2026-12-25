@@ -71,3 +71,19 @@ def test_the_person_after_a_mechanical_pause_owns_the_cut(who):
     assert bool(problem) == (who != "Lan")
     rows = [scene(f"{TRIED} {who} dừng tay.", "Lan"), scene("Ông Hải đến bên con.", "Ông Hải")]
     assert bool(outline_cut_problem(source(IDEA, LOCK), rows, target=1)) == (who != "Lan")
+
+@pytest.mark.parametrize("act,ok", [
+    ("Lan buông hẳn chiếc ghim ra.", True), ("Lan thả lỏng ngón tay và buông hẳn chiếc ghim áo ra.", True),
+    ("Bà Tâm buông hẳn chiếc ghim ra.", False), ("Lan buông hẳn chiếc ghim khác ra.", False),
+    ("Lan chưa buông hẳn chiếc ghim ra.", False), ("Lan thả lỏng ngón tay.", False),
+    ("Lan buông hẳn chiếc ghim ra. Lan nhìn lên.", False), ("Lan buông hẳn chiếc kẹp ra.", False),
+    ("Lan buông hẳn chiếc ghim ra. Lan buông hẳn chiếc ghim ra.", False), ("Lan buông hẳn chiếc ghim quần ra.", False),
+])
+def test_release_requires_the_actor_and_object_through_writer(act, ok):
+    p = basket(0)
+    row = (outline := p.source_screenplay.source_outline).scenes[0]
+    row.action = f"Lan giữ chiếc ghim áo. {act}"
+    outline.source.context.constraints[1] = "Cảnh một dừng khi Lan thả tay khỏi chiếc ghim."
+    assert (outline_cut_problem(outline.source.context, outline.scenes, target=1) is None) is ok
+    if ok:
+        assert plan_short_film_scene(p, row, p.source_screenplay.scenes[0], 0).actions[-1] == act

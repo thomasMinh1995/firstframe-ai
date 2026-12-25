@@ -42,6 +42,18 @@ SLIDER_SUBJECT = re.compile(
 )
 
 
+def hand_events(actions, stop):
+    """Match a spoken-language release only for the locked actor and held object."""
+    release = re.fullmatch(r"(.+?) (?:buông|thả) tay khỏi ((?:chiếc|cái) \w+)", normalized(stop).rstrip("."))
+    if not release:
+        return actions
+    actor, item = map(re.escape, release.groups())
+    if detail := re.search(rf"\b{item} (áo|quần)\b", normalized(" ".join(actions[:-1]))):
+        item += rf"(?: {detail[1]})?"
+    cue = re.compile(rf"{actor} (?:thả lỏng (?:các )?ngón tay (?:và|rồi) )?buông hẳn {item} ra[.!]?")
+    return [stop if cue.fullmatch(normalized(line)) else line for line in actions]
+
+
 def hand_stop_match(cue, action):
     # Keep offsets in the supplied string. A jam and a hand stop can share a sentence.
     for match in cue.finditer(action):
@@ -624,8 +636,9 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
     closing_line = next(iter(quotes), None) if final else None
     actions, closing = (_split_closing(source.action, closing_line, cast, texts)
                         if closing_line else (sentences(source.action), None))
-    stop = next((cue for cue in HAND_STOPS if hand_stop_match(cue, next(iter(stops), ""))), None)
-    if stop and [i for i, action in enumerate(actions) if performed_hand_stop(stop, action)] != [len(actions) - 1]:
+    cut = next(iter(stops), "")
+    stop = next((cue for cue in HAND_STOPS if hand_stop_match(cue, cut)), None)
+    if stop and [i for i, action in enumerate(hand_events(actions, cut)) if performed_hand_stop(stop, action)] != [len(actions) - 1]:
         raise SceneSourceConflict("Hãy đặt hành động dừng tay đã chốt ở đúng cuối diễn tiến cảnh.")
     if not actions or any('“' in action or '"' in action or any(quote in action for quote in quotes) for action in actions):
         raise SceneSourceConflict("Hãy tách hành động của cảnh và giữ câu kết ở đúng cảnh đã chốt.")

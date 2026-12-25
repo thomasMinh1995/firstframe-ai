@@ -50,27 +50,25 @@ def test_the_placement_cannot_be_repeated_in_another_scene_or_invent_the_subject
 BLOCK = "Cành cây chắn tầm nhìn."
 
 
-@pytest.mark.parametrize("move", [
+VALID_MOVES = [
     "Bà Ngọc nhấc hộp và dịch nó.", "Bà nhấc hộp lên và dịch nó sang phải.",
     "Bà Ngọc nhấc chiếc hộp lên và dịch nó qua lại.", "Bà nâng hộp rồi khẽ dời nó sang bên.",
     "Bà Ngọc nhấc hộp lên rồi di chuyển nó qua phải.",
-])
-def test_lift_and_move_precede_obstruction(move):
-    ctx = source(TRIAL, CUT)
-    assert not outline_cut_problem(ctx, [scene(f"{HERE} {move} {BLOCK} {FINAL}", WHO)])
-    assert outline_cut_problem(ctx, [scene(f"{HERE} {BLOCK} {move} {FINAL}", WHO)])
-
-
-@pytest.mark.parametrize("move", [
+]
+INVALID_MOVES = [
     "Bà Ngọc nhấc chiếc hộp lên.", "Bà Ngọc nhấc đèn lên và dịch nó qua lại.",
     "Bà Hảo nhấc hộp lên và dịch nó.", "Bà Ngọc nhấc hộp và dịch nóc thùng.",
     "Thảo nhấc hộp lên và dịch nó qua lại.", "Bà Ngọc chỉ định nhấc hộp rồi dịch nó.",
     "Bà Ngọc nhấc hộp rồi chờ Thảo dịch nó.", "Bà Ngọc nhấc hộp rồi chưa dịch nó.",
     "Bà Ngọc nhấc hộp và đèn rồi dịch nó.", "Bà Ngọc nhấc hộp lên và dịch đèn.",
     "Bà Ngọc nhấc hộp lên và Thảo dịch nó.", "Bà Ngọc nhấc hộp rồi nhìn Thảo. Bà dịch nó.",
-])
-def test_no_movement_by_guessing_a_pronoun(move):
-    assert outline_cut_problem(source(TRIAL, CUT), [scene(f"{HERE} {move} {BLOCK} {FINAL}", WHO)])
+]
+
+@pytest.mark.parametrize("move", VALID_MOVES + INVALID_MOVES)
+def test_only_matching_lifts_before_an_obstruction_count(move):
+    ctx = source(TRIAL, CUT)
+    assert bool(outline_cut_problem(ctx, [scene(f"{HERE} {move} {BLOCK} {FINAL}", WHO)])) == (move in INVALID_MOVES)
+    assert outline_cut_problem(ctx, [scene(f"{HERE} {BLOCK} {move} {FINAL}", WHO)])
 
 
 @pytest.mark.parametrize("where", ["vùng có nắng trên mặt kệ", "chỗ có nắng trên kệ", "phía sáng trên mặt kệ"])

@@ -52,67 +52,37 @@ def test_cannot_fill_in_a_missing_late_or_wrong_confirmation(parts):
     assert outline_cut_problem(o.source.context, o.scenes)
 
 
-@pytest.mark.parametrize("verb", [
-    "đáp lại lời bà Tâm rằng", "nói rằng", "nhắc rằng",
-    "khẽ bảo rằng", "nói với bà Tâm rằng", "khẽ bảo với bà Tâm rằng",
-])
-def test_generated_words_cannot_repeat_a_complete_utterance_in_a_report(verb):
-    p = scene()
-    report = f"Lan {verb} mẹ giữ đầu này giúp con."
-    p.source_screenplay.source_outline.scenes[-1].action = " ".join([END[0], report, *END[1:]])
-    blocks, _, _ = deliver(p, [(2, *ASK)], [""] * 5)
-    assert report in [b.text for b in blocks]
-    assert not spoken(blocks)
-    assert blocks[-1].text == CUT
-
-
-@pytest.mark.parametrize("report", [
-    *(f"Lan chưa {verb} rằng mẹ giữ đầu này giúp con." for verb in ("nói", "đáp lại lời bà Tâm", "nói với bà Tâm")),
-    *(f"Lan nói{who} rằng mẹ giữ đầu {what}." for who in (" với bà Tâm", "")
+@pytest.mark.parametrize("report,repeated", [
+    *((f"Lan {v} rằng mẹ giữ đầu này giúp con.", True) for v in
+      ("đáp lại lời bà Tâm", "nói", "nhắc", "khẽ bảo", "nói với bà Tâm", "khẽ bảo với bà Tâm")),
+    *((f"Lan chưa {v} rằng mẹ giữ đầu này giúp con.", False) for v in ("nói", "đáp lại lời bà Tâm", "nói với bà Tâm")),
+    *((f"Lan nói{who} rằng mẹ giữ đầu {what}.", False) for who in (" với bà Tâm", "")
       for what in ("kia giúp con", "này giúp con hôm qua")),
 ])
-def test_a_plan_or_a_different_sentence_does_not_mute_new_words(report):
+def test_only_a_complete_performed_report_suppresses_the_new_turn(report, repeated):
     p = scene()
     p.source_screenplay.source_outline.scenes[-1].action = " ".join([END[0], report, *END[1:]])
     blocks, _, _ = deliver(p, [(2, *ASK)], [""] * 5)
-    assert spoken(blocks) == [ASK]
+    assert report in [b.text for b in blocks] and blocks[-1].text == CUT
+    assert spoken(blocks) == ([] if repeated else [ASK])
 
 
-@pytest.mark.parametrize("action,keep_pen", [
-    ("cầm bút và trả lại cho Lan", True), ("cầm bút rồi buông xuống", True),
-    ("cầm hộp bút", True), ("cầm hộp và chưa lấy bút", True), ("cầm bút khác", True),
-    ("cầm thẻ và bảo Lan lấy bút", True), ("chờ Lan cầm bút", True), ("cầm vở và mua bút", True),
-    ("cầm bút bằng tay phải", False), ("cầm hộp mực và cây bút chì lên bàn", False), ("giữ cây bút", False),
-    ("cầm hộp và chờ Lan lấy bút", True), ("chưa cầm hộp và cây bút", True), ("cầm vở và Lan cầm bút", True),
+PEN_HELD = ["cầm bút bằng tay phải", "cầm hộp mực và cây bút chì lên bàn", "giữ cây bút"]
+PEN_FREE = ["cầm bút và trả lại cho Lan", "cầm bút rồi buông xuống", "cầm hộp bút", "cầm hộp và chưa lấy bút",
+            "cầm bút khác", "cầm thẻ và bảo Lan lấy bút", "chờ Lan cầm bút", "cầm vở và mua bút",
+            "cầm hộp và chờ Lan lấy bút", "chưa cầm hộp và cây bút", "cầm vở và Lan cầm bút"]
+NEEDLE = "cầm cuộn chỉ trắng và cây kim khâu lên mặt bàn"
+
+@pytest.mark.parametrize("action,line,keep", [
+    *((act, f"lấy {obj} cho mẹ.", obj != "bút" or act in PEN_FREE) for act in PEN_FREE + PEN_HELD for obj in ("bút", "thước")),
+    *((NEEDLE, f"lấy {obj} cho mẹ.", False) for obj in ("kim", "cây kim", "kim khâu")),
+    *((NEEDLE, f"lấy {obj} cho mẹ.", True) for obj in ("kim khác", "kim băng", "cái kéo", "hộp kim")),
+    ("cầm thước", "lấy cây kim khâu cho mẹ nhé.", True), ("cầm thước", "lấy chiếc kéo cho mẹ.", True),
+    ("cầm thước", "kéo cho mẹ.", False), ("cầm thước", "khâu cho mẹ.", False),
 ])
-def test_do_not_offer_to_fetch_the_prop_already_in_the_listener_hand(action, keep_pen):
+def test_offer_a_needed_tool_without_reassigning_the_work(action, line, keep):
     p = scene()
     p.source_screenplay.source_outline.scenes[-1].action = f"{LEAD} Bà Tâm {action}. Lan mở hộp. {CUT}"
-    for prop, keep in [("bút", keep_pen), ("thước", True)]:
-        line = ("Lan", f"Để con lấy {prop} cho mẹ.")
-        blocks, _, _ = deliver(p, [(2, *line)], [""] * 4)
-        assert spoken(blocks) == ([line] if keep else [])
-
-
-@pytest.mark.parametrize("prop,keep", [
-    ("kim", False), ("cây kim", False), ("kim khâu", False), ("kim khác", True),
-    ("kim băng", True), ("cái kéo", True), ("hộp kim", True),
-])
-def test_both_held_props_belong_to_the_listener(prop, keep):
-    p = scene()
-    p.source_screenplay.source_outline.scenes[-1].action = f"{LEAD} Bà Tâm cầm cuộn chỉ trắng và cây kim khâu lên mặt bàn. Lan mở hộp. {CUT}"
-    line = ("Lan", f"Để con lấy {prop} cho mẹ.")
-    blocks, _, _ = deliver(p, [(2, *line)], [""] * 4)
-    assert spoken(blocks) == ([line] if keep else [])
-    assert blocks[-1].text == CUT
-
-
-@pytest.mark.parametrize("line,keep", [
-    ("Để con lấy cây kim khâu cho mẹ nhé.", True), ("Để con lấy chiếc kéo cho mẹ.", True),
-    ("Để con kéo cho mẹ.", False), ("Để con khâu cho mẹ.", False),
-])
-def test_another_tool_is_not_a_promise_to_perform_the_task(line, keep):
-    p = scene()
-    p.source_screenplay.source_outline.scenes[-1].action = f"{LEAD} Bà Tâm cầm thước. Lan mở hộp. {CUT}"
-    blocks, _, _ = deliver(p, [(2, "Lan", line)], [""] * 4)
-    assert spoken(blocks) == ([("Lan", line)] if keep else [])
+    turn = ("Lan", f"Để con {line}")
+    blocks, _, _ = deliver(p, [(2, *turn)], [""] * 4)
+    assert blocks[-1].text == CUT and spoken(blocks) == ([turn] if keep else [])

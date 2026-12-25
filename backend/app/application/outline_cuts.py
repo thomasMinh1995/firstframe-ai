@@ -18,7 +18,7 @@ from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene
 from app.application.scene_sequence import outline_sequence_problem
 from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
 from app.application.short_film_beats import (
-    HAND_STOPS, NUMBERED_STOP, _split_closing, check_coordination, final_lines, hand_stop_match, performed_hand_stop,
+    HAND_STOPS, NUMBERED_STOP, _split_closing, check_coordination, final_lines, hand_events, hand_stop_match, performed_hand_stop,
 )
 
 
@@ -428,6 +428,7 @@ def after_hand_stop(actions, cue):
 
 def hand_stop_problem(actions, stop, cue, scene, texts, cast):
     actions = [re.sub(r'“[^”]*”|"[^"]*"', "", line) for line in actions]
+    actions = hand_events(actions, stop)
     matches = [i for i, action in enumerate(actions) if performed_hand_stop(cue, action)]
     if matches != [len(actions) - 1]:
         return True
