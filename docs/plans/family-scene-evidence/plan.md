@@ -52,3 +52,7 @@ RED trên nền 02 khi chạy `python -m pytest -q tests/test_frozen_author_trac
 ### 04 · [#800 và thân PR](pr-4-body.md)
 
 Gắn người, việc, vật, vị trí, diễn tiến và trạng thái với đúng đoạn nguồn. Kiểm vai trò khi một người quan sát người khác hoặc thực hiện hai việc trong cùng câu. Giữ nguyên dữ liệu đã lưu, không đổi schema hay gọi thêm model. Đối chiếu NFC/NFD, mã khối, vị trí và bản gốc. Báo thiếu căn cứ nếu không xác định được chủ thể.
+
+### 05 · [#725 và thân PR](pr-5-body.md)
+
+Đối chiếu đúng người và trạng thái trong dàn cảnh, lúc ghép và trước khi sang Writer. Tách hướng di chuyển khỏi hành động đặt thật. Không coi trạng thái được nhắc lại lúc buông tay là thao tác đặt. Kiểm thời điểm vượt ngưỡng. So sánh quyết định trên nguồn đã lưu, giữ riêng các trường hợp thiếu chứng cứ. Đo sáu ca metric v1 riêng trên đúng SHA sau squash.

@@ -165,8 +165,23 @@ def action_cuts(locks, *, include_hands=False):
 
 
 def scene_action_cuts(cuts, index, total):
-    stops = cuts.get(str(index), [])
-    return list(dict.fromkeys([*stops, *cuts.get("final", [])])) if index == total else stops
+    from app.application.scene_evidence import named_release
+
+    stops = list(cuts.get(str(index), []))
+    if index == total:
+        stops = list(dict.fromkeys([*stops, *cuts.get("final", [])]))
+    if len(stops) < 2:
+        return stops
+    # Resolve shorthand only from another explicit cut for this very scene.
+    releases = {s: m.groups() for s in stops if (m := named_release(s))}
+    for stop, (who, item, target) in releases.items():
+        if " " in item:
+            continue
+        names = {obj for actor, obj, dest in releases.values()
+                 if (actor, dest) == (who, target) and obj.startswith(item + " ")}
+        if len(names) == 1:
+            stops.remove(stop)
+    return stops
 
 
 def story_cut_sources(context):
@@ -552,6 +567,10 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
     locks = cut_instructions(context)
     cuts = action_cuts(locks)
     hand_cuts = action_cuts(locks, include_hands=True)
+    from app.application.scene_motion import motion_problem
+    if issue := motion_problem(context, scenes, target=target, transitions=transitions, requirements=requirements,
+                               cuts=hand_cuts, decisions=decisions, defer_uncertain=defer_uncertain):
+        return issue
     if len(quotes) > 1:
         return "Brief có nhiều câu kết được khóa. Hãy chốt một câu kết trước khi sang Writer."
     locations = persistent_locations(texts)
