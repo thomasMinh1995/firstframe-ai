@@ -50,18 +50,17 @@ def hand_events(actions, stop):
     actor, item = map(re.escape, release.groups())
     if detail := re.search(rf"\b{item} (áo|quần)\b", normalized(" ".join(actions[:-1]))):
         item += rf"(?: {detail[1]})?"
-    cue = re.compile(rf"{actor} (?:thả lỏng (?:các )?ngón tay (?:và|rồi) )?buông hẳn {item} ra[.!]?")
+    relax = r"(?:thả lỏng (?:các )?ngón tay (?:và|rồi) )?"
+    cue = re.compile(rf"{actor} (?:{relax}buông hẳn {item} ra|buông ngón tay ra khỏi {item})[.!]?")
     return [stop if cue.fullmatch(normalized(line)) else line for line in actions]
 
 
 def hand_stop_match(cue, action):
     # Keep offsets in the supplied string. A jam and a hand stop can share a sentence.
     for match in cue.finditer(action):
-        if (normalized(match[0]) in {"dừng lại", "ngừng lại"}
-                and SLIDER_SUBJECT.search(normalized(action[:match.start()]))):
-            continue
-        return match
-    return None
+        pause = normalized(match[0]) in {"dừng lại", "ngừng lại"}
+        if not pause or not SLIDER_SUBJECT.search(normalized(action[:match.start()])):
+            return match
 
 
 def performed_hand_stop(cue, action):

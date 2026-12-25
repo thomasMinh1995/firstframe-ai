@@ -12,10 +12,7 @@ from test_stopped_slider import CUT, FIRST, IDEA, LOCK, SECOND, STUCK
 
 JAM = "Thanh trượt dừng lại khi mắc vào vải."
 TRIED = f"{FIRST} {SECOND}"
-
-
-def check(action):
-    return outline_cut_problem(source(IDEA, LOCK), [scene(action, "Lan")])
+CONTEXT = source(IDEA, LOCK)
 
 
 @pytest.mark.parametrize("form", ["NFC", "NFD"])
@@ -27,8 +24,9 @@ def test_a_mechanical_pause_does_not_cut_the_outline_or_writer(jam, form):
     jam = unicodedata.normalize(form, jam)
     assert not performed_hand_stop(HAND_STOPS[0], jam)
     action = f"{FIRST} {jam} {SECOND} {STUCK} {CUT}"
-    assert check(action) is None
-    assert not check(f"{FIRST} {jam} {SECOND} {STUCK} Lan dừng tay và vẫn giữ đầu khóa.")
+    assert outline_cut_problem(CONTEXT, [scene(action, "Lan")]) is None
+    held = action.replace(CUT, "Lan dừng tay và vẫn giữ đầu khóa.")
+    assert not outline_cut_problem(CONTEXT, [scene(held, "Lan")])
     p = basket(0)
     row = p.source_screenplay.source_outline.scenes[0]
     row.action = action
@@ -47,7 +45,7 @@ def test_a_mechanical_pause_does_not_cut_the_outline_or_writer(jam, form):
     f"{TRIED} Lan dừng tay và buông hẳn tay nắm khóa.", f"{TRIED} Lan dừng tay và thả nhẹ tay khỏi khóa.",
 ])
 def test_a_missing_early_or_misattributed_hand_stop_blocks_the_outline(action):
-    assert check(action)
+    assert outline_cut_problem(CONTEXT, [scene(action, "Lan")])
 
 
 def test_report_the_tail_after_the_hand_even_if_the_slider_pauses_in_the_same_sentence():
@@ -68,11 +66,14 @@ def test_the_author_can_lock_the_mechanical_pause_itself():
 @pytest.mark.parametrize("join", [", ", " và ", " rồi "])
 def test_the_person_after_a_mechanical_pause_owns_the_cut(who, join):
     action = f"{TRIED} Con trượt dừng lại{join}{who} dừng tay."
-    assert bool(outline_cut_problem(source(IDEA, LOCK), [scene(action)])) == (who != "Lan")
+    assert bool(outline_cut_problem(CONTEXT, [scene(action)])) == (who != "Lan")
     rows = [scene(f"{TRIED} {who} dừng tay.", "Lan"), scene("Ông Hải đến bên con.", "Ông Hải")]
-    assert bool(outline_cut_problem(source(IDEA, LOCK), rows, target=1)) == (who != "Lan")
+    assert bool(outline_cut_problem(CONTEXT, rows, target=1)) == (who != "Lan")
 
 @pytest.mark.parametrize("act,ok", [
+    ("Lan buông ngón tay ra khỏi chiếc ghim áo.", True), ("Lan buông ngón tay ra khỏi chiếc kẹp.", False),
+    ("Bà Tâm buông ngón tay ra khỏi chiếc ghim.", False), ("Lan buông ngón tay nhưng vẫn cầm chiếc ghim.", False),
+    ("Lan buông ngón tay ra khỏi chiếc ghim. Lan nhìn lên.", False),
     ("Lan buông hẳn chiếc ghim ra.", True), ("Lan thả lỏng ngón tay và buông hẳn chiếc ghim áo ra.", True),
     ("Bà Tâm buông hẳn chiếc ghim ra.", False), ("Lan buông hẳn chiếc ghim khác ra.", False),
     ("Lan chưa buông hẳn chiếc ghim ra.", False), ("Lan thả lỏng ngón tay.", False),
