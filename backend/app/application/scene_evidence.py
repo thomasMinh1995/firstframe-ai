@@ -625,7 +625,7 @@ def listening_problem(match, scenes, index, finding, target, transitions, requir
     given = transfers + offered
     lines = sentences(scene.action)
     claims = [n for n, line in enumerate(lines) if given and n > given[0][0]
-              and re.search(rf"\b{take}(?:{received}\b|[^.!?]* từ tay\b)", normalized(line))]
+              and re.search(rf"\b{take}(?:{received}\b|{devices}|[^.!?]* từ tay\b)", normalized(line))]
     if offered or claims:
         transfers = performed_by(scene, actor, receipt)
         gaze = rf"(?:{re.escape(giver)}|{recipient}) (?:{OBSERVE}|quan sát|hạ tầm mắt)(?: xuống| vào)? {item}[.]?"
@@ -649,11 +649,14 @@ def listening_problem(match, scenes, index, finding, target, transitions, requir
     if next(events(scene.action, playback_tap), None) and played[0][0] != len(lines) - 2:
         return finding("Cần nghe ngay kết quả sau khi chạm để phát lại.")
     line = normalized(lines[played[0][0]])[played[0][1]:]
-    surface = r"\b(?:(?:phát|nghe)(?: lại)? (?:trên|của)|màn hình(?: cảm ứng)?(?: của)?) "
+    surface = r"\b(?:(?:phát|nghe)(?: lại)? (?:ở|trên|của)|màn hình(?: cảm ứng)?(?: của)?) "
     if re.search(surface + rf"(?!{received}\b(?! (?:khác|thứ|di động khác)\b)){devices}", line):
         return finding("Cần phát trên chính thiết bị vừa nhận.", position=played[0][0])
+    repeat = r"(?:bấm|nhấn|ấn|chạm) lại (?:vào )?(?:nút|biểu tượng) (?:nghe|phát)"
+    times = r"(?:(?:hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|nhiều|[2-9]|\d{2,}) lần|lần (?:nữa|thứ hai))"
+    tap = rf"(?:{PRESS}|{TOUCH})(?: lại)?(?: (?:trên|ở|của) {received})?"
     if (len(played) != 1 or len(list(events(scene.action, play))) > 1
-            or re.search(r"\b(?:hai|ba|nhiều|[2-9]|\d{2,}) lần\b", line)):
+            or next(events(scene.action, rf"(?:{repeat}|{tap} {times})"), None)):
         return finding("Chỉ thực hiện thao tác phát một lần.", position=played[-1][0])
 
 

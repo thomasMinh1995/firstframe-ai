@@ -119,11 +119,18 @@ class TestPlayback:
             for other in ("máy nghe nhạc khác", "chiếc điện thoại", "thiết bị thứ hai", "loa", "máy ghi âm")],
         *[f"{GIVE} Bà Hà {first}. {PRESS}" for first in ("bấm nút phát", "nhấn chọn mục phát lại")],
         "Lan đưa máy nghe nhạc cho bà Hồng. Bà Hà bấm nút phát.", "Lan cầm bìa nhạc và đưa cho bà Hà. Bà Hà bấm nút phát.",
+        *[f"{GIVE} Bà Hà nhận {item}. {PRESS}" for item in ("điện thoại", "chiếc loa", "máy ảnh")],
+        *[f"{GIVE} Bà Hà bấm nút phát {suffix}." for suffix in (
+            "ở máy nghe nhạc khác", "bốn lần", "lần nữa", "lần thứ hai", "rồi bấm lại nút phát")],
+        f"{GIVE} {PRESS} Lan nhấn lại nút phát.",
     ])
     def test_evidence_cannot_be_borrowed_from_a_different_person_or_object(self, action):
         assert playback(action)
 
     def test_a_count_does_not_switch_the_listener_to_the_father(self):
+        assert not playback(f"{GIVE} Bà Hà nhận chiếc máy nghe nhạc. Bà Hà nhấn nút phát ở máy nghe nhạc.")
+        assert not playback(f"{GIVE} {PRESS} Bà Hà chưa bấm lại nút phát.")
+        assert not playback(f"{GIVE} Bà Hà bấm nút phát rồi nhìn Lan lần nữa.")
         assert not playback(f"{GIVE} Bà Hà xếp ba tấm ảnh rồi bấm nút phát.", cast="Lan, Bà Hà, Ba")
         assert playback(f"{GIVE} Bà Hà xếp ảnh rồi Ba ngồi xuống và bấm nút phát.", cast="Lan, Bà Hà, Ba")
 
