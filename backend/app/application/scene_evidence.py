@@ -4,6 +4,7 @@ import re
 
 from app.application.review_opposition import contains, normalized
 from app.application.scene_count import WORDS
+from app.application.scene_sequence import actor_matcher
 from app.application.screenplay_composition import cast_names, sentences
 from app.application.short_film_beats import _family_roles, direct_permission
 
@@ -50,15 +51,15 @@ def request_task(ask):
     return task + r" (?:lại )?(?:(?:một|1) )?" + re.escape(" ".join(subject))
 
 
-def asks_first(scene, ask):
+def request_position(scene, ask):
     actor, recipient, _ = ask.groups()
     task = request_task(ask)
-    cue = r"(?:(?:khẽ )?cất (?:lời|tiếng) )?(?:nhờ|đề nghị|xin(?: phép)?|hỏi)"
+    cue = r"(?:(?:khẽ )?(?:cất (?:lời|tiếng)|mở lời) )?(?:nhờ|đề nghị|xin(?: phép)?|hỏi)"
     job = rf"(?:cho (?:phép )?)?(?:con )?{task}"
-    if next(events(scene.action, rf"{cue} {recipient} {job}", actor), None) is not None:
-        return True
+    if at := next(events(scene.action, rf"{cue} {recipient} {job}", actor), None):
+        return at
     cast = cast_names([scene])
-    for line in sentences(scene.action):
+    for index, line in enumerate(sentences(scene.action)):
         spoken = direct_permission(line, cast)
         if not spoken or normalized(spoken[1].speaker) != actor:
             continue
@@ -67,33 +68,57 @@ def asks_first(scene, ask):
             normalized(spoken[1].text),
         )
         if request and not re.search(r"\b(?:xong|rồi|hôm qua)\b", request[1]):
-            return True
+            return index, 0
     # A pronoun is usable only after the named subject, looking at the one named parent.
     names = {normalized(n) for n in cast_names([scene])}
     title = "bà" if recipient == "mẹ" else "ông"
     other = next((n for n in names if n.startswith(title + " ")), "")
     if not other or names != {actor, other}:
-        return False
-    indirect = rf"(?:cô|anh|cậu) nhìn {re.escape(other)} (?:và|rồi) {cue} (?:{title}|{recipient}) {job}\b"
+        return None
+    lead = rf"(?:nhìn (?:sang )?{re.escape(other)} (?:và|rồi)|nói với {recipient} để)"
+    addressed = rf"{lead} {cue} (?:{title}|{recipient}) {job}\b"
     lines = sentences(normalized(scene.action))
-    return any(a.startswith(actor + " ") and re.match(indirect, b) for a, b in zip(lines, lines[1:]))
+    for i, line in enumerate(lines):
+        subject = rf"(?:{re.escape(actor)}|cô|anh|cậu)" if i and lines[i - 1].startswith(actor + " ") else re.escape(actor)
+        if re.match(rf"{subject} {addressed}", line):
+            return i, 0
+
+
+HAND_SUBJECT = r"^(?:bàn tay|(?:đầu )?ngón (?:tay(?: cái| trỏ)?|cái|trỏ))"
+
+
+def preparation_problem(scene, idea, ask, rules, request, finding):
+    app = r"(?:ứng dụng|trình|phần mềm) (?:thu|ghi)(?: âm)?"
+    setup = re.search(rf"{re.escape(ask.string)} (?:cô|anh|cậu|{re.escape(ask[1])}) chuẩn bị ([\w ]+)[,.]", normalized(idea))
+    if ask[3] not in {"thu", "ghi"} or not setup:
+        return
+    if not any(re.search(rf"\b{re.escape(setup[1])} đã mở {app}\b", normalized(r)) for r in rules):
+        return
+    tap = rf"(?:chạm|nhấn|bấm) (?:(?:vào |lên )?biểu tượng (?:của )?|vào ){app}"
+    opened = performed_by(scene, ask[1], rf"(?:(?:mở|bật|khởi động|khởi chạy) (?:sẵn )?{app}|{tap})")
+    # A named finger may operate the app. Its owner cannot be inferred from a nearby character.
+    opened.extend(events(scene.action, rf"{HAND_SUBJECT} (?:của )?{re.escape(ask[1])} {tap}"))
+    if not request or len(opened) != 1 or opened[0] <= request:
+        return finding(f"Để {ask[1]} nhờ {ask[2]} trước, rồi mở ứng dụng ghi âm một lần trước khi đặt thiết bị.",
+                       position=opened[-1][0] if opened else -1)
 
 
 def performed_by(scene, actor, pattern):
     """Require the named subject or a unique title matching that same cast member."""
-    names = [normalized(n) for n in cast_names([scene])]
+    names = [normalized(n) for n in cast_names([scene], joined=True)]
     title = actor.split()[0]
     subjects = [actor]
     if actor in names and title in ("ông", "bà") and sum(n.split()[0] == title for n in names if n) == 1:
         subjects.append(title)
-    return sorted({at for name in subjects for at in events(scene.action, pattern, name)})
+    return sorted({at for name in subjects for at in events(scene.action, pattern, name, cast=names)})
 
 
 def recording_cue(body, actor):
     # Only bind a one-time performance explicitly assigned to this person.
     who = rf"(?:{re.escape(actor)}|{re.escape(actor.split()[0])})"
     if rule := re.search(rf"\. {who} ([\w ]+?) (?:một|1) lần\b", body):
-        return rf"(?:cất (?:tiếng|giọng) )?{re.escape(rule[1])}"
+        voice = r"(?:mở miệng )?" if re.match(r"(?:hát|rao|đọc|ngâm|nói)\b", rule[1]) else ""
+        return rf"(?:{voice}cất (?:tiếng|giọng) )?{re.escape(rule[1])}"
 
 
 def recording_problem(scene, actor, body, start, finding):
@@ -106,12 +131,31 @@ def recording_problem(scene, actor, body, start, finding):
         return finding("Phải bắt đầu thu trước khi phát ra âm thanh.", position=acts[0][0])
     text = normalized(sentences(scene.action)[acts[0][0]])[acts[0][1]:]
     multiple = re.search(r"\b(?:(?:[2-9]|[1-9]\d+|hai|ba|bốn|nhiều) lần|lần nữa|lặp lại)\b", text)
-    if len(acts) != 1 or multiple:
+    # A contiguous completion of the same act is not a second performance.
+    lines = sentences(normalized(scene.action))
+    finished = (len(acts) == 2 and acts[1][0] == acts[0][0] + 1 and not re.search(r"\bxong\b", text)
+                and re.fullmatch(rf"{re.escape(actor)} {pattern} xong[.]", lines[acts[1][0]]))
+    if (len(acts) != 1 and not finished) or multiple:
         return finding("Lặp phần trình bày trong cùng lượt thu.", position=acts[-1][0])
     if "theo dấu tay" in body:
-        gesture = r"(?:(?:giơ|nâng|đưa|nhấc) (?:(?:bàn|dấu) )?tay\b[^.!?]*?(?:ra (?:dấu|hiệu)|làm hiệu)|ra (?:dấu|hiệu) (?:dừng )?bằng tay)"
+        signal = r"(?:ra (?:dấu|hiệu)|làm (?:dấu )?hiệu)"
+        stop = r"(?:(?:cho (?:(?!(?:chưa|không|đừng|khoan)\b)\w+ ){1,3})?(?:bấm )?(?:dừng|ngừng|kết thúc)|đã xong)"
+        hand = r"(?:(?:(?:một|hai) )?(?:bàn )?|dấu )tay\b(?: còn lại)?"
+        # Keep the signal in the same clause as the gesture, with the same subject.
+        boundary = r"và|rồi|nhưng|còn|đợi|chờ|bảo|nhờ|định|muốn|sẽ|sắp|không|chưa"
+        gesture = (rf"(?:(?:giơ|nâng|đưa|nhấc|vẫy) {hand}"
+                   rf"(?:(?!\b(?:{boundary})\b)[^.!?;,])*?(?:, (?:để )?)?{signal} {stop}|"
+                   rf"{signal} (?:{stop} bằng tay|bằng tay {stop})|ra dấu tay (?:ra hiệu )?{stop})")
         signals = performed_by(scene, actor, gesture)
-        if not signals or signals[0] <= acts[0]:
+        if finished and not signals:
+            # Only an immediate response explicitly tied to this hand signal can disambiguate a point.
+            tail = lines[acts[-1][0] + 1:]
+            point = rf"{re.escape(actor)} đưa tay chỉ(?: nhẹ)? vào màn hình(?: điện thoại| máy)?[.]"
+            who = rf"(?:{re.escape(actor)}|{re.escape(actor.split()[0])})"
+            reply = re.search(rf"cảnh kết khi ([\w ]{{1,36}}? bấm dừng theo dấu tay của {who}\b[^.!?]*)", body)
+            if reply and len(tail) == 2 and re.fullmatch(point, tail[0]) and tail[1].rstrip(".") == reply[1]:
+                return None
+        if not signals or signals[0] <= acts[-1]:
             return finding(f"Thể hiện dấu tay của {actor} sau âm thanh, trước khi dừng.")
     return None
 
@@ -304,9 +348,13 @@ def pull_count(actions, actor):
     return count
 
 
-def events(text, pattern, actor=None):
+def events(text, pattern, actor=None, *, cast=()):
     """Offsets preserve order even when both actions occur in one sentence."""
+    performs = actor_matcher(actor, cast) if actor and cast else None
     for index, sentence in enumerate(sentences(text)):
+        # A bare title must not inherit a different named subject's later verb.
+        if actor in ("ông", "bà") and (lead := sentence.split()) and len(lead) > 1 and lead[1][0].isupper():
+            continue
         line = re.sub(r'“[^”]*”|"[^"]*"', "", normalized(sentence))
         for match in re.finditer(rf"\b{pattern}\b", line):
             prefix = line[:match.start()]
@@ -316,7 +364,7 @@ def events(text, pattern, actor=None):
             if actor:
                 explicit = rf"{re.escape(actor)} {ADVERB}"
                 inherited = rf"{explicit}.*\b(?:rồi|và) {ADVERB}"
-                if not re.fullmatch(rf"(?:{explicit}|{inherited})", prefix):
+                if not re.fullmatch(rf"(?:{explicit}|{inherited})", prefix) or (performs and not performs(prefix)):
                     continue
             yield index, match.start()
 
@@ -518,41 +566,98 @@ def extra_container(rule, lines):
     return None
 
 
-LISTEN = re.compile(rf"^{ACTOR} (?:đưa|trao) ([^.]+?) cho (?:ba|bố|mẹ|ông|bà)[.] (ông|bà) tự chọn nghe\b")
-PLAY = r"(?:(?:bấm|nhấn|ấn|chạm)(?: vào| lên)? (?:nút|biểu tượng) (?:nghe|phát)|bật (?:lại )?đoạn (?:thu|ghi))"
+LISTEN = re.compile(rf"^{ACTOR} (?:đưa|trao) ([^.]+?) cho (?:ba|bố|mẹ|ông|bà)[.] (ông|bà) (tự chọn nghe\b[^.!?]*)")
+PRESS = (r"(?:(?:bấm|nhấn|ấn|chạm)(?: (?:đầu )?ngón tay(?: cái| trỏ)?)?(?: vào| lên)? "
+        r"(?:nút|biểu tượng) (?:nghe|phát)|(?:nhấn|bấm|ấn) chọn mục phát lại\b|bật (?:lại )?đoạn (?:thu|ghi))")
 TOUCH = r"chạm(?: ngón tay)? (?:vào|lên) màn hình"
+# Match one whole choice and its gesture so a second tap cannot hide in the first choice.
+PLAY = (rf"(?:{PRESS}|(?:tự )?chọn nghe (?:(?!(?:nhờ|để|chờ|nhưng|bảo|chưa|không)\b)\w+ ){{0,12}}"
+        rf"bằng cách (?:{TOUCH}|{PRESS}))")
 
 
-def listening_problem(match, scenes, index, finding, target, transitions):
+def listening_problem(match, scenes, index, finding, target, transitions, requirements):
     scene = scenes[index]
-    giver, device, title = match.groups()
-    people = [normalized(n) for n in cast_names([scene]) if normalized(n).split()[0] == title]
-    actor = people[0] if len(people) == 1 else title
+    giver, device, title, selection = match.groups()
+    item = rf"{OBJECT}{re.escape(device)}(?: di động)?"
+    playback_tap = rf"{TOUCH}(?: (?:của )?{item})? (?:để phát lại|(?:và|rồi) {re.escape(selection)})(?=[.!?]|$)"
+    play = rf"(?:{PLAY}|{playback_tap})"
     for j, prior in enumerate(scenes[:index]):
         if target not in (None, j + 1):
             continue
         link = (transitions or {}).get(prior.id, "")
-        if next(events(link, PLAY), None):
+        if next(events(link, play), None):
             return finding("Nhịp nối đã phát trước khi trao thiết bị.", j + 1, transition=link)
-        if early := next(events(prior.action, PLAY), None):
+        if early := next(events(prior.action, play), None):
             return finding("Chỉ phát sau khi nhận thiết bị ở cảnh sau.", j + 1, early[0])
     if target not in (None, index + 1):
         return
-    transfer = next(events(scene.action, rf"(?:đưa|trao) {OBJECT}{re.escape(device)}(?: di động)? cho "
-                           rf"(?:{re.escape(actor)}|{title}|{'mẹ' if title == 'bà' else 'ba|bố'})", giver), None)
-    played = performed_by(scene, actor, rf"(?:tự )?{PLAY}")
+    people = {normalized(n) for n in cast_names([scene], joined=True) if normalized(n).startswith(title + " ")}
+    people.update(m[1] for rule in requirements.get(str(index), [])
+                  if (m := re.search(rf"\b(?:thu|ghi)(?: âm)? sau khi ({title} [\w ]+?) đồng ý\b", normalized(rule))))
+    if len(people) > 1:
+        return finding(f"Cần xác định rõ {title} nào nhận thiết bị và tự phát.")
+    actor = next(iter(people), title)
+    recipient = rf"(?:{re.escape(actor)}|{title}|{'mẹ' if title == 'bà' else 'ba|bố'})"
+    # An omitted object is only licensed by the same giver carrying that device.
+    picked = (rf"(?:cầm|nhấc|lấy) {item} (?:(?:lên )?từ (?:trên |mặt )?bàn"
+              rf"(?: (?:gỗ|đá|kính))? )?(?:lên )?")
+    pass_item = (rf"(?:(?:đưa|trao) {item}|{picked}(?:rồi|và) (?:đưa|trao)) "
+                 rf"cho {recipient}(?=$|[.,;!?]| (?:bằng|rồi|và|để|khi)\b)")
+    transfers = performed_by(scene, giver, pass_item)
+    # Reaching toward someone is not a handoff until they take the same device.
+    owner = rf"(?: (?:run run|gầy(?: guộc)?|chai sạn|chai sần|nhăn nheo))? của (?:{re.escape(actor)}|{title})"
+    hands = rf"ra phía trước và trao nó vào (?:đôi|hai) (?:bàn )?tay{owner}"
+    waiting = rf"(?:cho|về phía) {recipient} đang (?:ngồi|đứng)(?: (?:chờ|đợi))?(?: sẵn)?"
+    held = rf"{picked}(?:rồi|và) đưa (?:cả )?hai tay (?:cầm|đỡ) {item} (?:hướng )?về phía {recipient}"
+    reach = (rf"(?:{held}|(?:{picked}(?:(?:rồi|và) )?đưa|(?:đưa|giơ) {item}) "
+             rf"(?:về phía (?:{recipient}|trước)|{hands}|{waiting}))(?=[.]|$)")
+    offered = performed_by(scene, giver, reach)
+    # “Cầm” by itself describes possession. “Cầm ... từ tay” also claims a handoff.
+    take = (r"(?:đưa tay (?:ra )?)?(?:(?:đón )?nhận(?: lấy)?|(?:cầm|đón|đỡ|tiếp) lấy|"
+            r"cầm(?= [^,;.!?]+ từ tay\b)) ")
+    devices = rf"{OBJECT}(?:điện thoại|máy|loa|radio|thiết bị)\b"
+    received = rf"(?:{item}|{OBJECT}thiết bị)" if re.match(devices, device) else item
+    receipt = (rf"{take}{received}(?: (?:vừa được trao )?từ tay (?:con(?: gái| trai)?|{re.escape(giver)})(?: sang)?)?"
+               rf"(?=[.]|$| (?:với|bằng) (?:đôi|(?:cả )?hai) (?:bàn )?tay\b"
+               rf"| và (?:đỡ|giữ)(?: lấy)? thân máy bằng (?:cả )?hai (?:bàn )?tay(?: chai sần| nhăn nheo)?(?=[.]|$)"
+               rf"| và (?:(?:cầm|giữ) (?:thiết bị|{item}) trong (?:lòng )?(?:bàn )?|đặt (?:xuống|lên) lòng bàn )"
+               rf"tay(?:{owner}| (?:trái|phải|chai sần|chai sạn|nhăn nheo|gầy))?(?=[.]|$))")
+    given = transfers + offered
+    lines = sentences(scene.action)
+    claims = [n for n, line in enumerate(lines) if given and n > given[0][0]
+              and re.search(rf"\b{take}(?:{received}\b|{devices}|[^.!?]* từ tay\b)", normalized(line))]
+    if offered or claims:
+        transfers = performed_by(scene, actor, receipt)
+        gaze = rf"(?:{re.escape(giver)}|{recipient}) (?:{OBSERVE}|quan sát|hạ tầm mắt)(?: xuống| vào)? {item}[.]?"
+        gap = lines[given[0][0] + 1:claims[0]] if claims else []
+        if (len(given) != 1 or len(claims) != 1 or [n for n, _ in transfers] != claims
+                or any(not re.fullmatch(gaze, normalized(s)) for s in gap)):
+            return finding(f"Cần {actor} nhận đúng thiết bị vừa được trao trước khi tự phát.")
+    played = performed_by(scene, actor, rf"(?:tự {ADVERB})?{play}")
+    named = rf"| {re.escape(actor)}" if actor != title else ""
+    hand = rf"{HAND_SUBJECT}(?:{owner}{named}) "
+    played.extend(events(scene.action, hand + rf"(?:chủ động |tự )?(?:{PRESS}|{playback_tap})"))
     if not played:
         choice = performed_by(scene, actor, r"(?:tự )?chọn nghe")
         taps = performed_by(scene, actor, TOUCH)
-        if choice:
-            # An explicit choice may be enacted in the same clause.
-            if performed_by(scene, actor, rf"(?:tự )?chọn nghe [^,;]+? bằng cách {TOUCH}"):
-                played = [choice[0]]
-            else:
-                played = [tap for tap in taps if tap > choice[0]]
-    if not transfer or not played or played[0] <= transfer or played[0][0] >= len(sentences(scene.action)) - 1:
+        played = [tap for tap in taps if choice and tap > choice[0]]
+    sound = match.string.partition(". cắt ở ")[2].rstrip(".!?")
+    if sound and normalized(scene.action).count(sound) > 1:
+        return finding("Chỉ phát âm thanh đã chốt một lần.")
+    if len(transfers) != 1 or not played or played[0] <= transfers[0] or played[0][0] >= len(lines) - 1:
         return finding(f"Cần trao thiết bị rồi để {actor} tự phát trước âm thanh, không chỉ chuẩn bị.")
-    if len(played) != 1 or len(list(events(scene.action, PLAY))) > 1:
+    if next(events(scene.action, playback_tap), None) and played[0][0] != len(lines) - 2:
+        return finding("Cần nghe ngay kết quả sau khi chạm để phát lại.")
+    line = normalized(lines[played[0][0]])[played[0][1]:]
+    surface = r"\b(?:(?:phát|nghe)(?: lại)? (?:ở|trên|của)|màn hình(?: cảm ứng)?(?: của)?) "
+    if re.search(surface + rf"(?!{received}\b(?! (?:khác|thứ|di động khác)\b)){devices}", line):
+        return finding("Cần phát trên chính thiết bị vừa nhận.", position=played[0][0])
+    repeat = r"(?:bấm|nhấn|ấn|chạm) lại (?:vào )?(?:nút|biểu tượng) (?:nghe|phát)"
+    many = r"(?:hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|[2-9]|\d{2,})"
+    times = rf"(?:liên tiếp )?(?:{many} lần|nhiều lần|lần (?:nữa|thứ {many}))"
+    tap = rf"(?:{PRESS}|{TOUCH})(?: lại)?(?: (?:trên|ở|của) (?:màn hình(?: (?:của )?{received})?|{received}))?"
+    if (len(played) != 1 or len(list(events(scene.action, play))) > 1
+            or next(events(scene.action, rf"(?:{repeat}|{tap} {times})"), None)):
         return finding("Chỉ thực hiện thao tác phát một lần.", position=played[-1][0])
 
 
@@ -576,7 +681,7 @@ def repeated_entry(link, following):
     return None
 
 
-def dependency_problem(scenes, requirements, target=None, transitions=None):
+def dependency_problem(scenes, requirements, target=None, transitions=None, *, idea=""):
     for number, scene in enumerate(scenes, 1):
         lines = sentences(scene.action)
         for requirement in requirements.get(str(number), []):
@@ -591,12 +696,15 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
                 return f"Cảnh {at}, {field} ‘{quote}’. {reason} Yêu cầu cảnh {number} ‘{requirement}’."
 
             if listen := LISTEN.match(body):
-                if issue := listening_problem(listen, scenes, number - 1, finding, target, transitions):
+                if issue := listening_problem(listen, scenes, number - 1, finding, target, transitions, requirements):
                     return issue
             if target in (None, number) and (extra := extra_container(rule, lines)):
                 return finding(extra[1], number, extra[0])
             if number == 1 and target in (None, number) and (ask := ASK.match(rule)):
-                if not asks_first(scene, ask):
+                request = request_position(scene, ask)
+                if issue := preparation_problem(scene, idea, ask, requirements["1"], request, finding):
+                    return issue
+                if not request:
                     return finding(f"Thiếu lời đề nghị của {ask[1]} với {ask[2]} trước khi chờ đồng ý.")
             pair = PAIR.match(body)
             if pair:
@@ -684,7 +792,8 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
                 start = starts[0] if starts else None
                 ready = next(events(scene.action, prerequisite, actor), None)
                 if not start:
-                    return finding(f"Thiếu hành động ‘{action}’.")
+                    detail = " Viết rõ ai bấm nút ghi âm sau khi được đồng ý." if actor and pattern == RECORD else ""
+                    return finding(f"Thiếu hành động ‘{action}’." + detail)
                 if actor and pattern == RECORD:
                     ready = next(iter(performed_by(scene, actor, prerequisite)), None)
                 if consent_scene is None and (not ready or ready >= start):

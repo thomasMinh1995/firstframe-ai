@@ -16,7 +16,7 @@ NON_SUBJECT = re.compile(r"\b(?:của|cho|tay|gần|cạnh|nhìn|sau|trước|v�
 REPEAT = re.compile(r"\b(?:lại|lần nữa|thêm lần|thêm lượt|lần thứ)\b")
 
 
-def _actor_matcher(actor, cast, noun):
+def actor_matcher(actor, cast, noun=None):
     expected = normalized(actor)
     others = {normalized(name) for name in cast} - {expected}
     names = {expected}
@@ -24,12 +24,13 @@ def _actor_matcher(actor, cast, noun):
         if expected in relatives:
             names.update(relatives - others)
     pattern = re.compile(r"\b(?:" + "|".join(map(re.escape, sorted(names | others, key=len, reverse=True))) + r")\b")
+    counted = rf"{CLASSIFIER}|{re.escape(noun)}" if noun else CLASSIFIER
 
     def performs(prefix):
         speakers = []
         for m in pattern.finditer(prefix):
             before, after = prefix[:m.start()], prefix[m.end():]
-            if m[0] == "ba" and re.match(rf" (?:{CLASSIFIER}|{re.escape(noun)})\b", after):
+            if m[0] == "ba" and re.match(rf" (?:{counted})\b", after):
                 continue
             if NON_SUBJECT.search(before) and not (before.endswith("nhìn ") and not after.strip()):
                 continue
@@ -274,7 +275,7 @@ def assess_sequence(order, scene, text, cast, transition="", *, first_place="", 
         if link or any(kind == "action" for kind, _, _ in events):
             return decision("wrong_scene", f"Cảnh {scene}. Dành hành động {order.verb} {order.object} cho cảnh {order.scene}.")
         return decision()
-    performs = _actor_matcher(order.actor, cast, NOUN.match(normalized(order.object))[2])
+    performs = actor_matcher(order.actor, cast, NOUN.match(normalized(order.object))[2])
     observed = []
     track = normalized(unquoted(action_track))
     preceding = following = ""

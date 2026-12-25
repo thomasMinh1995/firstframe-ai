@@ -536,7 +536,7 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
                     and any(c.search(beat) for beat in hand_cuts.get(str(index), ()) for c in HAND_STOPS)):
                 return (f"Cảnh {index + 1}. Câu đầu lặp mốc dừng tay ở cảnh {index}. "
                         "Bắt đầu từ trạng thái sau mốc.")
-    issue = dependency_problem(scenes, requirements, target, transitions)
+    issue = dependency_problem(scenes, requirements, target, transitions, idea=context.idea)
     if issue:
         # A missing setup can mask a second error in the very same scene. Report
         # borrowed actions on retry without invalidating their intended scene.
