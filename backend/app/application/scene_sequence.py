@@ -330,8 +330,6 @@ def assess_outline(requirements, sources, scenes, *, target=None, transitions=No
     passages = (requirements or {}).get("2")
     if not passages or any(not isinstance(p, str) for p in passages):
         return None
-    if not re.match(r"^(?:ở|trong|tại|ngoài) ", normalized(passages[0])):
-        return
     order = author_order(requirements)
     if not order:
         return
@@ -349,6 +347,12 @@ def assess_outline(requirements, sources, scenes, *, target=None, transitions=No
                 return SequenceDecision("FAIL", "location", number, places[number], scene.location, "location",
                                         message=message, code="location", detail="location")
         transition = (transitions or {}).get(scene.id, "")
+        # A second scene's sequence cannot forbid an independently authored first occurrence.
+        if number != order.scene and not any(k == "action" for k, _, _ in performances(order, transition)) and any(
+            kind == "action" for line in requirements.get(str(number), ())
+            for kind, _, _ in performances(order, line)
+        ):
+            continue
         decision = assess_sequence(order, number, scene.action, cast, transition,
                                    first_place=places.get(1), blocks=blocks)
         if number == order.scene and decision is None:

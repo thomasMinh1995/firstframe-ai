@@ -4,13 +4,13 @@ import unicodedata
 from dataclasses import dataclass
 
 from app.application.ai_provider import MalformedProviderResponseError
+from app.application.generated_language import QUOTES as QUOTED
 from app.application.review_opposition import normalized
 from app.application.scene_count import SceneCountConflict, scene_count_bounds
 
 PLACE = re.compile(
     r"(?:^|[.!?,;\n]|\bvà)\s*cảnh (đầu(?: tiên)?|sau|cuối) (?:ở|tại|trong|ngoài) "
     r"([^.!?,;\n]{1,64}?)(?=\s+và cảnh |[.!?,;\n]|$)", re.I)
-QUOTED = re.compile(r'“[^”]*”|"[^"]*"|«[^»]*»')
 ENTRY = r"(?:bước|đi|tiến) vào"
 ORDER = re.compile(
     r"(?:^|(?<=[.!?,;\n]))\s*(?P<actor>\w+(?: \w+){0,2}?) (?P<entry>" + ENTRY + r")"

@@ -39,7 +39,7 @@ from app.application.screenplay_composition import (
     sentences, speaker_voices, speech_mode, translation_numbers, validate_required_request,
 )
 
-PROMPT_VERSION = "screenplay-scene-v51-unique-leads"
+PROMPT_VERSION = "screenplay-scene-v52-scene-source"
 
 
 def _with_scene_requirements(request, passages, active=()):
@@ -63,15 +63,17 @@ def _scene_order_error(script, target, replacement=None, *, decisions=None):
     """Use the frozen outline, never a newer draft or the text of an AI suggestion."""
     outline = script.source_outline
     context = outline.source.context
-    requirements = scene_requirements(context, prose_only=True)
-    if not requirements:
+    from app.application.author_sequence import author_order
+
+    requirements = scene_requirements(context)
+    if not author_order(requirements):
         if outline.scenes and outline.scenes[0].id == target.source_scene_id:
             first = outline.scenes[0]
             if replacement is not None:
                 blocks = replacement.blocks
                 text = blocks[0].text if blocks and blocks[0].kind == "action" else ""
                 first = first.model_copy(update={"action": text})
-            return opening_problem(context, scene_requirements(context), first)
+            return opening_problem(context, requirements, first)
         return
     sources = list(outline.scenes)
     position = next(i for i, s in enumerate(sources) if s.id == target.source_scene_id)
@@ -304,7 +306,7 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
     position = next(i for i, s in enumerate(script.scenes) if s.id == target.id)
     if problem := _scene_order_error(script, target):
         raise SceneSourceConflict(problem)
-    requirements = scene_requirements(context.context, prose_only=True).get(str(position + 1))
+    requirements = scene_requirements(context.context).get(str(position + 1))
     duration = film_duration(context.context.idea, context.context.constraints)
     scene_seconds = seconds_for(script, position, duration) if duration else None
     if duration and scene_seconds is None:
@@ -633,3 +635,12 @@ def validate_preview(proposal, scene):
             single_dialogue.validate(proposal, target, scene)
     if not proposal.dialogue_only and (problem := _scene_order_error(proposal.source_screenplay, target, scene)):
         raise ValueError(problem)
+    if not proposal.dialogue_only:
+        from app.application.outline_cuts import numbered_conflict
+
+        outline = proposal.source_screenplay.source_outline
+        number = next(i for i, s in enumerate(outline.scenes, 1) if s.id == target.source_scene_id)
+        changed = set(proposal.block_ids) if proposal.scope == "blocks" else None
+        if problem := numbered_conflict(scene_requirements(outline.source.context), number, "",
+                                        blocks=scene.blocks, changed=changed):
+            raise ValueError(problem)

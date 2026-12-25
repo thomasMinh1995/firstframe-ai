@@ -385,7 +385,7 @@ class LLMPlanningLayer(PlanningLayer):
         language = _find_note(reasoning, "Target response language")
         author = _vietnamese_author(reasoning)
         locked_sections = authored_plan_sections(author) if author else {}
-        requirements = scene_requirements(author, prose_only=True) if author and not locked_sections else {}
+        requirements = scene_requirements(author) if author else {}
         order = author_order(requirements)
         duration = _planning_duration(reasoning)
         short = self._verify_author and not self._candidate and moment_plan.choose(
@@ -475,6 +475,12 @@ class LLMPlanningLayer(PlanningLayer):
                     title, warning = checked_title(story_plan, sections, language, sources, v2=self._verify_author)
                 if self._verify_author:
                     warning = intent_validation.plan_warning(reasoning.creator_context, story_plan, sections) or warning
+                elif requirements:
+                    # A summary can omit a beat restored at handoff. It cannot explicitly
+                    # reassign an author's action to another scene, person or object.
+                    from app.application.author_evidence import from_context
+
+                    warning = intent_validation.check_plan(from_context(author), story_plan.logline.text, sections) or warning
                 logline = story_plan.logline.text
             context = None
             if getattr(reasoning, "review_initial", False):

@@ -42,3 +42,9 @@ RED/GREEN không áp dụng cho tài liệu và manifest. Chạy `shasum -a 256 
 ## Mốc riêng sau 05
 
 Chốt đúng SHA sau #725 và đo một lượt sáu nháp trên staging trước 06. Áp dụng quy trình, hạn mức và tiêu chí trên. Ghi riêng metric v1 và nguyên nhân chênh lệch theo nguồn. Không gộp số với hai lượt sau 06 và 08.
+
+## 03 · Giữ yêu cầu từng cảnh từ brief qua Story Plan đến PDF
+
+[Thân PR](pr-3-body.md) · Sau 02 trên `e03beee0b`. Chuyển yêu cầu có số cảnh qua Story Plan, dàn cảnh và Writer. Loại ví dụ và phần tùy chọn khỏi yêu cầu bắt buộc. Kiểm lại người, vật, cảnh và hành động sau khi sửa. Ghi mã băm nguồn tác giả để đối chiếu tới PDF.
+
+RED trên nền 02 khi chạy `python -m pytest -q tests/test_frozen_author_trace.py tests/test_numbered_brief_handoff.py` có 41 trượt, 2 đạt. Thiếu mã băm và cảnh báo, lọt đổi người, vật hoặc đảo cảnh. GREEN 43/43 với cùng lệnh. Theo dõi cảnh báo khi không đủ căn cứ. Giữ riêng phép kiểm thiếu hành động và nguồn trích dẫn. Không gán số cảnh theo vị trí phần kể.

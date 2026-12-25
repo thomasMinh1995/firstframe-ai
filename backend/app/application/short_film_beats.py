@@ -14,7 +14,7 @@ from app.application.generated_language import bilingual_ai_enabled
 from app.application.scene_timing import seconds_for
 from app.application.film_duration import film_duration
 from app.application.review_opposition import FINAL_QUOTE, contains, normalized
-from app.application.scene_count import NUMBER, WORDS
+from app.application.scene_count import NUMBER
 from app.application.scene_development import (
     DIRECTION, PERFORMANCE, allows_extra_motion, gesture_key, opening_context, performance_details,
     performed_seconds, scene_pacing, timed_beats,
@@ -732,9 +732,9 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
     quotes = {quote for text in texts for quote in final_lines(text)}
     final = position == len(script.scenes) - 1
     authored = outline.provenance.get(f"m2:{source.id}:action", TextProvenance()).is_author_choice
-    rules = [unicodedata.normalize("NFC", text) for text in texts]
-    stops = {beat for text in rules for number, beat in NUMBERED_STOP.findall(text)
-             if (int(number) if number.isdecimal() else WORDS[number.casefold()]) == position + 1}
+    from app.application.outline_cuts import cut_instructions, unquoted
+    rules = cut_instructions(context).get(str(position + 1), [])
+    stops = {beat for text in rules for _, beat in NUMBERED_STOP.findall(unquoted(text))}
     if final and (authored or verified_cut) and not stops and not quotes:
         stops = {match[1] for text in context.constraints
                  if (match := FINAL_ACTION_STOP.match(unicodedata.normalize("NFC", text)))}
