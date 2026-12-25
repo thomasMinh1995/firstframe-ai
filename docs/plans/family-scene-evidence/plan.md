@@ -48,3 +48,7 @@ Chốt đúng SHA sau #725 và đo một lượt sáu nháp trên staging trư�
 [Thân PR](pr-3-body.md) · Sau 02 trên `e03beee0b`. Chuyển yêu cầu có số cảnh qua Story Plan, dàn cảnh và Writer. Loại ví dụ và phần tùy chọn khỏi yêu cầu bắt buộc. Kiểm lại người, vật, cảnh và hành động sau khi sửa. Ghi mã băm nguồn tác giả để đối chiếu tới PDF.
 
 RED trên nền 02 khi chạy `python -m pytest -q tests/test_frozen_author_trace.py tests/test_numbered_brief_handoff.py` có 41 trượt, 2 đạt. Thiếu mã băm và cảnh báo, lọt đổi người, vật hoặc đảo cảnh. GREEN 43/43 với cùng lệnh. Theo dõi cảnh báo khi không đủ căn cứ. Giữ riêng phép kiểm thiếu hành động và nguồn trích dẫn. Không gán số cảnh theo vị trí phần kể.
+
+### 04 · [#800 và thân PR](pr-4-body.md)
+
+Gắn người, việc, vật, vị trí, diễn tiến và trạng thái với đúng đoạn nguồn. Kiểm vai trò khi một người quan sát người khác hoặc thực hiện hai việc trong cùng câu. Giữ nguyên dữ liệu đã lưu, không đổi schema hay gọi thêm model. Đối chiếu NFC/NFD, mã khối, vị trí và bản gốc. Báo thiếu căn cứ nếu không xác định được chủ thể.
