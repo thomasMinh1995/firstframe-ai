@@ -244,7 +244,13 @@ def _shared_pull(lines, turn, opening, author):
         return None
     lead, link, name = turn.rstrip(".").partition(" và kéo cùng ")
     work = " ".join(lines[:-1])
-    if link:
+    # A named partner can describe exactly the joint result already in the plan.
+    if not link and contains(opening, "khóa"):
+        goal = re.escape(test[2].removeprefix("trượt "))
+        shared = rf"(.+?) trong (?:lúc|khi) (\w+ \w+(?: \w+)?) cùng kéo trượt (?:chiếc )?khóa {goal}"
+        if same := re.fullmatch(shared, lead, re.I):
+            lead, name = same.groups()
+    if name:
         grip = GRIP.fullmatch(lead)
         if not grip:
             return None
@@ -393,8 +399,15 @@ def carry_support(scene, middle, ending, author, *, previous=None):
     subject = "(?:" + "|".join(re.escape(s) for s in roles) + ")"
     garment = re.escape(placement[0])
     part = re.escape(grip["part"])
+    # The missing hand cannot be reconstructed by giving a second actor the same grip.
+    held = (rf"{subject} (?:đặt (?:chiếc )?{garment}(?: sơ mi)? lên (?:mặt )?bàn(?: ăn)? và )?"
+            rf"(?:dùng tay )?(?:giữ|ghì|nắm|đỡ)(?: chặt| nhẹ| lấy)? (?:phần )?{part}[.]")
+    if any(re.fullmatch(held, line, re.I) for line in sentences(staged)):
+        return f"Giữ phần việc của {recipient} trong lúc khâu. Đừng giao động tác giữ {grip['part']} cho {partner}."
     act = re.compile(
-        rf"{subject} (?:khâu (?:lại )?(?:chiếc )?cúc(?: {garment})?(?: lại)?"
+        rf"{subject} (?:(?:(?:cầm|nhấc) (?:chiếc )?{garment}(?: sơ mi)? lên (?:và|rồi) )?"
+        rf"khâu (?:lại )?(?:chiếc )?cúc(?: {garment})?(?: lỏng| lại)?"
+        rf"(?: bằng (?:các |những )?mũi kim(?: đều đặn)?)?"
         rf"|cầm kim(?: khâu)? và đâm (?:kim )?qua {part} để khâu (?:lại )?(?:chiếc )?cúc(?: {garment})?(?: lại)?"
         rf"|luồn (?:mũi )?kim (?:qua lại )?(?:xuyên )?qua (?:vạt|mép|nẹp) {garment}"
         rf" và lỗ (?:chiếc )?cúc(?: {garment})?)\.", re.I)
@@ -404,7 +417,15 @@ def carry_support(scene, middle, ending, author, *, previous=None):
     if len(work_indices) != 1:
         return
     i = work_indices[0]
-    placements = [(j, _placed(line)) for j, line in enumerate(beats) if PLACEMENT.search(line)]
+    # A needle through the fabric followed by tightening the same stitch forms a single action.
+    pierce = (rf"{subject} giữ (?:chiếc )?cúc {garment} bằng một tay và đâm (?:mũi )?kim qua vải\.")
+    tighten = rf"{subject} kéo (?:sợi )?chỉ cho đến khi mũi khâu siết chặt (?:chiếc )?cúc vào {part}\."
+    if i and re.fullmatch(pierce, beats[i - 1], re.I) and re.fullmatch(tighten, beats[i], re.I):
+        act = re.compile(tighten, re.I)
+        if any(PLACEMENT.search(line) and not re.match(rf"{subject} (?:đặt|hạ) ", line, re.I) for line in beats):
+            return
+    placements = [(j, _placed(re.sub(r" gọn gàng(?= lên (?:mặt )?bàn\b)", "", line)))
+                  for j, line in enumerate(beats) if PLACEMENT.search(line)]
     if (len(placements) == 2 and placements[0][0] == i - 1 and placements[1][0] > i
             and _same_setup(beats[:i], previous, scene, subject, garment, author)):
         beats.pop(i - 1)

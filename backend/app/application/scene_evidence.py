@@ -326,6 +326,14 @@ def movement(verb, noun):
     if action == MOVE:
         action = rf"(?:{MOVE}|nhấc(?= {OBJECT}{noun}(?: tính xách tay|(?: \w+){{0,2}}) (?:ra )?khỏi\b))"
     direct = rf"{action} {OBJECT}{noun}"
+    if verb in ("chuyển", "di chuyển", "dời", "dịch") and noun == "máy":
+        # A lift must specify displacement of the machine, not just its screen.
+        moved = (rf"(?:nhấc|nâng) {OBJECT}(?:thân )?máy (?:tính|in|may) (?:sang|tới) "
+                 r"(?:đầu|phía) bàn (?:khuất nắng|trong bóng râm)")
+        direct = rf"(?:{direct}|{moved})"
+    if verb in ("kéo", "đẩy") and noun == "ghế":
+        leg = rf"{verb} chân {OBJECT}ghế(?: gỗ| nhựa| kim loại)? dịch (?:về|sang|tới)"
+        direct = rf"(?:{direct}|{leg})"
     if verb not in ("chuyển", "di chuyển", "dời", "dịch", "kéo", "đẩy"):
         return direct
     # The grip alone does not move anything. An omitted object after the verb
@@ -335,7 +343,7 @@ def movement(verb, noun):
     return rf"(?:{direct}|{grip} {ADVERB}{action}(?: {OBJECT}{noun}|{direction}))"
 
 
-OBSTRUCTION = r"(?:chắn|chặn|che|vướng|cản|phủ|đổ bóng)"
+OBSTRUCTION = r"(?:chắn|chặn|che|vướng|cản|phủ|đổ bóng|đổ trùm lên)"
 
 
 def initial_movement(scene, lines, actor, noun):
@@ -393,6 +401,17 @@ def solo_to_joint(idea, actor, first, second):
     failed = rf"^{OBJECT}{re.escape(prop)} {OBSTRUCTION} [\w ]{{1,48}} khi (?:{solo}|cô|anh) {MOVE} một mình\.$"
     if re.fullmatch(failed, normalized(obstacle)) and not PENDING.search(normalized(obstacle)):
         return obstacle, lines[index]
+
+
+def first_obstacle(setup):
+    """A shaded destination is a location, not the subsequent obstacle experienced by the actor."""
+    where = (r"\b(?:đặt|hạ) (?:\w+ ){1,4}(?:xuống|lên) (?:góc|mép|đầu) \w+ bị $")
+    lines = sentences(setup)
+    for i, start in events(setup, OBSTRUCTION):
+        line = normalized(lines[i])
+        if line[start:].startswith("che khuất bởi ") and re.search(where, line[:start]):
+            continue
+        return i, start
 
 
 def attempted_movement(idea, rule):
@@ -699,7 +718,7 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
                 if moved is None:
                     return finding(f"Thiếu chuyển động của {noun} trước khi dừng.")
                 if any(attempted_movement(s, stop) for s in requirements[str(number)]):
-                    blocked = next(events(setup, OBSTRUCTION), None)
+                    blocked = first_obstacle(setup)
                     if not blocked:
                         return finding("Thể hiện lần thử trước khi cho thấy trở ngại làm nhân vật dừng.")
                     if blocked <= moved:
