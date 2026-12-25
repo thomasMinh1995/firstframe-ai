@@ -12,7 +12,7 @@ from app.application.review_opposition import contains, normalized
 from app.application.scene_evidence import (
     motion_steps,
     HAND_USE, STOP, attempted_movement, author_observation, dependency_problem, opening_request, pull_count,
-    pushes_instead, repeated_entry, shared_pull, solo_to_joint, zipper_pull_problem,
+    ADJACENT, missing_placement, pushes_instead, repeated_entry, repeated_lift, shared_pull, solo_to_joint, zipper_pull_problem,
 )
 from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
 from app.application.scene_sequence import outline_sequence_problem
@@ -283,8 +283,42 @@ def carried_placement(action, stop, expected):
     ))
 
 
+def _repeats_adjacent_placement(action, stop):
+    # A second, passive account of the same placement still consumes the cut.
+    cue = re.fullmatch(rf"([\w -]+?) (?:đặt|hạ) (.+?) {ADJACENT} ([\w -]+)[.!]?", normalized(stop))
+    if not cue:
+        return False
+    actor, item, where = map(re.escape, cue.groups())
+    done = rf"(?:{actor} (?:nhẹ nhàng |khẽ )?(?:đặt|hạ) {item}|{item} (?:đã )?được (?:đặt|hạ))"
+    match = re.match(rf"{done} {ADJACENT} {where}\b", normalized(action))
+    if not match:
+        return False
+    # The surface may be qualified, but a different one or a question proves no repeat.
+    tail = re.split(r"[,;]|\b(?:và|rồi|nhưng)\b", match.string[match.end():], maxsplit=1)[0].strip(" .!")
+    destination = f"{cue[3]} {tail}"
+    if any(other.startswith(cue[3] + " ") and (destination + " ").startswith(other + " ") for other in _CUT_OBJECTS):
+        return False
+    if re.search(r"\b(?:khác|thứ \w+|được không|chưa)\b|[?]", tail):
+        return False
+    if "bởi " in tail:
+        return tail.split("bởi ", 1)[1] == cue[1]
+    return True
+
+
+def placement_prefix(action, stop, scene):
+    # Carry the same actor across a posture change, never across another subject or an intention.
+    motion = re.fullmatch(r"(([\w -]+?) (?:cúi người|cúi xuống|khom lưng)) (?:và|rồi) ((?:đặt|hạ) .+)", action, re.I)
+    if motion:
+        placed = normalized(f"{motion[2]} {motion[3]}").rstrip(".! ")
+        if placed == normalized(placement_actor(stop, scene).split(",", 1)[0]).rstrip(".! "):
+            return motion[1]
+
+
 def repeats_placement(action, stop, scene=None):
     action, stop = (placement_actor(text, scene) for text in (action, stop))
+    bare = [OBJECT_CLASSIFIER.sub("", text) for text in (action, stop)]
+    if _repeats_adjacent_placement(*bare) or placement_prefix(action, stop, scene):
+        return True
     placed, expected = PLACEMENT.search(action), PLACEMENT.search(stop)
     if not expected:
         return False
@@ -379,6 +413,8 @@ def action_cut_problems(scenes, cuts, target):
     for index, actions in enumerate(actions_by_scene, 1):
         if target is not None and target != index:
             continue
+        # Keep questions distinct from completed actions even after punctuation folding.
+        questions = {i for i, line in enumerate(sentences(scenes[index - 1].action)) if line.endswith("?")}
         for stop in scene_action_cuts(cuts, index, len(scenes)):
             beat = normalized(stop)
             gesture = _placement_with_gesture(beat, scenes[index - 1])
@@ -393,7 +429,8 @@ def action_cut_problems(scenes, cuts, target):
             matched = actions[-1:] == [beat] or (actions and equivalent(actions[-1]) and (
                 gesture is not None or event[1] in map(normalized, cast_names([scenes[index - 1]]))))
             if not matched or any(equivalent(action) or repeats_cut(action, stop)
-                                  or repeats_placement(action, stop, scenes[index - 1]) for action in actions[:-1]):
+                                  or (i not in questions and repeats_placement(action, stop, scenes[index - 1]))
+                                  for i, action in enumerate(actions[:-1])):
                 problems.append(f"Cảnh {index}. Hãy dùng đúng mốc kết ‘{stop}’ một lần, ở cuối diễn tiến.")
             elif any((beat in other or any(map(equivalent, other))) and beat not in assigned
                      and not any(map(equivalent, assigned)) for other, assigned in zip(actions_by_scene, expected)):
@@ -530,6 +567,8 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
                  if (int(number) if number.isdecimal() else WORDS[number.casefold()]) == index]
         if index == len(scenes):
             stops.extend(m[1] for text in texts if (m := SCOPED_ACTION_STOP.match(text)))
+        if any(repeated_lift(scene, placement_actor(stop, scene)) for stop in stops):
+            return f"Cảnh {index}. Vật đã nhấc khỏi chỗ cũ. Giữ một lần nhấc trước khi đặt xuống."
         for cue in HAND_STOPS:
             for stop in stops:
                 if not hand_stop_match(cue, stop):
@@ -547,6 +586,9 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
                     return f"Cảnh {index}. {instruction}"
                 if hand_stop_problem(actions, stop, cue, scene, texts, cast_names(scenes, joined=True)):
                     return f"Cảnh {index}. Hãy giữ đúng người, số lần thao tác và kết cảnh ngay khi {stop}."
+                if missing_placement(scene, stop, texts):
+                    return (f"Cảnh {index}. Sau khi nhấc, viết rõ người đặt vật xuống đúng chỗ "
+                            f"thành một hành động trước khi buông tay. Giữ mốc cuối ‘{stop}’.")
     for index, (left, right) in enumerate(zip(scenes, scenes[1:]), 1):
         if transitions and target in (None, index):
             if who := repeated_entry(transitions.get(left.id, ""), right):

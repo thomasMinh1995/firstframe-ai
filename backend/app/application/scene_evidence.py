@@ -4,6 +4,7 @@ import re
 
 from app.application.author_sequence import NON_EVENT, QUOTED, unquoted
 from app.application.review_opposition import contains, normalized
+from app.application import author_sequence
 from app.application.scene_count import WORDS
 from app.application.scene_sequence import actor_matcher
 from app.application.screenplay_composition import cast_names, sentences
@@ -887,3 +888,138 @@ def dependency_problem(scenes, requirements, target=None, transitions=None, *, i
                         return finding(f"Cho thấy lần thử ở câu {moved[0] + 1} trước trở ngại này. "
                                        "Giữ nguyên điểm dừng ở cuối.", position=blocked[0])
     return None
+
+
+def _release_target(scene, actor, recipient, texts):
+    # Use a name for a parent only when the author identifies the relation.
+    cast = {normalized(name) for name in cast_names([scene], joined=True)}
+    target = re.escape(recipient)
+    if recipient not in {"mẹ", "ba", "bố", "cha"}:
+        return target
+    child = re.escape(actor)
+    if not cast:
+        # An empty cast can still have a single relationship named in the source.
+        apposition = re.compile(rf"\b((?:ông|bà) \w+(?: \w+)?), {target} (?:của )?{child}(?=[,.;]|$)")
+        cast = {actor} | {name for text in texts for name in apposition.findall(text)}
+    if len(cast) != 2 or actor not in cast:
+        return target
+    other = re.escape((cast - {actor}).pop())
+    relation = re.compile(
+        rf"\b(?:{child} gọi {other} là {target}|{other},? (?:là )?{target} (?:của )?{child})\b"
+    )
+    if any(relation.search(text) for text in texts):
+        return rf"(?:{target}|{other})"
+    return target
+
+
+ADJACENT = r"(?:(?:xuống|sang) )?(?:(?:bên|sát) )?cạnh"
+
+
+def repeated_lift(scene, stop):
+    """The prop at a solo placement cut cannot leave the same support twice without a reset."""
+    names = cast_names([scene])
+    if len(names) != 1:
+        return False
+    actor = normalized(names[0])
+    mark = re.match(rf"{re.escape(actor)} (?:đặt|hạ) {OBJECT}([\w ]+?) "
+                    rf"{ADJACENT}\b", normalized(stop))
+    if not mark:
+        return False
+    prop = rf"{OBJECT}{re.escape(mark[1])}(?: nhựa| gỗ| kim loại)?"
+    grip = rf"cầm(?: lấy)? (?:quai|tay cầm|mép) {prop} (?:rồi|và) "
+    verb = r"(?:nhấc|nâng)"
+    lift = rf"(?:(?:đưa tay )?{verb} {prop}|{grip}{verb} nó) (?:lên )?khỏi (?:mặt )?"
+    surface = r"([\w -]+?)(?=[.,;!]|$| (?:rồi|và) )"
+    departures = {}
+    lines = sentences(scene.action)
+    for i, start in performed_by(scene, actor, lift + surface):
+        match = re.match(lift + surface, normalized(lines[i])[start:])
+        if not match:
+            continue
+        origin = match[1]
+        if origin in departures:
+            back = (rf"(?:đặt|hạ) (?:lại )?{prop} (?:(?:trở )?lại )?(?:(?:lên|xuống)(?: trên)?|trên) "
+                    rf"(?:mặt )?{re.escape(origin)}(?=[.,;!]|$| (?:rồi|và) )")
+            if not any(departures[origin] < pos < (i, start) for pos in performed_by(scene, actor, back)):
+                return True
+        departures[origin] = i, start
+    return False
+
+
+def _portion_moves(scene, actor, item, target):
+    # Resolve a portion only after this actor divided the named contents between the named containers.
+    vessel, _, contents = item.partition(" ")
+    if not contents:
+        return []
+    divide = rf"chia {re.escape(contents)} (?:vào|ra) (?:hai|2) {re.escape(vessel)}(?= có sẵn\b|[.,;!]|$)"
+    divided = performed_by(scene, actor, divide)
+    if not divided:
+        return []
+    move = rf"đưa một phần (?:về phía|tới|đến) {target}(?=[.,;!]|$| (?:và|rồi) )"
+    moves = performed_by(scene, actor, move)
+    # A simultaneous action can have its own named subject after "khi".
+    lead = "khi " + actor + " "
+    moves.extend((i, start + len(lead)) for i, start in events(scene.action, re.escape(lead) + move))
+    return [position for position in moves if position > divided[-1]]
+
+
+def missing_placement(scene, stop, texts):
+    """A lifted object must come back to rest before the actor releases it."""
+    shared = re.match(r"([\w -]+?) (?:đã )?đứng vững\b.+ và (?:cả hai|hai người|họ) (?:cùng )?buông tay\b",
+                      normalized(stop))
+    if shared:
+        prop = OBJECT + re.escape(shared[1])
+        lift = rf"(?:nhấc|nâng) (?:bổng )?{prop}"
+        lifts = list(events(scene.action, lift))
+        # Lowering only part of the way leaves the object in the air, even with an implied object.
+        complete = r"(?! (?:xuống )?(?:được )?(?:một (?:chút|ít|đoạn|phần)|nửa (?:chừng|đường))\b)"
+        placed = rf"(?:(?:đặt|hạ) {prop}(?! khác\b)|đặt đáy {prop}(?! khác\b)(?: \w+)? xuống){complete}"
+        if not lifts or any(at > lifts[-1] for at in events(scene.action, placed)):
+            return False
+        # A dropped object name refers to the final lift only within the same movement.
+        path = r"(?: lên|(?: \w+)? qua(?: (?!(?:và|rồi|để|nhưng)\b)\w+){1,6})?"
+        implied = r" (?:rồi|và) (?:mang (?:vào|ra) )?(?:đặt|hạ) xuống"
+        return lifts[-1] not in events(scene.action, lift + path + implied + complete)
+    release = re.fullmatch(rf"{ACTOR} (?:thả|buông) tay khỏi {OBJECT}([\w ]+?) (?:đã|vừa) đặt "
+                           r"trước (?:mặt )?([\w ]+)", normalized(stop))
+    if not release:
+        return False
+    actor, item, recipient = release.groups()
+    prop = OBJECT + re.escape(item).replace(r"\ ", "(?: đầy)? ", 1)
+    # A release of the specified object must identify it even after a valid placement.
+    texts = [author_sequence.unquoted(normalized(text)) for text in texts]
+    target = _release_target(scene, actor, recipient, texts)
+    end_action = normalized(sentences(scene.action)[-1])
+    # A shortened object name needs the original destination to disambiguate it.
+    state = rf" (?:(?:đã|vừa) )?đặt trước (?:mặt )?{target}"
+    item_at_cut = rf"(?:{prop}(?:{state})?|{OBJECT}{re.escape(item.split()[0])}{state})"
+    released = rf"(?:thả|rời|buông) (?:nhẹ )?tay (?:ra )?khỏi (?:mép |thành |miệng |quai )?{item_at_cut}[.!]?$"
+    if not re.search(released, end_action):
+        return True
+    end = rf"(?=[.!;,]|$| (?:rồi|và) | trước khi {released}| (?:thật |một cách )?(?:nhẹ nhàng|chậm rãi))"
+    destination = rf"(?:(?:xuống|(?:xuống|vào) (?:đúng )?vị trí) )?trước (?:mặt )?{target}{end}"
+    put = rf"(?:đặt|hạ) {prop}(?: đó| vừa \w+)? "
+    # Bind a surface only to a state asserted immediately after this cut.
+    group = r"(?:(?:cả )?(?:các|hai|ba|bốn|\d+) )?"
+    surface = re.compile(rf"\b{re.escape(normalized(stop))}\. {group}{OBJECT}(?:{re.escape(item)}|{item.split()[0]}) "
+                         r"(?:vẫn(?: còn)?|còn) (?:ở )?trên (?:mặt )?([\w -]+?)(?: và |[.!;]|$)")
+    if lock := next((m for text in texts if (m := surface.search(text))), None):
+        onto = r"(?:(?:xuống|lên)(?: trên)?|trên) (?:mặt )?"
+        explicit = performed_by(scene, actor, put + onto + r"(?!(?:nhẹ|chậm|trước)\b)\w+")
+        destination = rf"(?:{destination}|{onto}{re.escape(lock[1])} trước (?:mặt )?{target}{end})"
+        if explicit and explicit[-1] not in performed_by(scene, actor, put + destination):
+            return True
+    carry = rf"cầm(?: lấy)? {prop}(?: đầy| vừa \w+)? (?:(?:rồi|và) )?đưa (?:một phần )?(?:tới|đến|qua|về phía)"
+    lift = rf"(?:(?:nhấc|nâng) {prop}|{carry}(?: {target})?)"
+    lifts = sorted(performed_by(scene, actor, lift) + _portion_moves(scene, actor, item, target))
+    if not lifts:
+        return False
+    places = performed_by(scene, actor, put + destination)
+    if places and places[-1] > lifts[-1]:
+        return False
+    # Resolve “nó” only in the same lift or immediately following sentence.
+    i, start = lifts[-1]
+    lines = sentences(normalized(scene.action))
+    link = rf"(?:[.] {re.escape(actor)}| (?:rồi|và))"
+    return not re.match(rf"{lift}{link} (?:đặt|hạ) nó {destination}\b",
+                        " ".join(lines[i:i + 2])[start:])
