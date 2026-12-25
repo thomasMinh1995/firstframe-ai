@@ -29,7 +29,11 @@ class Opening:
         match = re.match(rf"^{re.escape(normalized(self.actor))} (?:đang )?(?:(?:ngồi|đứng) )?"
                          rf"(?:đang )?{re.escape(self.work)}\b", normalized(text))
         if not match:
-            return False
+            workstation = re.fullmatch(r"(?:ở|tại) (?:đầu )?bàn (sát [\w ]+)", normalized(self.place))
+            if self.work != "làm việc" or not workstation:
+                return False
+            typing = rf"^{re.escape(normalized(self.actor))} (?:đang )?gõ phím (?:trên|ở|tại) bàn làm việc "
+            return bool(re.match(typing + re.escape(workstation[1]) + r"(?=$|[.,;!])", normalized(text)))
         rest = match.string[match.end():].strip()
         place = normalized(self.place)
         where = (r"(?:ở|tại) " + re.escape(place.split(" ", 1)[1])

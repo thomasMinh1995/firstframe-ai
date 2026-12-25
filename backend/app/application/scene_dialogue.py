@@ -416,6 +416,60 @@ def resolved_obstruction(words, action, cast):
         for person in cast)
 
 
+# Only a claimed result needs an earlier demonstration. A question, memory or
+# offer must remain possible while the characters are preparing the prop.
+_MOVING_PROP = r"khóa(?: kéo)?|dây kéo|con trượt|ngăn kéo|cánh cửa|bánh xe|bánh răng|ròng rọc"
+_MOTION = r"trượt|chạy|lăn|quay"
+_OUTCOME = re.compile(
+    rf"(?:(?:bây )?giờ(?: thì)? )?(?:(?:cái |chiếc )?(?P<prop>{_MOVING_PROP}|nó) )?"
+    rf"(?:đã )?(?P<verb>{_MOTION}|qua(?= được ))(?: qua)?"
+    r"(?: (?:rất )?(?:được|mượt(?: mà)?|nhẹ(?: nhàng)?|êm(?: ru)?|trơn(?: tru)?|dễ dàng)(?: lắm)?)? rồi"
+    r"(?: (?:đấy|đó|đây|này|nhé|con|mẹ|ba|bố|ạ))*[.!…]*"
+)
+_TRIAL = re.compile(
+    rf"(?:cái |chiếc )?(?P<prop>{_MOVING_PROP}) (?:đã |vừa |lại |vẫn |không |chưa )*"
+    rf"(?P<verb>{_MOTION})\b"
+)
+_SETBACK = (rf"(?:(?:rồi )?(?:lại )?(?:bị )?(?:kẹt|mắc)|(?:rồi |lại )dừng"
+            rf"|(?:rồi )?(?:không|chưa) (?:{_MOTION}))")
+
+
+def _trials(beats, claim):
+    named = (claim["prop"] or "").replace("khóa kéo", "khóa")
+    split = rf"(?<=[.!?,;]) | (?:và|rồi) (?=(?:chiếc |cái )?(?:{_MOVING_PROP}) )"
+    for beat in beats:
+        # A comma before a setback still belongs to the trial it qualifies.
+        action = re.sub(rf"[,;] (?=(?:nhưng|{_SETBACK})\b)", " ", normalized(beat["action"]))
+        for clause in re.split(split, action):
+            trial = _TRIAL.match(clause)
+            if not trial or "?" in clause:
+                continue
+            prop = trial["prop"].replace("khóa kéo", "khóa")
+            if named not in ("", "nó", prop):
+                continue
+            if claim["verb"] == "qua":
+                if not re.match(r" qua\b", clause[trial.end():]):
+                    continue
+            elif trial["verb"] != claim["verb"]:
+                continue
+            outcome = re.sub(r"\bqua (?:chỗ|đoạn|điểm) (?:kẹt|mắc)\b", "qua", clause)
+            yield prop, not re.search(rf"\b(?:không|chưa|nhưng|thì|chăng|{_SETBACK})\b", outcome)
+
+
+def premature_result(words, beats, slot):
+    claim = _OUTCOME.fullmatch(words)
+    if not claim:
+        return False
+    # Look across preparatory beats. A demonstrated result may be mentioned
+    # before the same test is repeated, but an earlier failed attempt cannot.
+    trial = next(_trials(beats[slot:], claim), None)
+    previous = list(_trials(beats[:slot], claim))
+    if trial:
+        return not dict(previous).get(trial[0], False)
+    # A final failed attempt still contradicts success. Leave unrelated lines alone.
+    return bool(previous) and not previous[-1][1]
+
+
 def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False, prior=(), previous_actions=()):
     speaker, text = turn["speaker"], turn["text"]
     words = normalized(text)
@@ -454,7 +508,7 @@ def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False, p
         return False
     if not required:
         words = REPLY.sub("", words).lstrip(",.!… ")
-    if not required and narrates(words, voice, next_action):
+    if not required and (narrates(words, voice, next_action) or premature_result(words, beats, slot)):
         return False
     if work and not required and re.search(r"\b(?:mãi|hoài|mấy lần) (?:mà )?không được\b", words):
         return failed_attempt(words, speaker, voice, previous_actions)
