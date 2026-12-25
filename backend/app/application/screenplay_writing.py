@@ -39,7 +39,7 @@ from app.application.screenplay_composition import (
     sentences, speaker_voices, speech_mode, translation_numbers, validate_required_request,
 )
 
-PROMPT_VERSION = "screenplay-scene-v52-scene-source"
+PROMPT_VERSION = "screenplay-scene-v53-ordered-motion"
 
 
 def _with_scene_requirements(request, passages, active=()):
@@ -66,15 +66,8 @@ def _scene_order_error(script, target, replacement=None, *, decisions=None):
     from app.application.author_sequence import author_order
 
     requirements = scene_requirements(context)
-    if not author_order(requirements):
-        if outline.scenes and outline.scenes[0].id == target.source_scene_id:
-            first = outline.scenes[0]
-            if replacement is not None:
-                blocks = replacement.blocks
-                text = blocks[0].text if blocks and blocks[0].kind == "action" else ""
-                first = first.model_copy(update={"action": text})
-            return opening_problem(context, requirements, first)
-        return
+    from app.application.scene_motion import motion_problem
+
     sources = list(outline.scenes)
     position = next(i for i, s in enumerate(sources) if s.id == target.source_scene_id)
     if replacement is not None:
@@ -82,6 +75,19 @@ def _scene_order_error(script, target, replacement=None, *, decisions=None):
         sources[position] = sources[position].model_copy(update={
             "action": action, "location": replacement.heading or sources[position].location,
         })
+    if issue := motion_problem(context, sources, target=position+1, requirements=requirements, decisions=decisions,
+                               blocks=replacement.blocks if replacement is not None else (),
+                               approved=outline.scenes[position] if replacement is not None else None):
+        return issue
+    if not author_order(requirements):
+        if position == 0:
+            first = sources[0]
+            if replacement is not None:
+                blocks = replacement.blocks
+                text = blocks[0].text if blocks and blocks[0].kind == "action" else ""
+                first = first.model_copy(update={"action": text})
+            return opening_problem(context, requirements, first)
+        return
     return outline_sequence_problem(requirements, author_texts(context), sources, target=position + 1,
                                     diagnose=replacement is not None, decisions=decisions,
                                     blocks=replacement.blocks if replacement else ())

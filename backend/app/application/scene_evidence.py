@@ -996,6 +996,11 @@ def _portion_moves(scene, actor, item, target):
     return [position for position in moves if position > divided[-1]]
 
 
+def named_release(stop):
+    return re.fullmatch(rf"{ACTOR} (?:thả|buông) tay khỏi {OBJECT}([\w ]+?) (?:đã|vừa) đặt "
+                        r"trước (?:mặt )?([\w ]+)", normalized(stop))
+
+
 def missing_placement(scene, stop, texts):
     """A lifted object must come back to rest before the actor releases it."""
     shared = re.match(r"([\w -]+?) (?:đã )?đứng vững\b.+ và (?:cả hai|hai người|họ) (?:cùng )?buông tay\b",
@@ -1013,8 +1018,7 @@ def missing_placement(scene, stop, texts):
         path = r"(?: lên|(?: \w+)? qua(?: (?!(?:và|rồi|để|nhưng)\b)\w+){1,6})?"
         implied = r" (?:rồi|và) (?:mang (?:vào|ra) )?(?:đặt|hạ) xuống"
         return lifts[-1] not in events(scene.action, lift + path + implied + complete)
-    release = re.fullmatch(rf"{ACTOR} (?:thả|buông) tay khỏi {OBJECT}([\w ]+?) (?:đã|vừa) đặt "
-                           r"trước (?:mặt )?([\w ]+)", normalized(stop))
+    release = named_release(stop)
     if not release:
         return False
     actor, item, recipient = release.groups()
@@ -1053,7 +1057,22 @@ def missing_placement(scene, stop, texts):
     # Resolve “nó” only in the same lift or immediately following sentence.
     i, start = lifts[-1]
     lines = sentences(normalized(scene.action))
-    link = rf"(?:[.] {re.escape(actor)}| (?:rồi|và))"
+    # A modifier of the lifted item can include a verb. Check the last
+    # lift and its coordinated placement without borrowing a later state.
+    if re.search(r"\b(?:đã|vừa|được)\b", lines[i][start:]):
+        from app.application.scene_observations import collect
+
+        cast = tuple(map(normalized, cast_names([scene], joined=True)))
+        beats = [b for b in collect(lines[i], 1, cast, "action", None) if b.offset >= start and b.mode != "state"]
+        if beats and beats[0].offset == start and beats[0].after == "lifted":
+            for beat in beats:
+                if beat.actors != (actor,) or beat.item != item or beat.link not in {"initial", "then"}:
+                    break
+                if beat.after == "placed" and re.fullmatch(destination, beat.destination):
+                    return False
+                if beat.after not in {"lifted", "moving"}:
+                    break
+    link = rf"(?: lên)?(?:[.] {re.escape(actor)}| (?:rồi|và))"
     return not re.match(rf"{lift}{link} (?:đặt|hạ) nó {destination}\b",
                         " ".join(lines[i:i + 2])[start:])
 

@@ -497,6 +497,10 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             target=position if proposal.mode != "list" else None, transitions=transitions,
         ) if raw_issue else None)
         rejected = set()
+        if raw_issue and not order_issue and proposal.mode == "list":
+            from app.application.scene_motion import motion_problem
+
+            order_issue = motion_problem(source.source.context, raw, transitions=transitions)
         if order_issue and proposal.mode == "list" and not attempt:
             rejected = {n for n in range(1, len(raw) + 1) if outline_sequence_problem(
                 requirements, author_texts(source.source.context), raw,
