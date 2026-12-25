@@ -84,6 +84,9 @@ def request_position(scene, ask):
             return i, 0
 
 
+HAND_SUBJECT = r"^(?:bàn tay|(?:đầu )?ngón (?:tay(?: cái| trỏ)?|cái|trỏ))"
+
+
 def preparation_problem(scene, idea, ask, rules, request, finding):
     app = r"(?:ứng dụng|trình|phần mềm) (?:thu|ghi)(?: âm)?"
     setup = re.search(rf"{re.escape(ask.string)} (?:cô|anh|cậu|{re.escape(ask[1])}) chuẩn bị ([\w ]+)[,.]", normalized(idea))
@@ -91,12 +94,13 @@ def preparation_problem(scene, idea, ask, rules, request, finding):
         return
     if not any(re.search(rf"\b{re.escape(setup[1])} đã mở {app}\b", normalized(r)) for r in rules):
         return
-    open_app = (rf"(?:(?:mở|bật|khởi động|khởi chạy) (?:sẵn )?{app}|"
-                rf"(?:chạm|nhấn|bấm) (?:(?:vào |lên )?biểu tượng (?:của )?|vào ){app})")
-    opened = next(iter(performed_by(scene, ask[1], open_app)), None)
-    if not request or not opened or opened <= request:
-        return finding(f"Để {ask[1]} nhờ {ask[2]} trước, rồi mở ứng dụng ghi âm trước khi đặt thiết bị.",
-                       position=opened[0] if opened else -1)
+    tap = rf"(?:chạm|nhấn|bấm) (?:(?:vào |lên )?biểu tượng (?:của )?|vào ){app}"
+    opened = performed_by(scene, ask[1], rf"(?:(?:mở|bật|khởi động|khởi chạy) (?:sẵn )?{app}|{tap})")
+    # A named finger may operate the app. Its owner cannot be inferred from a nearby character.
+    opened.extend(events(scene.action, rf"{HAND_SUBJECT} (?:của )?{re.escape(ask[1])} {tap}"))
+    if not request or len(opened) != 1 or opened[0] <= request:
+        return finding(f"Để {ask[1]} nhờ {ask[2]} trước, rồi mở ứng dụng ghi âm một lần trước khi đặt thiết bị.",
+                       position=opened[-1][0] if opened else -1)
 
 
 def performed_by(scene, actor, pattern):
@@ -595,12 +599,14 @@ def listening_problem(match, scenes, index, finding, target, transitions, requir
     reach = (rf"(?:{picked}(?:(?:rồi|và) )?đưa|(?:đưa|giơ) {item}) "
              rf"(?:về phía (?:{recipient}|trước)|{hands}|{waiting})(?=[.]|$)")
     offered = performed_by(scene, giver, reach)
-    take = r"(?:đưa tay (?:ra )?)?(?:(?:đón )?nhận(?: lấy)?|(?:cầm|đón|đỡ|tiếp) lấy) "
+    # “Cầm” by itself describes possession. “Cầm ... từ tay” also claims a handoff.
+    take = (r"(?:đưa tay (?:ra )?)?(?:(?:đón )?nhận(?: lấy)?|(?:cầm|đón|đỡ|tiếp) lấy|"
+            r"cầm(?= [^,;.!?]+ từ tay\b)) ")
     devices = rf"{OBJECT}(?:điện thoại|máy|loa|radio|thiết bị)\b"
     received = rf"(?:{item}|{OBJECT}thiết bị)" if re.match(devices, device) else item
-    receipt = (rf"{take}{received}(?: (?:vừa được trao )?từ tay (?:con(?: gái| trai)?|{re.escape(giver)}))?"
+    receipt = (rf"{take}{received}(?: (?:vừa được trao )?từ tay (?:con(?: gái| trai)?|{re.escape(giver)})(?: sang)?)?"
                rf"(?=[.]|$| (?:với|bằng) (?:đôi|(?:cả )?hai) (?:bàn )?tay\b"
-               rf"| và (?:(?:cầm|giữ) (?:thiết bị|{item}) trong (?:lòng )?(?:bàn )?|đặt xuống lòng bàn )"
+               rf"| và (?:(?:cầm|giữ) (?:thiết bị|{item}) trong (?:lòng )?(?:bàn )?|đặt (?:xuống|lên) lòng bàn )"
                rf"tay(?:{owner}| (?:trái|phải|chai sần|chai sạn|nhăn nheo|gầy))?(?=[.]|$))")
     given = transfers + offered
     lines = sentences(scene.action)
@@ -614,7 +620,8 @@ def listening_problem(match, scenes, index, finding, target, transitions, requir
                 or any(not re.fullmatch(gaze, normalized(s)) for s in gap)):
             return finding(f"Cần {actor} nhận đúng thiết bị vừa được trao trước khi tự phát.")
     played = performed_by(scene, actor, rf"(?:tự {ADVERB})?{play}")
-    hand = rf"^(?:bàn tay|(?:đầu )?ngón (?:tay(?: cái| trỏ)?|cái|trỏ)){owner} "
+    named = rf"| {re.escape(actor)}" if actor != title else ""
+    hand = rf"{HAND_SUBJECT}(?:{owner}{named}) "
     played.extend(events(scene.action, hand + rf"(?:chủ động |tự )?(?:{PRESS}|{playback_tap})"))
     if not played:
         choice = performed_by(scene, actor, r"(?:tự )?chọn nghe")

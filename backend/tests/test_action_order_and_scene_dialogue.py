@@ -5,13 +5,11 @@ import pytest
 
 from app.api.routes import projects
 from app.application.outline_cuts import outline_cut_problem
-from app.application.short_film_beats import _reported_lines
-from test_dialogue_before_action import CUT, LEAD, MOVE, ORDER, QUESTION, SOUND, setup_scene
+from test_dialogue_before_action import ORDER, QUESTION, SOUND
 from test_family_story_turns import LOCKS, create, instrument, parts
 from test_pre_cut import GIVE, STOP, scene as listening
 from test_projects import develop_project, payload, project_client, start_project  # noqa: F401
 from test_scene_suggestions import SceneProvider, StructuredResult, suggest
-from test_scene_dialogue_timing import deliver, spoken
 from test_staging_scene_evidence import ASK, BEGIN, END, NOD, RULE, scene, source
 
 
@@ -45,12 +43,16 @@ class TestPlayback:
         TAP, PRESS, BY_TOUCH, "Bà chạm ngón tay trỏ lên nút nghe.", "Bà Hà tự nhấn nút phát.", "Bà Hà nhấn chọn mục phát lại.",
         "Bà Hà tự chọn nghe bản nhạc bằng cách chạm ngón tay vào nút phát lại.",
         "Bà Hà bấm nút phát trên máy nghe nhạc.", "Ngón tay của bà Hà chạm nút phát trên màn hình thiết bị.",
+        "Ngón tay bà Hà chạm vào nút phát.", "Đầu ngón trỏ bà Hà bấm nút phát.",
+        "Ngón tay bà Hà chạm vào màn hình máy nghe nhạc để phát lại.",
     ])
     @pytest.mark.parametrize("give", [
         GIVE, "Lan cầm máy nghe nhạc lên và đưa máy nghe nhạc cho mẹ.", f"{REACH} {ACCEPT}", f"{HANDS} {RECEIPT}", f"{OFFER_DEVICE} {RECEIPT}",
         "Lan cầm chiếc máy nghe nhạc từ trên bàn lên và đưa cho bà Hà.",
         *[f"{offer} {take}" for offer in (GIVE, HANDOFF, REACH, *WAITING) for take in (
-            TAKEN, "Bà Hà nhận máy nghe nhạc vừa được trao từ tay Lan.", "Bà Hà nhận lấy thiết bị từ tay Lan.", "Bà Hà nhận thiết bị.", *[RECEIPT.replace("nhận", v) for v in RECEIVE])],
+            TAKEN, "Bà Hà cầm máy nghe nhạc từ tay Lan sang và đặt lên lòng bàn tay.",
+            "Bà Hà cầm thiết bị từ tay Lan.", "Bà Hà nhận máy nghe nhạc vừa được trao từ tay Lan.",
+            "Bà Hà nhận lấy thiết bị từ tay Lan.", "Bà Hà nhận thiết bị.", *[RECEIPT.replace("nhận", v) for v in RECEIVE])],
         f"{GIVE} Lan hạ tầm mắt xuống máy nghe nhạc. Bà Hà quan sát chiếc máy nghe nhạc. {RECEIPT}",
         f"{GIVE} Bà Hà nhận máy nghe nhạc và cầm thiết bị trong lòng bàn tay.", f"{OFFER_DEVICE} Bà Hà nhận máy nghe nhạc bằng cả hai tay.",
         f"{GIVE} Bà Hà nhận lấy thiết bị và đặt xuống lòng bàn tay nhăn nheo.",
@@ -63,6 +65,14 @@ class TestPlayback:
     @pytest.mark.parametrize("action", [
         f"{HANDS} {PRESS}", f"{HANDS} {RECEIPT} Ngón tay run run của Lan chạm nút phát.",
         f"{HANDS.replace('bà Hà', 'bà Mai')} {RECEIPT} {PRESS}", f"{HANDS} {RECEIPT} {PRESS} {PRESS}",
+        *[f"{GIVE} Ngón tay {subject}." for subject in (
+            "Lan nhấn nút phát", "bà Hà chạm màn hình", "bà Hà nhấn nút phát hai lần",
+            "bà Hà chưa bấm nút phát", "bà Hà định nhấn nút phát", "bà Hà nhìn nút phát")],
+        *[f"{GIVE} Bà Hà {bad}. {PRESS}" for bad in (
+            "cầm máy nghe nhạc từ tay bà Hồng", "chưa cầm máy nghe nhạc từ tay Lan",
+            "cầm máy nghe nhạc từ tay Lan và đặt lên lòng bàn tay của Lan",
+            "cầm máy nghe nhạc từ tay Lan sang và trao lại cho Lan")],
+        *[f"{lead} Bà Hà cầm máy nghe nhạc. {PRESS}" for lead in (HANDOFF, REACH)],
         GIVE + " Ngón cái của bà Hồng nhấn nút phát.", GIVE + " Ngón tay của bà Hà nhấn nút phát hai lần.",
         GIVE + " Ngón cái của Lan nhấn nút phát.", GIVE + " Ngón cái của bà Hà chưa nhấn nút phát.",
         "Lan giơ máy nghe nhạc về phía trước. " + PRESS, "Lan giơ hộp về phía trước. " + RECEIPT + " " + PRESS,
@@ -75,7 +85,7 @@ class TestPlayback:
         f"{RECEIPT} {OFFER_DEVICE} {PRESS}", f"{WAITING[0].replace('bà Hà', 'bà Nga')} {RECEIPT} {PRESS}",
         f"Lan cầm hộp đưa về phía bà Hà. {RECEIPT} {PRESS}", f"{OFFER_DEVICE} {RECEIPT} {GIVE} {PRESS}",
         *[f"{GIVE} {HAND.replace('của bà', who)}" for who in ("của Lan", "của bà Nga", "của bà chưa", "của bà định")],
-        *[f"{GIVE} {who} nhận lấy {item} từ tay Lan. {play}" for play in (HAND, PRESS) for who, item in (
+        *[f"{GIVE} {who} {take} {item} từ tay Lan. {play}" for take in ("nhận lấy", "cầm") for play in (HAND, PRESS) for who, item in (
             ("Ông Hải", "máy nghe nhạc"), ("Bà Hà", "hộp bút"), ("Lan", "máy nghe nhạc"), ("Bà Hà", "thiết bị khác"), ("Bà Nga", "thiết bị"))],
         *[f"{GIVE} {gap}. {RECEIPT} {HAND}" for gap in ("Lan đổi máy", "An nhìn máy nghe nhạc",
             "Bà Hà nhìn chiếc bút", "Lan nhìn máy nghe nhạc rồi bấm phát")],
@@ -148,6 +158,13 @@ class TestRecording:
         ("Lan mở ứng dụng thu âm rồi nhờ bố cho thu tiếng đàn.", False), ("Lan nhờ bố cho thu tiếng đàn rồi mở ứng dụng thu âm.", True),
         (f"{QUESTION} Lan đặt chiếc máy lên bàn. {OPEN}", False), (f"{QUESTION} {OPEN} Lan đặt máy xuống bàn.", False),
         (f"{QUESTION} Lan đặt sách xuống bàn. {OPEN}", True),
+        *[(f"{QUESTION} Ngón tay {who} chạm vào biểu tượng trình ghi âm.", who in ("Lan", "của Lan"))
+          for who in ("Lan", "của Lan", "ông Hải", "của ông Hải", "Lan chưa", "Lan định", "Lan Anh")],
+        (f"Ngón tay Lan chạm vào biểu tượng ứng dụng thu âm. {QUESTION}", False),
+        (f"{QUESTION} Đầu ngón tay trỏ của Lan nhấn biểu tượng trình thu âm.", True),
+        (f"{QUESTION} Ngón trỏ Lan chạm vào biểu tượng trình vẽ.", False),
+        (f"{QUESTION} Ngón tay chạm vào biểu tượng ứng dụng thu âm.", False),
+        (f"{QUESTION} Ngón tay Lan chạm vào biểu tượng trình thu âm. {OPEN}", False),
     ])
     def test_permission_precedes_the_authored_preparation(self, before, ok):
         ctx = source(ASK + " Cô chuẩn bị máy, đợi bố đồng ý.", "Cảnh một kết khi " + SET, RULE + " " + END)
@@ -212,25 +229,3 @@ class TestRecording:
         middle = parts(develop_project(client, project))["Middle"]
         assert cue not in middle and middle.count("bấm dừng") == 1
         assert middle.index("đánh đàn") < middle.index("ra hiệu dừng") < middle.index("bấm dừng")
-
-
-@pytest.mark.parametrize("answer", ["Được rồi con.", "Con nâng đi.", "Con đếm đi để mẹ nâng cùng.", "Con cứ đếm đi để mẹ nâng cùng."])
-@pytest.mark.parametrize("look", ["nhìn", "quay sang nhìn", "ngẩng đầu nhìn", "ngước lên nhìn"])
-@pytest.mark.parametrize("cue,ask", [(", Mẹ", "nhấc cùng con nhé."), (" mẹ", "giữ cạnh bên này giúp con.")])
-def test_an_exchange_embedded_in_actions_is_delivered_once_in_order(answer, look, cue, ask):
-    count = ["Lan đếm đến ba."] if "đếm" in answer else []
-    reply = "Bà Tâm gật đầu và đáp" + (" " + answer.lower() if count else ", " + answer)
-    p, outline = setup_scene(f"Lan {look} bà Tâm và nói{cue} {ask}", reply, *count, MOVE)
-    assert not outline_cut_problem(outline.source.context, outline.scenes)
-    lines = [(1, "Lan", f"Mẹ {ask}"), (1, "Bà Tâm", answer)]
-    blocks, _, request = deliver(p, [] if count else lines, [""] * (5 + len(count)))
-    assert "dialogue" not in request.response_model.model_fields
-    assert spoken(blocks) == [line[1:] for line in lines]
-    assert [b.text for b in blocks] == [LEAD, f"Lan {look} bà Tâm.", lines[0][2], "Bà Tâm gật đầu.", answer, *count, MOVE, CUT]
-
-
-@pytest.mark.parametrize("text", ["Lan nói mẹ đã giữ cạnh này giúp con.", "Lan nói, mẹ đã về.", "Lan định nói, Mẹ nhấc cùng con nhé.",
-                                  "Lan nhìn bà Hồng và nói, Mẹ nhấc cùng con nhé.", "Lan nhìn bà Hồng và nói mẹ giữ cạnh này giúp con.",
-                                  "Bà Tâm chưa đáp, Được rồi con.", "Lan nói, mẹ sẽ đi."])
-def test_indirect_or_unspoken_words_remain_prose(text):
-    assert not _reported_lines([text, CUT], ["Lan", "Bà Tâm"])

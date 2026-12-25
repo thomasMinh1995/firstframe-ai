@@ -123,9 +123,8 @@ def directs_lift(words, action, nod, address):
     cue = re.fullmatch(r"(mẹ|ba|bố|cha|con) (cứ )?(nhấc|nâng|bưng) đi[.!]?", words)
     if not cue or cue[1] != address or not (nod or cue[2]):
         return False
-    motion = r"(?:nhấc|nâng)" if cue[3] in {"nhấc", "nâng"} else cue[3]
     return bool(re.match(
-        rf"(?:cả hai|hai (?:người|mẹ con|ba con|bố con|cha con)|họ) (?:cùng )?{motion}\b",
+        rf"(?:cả hai|hai (?:người|mẹ con|ba con|bố con|cha con)|họ) (?:cùng )?{cue[3]}\b",
         normalized(action)))
 
 
@@ -137,9 +136,6 @@ def agreement_words(words, offer, next_action, *, nod=False, address=None):
     if offer:
         if words.endswith("?"):
             return False
-        if nod and address and re.fullmatch(
-                rf"{re.escape(address)} (?:cứ )?đếm đi để (?:mẹ|ba|bố|cha|con) (?:nhấc|nâng|bưng) cùng[.!]?", words):
-            return True
         if directs_lift(words, next_action, nod, address):
             return True
         confirms = REPLY.match(words) or re.search(
