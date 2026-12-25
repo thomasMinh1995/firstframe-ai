@@ -270,8 +270,7 @@ def test_no_silent_deletion_if_an_item_was_taken_away(first):
 ])
 def test_restore_a_single_shared_action_before_placement(seam, expected):
     grip = "Nam giữ chặt phần vạt áo."
-    middle = f"{SEW[:-1]} trong lúc {grip} {PLACE}"
-    result = stage(PREP, THREAD, seam, KNOT, PLACE, source=middle, first=READY)
+    result = stage(PREP, THREAD, seam, KNOT, PLACE, source=f"{SEW[:-1]} trong lúc {grip} {PLACE}", first=READY)
     work = f"{seam[:-1]} trong lúc {grip}" if expected else seam
     assert result == f"{PREP} {THREAD} {work} {KNOT} {PLACE} {END}"
 
@@ -283,6 +282,5 @@ def test_restore_a_single_shared_action_before_placement(seam, expected):
 ])
 def test_an_explicit_joint_result_is_performed_only_once(line, ok):
     turn = f"Linh giữ quai túi trong lúc {line}."
-    expected = f"{PARENT} Linh giữ quai túi. {TEST}"
-    assert (assembled(turn, JOINT, BAG) == expected) is ok
+    assert (assembled(turn, JOINT, BAG) == f"{PARENT} Linh giữ quai túi. {TEST}") is ok
     assert PENDING in assembled(turn, JOINT, BAG, extra=["Cấm Linh giữ túi."])
