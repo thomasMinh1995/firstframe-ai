@@ -701,8 +701,9 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
                     if recorder and start not in performed_by(scene, recorder, RECORD):
                         return finding(f"Cần chính {recorder} bắt đầu thu.", number, start[0])
                     repeat = r"(?:bấm|nhấn|ấn|chạm) lại (?:vào )?nút (?:bắt đầu )?(?:thu|ghi)"
-                    times = r"(?:(?:hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|nhiều|[2-9]|\d{2,}) lần|lần (?:nữa|thứ hai))"
-                    if again := next(events(scene.action, rf"(?:{repeat}|{RECORD} {times})"), None):
+                    many = r"(?:hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|[2-9]|\d{2,})"
+                    times = rf"(?:liên tiếp )?(?:{many} lần|nhiều lần|lần (?:nữa|thứ {many}))"
+                    if again := next(events(scene.action, rf"(?:{repeat}|{RECORD}(?: trên màn hình)? {times})"), None):
                         return finding("Chỉ bắt đầu thu một lần.", number, again[0])
                     if next(events(scene.action, TOUCH_START), None) and not recording_cue(body, actor):
                         return finding("Cần thấy thao tác bắt đầu thu hoặc kết quả cụ thể sau khi chạm.", number, start[0])

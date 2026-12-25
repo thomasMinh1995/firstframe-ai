@@ -43,8 +43,7 @@ def test_keep_the_promised_pair_on_its_surface(obj, surface, line):
     "Linh chưa đặt cốc trống cạnh khay.", "Linh nói “Đặt cốc trống cạnh khay.”",
     SET + " Linh đặt lại chiếc cốc lên khay.", SET + " Linh đưa cốc sữa trở lại trên khay.",
     "Linh đặt cốc thứ ba cạnh khay.", "Linh đặt cốc trống cạnh khay khác.",
-    "Linh đặt cốc trống cạnh khay và đặt lại cốc trống lên khay.",
-])
+    "Linh đặt cốc trống cạnh khay và đặt lại cốc trống lên khay."])
 def test_keep_valid_locations_and_distinct_objects(line):
     assert check(line) is None
     assert check(SET, state="") is None
@@ -92,8 +91,7 @@ def test_retry_recognizes_the_authorized_solo_actor_only_at_the_cut(project_clie
     client, _ = project_client
     p = start_project(client)
     url = f"/api/projects/{p['id']}"
-    end = "Cô đặt hộp cạnh kệ."
-    second = "Bà Hà nhìn Linh. Bà Hà kéo ghế."
+    end, second = "Cô đặt hộp cạnh kệ.", "Bà Hà nhìn Linh. Bà Hà kéo ghế."
     first = "Linh làm việc ở bàn. Linh cầm hộp. "
     who = " chỉ có Linh và" if solo else ""
     p = client.put(url, json={**payload(p), "response_language": "vi", "idea": "Linh làm việc ở bàn. Linh dọn sách cùng mẹ.",
@@ -155,14 +153,14 @@ def test_a_direct_first_attempt_precedes_the_obstacle_even_if_retried(first):
     "Bà Thư lật mở trang vở và chưa đưa nó ra phía cửa.", "Bà Thư mở vở rồi định đưa nó ra.",
     "Bà Thư mở vở và Quân đưa nó về phía đèn.", "Bà Thư mở vở và bìa rồi dịch nó ra xa.",
     "Bà Thư lật mở trang vở. Bà Thư đưa nó sang bên.", "Bà Thư mở vở rồi đưa nóc hộp về phía đèn.",
-    "Bà Thư nói “Bà Thư lật mở trang vở và đưa nó sang trái”.",
-])
+    "Bà Thư nói “Bà Thư lật mở trang vở và đưa nó sang trái”."])
 def test_later_movement_cannot_replace_an_unverified_attempt(line):
     assert page_problem(line)
 
 
 @pytest.mark.parametrize("who", ["Lan", "Lan định", "Lan chưa", "Ông Hải", "Ông Hải nhờ Lan"])
-@pytest.mark.parametrize("gesture", ["chạm tay vào màn hình để bắt đầu thu", "bấm nút ghi âm", "nhấn nút Bắt đầu ghi"])
+@pytest.mark.parametrize("gesture", ["chạm tay vào màn hình để bắt đầu thu", "bấm nút ghi âm", "nhấn nút Bắt đầu ghi",
+                                     "bấm nút ghi âm rồi nhìn đàn hai lần"])
 @pytest.mark.parametrize("consent", [NOD, "Ông Hải nhìn đàn rồi gật đồng ý.", "Ông Hải nhìn đàn và nói lời đồng ý."])
 def test_only_the_authorized_recorder_starts_after_consent(who, gesture, consent):
     order = ORDER.replace(NOD, consent)
@@ -174,7 +172,8 @@ def test_only_the_authorized_recorder_starts_after_consent(who, gesture, consent
 
 @pytest.mark.parametrize("touch", ["nhìn nút Bắt đầu ghi", "chạm tay lên màn hình", "chạm vào màn hình để chuẩn bị thu",
                                     "chạm vào màn hình để bắt đầu thu nhưng máy không chạy", "bấm nút ghi âm hai lần",
-                                    "nhấn nút Bắt đầu ghi lần nữa", "bấm nút ghi âm rồi bấm lại nút ghi âm"])
+                                    "nhấn nút Bắt đầu ghi lần nữa", "bấm nút ghi âm rồi bấm lại nút ghi âm",
+                                    "bấm nút ghi âm liên tiếp hai lần", "bấm nút ghi âm lần thứ ba", "bấm nút thu trên màn hình hai lần"])
 def test_touch_without_a_recorded_action_does_not_count(touch):
     assert recording(QUESTION, ORDER.replace(BEGIN, f"Lan {touch}."))
     assert recording(QUESTION, ORDER.replace(BEGIN, "Lan chạm vào màn hình để bắt đầu thu."), count="")
