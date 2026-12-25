@@ -22,7 +22,9 @@ AGAIN = "Lan đặt khay trà trước mẹ. Lan nâng khay trà."
     ("Lan cầm một khay trà đầy và đưa về phía mẹ.", False), ("Lan cầm lấy khay trà rồi đưa qua.", False),
     ("Lan cầm khay trà rồi đưa đến và đặt nó trước mẹ.", True), ("Lan cầm khay bánh rồi đưa qua.", True),
     ("Lan định cầm khay trà và đưa đi.", True), ("Bà Hà cầm khay trà và đưa tới.", True),
-    ("Lan cầm khay trà đưa tới. Lan hạ khay trà trước mẹ.", True), ("Lan cầm khay trà đưa tới.", False),
+    *[(f"Lan cầm khay trà{move}.{end}", ok) for move in (" đưa tới", " vừa pha và đưa một phần về phía mẹ")
+      for end, ok in [("", False), (" Lan hạ khay trà trước mẹ.", True), (" Lan đặt khay bánh trước mẹ.", False),
+                      (" Bà Hà hạ khay trà trước mẹ.", False), (" Lan đặt khay trà trước bố.", False)]],
     ("Lan cầm khay trà đưa về phía mẹ rồi đặt nó xuống trước mẹ.", True),
     ("Lan cầm khay trà đưa qua mẹ. Bà Hà đặt nó trước mẹ.", False),
 ])
@@ -36,11 +38,11 @@ def test_a_stable_end_state_needs_a_placement_after_the_joint_lift(pair):
     cut = "Kệ đã đứng vững trong phòng và hai người buông tay."
     ctx = source("Hai người chuyển kệ.", "Dừng khi " + cut)
     lift = f"{pair} nhấc bổng kệ lên"
-    for end in [".", " rồi đặt túi xuống.", " rồi định đặt xuống.", ". Họ nhấc túi lên rồi đặt xuống."]:
+    for end in [".", ". Họ đặt đáy túi xuống.", ". Họ đỡ đáy kệ.", " rồi đặt túi xuống.", " rồi định đặt xuống.",
+                ". Họ hạ đáy kệ một chút.", ". Họ đặt đáy kệ khác xuống.", ". Họ nhấc túi lên rồi đặt xuống."]:
         assert outline_cut_problem(ctx, [scene(f"{lift}{end} {cut}")])
-    for end in [". Họ đặt kệ xuống.", " rồi đặt xuống nền phòng.", " rồi mang vào đặt xuống nền phòng."]:
+    for end in [". Họ đặt kệ xuống.", ". Họ đặt đáy kệ xuống sàn.", ". Họ đặt đáy kệ gỗ xuống.", " rồi đặt xuống nền phòng.", " rồi mang vào đặt xuống nền phòng."]:
         assert not outline_cut_problem(ctx, [scene(f"{lift}{end} {cut}")])
-
 
 TIE = "Lan gọi bà Hà là mẹ. Bà Hà gọi Lan là con."
 LIFT = "Lan nhấc khay trà lên."
@@ -74,6 +76,7 @@ def test_named_destination_in_one_continuous_movement(connector):
     "Lan đặt khay trà trước mặt bà Nga.", "Lan đặt khay trà vào vị trí trước mặt bố.",
     "Lan đặt khay bánh vào vị trí trước mặt bà Hà.", "Lan đưa khay trà về phía mẹ.",
     "Lan hạ khay trà xuống dưới chân mẹ.", "Lan đặt khay trà vào vị trí trước mặt mẹ Lan khác.",
+    PLACE + " Lan nâng khay trà. Bà Hà đặt khay trà trước mẹ.",
     PLACE + " Lan lại nhấc khay trà.", "Lan định nhấc chén rồi muốn đặt khay trà trước mẹ.",
 ])
 def test_identity_intent_and_last_lift_are_still_enforced(line):
@@ -123,16 +126,12 @@ def test_preparing_to_place_or_placing_something_else_is_not_a_repeat(preparatio
 
 
 @pytest.mark.parametrize("line", [
+    PLACE + " Lan nâng khay trà. Lan đặt khay trà trước mẹ.",
     "Lan đặt khay trà trước mẹ thật nhẹ nhàng.", "Lan đặt khay trà trước mặt bà Hà một cách chậm rãi.",
     "Lan vừa đặt khay trà xuống trước mặt mẹ.",
 ])
 def test_recipient_remains_identifiable_with_a_manner_modifier(line):
     assert not check(f"{LIFT} {line}")
-
-
-def test_another_placement_still_needs_the_right_subject_after_the_final_lift():
-    assert check(f"{LIFT} {PLACE} Lan nâng khay trà. Bà Hà đặt khay trà trước mẹ.")
-    assert not check(f"{LIFT} {PLACE} Lan nâng khay trà. Lan đặt khay trà trước mẹ.")
 
 
 @pytest.mark.parametrize("link,ok", [

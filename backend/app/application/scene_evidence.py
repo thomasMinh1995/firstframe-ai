@@ -739,7 +739,8 @@ def missing_placement(scene, stop, texts):
         prop = OBJECT + re.escape(shared[1])
         lift = rf"(?:nhấc|nâng) (?:bổng )?{prop}"
         lifts = list(events(scene.action, lift))
-        if not lifts or any(at > lifts[-1] for at in events(scene.action, rf"(?:đặt|hạ) {prop}")):
+        placed = rf"(?:(?:đặt|hạ) {prop}(?! khác\b)|đặt đáy {prop}(?! khác\b)(?: \w+)? xuống)"
+        if not lifts or any(at > lifts[-1] for at in events(scene.action, placed)):
             return False
         # A dropped object name refers to the final lift only within the same movement.
         path = r"(?: lên|(?: \w+)? qua(?: (?!(?:và|rồi|để|nhưng)\b)\w+){1,6})?"
@@ -773,7 +774,7 @@ def missing_placement(scene, stop, texts):
         destination = rf"(?:{destination}|{onto}{re.escape(lock[1])} trước (?:mặt )?{target}{end})"
         if explicit and explicit[-1] not in performed_by(scene, actor, put + destination):
             return True
-    carry = rf"cầm(?: lấy)? {prop}(?: đầy)? (?:(?:rồi|và) )?đưa (?:một phần )?(?:tới|đến|qua|về phía)"
+    carry = rf"cầm(?: lấy)? {prop}(?: đầy| vừa \w+)? (?:(?:rồi|và) )?đưa (?:một phần )?(?:tới|đến|qua|về phía)"
     lift = rf"(?:(?:nhấc|nâng) {prop}|{carry}(?: {target})?)"
     lifts = performed_by(scene, actor, lift)
     if not lifts:
