@@ -1,11 +1,9 @@
 """The same container has one location at the cut and changes state after serving."""
 import json
-from types import SimpleNamespace
 
 import pytest
 
 from app.api.routes import projects
-from app.api.schemas.projects import AuthorContext
 from app.application.ai_provider import StructuredResult
 from test_projects import develop_project, payload, project_client, start_project  # noqa: F401
 from test_staging_scene_evidence import scene, source
@@ -26,11 +24,9 @@ def check(setup, state=STATE, *, target=None, obj="cốc", surface="khay"):
     def rename(line):
         return line.replace("cốc", obj).replace("khay", surface)
 
-    source = AuthorContext(idea="Linh và bà chia phần nước.", clarifications=[], pending_questions=[],
-                           constraints=["Đúng hai cảnh.", rename(f"Dừng khi {END} {state}")])
-    scenes = [SimpleNamespace(id="1", characters="Linh", action=rename("Linh bưng khay vào.")),
-              SimpleNamespace(id="2", characters="Linh, Bà Hoa", action=rename(f"{setup} {MOVE} {END}"))]
-    return outline_cut_problem(source, scenes, target=target)
+    ctx = source("Linh và bà chia phần nước.", "Đúng hai cảnh.", rename(f"Dừng khi {END} {state}"))
+    rows = [scene(rename("Linh bưng khay vào."), "Linh"), scene(rename(f"{setup} {MOVE} {END}"), "Linh, Bà Hoa")]
+    return outline_cut_problem(ctx, rows, target=target)
 
 
 @pytest.mark.parametrize("obj,surface", [("bát", "mâm"), ("cốc", "khay")])
@@ -47,6 +43,7 @@ def test_keep_the_promised_pair_on_its_surface(obj, surface, line):
     "Linh chưa đặt cốc trống cạnh khay.", "Linh nói “Đặt cốc trống cạnh khay.”",
     SET + " Linh đặt lại chiếc cốc lên khay.", SET + " Linh đưa cốc sữa trở lại trên khay.",
     "Linh đặt cốc thứ ba cạnh khay.", "Linh đặt cốc trống cạnh khay khác.",
+    "Linh đặt cốc trống cạnh khay và đặt lại cốc trống lên khay.",
 ])
 def test_keep_valid_locations_and_distinct_objects(line):
     assert check(line) is None
@@ -176,7 +173,8 @@ def test_only_the_authorized_recorder_starts_after_consent(who, gesture, consent
 
 
 @pytest.mark.parametrize("touch", ["nhìn nút Bắt đầu ghi", "chạm tay lên màn hình", "chạm vào màn hình để chuẩn bị thu",
-                                    "chạm vào màn hình để bắt đầu thu nhưng máy không chạy"])
+                                    "chạm vào màn hình để bắt đầu thu nhưng máy không chạy", "bấm nút ghi âm hai lần",
+                                    "nhấn nút Bắt đầu ghi lần nữa", "bấm nút ghi âm rồi bấm lại nút ghi âm"])
 def test_touch_without_a_recorded_action_does_not_count(touch):
     assert recording(QUESTION, ORDER.replace(BEGIN, f"Lan {touch}."))
     assert recording(QUESTION, ORDER.replace(BEGIN, "Lan chạm vào màn hình để bắt đầu thu."), count="")

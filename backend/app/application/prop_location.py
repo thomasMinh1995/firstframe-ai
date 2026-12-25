@@ -101,7 +101,7 @@ def displaced_pair(cues, action):
             for part in clauses(action):
                 if PENDING.search(part) or re.search(r"\b(?:nhắc|bảo|nhờ|nói|hỏi)\b", part):
                     continue
-                if placement := re.search(rf"\b{move} {destination}", part):
+                for placement in re.finditer(rf"\b{move} {destination}", part):
                     away = placement[1].endswith("cạnh")
             if away:
                 return f"hai {item} trên {surface}"

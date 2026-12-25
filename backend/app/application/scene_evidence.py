@@ -700,7 +700,10 @@ def dependency_problem(scenes, requirements, target=None, transitions=None):
                                      if (m := ASK.match(normalized(r))) and m[3] in ("thu", "ghi")), None)
                     if recorder and start not in performed_by(scene, recorder, RECORD):
                         return finding(f"Cần chính {recorder} bắt đầu thu.", number, start[0])
-                    # A bare tap for a stated purpose needs the subsequent performance as evidence.
+                    repeat = r"(?:bấm|nhấn|ấn|chạm) lại (?:vào )?nút (?:bắt đầu )?(?:thu|ghi)"
+                    times = r"(?:(?:hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|nhiều|[2-9]|\d{2,}) lần|lần (?:nữa|thứ hai))"
+                    if again := next(events(scene.action, rf"(?:{repeat}|{RECORD} {times})"), None):
+                        return finding("Chỉ bắt đầu thu một lần.", number, again[0])
                     if next(events(scene.action, TOUCH_START), None) and not recording_cue(body, actor):
                         return finding("Cần thấy thao tác bắt đầu thu hoặc kết quả cụ thể sau khi chạm.", number, start[0])
                 if consent_scene is None and (not ready or ready >= start):

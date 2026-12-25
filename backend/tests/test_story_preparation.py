@@ -45,8 +45,7 @@ def test_repetition_can_be_intentional(permission):
 
 
 @pytest.mark.parametrize("middle", [
-    "Bà Thu dặn Nam xỏ chỉ và khâu cúc. " + PLACE,
-    "Bà Thu muốn xỏ chỉ và khâu cúc. " + PLACE,
+    "Bà Thu dặn Nam xỏ chỉ và khâu cúc. " + PLACE, "Bà Thu muốn xỏ chỉ và khâu cúc. " + PLACE,
     SEW, "Mẹ Nam chưa xỏ chỉ và khâu cúc. " + PLACE,
     "Mẹ Nam khâu cúc. " + PLACE, "Mẹ Nam xỏ chỉ. " + PLACE,
 ])
