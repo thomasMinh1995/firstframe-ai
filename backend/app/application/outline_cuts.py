@@ -11,7 +11,7 @@ from app.application.prop_location import persistent_locations
 from app.application.review_opposition import contains, normalized
 from app.application.scene_evidence import (
     HAND_USE, STOP, attempted_movement, author_observation, dependency_problem, opening_request, pull_count,
-    missing_placement, pushes_instead, repeated_entry, shared_pull, solo_to_joint, zipper_pull_problem,
+    missing_placement, pushes_instead, repeated_entry, repeated_lift, shared_pull, solo_to_joint, zipper_pull_problem,
 )
 from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
 from app.application.scene_sequence import outline_sequence_problem
@@ -528,6 +528,8 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
                  if (int(number) if number.isdecimal() else WORDS[number.casefold()]) == index]
         if index == len(scenes):
             stops.extend(m[1] for text in texts if (m := SCOPED_ACTION_STOP.match(text)))
+        if any(repeated_lift(scene, placement_actor(stop, scene)) for stop in stops):
+            return f"Cảnh {index}. Vật đã nhấc khỏi chỗ cũ. Giữ một lần nhấc trước khi đặt xuống."
         for cue in HAND_STOPS:
             for stop in stops:
                 if not cue.search(stop):

@@ -188,3 +188,72 @@ def test_last_placement_respects_the_surface_specified_at_the_cut(move, ok, join
 def test_surface_belongs_to_the_named_object(state, ok):
     ctx = source("Lan chuẩn bị trà.", f"Dừng khi {CUT} {state}")
     assert (outline_cut_problem(ctx, [scene(f"Lan đặt khay trà lên bàn trước mẹ. {CUT}")]) is None) is ok
+
+
+PORTION = "Lan chia trà vào hai khay có sẵn."
+SEND = "Lan đưa một phần về phía mẹ."
+
+
+@pytest.mark.parametrize("lead", [SEND, f"Bà Hà giữ lấy mép khay trà khi {SEND}"])
+@pytest.mark.parametrize("after,ok", [
+    ("", False), ("Lan hạ khay trà trước mặt mẹ.", True), ("Lan đặt khay trà xuống trước mẹ.", True),
+    ("Lan định đặt khay trà trước mẹ.", False), ("Bà Hà đặt khay trà trước mẹ.", False),
+    ("Lan đặt khay trà trên bàn trước mẹ.", False), ("Lan đặt khay trà trên kệ trước mẹ.", True),
+    ("Lan đặt khay trà trước bố.", False), ("Lan đặt khay bánh trước mẹ.", False),
+])
+def test_portion_moved_to_recipient_requires_placement(lead, after, ok):
+    row = scene(f"{PORTION} Lan đặt khay trà trước mẹ. {lead} {after} {CUT}", "Lan, Bà Hà")
+    rules = source("Lan chia trà vào hai khay và đưa một phần về phía mẹ.", f"Dừng khi {CUT} Hai khay còn trên kệ.")
+    assert (outline_cut_problem(rules, [row]) is None) is ok
+
+
+@pytest.mark.parametrize("line", [
+    "Lan định đưa một phần về phía mẹ.", "Lan đưa một phần bánh về phía mẹ.",
+    "Bà Hà đưa một phần về phía Lan.", "Lan hỏi xem có nên đưa một phần về phía mẹ.",
+])
+def test_another_portion_or_intention_does_not_invalidate_an_existing_placement(line):
+    row = scene(f"{PORTION} Lan đặt khay trà trước mẹ. {line} {CUT}", "Lan, Bà Hà")
+    assert not outline_cut_problem(source(PORTION, f"Dừng khi {CUT}"), [row])
+
+
+LID = "Lan nhấc chiếc nắp hộp lên khỏi bàn."
+CUT_LID = "Lan đặt nắp hộp cạnh giỏ."
+
+
+@pytest.mark.parametrize("later,ok", [
+    ("Lan nhấc nắp hộp khỏi bàn.", False),
+    ("Lan cầm quai nắp hộp và nhấc nó lên khỏi bàn.", False),
+    ("Lan đặt nắp hộp lên bàn. Lan nhấc nắp hộp khỏi bàn.", True),
+    ("Lan đặt nắp hộp lên ghế. Lan nhấc nắp hộp khỏi bàn.", False),
+    ("Lan đặt nắp ấm lên bàn. Lan nhấc nắp hộp khỏi bàn.", False),
+    ("Lan chưa đặt nắp hộp lên bàn. Lan nhấc nắp hộp khỏi bàn.", False),
+    ("Lan nhấc nắp ấm lên khỏi bàn.", True), ("Lan nhấc nắp hộp lên cao.", True),
+    ("Lan cầm quai túi và nhấc nó lên khỏi bàn.", True), ("Lan không nhấc nắp hộp khỏi bàn.", True),
+    ("Lan nhìn quai nắp hộp.", True), ("Lan nhấc nắp hộp khác lên khỏi bàn.", True),
+])
+def test_one_object_cannot_leave_the_same_surface_twice(later, ok):
+    row = scene(f"{LID} Lan nhìn vào hộp. {later} {CUT_LID}", "Lan")
+    ctx = source("Lan nhấc nắp hộp, nhìn vào hộp.", f"Cảnh một chỉ có Lan và dừng khi {CUT_LID}", "Cảnh hai Lan ngồi.")
+    scenes = [row, scene("Lan ngồi.", "Lan")]
+    assert (outline_cut_problem(ctx, scenes, target=1) is None) is ok
+    assert not outline_cut_problem(ctx, scenes, target=2)
+
+
+@pytest.mark.parametrize("other,ok", [
+    ("Lan chia cà phê vào hai khay có sẵn.", True), ("Lan sắp chia trà vào hai khay có sẵn.", True),
+    ("Lan chia trà vào hai hộp có sẵn.", True), ("Lan chia trà vào hai khay có sẵn.", False),
+    ("Bà Hà chia trà vào hai khay có sẵn.", True), ("Lan chia trà vào hai khay khác.", True),
+])
+def test_portion_is_bound_to_the_actor_contents_and_container(other, ok):
+    row = scene(f"Lan đặt khay trà trước mẹ. {other} {SEND} {CUT}", "Lan, Bà Hà")
+    assert (outline_cut_problem(source(PORTION, f"Dừng khi {CUT}"), [row]) is None) is ok
+
+
+@pytest.mark.parametrize("put", [
+    "Lan hạ nắp hộp trở lại lên bàn.", "Lan đặt nắp hộp xuống bàn.",
+    "Lan đặt nắp hộp lên trên mặt bàn.", "Lan đặt lại chiếc nắp hộp lên bàn.",
+])
+def test_return_to_the_original_surface_resets_the_lift(put):
+    row = scene(f"{LID} {put} {LID} {CUT_LID}", "Lan")
+    ctx = source("Lan mở hộp.", f"Cảnh một chỉ có Lan và dừng khi {CUT_LID}", "Cảnh hai Lan ngồi.")
+    assert not outline_cut_problem(ctx, [row, scene("Lan ngồi.", "Lan")], target=1)

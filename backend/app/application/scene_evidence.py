@@ -731,6 +731,53 @@ def _release_target(scene, actor, recipient, texts):
     return target
 
 
+def repeated_lift(scene, stop):
+    """The prop at a solo placement cut cannot leave the same support twice without a reset."""
+    names = cast_names([scene])
+    if len(names) != 1:
+        return False
+    actor = normalized(names[0])
+    mark = re.match(rf"{re.escape(actor)} (?:đặt|hạ) {OBJECT}([\w ]+?) (?:bên )?cạnh\b", normalized(stop))
+    if not mark:
+        return False
+    prop = rf"{OBJECT}{re.escape(mark[1])}(?: nhựa| gỗ| kim loại)?"
+    grip = rf"cầm(?: lấy)? (?:quai|tay cầm|mép) {prop} (?:rồi|và) "
+    verb = r"(?:nhấc|nâng)"
+    lift = rf"(?:(?:đưa tay )?{verb} {prop}|{grip}{verb} nó) (?:lên )?khỏi (?:mặt )?"
+    surface = r"([\w -]+?)(?=[.,;!]|$| (?:rồi|và) )"
+    departures = {}
+    lines = sentences(scene.action)
+    for i, start in performed_by(scene, actor, lift + surface):
+        match = re.match(lift + surface, normalized(lines[i])[start:])
+        if not match:
+            continue
+        origin = match[1]
+        if origin in departures:
+            back = (rf"(?:đặt|hạ) (?:lại )?{prop} (?:(?:trở )?lại )?(?:(?:lên|xuống)(?: trên)?|trên) "
+                    rf"(?:mặt )?{re.escape(origin)}(?=[.,;!]|$| (?:rồi|và) )")
+            if not any(departures[origin] < pos < (i, start) for pos in performed_by(scene, actor, back)):
+                return True
+        departures[origin] = i, start
+    return False
+
+
+def _portion_moves(scene, actor, item, target):
+    # Resolve a portion only after this actor divided the named contents between the named containers.
+    vessel, _, contents = item.partition(" ")
+    if not contents:
+        return []
+    divide = rf"chia {re.escape(contents)} (?:vào|ra) (?:hai|2) {re.escape(vessel)}(?= có sẵn\b|[.,;!]|$)"
+    divided = performed_by(scene, actor, divide)
+    if not divided:
+        return []
+    move = rf"đưa một phần (?:về phía|tới|đến) {target}(?=[.,;!]|$| (?:và|rồi) )"
+    moves = performed_by(scene, actor, move)
+    # A simultaneous action can have its own named subject after "khi".
+    lead = "khi " + actor + " "
+    moves.extend((i, start + len(lead)) for i, start in events(scene.action, re.escape(lead) + move))
+    return [position for position in moves if position > divided[-1]]
+
+
 def missing_placement(scene, stop, texts):
     """A lifted object must come back to rest before the actor releases it."""
     shared = re.match(r"([\w -]+?) (?:đã )?đứng vững\b.+ và (?:cả hai|hai người|họ) (?:cùng )?buông tay\b",
@@ -776,7 +823,7 @@ def missing_placement(scene, stop, texts):
             return True
     carry = rf"cầm(?: lấy)? {prop}(?: đầy| vừa \w+)? (?:(?:rồi|và) )?đưa (?:một phần )?(?:tới|đến|qua|về phía)"
     lift = rf"(?:(?:nhấc|nâng) {prop}|{carry}(?: {target})?)"
-    lifts = performed_by(scene, actor, lift)
+    lifts = sorted(performed_by(scene, actor, lift) + _portion_moves(scene, actor, item, target))
     if not lifts:
         return False
     places = performed_by(scene, actor, put + destination)
