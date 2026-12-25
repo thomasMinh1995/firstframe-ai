@@ -4,7 +4,7 @@ from collections import Counter, defaultdict
 from typing import NamedTuple
 
 from app.application.author_evidence import (
-    NAME,
+    ACTION_NAME as NAME,
     PRONOUN,
     Passage,
     passages,
@@ -16,7 +16,7 @@ from app.application.generated_language import QUOTES
 from app.application.review_opposition import normalized
 
 MOVES = {
-    **VERBS, "trao": "give", "đưa": "give", "hands": "give", "hand": "give", "gives": "give",
+    **VERBS, "khui": "open", "trao": "give", "đưa": "give", "hands": "give", "hand": "give", "gives": "give",
     "mời": "invite", "invites": "invite", "nhảy": "jump", "jumps": "jump",
 }
 OBJECTS = {**PROPS, "đài": "radio", "đồng hồ": "clock", "máy": "machine", "máy hát": "record player"}
@@ -94,7 +94,8 @@ def _action(words):
     words = re.sub(r"\b(hands?) over ", r"\1 ", words).replace(" back to ", " to ")
     if data := visible_action(words):
         verb = MOVES.get(data["verb"], data["verb"])
-        peer = _actor(data["recipient"] or "")
+        recipient = re.split(r" (?:đang|đã|vừa|who|while)\b", data["recipient"] or "", maxsplit=1)[0]
+        peer = _actor(recipient)
         prop = "" if verb == "jump" else _object(data["prop"] or "")
         if verb in ("give", "invite") and not peer:
             return None
@@ -123,12 +124,20 @@ def _events(rows, *, source=False):
             if len(parts) == 3:
                 first, link, last = parts
                 words = first + ", " + last if link in ("before", "trước khi") else last + ", " + first
+        actor = ""
         for clause in re.split(r",|\s+(?:rồi|sau đó|then|and then|and|và)\s+", words):
             clause = re.sub(r"^(?:then|rồi|sau đó) ", "", clause.strip())
+            if not clause:
+                continue
+            if actor and clause.startswith(("mở ", "khui ", "đóng ")):
+                clause = actor + " " + clause
+            actor = ""
             if result := _action(clause):
                 move, count = result
                 if before_cut and move.state == "yes":
                     move = move._replace(state="no")
+                if move.verb in {"open", "close"} and move.state == "yes":
+                    actor = move.actor
                 for _ in range(count):
                     moves.append((move, row))
             elif clause:
@@ -140,14 +149,19 @@ def _contradiction(rule, move):
     if rule.verb != move.verb:
         return None
     same = rule.actor == move.actor or (not rule.actor and rule.state == "no")
+    same |= any(a in (f"bà {b}", f"ông {b}") for a, b in ((rule.actor, move.actor), (move.actor, rule.actor)))
     if (rule.prop == move.prop and rule.peer == move.peer and same
             and rule.state != move.state and move.state != "open"):
         return "decision" if rule.verb == "decide" else "polarity"
     if rule.state == move.state == "yes":
         if rule.verb == "invite" and (rule.actor, rule.peer) == (move.peer, move.actor):
             return "roles"
+        # A description outside the name grammar cannot prove a different recipient.
+        different_peer = rule.peer != move.peer and all(re.fullmatch(NAME, p) for p in (rule.peer, move.peer))
+        if {p.partition(" ")[0] for p in (rule.peer, move.peer)} in ({"mother", "bà"}, {"father", "ông"}):
+            different_peer = False
         if (rule.prop and rule.prop == move.prop and rule.verb in {"give", "put", "open", "close", "take"}
-                and (rule.actor != move.actor or rule.peer != move.peer)):
+                and (not same or different_peer)):
             return "roles"
         if (rule.verb == "give" and same and rule.peer == move.peer and rule.prop != move.prop
                 and {rule.prop, move.prop} <= set(OBJECTS.values())):
@@ -165,7 +179,7 @@ def evaluate(sources, targets, *, changed=None):
 
     unknown = unclear_source or unclear_target or not expected or not actual
     unknown |= bool({m for m, _ in expected} - {m for m, _ in actual})
-    for move, row in actual:
+    for index, (move, row) in enumerate(actual):
         if not touched(row):
             continue
         local = [(rule, src) for rule, src in expected if src.scene in (None, row.scene)]
@@ -173,12 +187,20 @@ def evaluate(sources, targets, *, changed=None):
         if not matching:
             unknown = True
         for rule, src in local:
+            if (not matching and src.scene and rule.verb == move.verb in {"open", "close"}
+                    and rule.actor == move.actor and rule.state == move.state == "yes"
+                    and {rule.prop, move.prop} <= set(OBJECTS.values())
+                    and not any(m == rule and r.scene == src.scene for m, r in actual)):
+                return Assessment(Conflict(src, row, "prop"), False)
             if (not matching and {rule.verb, move.verb} == {"open", "close"}
                     and rule.state == move.state == "yes" and rule.actor == move.actor
                     and rule.prop == move.prop and rule.prop in OBJECTS.values()
                     and not any(m == rule and src.scene in (None, r.scene) for m, r in actual)):
                 return Assessment(Conflict(src, row, "opposite"), False)
             reason = _contradiction(rule, move)
+            if (reason == "polarity" and rule.state == "yes" and row.polarity == "not_yet"
+                    and any(m == rule and r.scene == row.scene for m, r in actual[index + 1:])):
+                continue
             if reason and (not matching or reason in ("polarity", "decision")):
                 return Assessment(Conflict(src, row, reason), False)
         if not matching and row.scene and move.state == "yes":

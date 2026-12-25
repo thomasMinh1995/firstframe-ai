@@ -106,7 +106,8 @@ def export_fields(data):
         safe["output"] = {k: out.get(k) for k in ("status", "plan_saved", "critic_status")}
     if workflow_enabled():
         extra = {}
-        for key in ("raw", "parsed", "value", "scene", "pdf", "selection", "images", "prompt", "schema", "input"):
+        for key in ("raw", "parsed", "value", "scene", "pdf", "selection", "images", "prompt", "schema", "input",
+                    "author_source_v1"):
             field = f"{key}_sha256"
             if isinstance(meta.get(field), str) and re.fullmatch("[a-f0-9]{64}", meta[field]):
                 extra[field] = meta[field]

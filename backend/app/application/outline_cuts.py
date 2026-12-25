@@ -3,7 +3,7 @@
 import re
 import unicodedata
 
-from app.application.author_sequence import prose_requirements
+from app.application.author_sequence import prose_requirements, unquoted
 from app.application.film_duration import film_duration
 from app.application.generated_language import bilingual_ai_enabled
 from app.application.opening_activity import opening_activity, opening_problem
@@ -22,9 +22,9 @@ from app.application.short_film_beats import (
 )
 
 
-NUMBERED_SCENE = re.compile(rf"\bcảnh\s+({NUMBER})\b", re.I)
+NUMBERED_SCENE = re.compile(rf"\bcảnh\s+(?!một\s+mình\b)({NUMBER})\b", re.I)
 SCENE_HEADING = re.compile(
-    rf"(?:^|(?<=[.!?;\n]))[ \t]*(?:(?:ở|trong|sang)\s+)?cảnh\s+({NUMBER})\b", re.I,
+    rf"(?:^|(?<=[.!?;\n]))[ \t]*(?:(?:ở|trong|sang)\s+)?cảnh\s+(?!một\s+mình\b)({NUMBER})\b", re.I,
 )
 CUT = re.compile(r"\b(?:cắt|dừng|kết(?: thúc)?) (?:ngay )?(?:khi|lúc|ở|tại|sau)\b", re.I)
 ONLY_CAST = re.compile(
@@ -64,16 +64,34 @@ def closing_quotes(context):
     return {quote for text in author_texts(context) for quote in final_lines(text)}
 
 
+def _confirmed_clause(clause):
+    # Keep source words (including a quoted question, prohibition or open state).
+    # A hypothetical example remains in author_intent, never in mandatory events.
+    from app.application.author_evidence import passages
+
+    parts = tuple(passages("author", clause))
+    if not any(not p.uncertain for p in parts):
+        return ""
+    for p in reversed(parts):
+        if p.uncertain:
+            clause = clause[:p.start].rstrip(" ,") + clause[p.end:]
+    return clause.strip()
+
+
 def scene_requirements(context, *, prose_only=False) -> dict[str, list[str]]:
+    from app.application.author_evidence import scene_mask
+
     requirements: dict[str, list[str]] = {}
     idea = unicodedata.normalize("NFC", context.idea)
     for original in author_texts(context):
         text = unicodedata.normalize("NFC", original)
-        headings = list(SCENE_HEADING.finditer(text))
+        headings = list(SCENE_HEADING.finditer(scene_mask(text)))
         for index, heading in enumerate(headings):
             end = headings[index + 1].start() if index + 1 < len(headings) else len(text)
-            clause = text[heading.start():end].strip()
+            clause = _confirmed_clause(text[heading.start():end].strip().rstrip(","))
             number = heading[1].casefold()
+            if not clause or number.isdecimal() and (len(number) > 2 or not 1 <= int(number) <= 60):
+                continue
             key = str(int(number) if number.isdecimal() else WORDS[number])
             if clause not in requirements.setdefault(key, []):
                 requirements[key].append(clause)
@@ -82,7 +100,7 @@ def scene_requirements(context, *, prose_only=False) -> dict[str, list[str]]:
     if prose_only:
         return {}
     first = requirements.get("1", [])
-    heading = SCENE_HEADING.search(idea)
+    heading = SCENE_HEADING.search(scene_mask(idea))
     if first and heading and heading[1].casefold() in {"hai", "2"}:
         if opening := idea[:heading.start()].strip():
             first.insert(0, opening)
@@ -94,7 +112,7 @@ def scene_requirements(context, *, prose_only=False) -> dict[str, list[str]]:
     if not heading and set(requirements) == {"1", "2"}:
         if lead := author_observation(context.idea, first, requirements["2"], author_texts(context)):
             requirements["2"].insert(0, lead)
-        solo = [m[2] for rule in first for m in ONLY_CAST.finditer(rule)]
+        solo = [m[2] for rule in first for m in ONLY_CAST.finditer(unquoted(rule))]
         if len(solo) == 1 and (pair := solo_to_joint(context.idea, solo[0], first, requirements["2"])):
             for text, group in zip(pair, (first, requirements["2"])):
                 if not any(contains(rule, normalized(text)) for rule in group):
@@ -110,23 +128,26 @@ def scene_requirements(context, *, prose_only=False) -> dict[str, list[str]]:
 def cut_instructions(context):
     locked = {}
     for original in author_texts(context):
-        text = unicodedata.normalize("NFC", original)
+        # Retain the qualifier before a heading when deciding whether it is binding.
+        text = _confirmed_clause(unicodedata.normalize("NFC", original))
         if bilingual_ai_enabled():
-            for event in ENGLISH_STOP.finditer(text):
+            for event in ENGLISH_STOP.finditer(unquoted(text)):
                 number = (event[1] or "final").casefold()
                 key = str(WORDS.get(number, number))
                 if event[0].strip() not in locked.setdefault(key, []):
                     locked[key].append(event[0].strip())
-        matches = list(NUMBERED_SCENE.finditer(text))
+        matches = list(NUMBERED_SCENE.finditer(unquoted(text)))
         for index, match in enumerate(matches):
             limit = matches[index + 1].start() if index + 1 < len(matches) else len(text)
             clause = text[match.start():limit].strip()
-            if CUT.search(clause) or ONLY_CAST.search(clause):
+            if CUT.search(unquoted(clause)) or ONLY_CAST.search(unquoted(clause)):
                 number = match[1].casefold()
-                key = number if number.isdecimal() else str(WORDS[number])
+                if number.isdecimal() and (len(number) > 2 or not 1 <= int(number) <= 60):
+                    continue
+                key = str(int(number) if number.isdecimal() else WORDS[number])
                 if clause not in locked.setdefault(key, []):
                     locked[key].append(clause)
-        if not matches and (final_lines(text) or SCOPED_ACTION_STOP.search(text)):
+        if not matches and (final_lines(text) or SCOPED_ACTION_STOP.search(unquoted(text))):
             locked.setdefault("final", []).append(text)
     return locked
 
@@ -134,7 +155,7 @@ def cut_instructions(context):
 def action_cuts(locks, *, include_hands=False):
     cuts = {}
     for key, clauses in locks.items():
-        beats = [beat for clause in clauses for beat in (
+        beats = [beat for clause in map(unquoted, clauses) for beat in (
             [stop for _, stop in NUMBERED_STOP.findall(clause)] + SCOPED_ACTION_STOP.findall(clause)
             + ([m[2] for m in ENGLISH_STOP.finditer(clause)] if bilingual_ai_enabled() else [])
         ) if include_hands or not any(hand_stop_match(cue, beat) for cue in HAND_STOPS)]
@@ -495,6 +516,20 @@ def hand_stop_problem(actions, stop, cue, scene, texts, cast):
     return pull_count(actions, actor) != 2
 
 
+def numbered_conflict(requirements, index, text, *, blocks=None, changed=None):
+    from app.application.author_evidence import passages
+    from app.application.intent_events import evaluate
+
+    rules = [row for key, lines in requirements.items() for line in lines
+             for row in passages("author", line) if str(row.scene) == key and not row.uncertain]
+    if not rules:
+        return
+    actual = (passages("action", text, scene=index) if blocks is None else
+              (p for b in blocks if b.kind == "action" for p in passages(b.id, b.text, scene=index)))
+    if evaluate(rules, actual, changed=changed).conflict:
+        return f"Cảnh {index}. Kiểm tra lại người, vật và hành động đã chốt trong brief."
+
+
 def outline_cut_problem(context, scenes, *, target=None, transitions=None, decisions=None, defer_uncertain=False):
     low, high = scene_count_bounds(context)
     from app.application.scene_timing import last_timed_scene
@@ -524,6 +559,8 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
         if target is not None and target != index:
             continue
         cues = locks.get(str(index), []) + (locks.get("final", []) if index == len(scenes) else [])
+        if conflict := numbered_conflict(requirements, index, scene.action):
+            return conflict
         if state := displaced_pair(cues, scene.action):
             return f"Cảnh {index}. Giữ {state} trước điểm dừng, không đặt sang bên cạnh."
         for location in locations:
@@ -531,11 +568,10 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
             link = (transitions or {}).get(scene.id, "")
             if visible is False or (index == 1 and not visible) or location.assess(link) is False:
                 return f"Cảnh {index}. Giữ vị trí đã chốt trước điểm dừng: {location.state}."
-        for text in texts:
-            for number, who in ONLY_CAST.findall(text):
-                if (int(number) if number.isdecimal() else WORDS[number.casefold()]) == index:
-                    if [normalized(name) for name in cast_names([scene])] != [normalized(who)]:
-                        return f"Cảnh {index} chỉ có {who.strip()} theo brief. Hãy kiểm tra nhân vật của cảnh."
+        for text in locks.get(str(index), []):
+            for _, who in ONLY_CAST.findall(unquoted(text)):
+                if [normalized(name) for name in cast_names([scene])] != [normalized(who)]:
+                    return f"Cảnh {index} chỉ có {who.strip()} theo brief. Hãy kiểm tra nhân vật của cảnh."
         actions = sentences(scene.action)
         if quotes:
             quote = next(iter(quotes))
@@ -563,10 +599,7 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
         if (scene_action_cuts(cuts, index, len(scenes)) and film_duration(context.idea, context.constraints)
                 and any('“' in action or '"' in action for action in actions)):
             return f"Cảnh {index}. Hãy mô tả ý lời nói trong dàn cảnh để Writer viết câu thoại."
-        stops = [beat for text in texts for number, beat in NUMBERED_STOP.findall(text)
-                 if (int(number) if number.isdecimal() else WORDS[number.casefold()]) == index]
-        if index == len(scenes):
-            stops.extend(m[1] for text in texts if (m := SCOPED_ACTION_STOP.match(text)))
+        stops = scene_action_cuts(hand_cuts, index, len(scenes))
         if any(repeated_lift(scene, placement_actor(stop, scene)) for stop in stops):
             return f"Cảnh {index}. Vật đã nhấc khỏi chỗ cũ. Giữ một lần nhấc trước khi đặt xuống."
         for cue in HAND_STOPS:
