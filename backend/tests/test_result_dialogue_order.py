@@ -93,6 +93,32 @@ def trial_scene():
     return project
 
 
+@pytest.mark.parametrize("outcome", [
+    "Khóa trượt một đoạn, rồi lại kẹt.", "Khóa trượt một đoạn, rồi bị kẹt.",
+    "Khóa trượt, rồi lại mắc.", "Khóa trượt một đoạn, bị kẹt lại.",
+    "Khóa trượt một đoạn, rồi không trượt được nữa.", "Khóa trượt một đoạn, lại dừng.",
+])
+def test_punctuation_does_not_erase_the_failed_trial(outcome):
+    for separator in (",", ";", ""):
+        before = outcome.replace(",", separator)
+        assert not accepts(CLAIM, before=before, after="Bà Mai buông tay.")
+    proposal = trial_scene()
+    card = proposal.source_screenplay.source_outline.scenes[-1]
+    card.action = card.action.replace(TEST, outcome)
+    blocks, _, _ = deliver(proposal, [(3, "Bà Tâm", CLAIM)])
+    assert not spoken(blocks)
+    assert any(outcome in b.text for b in blocks)
+
+
+@pytest.mark.parametrize("outcome", [
+    "Khóa trượt qua chỗ kẹt, rồi Quân dừng tay.",
+    "Khóa trượt qua điểm mắc, rồi cánh cửa bị kẹt.",
+    "Khóa trượt qua chỗ vướng, rồi không ai lên tiếng.",
+])
+def test_an_unrelated_following_action_does_not_cancel_a_real_success(outcome):
+    assert accepts(CLAIM, before=outcome, after="Bà Mai buông tay.")
+
+
 def test_only_one_claim_at_the_correct_position_survives_the_writer():
     blocks, _, _ = deliver(trial_scene(), [(s, "Bà Tâm", CLAIM) for s in (2, 3)])
     assert spoken(blocks) == [("Bà Tâm", CLAIM)]

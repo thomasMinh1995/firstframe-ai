@@ -406,6 +406,8 @@ _TRIAL = re.compile(
     rf"(?:cái |chiếc )?(?P<prop>{_MOVING_PROP}) (?:đã |vừa |lại |vẫn |không |chưa )*"
     rf"(?P<verb>{_MOTION})\b"
 )
+_SETBACK = (rf"(?:(?:rồi )?(?:lại )?(?:bị )?(?:kẹt|mắc)|(?:rồi |lại )dừng"
+            rf"|(?:rồi )?(?:không|chưa) (?:{_MOTION}))")
 
 
 def _trials(beats, claim):
@@ -413,7 +415,7 @@ def _trials(beats, claim):
     split = rf"(?<=[.!?,;]) | (?:và|rồi) (?=(?:chiếc |cái )?(?:{_MOVING_PROP}) )"
     for beat in beats:
         # A comma before a setback still belongs to the trial it qualifies.
-        action = re.sub(r"[,;] (?=(?:nhưng|(?:rồi|lại) (?:kẹt|mắc|dừng))\b)", " ", normalized(beat["action"]))
+        action = re.sub(rf"[,;] (?=(?:nhưng|{_SETBACK})\b)", " ", normalized(beat["action"]))
         for clause in re.split(split, action):
             trial = _TRIAL.match(clause)
             if not trial or "?" in clause:
@@ -426,8 +428,8 @@ def _trials(beats, claim):
                     continue
             elif trial["verb"] != claim["verb"]:
                 continue
-            outcome = re.sub(r"\bqua (?:chỗ|đoạn|điểm) kẹt\b", "qua", clause)
-            yield prop, not re.search(r"\b(?:không|chưa|nhưng|thì|chăng|kẹt|lại mắc|rồi mắc|rồi dừng)\b", outcome)
+            outcome = re.sub(r"\bqua (?:chỗ|đoạn|điểm) (?:kẹt|mắc)\b", "qua", clause)
+            yield prop, not re.search(rf"\b(?:không|chưa|nhưng|thì|chăng|{_SETBACK})\b", outcome)
 
 
 def premature_result(words, beats, slot):
