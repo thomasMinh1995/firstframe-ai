@@ -81,6 +81,8 @@ def wrong_voice(text, voice, address):
         return True
     if re.search(r"\b(?:em|anh|tôi|mình tôi|tao|tớ|cháu)\b", words):
         return True
+    if re.fullmatch(r"(mẹ|ba|bố|cha|con) (?:giữ|đỡ|nhấc|nâng|bưng) (?:.* )?(?:giúp|cùng) \1(?: nhé)?[.!?]?", words):
+        return True
     if (who := SELF.search(words)) and who[1] != voice:
         return True
     call = re.search(r"(?:^|,\s*)(mẹ|ba|cha|bố|con)(?: ơi| ạ)?(?=[,!.?]|$)", words)
@@ -137,6 +139,9 @@ def agreement_words(words, offer, next_action, *, nod=False, address=None):
         if words.endswith("?"):
             return False
         if directs_lift(words, next_action, nod, address):
+            return True
+        if nod and address and re.fullmatch(
+                rf"{re.escape(address)} (?:nhấc|nâng|bưng) cùng (?:mẹ|ba|bố|cha|con) nhé[.!]?", words):
             return True
         confirms = REPLY.match(words) or re.search(
             r"\b(?:sẵn sàng|đồng ý|nhất trí|chờ|đợi|cùng (?:nhấc|nâng|bưng|giữ)|theo nhịp|cứ đếm|"

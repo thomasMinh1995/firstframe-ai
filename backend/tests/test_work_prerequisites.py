@@ -92,18 +92,17 @@ def test_threading_must_happen_before_the_stitch(prep):
     assert not problem(ORDER, text, 1)
 
 
-@pytest.mark.parametrize("prep", [
-    THREAD, f"{GOAL} {THREAD}", "Bà đưa sợi chỉ qua lỗ kim.", "Bà luồn chỉ qua kim.",
-    "Bà xỏ chỉ.", "Bà xỏ chỉ vào kim.", "Bà cầm kim rồi xỏ chỉ.",
-    "Bà kéo chỉ xuyên qua lỗ kim.",
+@pytest.mark.parametrize("text,ok", [
+    *((f"{prep} {STITCH}", True) for prep in (THREAD, f"{GOAL} {THREAD}", "Bà đưa sợi chỉ qua lỗ kim.",
+       "Bà luồn chỉ qua kim.", "Bà xỏ chỉ.", "Bà xỏ chỉ vào kim.", "Bà cầm kim rồi xỏ chỉ.", "Bà kéo chỉ xuyên qua lỗ kim.")),
+    (f"{STITCH} {THREAD}", False), ("Bà Thu xỏ chỉ và khâu cúc.", True),
+    *((f"{GOAL} {act}", False) for act in ("Bà Thu dùng kim khâu cúc.", "Bà Thu khâu lại chiếc cúc.",
+                                            "Bà Thu ngồi xuống, rồi khâu cúc lại.")),
+    *((f"{goal} {THREAD} {STITCH}", True) for goal in ("Bà Thu sắp khâu cúc.", "Bà Thu mang kim khâu cúc đến bên bàn.",
+                                                        "Bà Thu chuẩn bị khâu cúc.", "Bà Thu nói: “Để mẹ khâu cúc.”")),
 ])
-def test_completed_preparation_including_after_a_goal(prep):
-    assert not problem(ORDER, f"{prep} {STITCH} {DOWN}")
-
-
-def test_out_of_order_is_not_a_second_chance():
-    assert problem(ORDER, f"{STITCH} {THREAD} {DOWN}")
-    assert not problem(ORDER, f"Bà Thu xỏ chỉ và khâu cúc. {DOWN}")
+def test_an_actual_threading_must_precede_the_first_completed_stitch(text, ok):
+    assert (problem(ORDER, f"{text} {DOWN}") is None) is ok
 
 
 @pytest.mark.parametrize("rule", [
@@ -137,20 +136,6 @@ def test_explicitly_new_destination_breaks_existing_stock_before_the_cut(unit, m
 ])
 def test_no_new_destination_conflict_without_a_performed_transfer(line):
     assert not problem(LIMIT, line)
-
-@pytest.mark.parametrize("task", [
-    "Bà Thu dùng kim khâu cúc.", "Bà Thu khâu lại chiếc cúc.", "Bà Thu ngồi xuống, rồi khâu cúc lại.",
-])
-def test_a_tool_is_not_proof_of_a_completed_preparation(task):
-    assert problem(ORDER, f"{GOAL} {task} {DOWN}")
-
-
-@pytest.mark.parametrize("goal", [
-    "Bà Thu sắp khâu cúc.", "Bà Thu mang kim khâu cúc đến bên bàn.",
-    "Bà Thu chuẩn bị khâu cúc.", "Bà Thu nói: “Để mẹ khâu cúc.”",
-])
-def test_a_goal_is_not_a_completed_stitch(goal):
-    assert not problem(ORDER, f"{goal} {THREAD} {STITCH} {DOWN}")
 
 
 SIGNAL = "Bà Hồng giơ tay ra hiệu dừng"
@@ -278,7 +263,10 @@ def test_named_addressee_does_not_require_a_second_exchange():
                                        "Lan đếm đến ba.", LIFT, RELEASE]
 
 
-@pytest.mark.parametrize("parts", [(ASK, LIFT), (LIFT, ASK, REPLY), (ASK, LIFT, REPLY), (ASK, "Bà Tâm gật đầu.", LIFT)])
+@pytest.mark.parametrize("parts", [(ASK, LIFT), (LIFT, ASK, REPLY), (ASK, LIFT, REPLY), (ASK, "Bà Tâm gật đầu.", LIFT),
+    (ASK, "Bà Tâm nói con nhấc cùng mẹ nhé.", LIFT), (ASK, "Bà Tâm lắc đầu và nói con nhấc cùng mẹ nhé.", LIFT),
+    (ASK, "Bà Tâm gật đầu và nói con chưa nhấc cùng mẹ nhé.", LIFT),
+    (ASK, "Bà Tâm gật đầu và nói con nhấc cùng con nhé.", LIFT), (ASK, "Bà Tâm gật đầu và nói con nhấc cùng bố nhé.", LIFT)])
 def test_invalid_answer_or_order_stops_before_writer(parts):
     _, o = setup_scene(*parts)
     assert outline_cut_problem(o.source.context, o.scenes)
@@ -290,15 +278,22 @@ def test_named_request_needs_two_distinct_people_and_a_present_action(s):
 
 GRIP = "Lan nói với bà Tâm rằng mẹ giữ cạnh bên này với con."
 TOGETHER = "Bà Tâm đáp lại lời Lan rằng con nhấc cùng mẹ nhịp này nhé."
+NOD_LIFT = "Bà Tâm gật đầu và nói con nhấc cùng mẹ nhé."
 
-@pytest.mark.parametrize("parts", [(LIFT, GRIP, TOGETHER), (GRIP, LIFT, TOGETHER), (GRIP, TOGETHER, LIFT)])
+@pytest.mark.parametrize("reply", [TOGETHER, NOD_LIFT])
+@pytest.mark.parametrize("slot", range(3))
 @pytest.mark.parametrize("names", ["", "Lan", "Lan, Bà Tâm"])
-def test_agree_before_first_lift_with_both_roles_known(parts, names):
+def test_agree_before_first_lift_with_both_roles_known(reply, slot, names):
+    parts = [GRIP, reply]
+    parts.insert(slot, LIFT)
     p, o = setup_scene(*parts)
     o.scenes[-1].characters = names
-    if names == "Lan, Bà Tâm" and parts[-1] == LIFT:
+    if names == "Lan, Bà Tâm" and slot == 2:
         assert not outline_cut_problem(o.source.context, o.scenes)
-        assert spoken(deliver(p, [], [""] * 5)[0]) == [("Lan", "Mẹ giữ cạnh bên này với con."), ("Bà Tâm", "Con nhấc cùng mẹ nhịp này nhé.")]
+        blocks, _, request = deliver(p, [], [""] * 5)
+        assert "dialogue" not in request.response_model.model_fields
+        last = "Con nhấc cùng mẹ nhé." if reply == NOD_LIFT else "Con nhấc cùng mẹ nhịp này nhé."
+        assert spoken(blocks) == [("Lan", "Mẹ giữ cạnh bên này với con."), ("Bà Tâm", last)]
     else:
         assert "Cảnh 2" in (outline_cut_problem(o.source.context, o.scenes, target=2) or "")
 
