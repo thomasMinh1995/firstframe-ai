@@ -79,11 +79,12 @@ def shared(turn, *, work=SHARE, start=OPEN, rules=(SERVE,), end=STOP):
 
 
 @pytest.mark.parametrize("item", ["cốc", "ly", "bát"])
-def test_preparation_may_not_reintroduce_an_empty_container_after_filling_both(item):
+@pytest.mark.parametrize("turn", [TAKE, "Bà An chỉnh lại chiếc cốc trống.", "Bà An chỉnh vị trí cốc trống."])
+def test_preparation_may_not_reintroduce_an_empty_container_after_filling_both(item, turn):
     def swap(text):
         return text.replace("cốc", item)
 
-    assert shared(swap(TAKE), work=swap(SHARE), start=swap(OPEN),
+    assert shared(swap(turn), work=swap(SHARE), start=swap(OPEN),
                   rules=[swap(SERVE)], end=swap(STOP)) == swap(SHARE)
 
 
@@ -99,7 +100,8 @@ def test_preparation_may_not_reintroduce_an_empty_container_after_filling_both(i
     (TAKE.replace("cốc trống", "đĩa trống"), {}),
     (TAKE.replace("cốc trống", "cốc trống khác"), {}),
     ("Bà An cầm lấy cốc sữa của mình.", {}),
-    ("Bà An nhìn chiếc cốc trước đó còn trống.", {}),
+    ("Bà An nhìn chiếc cốc trước đó còn trống.", {}), ("Bà An định chỉnh lại cốc trống.", {}),
+    ("Bà An chỉnh lại cốc trống.", {"rules": [SERVE, "Bà An chỉnh lại cốc trống."]}),
 ])
 def test_only_discard_a_provably_stale_setup(line, change):
     assert shared(line, **change).endswith(line)

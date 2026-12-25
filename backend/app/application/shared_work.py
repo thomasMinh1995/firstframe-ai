@@ -101,7 +101,7 @@ def completed_setup(turn, base, opening, author):
             and _repeated_preparation(turn, lines[-2], opening, author)):
         return True
     # Once both existing vessels are filled, the original empty one is no longer available.
-    take = re.fullmatch(r"(\w+(?: \w+){0,2}?) (?:cầm(?: lấy)?|lấy) (?:một )?(?:chiếc )?(\w+) trống"
+    take = re.fullmatch(r"(\w+(?: \w+){0,2}?) (?:cầm(?: lấy)?|lấy|chỉnh(?: lại)?(?: vị trí)?) (?:một )?(?:chiếc )?(\w+) trống"
                         r"(?: (?:rồi|và) đặt nó xuống(?: sát)? cạnh \w+)?[.]?", turn)
     if not take or not _helper(take[1], base):
         return False

@@ -1,5 +1,3 @@
-## Giữ việc chuẩn bị ở trước thao tác chính trong Story Plan
-
 Refs #740
 Refs #725
 
