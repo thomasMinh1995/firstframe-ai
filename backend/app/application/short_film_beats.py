@@ -262,10 +262,13 @@ def _reported_lines(actions, cast):
             lines[index] = request
             continue
         speech = re.fullmatch(r"(.+?)\s+(?:(?:và|rồi) )?(?:cất tiếng )?(?:nói|hỏi|đáp|trả lời)\s*:\s*(.+)", action, re.I)
+        if speech and (LIFT_COUNT.fullmatch(speech[2]) or _count_reply(speech[2])):
+            if re.search(r"\b(?:định|muốn|sẽ|chưa|không|sắp|chuẩn bị|nhờ)\b", normalized(speech[1])):
+                continue
         words = None
         if not speech:
             cue = re.fullmatch(r"(.+?) (?:(?:và|rồi) )?(?:nói|đáp|bảo|trả lời), (.+)", action, re.I)
-            if cue and (LIFT_COUNT.fullmatch(cue[2]) or COUNT_REPLY.fullmatch(cue[2])):
+            if cue and (LIFT_COUNT.fullmatch(cue[2]) or _count_reply(cue[2])):
                 speech = cue
                 words = cue[2]
         if not speech:
@@ -306,33 +309,42 @@ COUNT_REPLY = re.compile(
     r"(?:mình|ta|cả hai) cùng (nhấc|nâng|bưng)(?: lên)?[.!]", re.I)
 
 
-SHORT_COUNT_REPLY = re.compile(r"(con|mẹ|ba|bố|cha) (?:cứ )?đếm đi[.!]", re.I)
+SHORT_COUNT_REPLY = re.compile(
+    r"(con|mẹ|ba|bố|cha) (?:cứ )?đếm đi(?: để (?:mẹ|ba|bố|cha|con) (nhấc|nâng|bưng) cùng)?[.!]", re.I)
 
 
-def _agreement_turns(reported, moves, at, cast, addresses):
+def _count_reply(text):
+    return COUNT_REPLY.fullmatch(text) or SHORT_COUNT_REPLY.fullmatch(text)
+
+
+def _agreement_turns(reported, moves, at, cast, addresses, *, one):
     """Keep the spoken count in the script, but outside the two-turn negotiation."""
-    replies = [(i, line, m) for i, (_, line) in reported.items() if (m := COUNT_REPLY.fullmatch(line.text))]
+    replies = [(i, line, m) for i, (_, line) in reported.items() if (m := _count_reply(line.text))]
     signals = [(i, line, m) for i, (_, line) in reported.items() if (m := LIFT_COUNT.fullmatch(line.text))]
     if not replies and not signals:
         return reported
-    if not replies:
-        replies = [(i, line, m) for i, (_, line) in reported.items() if (m := SHORT_COUNT_REPLY.fullmatch(line.text))]
     error = "Xác nhận cách phối hợp, để đúng người đếm một lần rồi hai người mới cùng nhấc."
     counts = [(i, m[1]) for i, move in enumerate(moves)
               if (m := re.fullmatch(r"(.+?) đếm (?:đến ba|một, hai, ba)[.!]", move, re.I))]
+    # In an open exchange "cứ đếm đi" alone may grant permission without fixing a cue.
+    if not one and not signals and not counts and all(not m[2] for _, _, m in replies):
+        return reported
     if len(replies) != 1 or len(signals) + len(counts) != 1:
         raise SceneSourceConflict(error)
     index, reply, promise = replies[0]
     if index + 2 != at or normalized(promise[1]) != addresses.get(reply.speaker):
         raise SceneSourceConflict(error)
+    expected = normalized(promise[2] or "")
+    if promise.re == SHORT_COUNT_REPLY and expected in {"nhấc", "nâng"}:
+        expected = r"(?:nhấc|nâng)"
     if signals:
         number, line, signal = signals[0]
         counter, verb = line.speaker, normalized(signal[1])
-        if promise.re == COUNT_REPLY and normalized(promise[2]) != verb:
+        if expected and not re.fullmatch(expected, verb):
             raise SceneSourceConflict(error)
     else:
         number, counter = counts[0]
-        verb = normalized(promise[2])
+        verb = expected or r"(?:nhấc|nâng|bưng)"
     other = next(name for name in cast if name != reply.speaker)
     if number != at - 1 or normalized(counter) != normalized(other):
         raise SceneSourceConflict(error)
@@ -355,7 +367,7 @@ def check_coordination(texts, position, scene):
     cutoff = agreement_before_moving(texts, position, moves, range(len(moves)))
     if not cutoff:
         if requires_agreement(texts, position) and any(
-                COUNT_REPLY.fullmatch(line.text) or LIFT_COUNT.fullmatch(line.text) for _, line in reported.values()):
+                _count_reply(line.text) or LIFT_COUNT.fullmatch(line.text) for _, line in reported.values()):
             raise SceneSourceConflict("Cần có động tác nhấc chung sau hiệu lệnh.")
         return
     at, = cutoff
@@ -368,7 +380,7 @@ def check_coordination(texts, position, scene):
     if len(cast) != 2:
         raise SceneSourceConflict("Cần ghi rõ hai người tham gia thỏa thuận.")
     voices, addresses = _family_roles(cast, texts, {}, {})
-    reported = _agreement_turns(reported, moves, at, cast, addresses)
+    reported = _agreement_turns(reported, moves, at, cast, addresses, one=one)
     pair = [item for i, item in reported.items() if i < at][-2:]
     if len(pair) != 2 or (one and len(reported) != 2):
         raise SceneSourceConflict("Cần lời đề nghị và xác nhận của hai người trước lúc chuyển vật.")

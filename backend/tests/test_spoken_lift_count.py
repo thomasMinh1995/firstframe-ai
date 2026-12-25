@@ -53,6 +53,9 @@ def test_exchange_signal_action_and_cut_in_that_order(cue, gesture, verb):
     (OFFER, ACCEPT, COUNT.replace("nhấc", "bưng"), MOVE),
     (OFFER, ACCEPT, COUNT.replace("hai, ba", "ba, hai"), MOVE),
     (OFFER, ACCEPT, COUNT.replace("nói", "định nói"), MOVE),
+    (OFFER, ACCEPT, "Lan định nói: " + SIGNAL, MOVE),
+    (OFFER, ACCEPT, "Lan chưa nói: " + SIGNAL, MOVE),
+    (OFFER, "Bà Tâm chưa đáp: " + REPLY, COUNT, MOVE),
     (OFFER, ACCEPT, COUNT, MOVE.replace("nhấc", "bưng")),
     (OFFER, ACCEPT, COUNT, MOVE, COUNT),
     (OFFER, ACCEPT, COUNT, "Lan nói: Mẹ ơi.", MOVE),
@@ -141,3 +144,14 @@ def test_short_confirmation_can_also_be_followed_by_the_spoken_count():
     blocks, _, _ = deliver(proposal, [], [""] * 6)
     assert spoken(blocks)[-2:] == [("Bà Tâm", "Con cứ đếm đi."), ("Lan", SIGNAL)]
     assert [b.text for b in blocks][-2:] == [MOVE, CUT]
+
+
+@pytest.mark.parametrize("answer", ["Con cứ đếm đi.", "Con đếm đi để mẹ nâng cùng."])
+@pytest.mark.parametrize("actions", [
+    [], [MOVE], ["Bà Tâm đếm đến ba.", MOVE], [MOVE, "Lan đếm đến ba."],
+    ["Lan đếm đến ba.", "Lan đếm đến ba.", MOVE], ["Lan đếm đến ba.", "Lan nhấc khung đan."],
+])
+def test_short_reply_still_needs_the_other_person_to_count_once_before_lifting(answer, actions):
+    _, outline = setup_scene(OFFER, "Bà Tâm gật đầu và đáp: " + answer, *actions, limit=RULE)
+    assert outline_cut_problem(outline.source.context, outline.scenes, target=2)
+    assert not outline_cut_problem(outline.source.context, outline.scenes, target=1)
