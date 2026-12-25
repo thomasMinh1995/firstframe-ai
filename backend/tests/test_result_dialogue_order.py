@@ -61,6 +61,22 @@ def test_intent_nouns_failed_trials_and_other_objects_cannot_prove_success(befor
     assert not accepts(CLAIM, before=before)
 
 
+@pytest.mark.parametrize("after", [TEST, "Bà Mai buông tay."])
+@pytest.mark.parametrize("before", [
+    "Khóa vẫn không trượt được.", "Khóa trượt một đoạn, rồi kẹt.",
+    "Khóa trượt, nhưng lại mắc.", TEST + " Khóa chưa trượt được.",
+])
+def test_a_failure_still_contradicts_a_success_claim_without_another_trial(before, after):
+    assert not accepts(CLAIM, before=before, after=after)
+
+
+def test_last_matching_trial_and_unrelated_objects():
+    release = "Bà Mai buông tay."
+    assert accepts(CLAIM, before="Khóa trượt qua chỗ kẹt.", after=release)
+    assert accepts(CLAIM, before="Khóa không trượt được. " + TEST, after=release)
+    assert accepts("Khóa trượt được rồi.", before="Cánh cửa chưa trượt được.", after=release)
+
+
 def test_an_earlier_success_allows_a_comment_even_if_they_then_try_again():
     assert accepts(CLAIM, before=TEST)
     assert accepts(CLAIM, before="Khóa đã trượt nhẹ rồi. Quân quay lại.", after=TEST)

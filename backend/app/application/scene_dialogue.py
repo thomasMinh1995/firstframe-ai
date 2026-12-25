@@ -412,7 +412,9 @@ def _trials(beats, claim):
     named = (claim["prop"] or "").replace("khóa kéo", "khóa")
     split = rf"(?<=[.!?,;]) | (?:và|rồi) (?=(?:chiếc |cái )?(?:{_MOVING_PROP}) )"
     for beat in beats:
-        for clause in re.split(split, normalized(beat["action"])):
+        # A comma before a setback still belongs to the trial it qualifies.
+        action = re.sub(r"[,;] (?=(?:nhưng|(?:rồi|lại) (?:kẹt|mắc|dừng))\b)", " ", normalized(beat["action"]))
+        for clause in re.split(split, action):
             trial = _TRIAL.match(clause)
             if not trial or "?" in clause:
                 continue
@@ -424,7 +426,8 @@ def _trials(beats, claim):
                     continue
             elif trial["verb"] != claim["verb"]:
                 continue
-            yield prop, not re.search(r"\b(?:không|chưa|nhưng|thì|chăng|kẹt|lại mắc|rồi mắc|rồi dừng)\b", clause)
+            outcome = re.sub(r"\bqua (?:chỗ|đoạn|điểm) kẹt\b", "qua", clause)
+            yield prop, not re.search(r"\b(?:không|chưa|nhưng|thì|chăng|kẹt|lại mắc|rồi mắc|rồi dừng)\b", outcome)
 
 
 def premature_result(words, beats, slot):
@@ -434,10 +437,11 @@ def premature_result(words, beats, slot):
     # Look across preparatory beats. A demonstrated result may be mentioned
     # before the same test is repeated, but an earlier failed attempt cannot.
     trial = next(_trials(beats[slot:], claim), None)
-    if not trial:
-        return False
-    previous = dict(_trials(beats[:slot], claim))
-    return not previous.get(trial[0], False)
+    previous = list(_trials(beats[:slot], claim))
+    if trial:
+        return not dict(previous).get(trial[0], False)
+    # A final failed attempt still contradicts success. Leave unrelated lines alone.
+    return bool(previous) and not previous[-1][1]
 
 
 def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False, prior=(), previous_actions=()):
