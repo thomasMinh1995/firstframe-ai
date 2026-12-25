@@ -51,6 +51,8 @@ CUT_NOTE = re.compile(r"^(?:cắt\b|câu thoại cuối\b|điểm dừng\b|[^.!?
 ONLY_DIALOGUE = re.compile(r"\b(?:không (?:thêm )?(?:có )?(?:lời )?thoại ngoài|chỉ (?:có )?(?:một|1) câu|chỉ (?:có )?(?:câu|lời thoại) cuối)\b")
 SPOKEN_COORDINATION = re.compile(r"^[^.!?]{1,65} thống nhất bằng lời (?:cách|thời điểm|khi nào) [^.!?]+[.!?]$", re.I)
 FAMILY_CALL = re.compile(r"\bgọi [^.!?;,]{1,50}? là [“\"']?(ba|bố|cha|mẹ)\b")
+FAMILY_REPLY = re.compile(
+    r"(?:được(?: chứ| rồi)?|ừ|vâng|dạ|nhất trí),? (?P<address>bố|ba|cha|mẹ|con)(?: ạ)?[.!?]", re.I)
 PERMISSION = re.compile(r"^(?:khẽ )?(?:cất (?:lời|tiếng) )?(?:đề nghị|nhờ|xin(?: phép)?) (ba|bố|cha|mẹ) cho (?:phép )?(?:con )?(.+)\.$", re.I)
 WORK_PHRASE = re.compile(r"\b(?:xỏ|luồn|khâu|gỡ|chà|ghì|giữ|đặt|bấm|mở|đóng|dời|kéo|nhấc|bật|tắt) \w+")
 CONTRIBUTION = re.compile(r"^(giữ|ghì|đỡ|nhấc|kéo|đẩy|cầm)\s+(.+)$", re.I)
@@ -262,7 +264,8 @@ def _reported_lines(actions, cast):
             lines[index] = request
             continue
         speech = re.fullmatch(r"(.+?)\s+(?:(?:và|rồi) )?(?:cất tiếng )?(?:nói|hỏi|đáp|trả lời)\s*:\s*(.+)", action, re.I)
-        if speech and (LIFT_COUNT.fullmatch(speech[2]) or _count_reply(speech[2])):
+        if speech and (LIFT_COUNT.fullmatch(speech[2]) or _count_reply(speech[2])
+                       or FAMILY_REPLY.fullmatch(speech[2])):
             if re.search(r"\b(?:định|muốn|sẽ|chưa|không|sắp|chuẩn bị|nhờ)\b", normalized(speech[1])):
                 continue
             # Waiting to speak is not a cue. Waiting, then speaking is.
@@ -289,8 +292,8 @@ def _reported_lines(actions, cast):
                 r"(.+?)\s+(?:(?:và|rồi) )?(?:nói|bảo|đáp|trả lời),? ("
                 r"(?:(?:bố|ba|cha|mẹ|con) (?:giữ|đỡ|nhấc|nâng|bưng) [^,:;.!?]+ giúp (?:con|bố|ba|cha|mẹ)|"
                 r"(?:bố|ba|cha|mẹ|con) [^,:;.!?]+ "
-                r"(?:đi để (?:bố|ba|cha|mẹ|con) (?:nhấc|nâng|bưng) cùng|nhé|đi|nào|nhé (?:con|bố|ba|cha|mẹ) (?:nhấc|nâng|bưng) cùng)|"
-                r"(?:được(?: rồi)?|ừ|vâng|dạ|nhất trí),? (?:bố|ba|cha|mẹ|con)(?: ạ)?)[.!?])", action, re.I)
+                r"(?:đi để (?:bố|ba|cha|mẹ|con) (?:nhấc|nâng|bưng) cùng|nhé|đi|nào|nhé (?:con|bố|ba|cha|mẹ) (?:nhấc|nâng|bưng) cùng)"
+                rf")[.!?]|{FAMILY_REPLY.pattern})", action, re.I)
             if not speech or re.search(r"\b(?:định|muốn|sẽ|chưa|không|sắp|chuẩn bị|nhờ)\b", normalized(speech[1])):
                 continue
             # Permission has its own stricter speaker/listener check above.
@@ -301,9 +304,13 @@ def _reported_lines(actions, cast):
             words = speech[2][0].upper() + speech[2][1:]
         lead = speech[1].rstrip(",")
         speaker = _leading_actor(lead, cast)
-        if words and ("," in action or " giúp " in normalized(words)) and speaker and normalized(lead) != normalized(speaker):
+        reply = words and FAMILY_REPLY.fullmatch(words)
+        if (words and (reply or "," in action or " giúp " in normalized(words))
+                and speaker and normalized(lead) != normalized(speaker)):
             other = next((n for n in cast if n != speaker), None)
-            if not (other and _faces(lead, speaker, other)) and not re.fullmatch(
+            # Validate the gaze before a nod, retaining the whole gesture for the script.
+            facing = re.sub(r" (?:và|rồi) (?:khẽ )?gật đầu$", "", lead, flags=re.I) if reply else lead
+            if not (other and _faces(facing, speaker, other)) and not re.fullmatch(
                     rf"{re.escape(speaker)} (?:khẽ )?gật đầu", lead, re.I):
                 continue
         ambiguous = any(normalized(lead).endswith(" " + normalized(other)) and
@@ -404,7 +411,10 @@ def check_coordination(texts, position, scene):
                                    nod=nod, address=addresses.get(second.speaker))):
         raise SceneSourceConflict("Cần lời đề nghị và xác nhận của hai người trước lúc chuyển vật.")
     for _, line in reported.values():
-        if wrong_voice(line.text, voices.get(line.speaker), addresses.get(line.speaker)):
+        address = addresses.get(line.speaker)
+        reply = FAMILY_REPLY.fullmatch(line.text)
+        if (wrong_voice(line.text, voices.get(line.speaker), address)
+                or (reply and address and normalized(reply["address"]) != address)):
             raise SceneSourceConflict("Lời thoại trong dàn cảnh trái cách xưng hô đã chốt.")
 
 

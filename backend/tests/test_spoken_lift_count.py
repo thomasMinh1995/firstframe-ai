@@ -13,6 +13,47 @@ REPLY = "Được chứ, con đếm đi rồi mình cùng nhấc lên."
 ACCEPT = "Bà Tâm nhìn Lan và đáp, " + REPLY
 SIGNAL = "Một, hai, ba, nhấc!"
 COUNT = "Lan nói, " + SIGNAL
+ASK = "Lan nhìn bà Tâm rồi nói, Mẹ nhấc cùng con nhé."
+
+
+@pytest.mark.parametrize("cue", [", ", ": ", " "])
+@pytest.mark.parametrize("gesture,answer", [
+    ("gật đầu", "Được chứ con."),
+    ("nhìn Lan và gật đầu", "Được chứ con."),
+    ("nhìn sang Lan rồi khẽ gật đầu", "Được rồi con."),
+])
+def test_look_and_nod_keep_the_short_reply_once_before_lifting(cue, gesture, answer):
+    reply = f"Bà Tâm {gesture} trả lời{cue}{answer}"
+    proposal, outline = setup_scene(ASK, reply, MOVE, limit=RULE)
+    assert not outline_cut_problem(outline.source.context, outline.scenes)
+    blocks, _, request = deliver(proposal, [], [""] * 5)
+    assert "dialogue" not in request.response_model.model_fields
+    assert spoken(blocks) == [("Lan", "Mẹ nhấc cùng con nhé."), ("Bà Tâm", answer)]
+    assert [b.text for b in blocks] == [
+        LEAD, "Lan nhìn bà Tâm.", "Mẹ nhấc cùng con nhé.", f"Bà Tâm {gesture}.", answer, MOVE, CUT,
+    ]
+
+
+@pytest.mark.parametrize("cue", [", ", ": ", " "])
+@pytest.mark.parametrize("lead", [
+    "Bà Tâm nhìn Nga và gật đầu", "Bà Tâm nhìn Lan và lắc đầu",
+    "Bà Tâm nhìn Lan và định", "Bà Tâm chưa", "Lan nhìn bà Tâm và gật đầu",
+])
+def test_a_pending_misdirected_or_contradictory_reply_cannot_confirm(cue, lead):
+    _, outline = setup_scene(ASK, f"{lead} trả lời{cue}Được chứ con.", MOVE, limit=RULE)
+    assert outline_cut_problem(outline.source.context, outline.scenes, target=2)
+
+
+@pytest.mark.parametrize("parts", [
+    ("Bà Tâm nhìn Lan và gật đầu.", MOVE),
+    ("Bà Tâm nhìn Lan và gật đầu trả lời, Được chứ mẹ.", MOVE),
+    ("Bà Tâm nhìn Lan và gật đầu trả lời, Được chứ con?", MOVE),
+    (MOVE, "Bà Tâm nhìn Lan và gật đầu trả lời, Được chứ con."),
+    ("Bà Tâm nhìn Lan và gật đầu trả lời, Được chứ con.", MOVE, "Dừng khi bà Tâm buông tay."),
+])
+def test_a_short_exchange_still_needs_spoken_assent_before_motion_and_a_clean_cut(parts):
+    _, outline = setup_scene(ASK, *parts, limit=RULE)
+    assert outline_cut_problem(outline.source.context, outline.scenes, target=2)
 
 
 @pytest.mark.parametrize("cue", [", ", ": "])
