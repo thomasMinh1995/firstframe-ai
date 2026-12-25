@@ -298,9 +298,9 @@ def test_agree_before_first_lift_with_both_roles_known(reply, slot, names):
         assert "Cảnh 2" in (outline_cut_problem(o.source.context, o.scenes, target=2) or "")
 
 @pytest.mark.parametrize("cue", ["Bà Mai ra dấu dừng bằng tay.", "Bà Mai giơ tay lên làm hiệu dừng."])
-def test_preserve_the_signal_to_stop_without_silencing_other_turns(cue):
+@pytest.mark.parametrize("stop", ["Quân bấm dừng theo dấu tay của bà.", "Quân bấm dừng theo đúng dấu tay của bà."])
+def test_preserve_the_signal_to_stop_without_silencing_other_turns(cue, stop):
     turn = dict(speaker="Bà Mai", text="Để mẹ xem nào.")
-    stop = "Quân bấm dừng theo dấu tay của bà."
     assert not in_sequence(turn, 1, [], dialogue_source(cue, stop), ())
     assert in_sequence(turn, 1, [], dialogue_source(cue, "Quân nhìn mẹ."), ())
     assert in_sequence(turn, 1, [], dialogue_source("Bà Mai gật đầu.", stop), ())

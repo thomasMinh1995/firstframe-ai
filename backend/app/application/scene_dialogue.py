@@ -420,7 +420,7 @@ def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False, p
         return False
     beats = source["approved_beats"]
     if (slot and re.search(r"\b(?:ra (?:dấu|hiệu)|làm (?:dấu )?hiệu) dừng\b", normalized(beats[slot - 1]["action"]))
-            and re.search(r"\bdừng\b.*\btheo dấu tay\b", normalized(beats[slot]["action"]))):
+            and re.search(r"\bdừng\b.*\btheo (?:đúng )?dấu tay\b", normalized(beats[slot]["action"]))):
         return False
     if grip := CONFIRM_GRIP.fullmatch(REPLY.sub("", words).lstrip(",.!… ")):
         return current_grip(grip, slot, source, speaker)
