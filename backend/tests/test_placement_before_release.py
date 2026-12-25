@@ -39,6 +39,7 @@ def test_a_stable_end_state_needs_a_placement_after_the_joint_lift(pair):
     ctx = source("Hai người chuyển kệ.", "Dừng khi " + cut)
     lift = f"{pair} nhấc bổng kệ lên"
     for end in [".", ". Họ đặt đáy túi xuống.", ". Họ đỡ đáy kệ.", " rồi đặt túi xuống.", " rồi định đặt xuống.",
+                ". Họ hạ kệ một chút.", ". Họ hạ kệ xuống nửa chừng.", " rồi hạ xuống một chút.",
                 ". Họ hạ đáy kệ một chút.", ". Họ đặt đáy kệ khác xuống.", ". Họ nhấc túi lên rồi đặt xuống."]:
         assert outline_cut_problem(ctx, [scene(f"{lift}{end} {cut}")])
     for end in [". Họ đặt kệ xuống.", ". Họ đặt đáy kệ xuống sàn.", ". Họ đặt đáy kệ gỗ xuống.", " rồi đặt xuống nền phòng.", " rồi mang vào đặt xuống nền phòng."]:
@@ -231,9 +232,12 @@ CUT_LID = "Lan đặt nắp hộp cạnh giỏ."
     ("Lan cầm quai túi và nhấc nó lên khỏi bàn.", True), ("Lan không nhấc nắp hộp khỏi bàn.", True),
     ("Lan nhìn quai nắp hộp.", True), ("Lan nhấc nắp hộp khác lên khỏi bàn.", True),
 ])
-def test_one_object_cannot_leave_the_same_surface_twice(later, ok):
-    row = scene(f"{LID} Lan nhìn vào hộp. {later} {CUT_LID}", "Lan")
-    ctx = source("Lan nhấc nắp hộp, nhìn vào hộp.", f"Cảnh một chỉ có Lan và dừng khi {CUT_LID}", "Cảnh hai Lan ngồi.")
+@pytest.mark.parametrize("cut", [
+    CUT_LID, "Lan đặt nắp hộp xuống cạnh giỏ.", "Lan đặt nắp hộp xuống sát cạnh giỏ.",
+])
+def test_one_object_cannot_leave_the_same_surface_twice(later, ok, cut):
+    row = scene(f"{LID} Lan nhìn vào hộp. {later} {cut}", "Lan")
+    ctx = source("Lan nhấc nắp hộp, nhìn vào hộp.", f"Cảnh một chỉ có Lan và dừng khi {cut}", "Cảnh hai Lan ngồi.")
     scenes = [row, scene("Lan ngồi.", "Lan")]
     assert (outline_cut_problem(ctx, scenes, target=1) is None) is ok
     assert not outline_cut_problem(ctx, scenes, target=2)

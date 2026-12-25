@@ -737,7 +737,8 @@ def repeated_lift(scene, stop):
     if len(names) != 1:
         return False
     actor = normalized(names[0])
-    mark = re.match(rf"{re.escape(actor)} (?:đặt|hạ) {OBJECT}([\w ]+?) (?:bên )?cạnh\b", normalized(stop))
+    mark = re.match(rf"{re.escape(actor)} (?:đặt|hạ) {OBJECT}([\w ]+?) "
+                    r"(?:xuống )?(?:(?:bên|sát) )?cạnh\b", normalized(stop))
     if not mark:
         return False
     prop = rf"{OBJECT}{re.escape(mark[1])}(?: nhựa| gỗ| kim loại)?"
@@ -786,12 +787,15 @@ def missing_placement(scene, stop, texts):
         prop = OBJECT + re.escape(shared[1])
         lift = rf"(?:nhấc|nâng) (?:bổng )?{prop}"
         lifts = list(events(scene.action, lift))
-        placed = rf"(?:(?:đặt|hạ) {prop}(?! khác\b)|đặt đáy {prop}(?! khác\b)(?: \w+)? xuống)"
+        # Lowering only part of the way leaves the object in the air, even with an implied object.
+        complete = r"(?! (?:xuống )?(?:một (?:chút|ít|đoạn|phần)|nửa (?:chừng|đường))\b)"
+        placed = rf"(?:(?:đặt|hạ) {prop}(?! khác\b)|đặt đáy {prop}(?! khác\b)(?: \w+)? xuống){complete}"
         if not lifts or any(at > lifts[-1] for at in events(scene.action, placed)):
             return False
         # A dropped object name refers to the final lift only within the same movement.
         path = r"(?: lên|(?: \w+)? qua(?: (?!(?:và|rồi|để|nhưng)\b)\w+){1,6})?"
-        return lifts[-1] not in events(scene.action, lift + path + r" (?:rồi|và) (?:mang (?:vào|ra) )?(?:đặt|hạ) xuống")
+        implied = r" (?:rồi|và) (?:mang (?:vào|ra) )?(?:đặt|hạ) xuống"
+        return lifts[-1] not in events(scene.action, lift + path + implied + complete)
     release = re.fullmatch(rf"{ACTOR} (?:thả|buông) tay khỏi {OBJECT}([\w ]+?) (?:đã|vừa) đặt "
                            r"trước (?:mặt )?([\w ]+)", normalized(stop))
     if not release:
