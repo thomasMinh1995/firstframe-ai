@@ -30,6 +30,10 @@ RECEIVE = ("nhận", "đón lấy", "đón nhận", "đỡ lấy", "tiếp lấy
 WAITING = [f"Lan đưa máy nghe nhạc {to} bà Hà đang ngồi chờ sẵn." for to in ("cho", "về phía")]
 TAP = "Bà Hà chạm ngón tay vào màn hình máy nghe nhạc để phát lại."
 HAND = "Bàn tay của bà chạm vào màn hình và tự chọn nghe bản nhạc."
+EXTEND = "Lan nhấc máy nghe nhạc lên và đưa hai tay cầm máy nghe nhạc hướng về phía bà Hà."
+CRADLE = "Bà Hà nhận máy nghe nhạc và đỡ lấy thân máy bằng cả hai bàn tay."
+FINISHED = "Ông Hải đánh đàn xong."
+POINT = "Ông Hải đưa tay chỉ vào màn hình."
 
 
 def playback(action, first="Lan ngồi.", cast="Lan, Bà Hà", **kwargs):
@@ -40,6 +44,7 @@ class TestPlayback:
     @pytest.mark.parametrize("press", [
         "Ngón cái của bà Hà chủ động nhấn vào biểu tượng phát lại.", "Ngón tay run run của bà Hà chạm nút phát.",
         HAND, HAND.replace("của bà", "chai sần của bà"), HAND.replace("của bà", "nhăn nheo của bà Hà"),
+        "Bà Hà cúi đầu nhìn xuống màn hình và chạm ngón tay cái vào nút phát lại trên màn hình.",
         TAP, PRESS, BY_TOUCH, "Bà chạm ngón tay trỏ lên nút nghe.", "Bà Hà tự nhấn nút phát.", "Bà Hà nhấn chọn mục phát lại.",
         "Bà Hà tự chọn nghe bản nhạc bằng cách chạm ngón tay vào nút phát lại.",
         "Bà Hà bấm nút phát trên máy nghe nhạc.", "Ngón tay của bà Hà chạm nút phát trên màn hình thiết bị.",
@@ -47,7 +52,7 @@ class TestPlayback:
         "Ngón tay bà Hà chạm vào màn hình máy nghe nhạc để phát lại.",
     ])
     @pytest.mark.parametrize("give", [
-        GIVE, "Lan cầm máy nghe nhạc lên và đưa máy nghe nhạc cho mẹ.", f"{REACH} {ACCEPT}", f"{HANDS} {RECEIPT}", f"{OFFER_DEVICE} {RECEIPT}",
+        GIVE, f"{EXTEND} {CRADLE}", f"{EXTEND} {TAKEN}", f"{GIVE} {CRADLE}", "Lan cầm máy nghe nhạc lên và đưa máy nghe nhạc cho mẹ.", f"{REACH} {ACCEPT}", f"{HANDS} {RECEIPT}", f"{OFFER_DEVICE} {RECEIPT}",
         "Lan cầm chiếc máy nghe nhạc từ trên bàn lên và đưa cho bà Hà.",
         *[f"{offer} {take}" for offer in (GIVE, HANDOFF, REACH, *WAITING) for take in (
             TAKEN, "Bà Hà cầm máy nghe nhạc từ tay Lan sang và đặt lên lòng bàn tay.",
@@ -63,6 +68,12 @@ class TestPlayback:
         assert not playback(f"{give} {press}")
 
     @pytest.mark.parametrize("action", [
+        *[f"{EXTEND} {receive} {PRESS}" for receive in ("", CRADLE.replace("Hà", "Tú"), CRADLE.replace("máy nghe nhạc", "loa"),
+            CRADLE.replace("thân máy", "thân máy khác"), CRADLE.replace("đỡ lấy", "đổi lấy"), CRADLE.replace("nhận", "sắp nhận"))],
+        *[f"{lead} {CRADLE} {PRESS}" for lead in (EXTEND.replace("Hà", "Tú"), EXTEND.replace("Lan", "Hà"),
+            EXTEND.replace("cầm máy nghe nhạc", "cầm loa"), EXTEND.replace("nhấc", "sắp nhấc"))],
+        f"{EXTEND} {CRADLE} Bà Hà cúi đầu nhưng Lan chạm ngón tay vào nút phát.",
+        f"{EXTEND} {PRESS} {CRADLE}", f"{EXTEND} {CRADLE} {PRESS} {PRESS}", f"{EXTEND} {CRADLE} Lan nhấn nút nghe.",
         f"{HANDS} {PRESS}", f"{HANDS} {RECEIPT} Ngón tay run run của Lan chạm nút phát.",
         f"{HANDS.replace('bà Hà', 'bà Mai')} {RECEIPT} {PRESS}", f"{HANDS} {RECEIPT} {PRESS} {PRESS}",
         *[f"{GIVE} Ngón tay {subject}." for subject in (
@@ -210,6 +221,8 @@ class TestRecording:
         *[(f"Ông Hải giơ tay ra hiệu {cue}.", False) for cue in ("bắt nhịp", "chưa dừng", "cho Lan chưa dừng")],
         ("Ông Hải đưa tay làm dấu hiệu bắt nhịp.", False), ("Ông Hải giơ bàn tay, Lan ra hiệu dừng.", False),
         *[(f"Ông Hải {cue}.", True) for cue in ("giơ tay ra hiệu cho Lan bấm dừng", "ra dấu tay dừng", "dứt tiếng đàn và ra dấu tay ra hiệu dừng")],
+        ("Ông Hải đưa tay chỉ vào màn hình để ra hiệu đã xong.", True), (POINT, False),
+        ("Ông Hải đưa tay chỉ vào màn hình để ra hiệu chưa xong.", False),
         ("Ông Hải ra dấu tay.", False), ("Ông Hải ra dấu tay chờ Lan ra hiệu dừng.", False), ("Lan ra dấu tay ra hiệu dừng.", False),
     ])
     @pytest.mark.parametrize("sound,rule", [(SOUND, "đánh đàn"), ("Ông Hải mở miệng cất tiếng hát.", "hát")])
@@ -229,3 +242,18 @@ class TestRecording:
         middle = parts(develop_project(client, project))["Middle"]
         assert cue not in middle and middle.count("bấm dừng") == 1
         assert middle.index("đánh đàn") < middle.index("ra hiệu dừng") < middle.index("bấm dừng")
+
+
+    @pytest.mark.parametrize("text,ok", [
+        (f"{FINISHED} {POINT}", True), (f"{FINISHED} Ông Hải giơ tay ra hiệu dừng.", True),
+        (POINT, False), (FINISHED, False), (f"{FINISHED} Lan đưa tay chỉ vào màn hình.", False),
+        (f"{FINISHED} {POINT.replace('màn hình', 'màn hình để bắt đầu')}", False),
+        (f"{FINISHED} {FINISHED} {POINT}", False), (f"{FINISHED} {SOUND} {POINT}", False),
+        (f"{SOUND} Ông Hải giơ tay ra hiệu dừng.", False), (f"Ông Hải đánh đàn lần nữa. {POINT}", False),
+        (f"Ông Hải định đánh đàn xong. {POINT}", False), (f"{POINT} {FINISHED}", False),
+    ])
+    def test_completed_phrase_does_not_authorize_another_performance(self, text, ok):
+        cut = "Lan bấm dừng theo dấu tay của ông."
+        ctx = source("Lan tập đàn.", RULE + " Ông đánh đàn một lần. Cảnh kết khi " + cut)
+        row = scene(f"{NOD} {BEGIN} {SOUND} {text} {cut}")
+        assert (outline_cut_problem(ctx, [scene(QUESTION), row], target=2) is None) is ok

@@ -131,11 +131,15 @@ def recording_problem(scene, actor, body, start, finding):
         return finding("Phải bắt đầu thu trước khi phát ra âm thanh.", position=acts[0][0])
     text = normalized(sentences(scene.action)[acts[0][0]])[acts[0][1]:]
     multiple = re.search(r"\b(?:(?:[2-9]|[1-9]\d+|hai|ba|bốn|nhiều) lần|lần nữa|lặp lại)\b", text)
-    if len(acts) != 1 or multiple:
+    # A contiguous completion of the same act is not a second performance.
+    lines = sentences(normalized(scene.action))
+    finished = (len(acts) == 2 and acts[1][0] == acts[0][0] + 1 and not re.search(r"\bxong\b", text)
+                and re.fullmatch(rf"{re.escape(actor)} {pattern} xong[.]", lines[acts[1][0]]))
+    if (len(acts) != 1 and not finished) or multiple:
         return finding("Lặp phần trình bày trong cùng lượt thu.", position=acts[-1][0])
     if "theo dấu tay" in body:
         signal = r"(?:ra (?:dấu|hiệu)|làm (?:dấu )?hiệu)"
-        stop = r"(?:cho (?:(?!(?:chưa|không|đừng|khoan)\b)\w+ ){1,3})?(?:bấm )?(?:dừng|ngừng|kết thúc)"
+        stop = r"(?:(?:cho (?:(?!(?:chưa|không|đừng|khoan)\b)\w+ ){1,3})?(?:bấm )?(?:dừng|ngừng|kết thúc)|đã xong)"
         hand = r"(?:(?:(?:một|hai) )?(?:bàn )?|dấu )tay\b(?: còn lại)?"
         # Keep the signal in the same clause as the gesture, with the same subject.
         boundary = r"và|rồi|nhưng|còn|đợi|chờ|bảo|nhờ|định|muốn|sẽ|sắp|không|chưa"
@@ -143,7 +147,15 @@ def recording_problem(scene, actor, body, start, finding):
                    rf"(?:(?!\b(?:{boundary})\b)[^.!?;,])*?(?:, (?:để )?)?{signal} {stop}|"
                    rf"{signal} (?:{stop} bằng tay|bằng tay {stop})|ra dấu tay (?:ra hiệu )?{stop})")
         signals = performed_by(scene, actor, gesture)
-        if not signals or signals[0] <= acts[0]:
+        if finished and not signals:
+            # Only an immediate response explicitly tied to this hand signal can disambiguate a point.
+            tail = lines[acts[-1][0] + 1:]
+            point = rf"{re.escape(actor)} đưa tay chỉ(?: nhẹ)? vào màn hình(?: điện thoại| máy)?[.]"
+            who = rf"(?:{re.escape(actor)}|{re.escape(actor.split()[0])})"
+            reply = re.search(rf"cảnh kết khi ([\w ]{{1,36}}? bấm dừng theo dấu tay của {who}\b[^.!?]*)", body)
+            if reply and len(tail) == 2 and re.fullmatch(point, tail[0]) and tail[1].rstrip(".") == reply[1]:
+                return None
+        if not signals or signals[0] <= acts[-1]:
             return finding(f"Thể hiện dấu tay của {actor} sau âm thanh, trước khi dừng.")
     return None
 
@@ -596,8 +608,9 @@ def listening_problem(match, scenes, index, finding, target, transitions, requir
     owner = rf"(?: (?:run run|gầy(?: guộc)?|chai sạn|chai sần|nhăn nheo))? của (?:{re.escape(actor)}|{title})"
     hands = rf"ra phía trước và trao nó vào (?:đôi|hai) (?:bàn )?tay{owner}"
     waiting = rf"(?:cho|về phía) {recipient} đang (?:ngồi|đứng)(?: (?:chờ|đợi))?(?: sẵn)?"
-    reach = (rf"(?:{picked}(?:(?:rồi|và) )?đưa|(?:đưa|giơ) {item}) "
-             rf"(?:về phía (?:{recipient}|trước)|{hands}|{waiting})(?=[.]|$)")
+    held = rf"{picked}(?:rồi|và) đưa (?:cả )?hai tay (?:cầm|đỡ) {item} (?:hướng )?về phía {recipient}"
+    reach = (rf"(?:{held}|(?:{picked}(?:(?:rồi|và) )?đưa|(?:đưa|giơ) {item}) "
+             rf"(?:về phía (?:{recipient}|trước)|{hands}|{waiting}))(?=[.]|$)")
     offered = performed_by(scene, giver, reach)
     # “Cầm” by itself describes possession. “Cầm ... từ tay” also claims a handoff.
     take = (r"(?:đưa tay (?:ra )?)?(?:(?:đón )?nhận(?: lấy)?|(?:cầm|đón|đỡ|tiếp) lấy|"
@@ -606,6 +619,7 @@ def listening_problem(match, scenes, index, finding, target, transitions, requir
     received = rf"(?:{item}|{OBJECT}thiết bị)" if re.match(devices, device) else item
     receipt = (rf"{take}{received}(?: (?:vừa được trao )?từ tay (?:con(?: gái| trai)?|{re.escape(giver)})(?: sang)?)?"
                rf"(?=[.]|$| (?:với|bằng) (?:đôi|(?:cả )?hai) (?:bàn )?tay\b"
+               rf"| và (?:đỡ|giữ)(?: lấy)? thân máy bằng (?:cả )?hai (?:bàn )?tay(?: chai sần| nhăn nheo)?(?=[.]|$)"
                rf"| và (?:(?:cầm|giữ) (?:thiết bị|{item}) trong (?:lòng )?(?:bàn )?|đặt (?:xuống|lên) lòng bàn )"
                rf"tay(?:{owner}| (?:trái|phải|chai sần|chai sạn|nhăn nheo|gầy))?(?=[.]|$))")
     given = transfers + offered
