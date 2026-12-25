@@ -40,6 +40,7 @@ def test_a_stable_end_state_needs_a_placement_after_the_joint_lift(pair):
     lift = f"{pair} nhấc bổng kệ lên"
     for end in [".", ". Họ đặt đáy túi xuống.", ". Họ đỡ đáy kệ.", " rồi đặt túi xuống.", " rồi định đặt xuống.",
                 ". Họ hạ kệ một chút.", ". Họ hạ kệ xuống nửa chừng.", " rồi hạ xuống một chút.",
+                ". Họ hạ kệ xuống được một chút.", ". Họ hạ kệ được nửa đường.", " rồi hạ xuống được một đoạn.",
                 ". Họ hạ đáy kệ một chút.", ". Họ đặt đáy kệ khác xuống.", ". Họ nhấc túi lên rồi đặt xuống."]:
         assert outline_cut_problem(ctx, [scene(f"{lift}{end} {cut}")])
     for end in [". Họ đặt kệ xuống.", ". Họ đặt đáy kệ xuống sàn.", ". Họ đặt đáy kệ gỗ xuống.", " rồi đặt xuống nền phòng.", " rồi mang vào đặt xuống nền phòng."]:

@@ -788,7 +788,7 @@ def missing_placement(scene, stop, texts):
         lift = rf"(?:nhấc|nâng) (?:bổng )?{prop}"
         lifts = list(events(scene.action, lift))
         # Lowering only part of the way leaves the object in the air, even with an implied object.
-        complete = r"(?! (?:xuống )?(?:một (?:chút|ít|đoạn|phần)|nửa (?:chừng|đường))\b)"
+        complete = r"(?! (?:xuống )?(?:được )?(?:một (?:chút|ít|đoạn|phần)|nửa (?:chừng|đường))\b)"
         placed = rf"(?:(?:đặt|hạ) {prop}(?! khác\b)|đặt đáy {prop}(?! khác\b)(?: \w+)? xuống){complete}"
         if not lifts or any(at > lifts[-1] for at in events(scene.action, placed)):
             return False
