@@ -35,10 +35,38 @@ APPROVED_CUT = re.compile(r"\b(?:cắt|dừng|kết thúc) (?:đúng |ngay )?(?:
 HAND_STOPS = (re.compile(r"\b(?:(?:dừng|ngừng) (?:tay|lại)|khựng tay lại)\b", re.I),
               re.compile(r"\b(?:(?:thả|buông|rời) (?:nhẹ )?tay|bàn tay (?:của )?(?:\w+ ){1,3}(?:thả|buông|rời))\b", re.I))
 
+SLIDER_SUBJECT = re.compile(
+    r"(?:^|[,;] *|\b(?:và|rồi) )(?:(?:chiếc|cái) )?"
+    r"(?:con trượt|thanh trượt|đầu khóa|khóa kéo)(?: (?:của )?khóa(?: kéo)?)?"
+    r"(?: (?:bỗng|chợt|đột ngột|bất chợt))?$"
+)
+
+
+def hand_events(actions, stop):
+    """Match a spoken-language release only for the locked actor and held object."""
+    release = re.fullmatch(r"(.+?) (?:buông|thả) tay khỏi ((?:chiếc|cái) \w+)", normalized(stop).rstrip("."))
+    if not release:
+        return actions
+    actor, item = map(re.escape, release.groups())
+    if detail := re.search(rf"\b{item} (áo|quần)\b", normalized(" ".join(actions[:-1]))):
+        item += rf"(?: {detail[1]})?"
+    relax = r"(?:thả lỏng (?:các )?ngón tay (?:và|rồi) )?"
+    cue = re.compile(rf"{actor} (?:{relax}buông hẳn {item} ra|buông ngón tay ra khỏi {item})[.!]?")
+    return [stop if cue.fullmatch(normalized(line)) else line for line in actions]
+
+
+def hand_stop_match(cue, action):
+    # Keep offsets in the supplied string. A jam and a hand stop can share a sentence.
+    for match in cue.finditer(action):
+        pause = normalized(match[0]) in {"dừng lại", "ngừng lại"}
+        if not pause or not SLIDER_SUBJECT.search(normalized(action[:match.start()])):
+            return match
+
+
 def performed_hand_stop(cue, action):
     # Use a single representation for both the match offsets and the negation prefix.
     action = normalized(action)
-    match = cue.search(action)
+    match = hand_stop_match(cue, action)
     if not match:
         return False
     prefix = action[:match.start()]
@@ -115,10 +143,13 @@ class ShortFilmBeats:
         seen = {dialogue_key("", line) for line in self.reserved_lines}
         seen.update(dialogue_key(line.speaker, line.text) for _, line in self.reported.values())
         seen.update(dialogue_key(line.speaker, line.text) for line in self.authored_speech.values())
+        said = set(_spoken_reports(self.actions, self.cast))
         for line in getattr(output, "dialogue", ()):
             text = spoken_text(line.speaker, line.text).strip()
             text = spoken_offer(text, line.speaker, source, line.after_action)
             key = dialogue_key(line.speaker, text)
+            if _utterance(key) in said:
+                continue
             turn = {"speaker": line.speaker, "text": text}
             slot = observation_slot(turn, line.after_action, source, output.dialogue)
             if slot is None or (dialogue and slot < max(dialogue)):
@@ -255,10 +286,59 @@ def direct_permission(action, cast):
     return prefix, WrittenDialogue(kind="dialogue", speaker=speaker, text=words[0].upper() + words[1:])
 
 
+def _utterance(words):
+    # Preserve negation and the whole object. Only a closing politeness particle may differ.
+    return re.sub(r" (?:nhé|nha|ạ)$", "", words)
+
+
+def _spoken_reports(actions, cast):
+    # Some reports must remain in prose. They still reserve the words the actor has spoken.
+    listener = "|".join(re.escape(normalized(name)) for name in cast)
+    cue = rf"(?:nói|nhắc|hỏi|bảo|đáp(?: lại(?: lời (?:{listener}))?)?|trả lời)"
+    for action in actions:
+        line = normalized(action)
+        m = re.fullmatch(rf"(.+?) {cue}(?: với (?:{listener}))? rằng (.+)", line)
+        if (m and _leading_actor(m[1], cast)
+                and not re.search(r"\b(?:chưa|không|định|muốn|sắp|sẽ|chuẩn bị|chờ|đợi|nhờ)\b", m[1])):
+            yield _utterance(dialogue_key("", m[2]))
+
+
+def _family_exchange(action, cast):
+    """Recover a direct request or reply, not a third-person report introduced by 'rằng'."""
+    if len(cast) != 2:
+        return None
+    action = " ".join(unicodedata.normalize("NFC", action).split())
+    speech = re.fullmatch(
+        r"(.+?) (?:(?:và|rồi) )?(?:khẽ )?(?:nói|hỏi|đáp(?: lại)?|trả lời) rằng (.+[.!?])", action, re.I)
+    if not speech or not (speaker := _leading_actor(speech[1], cast)):
+        return None
+    lead, words = speech.groups()
+    listener = next((person for person in cast if person != speaker), None)
+    if not listener:
+        return None
+    prefix = ""
+    if normalized(lead) != normalized(speaker):
+        look = r"(?:(?:ngẩng đầu |ngước |ngẩng mặt )?nhìn(?: lên| sang)?|quay sang)"
+        if not re.fullmatch(
+                rf"{re.escape(speaker)} (?:{look} {re.escape(listener)}|(?:khẽ )?gật đầu)", lead, re.I):
+            return None
+        prefix = lead + "."
+    # Restrict to a vocative followed by a present coordination request or confirmation.
+    offer = (r"(?:mẹ|ba|bố|cha|con) (?:(?:giúp|phụ) (?:con|mẹ|ba|bố|cha) )?"
+             r"(?:nhấc|nâng|bưng|giữ|đỡ) [^,:;.!?]+ (?:nhé|đi|nào)[.!?]")
+    reply = (r"(?:được(?: chứ| rồi)?|ừ|vâng|dạ),? (?:con|mẹ|ba|bố|cha)"
+             r"(?:,? để (?:mẹ|ba|bố|cha|con) (?:cùng )?(?:nhấc|nâng|bưng|giữ|đỡ) bên (?:này|kia))?[.!]")
+    if not re.fullmatch(reply, words, re.I):
+        if not re.fullmatch(offer, words, re.I) or re.search(
+                r"\b(?:đã|vừa|đang|sẽ|sắp|định|rồi|chưa|không|nhưng|sau đó)\b", normalized(words)):
+            return None
+    return prefix, WrittenDialogue(kind="dialogue", speaker=speaker, text=words[0].upper() + words[1:])
+
+
 def _reported_lines(actions, cast):
     lines = {}
     for index, action in enumerate(actions[:-1]):
-        if request := direct_permission(action, cast):
+        if request := direct_permission(action, cast) or _family_exchange(action, cast):
             lines[index] = request
             continue
         speech = re.fullmatch(r"(.+?)\s+(?:(?:và|rồi) )?(?:cất tiếng )?(?:nói|hỏi|đáp|trả lời)\s*:\s*(.+)", action, re.I)
@@ -555,8 +635,9 @@ def plan_short_film_scene(proposal, source, target, position, *, verified_cut=Fa
     closing_line = next(iter(quotes), None) if final else None
     actions, closing = (_split_closing(source.action, closing_line, cast, texts)
                         if closing_line else (sentences(source.action), None))
-    stop = next((cue for cue in HAND_STOPS if cue.search(next(iter(stops), ""))), None)
-    if stop and [i for i, action in enumerate(actions) if performed_hand_stop(stop, action)] != [len(actions) - 1]:
+    cut = next(iter(stops), "")
+    stop = next((cue for cue in HAND_STOPS if hand_stop_match(cue, cut)), None)
+    if stop and [i for i, action in enumerate(hand_events(actions, cut)) if performed_hand_stop(stop, action)] != [len(actions) - 1]:
         raise SceneSourceConflict("Hãy đặt hành động dừng tay đã chốt ở đúng cuối diễn tiến cảnh.")
     if not actions or any('“' in action or '"' in action or any(quote in action for quote in quotes) for action in actions):
         raise SceneSourceConflict("Hãy tách hành động của cảnh và giữ câu kết ở đúng cảnh đã chốt.")

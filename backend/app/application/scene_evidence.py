@@ -387,6 +387,16 @@ def movement(verb, noun):
 OBSTRUCTION = r"(?:chắn|chặn|che|vướng|cản|phủ|đổ bóng)"
 
 
+def motion_steps(lines):
+    if lines:
+        pair = re.split(r" (?:rồi|sau đó) ", normalized(lines[-1]), maxsplit=1)
+        if len(pair) == 2 and (cut := STOP.match("kết khi " + pair[1])):
+            actor, noun = cut.groups()
+            if next(events(pair[0], movement("dịch", noun), actor), None):
+                return [*lines[:-1], pair[0] + ".", pair[1]]
+    return lines
+
+
 def initial_movement(scene, lines, actor, noun):
     move = movement("dịch", noun)
     # Opening a page is not a move. Count the immediate displacement of the same
@@ -403,14 +413,17 @@ def initial_movement(scene, lines, actor, noun):
                    and sum(person.split()[0] == title for person in cast if person) == 1)
     for i, line in enumerate(lines):
         subject = actor
+        text = normalized(line)
         if (abbreviated and i and normalized(lines[i - 1]).startswith(actor + " ")
-                and normalized(line).startswith(title + " ")):
+                and not text.startswith(actor + " ") and text.startswith(title + " ")):
             subject = title
-        found = next(events(line, move, actor), None)
-        if not found and subject != actor:
-            found = next(events(line, move, subject), None)
+        found = next(events(line, move, subject), None)
         if found:
             return i, found[1]
+        # "nó" refers to the object just lifted, with no change of subject or intervening action.
+        lifted = rf"{re.escape(subject)} {ADVERB}(?:nhấc|nâng) {OBJECT}{re.escape(noun)}(?: lên)? "
+        if match := re.match(rf"{lifted}(?:và|rồi) {ADVERB}({MOVE}) nó\b", text):
+            return i, match.start(1)
 
 
 def wrong_origin(rule, line, position):
@@ -823,8 +836,9 @@ def dependency_problem(scenes, requirements, target=None, transitions=None, *, i
                         return issue
             if target in (None, number) and (stop := STOP.search(rule)):
                 actor, noun = stop.groups()
-                setup = " ".join(lines[:-1])
-                moved = initial_movement(scene, lines[:-1], actor, noun)
+                before = motion_steps(lines)[:-1]
+                setup = " ".join(before)
+                moved = initial_movement(scene, before, actor, noun)
                 if moved is None:
                     return finding(f"Thiếu chuyển động của {noun} trước khi dừng.")
                 if any(attempted_movement(s, stop) for s in requirements[str(number)]):
