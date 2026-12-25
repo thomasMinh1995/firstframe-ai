@@ -69,9 +69,9 @@ def _same_work(description, work, base):
 def _placed(line):
     match = PLACEMENT.search(line)
     if match and not line[match.end():].strip(" ."):
-        description = normalized(match[1]).removesuffix(" nằm ngay ngắn").removesuffix(" ngay ngắn")
+        description = re.sub(r" (?:phẳng phiu|(?:nằm )?ngay ngắn)$", "", normalized(match[1]))
         prop = OBJECT_CLASSIFIER.sub("", description).removesuffix(" đã sửa")
-        return prop, normalized(match[2]).removeprefix("mặt ")
+        return prop, normalized(match[2]).removeprefix("trên ").removeprefix("mặt ")
 
 
 def _material_response(turn, opening, work, last):
@@ -213,20 +213,20 @@ def _only_helper(name, work):
 
 
 def _partner_grip(turn, work, last, opening, author, earlier):
-    """The partner in 'cùng mẹ' is not the object held, nor a new action after placement."""
-    pair = re.fullmatch(rf"(.+) cùng ({_PARENT})", turn.rstrip("."), re.I)
+    """A partner or a side qualifies the grip on the same piece of work."""
+    pair = re.fullmatch(rf"(.+) (cùng ({_PARENT})|đối diện|bên kia)", turn.rstrip("."), re.I)
     if not pair or not (grip := GRIP.fullmatch(pair[1])):
         return None
     name = grip["name"]
     role = re.match(rf"^({_PARENT}) {re.escape(name)} là (?:bà|ông) \w+ ", work, re.I)
     part = normalized(grip["part"])
-    if (not role or not _same_parent(pair[2], role[1]) or not _recipient(name, opening)
+    if (not role or (pair[3] and not _same_parent(pair[3], role[1])) or not _recipient(name, opening)
             or not contains(opening, part) or len(_introduced(opening, part.split()[-1])) != 1
             or re.search(r"\b(?:để|nhìn|xem|bảo|nhờ|hướng dẫn|dạy|chờ)\b", work, re.I)
             or not _single_stitch(grip, work, last, author, earlier)
-            or _contact_forbidden(grip, author, qualifier=f"cùng {normalized(pair[2])}")):
+            or _contact_forbidden(grip, author, qualifier=normalized(pair[2]))):
         return ""
-    return pair[1]
+    return pair[1] if pair[3] else turn.rstrip(".")
 
 
 def _named_grip(turn, work, last, opening, author):
@@ -301,9 +301,7 @@ def concurrent_response(lines, turn, opening, author):
         return None
     work, last = lines[-2:]
     if (hold := _partner_grip(turn, work, last, opening, author, lines[:-2])) is not None:
-        if not hold:
-            return ""
-        return " ".join([*lines[:-2], work.rstrip(".") + " trong lúc " + hold + ".", last])
+        return " ".join([*lines[:-2], work.rstrip(".") + " trong lúc " + hold + ".", last]) if hold else ""
     if (grip := _continued_grip(turn, work, last, author, lines[:-2])) is not None:
         if (not grip or not _recipient(grip["name"], opening)
                 or not contains(opening, normalized(grip["part"])) or not contains(opening, "cúc")):
@@ -392,6 +390,8 @@ def carry_support(scene, middle, ending, author, *, previous=None):
     if (contact := _stitch_contact(action, work, lines[-1])) is not None:
         action = contact
     grip = GRIP.fullmatch(action) or _continued_grip(action, work, lines[-1], author, lines[:-2])
+    if not grip and previous and _partner_grip(action, work, lines[-1], previous.action, author, lines[:-2]):
+        grip = GRIP.match(action)
     qualified = grip is None and previous is not None
     if qualified:
         grip = _named_grip(action, work, lines[-1], previous.action, author)
@@ -450,7 +450,8 @@ def carry_support(scene, middle, ending, author, *, previous=None):
         beats.pop(i - 1)
         i -= 1
         placements = placements[1:]
-    with_thread = (rf"{subject} (?:cầm|nhấc) (?:chiếc )?{garment}(?: sơ mi)? lên rồi dùng kim chỉ "
+    with_thread = (rf"{subject} (?:cầm|nhấc) (?:chiếc )?{garment}(?: sơ mi)? lên "
+                   rf"(?:rồi dùng kim chỉ|và đưa mũi kim xuyên qua lớp vải để) "
                    rf"khâu (?:lại )?(?:chiếc )?cúc(?: {garment})?(?: đang lỏng)?\.")
     at_grip = rf"{subject} khâu (?:lại )?(?:chiếc )?cúc(?: {garment})?(?: lại)? vào {part}\."
     if not act.fullmatch(beats[i]) and not re.fullmatch(f"{with_thread}|{at_grip}", beats[i], re.I):

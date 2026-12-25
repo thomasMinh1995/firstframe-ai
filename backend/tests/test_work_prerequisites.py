@@ -28,10 +28,11 @@ LIMIT = "Cảnh hai, Lan chia nước bằng hai ca có sẵn."
 
 
 @pytest.mark.parametrize("hold", [HELP, "Nam đỡ vạt áo", "Nam cầm mép áo"])
-def test_partner_belongs_to_the_one_visible_task(hold):
+@pytest.mark.parametrize("side", ["", " đối diện", " bên kia"])
+def test_partner_belongs_to_the_one_visible_task(hold, side):
     beginning = OPENING.replace("vạt áo", "mép áo") if "mép" in hold else OPENING
-    result = assembled(f"{hold} cùng mẹ.", BUTTON, beginning)
-    assert result == SHARED.replace(HELP, hold)
+    result = assembled(hold + (side or " cùng mẹ") + ".", BUTTON, beginning)
+    assert result == SHARED.replace(HELP, hold + side)
 
 @pytest.mark.parametrize("turn,task,first,extra", [
     *((TOGETHER_WITH_MOM, BUTTON, OPENING, [ban]) for ban in (
@@ -40,6 +41,9 @@ def test_partner_belongs_to_the_one_visible_task(hold):
         ("xỏ chỉ và", "nhìn Minh"), ("xỏ chỉ và", "để Minh"), ("Bà đặt", "Ông đặt"), ("Bà đặt", "Bà Mai đặt"),
         ("áo", "váy"), ("khâu cúc", "chưa khâu cúc"), ("xỏ chỉ", "khâu cúc lần đầu"))),
     (f"{HELP} cùng ba.", BUTTON, OPENING, []),
+    (HELP + " đối diện.", BUTTON, OPENING, ["Cấm Nam giữ vạt áo đối diện."]),
+    (HELP + " bên kia.", BUTTON, OPENING.replace("Nam", "Minh"), []),
+    (HELP + " đối diện.", BUTTON, OPENING.replace("xếp áo", "xếp hai chiếc áo"), []),
     (TOGETHER_WITH_MOM, BUTTON, OPENING.replace("Nam", "Minh"), []),
     (TOGETHER_WITH_MOM, BUTTON, OPENING.replace("xếp áo", "xếp hai chiếc áo"), []),
 ])
@@ -52,16 +56,19 @@ def test_no_reordering_another_event_or_an_unresolved_partner(suffix):
     assert " trong lúc " not in assembled(HELP + suffix, BUTTON, OPENING)
 
 
-@pytest.mark.parametrize("work", [STITCH, "Bà Thu khâu chiếc cúc áo lại vào vạt áo.", "Bà khâu cúc vào vạt áo."])
-def test_seat_is_not_help_and_grip_belongs_at_the_matching_stitch(work):
-    result = stage(CHAIR, THREAD, work, DOWN, source=assembled(TOGETHER_WITH_MOM, BUTTON, OPENING), first=OPENING)
-    assert result == f"{CHAIR} {THREAD} {work[:-1]} trong lúc {HELP}. {DOWN} {END}"
+@pytest.mark.parametrize("work", [STITCH, "Bà Thu khâu chiếc cúc áo lại vào vạt áo.", "Bà khâu cúc vào vạt áo.",
+    "Bà cầm chiếc áo sơ mi lên và đưa mũi kim xuyên qua lớp vải để khâu lại chiếc cúc."])
+@pytest.mark.parametrize("side", ["", " đối diện"])
+def test_seat_is_not_help_and_grip_belongs_at_the_matching_stitch(work, side):
+    source = assembled(HELP + (side or " cùng mẹ") + ".", BUTTON, OPENING)
+    result = stage(CHAIR, THREAD, work, DOWN, source=source, first=OPENING)
+    assert result == f"{CHAIR} {THREAD} {work[:-1]} trong lúc {HELP}{side}. {DOWN} {END}"
 
 
 @pytest.mark.parametrize("other", [
     "Nam đã đỡ áo.", "Cậu quan sát bàn tay mẹ.", "Nam lùi lại.", "Bà Thu bảo Nam giữ áo.",
     "Bà Thu ngồi cạnh Nam rồi Nam ôm áo.", "Bà Thu ngồi cạnh Nam và giữ tay Nam.",
-    "Bà Thu khâu cúc.", "Bà Thu đặt áo xuống ghế.",
+    "Bà Thu khâu cúc.", "Bà Thu đặt áo xuống ghế.", "Nam giữ vạt áo bên kia.",
 ])
 def test_no_rewrite_of_existing_participation_or_ambiguous_task(other):
     text = f"{CHAIR} {other} {THREAD} {STITCH} {DOWN}"
@@ -183,6 +190,8 @@ def test_another_performer_and_another_operator():
     f"{SIGNAL}, Linh bấm dừng theo dấu tay của ông.", f"{SIGNAL}, {RESPONSE} Linh chào.",
     f"{SIGNAL}, Linh bấm dừng hai lần.", f"{RESPONSE} {SIGNAL}.",
     f"Bà Hồng không giơ tay ra hiệu dừng, {RESPONSE}", f"Linh nói: “{SIGNAL}, {RESPONSE}”",
+    *(f"{SIGNAL}, Linh bấm dừng {suffix}." for suffix in ("rồi đi theo dấu tay của bà", "lần nữa theo dấu tay của bà",
+        "hai lần theo dấu tay của bà", "quay theo dấu tay của bà rồi đi")),
 ])
 def test_unconfirmed_or_overrunning_stop_still_needs_review(turn):
     assert PENDING in performance(turn)
@@ -201,29 +210,17 @@ BRIGHT = "Cảnh hai, Lan chuyển đèn khỏi kệ rồi đẩy hộp về ph�
 MOVE = "Lan chuyển đèn khỏi kệ. Lan đẩy hộp về phía "
 
 
-@pytest.mark.parametrize("where", ["khung cửa sổ có ánh sáng", "cửa sổ có nắng", "góc phòng được chiếu sáng"])
-def test_visible_destination_is_part_of_the_movement(where):
-    assert not problem(BRIGHT, MOVE + where + ".", 2)
-
-
-@pytest.mark.parametrize("where", [
-    "khung cửa sổ", "khung cửa sổ không có ánh sáng", "góc phòng tối rồi nhìn về phía sáng",
-    "cửa sổ để có ánh sáng", "cửa sổ khuất nắng", "kệ tối. Lan đi về phía cửa sổ có nắng",
+@pytest.mark.parametrize("where,lit", [
+    ("khung cửa sổ có ánh sáng", True), ("cửa sổ có nắng", True), ("góc phòng được chiếu sáng", True),
+    ("khung cửa sổ", False), ("khung cửa sổ không có ánh sáng", False), ("góc phòng tối rồi nhìn về phía sáng", False),
+    ("cửa sổ để có ánh sáng", False), ("cửa sổ khuất nắng", False), ("kệ tối. Lan đi về phía cửa sổ có nắng", False),
 ])
-def test_the_destination_itself_must_be_lit(where):
-    assert problem(BRIGHT, MOVE + where + ".", 2)
+def test_the_destination_itself_must_be_lit(where, lit):
+    assert (problem(BRIGHT, MOVE + where + ".", 2) is None) is lit
 
 
 def test_light_cannot_substitute_for_another_direction():
     assert problem(BRIGHT.replace("phía sáng", "phía trái"), MOVE + "cửa sổ có nắng.", 2)
-
-
-@pytest.mark.parametrize("reply", [
-    "Linh bấm dừng rồi đi theo dấu tay của bà.", "Linh bấm dừng lần nữa theo dấu tay của bà.",
-    "Linh bấm dừng hai lần theo dấu tay của bà.", "Linh bấm dừng quay theo dấu tay của bà rồi đi.",
-])
-def test_extra_events_cannot_be_swallowed_by_the_button(reply):
-    assert PENDING in performance(f"{SIGNAL}, {reply}")
 
 
 def test_a_signal_already_in_the_source_is_not_repeated():
@@ -238,8 +235,9 @@ GAZE = "Bà Thu nhìn Nam."
 
 @pytest.mark.parametrize("look", ["", GAZE, "Bà Thu nhìn sang Nam."])
 @pytest.mark.parametrize("work", [BUTTONHOLE, "Bà Thu khâu cúc áo."])
-def test_looking_at_someone_is_not_their_contribution(look, work):
-    text = " ".join(filter(None, (THREAD, work, DOWN, look)))
+@pytest.mark.parametrize("down", [DOWN, "Bà đặt chiếc áo đã sửa phẳng phiu lên trên mặt bàn."])
+def test_looking_at_someone_is_not_their_contribution(look, work, down):
+    text = " ".join(filter(None, (THREAD, work, down, look)))
     result = stage(text, source=SHIRT, first=OPENING)
     joint = f"{work[:-1]} trong lúc Nam giữ chặt vạt áo sơ mi."
     assert result == f"{text.replace(work, joint)} {END}"
