@@ -32,7 +32,6 @@ RECEIVE = ("nhận", "đón lấy", "đón nhận", "đỡ lấy", "tiếp lấy
 WAITING = "Lan đưa máy nghe nhạc cho bà Hà đang ngồi chờ sẵn."
 TAP = "Bà Hà chạm ngón tay vào màn hình máy nghe nhạc để phát lại."
 HAND = "Bàn tay của bà chạm vào màn hình và tự chọn nghe bản nhạc."
-OFFER = "Lan nhìn bà Tâm và nói, Mẹ nhấc cùng con nhé."
 
 
 def playback(action, first="Lan ngồi.", cast="Lan, Bà Hà", **kwargs):
@@ -102,9 +101,8 @@ def test_evidence_cannot_be_borrowed_from_a_different_person_or_object(action):
 
 
 def test_a_count_does_not_switch_the_listener_to_the_father():
-    cast = "Lan, Bà Hà, Ba"
-    assert not playback(f"{GIVE} Bà Hà xếp ba tấm ảnh rồi bấm nút phát.", cast=cast)
-    assert playback(f"{GIVE} Bà Hà xếp ảnh rồi Ba ngồi xuống và bấm nút phát.", cast=cast)
+    assert not playback(f"{GIVE} Bà Hà xếp ba tấm ảnh rồi bấm nút phát.", cast="Lan, Bà Hà, Ba")
+    assert playback(f"{GIVE} Bà Hà xếp ảnh rồi Ba ngồi xuống và bấm nút phát.", cast="Lan, Bà Hà, Ba")
 
 
 @pytest.mark.parametrize("tap", [HAND, TAP, "Bà bấm nút phát.", "Bà Hà chạm ngón tay vào nút nghe."])
@@ -139,9 +137,10 @@ def test_listener_identity_from_the_author_with_or_without_proposed_cast(who, ok
     (OPEN + " Lan nhìn ông Hải và mở lời nhờ ông cho thu tiếng đàn.", False),
     ("Lan nhìn ông Hải và nhờ ông cho thu tiếng đàn. Ông Hải gật đầu. " + OPEN, False),
     *[(f"{QUESTION} Lan {act}.", True) for act in ("cầm chiếc máy trên tay phải và khởi động ứng dụng thu âm",
-        "mở sẵn trình ghi âm", "khởi chạy phần mềm thu âm", "bật trình ghi âm")],
-    *[(f"{QUESTION} {act}.", False) for act in ("Lan khởi động máy", "Lan khởi động ứng dụng vẽ", "Lan bật máy",
-        "Ông Hải khởi động ứng dụng thu âm", "Lan định mở sẵn trình ghi âm")],
+        "mở sẵn trình ghi âm", "khởi chạy phần mềm thu âm", "bật trình ghi âm",
+        "chạm vào ứng dụng thu âm", "mở màn hình và chạm vào ứng dụng ghi âm")],
+    *[(f"{QUESTION} Lan {act}.", False) for act in ("khởi động máy", "khởi động ứng dụng vẽ", "bật máy", "định mở sẵn trình ghi âm",
+        "định chạm vào ứng dụng thu âm", "chỉ nhìn ứng dụng thu âm", "chạm vào ứng dụng vẽ")], (f"{QUESTION} Ông Hải khởi động ứng dụng thu âm.", False),
     (f"Lan khởi động ứng dụng thu âm. {QUESTION} {OPEN}", False), (f"{OPEN} {QUESTION}", False),
     (f"Lan chạm vào biểu tượng ứng dụng thu âm để mở ứng dụng. {QUESTION}", False),
     *[(f"{lead}{QUESTION} {OPEN}", True) for lead in ("", "Lan chưa mở ứng dụng thu âm. ", "Lan mở cửa. ")],
@@ -194,7 +193,8 @@ def test_retry_preserves_the_performance_and_playback_after_a_bad_opening(projec
     *[(f"Ông Hải giơ tay {link} Lan ra hiệu dừng.", False) for link in ("còn", "nhưng", "chờ", "và")],
     *[(f"Ông Hải giơ tay ra hiệu {cue}.", False) for cue in ("bắt nhịp", "chưa dừng", "cho Lan chưa dừng")],
     ("Ông Hải đưa tay làm dấu hiệu bắt nhịp.", False), ("Ông Hải giơ bàn tay, Lan ra hiệu dừng.", False),
-    ("Ông Hải giơ tay ra hiệu cho Lan bấm dừng.", True),
+    *[(f"Ông Hải {cue}.", True) for cue in ("giơ tay ra hiệu cho Lan bấm dừng", "ra dấu tay dừng", "dứt tiếng đàn và ra dấu tay ra hiệu dừng")],
+    ("Ông Hải ra dấu tay.", False), ("Ông Hải ra dấu tay chờ Lan ra hiệu dừng.", False), ("Lan ra dấu tay ra hiệu dừng.", False),
 ])
 @pytest.mark.parametrize("sound,rule", [(SOUND, "đánh đàn"), ("Ông Hải mở miệng cất tiếng hát.", "hát")])
 def test_the_gesture_has_to_signal_the_stop(signal, ok, sound, rule):
@@ -221,7 +221,7 @@ def test_a_generated_turn_cannot_change_the_authors_signal_at_the_plan_stage(pro
 def test_an_exchange_embedded_in_actions_is_delivered_once_in_order(answer, look):
     count = ["Lan đếm đến ba."] if "đếm" in answer else []
     reply = "Bà Tâm gật đầu và đáp" + (" " + answer.lower() if count else ", " + answer)
-    p, outline = setup_scene(OFFER.replace("nhìn", look), reply, *count, MOVE)
+    p, outline = setup_scene(f"Lan {look} bà Tâm và nói, Mẹ nhấc cùng con nhé.", reply, *count, MOVE)
     assert not outline_cut_problem(outline.source.context, outline.scenes)
     lines = [(1, "Lan", "Mẹ nhấc cùng con nhé."), (1, "Bà Tâm", answer)]
     blocks, _, request = deliver(p, [] if count else lines, [""] * (5 + len(count)))

@@ -92,7 +92,7 @@ def preparation_problem(scene, idea, ask, rules, request, finding):
     if not any(re.search(rf"\b{re.escape(setup[1])} đã mở {app}\b", normalized(r)) for r in rules):
         return
     open_app = (rf"(?:(?:mở|bật|khởi động|khởi chạy) (?:sẵn )?{app}|"
-                rf"(?:chạm|nhấn|bấm) (?:vào |lên )?biểu tượng (?:của )?{app})")
+                rf"(?:chạm|nhấn|bấm) (?:(?:vào |lên )?biểu tượng (?:của )?|vào ){app})")
     opened = next(iter(performed_by(scene, ask[1], open_app)), None)
     if not request or not opened or opened <= request:
         return finding(f"Để {ask[1]} nhờ {ask[2]} trước, rồi mở ứng dụng ghi âm trước khi đặt thiết bị.",
@@ -137,7 +137,7 @@ def recording_problem(scene, actor, body, start, finding):
         boundary = r"và|rồi|nhưng|còn|đợi|chờ|bảo|nhờ|định|muốn|sẽ|sắp|không|chưa"
         gesture = (rf"(?:(?:giơ|nâng|đưa|nhấc|vẫy) {hand}"
                    rf"(?:(?!\b(?:{boundary})\b)[^.!?;,])*?(?:, (?:để )?)?{signal} {stop}|"
-                   rf"{signal} (?:{stop} bằng tay|bằng tay {stop}))")
+                   rf"{signal} (?:{stop} bằng tay|bằng tay {stop})|ra dấu tay (?:ra hiệu )?{stop})")
         signals = performed_by(scene, actor, gesture)
         if not signals or signals[0] <= acts[0]:
             return finding(f"Thể hiện dấu tay của {actor} sau âm thanh, trước khi dừng.")
