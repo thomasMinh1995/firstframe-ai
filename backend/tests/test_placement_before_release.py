@@ -19,6 +19,12 @@ AGAIN = "Lan đặt khay trà trước mẹ. Lan nâng khay trà."
     ("Lan nhấc khay trà. Lan định đặt khay trà trước mẹ.", False),
     (AGAIN, False), (AGAIN + " Lan đặt nó xuống trước mẹ.", True),
     ("Lan nhấc khay trà rồi đặt khay trà trước mẹ trước khi", True), ("Lan nhấc khay trà trước khi", False),
+    ("Lan cầm một khay trà đầy và đưa về phía mẹ.", False), ("Lan cầm lấy khay trà rồi đưa qua.", False),
+    ("Lan cầm khay trà rồi đưa đến và đặt nó trước mẹ.", True), ("Lan cầm khay bánh rồi đưa qua.", True),
+    ("Lan định cầm khay trà và đưa đi.", True), ("Bà Hà cầm khay trà và đưa tới.", True),
+    ("Lan cầm khay trà đưa tới. Lan hạ khay trà trước mẹ.", True), ("Lan cầm khay trà đưa tới.", False),
+    ("Lan cầm khay trà đưa về phía mẹ rồi đặt nó xuống trước mẹ.", True),
+    ("Lan cầm khay trà đưa qua mẹ. Bà Hà đặt nó trước mẹ.", False),
 ])
 def test_release_state_is_not_a_placement_after_a_lift(placement, ok):
     row = scene(placement + " " + (CUT[4:] if placement.endswith((" và", " trước khi")) else CUT), "Lan, Bà Hà")

@@ -63,6 +63,7 @@ def test_intent_nouns_failed_trials_and_other_objects_cannot_prove_success(befor
 
 def test_an_earlier_success_allows_a_comment_even_if_they_then_try_again():
     assert accepts(CLAIM, before=TEST)
+    assert accepts(CLAIM, before="Khóa đã trượt nhẹ rồi. Quân quay lại.", after=TEST)
     assert accepts(CLAIM, before="Khóa đã trượt qua chỗ vướng.")
     assert accepts(CLAIM, before=TEST, after="Bà Mai buông tay.")
     assert accepts(CLAIM, after="Bà Mai ngước lên nhìn đồng hồ.")
@@ -109,31 +110,22 @@ def test_an_explicit_reference_to_the_same_object(line):
     assert not accepts(line)
 
 
-def test_a_trial_two_slots_ahead_with_a_preparation_between():
-    data = source("Bà Mai bôi sáp.", PREPARE)
+@pytest.mark.parametrize("before,slot", [("Bà Mai bôi sáp.", 1), (TEST, 2)])
+def test_a_preparation_between_a_line_and_the_next_trial(before, slot):
+    data = source(before, PREPARE)
     data["approved_beats"].append({"action": TEST})
-    assert not in_sequence(dict(speaker="Bà Mai", text=CLAIM), 1, [], data, set())
+    if slot == 2:
+        data["dialogue_after_action"].append(slot)
+    assert bool(in_sequence(dict(speaker="Bà Mai", text=CLAIM), slot, [], data, set())) is (slot == 2)
 
 
 def test_an_authored_line_is_never_removed_as_an_early_generated_claim():
     p = trial_scene()
-    o = p.source_screenplay.source_outline
-    card = o.scenes[-1]
+    card = p.source_screenplay.source_outline.scenes[-1]
     card.action = card.action.replace(TEST, f'Bà Tâm nói: {CLAIM} {TEST}')
     blocks, _, _ = deliver(p, [])
     assert spoken(blocks) == [("Bà Tâm", CLAIM)]
     assert blocks[-1].text.endswith("Bà Tâm buông tay.")
-
-
-def test_honor_visible_success_before_another_trial_on_a_later_beat():
-    data = source(TEST, PREPARE)
-    data["approved_beats"].append({"action": TEST})
-    data["dialogue_after_action"].append(2)
-    assert in_sequence(dict(speaker="Bà Mai", text=CLAIM), 2, [], data, set())
-
-
-def test_a_successful_demonstration_can_be_observed_in_the_next_slot():
-    assert accepts(CLAIM, before="Khóa đã trượt nhẹ rồi. Quân quay lại.", after=TEST)
 
 
 def test_an_adjacent_answer_still_follows_a_valid_observation():

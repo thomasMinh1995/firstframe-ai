@@ -773,7 +773,9 @@ def missing_placement(scene, stop, texts):
         destination = rf"(?:{destination}|{onto}{re.escape(lock[1])} trước (?:mặt )?{target}{end})"
         if explicit and explicit[-1] not in performed_by(scene, actor, put + destination):
             return True
-    lifts = performed_by(scene, actor, rf"(?:nhấc|nâng) {prop}")
+    carry = rf"cầm(?: lấy)? {prop}(?: đầy)? (?:(?:rồi|và) )?đưa (?:một phần )?(?:tới|đến|qua|về phía)"
+    lift = rf"(?:(?:nhấc|nâng) {prop}|{carry}(?: {target})?)"
+    lifts = performed_by(scene, actor, lift)
     if not lifts:
         return False
     places = performed_by(scene, actor, put + destination)
@@ -783,5 +785,5 @@ def missing_placement(scene, stop, texts):
     i, start = lifts[-1]
     lines = sentences(normalized(scene.action))
     link = rf"(?:[.] {re.escape(actor)}| (?:rồi|và))"
-    return not re.match(rf"(?:nhấc|nâng) {prop}{link} (?:đặt|hạ) nó {destination}\b",
+    return not re.match(rf"{lift}{link} (?:đặt|hạ) nó {destination}\b",
                         " ".join(lines[i:i + 2])[start:])
