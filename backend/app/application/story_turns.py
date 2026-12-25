@@ -45,6 +45,32 @@ def pending_turn(draft):
         return PENDING + ". Hãy sửa phần thân trong bản đã lưu."
 
 
+def _signal_before_stop(turn, base, stops, button):
+    """Keep the signal, not a second stop, when two named people share one sentence."""
+    consent = re.search(r"\bsau khi ((ông|bà)(?: \w+){1,3}) đồng ý\.", base, re.I)
+    if not consent:
+        return ""
+    name, role = map(re.escape, consent.groups())
+    gesture = rf"{name} (?:(?:giơ|đưa) (?:bàn )?tay (?:ra dấu|ra hiệu|làm hiệu) dừng|ra (?:dấu|hiệu) dừng bằng tay)"
+    pair = re.fullmatch(rf"({gesture})(?:,? (?:rồi |và )?|\. )(\w+(?: \w+){{0,2}}) ", turn[:button.start()], re.I)
+    if not pair:
+        return ""
+    cue = rf"theo (?:đúng )?dấu tay của {role}"
+    medium = r"(?:(?:quay|ghi hình|thu|ghi âm|trình ghi âm) )?"
+    if not re.fullmatch(rf" {medium}{cue}\.?", turn[button.end():], re.I):
+        return ""
+    actor = normalized(pair[2])
+    for stop in stops:
+        locked = STOP_BUTTON.search(normalized(stop))
+        if (locked and normalized(stop) in normalized(base)
+                and normalized(stop)[:locked.start()].strip() == actor
+                and re.search(rf"\b{cue}(?:[.,]| và |$)", stop, re.I)):
+            # If the author already supplied the signal, reuse it so the existing duplicate check wins.
+            prior = re.search(rf"\b{gesture}\.", base, re.I)
+            return prior[0] if prior else pair[1] + "."
+    return ""
+
+
 def _outside(text, author):
     return (forbidden(text, author) or NUMBERED_SCENE.search(text) or CUT.search(text)
             or any(not any(contains(a, normalized(event[0])) and not re.search(
@@ -66,6 +92,8 @@ def _separate_response(turn, base, stops):
         return f"{name[0].upper()}{name[1:]} ra hiệu dừng bằng tay."
     # A second description of the same gesture does not license a second take.
     if any(STOP_BUTTON.search(normalized(s)) for s in stops) and (button := STOP_BUTTON.search(turn)):
+        if signal := _signal_before_stop(turn, base, stops, button):
+            return signal
         lead = turn[:button.start()].rstrip()
         return re.sub(r" (?:rồi|và)$", ".", lead) if re.search(r" (?:rồi|và)$", lead) else ""
     if re.search(r"\bmột lượt\b", base) and re.match(r"[^.]*\bmột lượt\b", turn):

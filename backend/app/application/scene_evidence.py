@@ -2,6 +2,7 @@
 
 import re
 
+from app.application.author_sequence import NON_EVENT, QUOTED, unquoted
 from app.application.review_opposition import contains, normalized
 from app.application.scene_count import WORDS
 from app.application.scene_sequence import actor_matcher
@@ -28,7 +29,9 @@ TOUCH_START = r"chạm(?: tay)? (?:vào|lên) màn hình để bắt đầu (?:t
 RECORD_PRESS = r"(?:bấm|nhấn|ấn|chạm)(?: tay| ngón tay(?: trỏ| cái)?)?(?: vào| lên)? "
 RECORD = (rf"(?:{TOUCH_START}|(?:{RECORD_PRESS}nút |(?<!nút ))bắt đầu (?:thu|ghi)(?: âm)?|{RECORD_PRESS}"
           r"nút (?:ghi âm|thu âm|ghi|thu))")
-DIRECTIONS = {"sáng": r"(?:sáng|có nắng|(?:có )?ánh (?:sáng|nắng)|đầy nắng|nhiều nắng|được chiếu sáng)", "trái": "trái", "phải": "phải"}
+LIT = r"(?:có nắng|có ánh (?:sáng|nắng)|đầy nắng|nhiều nắng|được chiếu sáng)"
+LIGHT_SOURCE = rf"(?:(?:(?:khung )?cửa sổ|góc phòng|đầu bàn|mặt bàn) )?{LIT}"
+DIRECTIONS = {"sáng": rf"(?:sáng|ánh (?:sáng|nắng)|{LIGHT_SOURCE})", "trái": "trái", "phải": "phải"}
 
 
 def opening_request(idea, requirements):
@@ -558,6 +561,27 @@ def restore_observation(scene, requirements, previous):
         scene.action = lead + " " + scene.action
 
 
+THREAD_FIRST = re.compile(r"\bxỏ chỉ(?:,| rồi| và| trước khi) khâu\b")
+PREPARE_OR_SEW = re.compile(
+    r"\b(?P<prep>xỏ (?:sợi )?chỉ|(?:kéo|luồn|đưa) (?:sợi )?chỉ (?:xuyên )?qua (?:lỗ )?kim)\b"
+    r"|\b(?:dùng (?:cây )?kim |(?<!kim ))khâu (?:lại )?(?:chiếc )?cúc\b"
+)
+
+
+def unprepared_stitch(body, lines):
+    """A purpose stated while picking up a tool is not evidence of doing the work."""
+    order = THREAD_FIRST.search(unquoted(body))
+    if not order or NON_EVENT.search(body[:order.start()]):
+        return None
+    for i, line in enumerate(lines):
+        visible = QUOTED.sub("; ", normalized(line))
+        for event in PREPARE_OR_SEW.finditer(visible):
+            prefix = re.split(r"[,;] | rồi | sau đó ", visible[:event.start()])[-1]
+            if NON_EVENT.search(prefix) or PENDING.search(prefix):
+                continue
+            return None if event["prep"] else i
+
+
 # Infer a total only when the author explicitly allocates existing containers.
 AMOUNT = r"(?:[1-9]\d?|một|hai|ba|bốn|năm|sáu)"
 CLASSIFIER = r"(?:(?:chiếc|cái) )?"
@@ -566,6 +590,12 @@ TRANSFER = re.compile(
     rf"\b(?:san|rót|chia|đổ|múc|chuyển)\b[^,.;:!?]{{0,60}}?\btừ (?:một |1 )?"
     rf"{CLASSIFIER}(?P<unit>\w+) (?:\w+ ){{0,3}}(?:sang|vào|ra|qua) "
     rf"(?P<count>{AMOUNT}) {CLASSIFIER}(?P=unit)\b"
+)
+
+
+UNAVAILABLE = re.compile(
+    rf"\b(?:san|rót|chia|đổ|múc|chuyển)\b[^,.;:!?]{{0,60}}?\b(?:sang|vào|ra|qua) "
+    rf"({AMOUNT}) {CLASSIFIER}(\w+) không có sẵn(?=$|[,.!?;]| (?:trên|trong|ở|tại)\b)"
 )
 
 
@@ -580,6 +610,12 @@ def extra_container(rule, lines):
         total, unit = stock.groups()
         for i, line in enumerate(lines):
             action = normalized(line)
+            visible = QUOTED.sub("; ", action)
+            for new in UNAVAILABLE.finditer(visible):
+                prefix = visible[:new.start()].rsplit(";", 1)[-1]
+                if (new[2] == unit and amount(new[1]) == amount(total)
+                        and not NON_EVENT.search(prefix) and not PENDING.search(prefix)):
+                    return i, f"Hãy dùng đúng {total} {unit} có sẵn khi chia phần."
             for motion in TRANSFER.finditer(action):
                 if unit != motion["unit"] or PENDING.search(action[:motion.start()]):
                     continue
@@ -717,6 +753,8 @@ def dependency_problem(scenes, requirements, target=None, transitions=None, *, i
                 field = "nhịp nối" if transition else f"câu {position + 1 if position >= 0 else len(evidence)}"
                 return f"Cảnh {at}, {field} ‘{quote}’. {reason} Yêu cầu cảnh {number} ‘{requirement}’."
 
+            if target in (None, number) and (position := unprepared_stitch(body, lines)) is not None:
+                return finding("Chưa thấy thao tác xỏ chỉ trước khi khâu cúc.", number, position)
             if listen := LISTEN.match(body):
                 if issue := listening_problem(listen, scenes, number - 1, finding, target, transitions, requirements):
                     return issue
