@@ -11,7 +11,7 @@ from app.application.prop_location import persistent_locations
 from app.application.review_opposition import contains, normalized
 from app.application.scene_evidence import (
     HAND_USE, STOP, attempted_movement, author_observation, dependency_problem, opening_request, pull_count,
-    missing_placement, pushes_instead, repeated_entry, repeated_lift, shared_pull, solo_to_joint, zipper_pull_problem,
+    ADJACENT, missing_placement, pushes_instead, repeated_entry, repeated_lift, shared_pull, solo_to_joint, zipper_pull_problem,
 )
 from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
 from app.application.scene_sequence import outline_sequence_problem
@@ -281,12 +281,24 @@ def carried_placement(action, stop, expected):
 
 def _repeats_adjacent_placement(action, stop):
     # A second, passive account of the same placement still consumes the cut.
-    cue = re.fullmatch(r"([\w -]+?) (?:đặt|hạ) (.+?) (?:xuống )?(?:sát )?cạnh ([\w -]+)[.!]?", normalized(stop))
+    cue = re.fullmatch(rf"([\w -]+?) (?:đặt|hạ) (.+?) {ADJACENT} ([\w -]+)[.!]?", normalized(stop))
     if not cue:
         return False
     actor, item, where = map(re.escape, cue.groups())
     done = rf"(?:{actor} (?:nhẹ nhàng |khẽ )?(?:đặt|hạ) {item}|{item} (?:đã )?được (?:đặt|hạ))"
-    return bool(re.match(rf"{done} (?:xuống )?(?:sát )?cạnh {where}\b", normalized(action)))
+    match = re.match(rf"{done} {ADJACENT} {where}\b", normalized(action))
+    if not match:
+        return False
+    # The surface may be qualified, but a different one or a question proves no repeat.
+    tail = re.split(r"[,;]|\b(?:và|rồi|nhưng)\b", match.string[match.end():], maxsplit=1)[0].strip(" .!")
+    destination = f"{cue[3]} {tail}"
+    if any(other.startswith(cue[3] + " ") and (destination + " ").startswith(other + " ") for other in _CUT_OBJECTS):
+        return False
+    if re.search(r"\b(?:khác|thứ \w+|được không|chưa)\b|[?]", tail):
+        return False
+    if "bởi " in tail:
+        return tail.split("bởi ", 1)[1] == cue[1]
+    return True
 
 
 def placement_prefix(action, stop, scene):
@@ -389,6 +401,8 @@ def action_cut_problems(scenes, cuts, target):
     for index, actions in enumerate(actions_by_scene, 1):
         if target is not None and target != index:
             continue
+        # Keep questions distinct from completed actions even after punctuation folding.
+        questions = {i for i, line in enumerate(sentences(scenes[index - 1].action)) if line.endswith("?")}
         for stop in scene_action_cuts(cuts, index, len(scenes)):
             beat = normalized(stop)
             event = _cut_event(beat) if bilingual_ai_enabled() else None
@@ -400,7 +414,8 @@ def action_cut_problems(scenes, cuts, target):
             matched = actions[-1:] == [beat] or (
                 actions and equivalent(actions[-1]) and event[1] in map(normalized, cast_names([scenes[index - 1]])))
             if not matched or any(equivalent(action) or repeats_cut(action, stop)
-                                  or repeats_placement(action, stop, scenes[index - 1]) for action in actions[:-1]):
+                                  or (i not in questions and repeats_placement(action, stop, scenes[index - 1]))
+                                  for i, action in enumerate(actions[:-1])):
                 problems.append(f"Cảnh {index}. Hãy dùng đúng mốc kết ‘{stop}’ một lần, ở cuối diễn tiến.")
             elif any((beat in other or any(map(equivalent, other))) and beat not in assigned
                      and not any(map(equivalent, assigned)) for other, assigned in zip(actions_by_scene, expected)):

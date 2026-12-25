@@ -731,6 +731,9 @@ def _release_target(scene, actor, recipient, texts):
     return target
 
 
+ADJACENT = r"(?:(?:xuống|sang) )?(?:(?:bên|sát) )?cạnh"
+
+
 def repeated_lift(scene, stop):
     """The prop at a solo placement cut cannot leave the same support twice without a reset."""
     names = cast_names([scene])
@@ -738,7 +741,7 @@ def repeated_lift(scene, stop):
         return False
     actor = normalized(names[0])
     mark = re.match(rf"{re.escape(actor)} (?:đặt|hạ) {OBJECT}([\w ]+?) "
-                    r"(?:xuống )?(?:(?:bên|sát) )?cạnh\b", normalized(stop))
+                    rf"{ADJACENT}\b", normalized(stop))
     if not mark:
         return False
     prop = rf"{OBJECT}{re.escape(mark[1])}(?: nhựa| gỗ| kim loại)?"

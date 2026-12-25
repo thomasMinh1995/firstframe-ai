@@ -109,6 +109,10 @@ def near(action, solo="Lan"):
 
 
 @pytest.mark.parametrize("earlier", [
+    "Cô đặt chiếc nắp sang bên cạnh khay.", "Lan hạ nắp sang cạnh khay.",
+    "Chiếc nắp được đặt bên cạnh khay.", "Cô đặt nắp xuống bên cạnh khay.",
+    "Nắp được hạ sang bên cạnh khay bởi Lan.", "Lan đặt nắp sang cạnh khay trà.",
+    "Lan đặt nắp cạnh khay, tay chưa rời nắp.", "Lan đặt nắp xuống cạnh khay, rồi đặt cốc khác lên khay.",
     "Nắp được đặt xuống cạnh khay trà.", "Chiếc nắp được hạ cạnh khay.",
     "Lan đặt nắp xuống cạnh khay.", "Cô đặt nắp cạnh khay.",
     "Lan nhẹ nhàng hạ nắp xuống cạnh khay.", "Lan đặt chiếc nắp cạnh khay trà.",
@@ -117,7 +121,23 @@ def test_do_not_repeat_a_completed_placement_before_the_cut(earlier):
     assert near(earlier)
 
 
+@pytest.mark.parametrize("destination", ["bên cạnh", "sang cạnh", "sang bên cạnh", "xuống sát cạnh"])
+def test_the_saved_scene_must_not_have_already_reached_its_cut(destination):
+    stop = f"Cô đặt chiếc nắp {destination} khay."
+    ctx = source("Lan nhấc nắp, quan sát khay rồi mới đặt nắp.", f"Cảnh một chỉ có Lan và dừng khi {stop}")
+    for earlier, blocked in [("Cô đặt nắp cạnh khay.", True), ("Cô chuẩn bị đặt nắp cạnh khay.", False)]:
+        row = scene(f"Lan nhấc nắp. {earlier} Lan nhìn khay. {stop}", "Lan")
+        assert bool(outline_cut_problem(ctx, [row], target=1)) == blocked
+
+
 @pytest.mark.parametrize("preparation", [
+    "Lan định hạ nắp sang bên cạnh khay.", "Lan đặt nắp sang bên cạnh đĩa.",
+    "Lan đặt cốc sang bên cạnh khay.", "Lan chỉ đưa nắp sang bên cạnh khay.",
+    "Lan đặt nắp sang bên cạnh khay khác.", "Lan đặt nắp sang cạnh khay trà khác.",
+    "Lan đặt nắp sang bên cạnh khay được không?", "Nắp được đặt sang bên cạnh khay bởi Hà.",
+    "Lan đặt nắp sang cạnh khay thứ hai.", "Hà đặt nắp sang cạnh khay.",
+    "Lan đặt nắp sang bên cạnh khay?", "Lan đặt nắp sang bên cạnh khay à?",
+    "Lan đặt nắp sang bên cạnh khay nhé?", "Lan đặt nắp bên cạnh khay được chứ?",
     "Nắp chưa được đặt cạnh khay.", "Nắp sắp được đặt xuống cạnh khay.",
     "Lan định đặt nắp cạnh khay.", "Các ngón tay chuẩn bị đặt nắp sát cạnh khay.",
     "Cốc được đặt xuống cạnh khay.", "Nắp được đặt xuống cạnh đĩa.",
@@ -125,6 +145,13 @@ def test_do_not_repeat_a_completed_placement_before_the_cut(earlier):
 ])
 def test_preparing_to_place_or_placing_something_else_is_not_a_repeat(preparation):
     assert not near(preparation)
+
+
+def test_placing_at_a_window_does_not_repeat_the_door_cut():
+    stop = "Lan đặt túi cạnh cửa."
+    ctx = source("Lan mang túi vào phòng.", f"Cảnh một chỉ có Lan và dừng khi {stop}")
+    row = scene(f"Lan đặt túi sang bên cạnh cửa sổ. Lan cầm túi lên. {stop}", "Lan")
+    assert not outline_cut_problem(ctx, [row], target=1)
 
 
 @pytest.mark.parametrize("line", [
@@ -234,6 +261,7 @@ CUT_LID = "Lan đặt nắp hộp cạnh giỏ."
     ("Lan nhìn quai nắp hộp.", True), ("Lan nhấc nắp hộp khác lên khỏi bàn.", True),
 ])
 @pytest.mark.parametrize("cut", [
+    "Lan đặt nắp hộp sang bên cạnh giỏ.", "Lan đặt nắp hộp sang cạnh giỏ.",
     CUT_LID, "Lan đặt nắp hộp xuống cạnh giỏ.", "Lan đặt nắp hộp xuống sát cạnh giỏ.",
 ])
 def test_one_object_cannot_leave_the_same_surface_twice(later, ok, cut):
