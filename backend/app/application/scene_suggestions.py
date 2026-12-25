@@ -22,7 +22,7 @@ from app.application.stream_control import request_with_cancellation
 from app.application.workflow_tracing import fingerprints, milestone, workflow_enabled
 from app.application.opening_activity import opening_activity
 from app.application.outline_cuts import (
-    COLLECTIVE_RELEASE, CUT_JOIN, ENGLISH_STOP, SCENE_HEADING, SCOPED_ACTION_STOP,
+    COLLECTIVE_RELEASE, CUT_JOIN, ENGLISH_STOP, ONLY_CAST, SCENE_HEADING, SCOPED_ACTION_STOP,
     action_cut_problems, action_cuts, author_texts,
     closing_quotes, contact_placement, cut_instructions, has_cut_direction, outline_cut_problem, repeats_cut,
     placement_actor, repeats_placement, scene_action_cuts,
@@ -36,7 +36,7 @@ from app.application.scene_sequence import outline_sequence_problem
 from app.application.shared_work import carry_support
 from app.application.short_film_beats import HAND_STOPS, _split_closing, performed_hand_stop, speech_cue_only
 from app.application.screenplay_composition import SceneSourceConflict, cast_names, sentences
-from app.application.scene_count import SceneCountConflict, scene_count_bounds
+from app.application.scene_count import WORDS, SceneCountConflict, scene_count_bounds
 
 PROMPT_VERSION = "scene-suggestions-v3"
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/scene_suggestions_prompt.md"
@@ -213,7 +213,28 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
             restore_observation(candidates[1], rules["2"], rules["1"])
 
 
-def prepare_retry_contact(candidates, cuts, preserved):
+def _solo_placement(scene, lines, stop, number, requirements):
+    """Restore the author's pronoun only for an unambiguous, completed final placement."""
+    if not lines or not re.match(r"^(?:cô|anh|cậu|ông|bà) (?:đặt|hạ) ", stop, re.I):
+        return
+    names = [normalized(name) for name in cast_names([scene])]
+    required = [normalized(who) for rule in requirements.get(str(number), [])
+                for key, who in ONLY_CAST.findall(rule) if str(WORDS.get(key.casefold(), key)) == str(number)]
+    if len(names) != 1 or names != required:
+        return
+    named = placement_actor(stop, scene)
+    if normalized(lines[-1]).removesuffix(".") != normalized(named):
+        return
+    if cut_sentence(lines[:-1], stop, scene=scene) is not None or has_cut_direction(lines):
+        return
+    terminal = stop[0].upper() + stop[1:] + "."
+    result = " ".join([*lines[:-1], terminal])
+    if len(result) <= 10000:
+        lines[-1] = terminal
+        scene.action = result
+
+
+def prepare_retry_contact(candidates, cuts, preserved, requirements):
     # Only rewrite the preparation immediately adjacent to the exact final contact.
     # Never remove a tail or rewrite a scene carried over from the first attempt.
     for i, scene in enumerate(candidates):
@@ -221,6 +242,7 @@ def prepare_retry_contact(candidates, cuts, preserved):
         if i in preserved or len(stops) != 1:
             continue
         lines = sentences(scene.action)
+        _solo_placement(scene, lines, stops[0], i + 1, requirements)
         if len(lines) < 2 or normalized(lines[-1]).rstrip(".!? ") != normalized(stops[0]):
             continue
         placed = contact_placement(lines[-2], stops[0])
@@ -520,7 +542,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 repair_action_cuts(candidates, transitions, cuts, source.source.context, input_data, provider,
                                    reserved_dialogue=quote, rules=rules)
             elif attempt and cuts:
-                prepare_retry_contact(candidates, cuts, preserved)
+                prepare_retry_contact(candidates, cuts, preserved, requirements)
             if language == "Vietnamese":
                 hand_cuts = action_cuts(locks, include_hands=True)
                 author = author_texts(source.source.context)

@@ -35,7 +35,7 @@ class Opening:
         where = (r"(?:ở|tại) " + re.escape(place.split(" ", 1)[1])
                  if place.startswith(("ở ", "tại ")) else re.escape(place))
         # An unqualified activity may rely on the scene heading for its location.
-        return bool(re.match(rf"(?:{where})?(?:$|[.,;!])", rest))
+        return bool(re.match(rf"(?:{where})?(?:$|[.,;!])|{where} và (?!(?:ở|tại|trong|ngoài)\b)\w", rest))
 
     def in_cast(self, scene):
         return normalized(self.actor) in {normalized(n) for n in cast_names([scene])}
