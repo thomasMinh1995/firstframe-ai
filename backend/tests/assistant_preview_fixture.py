@@ -26,7 +26,7 @@ def arm(mode: str):
     if mode == "finish":
         finish.set()
     else:
-        os.environ["FIRSTFRAME_ASSISTANT_STREAM_V2"] = "false" if mode == "v1" else "true"
+        os.environ["FIRSTFRAME_ASSISTANT_STREAM_V2"] = "false" if mode in {"v1", "timed-v1"} else "true"
         os.environ["FIRSTFRAME_STREAM_CANCEL"] = "false" if mode == "preview-only" else "true"
         provider.release_stage.clear()
         finish.clear()
@@ -44,6 +44,9 @@ def response(request):
 def pause():
     state["held_preview"] = True
     try:
+        if state["preview_mode"] in {"timed", "timed-v1"}:
+            provider.release_stage.wait(0.65)
+            return
         if not provider.release_stage.wait(60) or state["preview_mode"] == "error":
             raise ProviderTimeoutError("Held writer")
     finally:
@@ -57,6 +60,8 @@ def synchronous(request):
 
 
 def stream(request):
+    if state["preview_mode"] == "duplicate":
+        response(request)  # Fault injection: an extra writer call behind a single browser POST.
     result = response(request)
     head, end, tail = result.output.model_dump_json().rpartition("]")
     if state["preview_mode"] == "split":

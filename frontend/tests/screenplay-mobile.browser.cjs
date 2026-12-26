@@ -1477,7 +1477,7 @@ async function main() {
             const pageErrors = [];
             page.on('pageerror', error => pageErrors.push(error.message));
             try {
-              await check({ page, width, ...await seedProject(seed, width, name) });
+              await check({ page, width, api: API_ORIGIN, host: APP_ORIGIN, ...await seedProject(seed, width, name) });
               assert.equal(await page.evaluate(() => innerWidth), width);
               assert.deepEqual(pageErrors, []);
               console.log(`PASS ${width}px ${name}`);

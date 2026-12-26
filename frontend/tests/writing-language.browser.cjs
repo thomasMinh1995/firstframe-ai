@@ -157,7 +157,8 @@ async function lateResult(browser) {
   try {
     const ui=page.locator("#ui-language"), button=page.locator('[data-tour-action="analyze"]');
     await reveal(page,button);
-    await page.route("**/clarify/stream", async route=>{
+    const clarify = url => url.pathname.endsWith("/clarify/stream");
+    await page.route(clarify, async route=>{
       const req=route.request();
       if(req.method()!=="POST") return route.fallback();
       calls.push(req.postDataJSON());
@@ -181,7 +182,7 @@ async function lateResult(browser) {
     assert.equal(await page.locator("#idea").inputValue(),p.idea);
     assert.deepEqual(calls,[{revision:p.revision}]);
     assert.ok(mock.calls.every(c=>c.method==="GET"));
-    await page.unroute("**/clarify/stream");
+    await page.unroute(clarify);
     mock.clarifyQuestions=["What does she want to keep?"];
     await reveal(page,button);
     await button.tap();
