@@ -3,6 +3,7 @@ from dataclasses import dataclass
 import re
 import unicodedata
 
+from app.application.author_sequence import NON_EVENT
 from app.application.review_opposition import contains, normalized
 from app.application.screenplay_composition import cast_names, sentences
 
@@ -16,6 +17,37 @@ UNCLEAR = re.compile(
     r"\b(?:chưa|không|có thể|muốn|tránh|cấm|thay vì|nếu|hay|hoặc|và|nhưng|rồi|sau|khi|chờ|để|"
     r"trước khi|định|đừng|mai|hôm qua|ngày trước|năm trước|mỗi|thường|lúc|từng|sẽ|sắp|nữa|cảnh)\b"
 )
+
+
+def _work_at(text, landmark):
+    """Bind the location and task to one opening subject, in either order."""
+    desk = rf"(?:ở|tại|bên|trên) (?:(?:mặt|đầu) )?bàn (?:làm việc )?{re.escape(landmark)}"
+    device = r"(?:bàn phím(?: (?:của )?máy tính)?|máy tính(?: xách tay)?|laptop)"
+    tool = rf"(?:trên|lên|vào) (?:chiếc |cái )?{device}(?: cũ| mới)?"
+    work = rf"(?:gõ (?:phím|{tool}|{device})|làm việc trên {device})"
+    place = re.search(rf"\b{desk}\b", text)
+    task = re.search(rf"\b{work}\b", text)
+    if not place or not task:
+        return False
+    # Keep complements attached to their own verb. A new subject cannot fill the gap.
+    pace = r"(?:đều đặn|liên tục|thoăn thoắt|nhanh|chậm rãi|tập trung)"
+    manner = rf"(?:{pace}|{tool}|bằng (?:cả )?hai tay)"
+    modifiers = rf"(?: {manner}){{0,3}}"
+    if place.start() == 0:
+        link = rf"(?:, | và | rồi )(?:mắt dõi màn hình, )?(?:(?:hai )?tay )?(?:đang |vừa )?(?:{pace} )?"
+        return bool(re.fullmatch(link, text[place.end():task.start()])
+                    and re.match(modifiers + r"(?:$|[,;!]| vừa )", text[task.end():]))
+    gap = text[task.end():place.start()]
+    if task.start() or not re.match(r"$|[,;!]", text[place.end():]):
+        return False
+    # A tool can have its own qualifiers, but not a new subject or location.
+    gap = gap.strip().removesuffix(",")
+    if gap in ("", "đặt", "để") or re.fullmatch(pace, gap):
+        return True
+    changed = r"\b(?:và|rồi|nhưng|khi|mà|nhìn|đến|đưa|ngồi|đứng|ở|tại|khác|chưa|không|cho|sang|về|đang|trong|ngoài|của (?!mình\b|máy tính\b)\w+)\b"
+    return bool(re.fullmatch(r"\w+(?: \w+)*", gap) and not re.search(changed, gap)
+                and not NON_EVENT.search(gap.removesuffix(" để"))
+                and re.search(rf"\b(?:{device}|(?:hai )?tay)\b", gap))
 
 
 @dataclass(frozen=True)
@@ -33,14 +65,9 @@ class Opening:
             first = normalized(text).split(".", 1)[0]
             if "?" in first or re.search(r"\b(?:ký ức|kỷ niệm|hồi tưởng|hôm qua|trong mơ|giấc mơ|tưởng tượng)\b", first):
                 return False
-            desk = r"(?:ở|tại|bên|trên) (?:đầu )?bàn (?:làm việc )?" + re.escape(workstation[1])
-            device = r"(?:bàn phím(?: (?:của )?máy tính)?|máy tính(?: xách tay)?|laptop)"
-            tool = rf"(?:trên|lên|vào) {device}"
-            work = rf"(?:gõ (?:phím(?: đều đặn)?(?: {tool})?|{tool}|{device})|làm việc trên {device})"
-            work += r"(?: bằng (?:cả )?hai tay)?"
-            at_work = rf"(?:{work}(?: đặt| để)? {desk}|{desk}(?:, | và | rồi )(?:tay |hai tay )?(?:đang )?{work})"
-            if re.match(lead + at_work + r"(?=$|[,;!])", first):
-                return True
+            if subject := re.match(lead, first):
+                if _work_at(first[subject.end():], workstation[1]):
+                    return True
         if not match:
             return False
         rest = match.string[match.end():].strip()
