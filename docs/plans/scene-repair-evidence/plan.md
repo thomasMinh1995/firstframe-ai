@@ -2,7 +2,7 @@
 
 Refs #725
 
-Một PR `fix/verify-scene-repair-evidence` → `dev`, nền `ab9fa469a2db7b6854638b167ac39a12ced0f0fc`. Ước tính 300–400 dòng gồm cả kiểm thử và tài liệu.
+Một PR `fix/verify-scene-repair-evidence` → `dev`, nền `e406f0622b61fe208633fade9bb49e7e4934816b`. Ước tính 300–400 dòng gồm cả kiểm thử và tài liệu.
 
 1. Nhận biết thao tác mở đầu ở đúng chỗ, lần kéo có trạng ngữ và lời phân công sau cử chỉ. Giữ chặn khi sai người, sai vật, phủ định, chỉ nêu dự định hoặc chuyển vật trước lời đáp.
 2. Đối chiếu người thực hiện từ mốc do tác giả đặt và câu hành động khi thiếu trường nhân vật. Trong một lần tự sửa, chỉ đủ các cảnh sai, giữ cảnh đã đạt. Phân biệt đặt sai chỗ với chưa đặt.

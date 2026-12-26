@@ -4,7 +4,7 @@ Refs #725
 
 Giảm chặn nhầm ở thao tác mở đầu, lần kéo và lời đáp. Kiểm các cảnh thiếu tên người trong cùng lượt sửa. Báo khi gắn lại cùng chi tiết sai vị trí. Chính sách kiểm nháp 11. Giữ nguyên model, prompt, thang v1 và số lượt gọi tối đa.
 
-[Kế hoạch](https://github.com/thomasMinh1995/firstframe-ai/blob/fix/verify-scene-repair-evidence/docs/plans/scene-repair-evidence/plan.md) · `fix/verify-scene-repair-evidence` → `dev` · nền `ab9fa469a2db7b6854638b167ac39a12ced0f0fc` · dự toán 300–400 dòng.
+[Kế hoạch](https://github.com/thomasMinh1995/firstframe-ai/blob/fix/verify-scene-repair-evidence/docs/plans/scene-repair-evidence/plan.md) · `fix/verify-scene-repair-evidence` → `dev` · nền `e406f0622b61fe208633fade9bb49e7e4934816b` · dự toán 300–400 dòng.
 
 ## Bằng chứng
 
