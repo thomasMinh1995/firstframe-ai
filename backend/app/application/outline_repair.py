@@ -1,10 +1,10 @@
 """One source-bound list of fixes per attempt, separate from provider retries."""
 from app.application.outline_cuts import (
-    action_cut_problems, action_cuts, author_texts, has_cut_direction, scene_action_cuts,
+    action_cut_problems, action_cuts, author_texts, has_cut_direction, lift_feedback, placement_actor, scene_action_cuts,
 )
 from app.application.review_opposition import normalized
 from app.application.scene_count import SceneCountConflict
-from app.application.scene_evidence import missing_placement, observations
+from app.application.scene_evidence import extra_container, missing_placement, observations, repeated_lift
 from app.application.scene_motion import motion_decisions
 from app.application.scene_review import assigned_decisions
 from app.application.scene_sequence import assess_outline
@@ -60,9 +60,21 @@ def targets(context, scenes, links, rules, locks, checks, message, *, reviewer=N
             note = f"Cảnh {n}. Hãy bỏ chỉ dẫn viết hoặc điểm cắt khỏi phần diễn tiến."
             if note not in message:
                 message += " " + note
+        # A failed approach may have short-circuited the inventory check.
+        for requirement in rules.get(str(n), []):
+            if extra := extra_container(normalized(requirement), actions):
+                position, detail = extra
+                add("quantity", requirement, actions[position])
+                if detail not in message:
+                    message += f" Cảnh {n}. {detail}"
         # A direction and a missing placement can coexist. Check the final
         # state independently instead of stopping at the first rejected line.
         for stop in ends:
+            if duplicate := repeated_lift(scene, placement_actor(stop, scene)):
+                add("repeated_action", stop, duplicate)
+                note = lift_feedback(n)
+                if note not in message:
+                    message += " " + note
             if (any(v["code"] == "missing_action" and v["requirement"] == stop[:200] for v in items)
                     or not missing_placement(scene, stop, author_texts(context))):
                 continue

@@ -90,12 +90,20 @@ def test_a_new_author_choice_can_withdraw_the_old_automatic_assignment(change):
     assert ctx.clarifications[0].answer == change
 
 
-def test_incompatible_planning_checkpoint_remains_readable_without_any_new_call(drafting):
+@pytest.mark.parametrize("previous", [None, 8])
+def test_incompatible_planning_checkpoint_remains_readable_without_any_new_call(drafting, previous):
     client, providers, project, _, url, body = begin(drafting)
     store = draft_runs.store()
     candidate = client.get(url + "/candidate").json()
     before = [len(p.requests) for p in providers]
-    store.change(project["id"], body["request_id"], lambda r: r["config"].pop("author_scene_policy", None))
+
+    def use_previous_policy(run):
+        if previous is None:
+            run["config"].pop("author_scene_policy", None)
+        else:
+            run["config"]["author_scene_policy"] = previous
+
+    store.change(project["id"], body["request_id"], use_previous_policy)
     assert client.get(url).json()["continue_block_reason"] == "configuration_changed"
     assert client.post(url + "/continue", json={"candidate_revision": candidate["revision"]}).status_code == 409
     assert [len(p.requests) for p in providers] == before and client.get(url + "/candidate").json() == candidate
