@@ -30,8 +30,9 @@ def printable(text):
 
 
 class ScriptText(Flowable):
-    def __init__(self, text, *, speaker="", bold=False, size=12, heading=False, lines=None):
+    def __init__(self, text, *, speaker="", bold=False, size=12, heading=False, lines=None, block_id=None):
         super().__init__()
+        self.block_id = block_id
         self.text, self.speaker, self.lines = text, speaker, lines
         self.font = "ScreenplayBold" if bold else "Screenplay"
         self.size, self.leading = size, size * 1.3
@@ -57,11 +58,13 @@ class ScriptText(Flowable):
         if count < min(2, len(self.lines)):
             return []
         # Repeat the exact speaker on each page of long dialogue, never orphan the name.
-        args = dict(speaker=self.speaker, bold=self.font.endswith("Bold"), size=self.size)
+        args = dict(block_id=self.block_id, speaker=self.speaker, bold=self.font.endswith("Bold"), size=self.size)
         return [ScriptText("", lines=self.lines[:count], **args), ScriptText("", lines=self.lines[count:], **args)]
 
     def draw(self):
         canvas = self.canv
+        if (record := getattr(canvas, "record_script_text", None)) is not None:
+            record(canvas.getPageNumber(), self.block_id, self.labels, self.lines)
         y = self.height - self.size
         canvas.setFont(self.font, self.size)
         for label in self.labels:
@@ -85,7 +88,7 @@ def filename(selection, *, illustrated=False):
     return f"{slug or 'screenplay'}-{selection.id}{suffix}.pdf"
 
 
-def render_pdf(selection, *, illustrations: dict[str, bytes | None] | None = None):
+def render_pdf(selection, *, illustrations: dict[str, bytes | None] | None = None, record=None):
     fonts()
     buffer = BytesIO()
     title = printable(selection_title(selection))
@@ -105,7 +108,7 @@ def render_pdf(selection, *, illustrations: dict[str, bytes | None] | None = Non
         story.append(ScriptText(printable(f"{label} · {duration.label}"), size=9))
     for scene in selection.screenplay.scenes:
         heading = ScriptText(printable(scene.heading), bold=True, heading=True)
-        blocks = [ScriptText(printable(b.text), speaker=printable(b.speaker) if b.kind == "dialogue" else "") for b in scene.blocks]
+        blocks = [ScriptText(printable(b.text), block_id=b.id, speaker=printable(b.speaker) if b.kind == "dialogue" else "") for b in scene.blocks]
         heading.wrap(width, 0)
         heading_height = heading.height + heading.spaceBefore + heading.spaceAfter
         first_lines = 0
@@ -133,6 +136,7 @@ def render_pdf(selection, *, illustrations: dict[str, bytes | None] | None = Non
         story.extend([heading, illustration, *blocks])
 
     def page_number(canvas, doc):
+        canvas.record_script_text = record
         canvas.saveState()
         canvas.setFont("Screenplay", 10)
         canvas.drawRightString(A4[0] - 60, A4[1] - 30, str(doc.page))
