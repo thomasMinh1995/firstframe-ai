@@ -178,3 +178,39 @@ def test_authentication_precedes_registration(request):
     assert not provider.requests
     events = frames(client.post(url, params=query, json=body, headers=bearer("alice")))
     assert events[-1]["type"] == "result" and len(provider.requests) == 1
+
+
+def test_writer_claim_rolls_back_with_checkpoint(request, monkeypatch):
+    from app.application.project_store import ProjectConflict, ProjectNotFound
+    from app.application.stream_operations import StreamOperations
+
+    client, provider, p, _ = request.getfixturevalue("writing")
+    url, body, query = inputs(p)
+    ops = projects.get_project_store().stream_operations(p["id"], owner_uid=None)
+    save = StreamOperations._save
+    attempted = []
+
+    def conflict(self, db, request_id, change):
+        saved = save(self, db, request_id, change)
+        attempted.append(saved["screenplay_proposals"][-1]["id"])
+        raise ProjectConflict
+
+    with monkeypatch.context() as patch:
+        patch.setattr(StreamOperations, "_save", conflict)
+        assert client.post(url, params=query, json=body).status_code == 409
+    assert attempted == [body["request_id"]] and not provider.requests
+    assert client.get(f"/api/projects/{p['id']}").json() == p
+    with pytest.raises(ProjectNotFound):
+        ops.get(body["request_id"])
+
+
+def test_writer_reports_committed_checkpoint_once(request):
+    client, provider, p, _ = request.getfixturevalue("writing")
+    url, body, query = inputs(p)
+    events = frames(client.post(url, params=query, json=body))
+    assert events[1] == {"type": "progress", "stage": "screenplay_checkpoint", "status": "completed",
+                         "request_id": body["request_id"], "sequence": 1}
+    assert events[-1]["type"] == "result"
+    replay = frames(client.post(url, params=query, json=body))
+    assert [event["type"] for event in replay] == ["meta", "result"]
+    assert len(provider.requests) == 1

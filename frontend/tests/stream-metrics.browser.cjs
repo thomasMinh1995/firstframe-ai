@@ -64,7 +64,17 @@ async function measure(page,name){
   const lag=row.start+row.readable-commit;
   const uncertainty=(clock.after-clock.before)/2;
   assert.ok(lag>=-uncertainty);
-  return {...row,lag,uncertainty,calls:clock.calls};
+  const timing={};
+  if(name==='writing'){
+   assert.equal(clock.writer_posts,1,'Expected one Writer POST at the server');
+   assert.ok(Number.isFinite(clock.serverFirst));
+   timing.serverFirst=clock.serverFirst;
+   if(clock.serverMeta!=null){
+    assert.ok(clock.serverMeta>=0 && clock.serverMeta<=clock.serverFirst);
+    timing.serverMeta=clock.serverMeta;
+   }
+  }
+  return {...row,lag,uncertainty,calls:clock.calls,...timing};
  }finally{await release()}
 }
 (async()=>{
@@ -98,7 +108,8 @@ async function measure(page,name){
     if(i && i%10===0)console.error(name,i);
    }
    const summary={};
-   for(const field of recordMeta?['meta','calls']:['first','available','readable','total','lag','uncertainty','calls']){
+   const server=name==='writing'?['serverFirst',...(rows.some(r=>r.serverMeta!=null)?['serverMeta']:[])]:[];
+   for(const field of recordMeta?['meta','calls']:['first','available','readable','total','lag','uncertainty','calls',...server]){
     const samples=rows.map(row=>row[field]).sort((a,b)=>a-b);
     assert.ok(samples.every(Number.isFinite));
     summary[field]=[.5,.95].map(q=>Number(samples[Math.ceil(q*samples.length)-1].toFixed(1)));
