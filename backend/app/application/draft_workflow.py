@@ -60,7 +60,7 @@ def scene_request(context):
 def configuration(providers):
     prompts = Path(__file__).resolve().parents[3] / "domains/short-film/prompts"
     config = {"bilingual_ai": bilingual_ai_enabled(),
-        "writing_target_policy": 1, "author_scene_policy": 6, "providers": [asdict(p.metadata) for p in providers],
+        "writing_target_policy": 1, "author_scene_policy": 7, "providers": [asdict(p.metadata) for p in providers],
         "prompts": {str(p.relative_to(prompts)): sha256(p.read_bytes()).hexdigest()
                     for p in sorted(prompts.rglob("*.md"))},
         "writer_prompt_version": WRITING_PROMPT_VERSION, "max_scenes": MAX_AUTO_SCENES}
@@ -446,12 +446,16 @@ def _execute(store, project_id, run_id, providers, trace):
             checkpoint("outline")
         outline_warning = None
         if not p.scene_outline.scenes:
-            pending = checkpoint("outline", active=("outline",))
+            # Allocate slots before the first send. An interrupted replay must
+            # recover the same scene IDs without putting IDs in the AI prompt.
+            slots = run.get("outline_slots") or [[str(uuid4()) for _ in range(MAX_AUTO_SCENES)] for _ in range(2)]
+            pending = checkpoint("outline", active=("outline",), outline_slots=slots)
             wrapped[1].claim = (run["owner"], pending["candidate_revision"])
             proposal = suggest_scenes(SceneProposal(target_language=target, id=str(uuid4()), created_at=now(),
                 source_revision=p.revision, source_content=p.content_key(), source_outline=p.scene_outline,
                 mode="list", instructions=scene_request(p.scene_outline.source.context)),
-                TracedStoryProvider(wrapped[1]), max_scenes=MAX_AUTO_SCENES, draft_config=config, **review_options)
+                TracedStoryProvider(wrapped[1]), max_scenes=MAX_AUTO_SCENES,
+                draft_config={**config, "outline_slots": slots}, **review_options)
             if len(proposal.scenes) > MAX_AUTO_SCENES:
                 raise ValueError("Tạo tự động hỗ trợ tối đa 6 cảnh; không cắt bỏ cảnh. Hãy giữ story plan và tạo lượt mới ngắn hơn; bạn cũng có thể tiếp tục tự viết.")
             from app.application.scene_timing import approved_seconds

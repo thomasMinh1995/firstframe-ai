@@ -12,7 +12,7 @@ CHANGES = {
     for state, verbs in {
         "lifted": "nâng nhấc bưng",
         "held": "giữ nắm đỡ cầm",
-        "moving": "chuyển mang dời dịch kéo đẩy đưa xê",
+        "moving": "chuyển mang dời dịch kéo đẩy đưa trao xê",
         "placed": "đặt hạ",
         "released": "buông thả rời",
         "opened": "mở khui",
@@ -22,7 +22,7 @@ CHANGES = {
     for verb in verbs.split()
 }
 DIRECTION = set("xuống lên trước sang về tới đến qua vượt vào trên cạnh bên sát".split())
-REPORT = set("kể nói dặn hỏi nhớ nhờ bảo tưởng".split())
+REPORT = set("kể nói dặn hỏi nhớ nhờ bảo tưởng nhắc".split())
 PRONOUN = set("cô anh chị em ông bà cậu nó họ".split())
 INTENT = set("định muốn sẽ sắp toan suýt tính".split())
 SPLIT = {",", "rồi", "nhưng", "khi", "lúc", "và", "còn", "nên"}

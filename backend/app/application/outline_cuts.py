@@ -647,6 +647,9 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
                 return (f"Cảnh {index}. Nhịp nối lặp hành động của {who} ở đầu cảnh {index + 1}. "
                         "Bỏ hành động lặp khỏi nhịp nối, giữ diễn tiến của cảnh sau.")
         if target in (None, index + 1) and left.action.strip() and right.action.strip():
+            from app.application.scene_assembly import entry_problem
+            if issue := entry_problem(index + 1, left, right, texts):
+                return issue
             last = normalized(sentences(left.action)[-1]).rstrip(".!?")
             opening = normalized(sentences(right.action)[0])
             if (any(performed_hand_stop(cue, last) for cue in HAND_STOPS)
