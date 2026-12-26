@@ -301,3 +301,47 @@ def test_writer_slide_evidence_comes_from_action_blocks(line, valid):
     else:
         with pytest.raises(SequenceViolation):
             _scene_order_error(script, target, edit)
+
+
+@pytest.mark.parametrize("first, duplicate", [
+    ("Bình nhấc khay trên bàn.", "Bình nhấc khay khỏi bàn."),
+    ("Bình nhấc khay khỏi bàn.", "Bình cầm quai khay rồi nhấc nó khỏi bàn."),
+    ("Bình nhấc khay.", "Bình nhấc lại khay lên."),
+])
+def test_repair_quotes_the_repeated_lift_instead_of_the_valid_cut(first, duplicate):
+    cut = "Bình đặt khay cạnh ghế."
+    ctx = source("Bình soạn đồ.", f"Cảnh một chỉ có Bình và dừng khi {cut}")
+    row = scene(f"{first} Bình nhìn ra cửa. {duplicate} {cut}", "Bình")
+    problem = outline_cut_problem(ctx, [row])
+    assert problem
+    items, message = repair_items(ctx, row, {}, problem)
+    assert [(v["code"], v["evidence"]) for v in items] == [("repeated_action", duplicate)]
+    assert "nhấc" in message and message.count("Giữ một lần nhấc") == 1
+
+
+def repair_items(ctx, row, rules, problem):
+    from app.application.outline_cuts import cut_instructions
+    from app.application.outline_repair import targets
+
+    selected, message = targets(ctx, [row], {row.id: ""}, rules, cut_instructions(ctx),
+                                [SimpleNamespace(verdict="FAIL")], problem)
+    return selected[0]["violations"], message
+
+
+@pytest.mark.parametrize("instruction, quantity", [
+    ("An dùng hai bình có sẵn.", True),
+    ("An dùng ba bình có sẵn.", False),
+    ("An dùng hai hộp có sẵn.", False),
+])
+def test_missing_placement_does_not_hide_an_independent_quantity_violation(instruction, quantity):
+    split = "An rót nước từ một bình sang hai bình."
+    slide = "An đẩy bình nước về phía mẹ."
+    row = single(f"{split} {slide}")
+    problem = outline_cut_problem(SLIDE, [row])
+    assert problem and "đặt" in problem
+    items, message = repair_items(SLIDE, row, {"1": [instruction], "2": ["An dùng hai bình có sẵn."]}, problem)
+    assert any(v["code"] == "missing_action" and v["evidence"] == slide for v in items)
+    extras = [v for v in items if v["code"] == "quantity"]
+    assert extras == ([dict(code="quantity", field="action", requirement=instruction, evidence=split)]
+                      if quantity else [])
+    assert ("bình nguồn" in message) is quantity

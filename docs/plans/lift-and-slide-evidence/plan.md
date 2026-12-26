@@ -4,12 +4,13 @@
 
 ## Phạm vi và thứ tự
 
-Một PR độc lập `fix/track-lifts-and-authored-slides` → `dev`, Refs #725, dự toán 250 dòng gồm tài liệu, mã và kiểm thử. Nền kiểm ban đầu `1f8e9eb4e77765ea9627d8f3f9ff4aca301585a1`. Tích hợp sau 08 theo phân công. Bỏ qua lượt sinh 06 do thiếu hạn mức miễn phí theo quyết định của người dùng. Không dùng kết quả ở bước sau thay cho 06. Có thể mở PR và kiểm CI trên nền 08 trong khi chờ QA. Chỉ squash sau khi QA đã khóa lượt đo 08. Chạy riêng sáu ca cho bản vá trên SHA sau squash. Kiểm lại toàn bộ thay đổi trên nền `d4e48dee6292357a5d5ef501b4006e03107a2475` sau 08. Giữ riêng SHA và số liệu cho từng đợt.
+Một PR độc lập `fix/track-lifts-and-authored-slides` → `dev`, Refs #725, dự toán 310 dòng gồm tài liệu, mã và kiểm thử. Nền kiểm ban đầu `1f8e9eb4e77765ea9627d8f3f9ff4aca301585a1`. Tích hợp sau 08 theo phân công. Bỏ qua lượt sinh 06 do thiếu hạn mức miễn phí theo quyết định của người dùng. Không dùng kết quả ở bước sau thay cho 06. Có thể mở PR và kiểm CI trên nền 08 trong khi chờ QA. Chỉ squash sau khi QA đã khóa lượt đo 08. Chạy riêng sáu ca cho bản vá trên SHA sau squash. Kiểm lại toàn bộ thay đổi trên nền `d4e48dee6292357a5d5ef501b4006e03107a2475` sau 08. Giữ riêng SHA và số liệu cho từng đợt.
 
 Bản thử nhận ra lần nhấc thiếu tên mặt đỡ nhưng chưa bắt được cách tả vật đang trên mặt đỡ ở lần đầu. Phát lại dàn đã chọn ở ca công khai 03 cho thấy hai cảnh lọt kiểm ở bản sau bước 05. Kiểm lại trực tiếp từng cảnh để việc chặn ở cảnh đầu không che lỗi ở cảnh sau.
 
 - Trước điểm đặt cạnh vật khác, theo dõi các lần nhấc cùng vật bởi người duy nhất. Lần nhấc mới cần có lần đặt lại ở giữa. Phân biệt nhấc vật khác, nâng cao hơn và chỉ hạ một phần. Giữ phép kiểm vị trí khi biết rõ cả hai mặt đỡ.
 - Chỉ áp dụng kiểm tra bổ sung cho động tác đẩy hoặc kéo nếu nguồn xác nhận việc chuyển vật, đúng người, cảnh, vật và người nhận. Trượt tới đúng vị trí có thể hoàn tất mà không rời mặt đỡ. Hướng đi, ý định và trạng thái được nhắc ở mốc cuối chưa chứng minh đến đích. Xét lại trên các khối hành động của Writer.
+- Khi sửa, trích dẫn câu nhấc lặp thay vì câu cuối. Nếu cùng cảnh vừa thiếu đích đến vừa vượt số vật trong nguồn, giữ cả hai lỗi trong cùng yêu cầu sửa. Kiểm đúng số lượng, vật và cảnh.
 - Giữ nguyên brief, phiếu, lời thoại, model và số lượt tự sửa. Không dùng dữ liệu riêng A/B để viết kiểm thử hoặc quy tắc. Không triển khai thay đổi cho các issue 06–08 trong PR này.
 
 ## Kiểm chứng

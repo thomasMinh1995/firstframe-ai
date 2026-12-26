@@ -2,9 +2,9 @@ Refs #725
 
 ## Nhấc lại cùng vật và chuyển vật trên mặt đỡ
 
-Kiểm lần đặt lại giữa hai lần nhấc, kể cả khi cách gọi mặt đỡ thay đổi. Với yêu cầu chuyển vật có căn cứ, tách việc đẩy hoặc kéo về phía người nhận khỏi việc tới đúng vị trí. Dùng chung kiểm tra cho dàn và bản viết. Không đổi prompt hoặc thêm lần gọi model.
+Kiểm lần đặt lại giữa hai lần nhấc, kể cả khi cách gọi mặt đỡ thay đổi. Với yêu cầu chuyển vật có căn cứ, tách việc đẩy hoặc kéo về phía người nhận khỏi việc tới đúng vị trí. Dùng chung kiểm tra cho dàn và bản viết. Yêu cầu sửa dẫn đúng câu nhấc thừa và giữ cả lỗi số lượng khi có lỗi thiếu đặt. Giữ nguyên mẫu prompt và số lần gọi model.
 
-[Kế hoạch](https://github.com/thomasMinh1995/firstframe-ai/blob/___HEAD___/docs/plans/lift-and-slide-evidence/plan.md) · `fix/track-lifts-and-authored-slides` → `dev` · nền `d4e48dee6292357a5d5ef501b4006e03107a2475` · dự toán 250 dòng.
+[Kế hoạch](https://github.com/thomasMinh1995/firstframe-ai/blob/___HEAD___/docs/plans/lift-and-slide-evidence/plan.md) · `fix/track-lifts-and-authored-slides` → `dev` · nền `d4e48dee6292357a5d5ef501b4006e03107a2475` · dự toán 310 dòng.
 
 ## Bằng chứng
 
