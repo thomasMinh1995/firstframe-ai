@@ -5,6 +5,7 @@ import { formatUiTime, writingLanguageNames, responseLanguageLabels } from "./la
 import { candidateCopy } from "./candidateCopy";
 import { UiError, problemOf, problemText, type Problem } from "./uiProblems";
 import { sourceCopy } from "./sourceCopy";
+import {automaticRecovery} from "./recoveryTickets";
 import {Component,useCallback,useEffect,useRef,useState,useSyncExternalStore,useId} from 'react';
 import type {Project} from './projectsApi';
 import {PendingScene} from './PendingScene';
@@ -208,17 +209,23 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
   queue.accept(c);
   return latest.current!;
  }
+ const [paused,pause]=useState(false);
  const events=live&&process.env.NEXT_PUBLIC_DRAFT_RUN_EVENTS==='true';
  const [canStopHere,setCanStopHere]=useState(false);
  useEffect(()=>{
    if(!props.visible){setCanStopHere(false);return}
+   let denied=false;pause(false);
    const poller=new DraftRunPoller({
      readRun:signal=>runRequest(path,'GET',undefined,signal),readCandidate,
      current:()=>latest.current,receive:r=>{receive(r);setCanStopHere(true)},candidateRevision:()=>queue.getSnapshot().saved?.revision??-1,
-     accept:queue.accept,onError:setSyncError,denied:e=>{setCanStopHere(false);setError(problemOf(e))},
+     accept:queue.accept,onError:setSyncError,denied:e=>{denied=true;setCanStopHere(false);setError(problemOf(e))},
+     exhausted:automaticRecovery()?()=>pause(true):undefined,
      listen:events?listenDraft:undefined,
    });
-   void poller.start();return poller.stop;
+   const reconnect=()=>{if(!denied)restart(n=>n+1)};
+   if(automaticRecovery())window.addEventListener("online",reconnect);
+   void poller.start();
+   return ()=>{window.removeEventListener("online",reconnect);poller.stop()};
  },[path,queue,readCandidate,receive,session,events,props.visible]);
  useEffect(()=>{
    const scope=new AbortController();
@@ -333,7 +340,8 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
   return null;
  }
  return <div onFocusCapture={e=>{const scene=(e.target as HTMLElement).closest<HTMLElement>('[data-candidate-scene]')?.dataset.candidateScene;if(scene)rememberScene(scene)}} onPointerDownCapture={()=>{lastRead.current=null;restoreRead.current=null}} onKeyDownCapture={()=>{lastRead.current=null;restoreRead.current=null}} onCompositionStartCapture={()=>queue.composition(true)} onCompositionEndCapture={()=>queue.composition(false)}>
-   {syncError&&<p role="status" className="draft-workflow-network">{candidateText("Chưa cập nhật được tiến độ. Bản đã tải vẫn được giữ; FirstFrame sẽ tự thử kết nối lại.")} {syncError}</p>}
+   {paused&&<p role="status">{runText("Chưa cập nhật được tiến độ.")} {!run&&<button type="button" className="secondary" onClick={()=>restart(n=>n+1)}>{candidateText("Kiểm tra tiến độ")}</button>}</p>}
+   {!paused&&syncError&&<p role="status" className="draft-workflow-network">{candidateText("Chưa cập nhật được tiến độ. Bản đã tải vẫn được giữ; FirstFrame sẽ tự thử kết nối lại.")} {syncError}</p>}
    {!run&&!syncError&&!error&&<div role="status"><p>{candidateText("Đang tải lượt tạo đã lưu…")}</p><WorkflowSkeleton/></div>}
    {run&&<>
      {props.visible&&canStopHere&&shared&&createPortal(<StopControl control={{kind:"draft",
@@ -385,7 +393,7 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
      <p>{candidateText("Tiến độ được giữ trên máy chủ. Mở lại trang không gọi Firstframe lần nữa.")}</p>
      {run.review_error&&<p className="form-message preserve-lines">{runFailure(run,language,true)}</p>}
      {run.adopted_revision===null&&run.source_revision!==props.project.revision&&<p className="storage-note">{candidateText("Bản nguồn đã thay đổi từ khi khởi động. Khi nhận, hệ thống sẽ đối chiếu lại nội dung; phần bản nháp riêng vẫn giữ.")}</p>}
-     <button type="button" className="secondary" disabled={working||sceneLocked} onClick={()=>void action(async()=>{await inspect()})}>{candidateText("Kiểm tra tiến độ")}</button>
+     <button type="button" className="secondary" disabled={working||sceneLocked} onClick={()=>paused?restart(n=>n+1):void action(async()=>{await inspect()})}>{candidateText("Kiểm tra tiến độ")}</button>
      {!cards&&<>{controls}{run.status==='running'&&cancelButton}</>}
    </>}
    {error&&<p role="alert" className="error">{problemText(error,language)}</p>}

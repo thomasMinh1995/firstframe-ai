@@ -44,6 +44,8 @@ import "./storyReading.css";
 import { AuthorIntentCard, FeedbackIntent, IntentDetails } from "./AuthorIntentCard";
 import { OperationProgress } from "./OperationProgress";
 import {beginMeasurement} from "./streamMetrics";
+import {StreamRecovery} from "./RecoveryPanel";
+import {automaticRecovery,recoveryEnabled} from "./recoveryTickets";
 import {StreamCancelled} from "./streamReader";
 import {createStreamPreview} from "./StreamPreview";
 import {useWorkspaceStream} from "./useWorkspaceStream";
@@ -295,6 +297,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   });
   useEffect(() => {
     let cancelled = false;
+    let resumed=false;
+    function resumeLoad(){
+      if(!cancelled&&!autosave.getSnapshot().project){resumed=true;setBusy("Đang mở trang…");void openLastProject()}
+    }
     async function openLastProject() {
       try {
         const items = await listProjects();
@@ -304,15 +310,20 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         const last = selected ? await projectRequest(`/${selected.id}`) : null;
         if (!cancelled) {
           if (library && last?.id === requested) setInitialLibraryVersion(query.get("screenplayVersion"));
+          if(resumed&&autosave.getSnapshot().project)return;
+          if(resumed)setError(null);
           setProjects(items); autosave.accept(last);
           setProjectsListed(true); setWorkspaceLoadState("ready");
         }
       } catch (caught) {
-        if (!cancelled) { setError(operationFailure(caught)); setWorkspaceLoadState("error"); }
+        if (!cancelled) {
+          setError(operationFailure(caught)); setWorkspaceLoadState("error");
+          if(!resumed&&automaticRecovery()&&!navigator.onLine)window.addEventListener("online",resumeLoad,{once:true});
+        }
       } finally { if (!cancelled) setBusy(null); }
     }
     void openLastProject();
-    return () => { cancelled = true; };
+    return () => { cancelled = true;window.removeEventListener("online",resumeLoad); };
   }, [autosave, library]);
   useEffect(() => {
     function warnBeforeLeaving(event: BeforeUnloadEvent) {
@@ -437,7 +448,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         if (status === "cancel_requested" || stopScene.current !== stop) return;
         // A terminal POST can win the race with the last frame. Inspect the saved item once.
         if (status === "completed" || status === "cancelled" || status === "failed") reply = status;
-        controller.abort();
+        controller.abort(reply?"settled":undefined);
       }).catch(() => controller.abort());
     }
     return run(review ? "Đang đọc cảnh đã lưu để góp ý…" : "Đang viết thử một cảnh…", async () => {
@@ -492,6 +503,9 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     }, false, {onFailure: async caught => {
       stopScene.current = null;
       if (!current()) return;
+      if(sent&&v2&&recoveryEnabled()&&caught instanceof UiError&&caught.problem.code==="connection"){
+        setSceneTask(null);metric?.end("error");return;
+      }
       const state = caught instanceof StreamCancelled ? "cancelled" : reply;
       if (state) {
         metric?.end(state === "cancelled" ? "cancelled" : state === "completed" ? "success" : "error");
@@ -1045,6 +1059,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             onClick={() => openWorkspaceTarget("response-language")}>{showLanguages && !en ? "Chọn ngôn ngữ sáng tác" : briefText("Chọn ngôn ngữ đầu ra")}</button>}
         </div>
         </div>}
+        {!library && recoveryEnabled() && <StreamRecovery key={project.id} projectId={project.id}/>}
         {library && error && <p className="error" role="alert">{displayError}</p>}
         {!library && saved && <WorkspaceTools key={project.id} project={project} saved={saved} dirty={dirty} busy={!!busy} hasSaveError={!!saveError} run={projectBlockingRun} steps={steps} timing={operationTiming && {...operationTiming, failed:operationFailed}} briefChanged={briefChanged}
           storyPlanProgressHost={storyPlanProgressHost} secondaryToolsHost={secondaryToolsHost} />}

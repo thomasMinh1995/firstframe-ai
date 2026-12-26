@@ -9,6 +9,7 @@ type Ports={
  onError:(error:string|null)=>void;
  listen?:(run:DraftRun,signal:AbortSignal,notify:(state:Notice)=>void)=>Promise<unknown>;
  denied?:(error:unknown)=>void;
+ exhausted?:()=>void;
 };
 type Schedule=(task:()=>void,delay:number)=>()=>void;
 const schedule:Schedule=(task,delay)=>{const timer=setTimeout(task,delay);return()=>clearTimeout(timer)};
@@ -29,6 +30,7 @@ export class DraftRunPoller {
  private again=false;
  private cancel:(()=>void)|undefined;
  private delay=1500;
+ private failures=0;
  constructor(private ports:Ports,private later:Schedule=schedule){}
 
  private detach(){
@@ -82,6 +84,7 @@ export class DraftRunPoller {
     const candidate=await p.readCandidate(signal);if(signal.aborted)return;
     if(candidate.revision>=run.candidate_revision)p.accept(candidate);
    }
+   this.failures=0;
    p.onError(null);
    // A terminal hint can overtake either GET. Keep reconciling until both catch up.
    const missing=p.candidateRevision()<run.candidate_revision||!!this.target&&ahead(this.target,run);
@@ -92,7 +95,8 @@ export class DraftRunPoller {
    if(signal.aborted||this.denied(error))return;
    this.detach();
    p.onError(error instanceof Error?error.message:'Chưa cập nhật được tiến độ.');
-   retry=true;this.delay=Math.min(8000,this.delay*1.5);
+   if(p.exhausted&&this.failures>=3){p.exhausted();return}
+   retry=true;this.delay=p.exhausted?1000*2**this.failures++:Math.min(8000,this.delay*1.5);
   }finally{this.busy=false}
   if(signal.aborted)return;
   if(this.again){this.again=false;return this.start()}

@@ -1,3 +1,4 @@
+import {recoveryAccount} from "./recoveryTickets";
 type Identity = { uid: string; token: () => Promise<string> };
 type Session = Identity & { controller: AbortController };
 
@@ -14,6 +15,7 @@ export function setAuthSession(identity: Identity | null) {
     session.token = identity.token;
     return;
   }
+  recoveryAccount(identity?.uid??null);
   const previous = session;
   session = identity ? { ...identity, controller: new AbortController() } : null;
   previous?.controller.abort(accountChanged());
