@@ -19,7 +19,7 @@ from app.api.schemas.provenance import TextProvenance
 from app.application.ai_provider import ProviderRequestError
 from app.application.workflow_tracing import TRACE_ID_HEADER, action, milestone, TracedStoryProvider
 from app.application.dataset import capture_workflow, recording_provider
-from app.application.progress import progress_step
+from app.application.progress import progress_listener, progress_step
 from app.application.language import resolve_writing_target
 from app.application.screenplay_writing import PROMPT_VERSION, ScreenplayContextTooLarge, write_scene
 from app.application.outline_cuts import outline_cut_problem
@@ -234,16 +234,21 @@ def _prepare_writing(project_id, request, call=None):
                 target_scene_id=request.target_scene_id, instructions=request.instructions, prompt_version=PROMPT_VERSION,
                 scope=request.scope, block_ids=request.block_ids, review_id=request.review_id, note_id=request.note_id,
                 dialogue_only=request.dialogue_only)
-            if call:
-                call.register(proposal)
             project.screenplay_proposals.append(proposal)
-            projects.save_project(project, "screenplay_checkpoint", assistant=call)
+            if call:
+                with progress_step("screenplay_checkpoint"):
+                    call.register(proposal, pending=project)
+            else:
+                projects.save_project(project, "screenplay_checkpoint")
         trace_id = script.source_outline.source.workflow_trace_id
 
     @projects.project_errors()
     def run():
         nonlocal project, proposal
         try:
+            # Preparation committed before the v2 stream listener existed. Relay just that milestone.
+            if call and (publish := progress_listener.get()):
+                publish({"type": "progress", "stage": "screenplay_checkpoint", "status": "completed"})
             with action("writer", trace_id, script=script, scene=request.target_scene_id), \
                     capture_workflow("screenplay_writing", {"id": project.id, "proposal": proposal.model_dump(mode="json")}) as dataset:
                 cancellation_point()

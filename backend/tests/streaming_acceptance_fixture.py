@@ -1,6 +1,7 @@
 """SI-03-only HTTP fixture: fake providers, fresh stores, no outbound HTTP."""
 import asyncio
 import hashlib
+import json
 import os
 from pathlib import Path
 import sys
@@ -127,6 +128,8 @@ class Case:
         self.calls, self.events, self.gates = [], [], {}
         self.waiting = None
         self.commit_ms = None
+        self.writer_posts = 0
+        self.writer_times = {}
         self.started = time.perf_counter()
         scenes = SceneProvider()
         scenes.count = body.get("scenes", 2)
@@ -181,7 +184,8 @@ async def new_case(request: Request):
 @app.get("/_fixture/{project_id}/clock")
 def clock(project_id: str):
     c = cases[project_id]
-    return {"now_ms": c.ms(), "commit_ms": c.commit_ms, "calls": len(c.calls)}
+    return {"now_ms": c.ms(), "commit_ms": c.commit_ms, "calls": len(c.calls),
+            "writer_posts": c.writer_posts, **c.writer_times}
 
 
 @app.get("/_fixture/{project_id}")
@@ -214,6 +218,31 @@ class TransportFixture:
 
     async def __call__(self, scope, receive, send):
         path = scope.get("path", "")
+        if scope.get("method") == "POST" and path.endswith("/screenplay-proposals/stream"):
+            case = cases.get(path.split("/")[-3])
+            if case and case.mode == "writing":
+                case.writer_posts += 1
+                started = case.ms()
+                # Relative to ASGI ingress, never subtract an absolute browser timestamp.
+                pending = bytearray()
+
+                async def observe(message):
+                    if message["type"] == "http.response.body" and "serverFirst" not in case.writer_times:
+                        pending.extend(message.get("body", b""))
+                        while b"\n" in pending:
+                            line, _, rest = pending.partition(b"\n")
+                            pending[:] = rest
+                            if not line.strip():
+                                continue
+                            kind = json.loads(line)["type"]
+                            if kind == "meta":
+                                case.writer_times["serverMeta"] = case.ms() - started
+                            elif kind != "heartbeat":
+                                case.writer_times["serverFirst"] = case.ms() - started
+                                break
+                    await send(message)
+
+                return await self.app(scope, receive, observe)
         c = next((c for pid, c in cases.items() if path == f"/api/projects/{pid}/plan/stream"), None)
         if not c:
             return await self.app(scope, receive, send)
