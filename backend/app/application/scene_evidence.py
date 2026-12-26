@@ -960,12 +960,28 @@ def repeated_lift(scene, stop):
         return False
     prop = rf"{OBJECT}{re.escape(mark[1])}(?: nhựa| gỗ| kim loại)?"
     grip = rf"cầm(?: lấy)? (?:quai|tay cầm|mép) {prop} (?:rồi|và) "
-    verb = r"(?:nhấc|nâng)"
-    lift = rf"(?:(?:đưa tay )?{verb} {prop}|{grip}{verb} nó) (?:lên )?khỏi (?:mặt )?"
-    surface = r"([\w -]+?)(?=[.,;!]|$| (?:rồi|và) )"
+    verb = r"(?:nhấc|nâng)(?: lại)?"
+    handling = rf"(?:(?:đưa tay )?{verb} {prop}|{grip}{verb} nó)"
+    end = r"(?=[.,;!]|$| (?:rồi|và) )"
+    lift = rf"{handling} (?:lên )?khỏi (?:mặt )?"
+    surface = rf"([\w -]+?){end}"
+    explicit = performed_by(scene, actor, lift + surface)
+    # A bare lift still changes the state. Raising it higher is a continuation.
+    # "On the table" names the current support without saying "off the table".
+    implied = rf"{handling}(?: trên (?:mặt )?{surface}|(?: lên)?(?: lần nữa| lần thứ hai)?{end})"
+    bare = set(performed_by(scene, actor, implied))
+    if bare:
+        lowered = rf"(?:đặt|hạ) (?:lại )?{prop}(?: (?:trở )?lại)?"
+        support = rf"(?!(?:một (?:chút|ít|phần|đoạn)|nửa)\b){surface}"
+        rest = rf"(?: (?:lên|trên|vào|{ADJACENT}|xuống(?: trên)?) {support}| xuống{end})"
+        resets = performed_by(scene, actor, lowered + rest)
+        positions = sorted(bare.union(explicit))
+        for left, right in zip(positions, positions[1:]):
+            if (left in bare or right in bare) and not any(left < p < right for p in resets):
+                return True
     departures = {}
     lines = sentences(scene.action)
-    for i, start in performed_by(scene, actor, lift + surface):
+    for i, start in explicit:
         match = re.match(lift + surface, normalized(lines[i])[start:])
         if not match:
             continue

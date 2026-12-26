@@ -228,3 +228,76 @@ def test_short_and_full_release_need_same_unique_author_item_in_this_scene():
 @pytest.mark.parametrize("lead", ["An nhìn bà Nhàn", "An chờ bà Nhàn", "An mỉm cười trong lúc bà Nhàn"])
 def test_release_cannot_be_assigned_to_an_onlooker(lead):
     assert outline_cut_problem(RULE, [scene(f"{CARRY} {READY} {lead} {STOP[3:]}", "An, Bà Nhàn")])
+
+
+SLIDE = source("An đưa bình nước về phía mẹ.", "Dừng khi " + STOP)
+
+
+@pytest.mark.parametrize("verb", ["đẩy", "kéo"])
+@pytest.mark.parametrize("then, valid", [
+    ("", False), ("An hạ bình nước xuống trước mẹ.", True),
+    ("An định đặt bình nước trước mẹ.", False), ("Bà Nhàn đặt bình nước trước mẹ.", False),
+    ("An hạ bình sữa xuống trước mẹ.", False), ("An đặt bình nước trước bố.", False),
+])
+def test_sliding_towards_the_recipient_is_not_arrival(verb, then, valid):
+    path = f"An {verb} bình nước về phía mẹ."
+    assert (not outline_cut_problem(SLIDE, [single(f"{path} {then}".strip())])) == valid
+
+
+@pytest.mark.parametrize("then, valid", [
+    ("An đẩy bình nước tới trước mặt mẹ.", True),
+    ("An đang đẩy bình nước tới trước mặt mẹ.", False),
+    ("An kéo bình nước đến trước mẹ.", True),
+    ("An kéo bình nước đến trước bố.", False),
+    ("An kéo bình nước về phía trước mặt mẹ.", False),
+])
+def test_sliding_to_the_mark_needs_the_exact_endpoint(then, valid):
+    assert (not outline_cut_problem(SLIDE, [single(then)])) == valid
+
+
+@pytest.mark.parametrize("instruction, needs_placement", [
+    ("An định đưa bình nước về phía mẹ.", False),
+    ("An chia nước vào hai bình và đưa một phần về phía mẹ.", True),
+    ("An chia sữa vào hai bình và đưa một phần về phía mẹ.", False),
+    ("An đưa bình sữa về phía mẹ.", False),
+    ("An đưa bình nước về phía bố.", False),
+    ("An cầm bình nước.", False),
+])
+def test_source_scope_of_the_extra_slide_check(instruction, needs_placement):
+    context = source(instruction, "Dừng khi " + STOP)
+    assert bool(outline_cut_problem(context, [single("An đẩy bình nước về phía mẹ.")])) is needs_placement
+
+
+@pytest.mark.parametrize("instruction, applies", [
+    ("Cảnh một. An đưa bình nước về phía mẹ.", True),
+    ("Cảnh hai. An đưa bình nước về phía mẹ.", False),
+    ("Cảnh hai, An mở cửa. An đưa bình nước về phía mẹ.", False),
+    ("Cảnh một. An có thể đưa bình nước về phía mẹ.", False),
+    ("Ví dụ, An đưa bình nước về phía mẹ.", False),
+    ("An đưa bình nước về phía mẹ?", False),
+    ("An nói “An đưa bình nước về phía mẹ.”", False),
+    ("Bà Nhàn chia nước vào hai bình và An đưa một phần về phía mẹ.", False),
+])
+def test_transfer_requires_evidence_in_the_right_scene(instruction, applies):
+    ctx = source(instruction, "Dừng khi " + STOP)
+    assert bool(outline_cut_problem(ctx, [single("An đẩy bình nước về phía mẹ.")], target=1)) is applies
+
+
+@pytest.mark.parametrize("line, valid", [
+    ("An đẩy bình nước về phía mẹ.", False),
+    ("An kéo bình nước đến trước mặt mẹ.", True),
+    ("An kéo bình nước về phía mẹ. An đặt bình nước trước mẹ.", True),
+])
+def test_writer_slide_evidence_comes_from_action_blocks(line, valid):
+    frozen = Scene(id=str(uuid4()), title="Bàn", action=single(CARRY + " " + READY).action,
+                   characters="An, Bà Nhàn")
+    script = SimpleNamespace(source_outline=SimpleNamespace(source=SimpleNamespace(context=SLIDE), scenes=[frozen]))
+    target = SimpleNamespace(source_scene_id=frozen.id)
+    blocks = [SimpleNamespace(kind="action", text=line), SimpleNamespace(kind="dialogue", text=READY),
+              SimpleNamespace(kind="action", text=STOP)]
+    edit = SimpleNamespace(blocks=blocks, heading="Bàn")
+    if valid:
+        assert not _scene_order_error(script, target, edit)
+    else:
+        with pytest.raises(SequenceViolation):
+            _scene_order_error(script, target, edit)

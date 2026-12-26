@@ -17,6 +17,28 @@ def _decision(status, reason, rule, beat, message=""):
                             f"Cảnh {source.scene}. {message}" if message else "", "order", reason)
 
 
+def _requested_delivery(scene, sources, who, item, target, number):
+    """Distinguish an authored transfer from an optional slide on the same surface."""
+    cast = tuple(map(normalized, cast_names([scene], joined=True)))
+    vessel, _, contents = item.partition(" ")
+    for text in sources:
+        for beat in collect(text, None, cast, "requirement", None):
+            if beat.source.uncertain or beat.source.scene not in (None, number):
+                continue
+            if beat.actors != (who,) or beat.mode != "performed" or beat.change != "moving":
+                continue
+            if not re.fullmatch(rf"(?:về phía|tới|đến) (?:trước (?:mặt )?)?{target}", beat.destination):
+                continue
+            if beat.item == item:
+                return True
+            if beat.item == "phần" and contents:
+                divided = rf"\b{re.escape(who)} chia {re.escape(contents)} (?:vào|ra) (?:hai|2) {re.escape(vessel)}\b"
+                lead = beat.source.text[:beat.offset - beat.source.start]
+                if re.search(divided, unquoted(normalized(lead))):
+                    return True
+    return False
+
+
 def _approach(scene, sources, stop, release, events, *, blocks=(), approved=None, number=1):
     who, item, recipient = release.groups()
     target = _release_target(scene, who, recipient, [unquoted(normalized(s)) for s in sources])
@@ -27,12 +49,16 @@ def _approach(scene, sources, stop, release, events, *, blocks=(), approved=None
         if (b.link == "after" and b.source == a.source and a.item == b.item == item
                 and {a.change, b.change} == {"moving", "placed"}):
             events[i-1], events[i] = b, a
-    approaches = [b for b in events if b.verb in {"đưa", "mang", "chuyển"} and b.item == item
+    verbs = {"đưa", "mang", "chuyển"}
+    if any(b.verb in {"đẩy", "kéo"} and b.item == item for b in events):
+        if _requested_delivery(scene, sources, who, item, target, number):
+            verbs.update(("đẩy", "kéo"))
+    approaches = [b for b in events if b.verb in verbs and b.item == item
                   and b.mode in {"performed", "ongoing"} and b.destination.startswith(("về phía ", "tới ", "đến "))
                   and (not b.actors or b.actors == (who,))]
     if not approaches:
         if approved is not None:
-            original = _approach(approved, sources, stop, release, observations(approved, number))
+            original = _approach(approved, sources, stop, release, observations(approved, number), number=number)
             if original and original.verdict == "PASS":
                 return SequenceDecision("FAIL", "missing_action", original.scene, stop, "", "blocks",
                                         message="Thiếu hành động đưa vật đến người nhận trong bản đã duyệt.",
@@ -45,7 +71,12 @@ def _approach(scene, sources, stop, release, events, *, blocks=(), approved=None
         return _decision("UNCERTAIN", "actor", stop, move, "Chưa rõ ai đưa vật tới người nhận.")
     if not (re.fullmatch(rf"(?:về phía|tới|đến) {target}{manner}", move.destination) or goal.search(move.destination)):
         return _decision("FAIL", "recipient", stop, move, f"Giữ đúng hướng đưa {item} về phía {recipient}.")
-    placed = end = None
+    # A slide completed at the required position can keep contact with the surface.
+    # A direction ("towards") or unfinished motion cannot establish arrival.
+    arrived = (move.verb in {"đẩy", "kéo"} and move.mode == "performed"
+               and move.destination.startswith(("tới ", "đến ")) and goal.search(move.destination))
+    placed = move if arrived else None
+    end = None
     for i in range(events.index(move) + 1, len(events)):
         beat = events[i]
         if beat.change == "released" and beat.item in {item, item.split()[0]} and beat.mode == "performed":
