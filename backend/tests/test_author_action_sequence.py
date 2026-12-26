@@ -90,7 +90,7 @@ def test_a_new_author_choice_can_withdraw_the_old_automatic_assignment(change):
     assert ctx.clarifications[0].answer == change
 
 
-@pytest.mark.parametrize("previous", [None, 8, 9, 10])
+@pytest.mark.parametrize("previous", [None, 8, 9, 10, 11, 12])
 def test_incompatible_planning_checkpoint_remains_readable_without_any_new_call(drafting, previous):
     client, providers, project, _, url, body = begin(drafting)
     store = draft_runs.store()

@@ -21,7 +21,8 @@ from app.application.scene_development import (
     performed_seconds, scene_pacing, timed_beats,
 )
 from app.application.scene_dialogue import (
-    DIVIDED_LIFT, FAMILY, LIFT_COUNT, WORK, agreement_before_moving, agreement_words, applies, in_sequence, observation_slot, quiet_scene,
+    DIVIDED_LIFT, FAMILY, LIFT_COUNT, WORK, evidence_slot, agreement_before_moving, agreement_words,
+    applies, in_sequence, observation_slot, pending_result, quiet_scene,
     recording_windows, requires_agreement, spoken_offer, wrong_voice,
 )
 from app.application.screenplay_composition import (
@@ -123,7 +124,91 @@ class ShortFilmBeats:
     previous_actions: tuple[str, ...] = ()
     prior_gestures: frozenset[str] = frozenset()
 
-    def render(self, response, preserves_cut=None, performance=None, *, new_fields=None):
+    def _dialogue(self, source, turns, decisions):
+        dialogue = {}
+        actions = {normalized(action) for action in self.actions}
+        seen = {dialogue_key("", line) for line in self.reserved_lines}
+        seen.update(dialogue_key(line.speaker, line.text) for _, line in self.reported.values())
+        seen.update(dialogue_key(line.speaker, line.text) for line in self.authored_speech.values())
+        said = set(_spoken_reports(self.actions, self.cast))
+        pending, accepted = [], {}
+        for index, line in enumerate(turns):
+            text = spoken_text(line.speaker, line.text).strip()
+            text = spoken_offer(text, line.speaker, source, line.after_action)
+            key = dialogue_key(line.speaker, text)
+            turn = {"speaker": line.speaker, "text": text}
+            decision = {"from": line.after_action, "to": None, "reason": "timing"}
+            decisions.append(decision)
+            if _utterance(key) in said or key in seen:
+                decision["reason"] = "duplicate"
+                continue
+            if not key or dialogue_problem(turn, source, actions, optional=True):
+                decision["reason"] = "invalid_turn"
+                continue
+            if wrong_voice(text, source["speaker_self_references"].get(line.speaker),
+                           source["speaker_addresses"].get(line.speaker)):
+                decision["reason"] = "voice"
+                continue
+            if pending_result(turn, line.after_action, source):
+                decision["reason"] = "unverified_result"
+                continue
+            slot = observation_slot(turn, line.after_action, source, turns)
+            if slot is None or (dialogue and slot < max(dialogue)):
+                continue
+            if not in_sequence(turn, slot, dialogue.get(slot, []), source, self.reserved_lines,
+                               prior=dialogue.get(slot - 1, ()), previous_actions=self.previous_actions,
+                               coordinating=slot in self.spoken_beats):
+                if slot == line.after_action:
+                    pending.append((index, slot, turn, key, decision))
+                continue
+            seen.add(key)
+            accepted[index] = slot
+            dialogue.setdefault(slot, []).append({"kind": "dialogue", **turn})
+            decision.update(to=slot, reason="kept" if slot == line.after_action else "after_observation")
+
+        # Reserve every valid exchange first. Only a rejected, independent line
+        # can move to a free gap. Never split an exchange or cross a silent beat.
+        for index, slot, turn, key, decision in pending:
+            if key in seen:
+                decision["reason"] = "duplicate"
+                continue
+            if (self.reported or self.authored_speech or self.spoken_beats
+                    or source["required_coordination_after_action"] or slot in dialogue
+                    or any((t.speaker, dialogue_key(t.speaker, t.text)) != (turn["speaker"], key)
+                           for t in turns if t.after_action == slot)):
+                continue
+            target = evidence_slot(turn, slot, source)
+            if target is None:
+                continue
+            decision["reason"] = "no_safe_gap"
+            span = range(min(slot, target), max(slot, target) + 1)
+            if any(i not in source["dialogue_after_action"] or str(i) in source["cooperation"]
+                   or i in dialogue for i in span):
+                continue
+            if any((other < index and placed >= target) or (other > index and placed <= target)
+                   for other, placed in accepted.items()):
+                continue
+            if not in_sequence(turn, target, [], source, self.reserved_lines,
+                               previous_actions=self.previous_actions):
+                continue
+            seen.add(key)
+            accepted[index] = target
+            dialogue[target] = [{"kind": "dialogue", **turn}]
+            decision.update(to=target, reason="before_action" if target < slot else "after_result")
+        for slot, lines in dialogue.items():
+            if lead := source["cooperation"].get(str(slot)):
+                dialogue[slot] = _cooperation_exchange(lines, lead)
+                for index, placed in accepted.items():
+                    if placed == slot:
+                        line = turns[index]
+                        if not any((t["speaker"], t["text"]) == (line.speaker, line.text) for t in dialogue[slot]):
+                            decisions[index].update(to=None, reason="coordination")
+        for beat in source.get("required_coordination_after_action", []):
+            if {line["speaker"] for line in dialogue.get(beat, [])} != set(self.cast):
+                raise ValueError("Both characters must speak in the approved coordination beat.")
+        return dialogue
+
+    def render(self, response, preserves_cut=None, performance=None, *, new_fields=None, decisions=None):
         source = json.loads(self.request.input_text)
         keyed = "details" not in self.request.response_model.model_fields
         beats = source["approved_beats"]
@@ -141,35 +226,8 @@ class ShortFilmBeats:
             leads = [values.get(b.get("lead_in"), "") for b in beats]
         else:
             leads = output.lead_ins
-        dialogue = {}
-        actions = {normalized(action) for action in self.actions}
-        seen = {dialogue_key("", line) for line in self.reserved_lines}
-        seen.update(dialogue_key(line.speaker, line.text) for _, line in self.reported.values())
-        seen.update(dialogue_key(line.speaker, line.text) for line in self.authored_speech.values())
-        said = set(_spoken_reports(self.actions, self.cast))
-        for line in getattr(output, "dialogue", ()):
-            text = spoken_text(line.speaker, line.text).strip()
-            text = spoken_offer(text, line.speaker, source, line.after_action)
-            key = dialogue_key(line.speaker, text)
-            if _utterance(key) in said:
-                continue
-            turn = {"speaker": line.speaker, "text": text}
-            slot = observation_slot(turn, line.after_action, source, output.dialogue)
-            if slot is None or (dialogue and slot < max(dialogue)):
-                continue
-            if not in_sequence(turn, slot, dialogue.get(slot, []), source, self.reserved_lines,
-                               prior=dialogue.get(slot - 1, ()), previous_actions=self.previous_actions,
-                               coordinating=slot in self.spoken_beats):
-                continue
-            if key and key not in seen and not dialogue_problem(turn, source, actions, optional=True):
-                seen.add(key)
-                dialogue.setdefault(slot, []).append({"kind": "dialogue", **turn})
-        for slot, lines in dialogue.items():
-            if lead := source["cooperation"].get(str(slot)):
-                dialogue[slot] = _cooperation_exchange(lines, lead)
-        for beat in source.get("required_coordination_after_action", []):
-            if {line["speaker"] for line in dialogue.get(beat, [])} != set(self.cast):
-                raise ValueError("Both characters must speak in the approved coordination beat.")
+        dialogue = self._dialogue(source, getattr(output, "dialogue", ()),
+                                  decisions if decisions is not None else [])
         if not allows_extra_motion(source):
             leads = [""] * len(beats)
         elif self.prior_gestures:

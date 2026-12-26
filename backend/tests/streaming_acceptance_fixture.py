@@ -97,6 +97,8 @@ class Provider:
         c.calls.append({"kind": self.kind, "stage": request.stage, "key": key})
         gate = "critic" if self.kind == "text" and request.stage == "evaluation" else (
             "outline" if self.kind == "outline" else f"scene:{index}" if self.kind == "writer" else "review" if self.kind == "reviewer" else None)
+        if c.lychees and request.stage == "planning":
+            gate = "planning"
         if request.stage == "planning" and c.fault.startswith("planner_"):
             error = MalformedProviderResponseError if c.fault == "planner_json" else ProviderTimeoutError
             raise error("fake planner failure")
@@ -228,7 +230,7 @@ async def release(project_id: str, request: Request):
     for gate in gates:
         c.gates.setdefault(gate, threading.Event()).set()
     if body.get("all"):
-        for gate in ["critic", "outline", "review", *(f"scene:{i}" for i in range(6))]:
+        for gate in ["planning", "critic", "outline", "review", *(f"scene:{i}" for i in range(6))]:
             c.gates.setdefault(gate, threading.Event()).set()
     return {"fixture": True}
 

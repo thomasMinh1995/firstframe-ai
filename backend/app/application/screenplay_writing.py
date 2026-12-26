@@ -574,7 +574,11 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
                     return not outline_cut_problem(context.context, scenes, target=position + 1)
 
                 performance = {}
-                output = paced.render(result.output.model_dump(), preserves_cut, performance, new_fields=additions)
+                decisions = []
+                output = paced.render(result.output.model_dump(), preserves_cut, performance,
+                                      new_fields=additions, decisions=decisions)
+                if decisions:
+                    parameters["dialogue_timing"] = decisions
                 parameters["performance"] = performance
                 if bounds:
                     parameters["scene_timing"] = measured_range(bounds, performance["estimated_seconds"])
