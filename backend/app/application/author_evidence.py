@@ -104,7 +104,7 @@ def visible_action(key):
     """Describe explicit actions only. Exact details remain recoverable in the passage."""
     match = ACTION.match(key.rstrip(".!?;"))
     if (not match or match["who"] in PRONOUN or match["who"].isdecimal()
-            or match["who"] in {"chỉ", "phải", "nên", "được", "khi", "rồi", "đang"}):
+            or match["who"] in {"chỉ", "phải", "nên", "được", "khi", "rồi", "đang", "tự", "khẽ", "nhẹ"}):
         return {}
     verb, prop, recipient = match["verb"], match["rest"] or "", None
     if verb in {"mở", "khui"}:

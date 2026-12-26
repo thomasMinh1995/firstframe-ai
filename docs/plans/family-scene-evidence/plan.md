@@ -10,7 +10,7 @@ Thực hiện 01 → 08. Mỗi nhánh xuất phát từ `origin/dev` sau khi PR 
 | 03 | [#297](https://github.com/thomasMinh1995/firstframe-ai/issues/297) | Giữ yêu cầu từng cảnh từ brief qua Story Plan đến PDF | `fix/carry-scene-requirements-through-workflow` | 370 |
 | 04 | [#800](https://github.com/thomasMinh1995/firstframe-ai/issues/800) | Gắn chủ thể, hành động và trạng thái với câu gốc trong dàn cảnh | `feat/structure-outline-actions` | 380 |
 | 05 | [#725](https://github.com/thomasMinh1995/firstframe-ai/issues/725) | Kiểm đúng người, thứ tự hành động và trạng thái trước điểm dừng | `fix/verify-actions-before-scene-cuts` | 440 |
-| 06 | [#801](https://github.com/thomasMinh1995/firstframe-ai/issues/801) | Đối chiếu nghĩa và dẫn chứng khi kiểm dàn cảnh trước Writer | `fix/ground-outline-review-in-scene-evidence` | 395 |
+| 06 | [#801](https://github.com/thomasMinh1995/firstframe-ai/issues/801) | Đối chiếu nghĩa và dẫn chứng khi kiểm dàn cảnh trước Writer | `fix/ground-outline-review-in-scene-evidence` | 495 |
 | 07 | [#802](https://github.com/thomasMinh1995/firstframe-ai/issues/802) | Chỉ giữ cảnh đã xác minh và kiểm lại điểm nối sau khi ghép | `fix/preserve-only-verified-scenes` | 340 |
 | 08 | [#803](https://github.com/thomasMinh1995/firstframe-ai/issues/803) | Chỉ rõ lỗi từng cảnh trong lần tự sửa dàn cảnh | `fix/target-outline-repair-feedback` | 370 |
 
@@ -56,3 +56,7 @@ Gắn người, việc, vật, vị trí, diễn tiến và trạng thái với 
 ### 05 · [#725 và thân PR](pr-5-body.md)
 
 Đối chiếu đúng người và trạng thái trong dàn cảnh, lúc ghép và trước khi sang Writer. Tách hướng di chuyển khỏi hành động đặt thật. Không coi trạng thái được nhắc lại lúc buông tay là thao tác đặt. Kiểm thời điểm vượt ngưỡng. So sánh quyết định trên nguồn đã lưu, giữ riêng các trường hợp thiếu chứng cứ. Đo sáu ca metric v1 riêng trên đúng SHA sau squash.
+
+### 06 · [#801 và thân PR](pr-6-body.md)
+
+Sau 05 trên `1f8e9eb4e`. Kiểm hành động đã xảy ra, lời nói, chủ thể thay đổi, sai vật, đúng mốc quá sớm và trích từ sai trường. Tách đạt, vi phạm, chưa xác định và không có quy tắc áp dụng. Dùng lại lượt kiểm dàn cảnh. Khi chờ tác giả, giữ riêng từng thay đổi đến lúc toàn bộ cảnh đủ căn cứ.

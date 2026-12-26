@@ -39,7 +39,7 @@ from app.application.screenplay_composition import (
     sentences, speaker_voices, speech_mode, translation_numbers, validate_required_request,
 )
 
-PROMPT_VERSION = "screenplay-scene-v53-ordered-motion"
+PROMPT_VERSION = "screenplay-scene-v54-scene-evidence"
 
 
 def _with_scene_requirements(request, passages, active=()):
@@ -76,6 +76,7 @@ def _scene_order_error(script, target, replacement=None, *, decisions=None):
             "action": action, "location": replacement.heading or sources[position].location,
         })
     if issue := motion_problem(context, sources, target=position+1, requirements=requirements, decisions=decisions,
+                               cuts=action_cuts(cut_instructions(context), include_hands=True),
                                blocks=replacement.blocks if replacement is not None else (),
                                approved=outline.scenes[position] if replacement is not None else None):
         return issue

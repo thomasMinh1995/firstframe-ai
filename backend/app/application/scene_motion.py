@@ -163,6 +163,11 @@ def motion_decisions(context, scenes, *, target=None, transitions=None, blocks=(
 
 def motion_problem(context, scenes, *, decisions=None, defer_uncertain=False, **scope):
     results = list(motion_decisions(context, scenes, **scope))
+    # Check assignments on the complete candidate, after any focused cut repair.
+    if "requirements" in scope:
+        from app.application.scene_review import assigned_decisions
+        results.extend(assigned_decisions(scope["requirements"], scenes, target=scope.get("target"),
+                                           blocks=scope.get("blocks"), cuts=scope.get("cuts")))
     if decisions is not None:
         decisions.extend(results)
     for status in ("FAIL", "UNCERTAIN"):

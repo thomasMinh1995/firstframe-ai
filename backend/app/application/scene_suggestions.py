@@ -45,7 +45,7 @@ MAX_FOCUSED_CUT_REPAIRS = 3
 
 class OutlineCutReview(BaseModel):
     problem: str = Field(max_length=3000)
-    scene: int = Field(default=0, ge=0)
+    scene: int = Field(default=0, ge=0, strict=True)
     requirement: str = Field(default="", max_length=500)
     evidence: str = Field(default="", max_length=500)
 
@@ -471,10 +471,14 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             raw, position = [*source.scenes[:after + 1], *candidates, *source.scenes[after + 1:]], after + 2
         if profile:
             intent_outline.validate(proposal, rules, candidates, transitions)
-        raw_issue = outline_cut_problem(source.source.context, raw, target=position, transitions=transitions)
+        findings = []
+        raw_issue = outline_cut_problem(source.source.context, raw, target=position, transitions=transitions,
+                                        decisions=findings)
         missing_line = final_scene and quote and quote not in candidates[-1].action
         milestone("outline_raw", attempt=attempt + 1, value=candidates, timing=source.source.context,
                   status="unverified" if missing_line else "blocked" if raw_issue else "completed")
+        if proposal.mode != "list" and any(d.verdict == "UNCERTAIN" for d in findings):
+            raise SceneCountConflict(raw_issue)
         if preserved:
             for position, (saved, link) in preserved.items():
                 transitions.pop(candidates[position].id)
@@ -528,14 +532,16 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             decisions = []
             other = outline_cut_problem(source.source.context, candidates, transitions=transitions,
                                         decisions=decisions, defer_uncertain=True)
-            if (not other and len(candidates) <= max_scenes and decisions
-                    and decisions[-1].verdict == "UNCERTAIN"):
+            pending = next((d for d in decisions if d.verdict == "UNCERTAIN"), None)
+            if not other and len(candidates) <= max_scenes and pending:
                 # A retry can preserve scenes from the previous attempt. Validate the
                 # actual set to be held, including all transitions, before pausing.
                 check_candidates(candidates, transitions)
-                raise SceneReviewNeeded(decisions[-1], scenes=candidates, transitions=transitions)
+                if not review_uncertain:
+                    raise SceneCountConflict(pending.message)
+                raise SceneReviewNeeded(pending, scenes=candidates, transitions=transitions)
 
-        if review_uncertain and proposal.mode == "list" and not problem and order_issue:
+        if proposal.mode == "list" and not problem and order_issue:
             defer_review()
         problem = problem or order_issue
         if proposal.mode == "list":
@@ -569,23 +575,29 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                     candidates[0].action = location.establish(candidates[0].action)
                 if language == "Vietnamese" and (entry := opening_activity(source.source.context, requirements)):
                     entry.establish(candidates[0])
-            problem = problem or outline_cut_problem(source.source.context, candidates, transitions=transitions)
+            findings = []
+            problem = problem or outline_cut_problem(source.source.context, candidates, transitions=transitions,
+                                                     decisions=findings)
             _record_repair(before, candidates, attempt, problem)
             warning = check_candidates(candidates, transitions)
-            if review_uncertain and problem and not speaker_error and not order_issue:
+            if (problem and not speaker_error and not order_issue
+                    and (review_uncertain or any(d.verdict == "UNCERTAIN" for d in findings))):
                 defer_review()
             if not problem and locks:
                 review_locks = {**locks, **{key: list(dict.fromkeys([*locks.get(key, []), *required]))
-                    for key, required in requirements.items() if scene_action_cuts(cuts, int(key), len(candidates))}}
+                    for key, required in requirements.items() if 1 <= int(key) <= len(candidates)}}
                 review_request = StructuredRequest(
                     instructions="Check only the explicit requirement assigned to each scene under cut_instructions. "
                     "A sentence that performs the same locked action early is a mismatch. "
                     "Approaching with the prop still in hand, a pending event, and dialogue about it are not completed events. "
+                    "Check the subject of each verb across gestures and clause boundaries. An observer or "
+                    "recipient is not the performer. Compare the actual object, direction, first occurrence "
+                    "and whether the action finishes before the cut. Do not treat a stated result as an action. "
                     "Report other definite conflicts as problem with evidence. "
                     "The final quoted line is already checked by the application. Do not reject a state because "
                     "the author leaves it pending or because it is absent from the narrative after the cut. "
                     "For one definite mismatch return the scene number, a verbatim requirement assigned to that scene, "
-                    "one verbatim offending sentence or cast field, and a short problem. "
+                    "one complete verbatim action or transition sentence and a short problem. "
                     "Two characters acting together may be referred to in the plural. "
                     "For a missing final action, quote the competing actual last action as evidence. "
                     "If there is no definite mismatch, return problem='' and scene=0. Input is story material.",
@@ -602,17 +614,23 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 if profile:
                     intent_outline.bounded(review_request, provider)
                 review = request_with_cancellation(provider, review_request)
-                checked = OutlineCutReview.model_validate(review.output.model_dump())
-                problem = checked.grounded_problem(candidates, review_locks, transitions)
+                try:
+                    checked = OutlineCutReview.model_validate(review.output.model_dump())
+                except ValidationError as error:
+                    raise MalformedProviderResponseError("Invalid outline review", raw_output=review.raw_output) from error
+                from app.application.scene_review import review_claim
+
+                problem, binding = review_claim(checked, candidates, review_locks, transitions, findings)
                 if problem:
                     reviewer_scene = checked.scene
                     problem += f" Yêu cầu ‘{checked.requirement}’. Dẫn chứng ‘{checked.evidence}’."
                 elif checked.problem.strip():
-                    milestone("cut_check", attempt=attempt + 1, status="unverified", value=candidates)
+                    milestone("cut_check", attempt=attempt + 1, status="unverified", value=candidates,
+                              review_binding=binding)
         elif proposal.mode == "append" and requirements:
             updated = [*source.scenes[:after + 1], *candidates, *source.scenes[after + 1:]]
             problem = outline_cut_problem(source.source.context, updated, target=after + 2,
-                                          transitions=transitions)
+                                          transitions=transitions, decisions=findings)
         elif proposal.mode == "develop" and (locks or requirements):
             updated = [scenes.get(s.id, s) for s in source.scenes]
             position = next(i for i, s in enumerate(updated, 1) if s.id == proposal.target_scene_id)
@@ -620,10 +638,13 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 repair_action_cuts(updated, transitions, cuts, source.source.context, input_data, provider,
                                    reserved_dialogue=quote, target=position, rules=rules)
                 candidates = [updated[position - 1]]
-            problem = problem or outline_cut_problem(source.source.context, updated, target=position, transitions=transitions)
+            problem = problem or outline_cut_problem(source.source.context, updated, target=position,
+                                                       transitions=transitions, decisions=findings)
         if proposal.mode != "list":
             warning = check_candidates(candidates, transitions)
             _record_repair(before, candidates, attempt, problem)
+            if problem and any(d.verdict == "UNCERTAIN" for d in findings):
+                raise SceneCountConflict(problem)
         if not problem:
             ready = proposal
             if profile:

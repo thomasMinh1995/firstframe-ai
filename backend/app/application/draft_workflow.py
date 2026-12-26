@@ -60,7 +60,7 @@ def scene_request(context):
 def configuration(providers):
     prompts = Path(__file__).resolve().parents[3] / "domains/short-film/prompts"
     config = {"bilingual_ai": bilingual_ai_enabled(),
-        "writing_target_policy": 1, "author_scene_policy": 5, "providers": [asdict(p.metadata) for p in providers],
+        "writing_target_policy": 1, "author_scene_policy": 6, "providers": [asdict(p.metadata) for p in providers],
         "prompts": {str(p.relative_to(prompts)): sha256(p.read_bytes()).hexdigest()
                     for p in sorted(prompts.rglob("*.md"))},
         "writer_prompt_version": WRITING_PROMPT_VERSION, "max_scenes": MAX_AUTO_SCENES}
