@@ -2,7 +2,7 @@
 
 Refs #820
 
-Sau #819. Nhánh `feat/staging-streaming-ui` → `dev` tại `5b136d91cfbdd66c2a003d09ab25b0a09a668e56`. Dự kiến 240 dòng. PR cấu hình và kiểm thử. Nghiệm thu trên staging sau squash.
+Sau #819. Nhánh `feat/staging-streaming-ui` → `dev` tại `5b136d91cfbdd66c2a003d09ab25b0a09a668e56`. Cập nhật nền sau #813 lên `c1d6c1b5560b2628717cd9ee0b69775a99811b27` để kiểm lại logic nháp. Dự kiến 240 dòng. PR cấu hình và kiểm thử. Nghiệm thu trên staging sau squash.
 
 - Chỉ truyền cờ từ Environment staging vào frontend lúc build và backend của cùng release. Mặc định tắt nếu thiếu biến. Giữ quyền, hạn mức và model, giới hạn preview ở Vertex gemini-3.5-flash-lite. Đo trong tab QA theo yêu cầu, không lưu hay gửi dữ liệu đo.
 - Đỏ rồi xanh bằng `python -m unittest discover -s deploy/staging/tests -p test_streaming_ui.py` và `pnpm test`. Kiểm biến thiếu, tắt và bật, log không kèm văn bản hoặc mã định danh. Đối chiếu bộ staging, Docker smoke, pytest stream và Vertex, chuỗi frontend, mobile và SI với fixture.
