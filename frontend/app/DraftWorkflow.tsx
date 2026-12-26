@@ -15,6 +15,8 @@ export function DraftWorkflow({run,candidate,onRead,reveals=[],actions,reading=f
  const arrowId='workflow-arrow-'+useId().replace(/:/g,'');
  const items=useMemo(()=>parentWorkflowItems(run.workflow_items??[]),[run.workflow_items]);
  const current=currentWorkflowItem(items);
+ // A running snapshot between two steps has no current item. Keep the focused control mounted.
+ const canFollow=current?.status==='running'||(!current&&run.status==='running');
  const completed=run.status==='ready'&&run.adopted_revision===null;
  const {canAdopt,canRead}=runCapabilities(run,candidate);
  const ready=completed&&canAdopt;
@@ -41,7 +43,16 @@ export function DraftWorkflow({run,candidate,onRead,reveals=[],actions,reading=f
    const editing=!!event.target.closest('.draft-workflow-decisions');
    onFollowingChange(false,!editing);
   }};
-  const key=(event:KeyboardEvent)=>{if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(event.key)&&!(event.target as HTMLElement)?.closest('input,textarea,select,button,summary,[contenteditable="true"]'))pause()};
+  const key=(event:KeyboardEvent)=>{
+   if(event.defaultPrevented||!(event.target instanceof Element))return;
+   if(event.target.closest('.draft-workflow-follow input')){
+    // Space toggles the checkbox itself. Navigation keys scroll the page.
+    if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(event.key))pause();
+    return;
+   }
+   if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(event.key)
+    &&!event.target.closest('input,textarea,select,button,summary,[contenteditable="true"]'))pause();
+  };
   window.addEventListener('wheel',pause,{passive:true});window.addEventListener('touchmove',pause,{passive:true});window.addEventListener('keydown',key);window.addEventListener('pointerdown',interact);window.addEventListener('click',interact);
   return()=>{window.removeEventListener('wheel',pause);window.removeEventListener('touchmove',pause);window.removeEventListener('keydown',key);window.removeEventListener('pointerdown',interact);window.removeEventListener('click',interact)};
  },[following,onFollowingChange]);
@@ -53,15 +64,15 @@ export function DraftWorkflow({run,candidate,onRead,reveals=[],actions,reading=f
  },[items]);
  if(!items.length)return <p className="storage-note">{runText("Lượt này chưa có tiến độ chi tiết. Xem trạng thái và bản đã lưu bên dưới.")}</p>;
  return <section className="draft-workflow" aria-label={runText("Tiến độ tạo nháp theo từng bước")}>
-  <div className={`draft-workflow-current${current||completed?' is-active':''}`}>
+  <div className={`draft-workflow-current${canFollow||current||completed?' is-active':''}`}>
    <div>
     <p role="status">{current?`${current.status==='needs_input'?runText("Cần bạn xem"):runText("Đang xử lý")}: ${workflowItemLabel(current,candidate,language)}`
      :completed?(ready?runText("Đã hoàn tất {0} cảnh · Nháp đã lưu", run.completed_scenes):runText("Đã viết xong · Đang tải nháp đã lưu…")):runText("Tiến độ đã lưu")}</p>
-    {current?.status==='running'&&<label className="draft-workflow-follow">
+    {canFollow&&<label className="draft-workflow-follow">
      <input type="checkbox" checked={following&&!reading} disabled={reading} onChange={e=>{onToggleLive?.(e.target.checked);onFollowingChange(e.target.checked)}}/>
      {runText("Theo dõi cảnh đang chạy")}
     </label>}
-    {current&&!following&&<small role="status">{runText("Đã tạm dừng theo dõi để giữ vị trí đang xem.")}</small>}
+    {(current||canFollow)&&!following&&<small role="status">{runText("Đã tạm dừng theo dõi để giữ vị trí đang xem.")}</small>}
     {ready&&<small>{runText("Nháp Firstframe chưa nhận")}</small>}
     {ready&&run.review_error&&<small>{runText("Góp ý chưa hoàn tất; bạn vẫn có thể đọc bản nháp đã lưu.")}</small>}
    </div>

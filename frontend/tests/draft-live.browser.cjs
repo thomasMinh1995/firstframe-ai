@@ -6,8 +6,8 @@ async function fixture(path,body){
  const res=await fetch(api+'/_fixture/'+path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{});
  const result=await res.json();assert.ok(result.fixture);return result;
 }
-async function check(browser,width,old=false,leave=false){
- const {project}=await fixture('new',{mode:'draft',scenes:2,existing:false});
+async function check(browser,width,old=false,leave=false,follow=false){
+ const {project}=await fixture('new',{mode:'draft',sample:follow?'lychees':undefined,scenes:2,existing:false});
  const release=gate=>fixture(project.id+'/release',gate?{gate}:{all:true});
  const page=await browser.newPage({viewport:{width,height:width===320?720:900},reducedMotion:'reduce'});
  const errors=[];
@@ -61,6 +61,67 @@ async function check(browser,width,old=false,leave=false){
   await tab(panel.getByRole('button',{name:/^(Tạo bản nháp mới|Create a new draft)$/}));await key('Enter');
   await tab(panel.locator('.draft-workflow-toggle input'));await key('Space');
   await page.waitForFunction(()=>window.audit.opened===1);
+  if(follow){
+   assert.equal(project.title,'Vải đầu mùa');
+   const control=panel.locator('.draft-workflow-follow input');
+   const focused=async()=>assert.ok(await control.evaluate(el=>el===document.activeElement&&el.matches(':focus-visible')),
+    'follow checkbox should keep keyboard focus across draft steps');
+   const current=panel.locator('.draft-workflow-children [aria-current="step"]');
+   const visible=async()=>page.waitForFunction(()=>{
+    const row=document.querySelector('.draft-workflow-children [aria-current="step"]');
+    if(!row)return false;
+    const box=row.getBoundingClientRect();
+    return box.height>0&&box.bottom<=innerHeight&&box.top>=document.querySelector('.draft-workflow-current').getBoundingClientRect().bottom;
+   });
+   const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   await tab(control);await focused();
+   await release('critic');await release('outline');
+   await visible();await frames();await fits();await focused();
+   const first=await current.getAttribute('data-workflow-id');
+   const scrollBefore=await page.evaluate(()=>window.scrollY);
+   if(width===390)await page.mouse.wheel(0,-320);
+   else await key('PageUp');
+   await page.waitForFunction(y=>scrollY<y&&!document.querySelector('.draft-workflow-follow input')?.checked,scrollBefore);
+   await page.evaluate(()=>new Promise(resolve=>{
+    let last=scrollY,stable=0;
+    function measure(){stable=last===scrollY?stable+1:0;last=scrollY;if(stable>=5)resolve();else requestAnimationFrame(measure)}
+    measure();
+   }));
+   const anchor=await panel.locator('.draft-workflow-card').evaluateAll(cards=>{
+    const top=document.querySelector('.draft-workflow-current').getBoundingClientRect().bottom;
+    const card=cards.find(el=>el.getBoundingClientRect().top>=top&&el.getBoundingClientRect().top<innerHeight);
+    return card&&{id:card.dataset.workflowId,y:card.getBoundingClientRect().top};
+   });
+   assert.ok(anchor,'a visible card after scrolling up');
+   await release('scene:0');
+   await panel.locator('progress[value="1"][max="2"]').waitFor();
+   await panel.locator('[data-read-opener="'+first+'"]').waitFor({state:'attached'});
+   await frames();await fits();
+   const y=(await panel.locator('[data-workflow-id="'+anchor.id+'"]').boundingBox()).y;
+   assert.ok(Math.abs(y-anchor.y)<=3,'paused card drift '+(y-anchor.y));
+   assert.equal(await control.isChecked(),false);
+   await key('Space');await visible();await focused();await fits();
+   assert.equal(await control.isChecked(),true);
+   const second=await current.getAttribute('data-workflow-id');
+   assert.notEqual(second,first);
+   const row=panel.locator('[data-workflow-id="'+second+'"]');
+   await key('Space');await page.waitForFunction(()=>window.audit.active===0);
+   await frames();
+   const pausedY=(await row.boundingBox()).y;
+   await release('scene:1');
+   await panel.locator('progress[value="2"][max="2"]').waitFor();
+   await panel.locator('[data-read-opener="'+second+'"]').waitFor({state:'attached'});
+   await frames();await focused();await fits();
+   const manualDrift=(await row.boundingBox()).y-pausedY;
+   assert.ok(Math.abs(manualDrift)<=3,'manual pause drift '+manualDrift);
+   assert.equal(await control.isChecked(),false);
+   const saved=await fixture(project.id);
+   assert.equal(saved.calls.filter(c=>c.kind==='writer').length,2);
+   assert.deepEqual(saved.project.screenplay,project.screenplay);
+   assert.equal(saved.project.idea,project.idea);
+   assert.deepEqual(await page.evaluate(()=>[window.audit.posts,window.audit.opened,window.audit.peak]),[1,1,1]);
+   assert.deepEqual(errors,[]);console.log('PASS follow',width,anchor.id,'drift',y-anchor.y,manualDrift);return;
+  }
   if(leave){
    const stop=page.getByRole('button',{name:/^(Dừng · Bản nháp|Hủy các bước tiếp theo)$/});
    await stop.waitFor();
@@ -121,6 +182,7 @@ async function check(browser,width,old=false,leave=false){
 }
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--disable-background-networking']});
- try{await check(browser,1280,false,true);for(const w of [1280,320,390])await check(browser,w);await check(browser,390,true)}
+ try{for(const w of [320,390,1280])await check(browser,w,false,false,true);
+  await check(browser,1280,false,true);for(const w of [1280,320,390])await check(browser,w);await check(browser,390,true)}
  finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
