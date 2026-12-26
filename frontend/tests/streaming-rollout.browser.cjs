@@ -1,6 +1,7 @@
 // Local production build + assistant_preview_fixture.py. See docs/testing/streaming-rollout.md.
 const assert = require("node:assert/strict");
 const {basename} = require("node:path");
+const {setTimeout:delay} = require("node:timers/promises");
 const {chromium} = require("playwright");
 const {seed, begin, unchanged, action, line} = require("./assistant-preview.browser.cjs");
 
@@ -50,7 +51,11 @@ async function attempt(browser, mode) {
     await req("/__test/preview?mode="+(fault==="duplicate"?"duplicate":mode),"POST");
     const p = await seed(req,false), root = "/api/projects/"+p.id;
     const before = await inspect();
+    const headers = page.waitForResponse(r=>r.url().includes("/screenplay-proposals/stream")
+      && r.request().method()==="POST");
     await begin(page,p,false);
+    const response = await headers;
+    assert.equal(response.status(),200,"Writer HTTP "+response.status());
     const legacy = mode==="timed-v1", stop = mode==="stop";
     const preview = page.locator(".stream-preview-text .script-copy");
     if (!legacy) {
@@ -140,10 +145,14 @@ function summarize(rows, fields) {
     await attempt(browser,"ok");
     console.log("PASS two early blocks, one writer, one POST, original screenplay and PDF selection");
     if (!samples) return;
+    // The proxy fixture uses an authenticated account. Pace starts outside the measured interval.
+    let next = Date.now()+5100;
     const groups={"timed-v1":[],timed:[],stop:[]};
     for (let i=0;i<=samples;i++) {
       const modes=Object.keys(groups);
       for (const mode of i%2?modes.reverse():modes) {
+        await delay(Math.max(0,next-Date.now()));
+        next=Date.now()+5100;
         const row=await attempt(browser,mode);
         if (i) groups[mode].push(row);
       }
