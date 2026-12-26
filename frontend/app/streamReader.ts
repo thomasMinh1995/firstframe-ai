@@ -96,7 +96,6 @@ function protocol({block_ids, ...target}: Source, options: StreamOptions, invali
       }
       if (options.recovery) {
         if (!capabilities.has("operation_state") || event.type!=="operation_state") return invalid();
-        if (seq === 1) streamDiagnostic("recovery-state");
         return event as Payload;
       }
       if (target.operation === "draft-runs") {

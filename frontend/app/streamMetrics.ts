@@ -40,7 +40,7 @@ function stagingDiagnostics() {
     && new URLSearchParams(window.location.search).get("streamQA") === "1";
 }
 
-type Marker = "meta" | "first-block" | "revoked" | "draft-state" | "recovery-state" | "cancelled";
+type Marker = "meta" | "first-block" | "revoked" | "draft-state" | "recovery-state" | "recovery-snapshot" | "cancelled";
 export function streamDiagnostic(marker: Marker) {
   if (stagingDiagnostics()) console.info("[streamQA]", marker);
 }

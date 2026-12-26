@@ -53,6 +53,42 @@ async function test(){
  const passive=recover(target,()=>assert.fail());online();assert.equal(queue.size,0);passive();
  const once=recover(target,()=>{},true);await step();assert.equal(queue.size,0);once();
  process.env.NEXT_PUBLIC_STREAM_RECOVERY='true';
+ // The QA console must identify the source only after validating the receipt.
+ const messages=[],info=console.info;
+ process.env.NEXT_PUBLIC_STAGING_STREAM_METRICS='true';
+ process.env.NEXT_PUBLIC_API_BASE_URL=api.baseUrl;
+ window.location={origin:api.baseUrl,search:'?streamQA=1'};
+ try{
+  console.info=(...args)=>messages.push(args.join(' '));
+  for(const mode of ['saved','live','invalid','expired']){
+   messages.length=0;
+   const paths=[];
+   global.fetch=async(url,init)=>{
+    paths.push([init.method??'GET',new URL(url).pathname.split('/').at(-1)]);
+    if(url.endsWith('/events')){
+     const meta={...target,type:'meta',sequence:0,version:2,capabilities:['operation_state']};
+     const done={...state,type:'operation_state',sequence:1};
+     if(mode==='invalid')done.saved_revision=999;
+     return new Response([meta,done].map(e=>JSON.stringify(e)).join('\n')+'\n');
+    }
+    if(mode==='saved')return Response.json(state);
+    if(mode==='expired')return Response.json({...state,reason:'expired'});
+    return Response.json({...state,status:'running',reason:null,result_id:null});
+   };
+   const follow=mode==='live'||mode==='invalid';
+   const results=[];
+   const close=recover(target,u=>results.push(u),true);
+   await step();close();
+   assert.deepEqual(paths,follow?[['GET','r'],['GET','events']]:[['GET','r']]);
+   const markers=messages.filter(m=>m.startsWith('[streamQA] recovery-'));
+   assert.deepEqual(markers,mode==='saved'?['[streamQA] recovery-snapshot']:
+    mode==='live'?['[streamQA] recovery-state']:[]);
+   assert.equal(results.at(-1).label,mode==='invalid'?'Mất kết nối':mode==='expired'?'Đã hết hạn':'Đã hoàn tất');
+  }
+ }finally{
+  console.info=info;
+  delete process.env.NEXT_PUBLIC_STAGING_STREAM_METRICS;
+ }
  const {DraftRunPoller}=require(dir+'/draftRunPolling.js');
  const delays=[];let task,paused=false;
  const poller=new DraftRunPoller({readRun:async()=>{throw Error('offline')},current:()=>null,

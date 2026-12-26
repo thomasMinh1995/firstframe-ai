@@ -1,6 +1,7 @@
 import {authenticatedFetch} from "./authRequest";
 import {baseUrl,isProject,request,sameJson,type Project} from "./projectsApi";
 import {progressCopy} from "./progressState";
+import {streamDiagnostic} from "./streamMetrics";
 import {readStream} from "./streamReader";
 import {automaticRecovery,type Ticket} from "./recoveryTickets";
 import {problemOf} from "./uiProblems";
@@ -31,11 +32,16 @@ export function recover(t:Ticket,update:(u:Update)=>void,manual=false){
   const controller=new AbortController(),{signal}=controller;
   const path="/"+encodeURIComponent(t.project_id)+"/operations/"+encodeURIComponent(t.request_id);
   let attempts=0,timer:ReturnType<typeof setTimeout>|undefined,busy=false,done=false;
-  function accept(value:unknown){
+  function accept(value:unknown,source:'snapshot'|'first-event'|'event'){
     signal.throwIfAborted();
     const s=snapshot(t,value);
     const expired=s.reason==="expired";
     done=expired||!["running","cancel_requested"].includes(s.status);
+    // Report only a verified recovery path. An initial running snapshot is not a resumed stream.
+    if(!expired){
+      if(source==="first-event")streamDiagnostic("recovery-state");
+      if(source==="snapshot" && done)streamDiagnostic("recovery-snapshot");
+    }
     update({label:expired?"Đã hết hạn":labels[s.status],snapshot:expired?undefined:s,following:!done});
     return done?true:undefined;
   }
@@ -45,11 +51,11 @@ export function recover(t:Ticket,update:(u:Update)=>void,manual=false){
     busy=true;attempts++;
     try{
       update({label:"Đang kiểm tra…"});
-      if(accept(await request(path+"?snapshot=true","GET",undefined,signal)))return;
+      if(accept(await request(path+"?snapshot=true","GET",undefined,signal),"snapshot"))return;
       const {operation,project_id,source_revision,scene_id,script_id,scope}=t;
       await readStream(open=>authenticatedFetch(baseUrl+"/api/projects"+path+"/events",{signal:open,cache:"no-store"}),
         {operation,project_id,source_revision,scene_id,script_id,scope},
-        {version:2,recovery:true,requestId:t.request_id,signal},progressCopy.vi,sameJson,accept);
+        {version:2,recovery:true,requestId:t.request_id,signal},progressCopy.vi,sameJson,event=>accept(event,event.sequence===1?"first-event":"event"));
     }catch(error){
       if(signal.aborted)return;
       const {code}=problemOf(error);
