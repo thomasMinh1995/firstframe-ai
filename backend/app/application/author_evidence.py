@@ -30,10 +30,12 @@ NEGATIVE = re.compile(
 )
 ROLE = r"(?:the )?(?:mother|father|daughter|son|mom|dad|child|mẹ|má|bố|ba|cha|con(?: gái| trai)?|cô giáo)"
 NAME = rf"(?:{ROLE}|(?:(?:ms|mr|cô|thầy|anh|chị) )?[\w-]+)"
+# A title identifies an action participant. Resolving a speaker's family role needs the cast.
+ACTION_NAME = rf"(?:(?:bà|ông) [\w-]+|{NAME})"
 ACTION = re.compile(
-    rf"^(?P<who>{NAME}) (?:(?:does not|do not|must not|doesn't|never|không được|không|chưa|đừng|has yet to) )?"
-    r"(?P<verb>picks? up|hands?|gives?|invites?|puts?|places?|takes?|opens?|closes?|jumps?|"
-    r"đưa|trao|mời|đặt|lấy|cầm|mở|đóng|nhảy)\b(?: (?P<rest>.*))?$",
+    rf"^(?P<who>\w+|{ACTION_NAME}) (?:(?:does not|do not|must not|doesn't|never|không được|không|chưa|đừng|has yet to) )?"
+    r"(?:tự )?(?P<verb>picks? up|hands?|gives?|invites?|puts?|places?|takes?|opens?|closes?|jumps?|"
+    r"đưa|trao|mời|đặt|lấy|cầm|mở|khui|đóng|nhảy)\b(?: (?P<rest>.*))?$",
     re.IGNORECASE,
 )
 PRONOUN = {
@@ -98,27 +100,34 @@ def polarity(key):
     return "forbidden" if NEGATIVE.search(key) else "affirmative"
 
 
+def transfer_parts(words):
+    if lead := re.fullmatch(rf"cho ({ACTION_NAME}) (.+)", words):
+        return lead[2], lead[1]
+    prop, _, recipient = words.partition(" cho ")
+    return prop, recipient
+
+
 def visible_action(key):
     """Describe explicit actions only. Exact details remain recoverable in the passage."""
     match = ACTION.match(key.rstrip(".!?;"))
-    if not match or match["who"] in PRONOUN or match["who"].isdecimal():
+    if (not match or match["who"] in PRONOUN or match["who"].isdecimal()
+            or match["who"] in {"chỉ", "phải", "nên", "được", "khi", "rồi", "đang", "tự", "khẽ", "nhẹ"}):
         return {}
     verb, prop, recipient = match["verb"], match["rest"] or "", None
+    if verb in {"mở", "khui"}:
+        prop = prop.removesuffix(" ra")
     count = COUNT.search(prop)
     if count:
         prop = prop[: count.start()].strip()
     if verb in {"đưa", "trao"}:
-        if lead := re.fullmatch(rf"cho ({NAME}) (.+)", prop):
-            recipient, prop = lead.groups()
-        else:
-            prop, _, recipient = prop.partition(" cho ")
+        prop, recipient = transfer_parts(prop)
     elif verb in {"gives", "give", "hand", "hands"}:
         if " to " in prop:
             prop, recipient = prop.split(" to ", 1)
         elif pair := re.fullmatch(rf"({NAME}) ((?:a|an|the) .+)", prop):
             recipient, prop = pair.groups()
     elif verb in {"mời", "invite", "invites"}:
-        peer = re.match(rf"({NAME})\b", prop)
+        peer = re.match(rf"({ACTION_NAME})\b", prop)
         recipient, prop = peer[1] if peer else None, ""
     return {
         "actor": match["who"],
@@ -149,22 +158,34 @@ SENTENCE = re.compile(r"[^.!?;\n]+[.!?;]*")
 def _split_headings(sentence):
     """Check the entire sentence before interpreting a comma as a scene change."""
     text = sentence[0]
-    if "," not in text or "?" in text or HYPOTHETICAL.search(normalized(text)):
+    if "," not in text or "?" in text:
         return text
+    optional = HYPOTHETICAL.search(unicodedata.normalize("NFC", text).lower())
+    if optional and optional.start() == 0:
+        return text
+    limit = _raw_index(text, optional.start()) if optional else len(text)
 
     def boundary(comma):
+        if comma.start() >= limit:
+            return ","
         tail = text[comma.end() : comma.end() + 80].lstrip()
+        if re.match(r"(?:có thể|nếu muốn thì|ví dụ|maybe|for example)\b", normalized(tail)):
+            return "\n"
         return "\n" if HEADING.match(unicodedata.normalize("NFC", tail)) else ","
 
     return re.sub(",", boundary, text)
 
 
+def scene_mask(text):
+    """Keep offsets stable for both passage extraction and numbered handoff."""
+    return SENTENCE.sub(_split_headings, QUOTES.sub(lambda m: "·" * len(m[0]), text))
+
+
 def passages(ref, text, *, scene=None, blocks=(), prose=None, reference=False):
     """Split outside quotations, keeping the same scope until the next heading."""
     digest = _digest(text)
-    masked = QUOTES.sub(lambda m: "·" * len(m[0]), text)
-    if scene is None and not reference:
-        masked = SENTENCE.sub(_split_headings, masked)
+    masked = (scene_mask(text) if scene is None and not reference
+              else QUOTES.sub(lambda m: "·" * len(m[0]), text))
     active = scene
     for sentence in SENTENCE.finditer(masked):
         start, end = sentence.span()
@@ -225,7 +246,7 @@ def from_context(context, *, draft=None, provenance=None):
     texts = author_texts(context)
     # Prose boundaries only apply in the absence of numbered headings. Never turn
     # an unbounded author-supplied digit sequence into a Python int here.
-    numbered = any(SCENE_HEADING.search(unicodedata.normalize("NFC", t)) for t in texts)
+    numbered = any(SCENE_HEADING.search(scene_mask(unicodedata.normalize("NFC", t))) for t in texts)
     prose = {} if numbered else scene_requirements(context, prose_only=True)
     rows = []
     for ref, text in zip(refs, texts, strict=True):

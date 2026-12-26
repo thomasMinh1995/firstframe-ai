@@ -222,6 +222,10 @@ def action(name, trace_id=None, *, status="completed", attempt=None, timing=None
         metadata = {"status": status, "attempt": attempt, **fingerprints(**{**values, **trace.evidence})}
         if script is not None:
             timing = script.source_outline.source.context
+        if timing is not None:
+            source = getattr(timing, "author_context", timing)
+            if hasattr(source, "ai_context"):
+                metadata.update(fingerprints(author_source_v1=source.ai_context()))
         if timing is not None and (duration := target_for(timing)):
             metadata.update(target_film_seconds=duration.target, target_min_seconds=duration.minimum,
                             target_max_seconds=duration.maximum)

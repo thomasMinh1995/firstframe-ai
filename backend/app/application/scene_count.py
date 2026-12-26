@@ -20,7 +20,9 @@ SCENE_QUESTION = re.compile(
 
 
 class SceneCountConflict(ValueError):
-    pass
+    def __init__(self, message, *, outline_hints=None):
+        super().__init__(message)
+        self.outline_hints = outline_hints
 
 
 def scene_count_bounds(context: AuthorContext, ceiling: int = 60) -> tuple[int, int]:

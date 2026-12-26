@@ -7,7 +7,7 @@ from app.application.outline_cuts import (
     closing_quotes, cut_instructions, production_text,
 )
 from app.application.prop_location import persistent_locations
-from app.application.shared_work import concurrent_response, forbidden
+from app.application.shared_work import completed_setup, concurrent_response, forbidden
 from app.application.review_opposition import contains, normalized
 from app.application.screenplay_composition import sentences
 
@@ -45,6 +45,32 @@ def pending_turn(draft):
         return PENDING + ". Hãy sửa phần thân trong bản đã lưu."
 
 
+def _signal_before_stop(turn, base, stops, button):
+    """Keep the signal, not a second stop, when two named people share one sentence."""
+    consent = re.search(r"\bsau khi ((ông|bà)(?: \w+){1,3}) đồng ý\.", base, re.I)
+    if not consent:
+        return ""
+    name, role = map(re.escape, consent.groups())
+    gesture = rf"{name} (?:(?:giơ|đưa) (?:bàn )?tay (?:ra dấu|ra hiệu|làm hiệu) dừng|ra (?:dấu|hiệu) dừng bằng tay)"
+    pair = re.fullmatch(rf"({gesture})(?:,? (?:rồi |và )?|\. )(\w+(?: \w+){{0,2}}) ", turn[:button.start()], re.I)
+    if not pair:
+        return ""
+    cue = rf"theo (?:đúng )?dấu tay của {role}"
+    medium = r"(?:(?:quay|ghi hình|thu|ghi âm|trình ghi âm) )?"
+    if not re.fullmatch(rf" {medium}{cue}\.?", turn[button.end():], re.I):
+        return ""
+    actor = normalized(pair[2])
+    for stop in stops:
+        locked = STOP_BUTTON.search(normalized(stop))
+        if (locked and normalized(stop) in normalized(base)
+                and normalized(stop)[:locked.start()].strip() == actor
+                and re.search(rf"\b{cue}(?:[.,]| và |$)", stop, re.I)):
+            # If the author already supplied the signal, reuse it so the existing duplicate check wins.
+            prior = re.search(rf"\b{gesture}\.", base, re.I)
+            return prior[0] if prior else pair[1] + "."
+    return ""
+
+
 def _outside(text, author):
     return (forbidden(text, author) or NUMBERED_SCENE.search(text) or CUT.search(text)
             or any(not any(contains(a, normalized(event[0])) and not re.search(
@@ -53,8 +79,21 @@ def _outside(text, author):
 
 
 def _separate_response(turn, base, stops):
+    # Preserve the performer's stop signal when a suggested beat would change its purpose.
+    performer = re.search(r"\bsau khi ((ông|bà)(?: \w+){1,3}) đồng ý\.", base, re.I)
+    if (performer and re.match(re.escape(performer[1]) + r"\b", turn, re.I)
+            and any(normalized(stop) in normalized(base) and STOP_BUTTON.search(normalized(stop))
+                    and re.search(rf"theo dấu tay của {performer[2]}(?:[.,]| và |$)", stop, re.I) for stop in stops)
+            and not re.search(r"\b(?:bắt nhịp|chạm[^.!?]*(?:màn hình|điện thoại))\b", base, re.I)
+            and re.search(r"\b(?:(?:ra (?:dấu|hiệu)|làm hiệu)\b[^.!?]*\b(?:bắt nhịp|bắt đầu)"
+                          rf"|^{re.escape(performer[1])} chạm (?:vào )?(?:góc |mép )?điện thoại(?=[.]|$)"
+                          r"|(?:đưa |giơ )?(?:bàn )?tay chạm\b[^.!?]*\bmàn hình)\b", turn, re.I)):
+        name = performer[1]
+        return f"{name[0].upper()}{name[1:]} ra hiệu dừng bằng tay."
     # A second description of the same gesture does not license a second take.
     if any(STOP_BUTTON.search(normalized(s)) for s in stops) and (button := STOP_BUTTON.search(turn)):
+        if signal := _signal_before_stop(turn, base, stops, button):
+            return signal
         lead = turn[:button.start()].rstrip()
         return re.sub(r" (?:rồi|và)$", ".", lead) if re.search(r" (?:rồi|và)$", lead) else ""
     if re.search(r"\bmột lượt\b", base) and re.match(r"[^.]*\bmột lượt\b", turn):
@@ -72,6 +111,13 @@ def _before_cut(base, beat):
     boundaries = list(re.finditer(r"\b(?:cảnh(?: \w+)? )?" + CUT.pattern, base, re.I))
     pos = boundaries[-1].start() if boundaries else len(base)
     prior = base[:pos].rstrip()
+    # A lead-in explicitly tied to the one performance belongs after consent, before that act.
+    act = re.search(r"\bsau khi ((ông|bà)(?: \w+){1,3}) đồng ý\. (\2 (\w+) một (?:lần|lượt)\.)$", prior, re.I)
+    if act:
+        who, _, _, verb = act.groups()
+        lead = re.fullmatch(rf"({re.escape(who)} [\w -]+) trước khi (?:cất tiếng )?{verb}\.?", beat, re.I)
+        if lead and not re.search(rf"\b(?:{verb}|nói|bảo|nhờ|muốn|không|chưa|sau|rồi|đã)\b", lead[1], re.I):
+            return prior[:act.start(3)] + lead[1] + ". " + base[act.start(3):]
     if beat.startswith("để ") and prior.endswith("."):
         prior = prior[:-1]
     return " ".join(filter(None, [prior, beat, base[pos:]]))
@@ -273,7 +319,7 @@ def story_sections(sections, plan, context, fixed, duration):
         if fixed:
             turn = _separate_response(turn, base, reserved)
         mixed = "Beginning" in fixed and "Ending" not in fixed and bool(questions)
-        duplicate = False
+        duplicate = bool(fixed and turn) and completed_setup(turn, base, fixed.get("Beginning", ""), author)
         supported = None
         if mixed and turn:
             if duration and len(base) + len(turn) + 12 <= 10000:

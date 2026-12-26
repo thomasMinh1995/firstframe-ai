@@ -10,6 +10,7 @@ SCOPE = re.compile(rf"\bcảnh ({NUMBER})\b")
 QUIET = re.compile(r"\b(?:không thêm (?:lời )?thoại|chỉ (?:(?:có|dùng) )?(?:hành động|âm thanh|khoảng lặng)|giữ im lặng)\b")
 FAMILY = {"mẹ", "ba", "bố", "cha", "con"}
 PARENT = re.compile(r"\b(?:ba|bố|cha|mẹ)\b")
+LIFT_COUNT = re.compile(r"một, ?hai, ?ba, ?(nhấc|nâng|bưng)(?: lên)?[.!]", re.I)
 # Only mask a complete count for voice checks. A separate "ba" can still be an address.
 COUNTED_THREE = re.compile(r"\bđếm (?:một hai |một, ?hai, ?)ba(?=$|[,.!?…]| (?:rồi|thì|nhé|nha|xong|là)\b)")
 SELF = re.compile(r"\b(?:để|phần|tới lượt) (ba|bố|cha|mẹ|con)\b")
@@ -61,15 +62,16 @@ def recording_windows(actions):
             yield i
 
 
+def requires_agreement(texts, position):
+    return any(applies(line, m.start(), position) for text in texts for line in sentences(normalized(text))
+               if (m := re.search(r"\b(?:nói|bằng lời|trao đổi) .*?thống nhất .+? trước khi\b", line)))
+
+
 def agreement_before_moving(texts, position, actions, available):
-    for text in texts:
-        for line in sentences(normalized(text)):
-            match = re.search(r"\b(?:nói|bằng lời|trao đổi) .*?thống nhất .+? trước khi\b", line)
-            if not match or not applies(line, match.start(), position):
-                continue
-            for i, action in enumerate(actions):
-                if re.search(r"\b(?:nhấc|nâng|bưng|đếm nhịp|đưa .+? qua|di chuyển)\b", normalized(action)):
-                    return {max((p for p in available if p <= i), default=-1)}
+    if requires_agreement(texts, position):
+        for i, action in enumerate(actions):
+            if re.search(r"\b(?:nhấc|nâng|bưng|đếm nhịp|đưa .+? qua|di chuyển)\b", normalized(action)):
+                return {max((p for p in available if p <= i), default=-1)}
     return set()
 
 
@@ -77,9 +79,13 @@ def wrong_voice(text, voice, address):
     if voice not in FAMILY or address not in FAMILY:
         return False
     words = COUNTED_THREE.sub("đếm 3", normalized(text))
+    if LIFT_COUNT.fullmatch(words):
+        return False
     if any(w not in (voice, address) for w in PARENT.findall(words.replace("đến ba", "").replace("đếm ba", ""))):
         return True
     if re.search(r"\b(?:em|anh|tôi|mình tôi|tao|tớ|cháu)\b", words):
+        return True
+    if re.fullmatch(r"(mẹ|ba|bố|cha|con) (?:giữ|đỡ|nhấc|nâng|bưng) (?:.* )?(?:giúp|cùng) \1(?: nhé)?[.!?]?", words):
         return True
     if (who := SELF.search(words)) and who[1] != voice:
         return True
@@ -88,7 +94,8 @@ def wrong_voice(text, voice, address):
 
 
 def tasks(text):
-    return set(WORK.findall(re.sub(r"\b(?:khóa kéo|dây kéo|đầu kéo|máy ghi âm)\b", "", normalized(text))))
+    tools = r"(?:khóa|dây|đầu|cái|chiếc|cây) kéo|máy ghi âm|lấy (?:cây )?kim khâu(?= cho\b)"
+    return set(WORK.findall(re.sub(rf"\b(?:{tools})\b", "", normalized(text))))
 
 
 COORDINATION = re.compile(r"\b(?:giữ|cầm|đỡ|đếm|nhịp|nhấc|nâng|bưng|bên|phía)\b")
@@ -123,8 +130,9 @@ def directs_lift(words, action, nod, address):
     cue = re.fullmatch(r"(mẹ|ba|bố|cha|con) (cứ )?(nhấc|nâng|bưng) đi[.!]?", words)
     if not cue or cue[1] != address or not (nod or cue[2]):
         return False
+    motion = r"(?:nhấc|nâng)" if cue[3] in {"nhấc", "nâng"} else cue[3]
     return bool(re.match(
-        rf"(?:cả hai|hai (?:người|mẹ con|ba con|bố con|cha con)|họ) (?:cùng )?{cue[3]}\b",
+        rf"(?:cả hai|hai (?:người|mẹ con|ba con|bố con|cha con)|họ) (?:cùng )?{motion}\b",
         normalized(action)))
 
 
@@ -136,10 +144,21 @@ def agreement_words(words, offer, next_action, *, nod=False, address=None):
     if offer:
         if words.endswith("?"):
             return False
+        if nod and address and re.fullmatch(
+                rf"{re.escape(address)} (?:cứ )?đếm đi để (?:mẹ|ba|bố|cha|con) (?:nhấc|nâng|bưng) cùng[.!]?", words):
+            return True
+        if nod and address and words.startswith(address + " ") and words.endswith((" cùng lúc.", " cùng lúc!")):
+            left, _, right = words.partition(" để ")
+            if not set(words.split()) & {"chưa", "không", "định", "đã", "vừa", "đang"}:
+                return bool(COORDINATION.search(left) and tasks(right) & {"nhấc", "nâng", "bưng"})
         if directs_lift(words, next_action, nod, address):
             return True
+        if nod and address and re.fullmatch(
+                rf"{re.escape(address)} (?:nhấc|nâng|bưng) cùng (?:mẹ|ba|bố|cha|con) nhé[.!]?", words):
+            return True
         confirms = REPLY.match(words) or re.search(
-            r"\b(?:sẵn sàng|đồng ý|nhất trí|chờ|đợi|cùng (?:nhấc|nâng|bưng|giữ)|theo nhịp|cứ đếm)\b", words)
+            r"\b(?:sẵn sàng|đồng ý|nhất trí|chờ|đợi|cùng (?:nhấc|nâng|bưng|giữ)|theo nhịp|cứ đếm|"
+            r"(?:nhấc|nâng|bưng) cùng (?:mẹ|ba|bố|cha|con) nhịp này)\b", words)
         return bool(confirms and not re.search(r"\b(?:chưa|không)\b", words)
                     and COORDINATION.search(offer + " " + words))
     if re.search(r"\b(?:chưa|không) (?:giữ|đỡ|nhấc|nâng|bưng|cùng)\b", words):
@@ -365,6 +384,15 @@ def unsupported_handover(words, speaker, voice, address, before, after, cast):
         return False
     listener = next(name for name in cast if name != speaker)
     other, actor = re.escape(normalized(listener)), re.escape(normalized(speaker))
+    # An offer to fetch the very item just picked up is too late.
+    unit = r"(?:cái |chiếc |cây )?"
+    fetch = re.fullmatch(rf"để {voice} lấy {unit}([\w ]+?) cho {address}(?: nhé| nha| ạ)?[.!…]?", words)
+    if fetch:
+        held = rf"{other} (?:đang |vừa )?(?:cầm|nắm|giữ) "
+        pair = r"(?:(?:[\w-]+ ){1,4}và )?"
+        held_item = re.match(held + pair + unit + re.escape(fetch[1]) + r"\b(?! khác\b)", before)
+        if held_item and not re.search(r"\b(?:trao|đưa|đặt|thả|trả|buông|bỏ)\b", before[held_item.end():]):
+            return True
     take = r"(?:nhận(?! (?:ra|thấy|xét|lời|định|biết)\b)|đón lấy|đỡ lấy)"
     if re.fullmatch(
         rf"{address} (?:cứ )?cầm (?:hộ|giùm|giúp)(?: {voice})?(?: nhé| nha| với| ạ| được không)?[.!?…]?", words
@@ -392,6 +420,60 @@ def resolved_obstruction(words, action, cast):
         for person in cast)
 
 
+# Only a claimed result needs an earlier demonstration. A question, memory or
+# offer must remain possible while the characters are preparing the prop.
+_MOVING_PROP = r"khóa(?: kéo)?|dây kéo|con trượt|ngăn kéo|cánh cửa|bánh xe|bánh răng|ròng rọc"
+_MOTION = r"trượt|chạy|lăn|quay"
+_OUTCOME = re.compile(
+    rf"(?:(?:bây )?giờ(?: thì)? )?(?:(?:cái |chiếc )?(?P<prop>{_MOVING_PROP}|nó) )?"
+    rf"(?:đã )?(?P<verb>{_MOTION}|qua(?= được ))(?: qua)?"
+    r"(?: (?:rất )?(?:được|mượt(?: mà)?|nhẹ(?: nhàng)?|êm(?: ru)?|trơn(?: tru)?|dễ dàng)(?: lắm)?)? rồi"
+    r"(?: (?:đấy|đó|đây|này|nhé|con|mẹ|ba|bố|ạ))*[.!…]*"
+)
+_TRIAL = re.compile(
+    rf"(?:cái |chiếc )?(?P<prop>{_MOVING_PROP}) (?:đã |vừa |lại |vẫn |không |chưa )*"
+    rf"(?P<verb>{_MOTION})\b"
+)
+_SETBACK = (rf"(?:(?:rồi )?(?:lại )?(?:bị )?(?:kẹt|mắc)|(?:rồi |lại )dừng"
+            rf"|(?:rồi )?(?:không|chưa) (?:{_MOTION}))")
+
+
+def _trials(beats, claim):
+    named = (claim["prop"] or "").replace("khóa kéo", "khóa")
+    split = rf"(?<=[.!?,;]) | (?:và|rồi) (?=(?:chiếc |cái )?(?:{_MOVING_PROP}) )"
+    for beat in beats:
+        # A comma before a setback still belongs to the trial it qualifies.
+        action = re.sub(rf"[,;] (?=(?:nhưng|{_SETBACK})\b)", " ", normalized(beat["action"]))
+        for clause in re.split(split, action):
+            trial = _TRIAL.match(clause)
+            if not trial or "?" in clause:
+                continue
+            prop = trial["prop"].replace("khóa kéo", "khóa")
+            if named not in ("", "nó", prop):
+                continue
+            if claim["verb"] == "qua":
+                if not re.match(r" qua\b", clause[trial.end():]):
+                    continue
+            elif trial["verb"] != claim["verb"]:
+                continue
+            outcome = re.sub(r"\bqua (?:chỗ|đoạn|điểm) (?:kẹt|mắc)\b", "qua", clause)
+            yield prop, not re.search(rf"\b(?:không|chưa|nhưng|thì|chăng|{_SETBACK})\b", outcome)
+
+
+def premature_result(words, beats, slot):
+    claim = _OUTCOME.fullmatch(words)
+    if not claim:
+        return False
+    # Look across preparatory beats. A demonstrated result may be mentioned
+    # before the same test is repeated, but an earlier failed attempt cannot.
+    trial = next(_trials(beats[slot:], claim), None)
+    previous = list(_trials(beats[:slot], claim))
+    if trial:
+        return not dict(previous).get(trial[0], False)
+    # A final failed attempt still contradicts success. Leave unrelated lines alone.
+    return bool(previous) and not previous[-1][1]
+
+
 def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False, prior=(), previous_actions=()):
     speaker, text = turn["speaker"], turn["text"]
     words = normalized(text)
@@ -412,9 +494,12 @@ def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False, p
         return False
     if len(previous) >= 2:
         return False
+    beats = source["approved_beats"]
+    if (slot and re.search(r"\b(?:ra (?:dấu|hiệu)|làm (?:dấu )?hiệu) dừng\b", normalized(beats[slot - 1]["action"]))
+            and re.search(r"\bdừng\b.*\btheo (?:đúng )?dấu tay\b", normalized(beats[slot]["action"]))):
+        return False
     if grip := CONFIRM_GRIP.fullmatch(REPLY.sub("", words).lstrip(",.!… ")):
         return current_grip(grip, slot, source, speaker)
-    beats = source["approved_beats"]
     next_action = normalized(beats[slot]["action"])
     work = tasks(words.removeprefix("mũi khâu ") if OBSERVATION.match(words) else words)
     required = slot in source["required_coordination_after_action"]
@@ -427,7 +512,7 @@ def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False, p
         return False
     if not required:
         words = REPLY.sub("", words).lstrip(",.!… ")
-    if not required and narrates(words, voice, next_action):
+    if not required and (narrates(words, voice, next_action) or premature_result(words, beats, slot)):
         return False
     if work and not required and re.search(r"\b(?:mãi|hoài|mấy lần) (?:mà )?không được\b", words):
         return failed_attempt(words, speaker, voice, previous_actions)

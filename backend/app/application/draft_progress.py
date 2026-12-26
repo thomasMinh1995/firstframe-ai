@@ -189,7 +189,7 @@ def unknown_call(call):
 
 
 def outline_message(run):
-    """Expose only a bounded scene number from a rejected outline, never model prose."""
+    """Expose only bounded scene numbers and known codes, never model prose."""
     if run.get("step") != "outline" or not run.get("error"):
         return None
     message = run["error"]
@@ -197,6 +197,23 @@ def outline_message(run):
     if not (run.get("source_conflict") or run.get("outline_rejected")
             or ("outline_rejected" not in run and message.startswith("Lỗi lặp lại sau khi thử sửa. Cảnh "))):
         return None
+    hints = run.get("outline_hints")
+    if isinstance(hints, dict):
+        descriptions = {"direction": "bỏ chỉ dẫn", "missing_action": "bổ sung thao tác còn thiếu",
+                        "actor": "kiểm người thực hiện", "speaker": "kiểm người nói",
+                        "recipient": "kiểm hướng chuyển vật và người nhận", "location": "kiểm địa điểm",
+                        "order": "sắp lại thao tác", "closing_cue": "giữ đúng mốc cuối",
+                        "quantity": "kiểm số lượng", "review": "đối chiếu diễn tiến và nhịp nối",
+                        "wrong_scene": "đưa việc về đúng cảnh", "early_action": "lùi thao tác về đúng mốc",
+                        "repeated_action": "bỏ thao tác lặp", "unchanged": "bản sửa chưa thay đổi"}
+        issues = []
+        for i in range(1, 7):
+            codes = hints.get(str(i))
+            if isinstance(codes, list) and codes:
+                labels = [label for key, label in descriptions.items() if key in codes]
+                issues.append(f"Cảnh {i} cần kiểm lại. " + (", ".join(labels).capitalize() + ". " if labels else ""))
+        if issues:
+            return "".join(issues) + "Đối chiếu thứ tự hành động và điểm dừng với Story plan."
     scene = re.match(r"^(?:Lỗi lặp lại sau khi thử sửa[.] )?Cảnh ([1-6])[.]", message)
     if scene:
         return (f"Cảnh {scene[1]} chưa qua kiểm tra dàn cảnh. "

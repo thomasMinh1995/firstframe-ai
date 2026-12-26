@@ -1,6 +1,7 @@
 """Give a timed, locked scene room to develop without changing its approved actions."""
 import re
 
+from app.application.author_sequence import NON_EVENT
 from app.application.review_opposition import contains, normalized
 from app.application.scene_dialogue import OBSTRUCTION, performed_by
 from app.application.screenplay_composition import sentences
@@ -206,6 +207,15 @@ WORK_DETAIL = re.compile(
 
 
 def _established_result(reaction, known):
+    # A reaction can refer to the vessel, but cannot revive its state before filling.
+    if empty := re.search(r"\b(\w+) trống\b", reaction):
+        item = empty[1]
+        for line in reversed(sentences(normalized(known))):
+            if not contains(line, empty[0]) or NON_EVENT.search(line) or re.search('[“”"?]', line):
+                continue
+            if re.search(rf"\b(?:múc|rót|đổ|chia)\b[^.!?]*? (?:sang|vào) (?:chiếc |cái )?{item} trống\b", line):
+                return False
+            break
     if re.search(r"\bkim (?:đang |khẽ )?(?:đâm|xuyên|luồn|đi qua)\b", reaction):
         return False
     for part in re.split(r"\s+(?:rồi|sau đó|và)\s+", reaction.rstrip(".")):
