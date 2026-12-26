@@ -4,7 +4,7 @@ from app.application.outline_cuts import (
 )
 from app.application.review_opposition import normalized
 from app.application.scene_count import SceneCountConflict
-from app.application.scene_evidence import extra_container, missing_placement, observations, repeated_lift
+from app.application.scene_evidence import extra_container, placement_issue, repeated_lift
 from app.application.scene_motion import motion_decisions
 from app.application.scene_review import assigned_decisions
 from app.application.scene_sequence import assess_outline
@@ -75,23 +75,19 @@ def targets(context, scenes, links, rules, locks, checks, message, *, reviewer=N
                 note = lift_feedback(n)
                 if note not in message:
                     message += " " + note
-            if (any(v["code"] == "missing_action" and v["requirement"] == stop[:200] for v in items)
-                    or not missing_placement(scene, stop, author_texts(context))):
+            problem = placement_issue(scene, stop, author_texts(context))
+            if not problem or any(v["code"] == problem.code and v["requirement"] == stop[:200] for v in items):
                 continue
-            lifts = [e for e in observations(scene, n) if e.after == "lifted"
-                     and normalized(stop).startswith(e.item.partition(" ")[0] + " ")]
-            if len({e.item for e in lifts}) == 1:
-                add("missing_action", stop, lifts[-1].source.text)
-                note = f"Cảnh {n}. Sau khi nhấc, viết rõ người đặt vật xuống đúng chỗ thành một hành động trước khi buông tay."
-                if note not in message:
-                    message += " " + note
+            add(problem.code, stop, actions[problem.line])
+            if problem.message not in message:
+                message += f" Cảnh {n}. {problem.message}"
         if reviewer and reviewer.scene == n:
             quote = normalized(reviewer.evidence.strip().strip("\"'“”‘’«»")).rstrip(".!? ")
             linked = any(normalized(s).rstrip(".!? ") == quote for s in sentences(links[scene.id]))
             add("review", reviewer.requirement, reviewer.evidence, field="transition" if linked else "action")
         if n == total and speaker:
             add("speaker", keep, actions[-1])
-        for issue in action_cut_problems(scenes, action_cuts(locks), n):
+        for issue in action_cut_problems(scenes, action_cuts(locks), n, locks=locks):
             add("closing_cue", keep, actions[-1])
             if issue not in message:
                 message += " " + issue

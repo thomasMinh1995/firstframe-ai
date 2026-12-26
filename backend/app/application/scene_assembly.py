@@ -1,4 +1,5 @@
 """Check the incoming state and bind a reusable scene to its exact revision and slot."""
+import re
 from dataclasses import dataclass
 from hashlib import sha256
 from typing import Literal
@@ -10,7 +11,7 @@ from app.application.author_evidence import passages, polarity
 from app.application.author_sequence import unquoted
 from app.application.review_opposition import normalized
 from app.application.scene_count import SceneCountConflict
-from app.application.scene_evidence import observations
+from app.application.scene_evidence import ADJACENT, observations
 from app.application.screenplay_composition import cast_names, sentences
 
 
@@ -27,6 +28,11 @@ def _contradiction(last, opening, first_events):
     if not head.startswith(item + " vẫn nằm trên "):
         return False
     if change == "lifted":
+        return True
+    # Beside a support and on that same support are incompatible. A different
+    # surface may itself be beside the landmark, so make no inference there.
+    if change == "placed" and re.fullmatch(ADJACENT + " " + re.escape(head.partition(" vẫn nằm trên ")[2]),
+                                            last.destination):
         return True
     if change == "placed" and last.destination.startswith(("lên ", "trên ", "xuống ")):
         old, new = last.destination.partition(" ")[2], head.partition(" vẫn nằm trên ")[2]
@@ -49,7 +55,7 @@ def entry_problem(number, left, right, texts):
     first = list(observations(right, number)) if getattr(right, "characters", "") else []
     for line in sentences(right.action):
         head = normalized(unquoted(line)).rstrip(".!? ").replace(" còn ", " vẫn ", 1)
-        if " vẫn " in head:
+        if " vẫn " in head and not line.endswith("?"):
             # Placing an open object does not close it.
             last = {(e.item, e.after in ("closed", "opened")): e for e in observations(left, number - 1) if e.after}
             for event in last.values():
