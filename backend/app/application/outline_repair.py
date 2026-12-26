@@ -1,7 +1,8 @@
 """One source-bound list of fixes per attempt, separate from provider retries."""
 from app.application.outline_cuts import (
-    action_cut_problems, action_cuts, author_texts, has_cut_direction, lift_feedback, placement_actor, scene_action_cuts,
+    action_cut_problems, action_cuts, author_texts, has_cut_direction, lift_feedback, placement_actor, scene_action_cuts, solo_cast,
 )
+from app.application.prop_location import repair_conflict
 from app.application.review_opposition import normalized
 from app.application.scene_count import SceneCountConflict
 from app.application.scene_evidence import extra_container, placement_issue, repeated_lift
@@ -47,6 +48,11 @@ def targets(context, scenes, links, rules, locks, checks, message, *, reviewer=N
             if item not in items:
                 items.append(item)
 
+        if n > 1 and (conflict := repair_conflict(scenes[n-2].action, scene.action, author_texts(context))):
+            requirement, evidence = conflict
+            add("location", requirement, evidence)
+            if requirement not in message:
+                message += f" Cảnh {n}. {requirement} Kiểm lại ‘{evidence[:160]}’."
         for fact in facts(context, scenes, links, rules, cuts, n):
             if fact.verdict == "UNCERTAIN":
                 # A separate, known failure is not permission to regenerate an ambiguous action.
@@ -87,6 +93,9 @@ def targets(context, scenes, links, rules, locks, checks, message, *, reviewer=N
             add("review", reviewer.requirement, reviewer.evidence, field="transition" if linked else "action")
         if n == total and speaker:
             add("speaker", keep, actions[-1])
+        only = solo_cast(locks.get(str(n), []))
+        if len(only) == 1 and not scene.characters.strip():
+            add("actor", f"Ghi đúng nhân vật duy nhất của cảnh là {only[0]}.", "", field="characters")
         for issue in action_cut_problems(scenes, action_cuts(locks), n, locks=locks):
             add("closing_cue", keep, actions[-1])
             if issue not in message:

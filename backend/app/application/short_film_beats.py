@@ -20,7 +20,7 @@ from app.application.scene_development import (
     performed_seconds, scene_pacing, timed_beats,
 )
 from app.application.scene_dialogue import (
-    FAMILY, LIFT_COUNT, WORK, agreement_before_moving, agreement_words, applies, in_sequence, observation_slot, quiet_scene,
+    DIVIDED_LIFT, FAMILY, LIFT_COUNT, WORK, agreement_before_moving, agreement_words, applies, in_sequence, observation_slot, quiet_scene,
     recording_windows, requires_agreement, spoken_offer, wrong_voice,
 )
 from app.application.screenplay_composition import (
@@ -387,7 +387,7 @@ def _reported_lines(actions, cast):
                 r"(?:(?:bố|ba|cha|mẹ|con) (?:giữ|đỡ|nhấc|nâng|bưng) [^,:;.!?]+ giúp (?:con|bố|ba|cha|mẹ)|"
                 r"(?:bố|ba|cha|mẹ|con) [^,:;.!?]+ "
                 r"(?:cùng lúc|đi để (?:bố|ba|cha|mẹ|con) (?:nhấc|nâng|bưng) cùng|nhé|đi|nào|nhé (?:con|bố|ba|cha|mẹ) (?:nhấc|nâng|bưng) cùng)"
-                rf")[.!?]|{FAMILY_REPLY.pattern})", action, re.I)
+                rf")[.!?]|{FAMILY_REPLY.pattern}|{DIVIDED_LIFT.pattern})", action, re.I)
             if not speech or re.search(r"\b(?:định|muốn|sẽ|chưa|không|sắp|chuẩn bị|nhờ)\b", normalized(speech[1])):
                 continue
             # Permission has its own stricter speaker/listener check above.

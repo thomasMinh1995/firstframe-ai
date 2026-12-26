@@ -64,6 +64,43 @@ class Location:
         return updated if len(updated) <= 10000 else text
 
 
+# A repair can change the condition of an existing fastener without moving it.
+_SITE = r"((?:cổ tay|cổ|tay|vạt|túi|vai|gấu|thân|nẹp) (?:áo|váy|quần))\b"
+_FASTENER = r"(cúc|khuy|nút)(?: áo| quần| váy)?(?: đang lỏng| lỏng)?"
+_ORIGINAL = re.compile(rf"\b{_FASTENER} (?:ở|trên) {_SITE}")
+_ATTACHED = re.compile(rf"\b(?:khâu|đính|may) (?:lại )?(?:chiếc |cái )?{_FASTENER} (?:lại )?(?:ở|lên|vào|trên) {_SITE}(?! khác\b)")
+
+
+def repair_conflict(before, after, texts):
+    """Return the original location and the conflicting instruction, never guess an omitted site."""
+    from app.application.screenplay_composition import sentences
+
+    def visible(text):
+        for line in sentences(text):
+            if line.endswith("?") or re.search(r'[“”":]|\b(?:nói|đáp|hỏi|kể|bảo|nhờ|trả lời)\b', normalized(line)):
+                continue
+            if not PENDING.search(normalized(line)):
+                yield line
+
+    sites = {m.groups() for line in visible(before) for m in _ORIGINAL.finditer(normalized(line))}
+    if len(sites) != 1:
+        return
+    (part, place), = sites
+    repair = rf"\b(?:khâu|đính|may) (?:lại (?:chiếc )?{part}|(?:chiếc )?{part}(?: áo)? lại)\b"
+    author = [normalized(line) for text in texts for line in visible(text)]
+    specified = {m[2] for line in author for m in _ATTACHED.finditer(line) if m[1] == part}
+    if len(specified) == 1:
+        place, = specified
+    elif specified or not any(re.search(repair, s) for s in author):
+        return
+    elif any(re.search(rf"\b(?:tháo|dời|chuyển|đổi|hai|nhiều) (?:vị trí )?(?:chiếc )?{part}\b", s) for s in author):
+        return
+    for line in visible(after):
+        for m in _ATTACHED.finditer(normalized(line)):
+            if m[1] == part and m[2] != place and m[2].split()[-1] == place.split()[-1]:
+                return f"Khâu lại {part} đúng vị trí ở {place}.", line
+
+
 def persistent_locations(author):
     """A later placement, a person, or a scene-scoped direction is not a global lock."""
     if not any("vẫn" in normalized(t) for t in author):

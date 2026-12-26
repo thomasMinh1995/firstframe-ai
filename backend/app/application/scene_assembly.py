@@ -9,6 +9,7 @@ from pydantic_core import to_json
 from app.api.schemas.scenes import Scene
 from app.application.author_evidence import passages, polarity
 from app.application.author_sequence import unquoted
+from app.application.prop_location import repair_conflict
 from app.application.review_opposition import normalized
 from app.application.scene_count import SceneCountConflict
 from app.application.scene_evidence import ADJACENT, observations
@@ -50,6 +51,8 @@ def entry_problem(number, left, right, texts):
                for p in passages("brief", text) if not p.uncertain for s in joins):
             return message + " Giữ thời gian liên tục như yêu cầu."
         return
+    if conflict := repair_conflict(left.action, right.action, texts):
+        return f"{message} {conflict[0]} Kiểm lại ‘{conflict[1][:160]}’."
     if not getattr(left, "characters", ""):
         return
     first = list(observations(right, number)) if getattr(right, "characters", "") else []
