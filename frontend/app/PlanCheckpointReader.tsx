@@ -30,8 +30,8 @@ export function PlanSourceChoices({context}: {context: AuthorContext}) {
   </section>;
 }
 
-export function PlanCheckpointReader({reading, onClose, stopping = false, firstProposal = false, onUse, onEditIntent}: {
-  reading: PlanReading; stopping?:boolean; onClose: () => void; firstProposal?: boolean; onUse?: () => void; onEditIntent?: () => void;
+export function PlanCheckpointReader({reading, isolated, onClose, stopping = false, firstProposal = false, onUse, onEditIntent}: {
+  reading: PlanReading; isolated?:boolean; stopping?:boolean; onClose: () => void; firstProposal?: boolean; onUse?: () => void; onEditIntent?: () => void;
 }) {
   const planText = useLabels(planCopy);
   const language = useUiLanguage();
@@ -41,8 +41,8 @@ export function PlanCheckpointReader({reading, onClose, stopping = false, firstP
     : status === "cancelled" ? (language === "vi" ? "Đã dừng góp ý. Khung truyện vẫn được giữ." : "Feedback stopped. Your story plan is saved.")
     : status === "failed" && (generation.critic_error_code === "unsafe_suggestion" || generation.critic_error_code === "generated_language_mismatch") ? problemText({code: generation.critic_error_code, planReview:true}, language)
     : status === "failed" ? planText("Chưa có góp ý hợp lệ") : planText("Chưa rõ kết quả góp ý");
-  return <section className="panel form-stack plan-checkpoint-reader" aria-labelledby="workspace-draft">
-    <h2 id="workspace-draft" data-tour={firstProposal ? "draft" : undefined} tabIndex={-1}>{generation.applied_revision === null && !firstProposal ? planText("Đề xuất Story plan đã lưu") : planText("Story plan đã lưu")}</h2>
+  return <section className="panel form-stack plan-checkpoint-reader" aria-labelledby={isolated?undefined:"workspace-draft"}>
+    <h2 id={isolated?undefined:"workspace-draft"} data-tour={firstProposal ? "draft" : undefined} tabIndex={-1}>{generation.applied_revision === null && !firstProposal ? planText("Đề xuất Story plan đã lưu") : planText("Story plan đã lưu")}</h2>
     <p role="status" aria-live="polite">{label}</p>
     <button type="button" className="secondary" onClick={onClose}>{planText("Đóng bản đọc sớm · Xem bản đang viết và đề xuất đã lưu")}</button>
     <p className="storage-note">{planText("Bản đọc theo nguồn lúc tạo. Đọc không nhận đề xuất, lưu sửa hoặc chọn bản xuất PDF.")}</p>
@@ -51,7 +51,7 @@ export function PlanCheckpointReader({reading, onClose, stopping = false, firstP
     </>}
     <WritingNotice source={generation} stage="planning" />
     <h3>{generation.draft.title}</h3>
-    <p id="plan-checkpoint-logline" tabIndex={-1} className="preserve-lines">{generation.draft.logline}</p>
+    <p id={isolated?undefined:"plan-checkpoint-logline"} tabIndex={-1} className="preserve-lines">{generation.draft.logline}</p>
     {generation.draft.sections.map((section, i) => <div key={i}>
       <h3>{sectionLabels[section.title] ?? section.title}</h3>
       <p className="preserve-lines">{section.content}</p>

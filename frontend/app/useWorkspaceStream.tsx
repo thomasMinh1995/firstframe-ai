@@ -2,6 +2,7 @@ import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {useUiLanguage} from "./UiLanguage";
 import {streamProjectOperation, type Project} from "./projectsApi";
 import {StreamCancelled} from "./streamReader";
+import {recoveryEnabled} from "./recoveryTickets";
 import {readOperation} from "./streamControl";
 import {UiError} from "./uiProblems";
 import type {beginMeasurement} from "./streamMetrics";
@@ -96,7 +97,7 @@ export function useWorkspaceStream(projectId:string | undefined, inspect:()=>Pro
         if (!current() || ended || reply.status === "cancel_requested") return;
         if (reply.status === "running") { show("lost"); return; }
         if (reply.status !== "interrupted") receipt = reply;
-        controller.abort();
+        controller.abort(receipt?"settled":undefined);
       }).catch(() => { if (!ended) show("lost"); });
     }
     function lost() { show("lost"); if (ended) settled("lost", null, kind); }
@@ -108,7 +109,7 @@ export function useWorkspaceStream(projectId:string | undefined, inspect:()=>Pro
         if (!current() || ended !== streamEnded) return;
         const state = reply?.status ?? "cancelled";
         if (state !== "cancelled" && state !== "completed" && state !== "failed") return lost();
-        if (!ended) { receipt = reply; controller.abort(); return; }
+        if (!ended) { receipt = reply; controller.abort("settled"); return; }
         const latest = await inspect();
         if (!current()) return;
         if (!latest || latest.id !== source.id) throw new Error();
@@ -139,6 +140,10 @@ export function useWorkspaceStream(projectId:string | undefined, inspect:()=>Pro
     } catch (error) {
       ended = true;
       if (!current()) return null;
+      if (enabled && recoveryEnabled() && error instanceof UiError && error.problem.code==="connection") {
+        setControl(null);settled("lost",null,kind);metric?.end("error");
+        return null;
+      }
       if (phase && (stopping || error instanceof StreamCancelled || error instanceof UiError && error.problem.code === "connection")) {
         const outcome = await check(error instanceof StreamCancelled);
         metric?.end(outcome === "cancelled" ? outcome : outcome === "completed" ? "success" : "error");
