@@ -481,6 +481,62 @@ def premature_result(words, beats, slot):
     return bool(previous) and not previous[-1][1]
 
 
+def pending_result(turn, slot, source):
+    """An optional result needs a demonstration, not just a planned trial or a question."""
+    claim = _OUTCOME.fullmatch(normalized(turn["text"]))
+    if not claim:
+        return False
+    beats = source["approved_beats"]
+    if any(_trials(beats, claim)):
+        return False  # in_sequence handles the relative order and failed trials.
+    action = normalized(beats[slot]["action"])
+    if claim["prop"] not in (None, "nó") and not contains(action, claim["prop"]):
+        return False
+    words = set(action.rstrip(".!?").split())
+    return (("?" in action and claim["verb"] in words)
+            or ("thử" in words and bool(words & {"định", "muốn", "sẽ", "chưa"})))
+
+
+def evidence_slot(turn, slot, source):
+    """Use only the action just performed or the first demonstration still to come."""
+    words = normalized(turn["text"])
+    beats = source["approved_beats"]
+    if not 0 < slot < len(beats) or REPLY.match(words):
+        return None
+    if claim := _OUTCOME.fullmatch(words):
+        if not premature_result(words, beats, slot):
+            return None
+        for index in range(slot, len(beats)):
+            trials = list(_trials(beats[index:index + 1], claim))
+            if trials:
+                return index + 1 if len(trials) == 1 and trials[0][1] else None
+        return None
+
+    speaker = turn["speaker"]
+    voice = source["speaker_self_references"].get(speaker)
+    if voice not in FAMILY or not words.startswith(voice + " "):
+        return None
+    # A short request in the speaker's own voice. Never strip a different object,
+    # negation, or another instruction to make an offer fit.
+    job = words[len(voice) + 1:].rstrip(".!?…")
+    if job.endswith(" ạ"):
+        job = job[:-2]
+    task, _, ending = job.rpartition(" ")
+    work = WORK.match(task)
+    if not work or ending not in ("nhé", "nha") or len(WORK.findall(task)) != 1:
+        return None
+    from app.application.scene_evidence import events
+
+    action = beats[slot - 1]["action"]
+    if "?" in action or work[0] in upcoming(normalized(beats[slot]["action"])):
+        return None
+    # If an object is named, require the complete acted phrase, not a prefix of another object.
+    job = re.escape(task) + (r"(?=[.,;!]|$)" if task != work[0] else "")
+    cast = tuple(map(normalized, source["allowed_cast"]))
+    positions = list(events(action, job, normalized(speaker), cast=cast))
+    return slot - 1 if len(positions) == 1 else None
+
+
 def in_sequence(turn, slot, previous, source, reserved, *, coordinating=False, prior=(), previous_actions=()):
     speaker, text = turn["speaker"], turn["text"]
     words = normalized(text)
