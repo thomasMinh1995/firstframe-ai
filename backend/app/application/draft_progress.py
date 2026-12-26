@@ -188,6 +188,26 @@ def unknown_call(call):
     return "output" not in call and not confirmed_rejection(call) and not invalid_review(call)
 
 
+SPEAKER_LABELS = {
+    "speaker_cast": "đối chiếu người nói câu cuối với danh sách nhân vật của cảnh",
+    "speaker_cue": "kiểm tra lời dẫn và người nói câu cuối",
+    "speaker_length": "rút gọn hành động để phần này không vượt 10.000 ký tự khi thêm câu cuối",
+}
+
+
+def outline_speaker_issue(run):
+    hints = run.get("outline_hints")
+    if not isinstance(hints, dict):
+        return None
+    for scene in range(1, 7):
+        codes = hints.get(str(scene))
+        if isinstance(codes, list):
+            for code in SPEAKER_LABELS:
+                if code in codes:
+                    return {"scene": scene, "code": code}
+    return None
+
+
 def outline_message(run):
     """Expose only bounded scene numbers and known codes, never model prose."""
     if run.get("step") != "outline" or not run.get("error"):
@@ -200,7 +220,7 @@ def outline_message(run):
     hints = run.get("outline_hints")
     if isinstance(hints, dict):
         descriptions = {"direction": "bỏ chỉ dẫn", "missing_action": "bổ sung thao tác còn thiếu",
-                        "actor": "kiểm người thực hiện", "speaker": "kiểm người nói",
+                        "actor": "kiểm người thực hiện", "speaker": "kiểm người nói", **SPEAKER_LABELS,
                         "recipient": "kiểm hướng chuyển vật và người nhận", "location": "kiểm địa điểm",
                         "order": "sắp lại thao tác", "closing_cue": "giữ đúng mốc cuối",
                         "quantity": "kiểm số lượng", "review": "đối chiếu diễn tiến và nhịp nối",
