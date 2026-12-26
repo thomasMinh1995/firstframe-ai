@@ -60,7 +60,7 @@ def scene_request(context):
 def configuration(providers):
     prompts = Path(__file__).resolve().parents[3] / "domains/short-film/prompts"
     config = {"bilingual_ai": bilingual_ai_enabled(),
-        "writing_target_policy": 1, "author_scene_policy": 7, "providers": [asdict(p.metadata) for p in providers],
+        "writing_target_policy": 1, "author_scene_policy": 8, "providers": [asdict(p.metadata) for p in providers],
         "prompts": {str(p.relative_to(prompts)): sha256(p.read_bytes()).hexdigest()
                     for p in sorted(prompts.rglob("*.md"))},
         "writer_prompt_version": WRITING_PROMPT_VERSION, "max_scenes": MAX_AUTO_SCENES}
@@ -588,6 +588,8 @@ def _execute(store, project_id, run_id, providers, trace):
             if isinstance(error, RunCallLimitReached):
                 r["call_limit_reached"] = True
             r["outline_rejected"] = r["step"] == "outline" and isinstance(error, (SceneCountConflict, SceneSourceConflict))
+            if r["outline_rejected"] and isinstance(error, SceneCountConflict) and error.outline_hints:
+                r["outline_hints"] = error.outline_hints
             code = "outline_rejected" if r["outline_rejected"] else "provider_error"
             if isinstance(error, GeneratedLanguageMismatch) and not uncertain and not r["cancel_requested"]:
                 code = MISMATCH
