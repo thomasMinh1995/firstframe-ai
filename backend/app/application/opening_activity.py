@@ -26,14 +26,23 @@ class Opening:
     place: str
 
     def matches(self, text):
-        match = re.match(rf"^{re.escape(normalized(self.actor))} (?:đang )?(?:(?:ngồi|đứng) )?"
-                         rf"(?:đang )?{re.escape(self.work)}\b", normalized(text))
-        if not match:
-            workstation = re.fullmatch(r"(?:ở|tại) (?:đầu )?bàn (sát [\w ]+)", normalized(self.place))
-            if self.work != "làm việc" or not workstation:
+        lead = rf"^{re.escape(normalized(self.actor))} (?:đang )?(?:(?:ngồi|đứng) )?(?:đang )?"
+        match = re.match(lead + re.escape(self.work) + r"\b", normalized(text))
+        workstation = re.fullmatch(r"(?:ở|tại) (?:đầu )?bàn (sát [\w ]+)", normalized(self.place))
+        if self.work == "làm việc" and workstation:
+            first = normalized(text).split(".", 1)[0]
+            if "?" in first or re.search(r"\b(?:ký ức|kỷ niệm|hồi tưởng|hôm qua|trong mơ|giấc mơ|tưởng tượng)\b", first):
                 return False
-            typing = rf"^{re.escape(normalized(self.actor))} (?:đang )?gõ phím (?:trên|ở|tại) bàn làm việc "
-            return bool(re.match(typing + re.escape(workstation[1]) + r"(?=$|[.,;!])", normalized(text)))
+            desk = r"(?:ở|tại|bên|trên) (?:đầu )?bàn (?:làm việc )?" + re.escape(workstation[1])
+            device = r"(?:bàn phím(?: (?:của )?máy tính)?|máy tính(?: xách tay)?|laptop)"
+            tool = rf"(?:trên|lên|vào) {device}"
+            work = rf"(?:gõ (?:phím(?: đều đặn)?(?: {tool})?|{tool}|{device})|làm việc trên {device})"
+            work += r"(?: bằng (?:cả )?hai tay)?"
+            at_work = rf"(?:{work}(?: đặt| để)? {desk}|{desk}(?:, | và | rồi )(?:tay |hai tay )?(?:đang )?{work})"
+            if re.match(lead + at_work + r"(?=$|[,;!])", first):
+                return True
+        if not match:
+            return False
         rest = match.string[match.end():].strip()
         place = normalized(self.place)
         where = (r"(?:ở|tại) " + re.escape(place.split(" ", 1)[1])

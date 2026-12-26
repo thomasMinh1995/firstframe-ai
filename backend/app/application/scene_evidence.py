@@ -147,12 +147,13 @@ def recording_problem(scene, actor, body, start, finding):
         signal = r"(?:ra (?:dấu|hiệu)|làm (?:dấu )?hiệu)"
         stop = r"(?:(?:cho (?:(?!(?:chưa|không|đừng|khoan)\b)\w+ ){1,3})?(?:bấm )?(?:dừng|ngừng|kết thúc)|đã xong)"
         hand = r"(?:(?:(?:một|hai) )?(?:bàn )?|dấu )tay\b(?: còn lại)?"
+        hand = rf"(?:{hand}|(?:một )?ngón tay(?: trỏ| cái)?)"
         # Keep the signal in the same clause as the gesture, with the same subject.
         boundary = r"và|rồi|nhưng|còn|đợi|chờ|bảo|nhờ|định|muốn|sẽ|sắp|không|chưa"
         gesture = (rf"(?:(?:giơ|nâng|đưa|nhấc|vẫy) {hand}"
-                   rf"(?:(?!\b(?:{boundary})\b)[^.!?;,])*?(?:, (?:để )?)?{signal} {stop}|"
+                   rf"(?:(?!\b(?:{boundary})\b)[^.!?;,])*?(?:, (?:để )?|(?:và|rồi) )?{signal} {stop}|"
                    rf"{signal} (?:{stop} bằng tay|bằng tay {stop})|ra dấu tay (?:ra hiệu )?{stop})")
-        signals = performed_by(scene, actor, gesture)
+        signals = [at for at in performed_by(scene, actor, gesture) if not lines[at[0]].endswith("?")]
         if finished and not signals:
             # Only an immediate response explicitly tied to this hand signal can disambiguate a point.
             tail = lines[acts[-1][0] + 1:]
@@ -185,10 +186,13 @@ WRONG_PULL = re.compile(
 
 def _pull_targets(actions, actor):
     for action in actions:
+        if action.rstrip().endswith("?"):
+            continue
         line = re.sub(r'“[^”]*”|"[^"]*"', "", normalized(action))
         for person in {actor, "anh", "cậu", "cô"}:
-            for _, start in events(line, r"(?<!khóa )(?:kéo|giật)", person):
-                yield re.split(r"[,;]|\b(?:rồi|và|sau đó)\b", line[start:], maxsplit=1)[0]
+            for _, start in events(line, r"(?:dùng (?:lực|sức) )?(?<!khóa )(?:kéo|giật)", person):
+                tail = line[start:].removeprefix("dùng lực ").removeprefix("dùng sức ")
+                yield re.split(r"[,;]|\b(?:rồi|và|sau đó)\b", tail, maxsplit=1)[0]
 
 
 def _requires_slider(actor, texts):
@@ -392,9 +396,12 @@ def movement(verb, noun):
         return direct
     # The grip alone does not move anything. An omitted object after the verb
     # is only clear immediately before a direction, with the same explicit actor.
-    grip = rf"(?:cầm|nắm) (?:(?:quai|mép|chân|đáy|cạnh) )?{OBJECT}{noun}"
+    part = r"(?:(?:hai )?(?:quai|mép|chân|đáy|cạnh|thân) )?"
+    grip = rf"(?:cầm|nắm|giữ) (?:lấy |chặt )?{part}{OBJECT}{noun}(?: bằng (?:cả )?hai tay)?"
+    if verb not in ("kéo", "đẩy"):
+        action = rf"(?:{action}|nhấc(?= (?:sang|tới|qua|khỏi)\b))"
     direction = r"(?= (?:ra|khỏi|về|tới|sang|qua|lên|xuống|đến)\b)"
-    return rf"(?:{direct}|{grip} {ADVERB}{action}(?: {OBJECT}{noun}|{direction}))"
+    return rf"(?:{direct}|{grip} (?:(?:và|rồi) )?{ADVERB}{action}(?: {OBJECT}{noun}|{direction}))"
 
 
 OBSTRUCTION = r"(?:chắn|chặn|che|vướng|cản|phủ|đổ bóng|đổ trùm lên)"
@@ -1051,13 +1058,22 @@ def placement_issue(scene, stop, texts) -> PlacementIssue | None:
         # Lowering only part of the way leaves the object in the air, even with an implied object.
         complete = r"(?! (?:xuống )?(?:được )?(?:một (?:chút|ít|đoạn|phần)|nửa (?:chừng|đường))\b)"
         placed = rf"(?:(?:đặt|hạ) {prop}(?! khác\b)|đặt đáy {prop}(?! khác\b)(?: \w+)? xuống){complete}"
-        if not lifts or any(at > lifts[-1] for at in events(scene.action, placed)):
-            return None
-        # A dropped object name refers to the final lift only within the same movement.
-        path = r"(?: lên|(?: \w+)? qua(?: (?!(?:và|rồi|để|nhưng)\b)\w+){1,6})?"
-        implied = r" (?:rồi|và) (?:mang (?:vào|ra) )?(?:đặt|hạ) xuống"
-        if lifts[-1] not in events(scene.action, lift + path + implied + complete):
-            return missing(lifts[-1][0])
+        if lifts and not any(at > lifts[-1] for at in events(scene.action, placed)):
+            # A dropped object name refers to the final lift only within the same movement.
+            path = r"(?: lên|(?: \w+)? qua(?: (?!(?:và|rồi|để|nhưng)\b)\w+){1,6})?"
+            implied = r" (?:rồi|và) (?:mang (?:vào|ra) )?(?:đặt|hạ) xuống"
+            if lifts[-1] not in events(scene.action, lift + path + implied + complete):
+                return missing(lifts[-1][0])
+
+        # The author requires stability after the last move, even for an implicit placement.
+        lines = sentences(scene.action)
+        if normalized(scene.action).rstrip(".! ").endswith("dừng khi " + normalized(stop)):
+            return None  # The cut-direction check already targets this instruction.
+        stable = rf"(?:{prop} (?:đã )?đứng vững|(?:đặt|hạ) {prop} (?:đứng )?vững)"
+        moves = events(scene.action, rf"(?:{MOVE} {prop}|{placed})")
+        last = max([*lifts, *moves], default=(-1, -1))
+        if not any(at >= last and not lines[at[0]].endswith("?") for at in events(scene.action, stable)):
+            return PlacementIssue("closing_cue", -1, f"Thể hiện rõ {shared[1]} đứng vững trước khi buông tay.")
         return None
     release = named_release(stop)
     if not release:

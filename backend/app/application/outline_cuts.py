@@ -296,8 +296,9 @@ def lift_feedback(index):
     return f"Cảnh {index}. Vật đã nhấc khỏi chỗ cũ. Giữ một lần nhấc trước khi đặt xuống."
 
 
-def placement_actor(text, scene):
-    if getattr(scene, "characters", "") and len(names := cast_names([scene])) == 1:
+def placement_actor(text, scene, *, fallback=()):
+    names = cast_names([scene]) if getattr(scene, "characters", "") else fallback
+    if len(names) == 1:
         # A completed placement can follow a gesture in the same sentence.
         return re.sub(r"(^|\b(?:rồi|và) )(?:cô|anh|cậu|ông|bà) (?=đặt |hạ )",
                       lambda m: m[1] + names[0] + " ", text, flags=re.I)
@@ -444,7 +445,11 @@ def _placement_with_gesture(beat, scene):
                           rf"(?:rồi|và) {re.escape(match[2])}")
 
 
-def _held_placement(action, beat, scene, rules, number):
+def solo_cast(rules):
+    return tuple(normalized(who) for rule in rules for _, who in ONLY_CAST.findall(unquoted(rule)))
+
+
+def _held_placement(action, beat, scene, solo, number):
     """Read the two performed beats, keeping the entire final clause as the cut."""
     from app.application.scene_observations import collect
 
@@ -456,7 +461,6 @@ def _held_placement(action, beat, scene, rules, number):
         return False
     owner = cue[1]
     if owner not in cast:
-        solo = tuple(normalized(who) for rule in rules for _, who in ONLY_CAST.findall(unquoted(rule)))
         if len(cast) != 1 or cast != solo or normalized(placement_actor(beat, scene)) != f"{cast[0]} {cue[2]}":
             return False
         owner = cast[0]
@@ -488,14 +492,20 @@ def action_cut_problems(scenes, cuts, target, *, locks=None):
         questions = {i for i, line in enumerate(sentences(scenes[index - 1].action)) if line.endswith("?")}
         for stop in scene_action_cuts(cuts, index, len(scenes)):
             beat = normalized(stop)
-            gesture = _placement_with_gesture(beat, scenes[index - 1])
+            scene = scenes[index - 1]
             rules = (locks or {}).get(str(index), []) + ((locks or {}).get("final", []) if index == len(scenes) else [])
+            solo = solo_cast(rules)
+            named = beat
+            if len(solo) == 1:
+                # Missing cast is independently rejected. Do not also reject the correct named action.
+                named = normalized(placement_actor(beat, scene, fallback=solo))
+            gesture = _placement_with_gesture(named, scene)
             event = _cut_event(beat) if bilingual_ai_enabled() else None
 
             def equivalent(action):
-                if gesture and gesture.fullmatch(action):
+                if (named != beat and action == named) or (gesture and gesture.fullmatch(action)):
                     return True
-                if _held_placement(action, beat, scenes[index - 1], rules, index):
+                if _held_placement(action, beat, scene, solo, index):
                     return True
                 other = _cut_event(action) if event else None
                 return bool(other and event[0] != other[0] and event[1:] == other[1:])

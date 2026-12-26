@@ -17,9 +17,9 @@ def _decision(status, reason, rule, beat, message=""):
                             f"Cảnh {source.scene}. {message}" if message else "", "order", reason)
 
 
-def _requested_delivery(scene, sources, who, item, target, number):
+def _requested_delivery(scene, sources, who, item, target, number, recipient):
     """Distinguish an authored transfer from an optional slide on the same surface."""
-    cast = tuple(map(normalized, cast_names([scene], joined=True)))
+    cast = tuple(map(normalized, cast_names([scene], joined=True))) or (who, recipient)
     vessel, _, contents = item.partition(" ")
     for text in sources:
         for beat in collect(text, None, cast, "requirement", None):
@@ -42,6 +42,12 @@ def _requested_delivery(scene, sources, who, item, target, number):
 def _approach(scene, sources, stop, release, events, *, blocks=(), approved=None, number=1):
     who, item, recipient = release.groups()
     target = _release_target(scene, who, recipient, [unquoted(normalized(s)) for s in sources])
+    # When a cast field is blank the release still names both roles. Use only
+    # an explicit subject for the slide, never infer a lone actor from a pronoun.
+    if not blocks and not cast_names([scene]) and any(
+            b.verb in {"đẩy", "kéo"} and b.item == item
+            and normalized(b.source.text).startswith(who + " ") for b in events):
+        events = collect(scene.action, number, (who, recipient), "action", None)
     # In “X after Y”, Y happened first. Do not reorder different sentences or blocks.
     events = list(events)
     for i in range(1, len(events)):
@@ -51,7 +57,7 @@ def _approach(scene, sources, stop, release, events, *, blocks=(), approved=None
             events[i-1], events[i] = b, a
     verbs = {"đưa", "mang", "chuyển"}
     if any(b.verb in {"đẩy", "kéo"} and b.item == item for b in events):
-        if _requested_delivery(scene, sources, who, item, target, number):
+        if _requested_delivery(scene, sources, who, item, target, number, recipient):
             verbs.update(("đẩy", "kéo"))
     approaches = [b for b in events if b.verb in verbs and b.item == item
                   and b.mode in {"performed", "ongoing"} and b.destination.startswith(("về phía ", "tới ", "đến "))
