@@ -9,7 +9,7 @@ from app.application.author_evidence import (
     Passage,
     passages,
     polarity,
-    visible_action,
+    visible_action, transfer_parts,
 )
 from app.application.bilingual_continuity import PROPS, VERBS, person
 from app.application.generated_language import QUOTES
@@ -62,6 +62,13 @@ def _object(words):
     name = re.sub(r" (?:slowly|gently|quietly|từ từ|nhẹ nhàng)$", "", name)
     name = re.sub("^" + ARTICLE, "", name)
     return OBJECTS.get(name, name)
+
+
+def transfer_key(observed):
+    if observed.verb in {"đưa", "trao"}:
+        item, recipient = transfer_parts(observed.item.partition(" để ")[0])
+        if item and recipient:
+            return _object(item), recipient
 
 
 def _actor(name):

@@ -13,6 +13,7 @@ from app.application import intent_outline, writing_profile
 from app.api.schemas.scenes import Scene, SuggestedScene, SceneSuggestionResult, SingleSceneSuggestionResult
 from app.application.ai_provider import MalformedProviderResponseError, StructuredProvider, StructuredRequest
 from app.application.film_duration import film_duration
+from app.application.scene_assembly import adjacent_problem, source_digest, verify
 from app.application.scene_timing import allocate
 from app.application.bilingual_story import target_code, writing_instructions
 from app.application.generated_language import bilingual_ai_enabled, check_fields
@@ -438,7 +439,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
     preserved = {}
     for attempt in range(2):
         if attempt:
-            milestone("outline_retry", status="retry", attempt=attempt + 1)
+            milestone("outline_retry", status="retry", attempt=attempt + 1, selection=list(preserved.values()))
         if profile:
             short = writing_instructions(language, intent_outline.COMPACT)
             request = intent_outline.bounded(request, provider, short)
@@ -459,7 +460,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 original = next(s for s in source.scenes if s.id == proposal.target_scene_id)
                 scene = original.model_copy(update=data)
             else:
-                scene = Scene(id=str(uuid4()), **data)
+                slots = (draft_config or {}).get("outline_slots") if proposal.mode == "list" else None
+                scene = Scene(id=slots[attempt][len(scenes)] if slots else str(uuid4()), **data)
             scenes[scene.id], transitions[scene.id] = scene, item.transition
         candidates = list(scenes.values())
         before = fingerprints(value=candidates) if workflow_enabled() else None
@@ -475,15 +477,21 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
         raw_issue = outline_cut_problem(source.source.context, raw, target=position, transitions=transitions,
                                         decisions=findings)
         missing_line = final_scene and quote and quote not in candidates[-1].action
-        milestone("outline_raw", attempt=attempt + 1, value=candidates, timing=source.source.context,
+        milestone("outline_raw", attempt=attempt + 1, value=[c.model_copy(deep=True) for c in candidates],
+                  timing=source.source.context,
                   status="unverified" if missing_line else "blocked" if raw_issue else "completed")
         if proposal.mode != "list" and any(d.verdict == "UNCERTAIN" for d in findings):
             raise SceneCountConflict(raw_issue)
         if preserved:
-            for position, (saved, link) in preserved.items():
-                transitions.pop(candidates[position].id)
-                candidates[position] = saved
+            binding = source_digest(proposal, input_data, len(candidates))
+            for index, snapshot in preserved.items():
+                saved, link = snapshot.restore(binding, index + 1)
+                transitions.pop(candidates[index].id)
+                candidates[index] = saved
                 transitions[saved.id] = link
+            raw = list(candidates)
+            raw_issue = outline_cut_problem(source.source.context, raw, transitions=transitions)
+
         def check_candidates(candidates, transitions):
             warning = None
             if trial:
@@ -506,9 +514,11 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
 
             order_issue = motion_problem(source.source.context, raw, transitions=transitions)
         if order_issue and proposal.mode == "list" and not attempt:
+            from app.application.scene_motion import motion_problem
+
             rejected = {n for n in range(1, len(raw) + 1) if outline_sequence_problem(
-                requirements, author_texts(source.source.context), raw,
-                target=n, transitions=transitions)}
+                requirements, author_texts(source.source.context), raw, target=n, transitions=transitions)
+                or motion_problem(source.source.context, raw, target=n, transitions=transitions)}
         problem = None
         if quote and len(candidates) - 1 not in preserved:
             final = candidates[-1]
@@ -641,16 +651,23 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             problem = problem or outline_cut_problem(source.source.context, updated, target=position,
                                                        transitions=transitions, decisions=findings)
         if proposal.mode != "list":
+            if position is not None:
+                raw[position - 1] = candidates[0]
+                problem = problem or adjacent_problem(raw, position - 1, author_texts(source.source.context))
             warning = check_candidates(candidates, transitions)
             _record_repair(before, candidates, attempt, problem)
             if problem and any(d.verdict == "UNCERTAIN" for d in findings):
                 raise SceneCountConflict(problem)
         if not problem:
+            for index, snapshot in preserved.items():
+                candidate = candidates[index]
+                if candidate.model_dump_json() != snapshot.content or transitions[candidate.id] != snapshot.transition:
+                    raise SceneCountConflict(f"Cảnh {index+1}. Cảnh đã kiểm thay đổi khi ghép.")
             ready = proposal
             if profile:
                 ready = proposal.model_copy(update={"evidence_warning": warning,
                     "parameters": {**proposal.parameters, "qwen_writing_rules": profile.rules_version}})
-            milestone("outline_ready", attempt=attempt + 1, value=candidates)
+            milestone("outline_ready", attempt=attempt + 1, value=candidates, selection=list(preserved.values()))
             return ready.model_copy(update={"scenes": candidates, "transitions": transitions,
                 "status": "ready", "model": result.model, "prompt_version": version})
         milestone("cut_check", attempt=attempt + 1, status="blocked", value=candidates)
@@ -660,14 +677,13 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             raise SceneCountConflict(problem)
         if proposal.mode == "list" and bounds[0] <= len(candidates) <= bounds[1]:
             # Only merge retries at fixed positions. Recheck the whole result above.
-            for number, candidate in enumerate(candidates, 1):
-                if number in rejected or number == reviewer_scene or (speaker_error and number == len(candidates)):
-                    continue
-                issue = outline_cut_problem(source.source.context, candidates, target=number, transitions=transitions)
-                if not issue:
-                    preserved[number - 1] = candidate, transitions[candidate.id]
-                elif issue not in problem:
-                    problem += " " + issue.removeprefix(problem + " ")
+            for number in range(1, len(candidates) + 1):
+                blocked = number in rejected or number == reviewer_scene or (speaker_error and number == len(candidates))
+                checked = verify(proposal, input_data, candidates, transitions, number, rejected=blocked)
+                if checked.verdict == "PASS":
+                    preserved[number - 1] = checked
+                elif checked.problem and checked.problem not in problem:
+                    problem += " " + checked.problem.removeprefix(problem + " ")
             if preserved:
                 input_data["preserve_scenes"] = [i + 1 for i in preserved]
                 response_model = create_model("SameCountRetry", __base__=response_model,

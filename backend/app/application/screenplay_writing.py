@@ -80,6 +80,14 @@ def _scene_order_error(script, target, replacement=None, *, decisions=None):
                                blocks=replacement.blocks if replacement is not None else (),
                                approved=outline.scenes[position] if replacement is not None else None):
         return issue
+    from app.application.scene_assembly import adjacent_problem
+    from app.application.scene_sequence import SequenceDecision
+    if issue := adjacent_problem(sources, position, author_texts(context), getattr(script, "scenes", ())):
+        if replacement is None:
+            return issue
+        raise SequenceViolation(SequenceDecision("FAIL", "continuity", position + 1,
+                                outline.scenes[position].action, action, "blocks",
+                                message=issue, code="order", detail="continuity"))
     if not author_order(requirements):
         if position == 0:
             first = sources[0]

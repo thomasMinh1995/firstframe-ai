@@ -11,7 +11,7 @@ Thực hiện 01 → 08. Mỗi nhánh xuất phát từ `origin/dev` sau khi PR 
 | 04 | [#800](https://github.com/thomasMinh1995/firstframe-ai/issues/800) | Gắn chủ thể, hành động và trạng thái với câu gốc trong dàn cảnh | `feat/structure-outline-actions` | 380 |
 | 05 | [#725](https://github.com/thomasMinh1995/firstframe-ai/issues/725) | Kiểm đúng người, thứ tự hành động và trạng thái trước điểm dừng | `fix/verify-actions-before-scene-cuts` | 440 |
 | 06 | [#801](https://github.com/thomasMinh1995/firstframe-ai/issues/801) | Đối chiếu nghĩa và dẫn chứng khi kiểm dàn cảnh trước Writer | `fix/ground-outline-review-in-scene-evidence` | 495 |
-| 07 | [#802](https://github.com/thomasMinh1995/firstframe-ai/issues/802) | Chỉ giữ cảnh đã xác minh và kiểm lại điểm nối sau khi ghép | `fix/preserve-only-verified-scenes` | 340 |
+| 07 | [#802](https://github.com/thomasMinh1995/firstframe-ai/issues/802) | Chỉ giữ cảnh đã xác minh và kiểm lại điểm nối sau khi ghép | `fix/preserve-only-verified-scenes` | 499 |
 | 08 | [#803](https://github.com/thomasMinh1995/firstframe-ai/issues/803) | Chỉ rõ lỗi từng cảnh trong lần tự sửa dàn cảnh | `fix/target-outline-repair-feedback` | 370 |
 
 ## Điều kiện kiểm
@@ -60,3 +60,7 @@ Gắn người, việc, vật, vị trí, diễn tiến và trạng thái với 
 ### 06 · [#801 và thân PR](pr-6-body.md)
 
 Sau 05 trên `1f8e9eb4e`. Kiểm hành động đã xảy ra, lời nói, chủ thể thay đổi, sai vật, đúng mốc quá sớm và trích từ sai trường. Tách đạt, vi phạm, chưa xác định và không có quy tắc áp dụng. Dùng lại lượt kiểm dàn cảnh. Khi chờ tác giả, giữ riêng từng thay đổi đến lúc toàn bộ cảnh đủ căn cứ.
+
+### 07 · [#802 và thân PR](pr-7-body.md)
+
+Nền `1071098d1`. Sau khi đo thử hạ tầng, bỏ qua sinh mới ở 06 theo quyết định của chủ dự án vì thiếu hạn mức miễn phí. Không ghi điểm cho lượt chưa chạy. Ở 07, chỉ giữ cảnh đã kiểm trên đúng nguồn và vị trí, kiểm điểm nối sau ghép, từ chối khôi phục cảnh sai và giữ ID khi tiếp tục. Kiểm hai vai trao vật trước Writer. Đối chiếu 06 ngoại tuyến và dùng 05 làm mốc sinh gần nhất khi đo 08.

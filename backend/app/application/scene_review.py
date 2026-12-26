@@ -1,6 +1,8 @@
 """Bind a review to one current requirement and one current field, never to an AI synopsis."""
-from app.application.author_evidence import passages, visible_action
+from app.application.author_evidence import PRONOUN, passages, visible_action
 from app.application.review_opposition import normalized
+from app.application.intent_events import transfer_key
+from app.application.scene_dialogue import FAMILY
 from app.application.scene_observations import INTENT, REPORT, collect
 from app.application.scene_sequence import SequenceDecision
 from app.application.screenplay_composition import cast_names, sentences
@@ -24,7 +26,11 @@ def _assignments(requirements, cast):
                         continue
                     part = visible_action(actor.split()[-1] + text[len(actor):])
                     verb, prop, recipient = part.get("verb"), part.get("prop"), part.get("recipient")
-                if not prop or recipient or (actor not in cast and (not row.text[0].isupper() or len(prop.split()) > 3)):
+                if not prop or (actor not in cast and (not row.text[0].isupper() or len(prop.split()) > 3)):
+                    continue
+                # Relationship terms are resolved by the dialogue and listening checks.
+                if recipient and (verb not in {"đưa", "trao"} or recipient in FAMILY or recipient in PRONOUN
+                                  or recipient not in cast and len(recipient.split()) > 1):
                     continue
                 names = tuple(dict.fromkeys((*cast, actor)))
                 events = list(collect(row.text, row.scene, names, "brief", None))
@@ -33,7 +39,7 @@ def _assignments(requirements, cast):
                 expected = events[0]
                 if (expected.actors == (actor,) and expected.verb == verb
                         and expected.mode == "performed" and expected.item
-                        and len(expected.item.split()) <= 3 and not expected.destination):
+                        and len((prop if recipient else expected.item).split()) <= 3 and not expected.destination):
                     yield row.scene, expected
 
 
@@ -54,6 +60,9 @@ def _verdict(number, expected, seen, other):
     exact = [a for a in relevant if a.item == expected.item or (
         a.item.startswith(expected.item + " ") and a.item[len(expected.item)+1:] in
         {"từ từ", "thật nhẹ", "khẽ khàng", "nhẹ nhàng", "chậm rãi"})]
+    if transfer := transfer_key(expected):
+        relevant = [a for a in seen if transfer_key(a)]
+        exact = [a for a in relevant if transfer_key(a) == transfer]
     # A hold can continue across cuts without another visible pickup.
     if expected.change == "held" and (other or not relevant):
         return

@@ -100,6 +100,13 @@ def polarity(key):
     return "forbidden" if NEGATIVE.search(key) else "affirmative"
 
 
+def transfer_parts(words):
+    if lead := re.fullmatch(rf"cho ({ACTION_NAME}) (.+)", words):
+        return lead[2], lead[1]
+    prop, _, recipient = words.partition(" cho ")
+    return prop, recipient
+
+
 def visible_action(key):
     """Describe explicit actions only. Exact details remain recoverable in the passage."""
     match = ACTION.match(key.rstrip(".!?;"))
@@ -113,10 +120,7 @@ def visible_action(key):
     if count:
         prop = prop[: count.start()].strip()
     if verb in {"đưa", "trao"}:
-        if lead := re.fullmatch(rf"cho ({ACTION_NAME}) (.+)", prop):
-            recipient, prop = lead.groups()
-        else:
-            prop, _, recipient = prop.partition(" cho ")
+        prop, recipient = transfer_parts(prop)
     elif verb in {"gives", "give", "hand", "hands"}:
         if " to " in prop:
             prop, recipient = prop.split(" to ", 1)
