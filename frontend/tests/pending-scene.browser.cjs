@@ -1,12 +1,10 @@
 // Hai tấm vé, disposable SQLite and fake providers only.
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
-const api = 'http://127.0.0.1:8034';
-const host = 'http://127.0.0.1:3034';
 const outline = 'Linh vào trước, ngồi một mình. Ghế cạnh Linh vẫn gập. Ba bước vào. Ba bấm hai tấm vé rồi ngồi xuống bên con. Màn ảnh sáng lên.';
 const ending = 'Ba ngồi cạnh con khi màn ảnh bừng sáng.';
 
-module.exports = async function checkPending({page, project, width, step, english=false, discard=false}) {
+module.exports = async function checkPending({page, project, api, host, width, step, english=false, discard=false}) {
  const t = (vi,en) => english ? en : vi;
  const client = page.context().request;
  async function send(path, method='GET', data) {
@@ -31,6 +29,7 @@ module.exports = async function checkPending({page, project, width, step, englis
   await press('Xem cảnh chờ','Review pending scene');
   await area.locator('.pending-verdict:focus').waitFor(); // Focus arrives after the content is mounted.
  };
+ assert.equal((await send('/api/projects/'+project.id)).id,project.id,'Expected the mobile fixture project');
  const p = await send('/api/projects','POST');
  const url = '/api/projects/'+p.id, root = url+'/draft-runs', key = randomUUID(), path = root+'/'+key;
  const source = await send(url,'PUT',{revision:p.revision,title:'Hai tấm vé',answers:[],draft:null,
@@ -164,6 +163,7 @@ module.exports = async function checkPending({page, project, width, step, englis
 
 // Run this file directly against the language-enabled QA build to exercise both locales.
 async function bilingual(){
+ const api='http://127.0.0.1:8034',host='http://127.0.0.1:3034';
  const {chromium} = require('playwright');
  const dir = process.env.FIRSTFRAME_QA_DIRECTORY;
  assert.ok(dir&&require('node:path').basename(dir).startsWith('firstframe-workspace-'));
@@ -184,7 +184,7 @@ async function bilingual(){
      const page = await context.newPage(), errors=[];
      page.setDefaultTimeout(12000);
      page.on('pageerror',e=>errors.push(e.message));
-     const options = {page,width,project,step,english};
+     const options = {page,width,project,api,host,step,english};
      await module.exports(options);
      if(width===1280)await module.exports({...options,discard:true});
      assert.deepEqual(errors,[]);
