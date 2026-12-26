@@ -1,6 +1,6 @@
 # Đặt lời thoại theo hành động
 
-Refs #319 · Bước 09 của #353 · `fix/align-dialogue-with-scene-actions` → `dev` · nền `4c80f544375dacdf55d58c2cf63cf02f578ff954`. Một thay đổi dự kiến 200–340 dòng gồm tài liệu và kiểm thử.
+Refs #319 · Bước 09 của #353 · `fix/align-dialogue-with-scene-actions` → `dev` · nền `4788bc69327d0edd897645aab29338be7c97f5ca`. Một thay đổi dự kiến 360–410 dòng gồm tài liệu và kiểm thử.
 
 1. Khóa đề xuất và hành động của hai ca công khai lượt 26. Chỉ phát lại Writer trên đúng đầu vào, prompt và schema. Kiểm riêng bộ lọc trên cùng các nhịp đã lưu nếu bản hiện tại chặn từ dàn cảnh. Không đổi quyết định trước Writer.
 2. Giữ lời đúng tại chỗ. Với lời xin phép đến trễ hoặc nhận xét đến sớm, kiểm nhịp hành động liên quan, người thực hiện, vai và vị trí hợp lệ gần nhất. Không đổi chữ, vượt qua lời khác, lấp chỗ phối hợp bắt buộc, làm mất khoảng lặng chủ ý hay thay câu cuối. Giữ nguyên phần tác giả đã duyệt.
@@ -19,6 +19,12 @@ Refs #319 · Bước 09 của #353 · `fix/align-dialogue-with-scene-actions` �
 
 Cảnh hai của Chiếc khóa kéo giữ cả 11 khối, gồm câu cuối. Ở Bát canh, lời xin phép ở vị trí 5 về vị trí 4, trước khi nhân vật múc canh. Các khối hành động và mốc cắt giữ nguyên. Dàn cảnh lưu còn thiếu bước đặt bát ở cảnh hai nên mã hiện tại chặn trước Writer. Phép thử riêng bộ lọc không thay đổi nhận định đó.
 
-Lời xin phép chỉ chuyển qua chính hành động có cùng chủ thể vừa xảy ra. Nhận xét kết quả chỉ chuyển đến lần chứng minh đầu tiên nếu mọi khoảng xen giữa đều cho phép thoại. Ghi vị trí và lý do từng quyết định vào `dialogue_timing`, không ghi thêm văn bản. Chính sách cảnh 12 ngăn trộn hai cách lọc khi tiếp tục một nháp cũ.
+Lời xin phép chỉ chuyển qua chính hành động có cùng chủ thể vừa xảy ra. Nhận xét kết quả chỉ chuyển đến lần chứng minh đầu tiên nếu mọi khoảng xen giữa đều cho phép thoại. Ghi vị trí và lý do từng quyết định vào `dialogue_timing`, không ghi thêm văn bản. Chính sách cảnh 13 ngăn trộn hai cách lọc khi tiếp tục một nháp cũ.
 
 Giữ mở #319 cho lượt đọc ẩn nhãn độc lập, nghiệm thu đầy đủ và phần PDF minh họa. Lượt staging sau #831 đã được bỏ qua theo yêu cầu. Không suy ra điểm v1 mới từ số câu giữ được.
+
+## Kiểm lại sau #834
+
+Nền đã dùng chính sách 12 cho ngữ cảnh hành động. Tăng lên 13 khi đổi cách đặt thoại. Nháp theo chính sách 12 vẫn phải mở được, khi tiếp tục trả 409 và không gửi yêu cầu mới. Giữ các kiểm tra với chính sách cũ hơn.
+
+Trên nền, 9/262 bài trọng tâm trượt, gồm 8 tình huống thoại và một kiểm tra phát hiện nháp chính sách 12. Chạy lại cùng bộ, kiểm thêm test_action_context.py, test_stream_closing_gesture.py và so đúng bản lưu trước khi squash.

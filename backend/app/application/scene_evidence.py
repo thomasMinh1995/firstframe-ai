@@ -109,14 +109,15 @@ def preparation_problem(scene, idea, ask, rules, request, finding):
                        position=opened[-1][0] if opened else -1)
 
 
-def performed_by(scene, actor, pattern):
+def performed_by(scene, actor, pattern, *, text=None):
     """Require the named subject or a unique title matching that same cast member."""
     names = [normalized(n) for n in cast_names([scene], joined=True)]
     title = actor.split()[0]
     subjects = [actor]
     if actor in names and title in ("ông", "bà") and sum(n.split()[0] == title for n in names if n) == 1:
         subjects.append(title)
-    return sorted({at for name in subjects for at in events(scene.action, pattern, name, cast=names)})
+    text = scene.action if text is None else text
+    return sorted({at for name in subjects for at in events(text, pattern, name, cast=names)})
 
 
 def recording_cue(body, actor):
@@ -147,21 +148,38 @@ def recording_problem(scene, actor, body, start, finding):
         signal = r"(?:ra (?:dấu|hiệu)|làm (?:dấu )?hiệu)"
         stop = r"(?:(?:cho (?:(?!(?:chưa|không|đừng|khoan)\b)\w+ ){1,3})?(?:bấm )?(?:dừng|ngừng|kết thúc)|đã xong)"
         hand = r"(?:(?:(?:một|hai) )?(?:bàn )?|dấu )tay\b(?: còn lại)?"
-        hand = rf"(?:{hand}|(?:một )?ngón tay(?: trỏ| cái)?)"
+        hand = rf"(?:{hand}|(?:một )?ngón tay(?: trỏ| cái)?)(?: trái| phải)?"
         # Keep the signal in the same clause as the gesture, with the same subject.
         boundary = r"và|rồi|nhưng|còn|đợi|chờ|bảo|nhờ|định|muốn|sẽ|sắp|không|chưa"
-        gesture = (rf"(?:(?:giơ|nâng|đưa|nhấc|vẫy) {hand}"
-                   rf"(?:(?!\b(?:{boundary})\b)[^.!?;,])*?(?:, (?:để )?|(?:và|rồi) )?{signal} {stop}|"
-                   rf"{signal} (?:{stop} bằng tay|bằng tay {stop})|ra dấu tay (?:ra hiệu )?{stop})")
+        raised = rf"(?:giơ|nâng|đưa|nhấc|vẫy) {hand}"
+        link = rf"(?:(?!\b(?:{boundary})\b)[^.!?;,])*?(?:, (?:để )?|(?:và|rồi) )?"
+        deliberate = rf"(?:{raised}{link}{signal}|{signal} bằng {hand}|dùng {hand} {signal})"
+        gesture = rf"(?:{deliberate} {stop}|{signal} {stop} bằng {hand}|ra dấu tay (?:ra hiệu )?{stop})"
         signals = [at for at in performed_by(scene, actor, gesture) if not lines[at[0]].endswith("?")]
-        if finished and not signals:
-            # Only an immediate response explicitly tied to this hand signal can disambiguate a point.
+        if not signals:
+            # A separate stop cue needs the same speaker and an immediately preceding gesture.
+            raised += r"(?: lên(?: cao)?)?"
+            for at in performed_by(scene, actor, raised):
+                i, pos = at
+                arm, comma, tail = lines[i][pos:].partition(", ")
+                if at <= acts[-1] or not re.fullmatch(raised + ("" if comma else r"\."), arm):
+                    continue
+                if not comma and i + 1 < len(lines):
+                    tail = lines[i+1]
+                if tail and not tail.endswith("?") and performed_by(scene, actor, rf"(?:dùng {hand} đó )?{signal} {stop}", text=tail):
+                    signals.append(at)
+        if not signals:
+            # A named response can supply the meaning of a deliberate hand signal.
+            # A bare point still requires a completed performance.
             tail = lines[acts[-1][0] + 1:]
             point = rf"{re.escape(actor)} đưa tay chỉ(?: nhẹ)? vào màn hình(?: điện thoại| máy)?[.]"
             who = rf"(?:{re.escape(actor)}|{re.escape(actor.split()[0])})"
-            reply = re.search(rf"cảnh kết khi ([\w ]{{1,36}}? bấm dừng theo dấu tay của {who}\b[^.!?]*)", body)
-            if reply and len(tail) == 2 and re.fullmatch(point, tail[0]) and tail[1].rstrip(".") == reply[1]:
-                return None
+            reply = rf"\b(?:bấm|nhấn) dừng theo dấu tay của {who}\b"
+            if (len(tail) >= 2 and re.search(reply, tail[-1]) and tail[-1].rstrip(".") in body
+                    and not NON_EVENT.search(tail[-1])):
+                if (finished and len(tail) == 2 and re.fullmatch(point, tail[0])) or performed_by(
+                        scene, actor, deliberate + r"(?=\.$)", text=tail[-2]):
+                    return None
         if not signals or signals[0] <= acts[-1]:
             return finding(f"Thể hiện dấu tay của {actor} sau âm thanh, trước khi dừng.")
     return None
@@ -379,6 +397,57 @@ def events(text, pattern, actor=None, *, cast=()):
             yield index, match.start()
 
 
+def pair_events(text, scene, actor, step):
+    """Keep event offsets comparable when a qualified movement escapes the literal pattern."""
+    from app.application.scene_observations import collect
+
+    pattern, verb, noun, rule = step
+    matches = list(events(text, pattern, actor))
+    if not text or not getattr(scene, "characters", "") or verb not in ("chuyển", "di chuyển", "dời", "dịch"):
+        return matches
+    cast = tuple(normalized(n) for n in cast_names([scene], joined=True))
+    side = r"\b(?:sang|về|tới|qua|đến) (?:(?:bên|phía) )?(trái|phải)\b"
+    requested = re.search(side, rule)
+    lines = sentences(text)
+    item = rf"(?:(?:cả|nguyên) )?{OBJECT}(?:thân )?{noun}\b"
+    for i, line in enumerate(lines):
+        words = normalized(line)
+        if not re.search(rf"\b{noun}\b", words):
+            continue
+        # Keep literal matches, including a grip and its verb, as a single action.
+        spans = [m.span() for m in re.finditer(pattern, words) if (i, m.start()) in matches]
+        for beat in collect(line, i + 1, cast, "action", None):
+            if (beat.mode != "performed" or beat.actors != (actor,) or beat.verb in ("mang", "trao")
+                    or beat.change not in ("moving", "lifted")
+                    or beat.link in ("parallel", "after", "before") or "khác" in beat.item.split()):
+                continue
+            offset = len(normalized(line[:beat.offset])) + 1
+            if any(start <= offset < end for start, end in spans):
+                continue
+            if not re.match(item, beat.item):
+                # A grip can identify the object only when the move omits its object.
+                grip = r"(?:(?:hai|cả|phần|chặt|chắc|lấy|bên|dưới|ngoài|trong|trên|của|quai|mép|đáy|cạnh|chân|thân|đầu|đế|tay cầm) )+"
+                if (beat.before != "held" or not re.match(grip + item, beat.item)
+                        or not words[offset:].startswith(beat.verb + " " + beat.destination)):
+                    continue
+            if beat.before == "opened" and re.search(r"\bvà \w+ rồi\b", normalized(line[:beat.offset])):
+                continue
+            if not beat.destination or (beat.change == "lifted" and not re.search(
+                    r"\b(?:sang|tới|về|đến|qua|ra|khỏi|vào) \w", beat.destination)):
+                continue
+            if requested and (not (actual := re.match(side, beat.destination)) or actual[1] != requested[1]):
+                continue
+            if "khỏi chỗ nắng" in rule and re.search(LIT, beat.destination):
+                continue
+            matches.append((i, offset))
+    if requested:
+        for i, start in matches:
+            clause = re.split(r"[,;]|\b(?:và|rồi|để)\b", normalized(lines[i])[start:], maxsplit=1)[0]
+            if (actual := re.search(side, clause)) and actual[1] != requested[1]:
+                return []
+    return sorted(matches)
+
+
 def movement(verb, noun):
     action = MOVE if verb in ("chuyển", "di chuyển", "dời", "dịch") else verb
     if action == MOVE:
@@ -437,9 +506,9 @@ def initial_movement(scene, lines, actor, noun):
         if (abbreviated and i and normalized(lines[i - 1]).startswith(actor + " ")
                 and not text.startswith(actor + " ") and text.startswith(title + " ")):
             subject = title
-        found = next(events(line, move, subject), None)
+        found = pair_events(line, scene, subject, (move, "dịch", noun, ""))
         if found:
-            return i, found[1]
+            return i, found[0][1]
         # "nó" refers to the object just lifted, with no change of subject or intervening action.
         lifted = rf"{re.escape(subject)} {ADVERB}(?:nhấc|nâng) {OBJECT}{re.escape(noun)}(?: lên)? "
         if match := re.match(rf"{lifted}(?:và|rồi) {ADVERB}({MOVE}) nó\b", text):
@@ -814,21 +883,24 @@ def dependency_problem(scenes, requirements, target=None, transitions=None, *, i
                 patterns = movement(first, obj), movement(second, other)
                 if patterns[0] == patterns[1] or PENDING.search(actor):
                     continue
+                steps = ((patterns[0], first, obj, body[:pair.start(4)]),
+                         (patterns[1], second, other, body[pair.start(4):].split(".")[0]))
+
                 for earlier, previous in enumerate(scenes[:number - 1], 1):
                     # Attribute a premature move to the scene that performed it.
                     # A targeted recheck of the later scene must still inspect its own order.
                     if target not in (None, earlier):
                         continue
                     link = transitions.get(previous.id, "") if transitions else ""
-                    for pattern in patterns:
-                        early = next(events(previous.action, pattern, actor), None)
-                        if early or next(events(link, pattern, actor), None):
+                    for step in steps:
+                        early = pair_events(previous.action, previous, actor, step)
+                        if early or pair_events(link, previous, actor, step):
                             reason = "Hành động diễn ra sớm." if early else "Nhịp nối thực hiện sớm hành động."
-                            if later := next(events(scene.action, pattern, actor), None):
-                                reason += f" Thao tác lặp ở cảnh {number}, câu {later[0] + 1}. Sửa phần làm sớm."
-                            return finding(reason, earlier, early[0] if early else -1, None if early else link)
+                            if later := pair_events(scene.action, scene, actor, step):
+                                reason += f" Thao tác lặp ở cảnh {number}, câu {later[0][0] + 1}. Sửa phần làm sớm."
+                            return finding(reason, earlier, early[0][0] if early else -1, None if early else link)
                 if target in (None, number):
-                    a, b = [list(events(scene.action, p, actor)) for p in patterns]
+                    a, b = [pair_events(scene.action, scene, actor, step) for step in steps]
                     if not a or not b:
                         return finding(f"Thiếu hành động của {actor}: {first + ' ' + obj if not a else second + ' ' + other}.")
                     for lead in requirements[str(number)]:
