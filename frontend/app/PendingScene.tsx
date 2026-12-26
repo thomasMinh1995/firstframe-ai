@@ -1,7 +1,7 @@
 import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import {useUiLanguage} from './UiLanguage';
 import {ProjectRequestError} from './projectsApi';
-import {candidateRequest, decideScene, readPending, runPath, type Candidate, type PendingSceneData, type DraftRun, type SceneDecision} from './draftRunsApi';
+import {decideScene, readPending, type Candidate, type PendingSceneData, type DraftRun, type SceneDecision} from './draftRunsApi';
 
 const hints = {
  intention: ['Đoạn này mới nêu ý định. Hãy viết rõ hành động đã diễn ra.', 'This describes an intention. Show the action taking place.'],
@@ -21,10 +21,11 @@ const hints = {
 
 type Props={
  run:DraftRun; disabled:boolean; lock:(locked:boolean)=>void;
+ readCandidate:()=>Promise<Candidate>;
  refresh:()=>Promise<DraftRun>; update:(next:DraftRun,saved:Candidate)=>void;
  finish:(next:DraftRun)=>void;
 };
-export function PendingScene({run,disabled,lock,refresh,update,finish}:Props){
+export function PendingScene({run,disabled,lock,readCandidate,refresh,update,finish}:Props){
  const language=useUiLanguage(), id=useId();
  const t=(vi:string,en:string)=>language==='en'?en:vi;
  const opener=useRef<HTMLButtonElement>(null), summary=useRef<HTMLParagraphElement>(null);
@@ -72,7 +73,7 @@ export function PendingScene({run,disabled,lock,refresh,update,finish}:Props){
    }
    // A check advances the revision even when the already readable scenes stay unchanged.
    const loaded=await readPending(next);
-   const saved=decision?await candidateRequest(runPath(next.project_id,next.id)+'/candidate'):null;
+   const saved=decision?await readCandidate():null;
    if(!alive.current)return;
    if(saved&&saved.revision!==next.candidate_revision)throw new ProjectRequestError('Draft changed',409);
    if(saved)update(next,saved);

@@ -1,0 +1,115 @@
+const assert=require('node:assert/strict');
+const dir=process.argv[2];
+const {DraftRunPoller}=require(dir+'/draftRunPolling.js');
+const {newerRun}=require(dir+'/draftWorkflowState.js');
+const {listenDraft}=require(dir+'/draftRunsApi.js');
+const {UiError}=require(dir+'/uiProblems.js');
+const turn=()=>new Promise(resolve=>setImmediate(resolve));
+const run=(n,status='running')=>({id:'r',project_id:'p',source_revision:7,status,
+ progress_revision:n,candidate_revision:n});
+
+async function beforeNextPoll(){
+ let current=null,saved=0,remote=run(0),notify,feed,release,reads=0,active=0;
+ const attempts=[],timers=new Set(),accepted=[];
+ const reader=new DraftRunPoller({
+  current:()=>current,receive:value=>{current=newerRun(current,value)},
+  candidateRevision:()=>saved,accept:c=>{saved=c.revision;accepted.push(saved)},onError:e=>assert.equal(e,null),
+  readRun:async()=>{reads++;return remote},
+  readCandidate:async()=>{
+   const n=remote.candidate_revision;
+   attempts.push(n);
+   assert.equal(++active,1);
+   if(n===2)await new Promise(resolve=>{release=resolve});
+   active--;
+   return {revision:n===12&&attempts.length===3?10:n};
+  },
+  listen:(_,signal,emit)=>new Promise(resolve=>{feed=signal;notify=emit;signal.onabort=resolve}),
+ },(fn,ms)=>{assert.ok(ms>=1500&&ms<=8000);timers.add(fn);return()=>timers.delete(fn)});
+ await reader.start();
+ remote=run(1);
+ notify?.(remote);
+ await turn();
+ assert.equal(saved,1,'scene one must be readable while the polling clock is paused');
+ assert.equal(timers.size,0);
+ // While scene two is downloading, coalesce every later notice through completion.
+ notify(remote=run(2));await turn();
+ for(let i=3;i<12;i++)notify(remote=run(i));
+ notify(remote=run(12,'ready'));notify(run(8));notify(remote);
+ assert.equal(reads,3);
+ release();await turn();
+ assert.deepEqual({closed:feed.aborted,attempts,accepted,retries:timers.size},
+  {closed:true,attempts:[1,2,12],accepted:[1,2],retries:1},'stale final GET must retry');
+ [...timers][0]();await turn();
+ assert.equal(timers.size,0);
+ assert.deepEqual(accepted,[1,2,12]);
+ notify(run(13));await turn();
+ assert.equal(reads,5,'ignore detached listener');
+ reader.stop();
+}
+
+async function recovery(mode){
+ const timers=new Set(),original=global.fetch,later=global.setTimeout;
+ let current=null,denied=false,opens=0,deadline,cancelled=false,reads=0;
+ global.setTimeout=(f,ms,...args)=>{if(ms===45000)deadline=f;return later(f,ms,...args)};
+ global.fetch=async(url,init)=>{
+  assert.equal(new URL(url).pathname,'/api/projects/p/draft-runs/r/events');
+  assert.equal(init.method??'GET','GET');opens++;
+  if(mode==='idle')return new Response(new ReadableStream({cancel(){cancelled=true}}));
+  if(mode==='cut')return new Response('');
+  return new Response('{}',{status:mode});
+ };
+ const reader=new DraftRunPoller({
+  listen:listenDraft,readRun:async()=>{
+   if(++reads>1&&mode===404)throw new UiError('gone',{code:'not_found'});
+   return run(0);
+  },
+  current:()=>current,receive:r=>{current=r},candidateRevision:()=>0,
+  accept:()=>assert.fail(),readCandidate:()=>assert.fail(),onError:e=>assert.equal(e,null),
+  denied:()=>{denied=true},
+ },(f,ms)=>{assert.ok(ms>=1500&&ms<=8000);timers.add(f);return()=>timers.delete(f)});
+ try{
+  await reader.start();await turn();
+  if(mode==='idle'){
+   assert.equal(timers.size,0);deadline();await turn();assert.equal(cancelled,true);
+  }
+  if(mode===401||mode===403){assert.ok(denied);assert.equal(timers.size,0)}
+  else{
+   assert.equal(timers.size,1);
+   [...timers][0]();await turn();
+   assert.deepEqual([reads,denied,timers.size],mode===404?[2,true,0]:[2,false,1]);
+  }
+  assert.equal(opens,1);
+ }finally{reader.stop();global.fetch=original;global.setTimeout=later}
+ assert.equal(timers.size,0);
+}
+
+async function frames(){
+ const meta={type:'meta',operation:'draft-runs',project_id:'p',request_id:'r',source_revision:7,
+  sequence:0,version:2,capabilities:['draft_state']};
+ const row={type:'draft_state',sequence:1,request_id:'r',run_id:'r',progress_revision:1,candidate_revision:2,status:'running'};
+ const last={...row,sequence:2,status:'partial',progress_revision:2};
+ const original=global.fetch,seen=[];
+ const send=(...rows)=>{
+  const bytes=Buffer.from(rows.map(r=>JSON.stringify(r)).join('\n\n'));
+  global.fetch=async()=>new Response(new ReadableStream({start(c){
+   for(let i=0;i<bytes.length;i+=11)c.enqueue(bytes.slice(i,i+11));
+   c.close();
+  }}));
+  return listenDraft(run(0),new AbortController().signal,x=>seen.push(x.status));
+ };
+ try{
+  await send(meta,row,row,last);
+  assert.deepEqual(seen,['running','partial']);
+  for(const bad of [{...meta,project_id:'other'},{...meta,source_revision:6},{...meta,capabilities:[]}])
+   await assert.rejects(send(bad,row,last),{name:'StreamProtocolError'});
+  for(const bad of [{run_id:'else'},{sequence:2},{candidate_revision:-1},{progress_revision:1.2},{status:'ok'}])
+   await assert.rejects(send(meta,{...row,...bad},last),{name:'StreamProtocolError'});
+  assert.equal(seen.length,2);
+ }finally{global.fetch=original}
+}
+
+(async()=>{
+ await beforeNextPoll();await frames();
+ for(const mode of [404,405,401,403,'idle','cut'])await recovery(mode);
+ console.log('PASS draft live reader: early scene, burst, stale final GET, protocol, idle, old server, loss of access and cleanup');
+})().catch(e=>{console.error(e);process.exitCode=1});

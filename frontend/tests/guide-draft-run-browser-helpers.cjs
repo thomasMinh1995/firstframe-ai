@@ -27,7 +27,7 @@ async function checkOpenRun(browser, width, height, {en = false, direct = false,
   try {
     const button = name => page.getByRole('button', {name, exact: true});
     const action = page.locator('[data-tour-action="analyze"]');
-    await page.locator('#draft-run .draft-run-status').waitFor({state: 'attached'});
+    await page.locator('#draft-run .draft-run-picker').waitFor({state: 'attached'});
     if (en) await page.locator('#ui-language').selectOption('en');
     await button(en ? 'View unfinished run' : 'Xem lượt tạo chưa hoàn tất').waitFor();
     if (direct) {
@@ -45,6 +45,7 @@ async function checkOpenRun(browser, width, height, {en = false, direct = false,
     }
     // Hold the detail GET so even a cached run exposes its loading announcement.
     const path = '/api/projects/fruit/draft-runs/run';
+    assert.ok(!mock.calls.some(c => c.pathname === path), 'Do not load details before opening the draft stage');
     await page.route('**' + path, async route => { await pending; await route.fallback(); });
     const request = page.waitForRequest(r => r.method() === 'GET' && r.url().endsWith(path));
     if (mobile) await action.tap();
@@ -59,6 +60,7 @@ async function checkOpenRun(browser, width, height, {en = false, direct = false,
     const pendingMessage = !direct && await page.locator('#tour-progress').innerText();
     release();
     await page.locator('#draft-run:focus').waitFor();
+    await page.locator('#draft-run .draft-run-status').waitFor();
     const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await settle();
     // Measure before any Playwright action can scroll the controls back into view.
