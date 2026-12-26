@@ -1,6 +1,7 @@
 """Check explicit Vietnamese dependencies, without inferring events from goals or dialogue."""
 
 import re
+from typing import NamedTuple
 
 from app.application.author_sequence import NON_EVENT, QUOTED, unquoted
 from app.application.review_opposition import contains, normalized
@@ -948,6 +949,10 @@ def _release_target(scene, actor, recipient, texts):
 ADJACENT = r"(?:(?:xuống|sang) )?(?:(?:bên|sát) )?cạnh"
 
 
+def handled_item(item):
+    return rf"{re.escape(item)}(?: nhựa| gỗ| kim loại)?"
+
+
 def repeated_lift(scene, stop) -> str | None:
     """Return the sentence that lifts the same prop again without a reset."""
     names = cast_names([scene])
@@ -958,7 +963,7 @@ def repeated_lift(scene, stop) -> str | None:
                     rf"{ADJACENT}\b", normalized(stop))
     if not mark:
         return None
-    prop = rf"{OBJECT}{re.escape(mark[1])}(?: nhựa| gỗ| kim loại)?"
+    prop = OBJECT + handled_item(mark[1])
     grip = rf"cầm(?: lấy)? (?:quai|tay cầm|mép) {prop} (?:rồi|và) "
     verb = r"(?:nhấc|nâng)(?: lại)?"
     handling = rf"(?:(?:đưa tay )?{verb} {prop}|{grip}{verb} nó)"
@@ -1021,8 +1026,22 @@ def named_release(stop):
                         r"trước (?:mặt )?([\w ]+)", normalized(stop))
 
 
+class PlacementIssue(NamedTuple):
+    code: str
+    line: int
+    message: str
+
+
 def missing_placement(scene, stop, texts):
+    return placement_issue(scene, stop, texts) is not None
+
+
+def placement_issue(scene, stop, texts) -> PlacementIssue | None:
     """A lifted object must come back to rest before the actor releases it."""
+    def missing(line):
+        return PlacementIssue("missing_action", line,
+                              "Sau khi nhấc, viết rõ người đặt vật xuống đúng chỗ thành một hành động trước khi buông tay.")
+
     shared = re.match(r"([\w -]+?) (?:đã )?đứng vững\b.+ và (?:cả hai|hai người|họ) (?:cùng )?buông tay\b",
                       normalized(stop))
     if shared:
@@ -1033,14 +1052,16 @@ def missing_placement(scene, stop, texts):
         complete = r"(?! (?:xuống )?(?:được )?(?:một (?:chút|ít|đoạn|phần)|nửa (?:chừng|đường))\b)"
         placed = rf"(?:(?:đặt|hạ) {prop}(?! khác\b)|đặt đáy {prop}(?! khác\b)(?: \w+)? xuống){complete}"
         if not lifts or any(at > lifts[-1] for at in events(scene.action, placed)):
-            return False
+            return None
         # A dropped object name refers to the final lift only within the same movement.
         path = r"(?: lên|(?: \w+)? qua(?: (?!(?:và|rồi|để|nhưng)\b)\w+){1,6})?"
         implied = r" (?:rồi|và) (?:mang (?:vào|ra) )?(?:đặt|hạ) xuống"
-        return lifts[-1] not in events(scene.action, lift + path + implied + complete)
+        if lifts[-1] not in events(scene.action, lift + path + implied + complete):
+            return missing(lifts[-1][0])
+        return None
     release = named_release(stop)
     if not release:
-        return False
+        return None
     actor, item, recipient = release.groups()
     prop = OBJECT + re.escape(item).replace(r"\ ", "(?: đầy)? ", 1)
     # A release of the specified object must identify it even after a valid placement.
@@ -1052,7 +1073,7 @@ def missing_placement(scene, stop, texts):
     item_at_cut = rf"(?:{prop}(?:{state})?|{OBJECT}{re.escape(item.split()[0])}{state})"
     released = rf"(?:thả|rời|buông) (?:nhẹ )?tay (?:ra )?khỏi (?:mép |thành |miệng |quai )?{item_at_cut}[.!]?$"
     if not re.search(released, end_action):
-        return True
+        return PlacementIssue("release", -1, "Giữ đúng vật trong hành động buông tay ở cuối cảnh.")
     end = rf"(?=[.!;,]|$| (?:rồi|và) | trước khi {released}| (?:thật |một cách )?(?:nhẹ nhàng|chậm rãi))"
     destination = rf"(?:(?:xuống|(?:xuống|vào) (?:đúng )?vị trí) )?trước (?:mặt )?{target}{end}"
     put = rf"(?:đặt|hạ) {prop}(?: đó| vừa \w+)? "
@@ -1065,15 +1086,16 @@ def missing_placement(scene, stop, texts):
         explicit = performed_by(scene, actor, put + onto + r"(?!(?:nhẹ|chậm|trước)\b)\w+")
         destination = rf"(?:{destination}|{onto}{re.escape(lock[1])} trước (?:mặt )?{target}{end})"
         if explicit and explicit[-1] not in performed_by(scene, actor, put + destination):
-            return True
+            return PlacementIssue("destination", explicit[-1][0],
+                                  f"Sửa vị trí đặt {item} trên {lock[1]} trước {recipient} rồi mới buông tay.")
     carry = rf"cầm(?: lấy)? {prop}(?: đầy| vừa \w+)? (?:(?:rồi|và) )?đưa (?:một phần )?(?:tới|đến|qua|về phía)"
     lift = rf"(?:(?:nhấc|nâng) {prop}|{carry}(?: {target})?)"
     lifts = sorted(performed_by(scene, actor, lift) + _portion_moves(scene, actor, item, target))
     if not lifts:
-        return False
+        return None
     places = performed_by(scene, actor, put + destination)
     if places and places[-1] > lifts[-1]:
-        return False
+        return None
     # Resolve “nó” only in the same lift or immediately following sentence.
     i, start = lifts[-1]
     lines = sentences(normalized(scene.action))
@@ -1089,12 +1111,12 @@ def missing_placement(scene, stop, texts):
                 if beat.actors != (actor,) or beat.item != item or beat.link not in {"initial", "then"}:
                     break
                 if beat.after == "placed" and re.fullmatch(destination, beat.destination):
-                    return False
+                    return None
                 if beat.after not in {"lifted", "moving"}:
                     break
     link = rf"(?: lên)?(?:[.] {re.escape(actor)}| (?:rồi|và))"
-    return not re.match(rf"{lift}{link} (?:đặt|hạ) nó {destination}\b",
-                        " ".join(lines[i:i + 2])[start:])
+    if not re.match(rf"{lift}{link} (?:đặt|hạ) nó {destination}\b", " ".join(lines[i:i + 2])[start:]):
+        return missing(i)
 
 
 def observations(scene, number, *, field="action", block=None):

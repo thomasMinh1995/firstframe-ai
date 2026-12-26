@@ -343,14 +343,16 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
     voices = speaker_voices(proposal, speakers) if speakers else {}
     addresses = speaker_addresses(proposal, speakers, voices, use_role_defaults=False) if len(speakers) == 2 else {}
     if duration and (speakers or trial) and not scoped:
-        check_coordination(author_texts(context.context), position, source)
+        check_coordination(author_texts(context.context), position, source, requirements or [])
     turn = required_request(proposal, source, speakers, addresses) if not scoped and speakers else None
     paced = None
     if (not scoped and not turn and speakers
             and not (trial and translation_numbers(sentences(source.action), language))):
-        cuts = action_cuts(cut_instructions(context.context))
+        instructions = cut_instructions(context.context)
+        cuts = action_cuts(instructions)
         locks = scene_action_cuts(cuts, position + 1, len(script.scenes))
-        verified_cut = len(locks) == 1 and not action_cut_problems(script.source_outline.scenes, cuts, position + 1)
+        verified_cut = len(locks) == 1 and not action_cut_problems(
+            script.source_outline.scenes, cuts, position + 1, locks=instructions)
         if duration and not verified_cut and position == len(script.scenes) - 1 and not closing_quotes(context.context):
             _, story_locks, _, _ = story_cut_sources(context.context)
             hand_cuts = action_cuts(story_locks, include_hands=True)
