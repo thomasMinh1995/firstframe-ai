@@ -109,10 +109,20 @@ export function DraftRunPanel(props:Props){
  </section>;
 }
 // Progress cards above the reader can change height in the same commit.
-class ReaderAnchor extends Component<{id?:string}> {
+class ReaderAnchor extends Component<{id?:string;live?:boolean}> {
  private pausedRow:HTMLElement|null=null;
  componentDidMount(){
-  if(!this.props.id)this.pausedRow=document.querySelector('#draft-run .draft-workflow-children [aria-current="step"]');
+  if(!this.props.id&&!this.props.live)this.pausedRow=document.querySelector('#draft-run .draft-workflow-children [aria-current="step"]');
+ }
+ private visiblePlanCard(){
+  const workflow=document.querySelector('#draft-run .draft-workflow');
+  if(!workflow?.querySelector('[data-workflow-id="plan"][aria-current="step"],[data-workflow-id="plan_review"][aria-current="step"]'))return null;
+  const top=workflow.querySelector('.draft-workflow-current')?.getBoundingClientRect().bottom??0;
+  for(const card of workflow.querySelectorAll<HTMLElement>('.draft-workflow-card')){
+   const rect=card.getBoundingClientRect();
+   if(rect.height&&rect.top>=Math.max(0,top)&&rect.top<innerHeight)return card;
+  }
+  return workflow.querySelector<HTMLElement>('.draft-workflow-follow input:focus');
  }
  private visibleRow(){
   // Keep the row that was visible at pause, even after aria-current moves to a new scene.
@@ -125,12 +135,12 @@ class ReaderAnchor extends Component<{id?:string}> {
   return row;
  }
  getSnapshotBeforeUpdate(){
-  const element=this.props.id?document.getElementById(this.props.id):this.visibleRow();
+  const element=this.props.id?document.getElementById(this.props.id):this.visibleRow()??this.visiblePlanCard();
   const rect=element?.getBoundingClientRect();
   return element&&rect&&rect.top<innerHeight&&rect.bottom>0?{element,top:rect.top}:null;
  }
  componentDidUpdate(_props:unknown,_state:unknown,anchor?:{element:HTMLElement;top:number}|null){
-  if(!this.props.id)this.pausedRow=anchor?.element??null;
+  if(this.pausedRow&&!anchor)this.pausedRow=null;
   if(!anchor?.element.isConnected||!anchor.element.getClientRects().length)return;
   const delta=anchor.element.getBoundingClientRect().top-anchor.top;
   if(Math.abs(delta)>=0.5)window.scrollBy({top:delta,behavior:'instant'});
@@ -415,7 +425,7 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
    {state.local&&!pending&&!(cards&&selectedTarget)&&<p role="status">{saveStatus}</p>}
    {state.error&&<div role="alert"><p>{problemText(state.error,language)}</p><button type="button" onClick={()=>void queue.flush(true).catch(e=>setError(problemOf(e)))}>{candidateText("Thử lưu lại bản nháp")}</button><button type="button" disabled={state.saving} onClick={()=>{if(window.confirm(candidateText("Mở lại sẽ bỏ phần candidate chưa xác nhận lưu. Hãy tải bản sao trước nếu cần giữ.")))void queue.reopen().then(()=>setError(null)).catch(e=>setError(problemOf(e)))}}>{candidateText("Mở lại bản nháp đã lưu")}</button><button type="button" onClick={()=>{const blob=new Blob([JSON.stringify(state.local,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`draft-${id}.json`;a.click();URL.revokeObjectURL(url)}}>{candidateText("Tải bản sao bản nháp")}</button></div>}
    {!cards&&intentActions}
-   {cards&&!live&&!selectedTarget&&!follow.enabled&&!editing&&<ReaderAnchor/>}
+   {cards&&!selectedTarget&&!follow.enabled&&!editing&&<ReaderAnchor key={live?'live':'paused'} live={live}/>}
    {cards&&selectedTarget&&!follow.enabled&&!editing&&<ReaderAnchor key={selectedTarget} id={`run-${id}-${selectedTarget}`}/>}
    <div className={cards?'draft-candidate-reader':undefined} role={cards?'region':undefined} aria-label={cards?candidateText("Đọc và sửa bản nháp"):undefined} hidden={cards&&!selectedTarget}>
    {cards&&selectedTarget&&<header className="draft-candidate-reader-header" aria-busy={adopting}>

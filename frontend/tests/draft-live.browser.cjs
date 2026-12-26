@@ -74,7 +74,38 @@ async function check(browser,width,old=false,leave=false,follow=false){
     return box.height>0&&box.bottom<=innerHeight&&box.top>=document.querySelector('.draft-workflow-current').getBoundingClientRect().bottom;
    });
    const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   const settle=()=>page.evaluate(()=>new Promise(resolve=>{
+    let last=scrollY,stable=0;
+    function measure(){stable=last===scrollY?stable+1:0;last=scrollY;if(stable>=5)resolve();else requestAnimationFrame(measure)}
+    measure();
+   }));
+   const firstVisible=()=> panel.locator('.draft-workflow-card').evaluateAll(cards=>{
+    const top=document.querySelector('.draft-workflow-current').getBoundingClientRect().bottom;
+    const card=cards.find(el=>el.getBoundingClientRect().top>=top&&el.getBoundingClientRect().top<innerHeight);
+    return card&&{id:card.dataset.workflowId,y:card.getBoundingClientRect().top};
+   });
+   const inView=async()=>assert.ok(await control.evaluate(el=>{
+    const box=el.getBoundingClientRect();return box.top>=0&&box.bottom<=innerHeight;
+   }),'focused follow checkbox must stay on screen');
    await tab(control);await focused();
+   await panel.locator('[data-workflow-id=plan][aria-current=step]').waitFor();
+   await settle();await key('PageUp');
+   await page.waitForFunction(()=>!document.querySelector('.draft-workflow-follow input')?.checked);
+   await settle();await focused();await inView();
+   const planAnchor=await firstVisible();
+   assert.ok(planAnchor,'a visible card after Page Up during planning');
+   await release('planning');
+   const review=panel.locator('[data-workflow-id=plan_review][aria-current=step]');
+   await review.waitFor();await settle();await focused();await inView();await fits();
+   const planDrift=(await panel.locator('[data-workflow-id="'+planAnchor.id+'"]').boundingBox()).y-planAnchor.y;
+   assert.ok(Math.abs(planDrift)<=3,'paused plan card drift '+planDrift);
+   assert.equal(await control.isChecked(),false);
+   await key('Space');await settle();await focused();await inView();
+   assert.equal(await control.isChecked(),true);
+   assert.ok(await review.evaluate(el=>{
+    const box=el.getBoundingClientRect();
+    return box.top<innerHeight&&box.bottom>document.querySelector('.draft-workflow-current').getBoundingClientRect().bottom;
+   }),'Space resumes at plan review');
    await release('critic');await release('outline');
    await visible();await frames();await fits();await focused();
    const first=await current.getAttribute('data-workflow-id');
@@ -82,16 +113,8 @@ async function check(browser,width,old=false,leave=false,follow=false){
    if(width===390)await page.mouse.wheel(0,-320);
    else await key('PageUp');
    await page.waitForFunction(y=>scrollY<y&&!document.querySelector('.draft-workflow-follow input')?.checked,scrollBefore);
-   await page.evaluate(()=>new Promise(resolve=>{
-    let last=scrollY,stable=0;
-    function measure(){stable=last===scrollY?stable+1:0;last=scrollY;if(stable>=5)resolve();else requestAnimationFrame(measure)}
-    measure();
-   }));
-   const anchor=await panel.locator('.draft-workflow-card').evaluateAll(cards=>{
-    const top=document.querySelector('.draft-workflow-current').getBoundingClientRect().bottom;
-    const card=cards.find(el=>el.getBoundingClientRect().top>=top&&el.getBoundingClientRect().top<innerHeight);
-    return card&&{id:card.dataset.workflowId,y:card.getBoundingClientRect().top};
-   });
+   await settle();
+   const anchor=await firstVisible();
    assert.ok(anchor,'a visible card after scrolling up');
    await release('scene:0');
    await panel.locator('progress[value="1"][max="2"]').waitFor();
@@ -120,7 +143,7 @@ async function check(browser,width,old=false,leave=false,follow=false){
    assert.deepEqual(saved.project.screenplay,project.screenplay);
    assert.equal(saved.project.idea,project.idea);
    assert.deepEqual(await page.evaluate(()=>[window.audit.posts,window.audit.opened,window.audit.peak]),[1,1,1]);
-   assert.deepEqual(errors,[]);console.log('PASS follow',width,anchor.id,'drift',y-anchor.y,manualDrift);return;
+   assert.deepEqual(errors,[]);console.log('PASS follow',width,anchor.id,'drift',planDrift,y-anchor.y,manualDrift);return;
   }
   if(leave){
    const stop=page.getByRole('button',{name:/^(Dừng · Bản nháp|Hủy các bước tiếp theo)$/});
