@@ -3,6 +3,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from threading import Event
+from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -243,17 +244,20 @@ def test_stop_does_not_acknowledge_a_rolled_back_discard(request, monkeypatch):
 def test_cancel_before_metadata_never_builds_provider(request, fixture, kind, monkeypatch):
     client, provider, p, _ = request.getfixturevalue(fixture)
     _, endpoint, url, body, query = paths(p, kind)
-    original = projects.save_project
+    # Both routes have committed their checkpoint, but neither worker has started yet.
+    original = projects.project_stream
 
-    def stop_during_setup(project, stage, **kwargs):
-        result = original(project, stage, **kwargs)
+    def stop_during_setup(*args, **kwargs):
         assert client.post(endpoint + "/cancel").json()["status"] == "cancel_requested"
-        return result
+        return original(*args, **kwargs)
 
-    monkeypatch.setattr(projects, "save_project", stop_during_setup)
+    monkeypatch.setattr(projects, "project_stream", stop_during_setup)
     factory = "screenplays.get_screenplay_provider" if kind == WRITE else "screenplay_reviews.get_review_provider"
-    monkeypatch.setattr("app.api.routes." + factory, lambda: pytest.fail("provider created"))
+    # A pytest failure raised in the worker bypasses its Exception handler and strands the reader.
+    build = Mock(return_value=provider)
+    monkeypatch.setattr("app.api.routes." + factory, build)
     check_stopped(client, endpoint, client.post(url, params=query, json=body), p, kind)
+    build.assert_not_called()
     assert not provider.requests
 
 
