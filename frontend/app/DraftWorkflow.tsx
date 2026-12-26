@@ -46,6 +46,18 @@ export function DraftWorkflow({run,candidate,onRead,reveals=[],actions,reading=f
   const key=(event:KeyboardEvent)=>{
    if(event.defaultPrevented||!(event.target instanceof Element))return;
    if(event.target.closest('.draft-workflow-follow input')){
+    // Limit only the first Page Up to the start of the plan. Further keys scroll freely.
+    if(following&&event.key==='PageUp'&&current?.id==='plan'&&list.current){
+     event.preventDefault();
+     pause();
+     requestAnimationFrame(()=>{
+      const first=list.current?.firstElementChild?.getBoundingClientRect();
+      if(!first||event.target!==document.activeElement)return;
+      const room=innerHeight-first.top-Math.min(first.height,innerHeight/4);
+      if(room>0)window.scrollBy({top:-Math.min(room,innerHeight),behavior:'instant'});
+     });
+     return;
+    }
     // Space toggles the checkbox itself. Navigation keys scroll the page.
     if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(event.key))pause();
     return;
@@ -55,7 +67,7 @@ export function DraftWorkflow({run,candidate,onRead,reveals=[],actions,reading=f
   };
   window.addEventListener('wheel',pause,{passive:true});window.addEventListener('touchmove',pause,{passive:true});window.addEventListener('keydown',key);window.addEventListener('pointerdown',interact);window.addEventListener('click',interact);
   return()=>{window.removeEventListener('wheel',pause);window.removeEventListener('touchmove',pause);window.removeEventListener('keydown',key);window.removeEventListener('pointerdown',interact);window.removeEventListener('click',interact)};
- },[following,onFollowingChange]);
+ },[following,onFollowingChange,current?.id]);
  const read:Read=(target,trigger)=>{onFollowingChange(false);onRead(target,trigger)};
  useEffect(()=>{
   const el=list.current;if(!el)return;let frame=0;
