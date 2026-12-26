@@ -68,10 +68,11 @@ class StreamOperations:
             if expired:
                 # Revoke the worker before releasing the pending critic. Never infer a confirmed stop.
                 for (request_id,) in expired:
-                    self._stop_critic(db, self._read(db, request_id))
+                    self._stop_critic(db, request_id, self._read(db, request_id))
                 project = db.execute("SELECT revision FROM projects WHERE id=?", (self.project_id,)).fetchone()
             # Keep the request fingerprint and outcome as a replay barrier until project deletion.
-            db.execute("""UPDATE stream_operations SET result_id=NULL, progress=0, finished=NULL
+            db.execute("""UPDATE stream_operations SET result_id=NULL, progress=0, finished=NULL,
+                          saved_revision=NULL, source_keys=NULL
                           WHERE project_id=? AND finished<=?""", (self.project_id, timestamp - RETAIN_SECONDS))
             yield db, timestamp, project[0]
 
@@ -102,15 +103,56 @@ class StreamOperations:
             worker = str(uuid4())
             # Freeze handler support on the winning claim, even across restarts and flag changes.
             enabled = supports_cancel is True and os.getenv("FIRSTFRAME_STREAM_CANCEL", "true").lower() == "true"
+            keys = {k: target[k] for k in ("scene_id", "script_id", "scope") if k in target}
             db.execute("""INSERT INTO stream_operations
                           (project_id, request_id, kind, source_revision, fingerprint, status, worker, expires,
-                           supports_cancel) VALUES (?,?,?,?,?,'running',?,?,?)""",
-                       (*key, kind, revision, fingerprint, worker, timestamp + LEASE_SECONDS[kind], enabled))
+                           supports_cancel, source_keys) VALUES (?,?,?,?,?,'running',?,?,?,?)""",
+                       (*key, kind, revision, fingerprint, worker, timestamp + LEASE_SECONDS[kind], enabled, json.dumps(keys)))
             return self._read(db, request_id, worker=worker)
 
     def get(self, request_id: str) -> Operation:
         with self._transaction() as (db, _, _):
             return self._read(db, request_id)
+
+    def snapshot(self, request_id: str) -> dict[str, Any]:
+        """A consistent read, including before the next claim migrates an older database."""
+        with self.store._connect() as db:
+            db.execute("BEGIN")
+            if not db.execute("PRAGMA table_info(stream_operations)").fetchone():
+                raise ProjectNotFound
+            cursor = db.execute("""SELECT o.*, p.revision AS project_revision
+                FROM projects p JOIN stream_operations o ON o.project_id=p.id
+                WHERE p.id=? AND p.owner_uid IS ? AND o.request_id=?""",
+                (self.project_id, self.owner_uid, request_id))
+            row = cursor.fetchone()
+            if not row:
+                raise ProjectNotFound
+            record = dict(zip((c[0] for c in cursor.description), row))
+
+        status = record["status"]
+        timestamp = now()
+        if record["expires"] is not None and record["expires"] <= timestamp:
+            status = "interrupted"
+        active = status in ("running", "cancel_requested")
+        retired = not active and status != "interrupted" and (
+            record["finished"] is None or record["finished"] <= timestamp - RETAIN_SECONDS)
+        reason = None if active else ("lease_expired" if status == "interrupted" else status)
+        keys = {} if retired else json.loads(record.get("source_keys") or "{}")
+        return {
+            "project_id": self.project_id, "request_id": request_id, "operation": record["kind"],
+            "source_revision": record["source_revision"], "project_revision": record["project_revision"],
+            "saved_revision": None if retired else record.get("saved_revision"),
+            "status": status, "reason": "expired" if retired else reason,
+            "result_id": None if retired else record["result_id"], "progress": 0 if retired else record["progress"],
+            "capabilities": ["cancel"] if active and record.get("supports_cancel") else [],
+            "scene_id": keys.get("scene_id"), "script_id": keys.get("script_id"), "scope": keys.get("scope"),
+        }
+
+    def _save(self, db: Connection, request_id: str, change: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
+        saved = self.store._update_locked(db, self.project_id, change)
+        db.execute("""UPDATE stream_operations SET saved_revision=? WHERE project_id=? AND request_id=?""",
+                   (saved["revision"], self.project_id, request_id))
+        return saved
 
     def _write_conflict(self, db: Connection, request_id: str, worker: str | None) -> ProjectConflict:
         # An unrelated save or cleanup conflict is never evidence of a cooperative stop.
@@ -185,7 +227,7 @@ class StreamOperations:
                 def discard(raw: dict[str, Any], position: int = index) -> None:
                     raw[field_name][position]["status"] = "discarded"
 
-                self.store._update_locked(db, self.project_id, discard)
+                self._save(db, request_id, discard)
             return
 
     def finish(self, request_id: str, worker: str, status: str, *, result_id: str | None = None,
@@ -197,14 +239,14 @@ class StreamOperations:
                 prior = self._read(db, request_id)
                 if prior.kind == "plan" and prior.result_id:
                     result_id = prior.result_id
-                    self._stop_critic(db, prior)
+                    self._stop_critic(db, request_id, prior)
             closed = self._close(db, timestamp, request_id, status, result_id, expected=required, worker=worker)
             if status == "cancelled":
                 self._discard_pending(db, request_id, closed)
             if change is not None:
                 if status != "completed" or revision != closed.source_revision:
                     raise ProjectConflict
-                self.store._update_locked(db, self.project_id, change)
+                self._save(db, request_id, change)
             return closed
 
     def save_story(self, request_id: str, worker: str, data: dict[str, Any], *, checkpoint: bool) -> dict[str, Any]:
@@ -237,9 +279,9 @@ class StreamOperations:
                 raw.clear()
                 raw.update(data)
 
-            return self.store._update_locked(db, self.project_id, replace)
+            return self._save(db, request_id, replace)
 
-    def _stop_critic(self, db: Connection, op: Operation) -> None:
+    def _stop_critic(self, db: Connection, request_id: str, op: Operation) -> None:
         data = db.execute("SELECT data FROM projects WHERE id=?", (self.project_id,)).fetchone()[0]
         for index, item in enumerate(json.loads(data).get("plan_generations", [])):
             if (item["id"] == op.result_id and item["source_revision"] == op.source_revision
@@ -249,8 +291,23 @@ class StreamOperations:
                     generation["critic_status"] = "failed"
                     generation.pop("critic_error_code", None)
 
-                self.store._update_locked(db, self.project_id, stop)
+                self._save(db, request_id, stop)
                 return
+
+    def save_pending(self, request_id: str, worker: str, data: dict[str, Any]) -> dict[str, Any]:
+        with self._transaction() as (db, _, revision):
+            if data["id"] != self.project_id or data["revision"] != revision:
+                raise ProjectConflict
+            if not db.execute("""SELECT 1 FROM stream_operations WHERE project_id=? AND request_id=?
+                AND source_revision=? AND worker=? AND status IN ('running', 'cancel_requested')""",
+                (self.project_id, request_id, revision, worker)).fetchone():
+                raise ProjectConflict
+
+            def replace(raw):
+                raw.clear()
+                raw.update(data)
+
+            return self._save(db, request_id, replace)
 
     def save_assistant(self, request_id: str, worker: str, change: Callable[[dict[str, Any]], None],
                        status: str | None) -> dict[str, Any]:
@@ -266,7 +323,7 @@ class StreamOperations:
             if status is not None:
                 self._close(db, timestamp, request_id, status, request_id if status == "completed" else None,
                             expected="running", worker=worker)
-            return self.store._update_locked(db, self.project_id, change)
+            return self._save(db, request_id, change)
 
     def reconcile(self, request_id: str, lookup: Callable[[dict[str, Any]], tuple[str, str | None] | None]) -> Operation:
         """Look for durable evidence in this project's snapshot. None means still unknown."""

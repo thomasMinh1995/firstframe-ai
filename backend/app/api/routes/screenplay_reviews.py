@@ -68,7 +68,7 @@ def _prepare_review(project_id, request, call=None):
             if call:
                 call.register(review)
             project.screenplay_reviews.append(review)
-            projects.save_project(project, "screenplay_review_checkpoint")
+            projects.save_project(project, "screenplay_review_checkpoint", assistant=call)
         trace_id = script.source_outline.source.workflow_trace_id
 
     @projects.project_errors()
