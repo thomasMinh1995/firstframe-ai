@@ -32,6 +32,15 @@ assert.equal(summaryForUi({...run,status:'running',step:'write',total_scenes:4,c
  '2 scenes saved · Writing scene 3');
 
 const {runFailure,continueMessage}=require(process.argv[2]+'/runMessages.js');
+const rejectedSpeaker=issue=>runFailure({...rejected,error:'PRIVATE',error_code:'outline_rejected',outline_speaker_issue:issue},'en');
+for(const [code,expected] of [['speaker_cast',/cast/],['speaker_cue',/cue/],['speaker_length',/10,000/]]){
+ const message=rejectedSpeaker({scene:2,code});
+ assert.match(message,/Scene 2/);assert.match(message,expected);assert.doesNotMatch(message,/PRIVATE/);
+}
+for(const issue of [{code:'PRIVATE',scene:2},{code:'speaker_cast',scene:7},{code:'speaker_cue',scene:'1'},null]){
+ assert.equal(rejectedSpeaker(issue),rejectedSpeaker(undefined));
+}
+assert.match(rejectedSpeaker(undefined),/Outline check failed/);
 assert.match(runFailure({error:'internal', provider_rejection:'rate_limited'},'en'), /429/);
 assert.match(runFailure({error:'internal', provider_rejection:'unavailable'},'en'), /503/);
 assert.ok(!runFailure({error:'Internal error or private prompt'},'en').includes('private'));

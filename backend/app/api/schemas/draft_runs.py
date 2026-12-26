@@ -57,6 +57,11 @@ class PendingSceneResponse(BaseModel):
     enabled: bool
 
 
+class OutlineSpeakerIssue(BaseModel):
+    scene: int = Field(ge=1, le=6, strict=True)
+    code: Literal["speaker_cast", "speaker_cue", "speaker_length"]
+
+
 class DraftRunResponse(BaseModel):
     # Whitelist public fields so future private run metadata cannot leak through GET.
     model_config = ConfigDict(extra="ignore")
@@ -82,6 +87,7 @@ class DraftRunResponse(BaseModel):
         "rate_limited", "unavailable", "outline_rejected", "source_conflict", "generation_failed",
         "generated_language_mismatch", "author_intent_conflict",
     ] | None = None
+    outline_speaker_issue: OutlineSpeakerIssue | None = Field(default=None, exclude_if=lambda v: v is None)
     error_params: IntentLocation | None = Field(default=None, exclude_if=lambda v: v is None)
     adopted_revision: int | None
     progress_version: Literal[0, 1]

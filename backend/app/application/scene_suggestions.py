@@ -523,18 +523,22 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 requirements, author_texts(source.source.context), raw, target=n, transitions=transitions)
                 or motion_problem(source.source.context, raw, target=n, transitions=transitions)}
         problem = None
+        speaker_code = None
         if quote and len(candidates) - 1 not in preserved:
             final = candidates[-1]
             speaker = next((name for name in cast_names([final])
                             if normalized(name) == normalized(output.closing_speaker)), None)
             if speaker is None:
+                speaker_code = "speaker_cast"
                 problem = "Ghi tên nhân vật nói câu cuối trong closing_speaker và danh sách nhân vật cảnh cuối."
             elif quote not in final.action:
                 completed = _complete_cue(final.action, speaker, quote, cast_names([final]),
                                           author_texts(source.source.context), english=trial and language == "English")
                 if not completed:
+                    speaker_code = "speaker_cue"
                     problem = f"Giữ đúng người dẫn câu cuối là {speaker}, không gắn câu vào lời của người khác."
                 elif len(completed) > 10000:
+                    speaker_code = "speaker_length"
                     problem = "Rút gọn phần hành động trước câu cuối để cả cảnh không vượt quá 10000 ký tự."
                 else:
                     final.action = completed
@@ -714,7 +718,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 request = replace(request, response_model=response_model)
         if attempt or focused:
             raise outline_repair.refusal(
-                problem, repair_targets, repeated=attempt and normalized(problem) == normalized(input_data["handoff_feedback"]),
+                problem, repair_targets, speaker_code=speaker_code,
+                repeated=attempt and normalized(problem) == normalized(input_data["handoff_feedback"]),
                 unchanged=attempt and (not retry_speaker or speaker_error)
                 and outline_repair.same_work(input_data["previous_candidate"], current))
         retry_speaker = speaker_error

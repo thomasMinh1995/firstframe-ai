@@ -47,7 +47,7 @@ def brief(run):
     result = {k: v for k, v in run.items() if k not in (
         "candidate", "original", "source_content", "writing_source_key", "calls", "config", "owner",
         "plan_review_result", "plan_review_failure", "repair_failure", "pending_scene", "review_scenes", "review_uid",
-        "review_receipt", "pending_discarded",
+        "review_receipt", "pending_discarded", "outline_speaker_issue",
     )}
     result.update(progress.public_progress(run))
     config = None
@@ -68,6 +68,7 @@ def brief(run):
     result["error_code"] = result["review_error_code"] = None
     if message := progress.outline_message(run):
         result["error_code"] = "outline_rejected"
+        result["outline_speaker_issue"] = progress.outline_speaker_issue(run)
         result["error"] = message
     elif result["error"] and run.get("error_code") == CONFLICT:
         result["error_code"] = CONFLICT

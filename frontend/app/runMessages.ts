@@ -102,7 +102,18 @@ function failureText(run: DraftRun, language: UiLanguage, review: boolean) {
     ? "Story plan feedback contains an invalid card link or revision step. Your draft and progress are saved. No automatic retry."
     : "The review is incomplete. You can still read the saved draft.";
   switch (run.error_code ?? run.provider_rejection ?? run.continue_block_reason) {
-    case "outline_rejected": return "Outline check failed. Compare the scenes, action order and ending with your story plan.";
+    case "outline_rejected": {
+      const issue = run.outline_speaker_issue;
+      if (issue && Number.isInteger(issue.scene) && issue.scene >= 1 && issue.scene <= 6) {
+        const scene = `Scene ${issue.scene}: `;
+        switch (issue.code) {
+          case "speaker_cast": return scene + "Check that the final speaker is in the scene’s cast.";
+          case "speaker_cue": return scene + "Check the dialogue cue and who speaks the final line.";
+          case "speaker_length": return scene + "Shorten the action so it fits within 10,000 characters including the final line.";
+        }
+      }
+      return "Outline check failed. Compare the scenes, action order and ending with your story plan.";
+    }
     case "source_conflict": return "The source changed. Check the saved draft before continuing.";
     case "rate_limited": return "Gemini request limit reached (429). Your saved work is still available.";
     case "unavailable": return "Gemini is temporarily unavailable (503). Your saved work is still available.";

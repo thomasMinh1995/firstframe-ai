@@ -64,11 +64,12 @@ async function check(context, page) {
   assert.match(await line.evaluate(node => getComputedStyle(node).fontFamily), /Courier New/);
   await failedRepair(context, project, run, candidate);
   await rejectedOutline(context, project, run, candidate);
+  await rejectedOutline(context, project, run, candidate, true);
   await providerRecovery(context, project, run, candidate);
 }
 
 // Reuse the fixture and simulate the public, redacted checkpoint returned before Writer.
-async function rejectedOutline(context, project, run, candidate) {
+async function rejectedOutline(context, project, run, candidate, speaker = false) {
   const page = await context.newPage();
   page.setDefaultTimeout(7000);
   const root = '/api/projects/' + project.id + '/draft-runs';
@@ -83,6 +84,11 @@ async function rejectedOutline(context, project, run, candidate) {
       return item;
     }),
   };
+  if (speaker) {
+    rejected.error_code = 'outline_rejected';
+    rejected.outline_speaker_issue = { scene: 2, code: 'speaker_cue' };
+    rejected.error = 'Cảnh 2 cần kiểm lại. Kiểm tra lời dẫn và người nói câu cuối. Đối chiếu thứ tự hành động và điểm dừng với Story plan.';
+  }
   const saved = { ...candidate, project: { ...candidate.project, screenplay: null, screenplay_reviews: [],
     scene_outline: { ...candidate.project.scene_outline, scenes: [], scene_budgets: [] } } };
   const writes = [];
@@ -126,7 +132,7 @@ async function rejectedOutline(context, project, run, candidate) {
     const copy = await panel.innerText();
     assert.doesNotMatch(copy, /Đã lưu trong lượt này[^\n]*Dàn cảnh|Đã viết 0\/|Dàn cảnh · 0|0 cảnh đã lưu/);
     assert.match(await status.innerText(), /Chưa chuyển sang viết cảnh/);
-    assert.match(await status.innerText(), /Cảnh 1.*điểm dừng/);
+    assert.match(await status.innerText(), speaker ? /Cảnh 2.*lời dẫn.*điểm dừng/ : /Cảnh 1.*điểm dừng/);
     assert.match(await status.innerText(), /lượt mới/);
     assert.equal(await panel.locator('[data-read-target="outline"],[id$="-outline"] summary:visible').count(), 0);
     assert.equal(await panel.getByRole('progressbar').count(), 0);
@@ -140,7 +146,7 @@ async function rejectedOutline(context, project, run, candidate) {
   assert.equal(await select.inputValue(), 'plan');
   assert.equal(await select.locator('option[value=outline]').count(), 0);
   assert.deepEqual(writes, []);
-  console.log('PASS outline rejection, overview, cards and keyboard at ' + page.viewportSize().width);
+  console.log('PASS outline rejection, overview, cards and keyboard at ' + page.viewportSize().width, { speaker });
   await page.close();
 }
 
