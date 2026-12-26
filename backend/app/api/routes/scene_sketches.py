@@ -86,7 +86,7 @@ def _prepare_sketch(project_id, request, call=None):
         project.scene_sketches.append(sketch)
         if call:
             call.register(sketch)
-        projects.save_project(project, "sketch_checkpoint")
+        projects.save_project(project, "sketch_checkpoint", assistant=call)
     return lambda: complete_sketch(project_id, sketch, provider, "scene_sketches", call)
 
 
@@ -241,7 +241,7 @@ def _prepare_screenplay_sketch(project_id, request, call=None):
         project.screenplay_sketches.append(sketch)
         if call:
             call.register(sketch)
-        projects.save_project(project, "sketch_checkpoint")
+        projects.save_project(project, "sketch_checkpoint", assistant=call)
     return lambda: complete_sketch(project_id, sketch, provider, "screenplay_sketches", call)
 
 

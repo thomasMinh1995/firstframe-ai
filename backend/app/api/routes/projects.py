@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Lock
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request
@@ -68,6 +68,9 @@ from app.application.workflow_tracing import (
     TRACE_ID_HEADER, PlanTrace, prepare_plan_trace, trace_plan_request, trace_saved_plan, trace_step, tracing_enabled,
 )
 from app.core.artifacts import Constraint, PlanSection, StoryPlanArtifact
+
+if TYPE_CHECKING:
+    from app.api.assistant_stream import AssistantCall
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -267,11 +270,17 @@ def load_project(project_id: str, revision: int | None = None) -> ProjectRespons
     return project
 
 
-def save_project(project: ProjectResponse, stage: str = "saving", *, stream: StoryStream | None = None) -> ProjectResponse:
+def save_project(project: ProjectResponse, stage: str = "saving", *, stream: StoryStream | None = None,
+                 assistant: "AssistantCall | None" = None) -> ProjectResponse:
     with progress_step(stage):
         if stage != "autosaving":
             project.edit_sessions = {}
         data = project.model_dump(exclude_computed_fields=True)
+        if assistant:
+            if not assistant.worker:
+                raise ProjectConflict
+            return ProjectResponse.model_validate(assistant.store.save_pending(
+                assistant.request.request_id, assistant.worker, data))
         if stream:
             return ProjectResponse.model_validate(stream.store.save_story(
                 stream.request.request_id, stream.worker, data, checkpoint=stage == "plan_checkpoint"))
@@ -734,7 +743,7 @@ def _prepare_suggestions(project_id, request, call=None):
             pool.append(proposal)
             if call:
                 call.register(proposal)
-            project = save_project(project, "scene_checkpoint")
+            project = save_project(project, "scene_checkpoint", assistant=call)
 
     @project_errors()
     def work():
