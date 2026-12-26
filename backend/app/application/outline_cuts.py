@@ -292,6 +292,10 @@ def contact_placement(action, stop):
     return placed if surface == destination or same_area or same_surface else None
 
 
+def lift_feedback(index):
+    return f"Cảnh {index}. Vật đã nhấc khỏi chỗ cũ. Giữ một lần nhấc trước khi đặt xuống."
+
+
 def placement_actor(text, scene):
     if getattr(scene, "characters", "") and len(names := cast_names([scene])) == 1:
         # A completed placement can follow a gesture in the same sentence.
@@ -620,7 +624,7 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
             return f"Cảnh {index}. Hãy mô tả ý lời nói trong dàn cảnh để Writer viết câu thoại."
         stops = scene_action_cuts(hand_cuts, index, len(scenes))
         if any(repeated_lift(scene, placement_actor(stop, scene)) for stop in stops):
-            return f"Cảnh {index}. Vật đã nhấc khỏi chỗ cũ. Giữ một lần nhấc trước khi đặt xuống."
+            return lift_feedback(index)
         for cue in HAND_STOPS:
             for stop in stops:
                 if not hand_stop_match(cue, stop):

@@ -948,24 +948,44 @@ def _release_target(scene, actor, recipient, texts):
 ADJACENT = r"(?:(?:xuống|sang) )?(?:(?:bên|sát) )?cạnh"
 
 
-def repeated_lift(scene, stop):
-    """The prop at a solo placement cut cannot leave the same support twice without a reset."""
+def repeated_lift(scene, stop) -> str | None:
+    """Return the sentence that lifts the same prop again without a reset."""
     names = cast_names([scene])
     if len(names) != 1:
-        return False
+        return None
     actor = normalized(names[0])
     mark = re.match(rf"{re.escape(actor)} (?:đặt|hạ) {OBJECT}([\w ]+?) "
                     rf"{ADJACENT}\b", normalized(stop))
     if not mark:
-        return False
+        return None
     prop = rf"{OBJECT}{re.escape(mark[1])}(?: nhựa| gỗ| kim loại)?"
     grip = rf"cầm(?: lấy)? (?:quai|tay cầm|mép) {prop} (?:rồi|và) "
-    verb = r"(?:nhấc|nâng)"
-    lift = rf"(?:(?:đưa tay )?{verb} {prop}|{grip}{verb} nó) (?:lên )?khỏi (?:mặt )?"
-    surface = r"([\w -]+?)(?=[.,;!]|$| (?:rồi|và) )"
-    departures = {}
+    verb = r"(?:nhấc|nâng)(?: lại)?"
+    handling = rf"(?:(?:đưa tay )?{verb} {prop}|{grip}{verb} nó)"
+    end = r"(?=[.,;!]|$| (?:rồi|và) )"
+    lift = rf"{handling} (?:lên )?khỏi (?:mặt )?"
+    surface = rf"([\w -]+?){end}"
+    explicit = performed_by(scene, actor, lift + surface)
+    # A bare lift still changes the state. Raising it higher is a continuation.
+    # "On the table" names the current support without saying "off the table".
+    implied = rf"{handling}(?: trên (?:mặt )?{surface}|(?: lên)?(?: lần nữa| lần thứ hai)?{end})"
+    bare = set(performed_by(scene, actor, implied))
     lines = sentences(scene.action)
-    for i, start in performed_by(scene, actor, lift + surface):
+    repeated_at = None
+    if bare:
+        lowered = rf"(?:đặt|hạ) (?:lại )?{prop}(?: (?:trở )?lại)?"
+        support = rf"(?!(?:một (?:chút|ít|phần|đoạn)|nửa)\b){surface}"
+        rest = rf"(?: (?:lên|trên|vào|{ADJACENT}|xuống(?: trên)?) {support}| xuống{end})"
+        resets = performed_by(scene, actor, lowered + rest)
+        positions = sorted(bare.union(explicit))
+        for left, right in zip(positions, positions[1:]):
+            if (left in bare or right in bare) and not any(left < p < right for p in resets):
+                repeated_at = right[0]
+                break
+    departures = {}
+    for i, start in explicit:
+        if repeated_at is not None and i >= repeated_at:
+            break
         match = re.match(lift + surface, normalized(lines[i])[start:])
         if not match:
             continue
@@ -974,9 +994,9 @@ def repeated_lift(scene, stop):
             back = (rf"(?:đặt|hạ) (?:lại )?{prop} (?:(?:trở )?lại )?(?:(?:lên|xuống)(?: trên)?|trên) "
                     rf"(?:mặt )?{re.escape(origin)}(?=[.,;!]|$| (?:rồi|và) )")
             if not any(departures[origin] < pos < (i, start) for pos in performed_by(scene, actor, back)):
-                return True
+                return lines[i]
         departures[origin] = i, start
-    return False
+    return lines[repeated_at] if repeated_at is not None else None
 
 
 def _portion_moves(scene, actor, item, target):

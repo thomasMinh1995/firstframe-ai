@@ -250,6 +250,14 @@ CUT_LID = "Lan đặt nắp hộp cạnh giỏ."
 
 
 @pytest.mark.parametrize("later,ok", [
+    ("Lan nhấc nắp hộp lên.", False), ("Lan nhấc nắp hộp.", False),
+    ("Lan nhấc nắp hộp cao hơn.", True), ("Lan đặt nắp hộp lên ghế. Lan nhấc nắp hộp.", True),
+    ("Lan không đặt nắp hộp lên bàn. Lan nhấc nắp hộp.", False),
+    ("Lan đặt nắp ấm lên bàn. Lan nhấc nắp hộp.", False),
+    ("Lan nhấc nắp hộp khác lên.", True), ("Lan định nhấc nắp hộp.", True),
+    ("Lan nhấc nắp hộp lên thêm một chút.", True),
+    ("Lan đặt nắp hộp xuống bàn. Lan nhấc nắp hộp.", True),
+    ("Lan hạ nắp hộp xuống một chút. Lan nhấc nắp hộp.", False),
     ("Lan nhấc nắp hộp khỏi bàn.", False),
     ("Lan cầm quai nắp hộp và nhấc nó lên khỏi bàn.", False),
     ("Lan đặt nắp hộp lên bàn. Lan nhấc nắp hộp khỏi bàn.", True),
@@ -290,3 +298,24 @@ def test_return_to_the_original_surface_resets_the_lift(put):
     row = scene(f"{LID} {put} {LID} {CUT_LID}", "Lan")
     ctx = source("Lan mở hộp.", f"Cảnh một chỉ có Lan và dừng khi {CUT_LID}", "Cảnh hai Lan ngồi.")
     assert not outline_cut_problem(ctx, [row, scene("Lan ngồi.", "Lan")], target=1)
+
+
+@pytest.mark.parametrize("first, middle, second, valid", [
+    ("Bình nhấc khay gỗ trên bàn đá.", "", "Bình nhấc khay lên khỏi bàn.", False),
+    ("Bình nhấc khay trên bàn.", "", "Bình cầm quai khay rồi nhấc khay lên khỏi bàn.", False),
+    ("Bình nhấc khay trên bàn.", "", "Bình nhấc khay lần nữa.", False),
+    ("Bình nhấc khay.", "", "Bình nhấc lại khay lên.", False),
+    ("Bình nhấc khay trên bàn.", "Bình hạ khay xuống ghế.", "Bình nhấc khay khỏi ghế.", True),
+    ("Bình nhấc khay trên bàn.", "Bình hạ khay xuống một chút.", "Bình nhấc khay khỏi bàn.", False),
+    ("Bình nhấc khay trên bàn.", "Bình hạ khay xuống bàn.", "Bình nhấc khay khỏi bàn.", True),
+    ("Bình nhấc khay trên bàn.", "", "Bình nâng khay lên cao hơn.", True),
+    ("Bình định nhấc khay trên bàn.", "", "Bình nhấc khay khỏi bàn.", True),
+    ("Bình nhấc khay khác trên bàn.", "", "Bình nhấc khay khỏi bàn.", True),
+    ("Bình nhấc khay trên bàn.", "Bình đặt đĩa xuống bàn.", "Bình nhấc khay.", False),
+    ("Bình nhấc khay trên bàn.", "Bình đặt khay cạnh đĩa.", "Bình nhấc khay.", True),
+])
+def test_lift_without_explicit_departure(first, middle, second, valid):
+    cut = "Bình đặt khay cạnh ghế."
+    ctx = source("Bình soạn đồ.", f"Cảnh một chỉ có Bình và dừng khi {cut}")
+    row = scene(" ".join(filter(None, [first, middle, second, cut])), "Bình")
+    assert (outline_cut_problem(ctx, [row]) is None) is valid
