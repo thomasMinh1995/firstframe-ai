@@ -115,6 +115,19 @@ def selected_pdf_images(project: ProjectResponse, selection: ScreenplaySelection
     return images
 
 
+@router.get("/{project_id}/screenplay-selections/{selection_id}/print-review")
+def review_print_selection(project_id: str, selection_id: SceneId):
+    from fastapi.responses import JSONResponse
+    from app.application.print_review import preflight
+
+    with projects.project_errors():
+        project = projects.load_project(project_id)
+        selection = next((s for s in project.screenplay_selections if s.id == selection_id), None)
+        if selection is None:
+            raise HTTPException(404, "Không tìm thấy bản kịch bản đã chọn trong dự án.")
+        return JSONResponse(preflight(selection), headers={"Cache-Control": "no-store"})
+
+
 @router.get("/{project_id}/screenplay-selections/{selection_id}/pdf")
 def export_screenplay_pdf(project_id: str, selection_id: SceneId, include_images: bool = False):
     from fastapi.responses import Response
