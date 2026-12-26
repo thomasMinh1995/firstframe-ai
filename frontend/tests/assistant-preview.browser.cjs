@@ -285,7 +285,8 @@ async function scenario(browser,width,mode,scoped=false) {
   }
 }
 
-(async()=>{
+module.exports={seed,begin,unchanged,action,line};
+if(require.main===module)(async()=>{
   const browser=await chromium.launch({channel:"chrome",headless:true,args:["--disable-background-networking"]});
   try {
     if (process.argv.includes("--off")) return await scenario(browser,1280,"off",true);

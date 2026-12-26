@@ -57,6 +57,8 @@ async function measure(page,name){
    const data=await (await fetch(url)).json();
    return {...data,before,after:performance.now()};
   },api+project.id+'/clock');
+  assert.equal(clock.calls,draft?8+Number(name.at(-1)):plan?2:1,
+    "Unexpected fixture call count for "+name);
   assert.ok(Number.isFinite(clock.commit_ms));
   const commit=(clock.before+clock.after)/2-(clock.now_ms-clock.commit_ms);
   const lag=row.start+row.readable-commit;
