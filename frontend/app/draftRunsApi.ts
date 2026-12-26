@@ -9,6 +9,7 @@ import {readStream,StreamProtocolError} from './streamReader';
 import {UiError} from './uiProblems';
 import type {Notice} from './draftRunPolling';
 export type DraftRun = {
+  outline_speaker_issue?: {scene:number;code:"speaker_cast"|"speaker_cue"|"speaker_length"};
   error_params?: unknown;
   target_language?: WritingLanguage;
   review_error_code?: "invalid_anchor" | "incomplete" | "generated_language_mismatch" | null; error_code?:string|null;provider_rejection?:'rate_limited'|'unavailable'|null;progress_version?:0|1;progress_revision?:number;workflow_items?:WorkflowItem[];can_continue?:boolean;continue_block_reason?:string|null;continue_block_message?:string|null;created_at?:string|null;revision_instructions?:string;affected_scene_ids?:string[];id:string;project_id:string;source_revision:number;status:'running'|'needs_input'|'ready'|'partial'|'failed'|'interrupted'|'cancelled';step:string;sending:boolean;cancel_requested:boolean;candidate_revision:number;completed_scenes:number;total_scenes:number;error:string|null;review_error:string|null;adopted_revision:number|null};
