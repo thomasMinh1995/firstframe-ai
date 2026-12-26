@@ -56,6 +56,7 @@ jobs:
           done
       - name: Build and bundle staging images
         env:
+          STAGING_STREAMING_UI: ${{ vars.STAGING_STREAMING_UI == 'true' }}
           STAGING_HOST: ${{ vars.STAGING_HOST }}
           FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
           FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
@@ -66,6 +67,7 @@ jobs:
           bundle="$RUNNER_TEMP/staging"
           mkdir -p "$bundle/deploy/staging"
           {
+            printf 'STAGING_STREAMING_UI=%s\n' "$STAGING_STREAMING_UI"
             printf 'FIRSTFRAME_SHA=%s\n' "$GITHUB_SHA"
             printf 'STAGING_DATA_DIR=/srv/firstframe-staging/data/backend\n'
             for name in STAGING_HOST FIREBASE_PROJECT_ID FIREBASE_API_KEY FIREBASE_AUTH_DOMAIN FIREBASE_APP_ID; do

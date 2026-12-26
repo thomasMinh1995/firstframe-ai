@@ -13,6 +13,7 @@ trap cleanup EXIT
 mkdir -m 0777 "$scratch/data"
 cat > "$scratch/staging.env" <<CONFIG
 STAGING_HOST=localhost
+STAGING_STREAMING_UI=true
 NEXT_PUBLIC_ENABLE_UI_LANGUAGE=true
 STAGING_HTTP_BIND=127.0.0.1::80
 STAGING_HTTPS_BIND=127.0.0.1::443
@@ -26,6 +27,7 @@ CONFIG
 
 unset STAGING_HOST STAGING_HTTP_BIND STAGING_HTTPS_BIND STAGING_DATA_DIR FIRSTFRAME_SHA
 unset FIREBASE_PROJECT_ID FIREBASE_API_KEY FIREBASE_AUTH_DOMAIN FIREBASE_APP_ID
+unset STAGING_STREAMING_UI
 unset STAGING_AI_PROVIDER STAGING_GEMINI_API_KEY STAGING_GEMINI_BACKEND STAGING_VERTEX_PROJECT_ID STAGING_VERTEX_LOCATION
 # Unprefixed values from a developer shell must not opt staging in.
 export GEMINI_BACKEND=vertex VERTEX_PROJECT_ID="fixture-vertex-$$-$RANDOM" VERTEX_LOCATION=global
@@ -44,6 +46,10 @@ assert prepare_plan_trace().client is not None
 from app.application.ai_provider import MissingProviderConfigurationError
 from app.infrastructure.provider_factory import create_provider
 assert os.environ["FIRSTFRAME_ENV"] == "staging"
+for flag in ("STORY_STREAM_V2", "ASSISTANT_STREAM_V2", "OUTLINE_STREAM_V2", "STREAM_CANCEL",
+             "STREAM_RECOVERY", "DRAFT_RUN_EVENTS", "STREAM_BLOCKS", "STRUCTURED_STREAM",
+             "SCREENPLAY_PREVIEW", "VERTEX_STREAM"):
+    assert os.environ["FIRSTFRAME_" + flag] == "true"
 assert os.environ["AI_PROVIDER"] == "disabled" and not os.getenv("GEMINI_API_KEY")
 assert not os.getenv("VERTEX_PROJECT_ID") and not os.getenv("VERTEX_LOCATION")
 try:
@@ -121,11 +127,16 @@ check_backend developer
 unset STAGING_GEMINI_API_KEY
 export STAGING_GEMINI_BACKEND=vertex STAGING_VERTEX_PROJECT_ID="$VERTEX_PROJECT_ID" STAGING_VERTEX_LOCATION=global
 check_backend vertex
+export STAGING_STREAMING_UI=false
 unset STAGING_VERTEX_PROJECT_ID STAGING_VERTEX_LOCATION
 export STAGING_GEMINI_BACKEND=developer STAGING_GEMINI_API_KEY="$GEMINI_API_KEY"
 check_backend developer
 unset STAGING_AI_PROVIDER STAGING_GEMINI_BACKEND STAGING_GEMINI_API_KEY
 check_backend disabled
+"${compose[@]}" exec -T backend python -c '
+import os
+assert all(os.environ["FIRSTFRAME_" + flag] == "false" for flag in
+           ("SCREENPLAY_PREVIEW", "STREAM_RECOVERY", "DRAFT_RUN_EVENTS", "VERTEX_STREAM"))'
 
 for service in frontend backend; do
   image=$("${compose[@]}" images -q "$service")

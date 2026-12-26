@@ -23,6 +23,7 @@ if [[ -n "${gemini_backend:-}" ]]; then
   unset gemini_key vertex_project vertex_location
 fi
 # Compose prioritizes the shell over --env-file. Always use the selected release, also on rollback.
+unset STAGING_STREAMING_UI
 unset STAGING_AI_PROVIDER STAGING_GEMINI_BACKEND STAGING_GEMINI_API_KEY STAGING_VERTEX_PROJECT_ID STAGING_VERTEX_LOCATION
 unset GEMINI_MODEL GEMINI_TIMEOUT_SECONDS GEMINI_MAX_CALLS GEMINI_RUN_OUTPUT_TOKENS
 if [[ -n "${lf_url:-}" ]]; then
@@ -52,7 +53,11 @@ probe() {
   host=$(sed -n 's/^STAGING_HOST=//p' "$release/staging.env")
   base="https://$host"
   local tls=(--silent --show-error --resolve "$host:443:127.0.0.1" --connect-timeout 5 --max-time 10)
-  local expected=disabled backend=""
+  local expected=disabled backend="" streaming=legacy
+  if grep -q '^STAGING_STREAMING_UI=' "$release/staging.env"; then
+    streaming=$(sed -n 's/^STAGING_STREAMING_UI=//p' "$release/staging.env")
+    [[ "$streaming" == true || "$streaming" == false ]] || return 1
+  fi
   if grep -qx STAGING_AI_PROVIDER=gemini "$release/staging.env"; then
     expected=configured
     backend=$(sed -n 's/^STAGING_GEMINI_BACKEND=//p' "$release/staging.env")
@@ -67,7 +72,15 @@ if backend != "developer" and os.getenv("GEMINI_API_KEY"):
     sys.exit(1)
 if backend != "vertex" and (os.getenv("VERTEX_PROJECT_ID") or os.getenv("VERTEX_LOCATION")):
     sys.exit(1)
-sys.exit([status["status"], backend, os.environ["FIRSTFRAME_RELEASE"]] != sys.argv[1:])' "$expected" "$backend" "$revision" &&
+streaming = sys.argv[4]
+if streaming != "legacy":
+    for flag in ("STRUCTURED_STREAM", "STREAM_BLOCKS", "SCREENPLAY_PREVIEW", "DRAFT_RUN_EVENTS",
+                 "STREAM_RECOVERY", "VERTEX_STREAM"):
+        if os.getenv("FIRSTFRAME_" + flag) != streaming:
+            sys.exit(1)
+    if streaming == "true" and backend == "vertex" and status.get("model") != os.getenv("FIRSTFRAME_VERTEX_PREVIEW_MODEL"):
+        sys.exit(1)
+sys.exit([status["status"], backend, os.environ["FIRSTFRAME_RELEASE"]] != sys.argv[1:4])' "$expected" "$backend" "$revision" "$streaming" &&
     status 200 "$base/health" --fail --retry 10 --retry-delay 4 --retry-all-errors &&
     status 200 "$base/" && status 401 "$base/api/auth/me"
 }

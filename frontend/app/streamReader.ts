@@ -1,3 +1,4 @@
+import {streamDiagnostic} from "./streamMetrics";
 import {UiError, apiProblem} from "./uiProblems";
 import type {progressCopy} from "./progressState";
 import type {ScriptBlock} from "./screenplayTypes";
@@ -89,16 +90,19 @@ function protocol({block_ids, ...target}: Source, options: StreamOptions, invali
             !event.capabilities.every(c => typeof c === "string" && c.length)) return invalid();
         for (const capability of event.capabilities) capabilities.add(capability);
         if (options.onPreview && capabilities.has("preview") && event.scope !== target.scope) invalid();
+        streamDiagnostic("meta");
         options.onMeta?.(structuredClone(event) as Meta);
         return;
       }
       if (options.recovery) {
         if (!capabilities.has("operation_state") || event.type!=="operation_state") return invalid();
+        if (seq === 1) streamDiagnostic("recovery-state");
         return event as Payload;
       }
       if (target.operation === "draft-runs") {
         if (!capabilities.has("draft_state") || event.type !== "draft_state" || event.run_id !== event.request_id)
           return invalid();
+        if (seq === 1) streamDiagnostic("draft-state");
         return event as Payload;
       }
       if (event.type === "block_completed" || event.type === "preview_invalidated") {
@@ -106,6 +110,7 @@ function protocol({block_ids, ...target}: Source, options: StreamOptions, invali
             || !target.scope || event.scope !== target.scope || event.scene_id !== target.scene_id
             || event.source_revision !== target.source_revision) return invalid();
         if (event.type === "preview_invalidated") {
+          streamDiagnostic("revoked");
           revoked = true;
           options.onPreview(null);
           return;
@@ -122,10 +127,14 @@ function protocol({block_ids, ...target}: Source, options: StreamOptions, invali
           if (typeof event.block_id !== "string" || !remaining.delete(event.block_id)) return invalid();
           item.block_id = event.block_id;
         } else if ("block_id" in event) return invalid();
+        if (item.index === 0) streamDiagnostic("first-block");
         options.onPreview(item);
         return;
       }
-      if (event.type === "cancelled" && capabilities.has("cancel")) throw new StreamCancelled();
+      if (event.type === "cancelled" && capabilities.has("cancel")) {
+        streamDiagnostic("cancelled");
+        throw new StreamCancelled();
+      }
       if (event.type === "checkpoint" && !capabilities.has("checkpoint")) invalid();
     }
     if (event.type === "progress") {
