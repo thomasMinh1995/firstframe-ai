@@ -373,9 +373,15 @@ def resume(project_id: str, run_id: SceneId, request: Continue):
                     raise HTTPException(422, "Câu trả lời không khớp câu hỏi của lượt này.")
                 p.answers = request.answers
                 r["candidate"] = p.model_dump(mode="json", exclude={"writing_targets"})
+            starting_plan = r["status"] == "needs_input" and r["step"] == "plan" and p.draft is None
             r.update(status="running", owner=workflow.OWNER, sending=False, error=None,
                      target_language=progress.run_target(r, config))
             r["candidate_revision"] += 1
+            # A reader can leave before the worker publishes its first checkpoint.
+            if starting_plan and p.analysis:
+                progress.ensure_progress(r)
+                progress.complete_item(r, "intent", p.analysis.artifact_id)
+                progress.update_item(r, "plan", "running")
         s = store()
         run = s.change(project_id, run_id, claim)
         workflow.launch(s, project_id, run_id, selected)
