@@ -43,6 +43,7 @@ mountpoint() { return 0; }
 tar() {
   [[ $fault != tar ]] || return 12
   printf 'FIRSTFRAME_SHA=%s\nSTAGING_HOST=test.invalid\n' "$sha" > "$release/staging.env"
+  if [[ $fault == stream ]]; then echo STAGING_STREAMING_UI=true >> "$release/staging.env"; fi
   touch "$release/images.tar.gz"
 }
 docker() {
@@ -160,6 +161,15 @@ curl() {
                 elif backend == "vertex":
                     expected.update(STAGING_VERTEX_PROJECT_ID="fixture-vertex-601", STAGING_VERTEX_LOCATION="global")
                 self.assertEqual(env, expected)
+
+    def test_missing_stream_flags_roll_back_when_release_opts_in(self):
+        previous = self.root / "current/staging.env"
+        previous.write_text(previous.read_text() + "STAGING_AI_PROVIDER=gemini\n")
+        self.fault = "stream"
+        result, _ = self.install_runtime("834567", "vertex", GEMINI_BACKEND="vertex")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("rollback=success", result.stdout)
+        self.assertEqual(self.running.read_text().strip(), fixture.CURRENT)
 
     def test_backend_mismatch_rolls_back_to_legacy_developer(self):
         previous = self.root / "current/staging.env"

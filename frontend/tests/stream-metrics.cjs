@@ -27,3 +27,28 @@ assert.deepEqual([writing.row.first,writing.row.available,writing.row.readable,w
 const hidden=make();hidden.event('checkpoint');hidden.hide();hidden.readable();
 assert.equal(hidden.row.hidden,true);assert.equal(hidden.row.readable,null);
 console.log('PASS first event, first readable frame, terminal, background and independent measurements');
+
+const {beginMeasurement,streamDiagnostic}=require(process.argv[2]+'/streamMetrics.js');
+global.window={location:{hostname:'qa.invalid',origin:'https://qa.invalid',search:'?streamQA=1&project=private'}};
+global.document={hidden:false,addEventListener(){},removeEventListener(){}};
+global.cancelAnimationFrame=()=>{};
+process.env.NEXT_PUBLIC_API_BASE_URL='https://qa.invalid';
+delete process.env.NEXT_PUBLIC_STAGING_STREAM_METRICS;
+assert.equal(beginMeasurement('writing'),undefined);
+process.env.NEXT_PUBLIC_STAGING_STREAM_METRICS='true';
+const messages=[],info=console.info;
+try {
+ console.info=(...args)=>messages.push(args.join(' '));
+ const sample=beginMeasurement('writing');
+ assert.ok(sample,'Staging QA opt-in should enable timing');
+ sample.event('progress');sample.end('success');
+ streamDiagnostic('meta');
+ assert.ok(messages.some(s=>s.includes('"first":')&&s.includes('"outcome":"success"')));
+ assert.ok(messages.some(s=>s.includes('meta')));
+ assert.ok(messages.every(s=>!s.includes('private')&&!s.includes('project')));
+ window.location.search='';
+ assert.equal(beginMeasurement('draft'),undefined);
+ window.location.search='?streamQA=1';
+ process.env.NEXT_PUBLIC_API_BASE_URL='https://else.invalid';
+ assert.equal(beginMeasurement('draft'),undefined);
+}finally{console.info=info}

@@ -5,6 +5,7 @@ services:
       context: .
       dockerfile: deploy/staging/frontend.Dockerfile
       args:
+        STAGING_STREAMING_UI: "${STAGING_STREAMING_UI:-false}"
         NEXT_PUBLIC_ENABLE_UI_LANGUAGE: "${NEXT_PUBLIC_ENABLE_UI_LANGUAGE:-true}"
         NEXT_PUBLIC_API_BASE_URL: https://${STAGING_HOST:?Set the HTTPS hostname}
         NEXT_PUBLIC_FIREBASE_API_KEY: ${FIREBASE_API_KEY:?Set the Firebase web API key}
@@ -24,6 +25,18 @@ services:
         org.opencontainers.image.revision: ${FIRSTFRAME_SHA}
     environment:
       FIRSTFRAME_ENV: staging
+      FIRSTFRAME_STORY_STREAM_V2: "true"
+      FIRSTFRAME_OUTLINE_STREAM_V2: "true"
+      FIRSTFRAME_ASSISTANT_STREAM_V2: "true"
+      FIRSTFRAME_STREAM_CANCEL: "true"
+      FIRSTFRAME_STRUCTURED_STREAM: "${STAGING_STREAMING_UI:-false}"
+      FIRSTFRAME_STREAM_BLOCKS: "${STAGING_STREAMING_UI:-false}"
+      FIRSTFRAME_SCREENPLAY_PREVIEW: "${STAGING_STREAMING_UI:-false}"
+      FIRSTFRAME_DRAFT_RUN_EVENTS: "${STAGING_STREAMING_UI:-false}"
+      FIRSTFRAME_STREAM_RECOVERY: "${STAGING_STREAMING_UI:-false}"
+      FIRSTFRAME_VERTEX_STREAM: "${STAGING_STREAMING_UI:-false}"
+      # Explicit qualification for the current staging model only.
+      FIRSTFRAME_VERTEX_PREVIEW_MODEL: "gemini-3.5-flash-lite"
       FIRSTFRAME_RELEASE: ${FIRSTFRAME_SHA}
       FIRSTFRAME_PENDING_SCENES:  # Optional override of the backend rollout default.
       AI_PROVIDER: ${STAGING_AI_PROVIDER:-disabled}

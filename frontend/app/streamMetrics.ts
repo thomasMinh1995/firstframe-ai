@@ -1,4 +1,4 @@
-// Local QA only. One monotonic clock per attempt. Never retain a project, identifier or text.
+// QA only. One monotonic clock per attempt. Never retain a project, identifier or text.
 type Kind = "plan" | "feedback" | "writing" | "draft";
 type Outcome = "success" | "error" | "cancelled" | "left" | "partial" | "needs_input";
 type Sample = {
@@ -33,15 +33,38 @@ export function measurement(kind: Kind, now = () => performance.now()) {
   };
 }
 
+// The staging build and this tab must both opt in. No storage or telemetry.
+function stagingDiagnostics() {
+  return process.env.NEXT_PUBLIC_STAGING_STREAM_METRICS === "true" && typeof window !== "undefined"
+    && window.location.origin === process.env.NEXT_PUBLIC_API_BASE_URL
+    && new URLSearchParams(window.location.search).get("streamQA") === "1";
+}
+
+type Marker = "meta" | "first-block" | "revoked" | "draft-state" | "recovery-state" | "cancelled";
+export function streamDiagnostic(marker: Marker) {
+  if (stagingDiagnostics()) console.info("[streamQA]", marker);
+}
+
 export function beginMeasurement(kind: Kind) {
-  if (typeof window === "undefined" || !["localhost","127.0.0.1"].includes(window.location.hostname)) return;
+  if (typeof window === "undefined") return;
+  const diagnostic = stagingDiagnostics();
   let m: ReturnType<typeof measurement>;
   try {
-    const samples = (window as Window & {__ffStreamMetrics?: Sample[]}).__ffStreamMetrics;
-    if (!Array.isArray(samples)) return;
-    m = measurement(kind);
-    samples.push(m.row);
+    if (diagnostic) {
+      m = measurement(kind);
+    } else {
+      if (!["localhost","127.0.0.1"].includes(window.location.hostname)) return;
+      const samples = (window as Window & {__ffStreamMetrics?: Sample[]}).__ffStreamMetrics;
+      if (!Array.isArray(samples)) return;
+      m = measurement(kind);
+      samples.push(m.row);
+    }
   } catch { return; }
+  function report() {
+    if (!diagnostic) return;
+    const {first,available,readable,total,stopMs,outcome,hidden} = m.row;
+    console.info("[streamQA]", JSON.stringify({kind,first,available,readable,total,stopMs,outcome,hidden}));
+  }
   let frame = 0;
   function visibility() { if (document.hidden) m.hide(); }
   visibility();
@@ -63,6 +86,7 @@ export function beginMeasurement(kind: Kind) {
         if (element && box && box.width && box.height && box.top < innerHeight && box.bottom > 0 &&
             (!element.checkVisibility || element.checkVisibility({visibilityProperty:true, opacityProperty:true}))) {
           m.readable();
+          report();
           frame = 0;
           if (m.row.outcome) stop();
         } else frame = requestAnimationFrame(check);
@@ -71,6 +95,7 @@ export function beginMeasurement(kind: Kind) {
     },
     end(outcome: Outcome) {
       m.end(outcome);
+      report();
       if (outcome !== "success" || !frame) stop();
     },
   };

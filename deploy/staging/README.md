@@ -25,9 +25,18 @@ Tạo GitHub Environment `staging` cho nhánh `dev`. Thiết lập [Workload Ide
 | `GCE_PROJECT`, `GCE_ZONE`, `GCE_VM` | Project ID, zone và tên VM staging |
 | `GCE_WIF_PROVIDER`, `GCE_DEPLOY_SERVICE_ACCOUNT` | Tên resource của provider và email tài khoản deploy |
 | `STAGING_HOST` | Hostname DNS đã trỏ tới VM, dạng `staging.example.com` |
+| `STAGING_STREAMING_UI` | Đặt `true` để bật các luồng v2, Dừng, xem trước, events nháp, khôi phục và đo trong tab QA. Thiếu biến thì tắt các tính năng mới. |
 | `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_APP_ID` | Cấu hình công khai Firebase Web của staging |
 
 Đặt repository variable `FIRSTFRAME_STAGING_ENABLED=true` sau khi VM, IAP, đĩa và DNS sẵn sàng. Chạy lại workflow `Staging` của lần push vào `dev` gần nhất nếu nó đã chạy qua. Ghi SHA từ bước deploy và kiểm `https://<hostname>/health` từ ngoài VM.
+
+### Kiểm Streaming UI trên staging
+
+Cờ được đóng gói khi build Next và lưu cùng từng release cho backend. Để bật hoặc tắt, đổi biến của Environment staging rồi chạy lại **toàn bộ** workflow Staging ở HEAD của dev. Đợi HTTPS, kiểm SHA đã cài và tải lại trang. Không sửa env trên VM. Tắt bằng `false` để trở về client v1 và polling. Giữ các đường đọc cũ khi còn lượt đang chạy.
+
+Bản bật kiểm tra các cờ runtime của container. Nếu dùng Vertex, model phải khớp `gemini-3.5-flash-lite` trong Compose. Tắt cờ trước khi đổi model chưa nghiệm thu. Các adapter khác không được bật xem trước. Bản cũ thiếu biến vẫn có thể quay lui.
+
+Mở `/workspace?streamQA=1` cùng origin API và lọc console theo `[streamQA]`. Các mốc meta v2, khối đầu, hủy, thu hồi hoặc trạng thái nháp và phục hồi chỉ xuất hiện khi đã nhận khung tương ứng. Với lượt có đo, đọc thời gian tương đối bằng ms tại khung hình đầu thấy nội dung và khi kết thúc. Giá trị null là chưa có phép đo. Không gộp mẫu tab ẩn hoặc lượt hủy với thành công. Không ghi mã lượt, nội dung, token hay dữ liệu đo lên server. Bỏ query để tắt đo.
 
 ### Khi QA đang giữ khóa bảo trì
 
