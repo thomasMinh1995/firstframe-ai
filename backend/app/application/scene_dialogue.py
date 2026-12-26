@@ -147,6 +147,10 @@ def agreement_words(words, offer, next_action, *, nod=False, address=None):
         if nod and address and re.fullmatch(
                 rf"{re.escape(address)} (?:cứ )?đếm đi để (?:mẹ|ba|bố|cha|con) (?:nhấc|nâng|bưng) cùng[.!]?", words):
             return True
+        if nod and address and words.startswith(address + " ") and words.endswith((" cùng lúc.", " cùng lúc!")):
+            left, _, right = words.partition(" để ")
+            if not set(words.split()) & {"chưa", "không", "định", "đã", "vừa", "đang"}:
+                return bool(COORDINATION.search(left) and tasks(right) & {"nhấc", "nâng", "bưng"})
         if directs_lift(words, next_action, nod, address):
             return True
         if nod and address and re.fullmatch(

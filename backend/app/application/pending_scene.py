@@ -74,6 +74,10 @@ def checked_copy(run, actions):
     changed = {i for i, (a, b) in enumerate(zip(original, actions, strict=True)) if a != b}
     record.update(verdict=result.verdict, reason=result.reason, block=result.block_number,
                   edited=sorted(changed.union(record.get("edited", []))))
+    previous = run["pending_scene"]["number"]
+    if record["step"] == "outline" and previous != record["number"] and record["edited"]:
+        record.setdefault("edited_scenes", []).append(record["scenes"][previous - 1]["id"])
+        record["edited"] = []
     return record
 
 
@@ -101,11 +105,22 @@ def _check_outline(run, record, project, language):
         intent_outline.timeline(rules, scenes, set(scene_fields(scenes)), links)
     findings = []
     issue = outline_cut_problem(context, scenes, transitions=links, decisions=findings, defer_uncertain=True)
-    if not issue and findings and findings[0].verdict == "PASS":
-        issue = outline_cut_problem(context, scenes)
-    if not findings or (issue and issue != findings[0].message):
+    finding = _pending_result(record, findings)
+    if not issue and finding and finding.verdict == "PASS":
+        issue = outline_cut_problem(context, scenes, transitions=links)
+        # Advance only after all independent checks pass. Keep the whole list private.
+        for pending in findings:
+            if pending.verdict == "UNCERTAIN" and issue == pending.message:
+                record.update(number=pending.scene, requirement=pending.requirement)
+                return pending
+    if not finding or (issue and issue != finding.message):
         raise ValueError("Independent outline conflict")
-    return findings[0]
+    return finding
+
+
+def _pending_result(record, findings):
+    return next((d for d in findings if d.scene == record["number"]
+                 and d.requirement == record["requirement"]), None)
 
 
 def _check_writer(run, record, project, language):
@@ -138,9 +153,10 @@ def _check_writer(run, record, project, language):
         issue = writing._scene_order_error(script, target, scene, decisions=findings)
     except SequenceViolation as error:
         return error.decision
-    if issue or not findings:
+    finding = _pending_result(record, findings)
+    if issue or not finding:
         raise ValueError("Independent screenplay conflict")
-    return findings[0]
+    return finding
 
 
 def enabled():
@@ -198,6 +214,7 @@ def _accept(run, record):
         outline.scenes = [Scene.model_validate(s) for s in record["scenes"]]
         outline.scene_budgets = approved_seconds(outline)
         changed = {f"m2:{outline.scenes[position].id}:action"} if record["edited"] else set()
+        changed.update(f"m2:{key}:action" for key in record.get("edited_scenes", []))
         outline.provenance = attribute(scene_fields(outline.scenes), changed)
         progress.complete_item(run, "outline", outline.id)
         run["total_scenes"] = len(outline.scenes)

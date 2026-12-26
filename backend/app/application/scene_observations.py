@@ -101,7 +101,7 @@ def _lead(words, start, position, cast, prior):
 
 def _observes_other(clause, tokens, cast):
     for i, word in enumerate(clause):
-        if word in {"nhìn", "thấy", "xem", "nghe", "chờ", "cho"}:
+        if word in {"nhìn", "ngắm", "thấy", "xem", "nghe", "chờ", "cho"}:
             rest = clause[i+1:]
             tail = " " + " ".join(rest) + " "
             return ("người" in rest or any(token[0][0].isupper() for token in tokens[i+1:])
@@ -116,7 +116,7 @@ def _mode(prefix, ending, previous, boundary, passage):
         return "reported"
     if {"chưa", "không", "chẳng", "đừng", "cấm"}.intersection(prefix):
         return "negative"
-    if "để" in prefix or "nhằm" in prefix:
+    if "để" in prefix or "nhằm" in prefix or prefix[-1:] == ["cách"]:
         return "purpose"
     if INTENT.intersection(prefix) or "chuẩn bị" in " ".join(prefix):
         return "intention"
@@ -157,7 +157,7 @@ def _object(tail, verb, previous, actors):
                       or (i == 1 and tail[:2] == ["nó", "đi"] and CHANGES[verb] == "moving")), len(tail))
     item = []
     for word in tail[:direction]:
-        if word in {"vừa", "đã", "được"}:
+        if word in {"vừa", "đã", "được"} or (item and word == "bằng"):
             break
         item.append(word)
     if item and item[-1] == "ngay" and direction < len(tail):
@@ -172,6 +172,8 @@ def _object(tail, verb, previous, actors):
 def collect(text, number, cast, field, block):
     states = {}
     for source in passages(field, text, scene=number, blocks=(block,) if block is not None else ()):
+        quotes = [m.end() for m in QUOTES.finditer(source.text)
+                  if m[m.lastindex].strip().endswith((".", "!", "?"))]
         masked = QUOTES.sub(lambda m: " " * len(m[0]), source.text)
         tokens = list(TOKEN.finditer(masked))
         words = [normalized(t[0]) for t in tokens]
@@ -180,6 +182,11 @@ def collect(text, number, cast, field, block):
         )]
         previous, start = None, 0
         for i, end in zip(indices, [*indices[1:], len(tokens)]):
+            while quotes and quotes[0] < tokens[i].start():
+                boundary_at = quotes.pop(0)
+                following = next(j for j in range(start, i+1) if tokens[j].start() >= boundary_at)
+                if words[following] not in {"và", "rồi", ","}:
+                    start, previous = following, None
             actors, link, boundary = _lead(words, start, i, cast, previous)
             prefix = words[start:i]
             if actors:
