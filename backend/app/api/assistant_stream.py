@@ -41,7 +41,7 @@ class AssistantCall:
     supports_cancel: bool = False
     offer_preview: Offer | None = None
 
-    def register(self, item: Item, *, replay: bool = False) -> None:
+    def register(self, item: Item, *, replay: bool = False, pending: ProjectResponse | None = None) -> None:
         request = self.request
         source = item.source if isinstance(item, ScreenplaySketch) else item
         scene_id = source.scene_id if isinstance(source, SceneSketch) else source.target_scene_id
@@ -53,9 +53,17 @@ class AssistantCall:
             target["script_id"] = source.source_screenplay.id
         if isinstance(item, ScreenplayProposal):
             target["scope"] = request.scope
+        data = None
+        if pending is not None:
+            if replay or not isinstance(item, ScreenplayProposal) or item.status != "pending" or (
+                    not pending.screenplay_proposals or pending.screenplay_proposals[-1] is not item):
+                raise ProjectConflict
+            pending.edit_sessions = {}
+            data = pending.model_dump(exclude_computed_fields=True)
+            ProjectResponse.model_validate(data)
         op = self.store.claim(request.request_id, kind=self.kind, revision=request.revision,
                               target=target, inputs=request.model_dump(mode="json"),
-                              supports_cancel=self.supports_cancel)
+                              supports_cancel=self.supports_cancel, pending=data)
         self.worker = op.worker
         if replay:
             if op.status != "completed" or item.status in ("pending", "failed"):

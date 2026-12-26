@@ -85,7 +85,8 @@ class StreamOperations:
         return Operation(row[0], row[1], row[2], row[3], row[4], worker, row[5] == 1)
 
     def claim(self, request_id: str, *, kind: str, revision: int,
-              target: dict[str, Any], inputs: dict[str, Any], supports_cancel: bool = False) -> Operation:
+              target: dict[str, Any], inputs: dict[str, Any], supports_cancel: bool = False,
+              pending: dict[str, Any] | None = None) -> Operation:
         if kind not in LEASE_SECONDS or not request_id.strip() or type(revision) is not int:
             raise ValueError("Invalid operation")
         encoded = json.dumps([kind, revision, target, inputs], sort_keys=True, separators=(",", ":"), allow_nan=False)
@@ -108,6 +109,11 @@ class StreamOperations:
                           (project_id, request_id, kind, source_revision, fingerprint, status, worker, expires,
                            supports_cancel, source_keys) VALUES (?,?,?,?,?,'running',?,?,?,?)""",
                        (*key, kind, revision, fingerprint, worker, timestamp + LEASE_SECONDS[kind], enabled, json.dumps(keys)))
+            # Only the winning claim can commit a new pending item. A failed save rolls back both.
+            if pending is not None:
+                if kind != "screenplay-proposals" or pending["id"] != self.project_id or pending["revision"] != current:
+                    raise ProjectConflict
+                self._replace_pending(db, request_id, pending)
             return self._read(db, request_id, worker=worker)
 
     def get(self, request_id: str) -> Operation:
@@ -303,11 +309,14 @@ class StreamOperations:
                 (self.project_id, request_id, revision, worker)).fetchone():
                 raise ProjectConflict
 
-            def replace(raw):
-                raw.clear()
-                raw.update(data)
+            return self._replace_pending(db, request_id, data)
 
-            return self._save(db, request_id, replace)
+    def _replace_pending(self, db: Connection, request_id: str, data: dict[str, Any]) -> dict[str, Any]:
+        def replace(raw):
+            raw.clear()
+            raw.update(data)
+
+        return self._save(db, request_id, replace)
 
     def save_assistant(self, request_id: str, worker: str, change: Callable[[dict[str, Any]], None],
                        status: str | None) -> dict[str, Any]:
