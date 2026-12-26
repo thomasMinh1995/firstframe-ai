@@ -259,3 +259,53 @@ def test_stop_in_flight_cancels_transport(stream, monkeypatch, when):
     assert state.interrupted is (when == "before_headers")
     assert stream.closed == int(when == "partial_line")
     assert len(stream.calls) == 1 and not stream.events and not hasattr(stream, "missed_stop")
+
+
+def test_writer_cancel_closes_vertex_before_ack_and_survives_lost_response(request, monkeypatch):
+    """Exercise the real API, operation fence and adapter with an offline HTTP transport."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    client, _, project, _ = request.getfixturevalue("writing")
+    stream = request.getfixturevalue("stream")
+    for flag in ("ASSISTANT_STREAM_V2", "SCREENPLAY_PREVIEW", "STREAM_CANCEL", "STREAM_RECOVERY"):
+        monkeypatch.setenv("FIRSTFRAME_" + flag, "true")
+    monkeypatch.setenv("FIRSTFRAME_ENV", "local")
+    monkeypatch.setattr(screenplays, "get_screenplay_provider", lambda: stream.provider)
+    waiting = Event()
+    closed_at_ack = []
+    finish = control.StreamOperations.finish
+
+    def observe(self, rid, worker, status, **kwargs):
+        if status == "cancelled":
+            closed_at_ack.append(stream.closed)
+        return finish(self, rid, worker, status, **kwargs)
+
+    def blocked():
+        yield part(TEXT)
+        waiting.set()
+        yield None  # HTTP body blocks until interrupted or the fixture deadline expires.
+        yield part("", finishReason="STOP")
+
+    monkeypatch.setattr(control.StreamOperations, "finish", observe)
+    stream.chunks = blocked()
+    url, body, query = inputs(project)
+    root = f"/api/projects/{project['id']}"
+    op = f"{root}/operations/{body['request_id']}"
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        response = pool.submit(client.post, url, params=query + "&preview=true", json=body)
+        assert waiting.wait(5)
+        assert client.post(op + "/cancel").status_code == 200  # lose the body
+        events = frames(response.result(timeout=8))
+    assert events[-1]["type"] == "cancelled"
+    assert not hasattr(stream, "missed_stop")
+    assert closed_at_ack == [1]
+    snapshot = client.get(op + "?snapshot=true").json()
+    assert snapshot["status"] == "cancelled" and snapshot["result_id"] is None
+    assert frames(client.get(op + "/events"))[-1] == dict(snapshot, type="operation_state", sequence=1)
+    saved = client.get(root).json()
+    assert saved["screenplay"] == project["screenplay"]
+    assert saved["applicable_screenplay_proposal_ids"] == []
+    item, = saved["screenplay_proposals"]
+    assert item["status"] == "discarded" and item.get("scene") is None
+    assert len(stream.calls) == stream.closed == 1

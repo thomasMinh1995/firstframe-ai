@@ -99,7 +99,8 @@ class Provider:
         if request.stage == "planning" and c.fault.startswith("planner_"):
             error = MalformedProviderResponseError if c.fault == "planner_json" else ProviderTimeoutError
             raise error("fake planner failure")
-        if gate and (c.mode == "draft" or gate == "critic"):
+        hold_writer = c.mode == "writing" and c.fault == "hold_writer" and self.kind == "writer"
+        if gate and (c.mode == "draft" or gate == "critic" or hold_writer):
             c.waiting = gate
             c.events.append({"kind": "waiting", "gate": gate, "ms": c.ms()})
             if not c.gates.setdefault(gate, threading.Event()).wait(90):

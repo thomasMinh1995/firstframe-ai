@@ -1,6 +1,7 @@
 // Production build on 3055, SI fixture on 8055, v2 plan and both recovery flags.
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
+const {openScriptScene}=require('./screenplay-browser-helpers.cjs');
 const {openWorkspaceNavigation}=require('./workspace-browser-helpers.cjs');
 const api='http://127.0.0.1:8055',ui='http://127.0.0.1:3055';
 async function fixture(path,body){
@@ -76,8 +77,82 @@ async function exercise(browser,width,live=false){
   console.log('PASS recovery',width,live);
  }finally{await release();await context.close()}
 }
+// Reload with a lost response, both while Writer is held and after it has committed.
+async function writer(browser,live){
+ const {project:p}=await fixture('new',{mode:'writing',fault:live?'hold_writer':''});
+ const page=await browser.newPage({viewport:{width:1280,height:900},reducedMotion:'reduce'});
+ const posts=[],snapshots=[],streams=[],errors=[];
+ const path='/api/projects/'+p.id;
+ const button=(root,name)=>root.getByRole('button',{name,exact:true});
+ page.setDefaultTimeout(12000);
+ page.on('pageerror',e=>errors.push(e.message));
+ page.on('request',r=>{
+  const url=new URL(r.url());
+  if(!url.pathname.startsWith(path+'/'))return;
+  if(r.method()==='POST'&&url.pathname.endsWith('/stream'))posts.push(r.postDataJSON());
+  if(r.method()==='GET'&&url.searchParams.has('snapshot'))snapshots.push(url.pathname);
+  if(r.method()==='GET'&&url.pathname.endsWith('/events'))streams.push(url.pathname);
+ });
+ await page.route('**/*',r=>[api,ui].includes(new URL(r.request().url()).origin)?r.continue():r.abort());
+ await page.addInitScript(live=>{
+  localStorage.setItem('firstframe:onboarding:v2',JSON.stringify({version:3,status:'dismissed',stepId:'new-project',projectId:null}));
+  const native=window.fetch;
+  window.fetch=async(url,init)=>{
+   const response=await native(url,init);
+   if(!String(url).includes('/screenplay-proposals/stream'))return response;
+   if(live)await response.body.cancel();else await response.text();
+   window.lost=true;
+   throw Error('lost writer response');
+  };
+ },live);
+ const release=()=>fixture(p.id+'/release',{all:true});
+ try{
+  await page.goto(ui+'/?project='+p.id);
+  await page.locator('.workspace-tools-at-hand select').waitFor();
+  await (await openWorkspaceNavigation(page)).locator('button[aria-controls="workspace-script"]').click();
+  const area=page.getByRole('region',{name:'Kịch bản',exact:true});
+  await openScriptScene(area);
+  if(!await page.locator('.review-side-panel[open]').count())await button(area,'Dàn cảnh & góp ý').click();
+  const details=page.locator('.screenplay-writing-tools');
+  if(!await details.evaluate(el=>el.open))await details.locator('summary').first().click();
+  await button(details,'Xem phạm vi sửa').click();
+  await button(details,'Tạo phương án sửa trong phạm vi này').click();
+  await page.waitForFunction(()=>window.lost);
+  assert.equal(posts.length,1);
+  const op=path+'/operations/'+posts[0].request_id;
+  const events=live?page.waitForResponse(r=>r.url()===api+op+'/events'&&r.status()===200):null;
+  await page.reload();
+  const status=page.locator('[data-recovery]');
+  if(live){
+   await status.locator('[data-following]').waitFor();
+   await events;
+   assert.equal((await fixture(p.id)).waiting,'scene:0');
+   await release();
+  }
+  await status.getByText(/Viết & sửa · Đã hoàn tất/).waitFor();
+  const show=button(status,'Xem phần đã lưu');
+  await show.press('Enter');
+  const state=await fixture(p.id);
+  assert.equal(posts.length,1);
+  assert.deepEqual(snapshots,[op]);
+  assert.deepEqual(streams,live?[op+'/events']:[]);
+  assert.deepEqual(state.calls.map(c=>c.kind),['writer']);
+  assert.deepEqual(state.project.screenplay,p.screenplay);
+  assert.equal(state.project.screenplay_proposals.length,1);
+  const [proposal]=state.project.screenplay_proposals;
+  assert.equal(proposal.id,posts[0].request_id);
+  assert.equal(proposal.status,'ready');
+  await status.getByText(proposal.scene.blocks[0].text,{exact:true}).waitFor();
+  await page.keyboard.press('Escape');
+  assert.ok(await show.evaluate(el=>el===document.activeElement));
+  assert.deepEqual(errors,[]);
+  console.log('PASS Writer recovery',live?'events':'snapshot','one POST, one provider call');
+ }finally{await release();await page.close()}
+}
+
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--disable-background-networking']});
- try{for(const w of [320,390,1280])await exercise(browser,w);await exercise(browser,1280,true)}
+ try{for(const live of [false,true])await writer(browser,live);
+     for(const w of [320,390,1280])await exercise(browser,w);await exercise(browser,1280,true)}
  finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
