@@ -237,7 +237,7 @@ def _prepare_writing(project_id, request, call=None):
             if call:
                 call.register(proposal)
             project.screenplay_proposals.append(proposal)
-            projects.save_project(project, "screenplay_checkpoint")
+            projects.save_project(project, "screenplay_checkpoint", assistant=call)
         trace_id = script.source_outline.source.workflow_trace_id
 
     @projects.project_errors()

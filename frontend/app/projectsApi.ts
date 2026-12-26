@@ -1,3 +1,4 @@
+import {remember,recoveryEnabled} from "./recoveryTickets";
 import {readStream, StreamProtocolError, type StreamOptions} from "./streamReader";
 import { authenticatedFetch } from "./authRequest";
 import type { GenerateResponse, StoryPlanSection } from "./apiClient";
@@ -114,6 +115,8 @@ export async function streamProjectOperation(
   const url = `${baseUrl}/api/projects/${project.id}/${operation}/stream${query.size ? "?" + query : ""}`;
   const target = {operation, project_id:project.id, source_revision:project.revision, scene_id, script_id, scope,
     block_ids:writing?.block_ids};
+  const finish = recoveryEnabled() && options.version===2 && options.requestId
+    ? remember({...target, request_id:options.requestId}) : undefined;
   return readStream<Project>(signal => authenticatedFetch(url, {
     method:"POST", headers:{"Content-Type":"application/json"},
     body:JSON.stringify({revision:project.revision,...input}), signal,
@@ -173,7 +176,7 @@ export async function streamProjectOperation(
             && item.source_content === initial?.source_content))) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
       return event.project;
     }
-  });
+  }).then(result=>{finish?.();return result},error=>{finish?.(options.signal?.reason==="settled"?undefined:error);throw error});
 }
 
 export function sameJson(a: unknown, b: unknown): boolean {

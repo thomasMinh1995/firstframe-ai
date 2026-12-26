@@ -245,8 +245,8 @@ def test_cancel_before_metadata_never_builds_provider(request, fixture, kind, mo
     _, endpoint, url, body, query = paths(p, kind)
     original = projects.save_project
 
-    def stop_during_setup(project, stage):
-        result = original(project, stage)
+    def stop_during_setup(project, stage, **kwargs):
+        result = original(project, stage, **kwargs)
         assert client.post(endpoint + "/cancel").json()["status"] == "cancel_requested"
         return result
 

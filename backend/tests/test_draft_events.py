@@ -319,3 +319,25 @@ def test_access_loss_ends_stream(running, request, monkeypatch, revoke):
 
     asyncio.run(exercise())
     assert not api.draft_events._feeds
+
+
+def test_resume_publishes_one_consistent_snapshot_before_worker(request, monkeypatch):
+    client, _, _, _, url, _ = begin(request.getfixturevalue("drafting"))
+    first = client.get(url + "/candidate").json()
+    launches = []
+    monkeypatch.setattr(flow, "launch", lambda *args: launches.append(args))
+    run = client.post(url + "/continue", json={"candidate_revision": first["revision"],
+                      "answers": [""] * len(first["project"]["answers"])}).json()
+    assert run["status"] == "running" and run["step"] == "plan"
+    steps = {item["kind"]: item["status"] for item in run["workflow_items"]}
+    assert steps["plan"] == "running" and steps["intent"] == "completed"
+    assert client.get(url).json() == run and len(launches) == 1
+
+    async def reconnect():
+        async with listen(client, url) as read:
+            state = await read()
+            assert state["progress_revision"] == run["progress_revision"]
+            assert state["candidate_revision"] == first["revision"] + 1
+
+    asyncio.run(reconnect())
+    assert len(launches) == 1

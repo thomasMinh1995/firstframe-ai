@@ -7,11 +7,11 @@ type Target = {project_id: string; operation: string; source_revision: number;
   scene_id?: string; script_id?: string; scope?: "scene" | "blocks"};
 type Meta = Target & {type:"meta"; version:2; sequence:0; request_id:string; capabilities:string[]};
 export type StreamOptions = {signal?:AbortSignal} & (
-  {version?:1} | {version:2; requestId?:string; onMeta?:(meta: Meta)=>void;
+  {version?:1} | {version:2; recovery?:boolean; requestId?:string; onMeta?:(meta: Meta)=>void;
     onPreview?:(item:PreviewBlock | null)=>void}
 );
 type Frame = Record<string,unknown>;
-type Payload = Frame & ({type:"draft_state"} | {type:"result"} | {type:"checkpoint"} | {type:"error"} |
+type Payload = Frame & ({type:"operation_state"} | {type:"draft_state"} | {type:"result"} | {type:"checkpoint"} | {type:"error"} |
   {type:"progress"; stage:string; status:"active" | "completed" | "failed"});
 export class StreamCancelled extends Error { name = "StreamCancelled"; }
 export class StreamProtocolError extends UiError {
@@ -68,7 +68,7 @@ function protocol({block_ids, ...target}: Source, options: StreamOptions, invali
   return (event: Frame): Payload | undefined => {
     version ??= event.type === "meta" ? 2 : 1;
     if (version === 1) {
-      if (target.operation === "draft-runs" || "sequence" in event || "request_id" in event || "version" in event) invalid();
+      if ((options.version===2 && options.recovery) || target.operation === "draft-runs" || "sequence" in event || "request_id" in event || "version" in event) invalid();
     } else {
       const seq = event.sequence;
       if (options.version !== 2 || !options.requestId || event.request_id !== options.requestId ||
@@ -91,6 +91,10 @@ function protocol({block_ids, ...target}: Source, options: StreamOptions, invali
         if (options.onPreview && capabilities.has("preview") && event.scope !== target.scope) invalid();
         options.onMeta?.(structuredClone(event) as Meta);
         return;
+      }
+      if (options.recovery) {
+        if (!capabilities.has("operation_state") || event.type!=="operation_state") return invalid();
+        return event as Payload;
       }
       if (target.operation === "draft-runs") {
         if (!capabilities.has("draft_state") || event.type !== "draft_state" || event.run_id !== event.request_id)

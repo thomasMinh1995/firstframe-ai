@@ -57,6 +57,8 @@ async function measure(page,name){
    const data=await (await fetch(url)).json();
    return {...data,before,after:performance.now()};
   },api+project.id+'/clock');
+  assert.equal(clock.calls,draft?8+Number(name.at(-1)):plan?2:1,
+    "Unexpected fixture call count for "+name);
   assert.ok(Number.isFinite(clock.commit_ms));
   const commit=(clock.before+clock.after)/2-(clock.now_ms-clock.commit_ms);
   const lag=row.start+row.readable-commit;
@@ -75,6 +77,19 @@ async function measure(page,name){
    window.__ffStreamMetrics=[];
    localStorage.setItem('firstframe:onboarding:v2',JSON.stringify({version:3,status:'dismissed',stepId:'new-project',projectId:null}));
   });
+  // Separate v2 diagnostic run. Keep the parser probe out of comparative timing samples.
+  const recordMeta = process.env.SI_MEASURE_META === "1";
+  if(recordMeta) await page.addInitScript(()=>{
+   const parse = JSON.parse;
+   JSON.parse = (...args)=>{
+    const value = parse(...args);
+    if(value?.type==="meta" && value.version===2 && value.sequence===0){
+     const row = window.__ffStreamMetrics?.[0];
+     if(row) row.meta ??= performance.now()-row.start;
+    }
+    return value;
+   };
+  });
   for(const name of (process.argv[3]||'plan,feedback,writing,draft2,draft6').split(',')){
    const rows=[];
    for(let i=0;i<=Number(process.argv[2]||1);i++){
@@ -83,7 +98,7 @@ async function measure(page,name){
     if(i && i%10===0)console.error(name,i);
    }
    const summary={};
-   for(const field of ['first','available','readable','total','lag','uncertainty','calls']){
+   for(const field of recordMeta?['meta','calls']:['first','available','readable','total','lag','uncertainty','calls']){
     const samples=rows.map(row=>row[field]).sort((a,b)=>a-b);
     assert.ok(samples.every(Number.isFinite));
     summary[field]=[.5,.95].map(q=>Number(samples[Math.ceil(q*samples.length)-1].toFixed(1)));

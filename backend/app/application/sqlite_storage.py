@@ -46,6 +46,11 @@ def ensure_stream_operations(db: sqlite3.Connection) -> None:
     )""")
     if not any(row[1] == "supports_cancel" for row in db.execute("PRAGMA table_info(stream_operations)")):
         db.execute("ALTER TABLE stream_operations ADD COLUMN supports_cancel INTEGER NOT NULL DEFAULT 0")
+    columns = {row[1] for row in db.execute("PRAGMA table_info(stream_operations)")}
+    if "source_keys" not in columns:
+        db.execute("ALTER TABLE stream_operations ADD COLUMN source_keys TEXT")
+    if "saved_revision" not in columns:
+        db.execute("ALTER TABLE stream_operations ADD COLUMN saved_revision INTEGER")
     db.execute("""CREATE INDEX IF NOT EXISTS stream_expiry ON stream_operations(project_id, expires)
                   WHERE expires IS NOT NULL""")
     db.execute("""CREATE INDEX IF NOT EXISTS stream_retention ON stream_operations(project_id, finished)
