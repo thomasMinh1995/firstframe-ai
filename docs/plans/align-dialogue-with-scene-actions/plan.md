@@ -1,6 +1,6 @@
 # Đặt lời thoại theo hành động
 
-Refs #319 · Bước 09 của #353 · `fix/align-dialogue-with-scene-actions` → `dev` · nền `a0f0a8f6dfa8dfdd37078c2042cba4158df422f6`. Một thay đổi dự kiến 200–340 dòng gồm tài liệu và kiểm thử.
+Refs #319 · Bước 09 của #353 · `fix/align-dialogue-with-scene-actions` → `dev` · nền `4c80f544375dacdf55d58c2cf63cf02f578ff954`. Một thay đổi dự kiến 200–340 dòng gồm tài liệu và kiểm thử.
 
 1. Khóa đề xuất và hành động của hai ca công khai lượt 26. Chỉ phát lại Writer trên đúng đầu vào, prompt và schema. Kiểm riêng bộ lọc trên cùng các nhịp đã lưu nếu bản hiện tại chặn từ dàn cảnh. Không đổi quyết định trước Writer.
 2. Giữ lời đúng tại chỗ. Với lời xin phép đến trễ hoặc nhận xét đến sớm, kiểm nhịp hành động liên quan, người thực hiện, vai và vị trí hợp lệ gần nhất. Không đổi chữ, vượt qua lời khác, lấp chỗ phối hợp bắt buộc, làm mất khoảng lặng chủ ý hay thay câu cuối. Giữ nguyên phần tác giả đã duyệt.
