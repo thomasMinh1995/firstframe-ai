@@ -29,7 +29,7 @@ from app.application.project_store import ProjectStore
 from app.application.stream_operations import StreamOperations
 from test_generate_workflow import FakeProvider
 from test_plan_recovery import ready
-from test_projects import start_project
+from test_projects import payload, start_project
 from test_scene_suggestions import SceneProvider
 from test_screenplays import block, edit, prepare, start
 from test_screenplay_writing import WritingProvider
@@ -116,12 +116,25 @@ class Provider:
         if request.stage == "reasoning" and c.mode == "draft":
             result.output.missing_information = []
         if request.stage == "planning":
-            result.output.story_plan.working_title.title = "Story plan SI-03"
+            result.output.story_plan.working_title.title = "Vải đầu mùa" if c.lychees else "Story plan SI-03"
+        if c.lychees and self.kind == "outline":
+            for scene in result.output.scenes:
+                scene.title = "Bếp nhà Huy"
+                scene.action = "Huy đặt túi lên bàn. Mẹ kéo ghế."
+                scene.purpose = "Mẹ muốn Huy ở lại."
+        if c.lychees and self.kind == "writer":
+            scene = result.output.scene
+            scene.heading = "NỘI. BẾP NHÀ HUY – TRƯA"
+            action, line = scene.blocks
+            action.text = "Mẹ kéo ghế bên cạnh mình." if index else "Huy đặt túi lên bàn."
+            line.speaker = "Mẹ"
+            line.text = "Ngồi xuống ăn với mẹ đi." if index else "Mẹ cảm ơn con đã đi mua vải."
         return result
 
 
 class Case:
     def __init__(self, body):
+        self.lychees = body.get("sample") == "lychees" and body.get("mode") == "draft"
         self.mode = body.get("mode", "plan")
         self.fault = body.get("fault", "")
         self.transport = body.get("transport", "normal")
@@ -176,6 +189,14 @@ async def new_case(request: Request):
         p = client.put(f"/api/projects/{p['id']}", json=update).json()
     else:
         p = start_project(client) if c.mode == "draft" else ready(client, body.get("existing", True))
+    if c.lychees:
+        update = payload(p)
+        update.update(title="Vải đầu mùa", constraints=[], idea=(
+            "Mẹ nhắc muốn ăn vải đầu mùa. Huy đạp xe đi mua. Hai túi vải kéo lệch ghi đông nên cậu dắt xe về. "
+            "Huy đặt túi lên bàn, vết hằn của quai túi vẫn còn trên tay. Mẹ kéo ghế bên cạnh mình."))
+        response = client.put(f"/api/projects/{p['id']}", json=update)
+        response.raise_for_status()
+        p = response.json()
     c.project_id, c.original = p["id"], p
     cases[p["id"]] = c
     c.armed = True
