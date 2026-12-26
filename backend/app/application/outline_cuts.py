@@ -10,9 +10,9 @@ from app.application.opening_activity import opening_activity, opening_problem
 from app.application.prop_location import displaced_pair, persistent_locations
 from app.application.review_opposition import contains, normalized
 from app.application.scene_evidence import (
-    motion_steps,
+    handled_item, motion_steps,
     HAND_USE, STOP, attempted_movement, author_observation, dependency_problem, opening_request, pull_count,
-    ADJACENT, missing_placement, pushes_instead, repeated_entry, repeated_lift, shared_pull, solo_to_joint, zipper_pull_problem,
+    ADJACENT, placement_issue, pushes_instead, repeated_entry, repeated_lift, shared_pull, solo_to_joint, zipper_pull_problem,
 )
 from app.application.scene_count import NUMBER, WORDS, SceneCountConflict, scene_count_bounds
 from app.application.scene_sequence import outline_sequence_problem
@@ -444,7 +444,38 @@ def _placement_with_gesture(beat, scene):
                           rf"(?:rồi|và) {re.escape(match[2])}")
 
 
-def action_cut_problems(scenes, cuts, target):
+def _held_placement(action, beat, scene, rules, number):
+    """Read the two performed beats, keeping the entire final clause as the cut."""
+    from app.application.scene_observations import collect
+
+    if " cầm " not in action or not getattr(scene, "characters", ""):
+        return False
+    cast = tuple(map(normalized, cast_names([scene])))
+    cue = re.fullmatch(r"([\w -]+?) ((?:đặt|hạ) .+)", beat)
+    if not cue or not action.endswith(" " + cue[2]):
+        return False
+    owner = cue[1]
+    if owner not in cast:
+        solo = tuple(normalized(who) for rule in rules for _, who in ONLY_CAST.findall(unquoted(rule)))
+        if len(cast) != 1 or cast != solo or normalized(placement_actor(beat, scene)) != f"{cast[0]} {cue[2]}":
+            return False
+        owner = cast[0]
+    actor = re.escape(owner)
+    beats = list(collect(action, number, cast, "action", None))
+    if len(beats) != 2:
+        return False
+    hold, place = beats
+    if (hold.after != "held" or place.after != "placed" or hold.actors != (owner,) or place.actors != (owner,)
+            or place.link != "then" or not re.fullmatch(ADJACENT + r" [\w -]+", place.destination)
+            or not place.item or not re.fullmatch(handled_item(place.item), hold.item)):
+        return False
+    # No intervening actor, unparsed action or trailing prose.
+    return bool(re.fullmatch(
+        rf"{actor} (?:khẽ )?cầm (?:lấy )?(?:chiếc |cái )?{re.escape(hold.item)},? (?:rồi|và) "
+        rf"(?:(?:{actor}|{re.escape(cue[1])}) )?", action[:place.offset]))
+
+
+def action_cut_problems(scenes, cuts, target, *, locks=None):
     if not cuts:
         return []
     problems = []
@@ -458,19 +489,23 @@ def action_cut_problems(scenes, cuts, target):
         for stop in scene_action_cuts(cuts, index, len(scenes)):
             beat = normalized(stop)
             gesture = _placement_with_gesture(beat, scenes[index - 1])
+            rules = (locks or {}).get(str(index), []) + ((locks or {}).get("final", []) if index == len(scenes) else [])
             event = _cut_event(beat) if bilingual_ai_enabled() else None
 
             def equivalent(action):
                 if gesture and gesture.fullmatch(action):
                     return True
+                if _held_placement(action, beat, scenes[index - 1], rules, index):
+                    return True
                 other = _cut_event(action) if event else None
                 return bool(other and event[0] != other[0] and event[1:] == other[1:])
 
-            matched = actions[-1:] == [beat] or (actions and equivalent(actions[-1]) and (
-                gesture is not None or event[1] in map(normalized, cast_names([scenes[index - 1]]))))
+            matched = actions and len(actions) - 1 not in questions and (
+                actions[-1] == beat or (equivalent(actions[-1]) and (
+                    not event or event[1] in map(normalized, cast_names([scenes[index - 1]])))))
             if not matched or any(equivalent(action) or repeats_cut(action, stop)
-                                  or (i not in questions and repeats_placement(action, stop, scenes[index - 1]))
-                                  for i, action in enumerate(actions[:-1])):
+                                  or repeats_placement(action, stop, scenes[index - 1])
+                                  for i, action in enumerate(actions[:-1]) if i not in questions):
                 problems.append(f"Cảnh {index}. Hãy dùng đúng mốc kết ‘{stop}’ một lần, ở cuối diễn tiến.")
             elif any((beat in other or any(map(equivalent, other))) and beat not in assigned
                      and not any(map(equivalent, assigned)) for other, assigned in zip(actions_by_scene, expected)):
@@ -612,7 +647,7 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
         ):
             return f"Cảnh {index}. Viết lại diễn tiến tiếng Việt có dấu trước mốc dừng."
         try:
-            check_coordination(texts, index - 1, scene)
+            check_coordination(texts, index - 1, scene, requirements.get(str(index), []))
         except SceneSourceConflict as error:
             return f"Cảnh {index}. {error}"
         if index == len(scenes) == 2 and shared_pull(context.idea, requirements) and pushes_instead(actions):
@@ -642,9 +677,8 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
                     return f"Cảnh {index}. {instruction}"
                 if hand_stop_problem(actions, stop, cue, scene, texts, cast_names(scenes, joined=True)):
                     return f"Cảnh {index}. Hãy giữ đúng người, số lần thao tác và kết cảnh ngay khi {stop}."
-                if missing_placement(scene, stop, texts):
-                    return (f"Cảnh {index}. Sau khi nhấc, viết rõ người đặt vật xuống đúng chỗ "
-                            f"thành một hành động trước khi buông tay. Giữ mốc cuối ‘{stop}’.")
+                if problem := placement_issue(scene, stop, texts):
+                    return f"Cảnh {index}. {problem.message} Giữ mốc cuối ‘{stop}’."
     for index, (left, right) in enumerate(zip(scenes, scenes[1:]), 1):
         if transitions and target in (None, index):
             if who := repeated_entry(transitions.get(left.id, ""), right):
@@ -671,7 +705,7 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
             if extra and extra != issue:
                 return issue + " " + extra
         return issue
-    problems = action_cut_problems(scenes, cuts, target)
+    problems = action_cut_problems(scenes, cuts, target, locks=locks)
     return " ".join(problems) if problems else None
 
 

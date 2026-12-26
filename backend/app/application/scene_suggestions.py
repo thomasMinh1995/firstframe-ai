@@ -133,7 +133,7 @@ def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *
         if target not in (None, index) or len(stops) != 1 or (index == total and reserved_dialogue):
             continue
         actions = sentences(current.action)
-        if not action_cut_problems(candidates, cuts, index) and not has_cut_direction(actions):
+        if not action_cut_problems(candidates, cuts, index, locks=data["author_cut_instructions"]) and not has_cut_direction(actions):
             continue
         transitions[current.id] = ""
         stop = stops[0]

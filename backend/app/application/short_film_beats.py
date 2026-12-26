@@ -346,11 +346,14 @@ def _reported_lines(actions, cast):
         # A named listener is part of the speech cue. Parse the request once, before the lift.
         addressed = re.fullmatch(
             r"(\w+(?: \w+){0,3}) (?:nói với|đáp lại lời) (\w+(?: \w+){0,3}) rằng "
-            r"((?:bố|ba|cha|mẹ|con) (?:nhấc|nâng|bưng|giữ|đỡ) [^,:;.!?]+ (?:nhé|nào|đi|với (?:mẹ|bố|ba|cha|con))[.!?])",
+            r"((?:bố|ba|cha|mẹ|con) (?:(?:giúp|phụ) (?:con|mẹ|ba|cha|bố) )?"
+            r"(?:nhấc|nâng|bưng|giữ|đỡ) [^,:;.!?]+ (?:nhé|nào|đi|với (?:mẹ|bố|ba|cha|con))[.!?])",
             unicodedata.normalize("NFC", action), re.I)
         if (addressed and len(cast) == 2 and normalized(addressed[1]) != normalized(addressed[2])
                 and {normalized(addressed[1]), normalized(addressed[2])} == set(map(normalized, cast))):
             words = addressed[3]
+            if re.match(r"(\w+) (?:giúp|phụ) \1\b", normalized(words)):
+                continue
             if re.search(r"\b(?:đã|vừa|đang|sẽ|sắp|định|chuẩn bị|không|chưa|muốn|hôm qua)\b", normalized(words)):
                 continue
             action = f"{addressed[1]} nói: {words[0].upper() + words[1:]}"
@@ -466,7 +469,30 @@ def _agreement_turns(reported, moves, at, cast, addresses, *, one):
     return {i: pair for i, pair in reported.items() if i != number}
 
 
-def check_coordination(texts, position, scene):
+def _check_joint_lift(rules, position, cast, moves):
+    """Compare an authored joint lift with physical beats only, in the same scene."""
+    from app.application.scene_evidence import SCENE_PREFIX
+    from app.application.scene_observations import collect
+
+    names = tuple(map(normalized, cast))
+
+    def lifts(line):
+        return {b.item for b in collect(line, position + 1, names, "action", None)
+                if b.after == "lifted" and len(b.actors) == 2}
+
+    required = set()
+    for rule in rules:
+        for line in sentences(normalized(rule)):
+            body = SCENE_PREFIX.sub("", line).removeprefix("sau đó ")
+            if re.match(r"^(?:hai (?:người|mẹ con|bố con|cha con)|cả hai|họ) (?:cùng )?(?:nhấc|nâng|bưng) ", body):
+                required.update(lifts(body))
+    if required:
+        performed = set().union(*(lifts(line) for line in moves if line))
+        if missing := sorted(required - performed):
+            raise SceneSourceConflict(f"Cần hai người thực sự nhấc {missing[0]} sau khi thống nhất.")
+
+
+def check_coordination(texts, position, scene, rules=()):
     # Count the actual lift, not its mention in a request to lift.
     if not any("thống nhất" in normalized(t) for t in texts):
         return
@@ -474,6 +500,8 @@ def check_coordination(texts, position, scene):
     reported = _reported_lines(actions, cast)
     markers = {i for i, line in enumerate(actions) if SPOKEN_COORDINATION.fullmatch(line)}
     moves = ["" if i in markers else reported[i][0] if i in reported else line for i, line in enumerate(actions)]
+    if len(cast) == 2 and requires_agreement(texts, position):
+        _check_joint_lift(rules, position, cast, moves)
     cutoff = agreement_before_moving(texts, position, moves, range(len(moves)))
     if not cutoff:
         if requires_agreement(texts, position) and any(
