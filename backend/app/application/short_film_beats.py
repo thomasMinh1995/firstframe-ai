@@ -10,6 +10,7 @@ from pydantic import ConfigDict, Field, create_model
 from app.api.schemas.provenance import TextProvenance
 from app.api.schemas.screenplays import SceneWritingResult, WrittenDialogue
 from app.application.ai_provider import StructuredRequest
+from app.application.closing_gesture import chair_cue, names_another_speaker
 from app.application.generated_language import bilingual_ai_enabled
 from app.application.scene_timing import seconds_for
 from app.application.film_duration import film_duration
@@ -648,6 +649,8 @@ def prop_and_speaker(cue, speaker, verb):
 
 def matches_closing_cue(cue, speaker, verb):
     """A visible gesture may introduce the reserved line without a change of subject."""
+    if chair_cue(cue, speaker, verb):
+        return True
     # Looking up may finish the speaker's own glance at a prop. Keep both gestures in
     # the action block. Never allow a new subject or a second speech verb in between.
     glance = re.fullmatch(
@@ -713,19 +716,19 @@ def _split_closing(action, line, cast, texts=()):
     speaker = _leading_actor(lead, cast)
     if not speaker:
         raise SceneSourceConflict("Hãy ghi tên người nói trước câu kết để khớp với nhân vật của cảnh.")
-    if bilingual_ai_enabled():
+    pull = speech and chair_cue(cue[:speech.end()], speaker, speech[0])
+    if bilingual_ai_enabled() or pull:
         if len(re.findall(r'[“"]' + re.escape(line) + r'[”"]', action)) != 1:
             raise SceneSourceConflict("Chỉ dùng câu kết một lần.")
         for name in cast:
             if name == speaker:
                 continue
-            cue_pattern = rf'(?:^|[.!?;\n])\s*{re.escape(name)} (?:asks|says|hỏi|nói)[:,]?\s*[“"]{re.escape(line)}[”"]'
-            if any(re.search(cue_pattern, original, re.I) for original in texts):
+            if any(names_another_speaker(original, line, name) for original in texts):
                 raise SceneSourceConflict("Hãy giữ đúng người nói câu kết đã chốt trong brief.")
     voices, addresses = _family_roles(cast, texts, {}, {}) if len(cast) == 2 else ({}, {})
     if before and _leading_actor(before[-1], cast) == speaker and speech_cue_only(before[-1], cast):
         raise SceneSourceConflict("Hãy bỏ lời dẫn lặp trước câu kết và giữ đúng một lời dẫn.")
-    if speech and (speech["tag"] or speech_cue_only(cue, cast)):
+    if speech and (pull or speech["tag"] or speech_cue_only(cue, cast)):
         verb = "hỏi" if line.endswith("?") else "nói"
         address = normalized(cue[speech.end():]).strip(" .:").removeprefix("với ")
         listeners = {normalized(name) for name in cast if name != speaker}
@@ -737,11 +740,11 @@ def _split_closing(action, line, cast, texts=()):
         if ((address and address not in listeners)
                 or not matches_closing_cue(cue[:speech.end()], speaker, verb)):
             raise SceneSourceConflict("Hãy tách rõ hành động và giữ đúng người nói câu kết.")
-    if len(cast) == 2:
+    if len(cast) == 2 or pull:
         for text in texts:
             if line not in text:
                 continue
-            match = re.search(r"\b(?:câu thoại|câu) cuối do (.+?) (?:nói|hỏi)\b", normalized(text))
+            match = re.search(r"\b(?:câu thoại (?:cuối|duy nhất)|câu cuối) do (.+?) (?:nói|hỏi)\b", normalized(text))
             if match and any(person != speaker and match[1] in (normalized(person), voices.get(person)) for person in cast):
                 raise SceneSourceConflict("Hãy giữ đúng người nói câu kết đã chốt trong brief.")
     if normalized(lead) != normalized(speaker):

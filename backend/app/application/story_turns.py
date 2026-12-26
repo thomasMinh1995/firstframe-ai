@@ -2,6 +2,7 @@
 import re
 from dataclasses import replace
 
+from app.application.closing_gesture import trim_repeated_pull
 from app.application.outline_cuts import (
     CUT, NUMBERED_SCENE, OBJECT_CLASSIFIER, PLACEMENT, STOP_BUTTON, action_cuts, author_texts,
     closing_quotes, cut_instructions, production_text,
@@ -290,6 +291,7 @@ def _closed_ending(ending, quote, author, completed=""):
                             before = (before + " " + state + ".").strip()
                     source = name[0].upper() + name[1:] + source[role.end(1):]
             prefix = source
+            before = trim_repeated_pull(before, prefix, text)
             break
     if (_outside(before, author) or re.search(r"\b(?:gật|lắc|đáp|trả lời|sau câu hỏi)\b", before, re.I)
             or normalized(before) in normalized(prefix)):
