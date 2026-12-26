@@ -1121,6 +1121,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             </div>
           </WorkspaceStage>}
           <DraftRunPanel stopHost={draftStopHost} targetHint={targetHint("project")} key={`draft-run:${project.id}`} project={project} opened={openedRun?.project_id===project.id?openedRun:null} onStart={startDraftRun} onLookup={setRunLookup} onViewedRun={setViewedDraftRun}
+            visible={currentStage==='draft-run'}
             registerFlush={registerCandidateFlush}
             onAdopt={async(selected,revision,sceneId)=>{await run("Đang giữ bản hiện tại và nhận bản nháp…",async()=>{
               const next=await persist();if(!next)return;const adopted=await confirmedAdoption(

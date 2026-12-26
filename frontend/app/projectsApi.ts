@@ -70,7 +70,7 @@ export type Project = {
   scene_target_changed?: boolean; scene_source_is_current?: boolean; scene_handoff?: SceneHandoff | null;
 };
 export type ProjectSummary = Pick<Project, "id" | "title" | "updated_at">;
-const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+export const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
 export type ExcerptProgress = {completed_excerpts: number; total_excerpts: number};
 export type ProgressEvent = Partial<ExcerptProgress> & {
@@ -202,11 +202,12 @@ export class ProjectRequestError extends UiError {
   }
 }
 
-export async function request(path: string, method = "GET", body?: unknown): Promise<unknown> {
+export async function request(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<unknown> {
   let response: Response;
   try {
+    const timeout = AbortSignal.timeout(45_000);
     response = await authenticatedFetch(`${baseUrl}/api/projects${path}`, {
-      method, signal: AbortSignal.timeout(45_000), headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      method, signal: signal ? AbortSignal.any([signal,timeout]) : timeout, headers: body === undefined ? undefined : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body), cache: "no-store",
     });
   } catch {
