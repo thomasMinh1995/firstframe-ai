@@ -187,7 +187,16 @@ def test_only_the_authored_obstacle_counts(line):
     assert attempt(HOLD, CARRY, line)
 
 
-def test_named_carry_cannot_switch_props():
+@pytest.mark.parametrize("purpose", ["", " để tìm nơi đặt", " để thử tìm nơi đặt", " để tìm hộp"])
+def test_named_carry_cannot_switch_props(purpose):
     ctx = source("An mang bình xanh ra hiên thử tìm chỗ đặt. " + BLOCK, "Cảnh một kết khi " + STOP)
-    line = f"An cầm bình đỏ. An mang bình xanh sang trái. {BLOCK} {STOP}"
+    line = f"An cầm bình đỏ. An mang bình xanh sang trái{purpose}. {BLOCK} {STOP}"
     assert outline_cut_problem(ctx, [scene(line, "An")])
+
+
+@pytest.mark.parametrize("path", ["lại gần quầy", "đi từ bàn tới quầy"])
+@pytest.mark.parametrize("qualifier,ok", [("", True), (" lớn", True), (" nhỏ", False)])
+def test_direction_is_separate_from_prop_description(path, qualifier, ok):
+    ctx = source("An mang hộp lớn ra sân thử tìm chỗ. " + BLOCK, "Cảnh một kết khi An dừng dời hộp.")
+    line = f"An cầm hộp lớn trên tay. An mang hộp{qualifier} {path} để tìm chỗ. {BLOCK} An dừng dời hộp."
+    assert (outline_cut_problem(ctx, [scene(line, "An")]) is None) is ok

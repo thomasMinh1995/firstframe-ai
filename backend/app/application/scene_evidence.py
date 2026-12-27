@@ -638,11 +638,13 @@ def motion_steps(lines):
     return lines
 
 
-def _description(item, noun):
+def _description(item, noun, *, moving=False):
     # Keep object modifiers, excluding the setting in which it is handled.
-    words = item.partition(noun)[2].split()
+    words = item.partition(noun)[2].partition(" để ")[0].split()
     end = next((i for i, w in enumerate(words) if w in {"trong", "ngoài", "ở", "tại", "gần", "từ"}), len(words))
-    return words[:end]
+    # A motion particle immediately before a location belongs to the path.
+    path = moving and 0 < end < len(words) - 1 and words[end - 1] in {"đi", "lại"}
+    return words[:end - 1] if path else words[:end], path
 
 
 def initial_movement(scene, lines, actor, noun, trial=None):
@@ -675,7 +677,8 @@ def initial_movement(scene, lines, actor, noun, trial=None):
         for beat in beats:
             same = beat.after and beat.actors == (actor,) and _whole(beat.item, noun)
             if same and prior and beat.verb == "mang" and beat.link in ("initial", "then"):
-                left, right = _description(prior, noun), _description(beat.item, noun)
+                left, _ = _description(prior, noun)
+                right, path = _description(beat.item, noun, moving=True)
                 # A carry into the room alone is setup. An authored carry can
                 # express the attempt, even if a purpose follows the move.
                 description = " ".join([noun, *right])
@@ -683,12 +686,9 @@ def initial_movement(scene, lines, actor, noun, trial=None):
                             and contains(sentences(trial)[0], description))
                 directed = beat.destination.startswith(("sang ", "về ", "tới ", "ra "))
                 same_prop = not left or not right or left == right
-                action, _, purpose = text.partition(" để ")
-                stated_attempt = (authored and right and purpose and any(
-                    contains(purpose, term) for term in sentences(trial)[0].partition("thử ")[2].rstrip(".").split()
-                ))
-                if (len(beat.destination.split()) > 1 and _actual(beat, action)
-                        and (stated_attempt or (same_prop and (authored or directed)))):
+                action = text.partition(" để ")[0]
+                if (same_prop and (authored or directed)
+                        and (path or len(beat.destination.split()) > 1) and _actual(beat, action)):
                     return i, beat.offset
             prior = held = beat.item if same and beat.change == "held" and _actual(beat, text) else None
         found = pair_events(line, scene, subject, (move, "dịch", noun, ""))
