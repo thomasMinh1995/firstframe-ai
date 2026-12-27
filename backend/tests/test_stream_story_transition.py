@@ -28,13 +28,15 @@ RULE = ("Phim ngắn 120 giây, đúng hai cảnh, chỉ có Huy và mẹ. Cản
         "câu này, trước khi Huy đáp. Không thuyết minh.")
 
 
-def assemble(turn=None, *, idea=IDEA, rule=RULE, start=START, base=BASE, extra=(), fixed=None):
+def assemble(turn=None, *, idea=IDEA, rule=RULE, start=START, base=BASE, extra=(), fixed=None, full=False):
     ctx = AuthorContext(idea=idea, constraints=[rule, *extra], clarifications=[], pending_questions=[])
     plan = SimpleNamespace(middle=SimpleNamespace(escalation=base, turning_point=turn),
                            ending=SimpleNamespace(resolution=CUE, final_image=None))
     sections = [Section("Beginning", start), Section("Middle"), Section("Ending"), Section("Production Notes")]
     result = story_sections(sections, plan, ctx, authored_plan_sections(ctx) if fixed is None else fixed,
                             SimpleNamespace(target=120))
+    if full:
+        return tuple(section.content for section in result[:3])
     return result[1].content, result[2].content
 
 
@@ -123,8 +125,99 @@ def test_does_not_replace_a_distinct_valid_proposal():
     assert assemble(proposal)[0] == BASE + " " + proposal
 
 
+INSTRUCTION = RULE.split(". ")[1] + "."
+BRAKE = "Huy bóp phanh, chống chân xuống đất"
+COMBINED = (BRAKE + ", sau đó xuống xe và kéo hai quai túi sát vào giữa ghi đông để khắc phục độ lệch.")
+BEFORE_BRAKE = START.removesuffix(" " + BRAKE + ".")
+
+
+@pytest.mark.parametrize("start,base,expected_start,expected_base", [
+    (INSTRUCTION, BASE, START, BASE),
+    (INSTRUCTION, COMBINED, START, CHOICE),
+    (START, COMBINED, START, CHOICE),
+    (BEFORE_BRAKE, COMBINED, BEFORE_BRAKE, COMBINED),
+    (INSTRUCTION, COMBINED.replace(", sau đó", " rồi").split(" để")[0] + ".", START, CHOICE),
+])
+@pytest.mark.parametrize("repeat", [False, True])
+def test_instruction_is_not_an_event_and_setup_is_only_performed_once(start, base, expected_start,
+                                                                      expected_base, repeat):
+    sections = assemble(base if repeat else None, start=start, base=base, full=True)
+    assert sections == (expected_start, expected_base + " " + TURN, ENTRY + " " + CUE)
+    assert " ".join(sections).count(BRAKE) == 1
+
+
+def test_merged_actions_with_a_different_actor_and_prop():
+    start = "An chạy bộ. An dừng lại."
+    choice = "An buộc dây giày, chỉnh quai ba lô."
+    turn = "An đi bộ, nhịp thở đều lại."
+    rule = "Cảnh một, giữ chuyển biến từ chạy bộ sang đi bộ và kết quả nhịp thở đều lại."
+    combined = "An dừng lại, sau đó buộc dây giày và chỉnh quai ba lô."
+    assert assemble(idea=f"{start} {choice} {turn}", rule=rule, start=rule,
+                    base=combined, full=True)[:2] == (start, choice + " " + turn)
+
+
+@pytest.mark.parametrize("changes", [
+    dict(idea=IDEA.replace("Trên đường về", "Trong phòng khách")),
+    dict(idea=IDEA.replace("Huy bóp", "Huy định bóp"), base=BASE),
+    dict(idea=IDEA.replace(CHOICE, CHOICE + " " + CHOICE), base=BASE),
+    dict(idea=IDEA.replace("Huy bóp", "Mẹ kéo ghế. Huy bóp")),
+    dict(idea=IDEA.replace("Huy bóp", "Huy bóp phanh, chống chân xuống đất. Huy bóp")),
+    dict(idea=IDEA.replace("kéo hai quai", "Nam kéo hai quai"), base=COMBINED.replace("kéo", "Nam kéo")),
+    dict(idea=IDEA.replace("Huy bóp", "Huy nhờ Nam bóp"), base=COMBINED.replace("Huy bóp", "Huy nhờ Nam bóp")),
+    dict(start=START.replace("Huy bóp", "Nam bóp")),
+    dict(start=START.replace("Huy bóp", "Nam đợi Huy bóp")),
+    dict(start=START + " Cắt ngay sau khi Huy xuống xe."),
+    dict(extra=["Huy không kéo quai túi."]),
+    dict(extra=["Cảnh một. Huy chưa quyết định xuống xe."]),
+    dict(base=COMBINED.replace("độ lệch", "sự cố")),
+    dict(idea=IDEA.replace("Mẹ muốn ăn vải đầu mùa.", "Mẹ nói “Đi đi.”")),
+    dict(idea=IDEA.replace("Huy bóp", BASE + " Huy bóp")),
+    dict(idea=IDEA.replace("kéo hai quai", "Nam kéo hai quai"), base=BASE.replace("kéo", "Nam kéo")),
+    dict(idea=IDEA.replace("Huy bóp", "Mẹ kéo ghế bên cạnh mình. Huy bóp")),
+    dict(idea=IDEA.replace("Huy bóp", "Huy đặt hai túi lên bàn. Huy bóp")),
+    dict(idea=IDEA.replace("Huy bóp", "Huy dắt xe. Huy bóp")),
+    dict(start=INSTRUCTION.replace("một", "hai")),
+    dict(start=INSTRUCTION + " Huy dắt xe đến chợ."),
+    dict(start="Nam đạp xe. " + INSTRUCTION),
+    dict(start=INSTRUCTION.replace("giữ trọn", "không giữ trọn")),
+    dict(start="Huy chưa đạp xe."), dict(start="Huy đã dắt xe."),
+    dict(idea=IDEA.replace("Huy đạp xe", "Nam đạp xe")),
+    dict(idea=IDEA.replace("Huy đạp xe", "Huy định đạp xe")),
+    dict(idea=IDEA.replace("Huy bóp", "Nam bóp")),
+    dict(idea=IDEA.replace("Huy bóp", "Huy không bóp")),
+    dict(idea=IDEA.replace(CHOICE, "Mẹ gọi Huy. " + CHOICE)),
+    dict(idea=IDEA.replace("Huy xuống", "Nam xuống")),
+    dict(idea=IDEA.replace("Huy dắt", "Huy có thể dắt")),
+    dict(base=COMBINED.replace("Huy", "Nam")),
+    dict(base=COMBINED.replace("xuống xe", "Nam xuống xe")),
+    dict(base=COMBINED.replace("xuống xe", "chưa xuống xe")),
+    dict(base=COMBINED.replace("kéo", "định kéo")),
+    dict(base=COMBINED.replace("hai quai túi", "một quai túi")),
+    dict(base=COMBINED.replace("sát vào giữa", "ra ngoài")),
+    dict(base=COMBINED.replace("bóp phanh, chống chân xuống đất", "chống chân xuống đất, bóp phanh")),
+    dict(base=COMBINED.replace("để khắc phục độ lệch", "rồi quay về")),
+    dict(base=COMBINED.replace("để khắc phục độ lệch", "để mẹ kéo ghế")),
+    dict(base=COMBINED.replace("độ lệch", "độ lệch rồi Huy đáp")),
+    dict(extra=["Cảnh một cắt ngay sau khi Huy xuống xe."]),
+    dict(extra=["Không được để Huy dắt xe."]),
+    dict(fixed={"Beginning": INSTRUCTION, "Middle": COMBINED, "Ending": CUE}),
+])
+def test_preserve_review_for_unconfirmed_merge(changes):
+    options = dict(start=INSTRUCTION, base=COMBINED) | changes
+    beginning, middle, ending = assemble(full=True, **options)
+    assert PENDING in middle and TURN not in middle
+    assert beginning == options["start"] and ending == CUE
+
+
+def test_distinct_proposal_keeps_its_original_sections():
+    proposal = "Huy dắt xe, bánh trước lăn thẳng."
+    assert assemble(proposal, start=INSTRUCTION, base=COMBINED, full=True) == (
+        INSTRUCTION, COMBINED + " " + proposal, CUE)
+
+
+@pytest.mark.parametrize("merged", [True, False])
 @pytest.mark.parametrize("confirmed", [True, False])
-def test_automatic_run_checks_the_saved_turn_before_review_and_outline(drafting, monkeypatch, confirmed):
+def test_automatic_run_checks_the_saved_turn_before_review_and_outline(drafting, monkeypatch, confirmed, merged):
     client, providers = drafting
     original = providers[0].request_structured
 
@@ -137,6 +230,9 @@ def test_automatic_run_checks_the_saved_turn_before_review_and_outline(drafting,
             story.beginning.setup = "Huy đạp xe trên đường về nhà với hai túi vải treo hai bên tay lái."
             story.beginning.key_event = "Một túi trượt ra ngoài, ghi đông lệch sang trái, Huy bóp phanh."
             story.middle.escalation, story.middle.turning_point = BASE, None
+            if merged:
+                story.beginning.setup, story.beginning.key_event = INSTRUCTION, None
+                story.middle.escalation = COMBINED
             story.ending.resolution, story.ending.final_image = CUE, None
         return result
 
@@ -160,7 +256,9 @@ def test_automatic_run_checks_the_saved_turn_before_review_and_outline(drafting,
         assert PENDING in parts(candidate)["Middle"]
         assert not reviews and not providers[1].requests
         return
-    assert parts(candidate)["Middle"] == BASE + " " + TURN
+    if merged:
+        assert parts(candidate)["Beginning"] == START
+    assert parts(candidate)["Middle"] == (CHOICE if merged else BASE) + " " + TURN
     assert parts(candidate)["Ending"] == ENTRY + " " + CUE
     assert len(reviews) == 1 and TURN in reviews[0].input_text
     assert len(providers[1].requests) == 1

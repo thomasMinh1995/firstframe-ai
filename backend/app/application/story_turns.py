@@ -320,12 +320,15 @@ def story_sections(sections, plan, context, fixed, duration):
             base = ""
         reserved = [*questions, *(x for group in stops.values() for x in group)]
         mixed = "Beginning" in fixed and "Ending" not in fixed and bool(questions)
+        opening, original_base = contents["Beginning"], base
         entry = ""
         if len(questions) == 1 and "Ending" not in fixed:
             contents["Ending"] = _closed_ending(plan.ending, next(iter(questions)), author, base if mixed else "")
         if not fixed and not outside and not stops and (not turn or normalized(turn) == normalized(base)):
             if source := authored_transition(context, contents["Beginning"], base, contents["Ending"]):
-                turn, entry = source
+                if not ((source.beginning != opening and _outside(source.beginning, author))
+                        or (source.choice != base and _outside(source.choice, author))):
+                    opening, base, turn, entry = source
         if fixed:
             turn = _separate_response(turn, base, reserved)
         duplicate = bool(fixed and turn) and completed_setup(turn, base, fixed.get("Beginning", ""), author)
@@ -349,8 +352,9 @@ def story_sections(sections, plan, context, fixed, duration):
             proposal = (f"{PENDING}. Giữ mốc đã chọn. Trước mốc đó, nhân vật nhận thấy gì "
                         "và đáp lại bằng hành động hay khoảng lặng nào? "
                         "Hãy thay câu hỏi này bằng lựa chọn của bạn hoặc rút ngắn thời lượng.")
-            contents["Middle"] = _before_cut(base, proposal)
+            contents["Middle"] = _before_cut(original_base, proposal)
         else:
+            contents["Beginning"] = opening
             contents["Middle"] = supported or (base if duplicate else _before_cut(base, turn))
             if entry and not _outside(entry, author) and len(entry) + len(contents["Ending"]) < 10000:
                 contents["Ending"] = entry + " " + contents["Ending"]
