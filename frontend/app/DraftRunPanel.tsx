@@ -35,7 +35,12 @@ export function DraftRunPanel(props:Props){
  const guideText=useLabels(guideCopy);
  const [list,setList]=useState<'loading'|'ready'|Problem>('loading');
  const listStatus=typeof list==='string'?list:'error';
- const retry=useCallback(()=>setList('loading'),[]);
+ const [attempt,setAttempt]=useState(0);
+ const retry=useCallback(()=>{setList('loading');setAttempt(n=>n+1)},[]);
+ const channel=useRef<BroadcastChannel|null>(null);
+ const startButton=useRef<HTMLButtonElement>(null);
+ const picker=useRef<HTMLSelectElement>(null);
+ const focusPicker=useRef(false);
  const [runs,setRuns]=useState<DraftRun[]>([]),[active,setActive]=useState<string|null>(null),[error,setError]=useState<Problem|null>(null);
  const flush=useRef<()=>Promise<void>>(async()=>{});
  const createdAtId=useId();
@@ -44,22 +49,52 @@ export function DraftRunPanel(props:Props){
  useEffect(()=>onLookup({projectId:props.project.id,status:listStatus,blocking,retry}),
    [props.project.id,listStatus,blocking,retry,onLookup]);
  useEffect(()=>{
-   if(listStatus!=='loading')return;
-   let cancelled=false;
-   listRuns(props.project.id).then(rows=>{
-     if(cancelled)return;
+   const projectId=props.project.id;
+   let pending:symbol|null=null;
+   // Only a hint crosses tabs. The server authenticates and validates every list.
+   async function refresh(replace=false){
+    if(pending&&!replace)return;
+    // Only the latest lookup for this mounted project may update the picker.
+    const request=Symbol();
+    pending=request;
+    try{
+     const rows=await listRuns(projectId);
+     if(pending!==request)return;
      let remembered:string|null=null;
-     try{remembered=sessionStorage.getItem(`firstframe-draft-run:${props.project.id}`)}catch{}
-     // Use the API's newest-first order, preserving any run opened while the list was loading.
+     try{remembered=sessionStorage.getItem(`firstframe-draft-run:${projectId}`)}catch{}
+     if(blockingDraftRun(rows)&&document.activeElement===startButton.current)focusPicker.current=true;
      setRuns(current=>[
        ...current.filter(run=>!rows.some(row=>row.id===run.id)),
-       ...rows.map(row=>current.find(run=>run.id===row.id)??row),
+       ...rows.map(row=>newerRun(current.find(run=>run.id===row.id)??null,row)),
      ]);
      setActive(current=>current??rows.find(row=>row.id===remembered)?.id??rows[0]?.id??null);
      setList('ready');
-   }).catch(e=>{if(!cancelled)setList(problemOf(e))});
-   return()=>{cancelled=true};
- },[props.project.id,listStatus]);
+    }catch(e){
+     if(pending===request)setList(problemOf(e));
+    }finally{
+     if(pending===request)pending=null;
+    }
+   }
+   const resume=()=>{if(!document.hidden)void refresh()};
+   try{
+    channel.current=new BroadcastChannel(`firstframe-draft-runs:${projectId}`);
+    channel.current.onmessage=event=>{if(event.data==='refresh')void refresh(true)};
+   }catch{/* Returning to a tab still checks the server when messaging is unavailable. */}
+   window.addEventListener('focus',resume);
+   document.addEventListener('visibilitychange',resume);
+   void refresh();
+   return ()=>{
+    pending=null;
+    channel.current?.close();channel.current=null;
+    window.removeEventListener('focus',resume);
+    document.removeEventListener('visibilitychange',resume);
+   };
+ },[props.project.id,attempt]);
+ useEffect(()=>{
+   if(!focusPicker.current)return;
+   focusPicker.current=false;
+   if(document.activeElement===document.body)picker.current?.focus();
+ },[runs]);
  useEffect(()=>{if(active)try{sessionStorage.setItem(`firstframe-draft-run:${props.project.id}`,active)}catch{}},[active,props.project.id]);
  useEffect(()=>{
    const opened=props.opened;
@@ -68,9 +103,10 @@ export function DraftRunPanel(props:Props){
      ?rows.map(row=>row.id===opened.id?opened:row)
      :[opened,...rows]);
    setActive(opened.id);
+   channel.current?.postMessage('refresh');
  },[props.opened]);
  const register=useCallback((fn:()=>Promise<void>)=>{flush.current=fn;const remove=registerFlush(fn);return()=>{flush.current=async()=>{};remove()}},[registerFlush]);
- const onStatus=useCallback((r:DraftRun)=>setRuns(rows=>rows.map(row=>row.id===r.id?r:row)),[]);
+ const onStatus=useCallback((r:DraftRun)=>setRuns(rows=>rows.map(row=>row.id===r.id?newerRun(row,r):row)),[]);
  const activeRun=runs.find(r=>r.id===active);
  const {visible,onViewedRun}=props;
  // Keep the navigation hint from the run list without monitoring a hidden reader.
@@ -86,13 +122,13 @@ export function DraftRunPanel(props:Props){
        : language === "en" ? "Language unknown" : "Chưa xác định ngôn ngữ"}
    </p>}
    {!blocking && props.targetHint}
-   {(!blocking||blocking.id!==active)&&<button type="button" disabled={!blocking&&!props.project.idea.trim()} onClick={()=>void props.onStart(blocking)}>{draftRunActionLabel(blocking,language)??candidateText("Tạo bản nháp mới")}</button>}
+   {(blocking?blocking.id!==active:listStatus==='ready')&&<button ref={startButton} type="button" disabled={!blocking&&!props.project.idea.trim()} onClick={()=>void props.onStart(blocking)}>{draftRunActionLabel(blocking,language)??candidateText("Tạo bản nháp mới")}</button>}
    {typeof list!=='string'&&<div role="alert">
      <p className="error">{problemText(list,language)}</p>
      <button type="button" onClick={retry}>{guideText("Thử tải lại lượt nháp")}</button>
    </div>}
    {!!runs.length&&<label className="draft-run-picker">{candidateText("Lượt tạo đã lưu")}
-     <select value={active??''} aria-describedby={activeRun?createdAtId:undefined} onChange={e=>{
+     <select ref={picker} value={active??''} aria-describedby={activeRun?createdAtId:undefined} onChange={e=>{
        const id=e.target.value;
        void flush.current().then(()=>setActive(id)).catch(e=>setError(problemOf(e)));
      }}>
