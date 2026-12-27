@@ -20,6 +20,20 @@ from test_staging_scene_evidence import scene, source
     ("An nắm hai quai giỏ rồi chỉ cho Mai nhấc nó sang trái.", False),
     ("An giữ hai bên giỏ rồi nhấc nó sang phải.", False),
     ("An giữ quai giỏ rồi nhấc nó sang trái.", False),
+    ("An nắm chắc mép dưới của chiếc giỏ mây rồi nhấc nó sang trái.", True),
+    ("An giữ chặt phần mép dưới đáy giỏ rồi nhấc nó sang trái.", True),
+    ("An nắm lấy phần thân dưới của giỏ rồi dời nó sang trái.", True),
+    ("An nắm lấy phần mép vải dưới đáy giỏ rồi dời nó sang trái.", False),
+    ("An cầm phần đáy giỏ cùng hộp rồi nhấc nó sang trái.", False),
+    ("An giữ chặt phần viền giỏ rồi dời nó sang trái.", True),
+    ("An giữ phần viền của túi trong giỏ rồi dời nó sang trái.", False),
+    ("An giữ hai mép giỏ đựng hộp rồi nâng nó sang trái.", False),
+    ("An nắm chắc mép bên trái của chiếc giỏ rồi nhấc nó sang trái.", True),
+    ("An giữ chặt cạnh phải giỏ rồi dời nó sang trái.", True),
+    ("An nắm mép bên trái túi cạnh giỏ rồi nâng nó sang trái.", False),
+    ("An nắm lấy góc sau giỏ rồi nhấc nó sang trái.", True),
+    ("An giữ mép trước giỏ rồi nhấc nó sang trái.", True),
+    ("An giữ cạnh bên của giỏ rồi nhấc nó sang trái.", True),
     ("An nắm nắp giỏ rồi nhấc nó sang trái.", False),
     ("An giữ hai quai túi đựng giỏ rồi nhấc nó sang trái.", False),
     ("An giữ hai mép vải ở đáy giỏ rồi dịch nó sang trái.", False),
@@ -45,6 +59,11 @@ def test_bound_object(lead, ok):
     ("Lan quay lại nhìn thấy bàn tay ông Hải trên dây.", True),
     ("Lan ngẩng đầu lên, mắt nhìn tay ba trên dây.", True),
     ("Lan bước lại gần và cúi đầu nhìn tay ba trên dây.", True),
+    ("Lan chợt nhìn thấy ba vẫn giữ tay trên dây.", True),
+    ("Lan nhích lại gần nhìn tay ba trên dây.", True),
+    ("Lan bất ngờ quay đầu nhìn bàn tay ông Hải trên dây.", True),
+    ("Lan quay đầu nghe Mai nhìn tay ba trên dây.", False),
+    ("Lan đọc dòng chữ rồi nhìn tay ba trong giấc mơ.", False),
     ("Lan dừng bước nhìn tay ba trên dây.", True),
     ("Lan dịch lại gần, ánh mắt dõi theo tay ba trên dây.", True),
     ("Lan ra hiệu cho Mai cúi đầu nhìn tay ba trên dây.", False),
@@ -69,6 +88,14 @@ def test_observation_in_same_beat(line, ok):
 @pytest.mark.parametrize("where,ok", [
     ("tới vùng nắng trên sàn", True), ("về phía có nắng", True),
     ("sang bên được nắng chiếu vào", True), ("sang chỗ ánh nắng rọi xuống", True),
+    ("tới đầu bàn nơi có ánh nắng", True), ("vào vùng ánh đèn chiếu sáng", True),
+    ("sang bên phải nơi không có nắng", False), ("về chỗ tối để tránh nắng", False),
+    ("về phía mặt bàn đang có nắng", True), ("ra phía có vệt nắng", True),
+    ("về phía góc sân ngập ánh nắng", True), ("tới mảng nắng bên cửa", True),
+    ("từ góc tối sang chỗ có ánh sáng", True), ("từ trong nhà ra chỗ có nắng", True),
+    ("ra chỗ không có ánh sáng", False),
+    ("sang bên khuất nắng", False), ("vào chỗ không được nắng chiếu", False),
+    ("về góc tối và nhìn ra chỗ nắng", False),
     ("vào khoảng sáng trên nền nhà", True), ("về nơi ánh mặt trời chiếu xuống", True),
     ("ra chỗ nắng hắt qua cửa", True), ("vào vùng tối", False),
     ("ra xa vệt nắng", False), ("đến chỗ thiếu ánh sáng", False),
@@ -90,6 +117,8 @@ def test_destination_in_movement_clause(where, ok):
     ("Lan đứng yên, sau đó Lan đặt cốc xuống bàn.", True),
     ("Lan giả vờ đi tới rồi Lan đặt cốc xuống bàn.", False),
     ("Lan sẽ đợi cho đến khi Lan đặt cốc xuống bàn.", False),
+    ("Lan dự định bước tới rồi Lan đặt cốc xuống bàn.", False),
+    ("Lan dừng lại, Lan đặt cốc xuống bàn rồi Lan đặt cốc xuống bàn.", False),
     ("Lan bước lại gần trước khi Lan đặt cốc xuống bàn.", False),
     ("Lan đứng lại nếu Lan đặt cốc xuống bàn.", False),
     ("Lan đặt cốc xuống bàn rồi Lan cúi xuống rồi Lan đặt cốc xuống bàn.", False),
@@ -105,4 +134,31 @@ def test_destination_in_movement_clause(where, ok):
 ])
 def test_terminal_clause(line, ok):
     ctx = source("Lan dọn quán.", "Cảnh một dừng khi Lan đặt cốc xuống bàn.")
+    assert (not outline_cut_problem(ctx, [scene(line, "Lan")])) is ok
+
+
+@pytest.mark.parametrize("line,ok", [
+    ("Lan đưa hộp xuống, chiếc hộp vừa chạm mặt kệ.", True),
+    ("Lan nghiêng người đúng lúc hộp vừa chạm mặt kệ.", True),
+    ("Lan nhìn theo đến khi hộp vừa chạm mặt kệ.", True),
+    ("Lan hạ tay, lúc này hộp vừa chạm mặt kệ.", True),
+    ("Lan giữ yên tay, đáy hộp vừa chạm mặt kệ.", True),
+    ("Lan hạ tay xuống cho tới khi đáy chiếc hộp vừa chạm mặt kệ.", True),
+    ("Lan cúi xuống, mép hộp vừa chạm mặt kệ.", True),
+    ("Lan cúi xuống, góc bên trái hộp vừa chạm mặt kệ.", True),
+    ("Lan cúi xuống, mép túi cạnh hộp vừa chạm mặt kệ.", False),
+    ("Lan nâng tay rồi hạ hộp vừa chạm mặt kệ.", True),
+    ("Lan cúi xuống và đặt hộp vừa chạm mặt kệ.", True),
+    ("Lan đứng thẳng và mong hộp vừa chạm mặt kệ.", False),
+    ("Lan cúi xuống và chưa hạ hộp vừa chạm mặt kệ.", False),
+    ("Lan hạ tay, nắp hộp vừa chạm mặt kệ.", False),
+    ("Lan lùi lại, miếng vải dưới đáy hộp vừa chạm mặt kệ.", False),
+    ("Lan lùi lại, trước khi hộp vừa chạm mặt kệ.", False),
+    ("Lan tưởng tượng chiếc hộp vừa chạm mặt kệ.", False),
+    ("Lan bước tới trước khi hộp vừa chạm mặt kệ.", False),
+    ("Lan nâng tay khi hộp vừa chạm mặt kệ rồi quay đi.", False),
+    ("Lan hạ hộp lên kệ. Lan lùi lại, hộp vừa chạm mặt kệ.", False),
+])
+def test_end_contact(line, ok):
+    ctx = source("Lan dọn quán.", "Cảnh một dừng khi hộp vừa chạm mặt kệ.")
     assert (not outline_cut_problem(ctx, [scene(line, "Lan")])) is ok

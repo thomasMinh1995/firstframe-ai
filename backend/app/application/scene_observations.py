@@ -157,8 +157,18 @@ def _object(tail, verb, previous, actors):
     grip = CHANGES[verb] == "held"
     if grip and tail[:3] == ["hai", "tay", "vào"]:
         tail = tail[3:]
+
+    def grip_position(i, word):
+        if not grip:
+            return False
+        if i and tail[i-1] == "hai" and word in {"cạnh", "bên"}:
+            return True
+        return (word in {"cạnh", "bên", "trước", "trên"} and (
+            (i and tail[i-1] in {"cạnh", "mép", "góc", "viền", "thân"})
+            or (word == "cạnh" and i + 1 < len(tail) and tail[i+1] in {"bên", "trái", "phải"})))
+
     direction = next((i for i, w in enumerate(tail)
-                      if not (grip and i and tail[i-1] == "hai" and w in {"cạnh", "bên"})
+                      if not grip_position(i, w)
                       and (w in DIRECTION or (i and w == "ra")
                       or (i == 1 and tail[:2] == ["nó", "đi"] and CHANGES[verb] == "moving"))), len(tail))
     item = []

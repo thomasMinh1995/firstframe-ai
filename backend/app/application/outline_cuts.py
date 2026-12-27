@@ -10,7 +10,7 @@ from app.application.opening_activity import opening_activity, opening_problem
 from app.application.prop_location import displaced_pair, persistent_locations
 from app.application.review_opposition import contains, normalized
 from app.application.scene_evidence import (
-    handled_item, motion_steps,
+    SURFACE, handled_item, motion_steps,
     HAND_USE, STOP, attempted_movement, author_observation, dependency_problem, opening_request, pull_count,
     ADJACENT, placement_issue, pushes_instead, repeated_entry, repeated_lift, shared_pull, solo_to_joint, zipper_pull_problem,
 )
@@ -480,17 +480,25 @@ def _held_placement(action, beat, scene, solo, number):
 
 
 def _last_clause(action, beat, scene):
-    if not beat or not action.endswith(beat):
+    if not beat or not action.endswith(beat) or not getattr(scene, "characters", ""):
         return False
     prefix = action[:-len(beat)]
-    join = re.search(r"(?:, |,? (?:rồi|và|sau đó|(?:cho )?(?:đến|tới) (?:khi|lúc)) )$", prefix)
+    if CONTACT.fullmatch(beat):
+        prefix = re.sub(rf"\b(?:{SURFACE})?(?:{OBJECT_CLASSIFIER.pattern})?$", "", prefix)
+        prefix = re.sub(r"\b(?:lúc này|hạ|đặt|đưa|đẩy|kéo) $", "", prefix)
+    join = re.search(r"(?:, |,? (?:rồi|và|sau đó|(?:(?:cho )?(?:đến|tới)|đúng|ngay) (?:khi|lúc)) )$", prefix)
     if not join:
         return False
     lead = prefix[:join.start()]
     if (NON_EVENT.search(lead) or re.search(r"\b(?:sắp|tính|rằng|nhắn|khi|trong mơ)\b|[:?!]", lead)
             or contains(lead, beat) or repeats_cut(lead, beat) or repeats_placement(lead, beat, scene)):
         return False
-    return any(lead.startswith(normalized(name) + " ") for name in cast_names([scene]))
+    names = tuple(normalized(name) + " " for name in cast_names([scene], joined=True))
+    if not lead.startswith(names):
+        return False
+    if re.search(r"\bcầm\b", lead) and PLACEMENT.search(beat):
+        return False  # Only _held_placement may link a grip to an adjacent placement.
+    return all(lead.startswith(actor) for actor in names if beat.startswith(actor))
 
 
 def action_cut_problems(scenes, cuts, target, *, locks=None):

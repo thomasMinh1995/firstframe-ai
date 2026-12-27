@@ -190,9 +190,18 @@ def direction_problem(rule, action, offset):
     if requested:
         segment = re.split(r"[,;]|\b(?:rồi|và|sau đó|để)\b", normalized(action)[offset:], maxsplit=1)[0]
         direction = DIRECTIONS[requested[1]]
-        if requested[1] == "sáng":
-            direction = rf"(?:{direction}|(?:vệt |khoảng |dải )?(?:nắng|sáng)|ánh mặt trời|được nắng (?:chiếu|rọi))"
-        return not re.search(rf"\b(?:về|sang|tới|đến|ra|vào) (?:(?:phía|bên|chỗ|vùng|nơi) )*{direction}\b", segment)
+        if requested[1] != "sáng":
+            return not re.search(rf"\b(?:về|sang|tới|đến|ra) (?:(?:phía|bên|chỗ|vùng|nơi) )*{direction}\b", segment)
+        destination = re.search(r"\b(?:về|sang|tới|đến|ra|vào) (.+)", segment)
+        if not destination:
+            return True
+        # A landmark alone (e.g. a window) does not establish illumination.
+        if re.search(r"\b(?:không|chưa|tránh|khuất|thiếu|khỏi|xa|tối|ngược)\b", destination[1]):
+            return True
+        light = r"(?:vệt |khoảng |dải |mảng )?(?:nắng|sáng)|ánh mặt trời|ánh đèn chiếu sáng|được nắng (?:chiếu|rọi)"
+        lit_place = rf"(?:\w+ ){{0,3}}(?:(?:nơi|đang) )?(?:có|ngập) (?:ánh )?(?:{light})"
+        direction = rf"(?:{direction}|{light}|{lit_place})"
+        return not re.match(rf"(?:(?:phía|bên|chỗ|vùng|nơi) )*{direction}\b", destination[1])
     return False
 
 
@@ -399,19 +408,23 @@ def events(text, pattern, actor=None, *, cast=()):
             yield index, match.start()
 
 
+# Integral surfaces can identify a grip or the point of contact at a cut.
+SURFACE = (r"(?:phần )?(?:(?:thân|đáy|đế|viền|mép|cạnh|góc) "
+           r"(?:(?:bên |phía )?(?:trái|phải|ngoài|dưới|trên|trước|sau|bên) )?){1,2}(?:của )?")
+
+
 def _held_pronoun(beat, words, offset, item):
     # A single detachable handle may itself be the target. Require a paired
     # grip or the body of the object and no intervening referent.
     if not words[offset:].startswith(f"{beat.verb} nó {beat.destination}"):
         return False
     paired = r"hai (?:bên )?(?:quai|mép|cạnh|bên|đầu|thành)(?: ngoài| dưới| trên)?"
-    body = r"(?:phần )?(?:thân|đáy|đế)"
-    grip = rf"(?:(?:chặt|chắc|lấy|cả) )*(?:{paired}|{body}) (?:của )?"
+    grip = rf"(?:(?:chặt|chắc|lấy|cả) )*(?:{paired} (?:của )?|{SURFACE})"
     if not (held := re.match(grip + item, beat.item)):
         return False
     qualifier = beat.item[held.end():]
     if qualifier and (len(qualifier.split()) > 3 or re.search(
-            r"\b(?:của|và|hay|với|trong|trên|đựng|chứa|cạnh|gần|ở|bên|dưới|có|từ|sau)\b", qualifier)):
+            r"\b(?:của|và|hay|cùng|với|trong|trên|đựng|chứa|cạnh|gần|ở|bên|dưới|có|từ|sau)\b", qualifier)):
         return False
     return bool(re.search(re.escape(beat.item) + r",? (?:rồi|và) " + ADVERB + "$", words[:offset]))
 
@@ -652,14 +665,15 @@ def noticed_before(lines, notice, move, previous, scene):
     holder = "(?:" + "|".join(map(re.escape, names)) + ")"
     hand = rf"\btay (?:của )?{holder}\b"
     link = r"\b(?:rồi|và|sau đó)\b"
-    posture = (r"(?:(?:cúi|ngẩng|quay|nghiêng) (?:người |đầu |mặt )?(?:lên|xuống|lại)"
-               r"|cúi đầu|dừng bước|(?:ánh )?mắt)")
-    observe = rf"(?:^{re.escape(who)} |, | {link} ){ADVERB}(?:{posture} )?(?P<verb>{OBSERVE}|quan sát|đưa mắt)\b"
+    posture = (r"(?:(?:cúi|ngẩng|quay|nghiêng)(?: người| đầu| mặt)?(?: lên| xuống| lại)?"
+               r"|(?:bước|nhích|tiến) lại gần|dừng bước|(?:ánh )?mắt)")
+    observe = (rf"(?:^{re.escape(who)} |, | {link} ){ADVERB}(?:chợt |bất ngờ )?(?:{posture} )?"
+               rf"(?P<verb>{OBSERVE}|quan sát|đưa mắt)\b")
     for i, line in enumerate(lines[:move[0] + 1]):
         text = QUOTED.sub("", normalized(line))
         if i == move[0]:
             text = text[:move[1]]
-        if not text.startswith(who + " ") or "?" in text:
+        if not text.startswith(who + " ") or "?" in text or "trong giấc mơ" in text:
             continue
         if re.search(r"\b(?:buông|thả|rời|không|chưa|nhờ|bảo|nhưng|tay mình|tay " + re.escape(who) + r")\b", text):
             continue
