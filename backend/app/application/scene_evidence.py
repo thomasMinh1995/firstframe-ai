@@ -2,13 +2,14 @@
 
 import re
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import NamedTuple
 
 from app.application.author_sequence import NON_EVENT, QUOTED, unquoted
 from app.application.review_opposition import contains, normalized
 from app.application import author_sequence
 from app.application.scene_count import WORDS
-from app.application.scene_sequence import SequenceDecision, actor_matcher
+from app.application.scene_sequence import TIME_SHIFT, SequenceDecision, actor_matcher
 from app.application.screenplay_composition import cast_names, sentences
 from app.application.short_film_beats import _family_roles, direct_permission
 
@@ -437,6 +438,12 @@ class ObjectReference(SequenceDecision):
     verb: str = ""
 
 
+def _actual(beat, words):
+    return (beat.source.polarity == "affirmative" and not beat.source.uncertain
+            and not TIME_SHIFT.search(words) and not NON_EVENT.search(words)
+            and not contains(words, "trong mơ"))
+
+
 def _whole(item, noun):
     # Classifiers and total quantity can precede the head. A part or a
     # nearby prop does not establish movement of the required object.
@@ -447,29 +454,37 @@ def _whole(item, noun):
 
 
 def _displacement(lift, place, actor, noun, words, rule, idea):
-    """Bind adjacent observations only. Keep the lift position for ordering."""
-    if (lift.change != "lifted" or place.change != "placed" or not place.destination
-            or place.link != "then" or lift.link not in ("initial", "then")
+    """Bind one lift to its placement. Never infer a move from a final state."""
+    if (place.link != "then" or lift.link not in ("initial", "then")
             or lift.actors != (actor,) or place.actors != lift.actors
             or not lift.after or not place.after or lift.source != place.source
-            or "khác" in lift.item.split() or "khác" in place.item.split()):
+            or not _actual(lift, words)
+            or "khác" in lift.item.split() or "khác" in place.item.split()
+            or len(place.destination.split()) < 2):
         return
-    name, _, origin = lift.item.partition(" khỏi ")
-    # A longer name can include a short name anywhere. Require the complete
-    # compound in the author source and the same origin, never mere proximity.
-    if not _whole(lift.item, noun):
-        if not (origin and contains(idea, name) and contains(name, noun)
-                and contains(rule, "khỏi " + origin) and noun != name.split()[-1]):
-            return
-    if place.item != lift.item and not _whole(place.item, noun):
-        return
+    name = lift.item.partition(" khỏi ")[0]
+    expected = rule.partition(" khỏi ")[2].partition(" rồi")[0].strip()
     start = len(normalized(lift.source.text[:lift.offset])) + 1
     end = len(normalized(place.source.text[:place.offset])) + 1
-    if not words[start:].startswith(lift.verb + " ") or not words[end:].startswith(place.verb + " "):
+    between = words[start:end].split()
+    if (not between or between[0] != lift.verb or not words[end:].startswith(place.verb + " ")
+            or sum(word in ("và", "rồi") for word in between) != 1
+            or between[-1] not in ("và", "rồi")):
         return
-    if not set(words[start:end].split()).intersection(("rồi", "và")):
+    origin = words[start:end].partition(" khỏi ")[2].rstrip(" ,").rpartition(" ")[0].rstrip(" ,")
+    if expected and (origin and not contains(origin, expected) or contains(place.destination, expected)):
         return
-    if words[end:].startswith(place.verb + " nó ") and lift.item.partition(" khỏi ")[0] != noun:
+    # Bind a compound name to the author's full phrase and explicit origin.
+    # Mere mention of the noun in a nearby description cannot identify it.
+    if not _whole(lift.item, noun):
+        _, _, qualifier = name.partition(noun)
+        if not (expected and origin and contains(idea, name) and contains(name, noun)
+                and qualifier.strip() and contains(rule, "khỏi " + origin)):
+            return
+    if place.item != lift.item and not (
+            _whole(place.item, noun) and (name == noun or place.item in (noun, name))):
+        return
+    if words[end:].startswith(place.verb + " nó ") and name != noun:
         return "UNCERTAIN"
     return "PASS"
 
@@ -494,18 +509,20 @@ def pair_events(text, scene, actor, step, unresolved=None, *, idea=""):
         # Keep literal matches, including a grip and its verb, as a single action.
         spans = [m.span() for m in re.finditer(pattern, words) if (i, m.start()) in matches]
         beats = list(collect(line, i + 1, cast, "action", None))
-        for lift, place in zip(beats, beats[1:]):
-            verdict = _displacement(lift, place, actor, noun, words, rule, idea)
-            if not verdict:
+        linked = set()
+        for lift, place in pairwise(beats):
+            if lift.change != "lifted" or place.change != "placed" or noun not in lift.item.split():
                 continue
             start = len(normalized(line[:lift.offset])) + 1
-            end = len(normalized(line[:place.offset])) + 1
-            if any(start <= offset <= end for n, offset in matches if n == i):
+            # Prefer the entire change to a literal match on the lift alone.
+            linked.add(start)
+            matches = [m for m in matches if m != (i, start)]
+            verdict = _displacement(lift, place, actor, noun, words, rule, idea)
+            if not verdict or any(b.link in ("parallel", "after", "before") for b in beats):
                 continue
-            origin = rule.partition(" khỏi ")[2].removesuffix(" rồi ").strip()
-            if origin and contains(place.destination, origin):
+            if sum(b.after == "placed" and noun in b.item.split() for b in beats) != 1:
                 continue
-            if requested and (not (actual := re.search(side, place.destination)) or actual[1] != requested[1]):
+            if requested and (not (actual := re.match(side, place.destination)) or actual[1] != requested[1]):
                 continue
             if "khỏi chỗ nắng" in rule and re.search(LIT, place.destination):
                 continue
@@ -519,7 +536,7 @@ def pair_events(text, scene, actor, step, unresolved=None, *, idea=""):
                     or beat.link in ("parallel", "after", "before") or "khác" in beat.item.split()):
                 continue
             offset = len(normalized(line[:beat.offset])) + 1
-            if any(start <= offset < end for start, end in spans):
+            if offset in linked or any(start <= offset < end for start, end in spans):
                 continue
             pending = False
             if not re.match(item, beat.item):
@@ -592,7 +609,14 @@ def motion_steps(lines):
     return lines
 
 
-def initial_movement(scene, lines, actor, noun):
+def _description(item, noun):
+    # Keep object modifiers, excluding the setting in which it is handled.
+    words = item.partition(noun)[2].split()
+    end = next((i for i, w in enumerate(words) if w in {"trong", "ngoài", "ở", "tại", "gần", "từ"}), len(words))
+    return words[:end]
+
+
+def initial_movement(scene, lines, actor, noun, trial=None):
     move = movement("dịch", noun)
     # Opening a page is not a move. Count the immediate displacement of the same
     # reading material, with an explicit direction and no intervening person or object.
@@ -608,7 +632,7 @@ def initial_movement(scene, lines, actor, noun):
                    and sum(person.split()[0] == title for person in cast if person) == 1)
     from app.application.scene_observations import collect
 
-    held = False
+    held = None
     for i, line in enumerate(lines):
         subject = actor
         text = normalized(line)
@@ -618,13 +642,22 @@ def initial_movement(scene, lines, actor, noun):
         # Carrying an object into the scene is setup. A directed carry
         # immediately after a verified grip is an attempt with that prop.
         beats = tuple(collect(line, i + 1, tuple(cast), "action", None))
-        prior, held = held, False
+        prior, held = held, None
         for beat in beats:
             same = beat.after and beat.actors == (actor,) and _whole(beat.item, noun)
-            if (prior and same and beat.verb == "mang" and beat.destination
-                    and beat.link in ("initial", "then")):
-                return i, beat.offset
-            prior = held = same and beat.change == "held"
+            if same and prior and beat.verb == "mang" and beat.link in ("initial", "then"):
+                left, right = _description(prior, noun), _description(beat.item, noun)
+                # A carry into the room alone is setup. An authored carry can
+                # express the attempt, even if a purpose follows the move.
+                description = " ".join([noun, *right])
+                authored = (trial and contains(sentences(trial)[0], beat.verb)
+                            and contains(sentences(trial)[0], description))
+                directed = beat.destination.startswith(("sang ", "về ", "tới ", "ra "))
+                same_prop = not left or not right or left == right
+                if (len(beat.destination.split()) > 1 and _actual(beat, text.partition(" để ")[0])
+                        and ((authored and right) or (same_prop and (authored or directed)))):
+                    return i, beat.offset
+            prior = held = beat.item if same and beat.change == "held" and _actual(beat, text) else None
         found = pair_events(line, scene, subject, (move, "dịch", noun, ""))
         if found:
             return i, found[0][1]
@@ -693,15 +726,18 @@ def first_obstacle(setup, trial, noun, moved):
     for index, offset in candidates:
         line = normalized(lines[index])
         if (index, offset) > moved:
-            if contains(line, before) or contains(line, after):
+            effect = line[offset:]
+            if (contains(effect, after) or contains(effect, noun)
+                    or (len(candidates) == 1 and contains(line[:offset], before)
+                        and not effect.startswith(relation[0]))):
                 return index, offset
-            break
+            continue
         subject = line[:offset]
         if (contains(line, noun) or contains(line, before)
                 or contains(line[offset:], after)
                 or (after and subject.split()[-1:] == after.split()[-1:])):
-            break
-    return candidates[0]
+            return index, offset
+    return None
 
 
 def attempted_movement(idea, rule):
@@ -1048,6 +1084,8 @@ def dependency_problem(scenes, requirements, target=None, transitions=None, *, i
                     unresolved = []
                     a = pair_events(scene.action, scene, actor, steps[0], unresolved, idea=idea)
                     b = pair_events(scene.action, scene, actor, steps[1])
+                    if unresolved and (a or len(unresolved) > 1):
+                        return finding("Kiểm tra thao tác lặp trước điểm dừng.", number, unresolved[0][0])
                     if not a and b and len(unresolved) == 1:
                         line, offset, verb = unresolved[0]
                         message = finding(f"Chưa rõ vật. Chỉ thay đại từ bằng tên vật được {actor} "
@@ -1147,10 +1185,12 @@ def dependency_problem(scenes, requirements, target=None, transitions=None, *, i
                 actor, noun = stop.groups()
                 before = motion_steps(lines)[:-1]
                 setup = " ".join(before)
-                moved = initial_movement(scene, before, actor, noun)
+                trials = (attempted_movement(s, stop) for s in requirements[str(number)])
+                trial = next(filter(None, trials), None)
+                moved = initial_movement(scene, before, actor, noun, trial)
                 if moved is None:
                     return finding(f"Thiếu chuyển động của {noun} trước khi dừng.")
-                if trial := next((t for s in requirements[str(number)] if (t := attempted_movement(s, stop))), None):
+                if trial:
                     blocked = first_obstacle(setup, trial, noun, moved)
                     if not blocked:
                         return finding("Thể hiện lần thử trước khi cho thấy trở ngại làm nhân vật dừng.")

@@ -3,7 +3,10 @@ import json
 
 import pytest
 from test_object_reference import END, RULES, START, Reviewer, verdict
-from test_scene_review_anchors import proposal, project_client  # noqa: F401
+from test_scene_review_anchors import (
+    project_client,  # noqa: F401
+    proposal,  # noqa: F401
+)
 from test_staging_scene_evidence import scene, source
 from test_targeted_outline_repair import send
 
@@ -58,6 +61,13 @@ def test_linked_action_is_one_displacement(text):
     "An nhấc giỏ rồi chưa đặt nó sang trái.", "An nhấc giỏ rồi đặt giỏ khác sang trái.",
     "An nhấc giỏ rồi đặt nó sang trái?", "An nhấc giỏ rồi đặt nó xuống.",
     LIFT + " " + LIFT, END.strip() + " " + LIFT,
+    "An nhấc giỏ tre rồi đặt giỏ đỏ sang trái.",
+    "An nhấc giỏ rồi đặt giỏ sang trái và đặt giỏ sang phải.",
+    "An nhấc giỏ rồi đặt giỏ sang trái sau khi kéo ghế.",
+    "An nhấc giỏ và đèn rồi đặt nó sang trái.",
+    "An nhấc giỏ rồi đặt giỏ sang trái, trong giấc mơ.",
+    "An nhấc giỏ rồi đặt giỏ sang trái, không thành.",
+    "An nhấc cả giỏ tre rồi đặt nó sang trái. " + LIFT,
 ])
 def test_no_review_override_for_contradictions(bad):
     issue, pending = verdict(bad + END)
@@ -82,7 +92,7 @@ class MotionReviewer(Reviewer):
         return StructuredResult(request.response_model(**{**fields, **self.change}), "ok")
 
 
-def test_uncertain_identity_uses_existing_review_and_rechecks(proposal):
+def test_uncertain_identity_uses_existing_review_and_rechecks(proposal):  # noqa: F811
     model = MotionReviewer()
     ready = send(proposal, model, *RULES)
     assert model.calls == ["scene_generation", "outline_cut_review"]
@@ -90,10 +100,30 @@ def test_uncertain_identity_uses_existing_review_and_rechecks(proposal):
     assert not outline_cut_problem(ready.source_outline.source.context, ready.scenes)
 
 
-@pytest.mark.parametrize("change", [dict(scene=1), dict(evidence=START), dict(actor="Hà"),
-                                    dict(whole_object=False), dict(object_name="rổ")])
-def test_bad_binding_cannot_approve(proposal, change):
+@pytest.mark.parametrize("change", [{"scene": 1}, {"evidence": START}, {"actor": "Hà"},
+                                    {"whole_object": False}, {"object_name": "rổ"}])
+def test_bad_binding_cannot_approve(proposal, change):  # noqa: F811
     model = MotionReviewer(**change)
     send(proposal, model, *RULES)
     assert model.calls[:3] == ["scene_generation", "outline_cut_review", "scene_generation"]
     assert model.sent[-1]["repair_targets"][0]["violations"][0]["evidence"] == AMBIGUOUS
+
+
+@pytest.mark.parametrize("text,ok", [
+    ("An nhấc giỏ khỏi kệ rồi đặt giỏ lên bàn.", True),
+    ("An nhấc giỏ khỏi kệ rồi đặt giỏ lên kệ.", False),
+    ("An nhấc giỏ khỏi bàn rồi đặt giỏ xuống sàn.", False),
+    ("An nhấc giỏ lên khỏi kệ rồi đặt giỏ lên kệ.", False),
+    ("An nhấc giỏ rồi đặt giỏ xuống.", False),
+])
+def test_origin_and_final_destination(text, ok):
+    ctx = source("Dọn nhà.", "Cảnh hai, An dời giỏ khỏi kệ rồi kéo ghế về phía phải.")
+    rows = [scene(START, "An"), scene(text + END, "An")]
+    assert (outline_cut_problem(ctx, rows) is None) is ok
+
+
+def test_no_second_check_can_waive_a_contradiction(proposal):  # noqa: F811
+    model = MotionReviewer()
+    model.candidates[0][1] = AMBIGUOUS + END.replace("phải", "trái")
+    send(proposal, model, *RULES)
+    assert model.calls[:2] == ["scene_generation", "scene_generation"]
