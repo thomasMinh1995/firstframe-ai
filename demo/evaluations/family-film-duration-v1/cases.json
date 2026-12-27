@@ -27,7 +27,7 @@
     ]
   },
   {
-    "id": "chiec-khoa-keo-extended", "brief_version": "duration-v1", "split": "development", "origin": "chiec-khoa-keo", "approval": "pending", "goal": "Ba giúp Mai chuẩn bị ra ở riêng.", "language": "vi", "title": "Chiếc khóa kéo",
+    "id": "chiec-khoa-keo-extended", "brief_version": "duration-v1-r2", "split": "development", "origin": "chiec-khoa-keo", "approval": "ready", "goal": "Ba giúp Mai chuẩn bị ra ở riêng.", "language": "vi", "title": "Chiếc khóa kéo",
     "idea": "Phim ngắn đời thường Việt Nam khoảng 5–7 phút, tên Chiếc khóa kéo. Mai, 26 tuổi, dọn ra ở riêng vào sáng hôm sau. Tối nay, Mai thu xếp chiếc va-li ở lối vào nhà. Mai để hộp cơm rỗng ra ngoài va-li. Cô kéo hai lần, khóa mắc vào mép vải rồi tay cô dừng lại. Cha của Mai là ông Phúc nhìn thấy. Ông ngồi xuống, gỡ mép vải và chà một mẩu nến lên răng khóa. Mai tự xếp lại áo để cho hộp cơm vào va-li. Hai cha con kéo thử, khóa trượt qua chỗ mắc. Sau khi khóa chạy được, cha hỏi Mai: “Mấy giờ con đi?”. Cắt ngay sau câu hỏi. Mai chưa trả lời, va-li vẫn ở phía trong ngưỡng cửa. Điều tôi muốn người xem nhận ra là cha giúp con chuẩn bị đi bằng một việc nhỏ.",
     "constraints": [
       "Hai nhân vật xuất hiện là Mai đã trưởng thành và cha là ông Phúc. Mai gọi cha là “ba”, ông xưng “ba” và gọi Mai là “con”.",
@@ -82,7 +82,7 @@
     ]
   },
   {
-    "id": "chiec-cuc-ao-extended", "brief_version": "duration-v1", "split": "development", "origin": "chiec-cuc-ao", "approval": "pending", "goal": "Mẹ chuẩn bị cho Huy đi xa qua việc khâu cúc.", "language": "vi", "title": "Chiếc cúc áo",
+    "id": "chiec-cuc-ao-extended", "brief_version": "duration-v1-r2", "split": "development", "origin": "chiec-cuc-ao", "approval": "ready", "goal": "Mẹ chuẩn bị cho Huy đi xa qua việc khâu cúc.", "language": "vi", "title": "Chiếc cúc áo",
     "idea": "Phim ngắn đời thường Việt Nam khoảng 5–7 phút, tên Chiếc cúc áo. Huy, 29 tuổi, sáng mai đi làm xa. Tối nay, Huy xếp áo sơ mi lên bàn ăn nhà mẹ. Cậu vuốt vạt áo, thấy một chiếc cúc sắp rơi, giữ cúc một lúc rồi thả tay. Mẹ Huy là bà Lan ngồi xuống cạnh bàn và lấy chỉ. Huy chọn màu chỉ khác. Mẹ xỏ chỉ theo màu Huy chọn rồi khâu cúc lại. Huy cuốn chỉ thừa vào bìa. Bà đặt chiếc áo đã sửa lên bàn. Sau đó, bà hỏi: “Con có mang áo này theo không?”. Cắt ngay sau câu hỏi. Huy chưa trả lời và chiếc áo vẫn trên bàn. Điều tôi muốn khán giả nhận ra là mẹ giúp con chuẩn bị ngày đi bằng một việc nhỏ.",
     "constraints": [
       "Hai nhân vật xuất hiện là Huy đã trưởng thành và mẹ là bà Lan. Huy gọi bà là mẹ. Bà Lan xưng mẹ, gọi Huy là con.",

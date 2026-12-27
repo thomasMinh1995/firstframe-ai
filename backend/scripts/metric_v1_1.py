@@ -10,7 +10,7 @@ from scripts import metric_v1 as v1
 # Canonical JSON hashes of the public and QA-only source tables, respectively.
 AUDITS = {"9bdf146fefff3c165e31ad16138d2756de86e94310cd028ab652aa8fcd67e4ce",
           "7c44c3621d617e288999865d26e76684353f3db365aada6e30ce2ef0c73623fd"}
-DURATION_AUDIT = "07fec38e7dee025a325bd1a2d795293dee00e06b50941b2c117fba10150d359a"
+DURATION_AUDIT = "66aabdc556697b9bf3a75422e5767a64a16d4b2c663db9b95ca00824602906cd"
 
 
 def digest(value):
@@ -45,7 +45,7 @@ def blank_review(root, capture, case, sheet, audit):
     source = audit["cases"].get(case["id"], {})
     version = capture.get("dataset_version")
     verified = version == "v1" and digest(audit) in AUDITS
-    if version == "family-duration-v1":
+    if version == "family-duration-v1-r2":
         duration_brief(case, audit)
         verified = (capture.get("case_id") == case["id"]
                     and capture.get("brief_version") == case["brief_version"])

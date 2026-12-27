@@ -4,10 +4,10 @@ Theo [#353](https://github.com/thomasMinh1995/firstframe-ai/issues/353) và [#40
 
 ## 11 · Chuẩn bị dữ liệu sau #357
 
-[PR 1](pr-1-body.md) · Refs #409 · `docs/prepare-longer-family-film-briefs` → `dev` từ `c5a11a283e50d1e4667d93c2b5ad7ede7c545e4c`. Dự toán 320–485 dòng gồm dữ liệu và kiểm thử ngoại tuyến.
+[PR 1](pr-1-body.md) · Refs #409 · `docs/prepare-longer-family-film-briefs` → `dev` từ `21aadc298c0e38a03fb3e9905337a6b4729d2d8c`. Dự toán 320–485 dòng gồm dữ liệu và kiểm thử ngoại tuyến.
 
 1. Giữ nguyên dữ liệu gốc. Tạo [bốn brief phát triển](../../../demo/evaluations/family-film-duration-v1/README.md), hai cặp đối chứng cùng chuyện và quyền mở rộng riêng. Không đọc bộ #367.
-2. Kiểm ID, checksum, trường đưa vào ứng dụng, mục tiêu 300–420 giây, cảnh, mốc, trạng thái nối và phần tự do. Giữ hai câu kết. Đưa từng thay đổi tình tiết cho tác giả duyệt, không sinh từ bản chưa duyệt.
+2. Kiểm ID, checksum, trường đưa vào ứng dụng, mục tiêu 300–420 giây, cảnh, mốc, trạng thái nối và phần tự do. Giữ hai câu kết. Tác giả đã duyệt riêng hộp cơm và chọn màu chỉ ngày 27/12/2026. Kiểm chỉ hai bản mở rộng đổi trạng thái và phiên bản, từ chối thay đổi ngoài bản duyệt.
 3. Chỉ cho phép phiếu mới dùng đúng nguồn đã khóa của đợt này. Kiểm đỏ khi bộ chấm từ chối nguồn mới, xanh khi nhận đúng và từ chối đổi nguồn. Dữ liệu mới không can thiệp cách tính điểm, prompt hay mặc định. Không gọi model cho PR 1.
 
 ## 14–15 · So sánh và kết luận

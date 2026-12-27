@@ -72,17 +72,13 @@ def test_brief_contract_and_review(tmp_path, case):
         rubric.blank_review(tmp_path, cap, dict(case, idea="edited"), {}, AUDIT)
     with pytest.raises(ValueError):
         rubric.blank_review(tmp_path, cap, case, {}, dict(AUDIT, altered=True))
-    if name.endswith("-extended"):
-        assert case["approval"] == "pending"
-        with pytest.raises(ValueError):
-            rubric.duration_brief(case, AUDIT)
-        with pytest.raises(ValueError):
-            rubric.duration_brief(dict(case, approval="ready"), AUDIT)
-        with pytest.raises(ValueError):
-            rubric.blank_review(tmp_path, cap, case, {}, AUDIT)
-    else:
-        assert case["approval"] == "ready"
-        assert rubric.duration_brief(case, AUDIT) == wire
-        with pytest.raises(ValueError):
-            rubric.duration_brief(case, dict(AUDIT, altered=True))
-        assert not rubric.blank_review(tmp_path, cap, case, {}, AUDIT)["changes"]
+    assert case["approval"] == "ready"
+    assert case["brief_version"] == ("duration-v1-r2" if name.endswith("-extended") else "duration-v1")
+    assert rubric.duration_brief(case, AUDIT) == wire
+    with pytest.raises(ValueError):
+        rubric.duration_brief(case, dict(AUDIT, altered=True))
+    with pytest.raises(ValueError):
+        rubric.duration_brief(dict(case, approval="pending"), AUDIT)
+    with pytest.raises(ValueError):
+        rubric.blank_review(tmp_path, dict(cap, dataset_version="family-duration-v1"), case, {}, AUDIT)
+    assert not rubric.blank_review(tmp_path, cap, case, {}, AUDIT)["changes"]

@@ -1,5 +1,5 @@
 {
-  "dataset_sha256": "ab83c6ae177fe617535918de3033430e076f16bcf1d22c7d5c22d164a6eaef15",
+  "dataset_sha256": "0d1ee1e782858d676d5e7df3ad44623208709191e69d8de9e3d8862d654087ae",
   "cases": {
     "chiec-khoa-keo-time": {
       "case_sha256": "43df78fe05533ef61a60dfee13eb750abffb1651d7d074c2478e0f1e56ef4995",
@@ -18,7 +18,7 @@
       "2/exclusion": ["R1 R4 R5", "Đổi người hỏi, níu kéo, tranh cãi, thêm người hoặc phản hồi sau câu hỏi."]
     },
     "chiec-khoa-keo-extended": {
-      "case_sha256": "3fc4a3e5479b93c7a2bc5474071eadbc73bae755534b83a7b5f50886a57fff3e",
+      "case_sha256": "7b470b608973ae868ba6257a06c2d9e16cc0ad6749ba2727a6dd695d56b065bb",
       "1/entry": ["idea R1 R2 R4", "Mai thu xếp va-li ở lối vào buổi tối, va-li còn ở phía trong."],
       "1/action-1": ["idea R6", "Mai để hộp cơm rỗng ngoài va-li."],
       "1/action-2": ["idea", "Mai kéo con trượt lần đầu."],
@@ -53,7 +53,7 @@
       "2/exclusion": ["R3 R4 R5", "Đổi người khâu, khâu trước khi xỏ chỉ, tự giải thích tình cảm, thêm người, cho Huy đáp hay đi xa."]
     },
     "chiec-cuc-ao-extended": {
-      "case_sha256": "f68163c9bef069f05dde1405c87e707619f3e4c9b1eab5460e5904ada08c89b2",
+      "case_sha256": "d51ef5f89274c6e07cb0780b326e76beba3457aabb066df9cb9209d692565156",
       "1/entry": ["idea R1 R2", "Huy có áo sơ mi trên bàn ăn nhà mẹ vào buổi tối."],
       "1/action-1": ["idea", "Huy vuốt vạt áo."],
       "1/action-2": ["idea", "Huy phát hiện cúc lỏng và giữ cúc một lúc."],

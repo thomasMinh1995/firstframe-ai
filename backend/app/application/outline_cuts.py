@@ -3,14 +3,14 @@
 import re
 import unicodedata
 
-from app.application.author_sequence import prose_requirements, unquoted
+from app.application.author_sequence import NON_EVENT, prose_requirements, unquoted
 from app.application.film_duration import film_duration
 from app.application.generated_language import bilingual_ai_enabled
 from app.application.opening_activity import opening_activity, opening_problem
 from app.application.prop_location import displaced_pair, persistent_locations
 from app.application.review_opposition import contains, normalized
 from app.application.scene_evidence import (
-    handled_item, motion_steps,
+    SURFACE, handled_item, motion_steps,
     HAND_USE, STOP, attempted_movement, author_observation, dependency_problem, opening_request, pull_count,
     ADJACENT, placement_issue, pushes_instead, repeated_entry, repeated_lift, shared_pull, solo_to_joint, zipper_pull_problem,
 )
@@ -479,6 +479,29 @@ def _held_placement(action, beat, scene, solo, number):
         rf"(?:(?:{actor}|{re.escape(cue[1])}) )?", action[:place.offset]))
 
 
+def _last_clause(action, beat, scene):
+    if not beat or not action.endswith(beat) or not getattr(scene, "characters", ""):
+        return False
+    prefix = action[:-len(beat)]
+    if CONTACT.fullmatch(beat):
+        prefix = re.sub(rf"\b(?:{SURFACE})?(?:{OBJECT_CLASSIFIER.pattern})?$", "", prefix)
+        prefix = re.sub(r"\b(?:lúc này|hạ|đặt|đưa|đẩy|kéo) $", "", prefix)
+    join = re.search(r"(?:, |,? (?:rồi|và|sau đó|(?:(?:cho )?(?:đến|tới)|đúng|ngay) (?:khi|lúc)) )$", prefix)
+    if not join:
+        return False
+    lead = prefix[:join.start()]
+    if (NON_EVENT.search(lead) or re.search(r"\b(?:sắp|tính|rằng|nhắn|khi|mơ|thuật lại|bị cấm|kịch bản)\b|[:?!]", lead)
+            or contains(lead, beat) or repeats_cut(lead, beat) or repeats_placement(lead, beat, scene)):
+        return False
+    names = [normalized(name) for name in cast_names([scene], joined=True)]
+    actor = next((name for name in names if lead.startswith(name + " ")), None)
+    if not actor or any(contains(lead, n) for n in names if n != actor):
+        return False
+    if re.search(r"\bcầm\b", lead) and PLACEMENT.search(beat):
+        return False  # Only _held_placement may link a grip to an adjacent placement.
+    return not any(beat.startswith(n + " ") for n in names if n != actor)
+
+
 def action_cut_problems(scenes, cuts, target, *, locks=None):
     if not cuts:
         return []
@@ -511,7 +534,7 @@ def action_cut_problems(scenes, cuts, target, *, locks=None):
                 return bool(other and event[0] != other[0] and event[1:] == other[1:])
 
             matched = actions and len(actions) - 1 not in questions and (
-                actions[-1] == beat or (equivalent(actions[-1]) and (
+                actions[-1] == beat or _last_clause(actions[-1], beat, scene) or (equivalent(actions[-1]) and (
                     not event or event[1] in map(normalized, cast_names([scenes[index - 1]])))))
             if not matched or any(equivalent(action) or repeats_cut(action, stop)
                                   or repeats_placement(action, stop, scenes[index - 1])
