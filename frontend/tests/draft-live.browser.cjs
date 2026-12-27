@@ -6,8 +6,8 @@ async function fixture(path,body){
  const res=await fetch(api+'/_fixture/'+path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{});
  const result=await res.json();assert.ok(result.fixture);return result;
 }
-async function check(browser,width,old=false,leave=false,follow=false,pauseCase=null){
- const {project}=await fixture('new',{mode:'draft',fault:pauseCase?'pending_turn':'',sample:follow?'lychees':undefined,scenes:2,existing:false});
+async function check(browser,width,old=false,leave=false,follow=false,pauseCase=null,rejected=null){
+ const {project}=await fixture('new',{mode:'draft',fault:rejected?'outline_rejected':pauseCase?'pending_turn':'',sample:follow?'lychees':undefined,scenes:2,existing:false});
  const release=gate=>fixture(project.id+'/release',gate?{gate}:{all:true});
  const page=await browser.newPage({viewport:{width,height:width===320?720:900},reducedMotion:'reduce'});
  const errors=[];
@@ -145,7 +145,37 @@ async function check(browser,width,old=false,leave=false,follow=false,pauseCase=
     const box=el.getBoundingClientRect();
     return box.top<innerHeight&&box.bottom>document.querySelector('.draft-workflow-current').getBoundingClientRect().bottom;
    }),'Space resumes at plan review');
-   await release('critic');await release('outline');
+   await release('critic');
+   if(rejected){
+    await panel.locator('[data-workflow-id=outline][aria-current=step]').waitFor();
+    await settle();await focused();await inView();
+    if(rejected==='paused'){
+     await key('PageUp');await settle();
+     assert.equal(await control.isChecked(),false);
+    }
+    const plan=panel.locator('[data-read-target=plan]');
+    if(rejected==='reading')await tab(plan);
+    await release('outline');
+    await panel.getByText(/Cảnh 2 cần kiểm lại.*danh sách nhân vật/).first().waitFor();
+    await control.waitFor({state:'detached'});await settle();await fits();
+    const expected=rejected==='reading'?plan:toggle;
+    assert.ok(await expected.evaluate(el=>{
+     const rect=el.getBoundingClientRect();
+     return el===document.activeElement&&el.matches(':focus-visible')&&getComputedStyle(el).outlineStyle!=='none'
+      &&rect.top>=0&&rect.bottom<=innerHeight;
+    }),'outline rejection must retain focus on the reader or return it to the visible card toggle');
+    await tab(plan);await key('Enter');
+    await tab(panel.getByRole('button',{name:'Quay lại card'}));await key('Enter');
+    await page.waitForFunction(()=>document.activeElement.dataset.readTarget==='plan');
+    const saved=await fixture(project.id);
+    assert.equal(await page.evaluate(()=>window.audit.posts),1);
+    assert.equal(saved.calls.filter(c=>c.kind==='outline').length,2);
+    assert.ok(!saved.calls.some(c=>c.kind==='writer'));
+    assert.equal(saved.project.idea,project.idea);assert.deepEqual(saved.project.screenplay,project.screenplay);
+    assert.deepEqual(errors,[]);
+    console.log('PASS outline rejection',width,rejected);return;
+   }
+   await release('outline');
    await visible();await frames();await fits();await focused();
    const first=await current.getAttribute('data-workflow-id');
    const scrollBefore=await page.evaluate(()=>window.scrollY);
@@ -245,6 +275,9 @@ async function check(browser,width,old=false,leave=false,follow=false,pauseCase=
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--disable-background-networking']});
  try{
+  for(const w of [320,390,1280])await check(browser,w,false,false,true,null,'following');
+  await check(browser,320,false,false,true,null,'paused');
+  await check(browser,390,false,false,true,null,'reading');
   for(const w of [320,390,1280])await check(browser,w,false,false,true,'paused');
   await check(browser,1280,false,false,true,'moved');
   await check(browser,320,false,false,true,'following');

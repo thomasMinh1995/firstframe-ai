@@ -802,9 +802,20 @@ def extra_container(rule, lines):
         if re.search(r"\b(?:không|chưa|đừng|tránh) $", rule[:stock.start()]):
             continue
         total, unit = stock.groups()
+        first_empty = False
         for i, line in enumerate(lines):
             action = normalized(line)
             visible = QUOTED.sub("; ", action)
+            if amount(total) == 2:
+                # One filled source plus two explicitly numbered empty destinations.
+                pour = re.search(r"\b(?:san|rót|chia|đổ|múc|chuyển)\b", visible)
+                ordinal = re.search(rf"\b(?:vào|sang) {unit} trống thứ (nhất|hai)\b", visible)
+                actual = (pour and ordinal and pour.end() < ordinal.start() and "?" not in visible
+                          and not NON_EVENT.search(visible[:ordinal.start()]))
+                if first_empty and actual and ordinal[1] == "hai" and contains(visible, "tiếp"):
+                    return i, f"Chỉ có {total} {unit}. Hãy tính cả {unit} nguồn và giữ đúng số vật có sẵn."
+                first_empty = (actual and ordinal[1] == "nhất"
+                               and contains(visible[pour.end():ordinal.start()], f"từ {unit}"))
             for new in UNAVAILABLE.finditer(visible):
                 prefix = visible[:new.start()].rsplit(";", 1)[-1]
                 if (new[2] == unit and amount(new[1]) == amount(total)

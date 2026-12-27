@@ -112,6 +112,13 @@ class Provider:
             if gate == "critic" and c.fault.startswith("critic_"):
                 error = MalformedProviderResponseError if c.fault == "critic_json" else ProviderTimeoutError
                 raise error("fake critic failure")
+            if gate == "outline" and c.fault == "outline_rejected":
+                from app.application.ai_provider import StructuredResult
+
+                return StructuredResult(request.response_model(closing_speaker="Mẹ", scenes=[
+                    dict(title="Đường về", characters="Huy", action="Huy dắt xe về nhà."),
+                    dict(title="Bếp", characters="Huy", action="Huy đặt túi lên bàn. Mẹ kéo ghế."),
+                ]), model="scenes")
             if gate == "scene:1" and c.fault == "scene_unknown":
                 raise ProviderTimeoutError("fake unknown second scene outcome")
         result = self.delegate.request_structured(request)
@@ -202,6 +209,8 @@ async def new_case(request: Request):
         update.update(title="Vải đầu mùa", constraints=[], idea=(
             "Mẹ nhắc muốn ăn vải đầu mùa. Huy đạp xe đi mua. Hai túi vải kéo lệch ghi đông nên cậu dắt xe về. "
             "Huy đặt túi lên bàn, vết hằn của quai túi vẫn còn trên tay. Mẹ kéo ghế bên cạnh mình."))
+        if c.fault == "outline_rejected":
+            update["constraints"] = ["Đúng hai cảnh.", "Câu cuối do mẹ nói “Ngồi xuống ăn với mẹ đi.” Cắt ngay sau câu này."]
         if c.fault == "pending_turn":
             update["idea"] = (
                 "Mẹ muốn ăn vải đầu mùa. Trên đường về, Huy đạp xe, hai túi vải treo hai bên tay lái. "

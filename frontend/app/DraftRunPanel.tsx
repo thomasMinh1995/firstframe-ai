@@ -144,7 +144,7 @@ export function DraftRunPanel(props:Props){
    {active&&<RunCandidate key={active} {...props} id={active} onStatus={onStatus} registerFlush={register}/>}
  </section>;
 }
-type AnchorProps={id?:string;live?:boolean;following?:boolean;pendingTurn?:boolean};
+type AnchorProps={id?:string;live?:boolean;following?:boolean;pendingTurn?:boolean;outlineRejected?:boolean};
 // Progress cards above the reader can change height in the same commit.
 class ReaderAnchor extends Component<AnchorProps> {
  private pausedRow:HTMLElement|null=null;
@@ -174,7 +174,8 @@ class ReaderAnchor extends Component<AnchorProps> {
   return row;
  }
  getSnapshotBeforeUpdate(){
-  const follow=this.props.pendingTurn?document.querySelector('#draft-run .draft-workflow-follow input:focus'):null;
+  const restoreFocus=this.props.pendingTurn||this.props.outlineRejected;
+  const follow=restoreFocus?document.querySelector('#draft-run .draft-workflow-follow input:focus'):null;
   const element=this.props.following?null:this.props.id?document.getElementById(this.props.id):this.visibleRow()??this.visiblePlanCard();
   const rect=element?.getBoundingClientRect();
   const anchor=element&&rect&&rect.top<innerHeight&&rect.bottom>0?{element,top:rect.top}:null;
@@ -191,6 +192,11 @@ class ReaderAnchor extends Component<AnchorProps> {
     toggle.focus({preventScroll:true});
     if(!anchor?.element.isConnected)revealSceneInViewport(toggle);
    }
+  }
+  // The rejection message above the cards can push a focused read button below the fold.
+  if(this.props.outlineRejected&&!previous.outlineRejected){
+   const reading=document.querySelector<HTMLElement>('#draft-run .draft-workflow-card [data-read-target]:focus-visible');
+   if(reading)revealSceneInViewport(reading);
   }
   if(this.pausedRow&&!anchor)this.pausedRow=null;
   if(!anchor?.element.isConnected||!anchor.element.getClientRects().length)return;
@@ -494,7 +500,8 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
    {state.error&&<div role="alert"><p>{problemText(state.error,language)}</p><button type="button" onClick={()=>void queue.flush(true).catch(e=>setError(problemOf(e)))}>{candidateText("Thử lưu lại bản nháp")}</button><button type="button" disabled={state.saving} onClick={()=>{if(window.confirm(candidateText("Mở lại sẽ bỏ phần candidate chưa xác nhận lưu. Hãy tải bản sao trước nếu cần giữ.")))void queue.reopen().then(()=>setError(null)).catch(e=>setError(problemOf(e)))}}>{candidateText("Mở lại bản nháp đã lưu")}</button><button type="button" onClick={()=>{const blob=new Blob([JSON.stringify(state.local,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`draft-${id}.json`;a.click();URL.revokeObjectURL(url)}}>{candidateText("Tải bản sao bản nháp")}</button></div>}
    {!cards&&intentActions}
    {cards&&!selectedTarget&&!editing&&<ReaderAnchor key={follow.enabled?'following':live?'live':'paused'}
-     live={live} following={follow.enabled} pendingTurn={run.continue_block_reason==='pending_turn'}/>}
+     live={live} following={follow.enabled} pendingTurn={run.continue_block_reason==='pending_turn'}
+     outlineRejected={run.error_code==='outline_rejected'||run.continue_block_reason==='outline_rejected'}/>}
    {cards&&selectedTarget&&!follow.enabled&&!editing&&<ReaderAnchor key={selectedTarget} id={`run-${id}-${selectedTarget}`}/>}
    <div className={cards?'draft-candidate-reader':undefined} role={cards?'region':undefined} aria-label={cards?candidateText("Đọc và sửa bản nháp"):undefined} hidden={cards&&!selectedTarget}>
    {cards&&selectedTarget&&<header className="draft-candidate-reader-header" aria-busy={adopting}>

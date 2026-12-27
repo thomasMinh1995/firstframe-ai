@@ -60,3 +60,34 @@ def test_named_grip_and_jam_on_both_attempts(second, ok):
     row = scene(action, "Lan")
     align_generated_hand_stop(row, [LOCK.split("khi ")[1][:-1]], [IDEA], retry=True)
     assert (row.action.count("dừng tay") == 1) == ok
+
+
+@pytest.mark.parametrize("lead,mode", [("An", "performed"), ("An định", "intention"), ("An không", "negative")])
+def test_compound_move_keeps_its_actor_and_mode(lead, mode):
+    from app.application.scene_observations import collect
+
+    text = lead + " dịch chuyển bình nước về phía mẹ."
+    move, = collect(text, 1, ("an", "mẹ"), "action", None)
+    assert move.actors == ("an",) and move.mode == mode and move.item == "bình nước"
+    assert text[move.offset:].startswith("dịch chuyển")
+
+
+@pytest.mark.parametrize("second,bad", [
+    ("An rót tiếp vào bình trống thứ hai.", True),
+    ("An định rót tiếp vào bình trống thứ hai.", False),
+    ("An rót tiếp vào bình trống thứ nhất.", False),
+    ("An kể “An rót tiếp vào bình trống thứ hai.”", False),
+    ("An rót tiếp vào bình thứ hai.", False),
+])
+def test_a_source_and_two_distinct_empty_destinations(second, bad):
+    from app.application.scene_evidence import extra_container
+
+    lines = ["An rót nước từ bình lớn vào bình trống thứ nhất.", second]
+    assert bool(extra_container("dùng hai bình có sẵn.", lines)) == bad
+
+
+def test_placement_without_required_destination_is_not_a_missing_action():
+    steps = []
+    text = "An dịch chuyển bình nước về phía mẹ và đặt bình nước xuống bàn."
+    assert outline_cut_problem(RULE, [single(text)], decisions=steps)
+    assert steps[-1].reason == "recipient" and "đặt bình nước" in steps[-1].evidence

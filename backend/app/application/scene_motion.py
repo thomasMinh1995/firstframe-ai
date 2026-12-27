@@ -118,6 +118,9 @@ def _approach(scene, sources, stop, release, events, *, blocks=(), approved=None
                        or blocks[-1].text[end.source.end:].strip() or missing_placement(scene, stop, sources)):
             return _decision("FAIL", "closing_cue", stop, end or move, f"Dừng đúng lúc {stop}.")
         return _decision("PASS", "placed", stop, placed)
+    if placed:
+        return _decision("FAIL", "recipient", stop, placed,
+                         f"Đã có thao tác đặt. Ghi rõ đích đặt {item} trước {recipient} rồi mới buông tay.")
     return _decision("FAIL", "missing_action", stop, move,
                      f"Sau khi đưa {item}, cần một hành động {who} đặt {item} trước {recipient} "
                      f"rồi mới tới mốc ‘{stop}’.")

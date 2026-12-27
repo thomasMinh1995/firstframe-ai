@@ -1,5 +1,6 @@
 import json
 import re
+import unicodedata
 from dataclasses import replace
 from pathlib import Path
 from typing import Literal
@@ -11,7 +12,10 @@ from pydantic.json_schema import SkipJsonSchema
 from app.api.schemas.projects import SceneProposal
 from app.application import intent_outline, outline_repair, writing_profile
 from app.api.schemas.scenes import Scene, SuggestedScene, SceneSuggestionResult, SingleSceneSuggestionResult
-from app.application.ai_provider import MalformedProviderResponseError, StructuredProvider, StructuredRequest, TruncatedOutline
+from app.application.ai_provider import (
+    MalformedProviderResponseError, StructuredProvider, StructuredRequest, TruncatedOutline,
+)
+from app.application.author_sequence import unquoted
 from app.application.film_duration import film_duration
 from app.application.scene_assembly import adjacent_problem, source_digest, verify
 from app.application.scene_timing import allocate
@@ -292,6 +296,28 @@ def _record_repair(before, candidates, attempt, problem):
                   status="blocked" if problem else "completed")
 
 
+def _closing_cast(characters, context):
+    """Use one representation for a declared pair throughout outline checks and replay."""
+    names = re.split(r"\s+(?:và|and|&)\s+", unicodedata.normalize("NFC", characters.strip()), flags=re.I)
+    if len(names) != 2 or not all(re.fullmatch(r"[^\W\d_]+(?: [^\W\d_]+){0,2}", name) for name in names):
+        return characters
+    first, second = map(normalized, names)
+    if first == second:
+        return characters
+    # A quoted line, extra cast limit or mere co-occurrence is not an exclusive cast declaration.
+    texts = [normalized(unquoted(text)) for text in author_texts(context)]
+    if sum(len(re.findall(r"\bchỉ có\b", text)) for text in texts) != 1:
+        return characters
+    pairs = {f"{first} và {second}", f"{second} và {first}"}
+    for rule in context.constraints:
+        for sentence in re.split(r"[.!?;\n]", unquoted(rule)):
+            limit = re.fullmatch(r"(?:(?:phim ngắn \d+ giây, )?đúng (?:hai|2) cảnh, )?chỉ có (.+)",
+                                 normalized(sentence))
+            if limit and limit[1] in pairs:
+                return ", ".join(names)
+    return characters
+
+
 def _complete_cue(action, speaker, quote, cast=(), texts=(), *, english=False):
     """A missing line may follow a gesture by its speaker, never another person's cue."""
     action = action.rstrip()
@@ -512,6 +538,9 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 scene = Scene(id=slots[attempt][len(scenes)] if slots else str(uuid4()), **data)
             scenes[scene.id], transitions[scene.id] = scene, item.transition
         candidates = list(scenes.values())
+        if quote and draft_config is not None and proposal.mode == "list":
+            final = candidates[-1]
+            final.characters = _closing_cast(final.characters, source.source.context)
         before = fingerprints(value=candidates) if workflow_enabled() else None
         raw, position = candidates, None
         if proposal.mode == "develop":
