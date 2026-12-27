@@ -337,7 +337,7 @@ class _DirectCutScene(SuggestedScene):
 
 
 def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max_scenes: int = 60,
-                   draft_config=None, review_uncertain=False) -> SceneProposal:
+                   draft_config=None, review_uncertain=False, reviewer: StructuredProvider | None = None) -> SceneProposal:
     source = proposal.source_outline
     language = resolve_response_language(source.source.context.idea, proposal.target_language or source.source.response_language)
     trial = bilingual_ai_enabled()
@@ -646,8 +646,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                     review_request = replace(review_request, instructions=writing_instructions(
                         language, review_request.instructions))
                 if profile:
-                    intent_outline.bounded(review_request, provider)
-                review = request_with_cancellation(provider, review_request)
+                    intent_outline.bounded(review_request, reviewer or provider)
+                review = request_with_cancellation(reviewer or provider, review_request)
                 try:
                     checked = OutlineCutReview.model_validate(review.output.model_dump())
                 except ValidationError as error:

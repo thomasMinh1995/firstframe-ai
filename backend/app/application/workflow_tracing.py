@@ -340,6 +340,19 @@ class TracedStoryProvider(StreamLayer):
         schema_json = json.dumps(schema, ensure_ascii=False, sort_keys=True)
         linked = workflow_enabled()
         keys = fingerprints(input=request.input_text, scene=self.scene, prompt=instructions, schema=schema_json) if linked else {}
+        if linked:
+            params = dict(metadata.parameters)
+            if request.timeout_seconds is not None and "timeout_seconds" in params:
+                params["timeout_seconds"] = min(params["timeout_seconds"], request.timeout_seconds)
+            if metadata.provider == "ollama":
+                if request.stage == "screenplay_review" or request.prompt_name == "card_review_compact_vi":
+                    params["temperature"] = 0.0
+                if request.think is not None:
+                    params["think"] = request.think
+            if metadata.provider in ("gemini", "ollama") and request.stage in ("screenplay_generation", "screenplay_review"):
+                from app.application.screenplay_context import SCREENPLAY_OUTPUT_TOKENS
+                params.setdefault("max_output_tokens", SCREENPLAY_OUTPUT_TOKENS)
+            keys.update(requested_model=metadata.model, parameters=params)
         if metadata.provider == "gemini" and metadata.parameters.get("gemini_backend") == "vertex":
             keys["gemini_backend"] = "vertex"
         span = _start(
@@ -370,6 +383,7 @@ class TracedStoryProvider(StreamLayer):
                     span,
                     model=result.model,
                     **({"metadata": {"provider": metadata.provider, **keys,
+                        "actual_model": getattr(result, "reported_model", None),
                         "status": "replay" if previous != trace.replays else "completed",
                         **(stream.timing if stream else {}),
                         **(fingerprints(raw=result.raw_output, parsed=result.output) if linked else {})}}
