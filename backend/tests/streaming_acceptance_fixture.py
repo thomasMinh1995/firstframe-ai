@@ -119,6 +119,12 @@ class Provider:
             result.output.missing_information = []
         if request.stage == "planning":
             result.output.story_plan.working_title.title = "Vải đầu mùa" if c.lychees else "Story plan SI-03"
+            if c.lychees and c.fault == "pending_turn":
+                story = result.output.story_plan
+                story.middle.escalation = "Huy xuống xe, kéo hai quai túi sát vào giữa ghi đông."
+                story.middle.turning_point = None
+                story.ending.resolution = "Mẹ thấy vết hằn, kéo ghế bên cạnh mình và nói “Ngồi xuống ăn với mẹ đi.”"
+                story.ending.final_image = None
         if c.lychees and self.kind == "outline":
             for scene in result.output.scenes:
                 scene.title = "Bếp nhà Huy"
@@ -196,6 +202,20 @@ async def new_case(request: Request):
         update.update(title="Vải đầu mùa", constraints=[], idea=(
             "Mẹ nhắc muốn ăn vải đầu mùa. Huy đạp xe đi mua. Hai túi vải kéo lệch ghi đông nên cậu dắt xe về. "
             "Huy đặt túi lên bàn, vết hằn của quai túi vẫn còn trên tay. Mẹ kéo ghế bên cạnh mình."))
+        if c.fault == "pending_turn":
+            update["idea"] = (
+                "Mẹ muốn ăn vải đầu mùa. Trên đường về, Huy đạp xe, hai túi vải treo hai bên tay lái. "
+                "Một túi trượt ra ngoài, ghi đông lệch hẳn sang trái. Huy bóp phanh, chống chân xuống đất. "
+                "Thay vì đạp tiếp, Huy xuống xe, kéo hai quai túi sát vào giữa ghi đông. Huy dắt xe đi bộ, "
+                "bánh trước lăn thẳng, hai túi nằm yên. Vào bếp, Huy đặt hai túi lên bàn rồi xoa vết hằn đỏ trên tay. "
+                "Mẹ thấy vết hằn, kéo ghế bên cạnh mình và nói “Ngồi xuống ăn với mẹ đi.”")
+            update["constraints"] = [
+                "Thời lượng mục tiêu: 120 giây.",
+                "Phim ngắn 120 giây, đúng hai cảnh, chỉ có Huy và mẹ. Cảnh một trên đường về, giữ trọn chuyển biến "
+                "từ đạp xe sang dắt xe và kết quả bánh xe lăn thẳng. Cảnh hai trong bếp, Huy đặt vải lên bàn trước "
+                "khi mẹ kéo ghế. Câu thoại duy nhất do mẹ nói nguyên văn “Ngồi xuống ăn với mẹ đi.” Cắt ngay sau "
+                "câu này, trước khi Huy đáp. Không thuyết minh.",
+            ]
         response = client.put(f"/api/projects/{p['id']}", json=update)
         response.raise_for_status()
         p = response.json()
