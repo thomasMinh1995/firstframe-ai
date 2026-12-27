@@ -11,7 +11,7 @@ from pydantic.json_schema import SkipJsonSchema
 from app.api.schemas.projects import SceneProposal
 from app.application import intent_outline, outline_repair, writing_profile
 from app.api.schemas.scenes import Scene, SuggestedScene, SceneSuggestionResult, SingleSceneSuggestionResult
-from app.application.ai_provider import MalformedProviderResponseError, StructuredProvider, StructuredRequest
+from app.application.ai_provider import MalformedProviderResponseError, StructuredProvider, StructuredRequest, TruncatedOutline
 from app.application.film_duration import film_duration
 from app.application.scene_assembly import adjacent_problem, source_digest, verify
 from app.application.scene_timing import allocate
@@ -31,7 +31,7 @@ from app.application.outline_cuts import (
 )
 from app.application.prop_location import persistent_locations
 from app.application.review_opposition import normalized
-from app.application.scene_evidence import attempt_order, restore_observation, stopped_slider
+from app.application.scene_evidence import attempt_order, pull_count, restore_observation, retry_slider, stopped_slider
 from app.application.scene_development import scene_pacing
 from app.application.scene_sequence import outline_sequence_problem
 from app.application.shared_work import carry_support
@@ -312,7 +312,7 @@ def _complete_cue(action, speaker, quote, cast=(), texts=(), *, english=False):
     return f"{action}: “{quote}”."
 
 
-def align_generated_hand_stop(scene, stops, author):
+def align_generated_hand_stop(scene, stops, author, *, retry=False):
     """End on the locked stop instead of depicting a subsequent release or rest."""
     names = cast_names([scene])
     if len(stops) != 1 or len(names) != 1 or re.search(r'[“”"‘’«»]', scene.action):
@@ -325,6 +325,16 @@ def align_generated_hand_stop(scene, stops, author):
     if not stop:
         return
     lines = sentences(scene.action)
+    if retry and lines and normalized(lines[-1]).rstrip(".") in (normalized(stops[0]), f"{actor} {stop[1]}"):
+        pauses = [i for i, line in enumerate(lines[:-1]) if any(performed_hand_stop(c, line) for c in HAND_STOPS)]
+        if len(pauses) == 1 and (i := pauses[0]) and i < len(lines) - 2:
+            pause = normalized(lines[i]).rstrip(".")
+            if (re.fullmatch(rf"{re.escape(actor)} {stop[1]}(?: trong (?:chán nản|thất vọng))?", pause)
+                    and not any(pause in normalized(s) for s in author)
+                    and pull_count(lines[:i], actor) == pull_count(lines[i+1:-1], actor) == 1
+                    and retry_slider(lines[:i] + lines[i+1:-1], actor, author)):
+                scene.action = " ".join(lines[:i] + lines[i+1:])
+                return
     if len(lines) < 3 or any(performed_hand_stop(cue, line) for line in lines[:-1] for cue in HAND_STOPS):
         return
     if re.fullmatch(rf"{re.escape(actor)} (?:thả|buông) lỏng tay (?:rồi|và) (?:dừng|ngừng) hẳn lại\.?",
@@ -474,7 +484,14 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
         if profile:
             short = writing_instructions(language, intent_outline.COMPACT)
             request = intent_outline.bounded(request, provider, short)
-        result = request_with_cancellation(provider, request)
+        try:
+            result = request_with_cancellation(provider, request)
+        except TruncatedOutline as error:
+            if attempt or proposal.mode != "list" or draft_config is None:
+                raise SceneCountConflict("Dàn cảnh vượt giới hạn Gemini MAX_TOKENS.") from error
+            request = replace(request, instructions=request.instructions +
+                              "\nBe concise. Keep every required action and cut. Omit optional detail and repetition.")
+            continue
         with progress_step("scene_validation"):
             try:
                 output = response_model.model_validate(result.output.model_dump())
@@ -620,7 +637,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                     if index not in preserved:
                         candidate.action = _hand_action(candidate, author)
                         stops = scene_action_cuts(hand_cuts, index + 1, len(candidates))
-                        align_generated_hand_stop(candidate, stops, author)
+                        align_generated_hand_stop(candidate, stops, author, retry="previous_candidate" in input_data)
                 if duration and locks and len(candidates) == 2 and 1 not in preserved:
                     middle = [s.content for s in source.source.draft.sections if s.title == "Middle"]
                     if len(middle) == 1:
@@ -643,8 +660,9 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             if (problem and not references and not speaker_error and not order_issue
                     and (review_uncertain or any(d.verdict == "UNCERTAIN" for d in findings))):
                 defer_review()
-            if attempt and (not problem or reference) and not retry_speaker and outline_repair.same_work(
-                    input_data["previous_candidate"], outline_repair.material(candidates, transitions)):
+            if ("previous_candidate" in input_data and (not problem or reference) and not retry_speaker
+                    and outline_repair.same_work(input_data["previous_candidate"],
+                                                 outline_repair.material(candidates, transitions))):
                 milestone("cut_check", attempt=attempt + 1, status="blocked", value=candidates)
                 raise outline_repair.refusal(input_data["handoff_feedback"], input_data.get("repair_targets", []),
                                              unchanged=True)
@@ -769,8 +787,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
         if attempt or focused:
             raise outline_repair.refusal(
                 problem, repair_targets, speaker_code=speaker_code,
-                repeated=attempt and normalized(problem) == normalized(input_data["handoff_feedback"]),
-                unchanged=attempt and (not retry_speaker or speaker_error)
+                repeated="previous_candidate" in input_data and normalized(problem) == normalized(input_data["handoff_feedback"]),
+                unchanged="previous_candidate" in input_data and (not retry_speaker or speaker_error)
                 and outline_repair.same_work(input_data["previous_candidate"], current))
         retry_speaker = speaker_error
         if repair_targets:

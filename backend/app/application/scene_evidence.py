@@ -350,6 +350,26 @@ def _pulled_by_handle(actions, actor):
                                  r"(?: của (?:mép )?(?:va[ -]?li|túi|ba[ -]?lô))?)?", lines[-1]))
 
 
+def retry_slider(actions, actor, texts):
+    if stopped_slider(actions, actor, texts):
+        return True
+    if len(actions) < 4 or not _requires_slider(actor, texts):
+        return False
+    # Two explicit grips must identify the same part, with a bind after each.
+    pair = (rf"{re.escape(actor)} (?:nắm|cầm) ({SLIDER}(?: của khóa(?: [\w-]+)?)?) "
+            r"(?:rồi|và) (?:kéo|giật) lần thứ {}\.?")
+    grip = None
+    for attempt, (line, state) in zip(("nhất", "hai"), (actions[-4:-2], actions[-2:]), strict=True):
+        match = re.fullmatch(pair.format(attempt), normalized(line))
+        if not match or (grip and grip != match[1]):
+            return False
+        grip = match[1]
+        if not re.fullmatch(rf"{re.escape(grip)} (?:(?:vẫn|lại|bị) )*(?:kẹt|mắc|vướng)(?: chặt)?"
+                            r"(?: (?:vào|trong|ở) (?:mép )?vải)?\.?", normalized(state)):
+            return False
+    return True
+
+
 def stopped_slider(actions, actor, texts, part=None):
     """Stronger evidence than the general cut gate, required to align a fresh proposal."""
     if not _requires_slider(actor, texts) or pull_count(actions, actor) != 2:
@@ -704,6 +724,14 @@ def noticed_before(lines, notice, move, previous, scene):
                 continue
             # Only the observed clause can identify the hand and the named object.
             seen = re.split(rf"[,;]|{link}", text[match.end():], maxsplit=1)[0].rstrip(".! ")
+            grip = re.fullmatch(
+                r" *(?:vào |xuống |sang |thấy |theo |phía |hướng |lên |trên |đến |rằng |ngay )?"
+                r"(?:bàn |ngón )?tay (?:vẫn |còn |đang )*(?:giữ|cầm|nắm) "
+                rf"(?:chặt |lấy )?(?:(?:ngón |bàn )?tay (?:trên|ở) )?({re.escape(obj)}(?: \w+)?) của {holder}",
+                seen)
+            if grip and (grip[1] == obj or any(
+                    (m := STOP.search(normalized(s))) and m[2] == grip[1].split()[-1] for s in previous)):
+                return True
             if re.search(hand + "$", seen):
                 return True
             if contains(seen, obj) and (re.search(hand, seen) or re.search(

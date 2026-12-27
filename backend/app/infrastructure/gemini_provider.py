@@ -1,5 +1,6 @@
 """Gemini generateContent adapter for FirstFrame's structured requests."""
 
+from hashlib import sha256
 import math
 import os
 import re
@@ -11,7 +12,7 @@ import httpx
 
 from app.application.ai_provider import (
     ContentDelta,
-    InvalidCompletedReview,
+    InvalidCompletedReview, TruncatedOutline,
     MalformedProviderResponseError,
     MissingProviderConfigurationError,
     ProviderMetadata,
@@ -334,6 +335,12 @@ class GeminiProvider:
         try:
             data = response.json()
             candidate = _candidate(data)
+            if request.stage == "scene_generation" and candidate.get("finishReason") == "MAX_TOKENS":
+                partial = "".join(_stream_text(candidate))
+                usage = _usage(data.get("usageMetadata"))
+                if partial.strip() and usage and usage.get("output"):
+                    self._budget.stopped = False
+                    raise TruncatedOutline(sha256(partial.encode()).hexdigest(), usage)
             if candidate.get("finishReason") != "STOP":
                 raise ValueError
             parts = candidate["content"]["parts"]
