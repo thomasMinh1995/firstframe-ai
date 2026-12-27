@@ -97,6 +97,19 @@ curl() {
             env={k: v for k, v in env.items() if v is not None},
         )
 
+    def test_release_stage_models(self):
+        routes = "scene_generation=gemini:gemini-a,outline_cut_review=gemini:gemini-b"
+        models = {"scene_generation": "gemini-a", "outline_cut_review": "gemini-b"}
+        result, env = self.install_runtime("666666", "developer", reported_routes=models, FIRSTFRAME_STAGE_MODELS=routes)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(env["FIRSTFRAME_STAGE_MODELS"], routes)
+        missing, _ = self.install_runtime("777777", "developer", FIRSTFRAME_STAGE_MODELS=routes)
+        self.assertNotEqual(missing.returncode, 0)
+        for bad in ("writer=ollama:test", "critic=gemini:gemini-x\nx=y", routes + "," + routes):
+            rejected = self.runtime(FIRSTFRAME_STAGE_MODELS=bad)
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertEqual(rejected.stdout, "")
+
     def test_invalid_gemini_selection_emits_no_commands(self):
         for changes in (
             {"GEMINI_BACKEND": ""}, {"GEMINI_BACKEND": "other"}, {"GEMINI_BACKEND": "vertex\ngemini_key=x"},
@@ -112,7 +125,7 @@ curl() {
                 self.assertEqual(result.stdout, "")
                 self.assertNotIn("fixture", result.stderr)
 
-    def install_runtime(self, suffix, reported_backend, **changes):
+    def install_runtime(self, suffix, reported_backend, reported_routes=None, **changes):
         output = self.runtime(**changes)
         self.assertEqual(output.returncode, 0, output.stderr)
         release = self.vm.releases / ("release." + suffix)
@@ -122,6 +135,8 @@ curl() {
         routes.mkdir(parents=True, exist_ok=True)
         legacy = {"status": "configured", "provider": "gemini"}
         status = {**legacy, "gemini_backend": reported_backend} if reported_backend else {"status": "disabled"}
+        if reported_routes:
+            status["stage_models"] = reported_routes
         (routes / "health.py").write_text(
             "import os\ndef ai_status():\n"
             f"    return {status!r} if os.environ['FIRSTFRAME_RELEASE'] == '{SHA}' else {legacy!r}\n"

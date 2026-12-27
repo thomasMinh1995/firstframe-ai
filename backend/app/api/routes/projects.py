@@ -52,7 +52,8 @@ from app.application.draft_run_store import DraftUnavailable
 from app.application.outline_cuts import align_production_scene_count
 from app.application.scene_suggestions import PROMPT_VERSION, suggest_scenes
 from app.application.provenance import attribute_edits, scene_fields, draft_fields, ai_draft
-from app.infrastructure.provider_factory import create_provider
+from app.infrastructure.provider_factory import create_provider, outline_reviewer
+from app.runtime import InvalidStageModel
 from app.application.clarification import MAX_CHOICES, conversation_questions
 from app.api.error_codes import CodedError, error_payload
 from app.application.language import LanguageSelectionRequired, resolve_writing_target, writing_language_name
@@ -246,6 +247,8 @@ def project_errors():
         raise HTTPException(
             409, "Dự án đã thay đổi ở cửa sổ khác. Hãy tải bản sao trước khi mở lại dự án."
         ) from error
+    except InvalidStageModel as error:
+        raise HTTPException(503, "Cấu hình FIRSTFRAME_STAGE_MODELS thiếu, sai hoặc trùng công đoạn.") from error
     except MissingProviderConfigurationError as error:
         raise HTTPException(
             503, "Chưa cấu hình AI hoặc chưa cài model Ollama. Hãy kiểm tra cấu hình backend."
@@ -692,7 +695,7 @@ def restore_scene_outline(project_id: str, version_id: str, request: RevisionReq
 
 
 def get_scene_provider():
-    return create_provider()
+    return create_provider("scene_generation")
 
 
 @router.post("/{project_id}/scene-suggestions", response_model=ProjectResponse, dependencies=AI_REQUEST_DEPENDENCIES)
@@ -753,11 +756,16 @@ def _prepare_suggestions(project_id, request, call=None):
             cancellation_point()
             with action("outline_proposal", outline.source.workflow_trace_id, timing=outline.source.context), capture_workflow("scene_suggestions", {"id": project.id, "revision": project.revision,
                                                        "proposal": proposal.model_dump(mode="json")}) as dataset:
-                provider = TracedStoryProvider(recording_provider(get_scene_provider()), request.target_scene_id)
+                generator = get_scene_provider()
+                reviewer = outline_reviewer(generator) if request.mode == "list" else None
+                provider = TracedStoryProvider(recording_provider(generator), request.target_scene_id)
                 metadata = provider.metadata
                 proposal.provider, proposal.model, proposal.parameters = metadata.provider, metadata.model, metadata.parameters
-                proposal = (suggest_staging(proposal, provider) if request.mode == "staging"
-                            else suggest_scenes(proposal, provider))
+                if request.mode == "staging":
+                    proposal = suggest_staging(proposal, provider)
+                else:
+                    check = TracedStoryProvider(recording_provider(reviewer)) if reviewer else None
+                    proposal = suggest_scenes(proposal, provider, reviewer=check)
                 with progress_step("scene_proposal_save"):
                     project = ProjectResponse.model_validate(
                         save_item(project_id, proposal, call, "completed", collection=pool_name))

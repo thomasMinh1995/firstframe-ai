@@ -5,7 +5,7 @@ import json
 import os
 from dataclasses import dataclass
 
-from app.runtime import profile
+from app.runtime import profile, stage_models
 
 # PR18 variants remain reproducible in the offline probe harness.
 CANDIDATES = {"qwen2.5:3b": "full", "qwen2.5:7b": "full-guided-scene"}
@@ -53,7 +53,8 @@ def for_command(provider, *, bilingual, draft_config=None):
 def select(providers, *, bilingual: bool) -> WritingProfile | None:
     if not bilingual or os.getenv("FIRSTFRAME_QWEN_WRITING_V2") != "true":
         return None
-    if profile() != "local" or not providers:
+    # The digest-gated V2 recipe assumes one model for the entire project.
+    if profile() != "local" or not providers or stage_models():
         return None
     model = providers[0].metadata.model
     if model not in DIGESTS or not all(

@@ -23,7 +23,7 @@ router = APIRouter(prefix="/api/projects", tags=["screenplay-reviews"])
 
 
 def get_review_provider():
-    return create_provider()
+    return create_provider("critic")
 
 
 @router.post("/{project_id}/screenplay-reviews/stream", dependencies=AI_REQUEST_DEPENDENCIES)

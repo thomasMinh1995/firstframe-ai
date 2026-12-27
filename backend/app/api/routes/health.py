@@ -5,7 +5,7 @@ from fastapi import APIRouter
 from app.api.schemas.health import HealthResponse
 from app.application.ai_provider import MissingProviderConfigurationError
 from app.infrastructure.provider_factory import create_provider
-from app.runtime import profile, release
+from app.runtime import profile, release, stage_models
 
 router = APIRouter(tags=["health"])
 
@@ -32,6 +32,8 @@ def ai_status():
         "provider": metadata.provider,
         "model": metadata.model,
     }
+    if routes := stage_models():
+        status["stage_models"] = {stage: model for stage, (_, model) in routes.items()}
     if metadata.provider == "gemini":
         status["gemini_backend"] = metadata.parameters.get("gemini_backend", "developer")
         for field in ("timeout_seconds", "max_calls", "run_output_tokens", "max_output_tokens"):

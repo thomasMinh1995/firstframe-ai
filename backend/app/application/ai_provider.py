@@ -72,6 +72,7 @@ class StructuredResult:
     response_id: str | None = None
     raw_output: str | None = None
     usage_details: dict[str, int] | None = None
+    reported_model: str | None = None  # model can fall back to the requested ID
 
 
 class StructuredProvider(Protocol):
