@@ -1,13 +1,14 @@
 """Check explicit Vietnamese dependencies, without inferring events from goals or dialogue."""
 
 import re
+from dataclasses import dataclass
 from typing import NamedTuple
 
 from app.application.author_sequence import NON_EVENT, QUOTED, unquoted
 from app.application.review_opposition import contains, normalized
 from app.application import author_sequence
 from app.application.scene_count import WORDS
-from app.application.scene_sequence import actor_matcher
+from app.application.scene_sequence import SequenceDecision, actor_matcher
 from app.application.screenplay_composition import cast_names, sentences
 from app.application.short_film_beats import _family_roles, direct_permission
 
@@ -429,7 +430,14 @@ def _held_pronoun(beat, words, offset, item, noun, rule):
     return bool(re.search(re.escape(beat.item) + r",? (?:rồi|và) " + ADVERB + "$", words[:offset]))
 
 
-def pair_events(text, scene, actor, step):
+@dataclass(frozen=True)
+class ObjectReference(SequenceDecision):
+    actor: str = ""
+    noun: str = ""
+    verb: str = ""
+
+
+def pair_events(text, scene, actor, step, unresolved=None):
     """Keep event offsets comparable when a qualified movement escapes the literal pattern."""
     from app.application.scene_observations import collect
 
@@ -456,12 +464,18 @@ def pair_events(text, scene, actor, step):
             offset = len(normalized(line[:beat.offset])) + 1
             if any(start <= offset < end for start, end in spans):
                 continue
+            pending = False
             if not re.match(item, beat.item):
                 # Distinguish an omitted object from an explicit pronoun.
                 grip = r"(?:(?:hai|cả|phần|chặt|chắc|lấy|bên|dưới|ngoài|trong|trên|của|quai|mép|đáy|cạnh|chân|thân|đầu|đế|tay cầm) )+"
                 omitted = re.match(grip + item, beat.item) and words[offset:].startswith(beat.verb + " " + beat.destination)
-                if beat.before != "held" or not (omitted or _held_pronoun(beat, words, offset, item, noun, rule)):
+                if beat.before != "held":
                     continue
+                if not (omitted or _held_pronoun(beat, words, offset, item, noun, rule)):
+                    if (unresolved is None or noun not in beat.item.split()
+                            or not words[offset:].startswith(f"{beat.verb} nó {beat.destination}")):
+                        continue
+                    pending = True
             if beat.before == "opened" and re.search(r"\bvà \w+ rồi\b", normalized(line[:beat.offset])):
                 continue
             if not beat.destination or (beat.change == "lifted" and not re.search(
@@ -471,7 +485,10 @@ def pair_events(text, scene, actor, step):
                 continue
             if "khỏi chỗ nắng" in rule and re.search(LIT, beat.destination):
                 continue
-            matches.append((i, offset))
+            if pending:
+                unresolved.append((i, offset, beat.verb))
+            else:
+                matches.append((i, offset))
     if requested:
         for i, start in matches:
             clause = re.split(r"[,;]|\b(?:và|rồi|để)\b", normalized(lines[i])[start:], maxsplit=1)[0]
@@ -888,7 +905,7 @@ def repeated_entry(link, following):
     return None
 
 
-def dependency_problem(scenes, requirements, target=None, transitions=None, *, idea=""):
+def dependency_problem(scenes, requirements, target=None, transitions=None, *, idea="", references=None):
     for number, scene in enumerate(scenes, 1):
         lines = sentences(scene.action)
         for requirement in requirements.get(str(number), []):
@@ -938,7 +955,19 @@ def dependency_problem(scenes, requirements, target=None, transitions=None, *, i
                                 reason += f" Thao tác lặp ở cảnh {number}, câu {later[0][0] + 1}. Sửa phần làm sớm."
                             return finding(reason, earlier, early[0][0] if early else -1, None if early else link)
                 if target in (None, number):
-                    a, b = [pair_events(scene.action, scene, actor, step) for step in steps]
+                    unresolved = []
+                    a = pair_events(scene.action, scene, actor, steps[0], unresolved)
+                    b = pair_events(scene.action, scene, actor, steps[1])
+                    if not a and b and len(unresolved) == 1:
+                        line, offset, verb = unresolved[0]
+                        message = finding(f"Chưa rõ vật. Chỉ thay đại từ bằng tên vật được {actor} "
+                                          f"{verb}, giữ nguyên hành động và hướng.", number, line)
+                        if references is None:
+                            return message
+                        references.append(ObjectReference("UNCERTAIN", "object_reference", number,
+                            requirement, lines[line], "action", message=message, actor=actor, noun=obj, verb=verb))
+                        # Test order, origin and cut even under the most favorable reading.
+                        a = [(line, offset)]
                     if not a or not b:
                         return finding(f"Thiếu hành động của {actor}: {first + ' ' + obj if not a else second + ' ' + other}.")
                     for lead in requirements[str(number)]:

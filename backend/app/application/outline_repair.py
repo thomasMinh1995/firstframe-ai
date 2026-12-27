@@ -30,7 +30,7 @@ def facts(context, scenes, links, rules, cuts, number):
     yield from assigned_decisions(rules, scenes, target=number, cuts=cuts)
 
 
-def targets(context, scenes, links, rules, locks, checks, message, *, reviewer=None, speaker=False):
+def targets(context, scenes, links, rules, locks, checks, message, *, reviewer=None, speaker=False, references=()):
     cuts = action_cuts(locks, include_hands=True)
     total = len(scenes)
     result = []
@@ -87,6 +87,11 @@ def targets(context, scenes, links, rules, locks, checks, message, *, reviewer=N
             add(problem.code, stop, actions[problem.line])
             if problem.message not in message:
                 message += f" Cảnh {n}. {problem.message}"
+        for ref in references:
+            if ref.scene == n:
+                add(ref.reason, ref.requirement, ref.evidence)
+                if ref.message not in message:
+                    message += " " + ref.message
         if reviewer and reviewer.scene == n:
             quote = normalized(reviewer.evidence.strip().strip("\"'“”‘’«»")).rstrip(".!? ")
             linked = any(normalized(s).rstrip(".!? ") == quote for s in sentences(links[scene.id]))
