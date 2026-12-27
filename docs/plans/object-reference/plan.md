@@ -2,7 +2,7 @@
 
 Refs #725
 
-Một PR fix/review-ambiguous-objects vào dev từ 607fda9bd634aba9213330ccb4ccf3e4434fff74 sau #842, dự toán 280–420 dòng.
+Một PR fix/review-ambiguous-objects vào dev từ 328467386a9ae5298d4d48e06f95a9480d8f424f sau #842, dự toán 280–420 dòng.
 Giữ hành động đã xảy ra nhưng chưa xác định vật ở UNCERTAIN. Kiểm lỗi chắc chắn trước.
 Dùng lượt outline_cut_review sẵn có để yêu cầu bằng chứng đúng câu, người, vật và yêu cầu tác giả.
 Chỉ làm rõ đại từ trong dàn mới khi có đủ căn cứ rồi kiểm lại dàn. Nếu thiếu căn cứ, nhắm đúng câu trong lượt sửa sẵn có.
