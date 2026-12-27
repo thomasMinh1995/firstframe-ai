@@ -93,16 +93,14 @@ def _placement(tail, rules, actor, ending, opening) -> _Placement | None:
     return _Placement(room, (item, order[1]), f"{direction} {surface}", order[3])
 
 
-def _split_ending(ending, tail, rules, actor, response, context, beginning):
-    """Move only the verified lead-in, retaining the author placement and closing cue."""
+def _closing_placement(tail, rules, actor, context, beginning):
     if len(tail) != 2:
         return None
     entry, cue = tail
     quotes = {unicodedata.normalize("NFC", quote) for quote in closing_quotes(context)}
     if len(quotes) != 1 or len(cue.quotes) != 1 or unicodedata.normalize("NFC", cue.quotes[0]) not in quotes:
         return None
-    suffix = " " + cue.key
-    if not ending.endswith(suffix) or CUT.search(entry.key) or not _same_subject(entry.text.partition(", ")[2]):
+    if CUT.search(entry.key) or not _same_subject(entry.text.partition(", ")[2]):
         return None
     place = _placement(tail, rules, actor, cue.text, context.idea)
     if not place or cue.key.count(place.gesture) != 1 or contains(beginning, place.gesture):
@@ -116,7 +114,17 @@ def _split_ending(ending, tail, rules, actor, response, context, beginning):
         return None
     if any(contains(beginning, f"đặt {item} {place.destination}") for item in place.items):
         return None
-    if not _matches_bridge(ending.removesuffix(suffix), response, entry, place):
+    return place
+
+
+def _split_ending(ending, tail, rules, actor, response, context, beginning):
+    """Move only the verified lead-in, retaining the author placement and closing cue."""
+    place = _closing_placement(tail, rules, actor, context, beginning)
+    if not place:
+        return None
+    entry, cue = tail
+    suffix = " " + cue.key
+    if not ending.endswith(suffix) or not _matches_bridge(ending.removesuffix(suffix), response, entry, place):
         return None
     return entry.text, cue.text
 
@@ -187,6 +195,73 @@ def _merged_choice(base, setup, actor, step, choice, includes_setup):
     return choice.text if includes_setup else base
 
 
+def _choice_conflicts(step, actor, setup, rules, change):
+    # A partial replay is still a replay. Check the individual actions even
+    # when the actor is implicit in a later clause.
+    actions = re.split(r", (?:và )?| và | rồi ", step.removeprefix(actor + " ").rstrip("."))
+    if any(contains(p.key, action) for p in setup for action in actions):
+        return True
+    for rule in rules:
+        if rule is change:
+            continue
+        if rule.scene is None:
+            if any(contains(rule.key, action) for action in actions):
+                return True
+            continue
+        # We can account for only one scene-one change and the verified
+        # placement, dialogue and closing cut in scene two.
+        if rule.scene != 2 or rule.uncertain:
+            return True
+        if not (contains(rule.key, "đặt") or rule.quotes or CUT.search(rule.key)
+                or rule.polarity == "forbidden"):
+            return True
+    return False
+
+
+def _opening_prefix(beginning, setup, step, response, actor, old, location):
+    """Remove only a final sentence consisting of the choice and the repeated action."""
+    parts = list(passages("plan", beginning))
+    if len(parts) < 2 or not location or any(p.scene is not None for p in parts):
+        return None
+    verb = response.key.partition(", ")[0].removeprefix(actor + " ")
+    suffix = step.rstrip(".") + " và chuyển sang " + verb
+    if normalized(beginning[parts[-1].start:]).removesuffix(".") != suffix:
+        return None
+    prefix = beginning[:parts[-1].start].rstrip()
+    key = normalized(prefix)
+    if key == " ".join(p.key for p in setup):
+        return prefix
+    # The planner may start with the first action, move its location after the
+    # verb and join the last consequence to its cause. Account for every word.
+    action = f"{actor} {old}"
+    lead = f"{location}, {action}, "
+    start = next((i for i, p in enumerate(setup) if p.key.startswith(lead)), None)
+    if start is None:
+        return None
+    events = [p.key for p in setup[start:]]
+    events[0] = events[0].replace(lead, f"{action} {location}, ", 1)
+    if key == " ".join(events):
+        return prefix
+    if len(events) < 2 or not events[-1].startswith(actor + " ") or not _same_subject(setup[-1].text):
+        return None
+    consequence = events[-1].removeprefix(actor + " ").replace(", ", " và ")
+    joined = " ".join(events[:-1]).removesuffix(".") + f", buộc {actor} phải {consequence}"
+    return prefix if key == joined else None
+
+
+def _matches_observation(base, response, location):
+    # Keep the planner's observation, but require the complete authored result
+    # including the state of any other objects, without additional events.
+    action, _, result = response.key.rstrip(".").partition(", ")
+    locations = ["", " " + location]
+    if location.endswith(" về"):
+        locations.append(" " + location + " nhà")
+    body = normalized(base).removesuffix(".")
+    return any(body == f"{action}{where}, {observer}{outcome}"
+               for where in locations for observer in ("", "quan sát ")
+               for outcome in (result, result.replace(", ", " và ")))
+
+
 def authored_transition(context, beginning, base, ending, *, raw_ending) -> Transition | None:
     """Return verbatim evidence, never an inferred response to an open question."""
     rules = [p for text in author_texts(context)[1:] for p in passages("instruction", text)]
@@ -202,10 +277,14 @@ def authored_transition(context, beginning, base, ending, *, raw_ending) -> Tran
     old, new, effect = match.groups()
     copied = _copied_instruction(beginning, changes[0])
     moving = contains(ending, new)
-    if old == new or contains(base, new) or (not copied and contains(beginning, new)):
+    in_body = contains(base, new)
+    # The action can already be in the body only if we can remove its
+    # duplicate in the opening. A second overlap in the ending is ambiguous.
+    overlap = not copied and contains(beginning, new)
+    if old == new or in_body != overlap or (in_body and moving):
         return None
     # Do not reinterpret a cue that already had to be corrected or pruned.
-    if (moving or contains(raw_ending, new)) and normalized(raw_ending) != normalized(ending):
+    if (in_body or moving or contains(raw_ending, new)) and normalized(raw_ending) != normalized(ending):
         return None
     if moving and copied:
         return None
@@ -244,13 +323,28 @@ def authored_transition(context, beginning, base, ending, *, raw_ending) -> Tran
     merged = _choice(comparison) not in (_choice(step), _choice(choice.key))
     if moving and merged:
         return None
-    if copied or merged or moving:
+    if copied or merged or moving or in_body:
         location = changes[0].key[:match.start()]
         action = re.sub(r"^thay\s+vì\s+[^,]+,\s*", "", unicodedata.normalize("NFC", choice.text), flags=re.I)
         if not _same_subject(action) or not _confirmed_setup(setup, choice, rules, initial, location):
             return None
         if any(_choice(step) == _choice(line.key) for line in setup):
             return None
+        if in_body:
+            if _choice_conflicts(step, actor, setup, rules, changes[0]):
+                return None
+            if any(contains(_effect_key(p.key), _effect_key(effect)) for p in setup):
+                return None
+            prefix = _opening_prefix(beginning, setup, step, response, actor, old, location)
+            if not prefix or not _matches_observation(base, response, location):
+                return None
+            tail = lines[index + 1:]
+            if not _closing_placement(tail, rules, actor, context, beginning):
+                return None
+            entry, cue = tail
+            if normalized(ending) not in (cue.key, entry.key + " " + cue.key):
+                return None
+            return Transition(prefix, choice.text, base, entry.text, cue.text)
         if moving:
             if any(p.uncertain or p.polarity != "affirmative" or CUT.search(p.key)
                    for p in passages("plan", beginning)):
