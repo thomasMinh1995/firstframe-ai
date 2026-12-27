@@ -471,16 +471,15 @@ def _displacement(lift, place, actor, noun, words, rule, idea):
             or sum(word in ("và", "rồi") for word in between) != 1
             or between[-1] not in ("và", "rồi")):
         return
-    origin = words[start:end].partition(" khỏi ")[2].rstrip(" ,").rpartition(" ")[0].rstrip(" ,")
+    origin = " ".join(between[:-1]).partition(" khỏi ")[2].rstrip(",")
     if expected and (origin and not contains(origin, expected) or contains(place.destination, expected)):
         return
     # Bind a compound name to the author's full phrase and explicit origin.
     # Mere mention of the noun in a nearby description cannot identify it.
-    if not _whole(lift.item, noun):
-        _, _, qualifier = name.partition(noun)
-        if not (expected and origin and contains(idea, name) and contains(name, noun)
-                and qualifier.strip() and contains(rule, "khỏi " + origin)):
-            return
+    qualified = name.partition(noun)[2].strip()
+    if not _whole(lift.item, noun) and not (
+            qualified and expected and origin == expected and contains(idea, name)):
+        return
     if place.item != lift.item and not (
             _whole(place.item, noun) and (name == noun or place.item in (noun, name))):
         return
@@ -489,7 +488,7 @@ def _displacement(lift, place, actor, noun, words, rule, idea):
     return "PASS"
 
 
-def pair_events(text, scene, actor, step, unresolved=None, *, idea=""):
+def pair_events(text, scene, actor, step, unresolved=None, *, idea="", early=False):
     """Keep event offsets comparable when a qualified movement escapes the literal pattern."""
     from app.application.scene_observations import collect
 
@@ -526,10 +525,11 @@ def pair_events(text, scene, actor, step, unresolved=None, *, idea=""):
                 continue
             if "khỏi chỗ nắng" in rule and re.search(LIT, place.destination):
                 continue
-            if verdict == "UNCERTAIN" and unresolved is not None:
-                unresolved.append((i, start, place.verb))
-            else:
-                matches.append((i, start))
+            if verdict == "UNCERTAIN" and not early:
+                if unresolved is not None:
+                    unresolved.append((i, start, place.verb))
+                continue
+            matches.append((i, start))
         for beat in beats:
             if (beat.mode != "performed" or beat.actors != (actor,) or beat.verb in ("mang", "trao")
                     or beat.change not in ("moving", "lifted")
@@ -712,6 +712,8 @@ def first_obstacle(setup, trial, noun, moved):
     lines = sentences(setup)
     expected = normalized(sentences(trial)[-1]).rstrip(".!?")
     relation = re.search(OBSTRUCTION, expected)
+    if not relation:
+        return None
     before, after = expected[:relation.start()].strip(), expected[relation.end():].strip()
     candidates = []
     for i, start in events(setup, OBSTRUCTION):
@@ -727,9 +729,11 @@ def first_obstacle(setup, trial, noun, moved):
         line = normalized(lines[index])
         if (index, offset) > moved:
             effect = line[offset:]
+            # Keep the original single-cue reading for an explicit search
+            # when the obstacle itself is named and the effect paraphrased.
+            search = contains(sentences(trial)[0], "thử tìm")
             if (contains(effect, after) or contains(effect, noun)
-                    or (len(candidates) == 1 and contains(line[:offset], before)
-                        and not effect.startswith(relation[0]))):
+                    or (search and len(candidates) == 1 and contains(line[:offset], before))):
                 return index, offset
             continue
         subject = line[:offset]
@@ -1074,8 +1078,8 @@ def dependency_problem(scenes, requirements, target=None, transitions=None, *, i
                         continue
                     link = transitions.get(previous.id, "") if transitions else ""
                     for step in steps:
-                        early = pair_events(previous.action, previous, actor, step)
-                        if early or pair_events(link, previous, actor, step):
+                        early = pair_events(previous.action, previous, actor, step, idea=idea, early=True)
+                        if early or pair_events(link, previous, actor, step, idea=idea, early=True):
                             reason = "Hành động diễn ra sớm." if early else "Nhịp nối thực hiện sớm hành động."
                             if later := pair_events(scene.action, scene, actor, step):
                                 reason += f" Thao tác lặp ở cảnh {number}, câu {later[0][0] + 1}. Sửa phần làm sớm."
@@ -1083,19 +1087,21 @@ def dependency_problem(scenes, requirements, target=None, transitions=None, *, i
                 if target in (None, number):
                     unresolved = []
                     a = pair_events(scene.action, scene, actor, steps[0], unresolved, idea=idea)
-                    b = pair_events(scene.action, scene, actor, steps[1])
-                    if unresolved and (a or len(unresolved) > 1):
-                        return finding("Kiểm tra thao tác lặp trước điểm dừng.", number, unresolved[0][0])
-                    if not a and b and len(unresolved) == 1:
-                        line, offset, verb = unresolved[0]
+                    pending = []
+                    b = pair_events(scene.action, scene, actor, steps[1], pending, idea=idea)
+                    if unresolved and a or pending and b or len(unresolved) + len(pending) > 1:
+                        return finding("Kiểm tra thao tác lặp trước điểm dừng.", number, (unresolved or pending)[0][0])
+                    if (unresolved and b) or (pending and a):
+                        line, offset, verb = (unresolved or pending)[0]
+                        subject = obj if unresolved else other
                         message = finding(f"Chưa rõ vật. Chỉ thay đại từ bằng tên vật được {actor} "
                                           f"{verb}, giữ nguyên hành động và hướng.", number, line)
                         if references is None:
                             return message
                         references.append(ObjectReference("UNCERTAIN", "object_reference", number,
-                            requirement, lines[line], "action", message=message, actor=actor, noun=obj, verb=verb))
+                            requirement, lines[line], "action", message=message, actor=actor, noun=subject, verb=verb))
                         # Test order, origin and cut even under the most favorable reading.
-                        a = [(line, offset)]
+                        (a if unresolved else b).append((line, offset))
                     if not a or not b:
                         return finding(f"Thiếu hành động của {actor}: {first + ' ' + obj if not a else second + ' ' + other}.")
                     for lead in requirements[str(number)]:

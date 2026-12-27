@@ -33,6 +33,10 @@ def test_setting_is_not_the_result_of_the_attempt():
 
 
 @pytest.mark.parametrize("actions", [
+    (HOLD, CARRY, "Mái che xe."), (ROOM, HOLD, CARRY, "Rèm chắn cửa."),
+    ("An cầm bình đỏ.", "An mang bình xanh sang trái.", BLOCK),
+    (HOLD, "An mang bình vào phòng.", BLOCK),
+    (HOLD, "An mang bình sang trái trong mơ.", BLOCK),
     (ROOM, HOLD, CARRY), (BLOCK, HOLD, CARRY, BLOCK),
     ("Cành cây che bình.", HOLD, CARRY, BLOCK),
     (HOLD, "An định mang bình sang trái.", BLOCK),
@@ -62,6 +66,9 @@ def test_linked_action_is_one_displacement(text):
     "An nhấc giỏ rồi đặt nó sang trái?", "An nhấc giỏ rồi đặt nó xuống.",
     LIFT + " " + LIFT, END.strip() + " " + LIFT,
     "An nhấc giỏ tre rồi đặt giỏ đỏ sang trái.",
+    "An nhấc giỏ rồi đặt nó vào xe chạy sang trái.",
+    "An nhấc giỏ, định đi và đặt giỏ sang trái.",
+    "An nhấc giỏ của Hà rồi đặt giỏ của An sang trái.",
     "An nhấc giỏ rồi đặt giỏ sang trái và đặt giỏ sang phải.",
     "An nhấc giỏ rồi đặt giỏ sang trái sau khi kéo ghế.",
     "An nhấc giỏ và đèn rồi đặt nó sang trái.",
@@ -127,3 +134,20 @@ def test_no_second_check_can_waive_a_contradiction(proposal):  # noqa: F811
     model.candidates[0][1] = AMBIGUOUS + END.replace("phải", "trái")
     send(proposal, model, *RULES)
     assert model.calls[:2] == ["scene_generation", "scene_generation"]
+
+@pytest.mark.parametrize("item,expected", [
+    ("bộ đèn ngủ", "UNCERTAIN"), ("góc tủ cạnh đèn ngủ", "FAIL"),
+    ("dây đèn", "FAIL"), ("bộ đèn ngủ khác", "FAIL"),
+])
+def test_compound_name_needs_source_and_review(item, expected):
+    ctx = source("Bộ đèn ngủ ở trên giá.", "Cảnh hai, An dời đèn khỏi giá rồi kéo ghế về phía phải.")
+    line = f"An nhấc {item} khỏi giá rồi đặt nó xuống bàn."
+    rows = [scene(START, "An"), scene(line + END, "An")]
+    decisions = []
+    assert outline_cut_problem(ctx, rows, decisions=decisions)
+    assert ("UNCERTAIN" if decisions else "FAIL") == expected
+
+
+def test_ambiguous_motion_is_not_proof_for_second_action():
+    ctx = source("Dọn nhà.", "Cảnh hai, An kéo ghế rồi dời giỏ sang trái.")
+    assert outline_cut_problem(ctx, [scene(START, "An"), scene(END.strip() + " " + AMBIGUOUS, "An")])

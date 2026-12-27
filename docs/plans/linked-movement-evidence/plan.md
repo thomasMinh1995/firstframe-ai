@@ -2,7 +2,7 @@
 
 Refs #725
 
-Một PR `fix/verify-linked-movement-evidence` vào dev từ e5943ac779d9fc96d3b6d5fbf75a106a343ad136, dự toán 290–470 dòng.
+Một PR `fix/verify-linked-movement-evidence` vào dev từ 08497635ec73052d942c9a3ace92e3481d769089, dự toán 290–470 dòng.
 Đọc Observation cho lần thử và thao tác nhấc rồi đặt. Giữ thứ tự, trạng thái, người, vật và đích.
 Phân biệt bối cảnh với trở ngại tác động đến lần thử. Chuyển tham chiếu chưa chắc sang lượt
 outline_cut_review có sẵn, buộc bằng chứng đúng nguồn, kiểm lại sau làm rõ. Lỗi chắc chắn chặn trước.
