@@ -490,15 +490,16 @@ def _last_clause(action, beat, scene):
     if not join:
         return False
     lead = prefix[:join.start()]
-    if (NON_EVENT.search(lead) or re.search(r"\b(?:sắp|tính|rằng|nhắn|khi|trong mơ)\b|[:?!]", lead)
+    if (NON_EVENT.search(lead) or re.search(r"\b(?:sắp|tính|rằng|nhắn|khi|mơ|thuật lại|bị cấm|kịch bản)\b|[:?!]", lead)
             or contains(lead, beat) or repeats_cut(lead, beat) or repeats_placement(lead, beat, scene)):
         return False
-    names = tuple(normalized(name) + " " for name in cast_names([scene], joined=True))
-    if not lead.startswith(names):
+    names = [normalized(name) for name in cast_names([scene], joined=True)]
+    actor = next((name for name in names if lead.startswith(name + " ")), None)
+    if not actor or any(contains(lead, n) for n in names if n != actor):
         return False
     if re.search(r"\bcầm\b", lead) and PLACEMENT.search(beat):
         return False  # Only _held_placement may link a grip to an adjacent placement.
-    return all(lead.startswith(actor) for actor in names if beat.startswith(actor))
+    return not any(beat.startswith(n + " ") for n in names if n != actor)
 
 
 def action_cut_problems(scenes, cuts, target, *, locks=None):

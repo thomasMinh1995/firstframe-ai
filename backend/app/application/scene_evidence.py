@@ -196,7 +196,7 @@ def direction_problem(rule, action, offset):
         if not destination:
             return True
         # A landmark alone (e.g. a window) does not establish illumination.
-        if re.search(r"\b(?:không|chưa|tránh|khuất|thiếu|khỏi|xa|tối|ngược)\b", destination[1]):
+        if re.search(r"\b(?:không|chưa|tránh|khuất|thiếu|khỏi|xa|tối|ngược|tắt|giả|sáng kiến)\b", destination[1]):
             return True
         light = r"(?:vệt |khoảng |dải |mảng )?(?:nắng|sáng)|ánh mặt trời|ánh đèn chiếu sáng|được nắng (?:chiếu|rọi)"
         lit_place = rf"(?:\w+ ){{0,3}}(?:(?:nơi|đang) )?(?:có|ngập) (?:ánh )?(?:{light})"
@@ -413,7 +413,7 @@ SURFACE = (r"(?:phần )?(?:(?:thân|đáy|đế|viền|mép|cạnh|góc) "
            r"(?:(?:bên |phía )?(?:trái|phải|ngoài|dưới|trên|trước|sau|bên) )?){1,2}(?:của )?")
 
 
-def _held_pronoun(beat, words, offset, item):
+def _held_pronoun(beat, words, offset, item, noun, rule):
     # A single detachable handle may itself be the target. Require a paired
     # grip or the body of the object and no intervening referent.
     if not words[offset:].startswith(f"{beat.verb} nó {beat.destination}"):
@@ -423,8 +423,8 @@ def _held_pronoun(beat, words, offset, item):
     if not (held := re.match(grip + item, beat.item)):
         return False
     qualifier = beat.item[held.end():]
-    if qualifier and (len(qualifier.split()) > 3 or re.search(
-            r"\b(?:của|và|hay|cùng|với|trong|trên|đựng|chứa|cạnh|gần|ở|bên|dưới|có|từ|sau)\b", qualifier)):
+    # A compound name must also be grounded in the rule, not a new list of objects.
+    if len(qualifier.split()) > 1 and not contains(rule, noun + qualifier):
         return False
     return bool(re.search(re.escape(beat.item) + r",? (?:rồi|và) " + ADVERB + "$", words[:offset]))
 
@@ -460,7 +460,7 @@ def pair_events(text, scene, actor, step):
                 # Distinguish an omitted object from an explicit pronoun.
                 grip = r"(?:(?:hai|cả|phần|chặt|chắc|lấy|bên|dưới|ngoài|trong|trên|của|quai|mép|đáy|cạnh|chân|thân|đầu|đế|tay cầm) )+"
                 omitted = re.match(grip + item, beat.item) and words[offset:].startswith(beat.verb + " " + beat.destination)
-                if beat.before != "held" or not (omitted or _held_pronoun(beat, words, offset, item)):
+                if beat.before != "held" or not (omitted or _held_pronoun(beat, words, offset, item, noun, rule)):
                     continue
             if beat.before == "opened" and re.search(r"\bvà \w+ rồi\b", normalized(line[:beat.offset])):
                 continue
@@ -661,13 +661,14 @@ def noticed_before(lines, notice, move, previous, scene):
     names = {whom, *(match[1] for s in previous if (match := STOP.search(normalized(s))))}
     if whom in FATHER_TERMS:
         names.update(FATHER_TERMS)
-    performs = actor_matcher(who, cast_names([scene], joined=True))
+    cast = [normalized(n) for n in cast_names([scene], joined=True)]
+    performs = actor_matcher(who, cast)
     holder = "(?:" + "|".join(map(re.escape, names)) + ")"
     hand = rf"\btay (?:của )?{holder}\b"
     link = r"\b(?:rồi|và|sau đó)\b"
     posture = (r"(?:(?:cúi|ngẩng|quay|nghiêng)(?: người| đầu| mặt)?(?: lên| xuống| lại)?"
                r"|(?:bước|nhích|tiến) lại gần|dừng bước|(?:ánh )?mắt)")
-    observe = (rf"(?:^{re.escape(who)} |, | {link} ){ADVERB}(?:chợt |bất ngờ )?(?:{posture} )?"
+    observe = (rf"(?:^{re.escape(who)} |, | {link} ){ADVERB}(?:chợt |bất ngờ )?(?:(?P<posture>{posture}) )?"
                rf"(?P<verb>{OBSERVE}|quan sát|đưa mắt)\b")
     for i, line in enumerate(lines[:move[0] + 1]):
         text = QUOTED.sub("", normalized(line))
@@ -680,7 +681,9 @@ def noticed_before(lines, notice, move, previous, scene):
         for match in re.finditer(observe, text):
             prefix = text[:match.start("verb")]
             lead = prefix[len(who):]
-            if not performs(prefix) or NON_EVENT.search(lead) or re.search(r"\b(?:sắp|tính|nhằm)\b", lead):
+            if not performs(prefix) or NON_EVENT.search(lead) or re.search(r"\b(?:sắp|tính|nhằm|ra hiệu cho)\b", lead):
+                continue
+            if match["posture"] and any(contains(lead, n) for n in cast if n != who):
                 continue
             # Only the observed clause can identify the hand and the named object.
             seen = re.split(rf"[,;]|{link}", text[match.end():], maxsplit=1)[0].rstrip(".! ")
