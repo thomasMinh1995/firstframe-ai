@@ -190,7 +190,9 @@ def direction_problem(rule, action, offset):
     if requested:
         segment = re.split(r"[,;]|\b(?:rồi|và|sau đó|để)\b", normalized(action)[offset:], maxsplit=1)[0]
         direction = DIRECTIONS[requested[1]]
-        return not re.search(rf"\b(?:về|sang|tới|đến|ra) (?:(?:phía|bên|chỗ|vùng|nơi) )*{direction}\b", segment)
+        if requested[1] == "sáng":
+            direction = rf"(?:{direction}|(?:vệt |khoảng |dải )?(?:nắng|sáng)|ánh mặt trời|được nắng (?:chiếu|rọi))"
+        return not re.search(rf"\b(?:về|sang|tới|đến|ra|vào) (?:(?:phía|bên|chỗ|vùng|nơi) )*{direction}\b", segment)
     return False
 
 
@@ -397,6 +399,23 @@ def events(text, pattern, actor=None, *, cast=()):
             yield index, match.start()
 
 
+def _held_pronoun(beat, words, offset, item):
+    # A single detachable handle may itself be the target. Require a paired
+    # grip or the body of the object and no intervening referent.
+    if not words[offset:].startswith(f"{beat.verb} nó {beat.destination}"):
+        return False
+    paired = r"hai (?:bên )?(?:quai|mép|cạnh|bên|đầu|thành)(?: ngoài| dưới| trên)?"
+    body = r"(?:phần )?(?:thân|đáy|đế)"
+    grip = rf"(?:(?:chặt|chắc|lấy|cả) )*(?:{paired}|{body}) (?:của )?"
+    if not (held := re.match(grip + item, beat.item)):
+        return False
+    qualifier = beat.item[held.end():]
+    if qualifier and (len(qualifier.split()) > 3 or re.search(
+            r"\b(?:của|và|hay|với|trong|trên|đựng|chứa|cạnh|gần|ở|bên|dưới|có|từ|sau)\b", qualifier)):
+        return False
+    return bool(re.search(re.escape(beat.item) + r",? (?:rồi|và) " + ADVERB + "$", words[:offset]))
+
+
 def pair_events(text, scene, actor, step):
     """Keep event offsets comparable when a qualified movement escapes the literal pattern."""
     from app.application.scene_observations import collect
@@ -425,10 +444,10 @@ def pair_events(text, scene, actor, step):
             if any(start <= offset < end for start, end in spans):
                 continue
             if not re.match(item, beat.item):
-                # A grip can identify the object only when the move omits its object.
+                # Distinguish an omitted object from an explicit pronoun.
                 grip = r"(?:(?:hai|cả|phần|chặt|chắc|lấy|bên|dưới|ngoài|trong|trên|của|quai|mép|đáy|cạnh|chân|thân|đầu|đế|tay cầm) )+"
-                if (beat.before != "held" or not re.match(grip + item, beat.item)
-                        or not words[offset:].startswith(beat.verb + " " + beat.destination)):
+                omitted = re.match(grip + item, beat.item) and words[offset:].startswith(beat.verb + " " + beat.destination)
+                if beat.before != "held" or not (omitted or _held_pronoun(beat, words, offset, item)):
                     continue
             if beat.before == "opened" and re.search(r"\bvà \w+ rồi\b", normalized(line[:beat.offset])):
                 continue
@@ -633,7 +652,9 @@ def noticed_before(lines, notice, move, previous, scene):
     holder = "(?:" + "|".join(map(re.escape, names)) + ")"
     hand = rf"\btay (?:của )?{holder}\b"
     link = r"\b(?:rồi|và|sau đó)\b"
-    observe = rf"(?:^{re.escape(who)} |, | {link} ){ADVERB}(?P<verb>{OBSERVE}|quan sát|đưa mắt)\b"
+    posture = (r"(?:(?:cúi|ngẩng|quay|nghiêng) (?:người |đầu |mặt )?(?:lên|xuống|lại)"
+               r"|cúi đầu|dừng bước|(?:ánh )?mắt)")
+    observe = rf"(?:^{re.escape(who)} |, | {link} ){ADVERB}(?:{posture} )?(?P<verb>{OBSERVE}|quan sát|đưa mắt)\b"
     for i, line in enumerate(lines[:move[0] + 1]):
         text = QUOTED.sub("", normalized(line))
         if i == move[0]:

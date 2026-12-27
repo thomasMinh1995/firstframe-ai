@@ -3,7 +3,7 @@
 import re
 import unicodedata
 
-from app.application.author_sequence import prose_requirements, unquoted
+from app.application.author_sequence import NON_EVENT, prose_requirements, unquoted
 from app.application.film_duration import film_duration
 from app.application.generated_language import bilingual_ai_enabled
 from app.application.opening_activity import opening_activity, opening_problem
@@ -479,6 +479,20 @@ def _held_placement(action, beat, scene, solo, number):
         rf"(?:(?:{actor}|{re.escape(cue[1])}) )?", action[:place.offset]))
 
 
+def _last_clause(action, beat, scene):
+    if not beat or not action.endswith(beat):
+        return False
+    prefix = action[:-len(beat)]
+    join = re.search(r"(?:, |,? (?:rồi|và|sau đó|(?:cho )?(?:đến|tới) (?:khi|lúc)) )$", prefix)
+    if not join:
+        return False
+    lead = prefix[:join.start()]
+    if (NON_EVENT.search(lead) or re.search(r"\b(?:sắp|tính|rằng|nhắn|khi|trong mơ)\b|[:?!]", lead)
+            or contains(lead, beat) or repeats_cut(lead, beat) or repeats_placement(lead, beat, scene)):
+        return False
+    return any(lead.startswith(normalized(name) + " ") for name in cast_names([scene]))
+
+
 def action_cut_problems(scenes, cuts, target, *, locks=None):
     if not cuts:
         return []
@@ -511,7 +525,7 @@ def action_cut_problems(scenes, cuts, target, *, locks=None):
                 return bool(other and event[0] != other[0] and event[1:] == other[1:])
 
             matched = actions and len(actions) - 1 not in questions and (
-                actions[-1] == beat or (equivalent(actions[-1]) and (
+                actions[-1] == beat or _last_clause(actions[-1], beat, scene) or (equivalent(actions[-1]) and (
                     not event or event[1] in map(normalized, cast_names([scenes[index - 1]])))))
             if not matched or any(equivalent(action) or repeats_cut(action, stop)
                                   or repeats_placement(action, stop, scenes[index - 1])
