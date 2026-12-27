@@ -151,3 +151,43 @@ def test_compound_name_needs_source_and_review(item, expected):
 def test_ambiguous_motion_is_not_proof_for_second_action():
     ctx = source("Dọn nhà.", "Cảnh hai, An kéo ghế rồi dời giỏ sang trái.")
     assert outline_cut_problem(ctx, [scene(START, "An"), scene(END.strip() + " " + AMBIGUOUS, "An")])
+
+
+@pytest.mark.parametrize("side,ok", [("trái", True), ("phải", False)])
+def test_second_action_checks_direction_at_placement(side, ok):
+    ctx = source("Dọn nhà.", "Cảnh hai, An kéo ghế rồi dời giỏ về phía trái.")
+    text = "An kéo ghế. " + LIFT.replace("trái", side)
+    assert (outline_cut_problem(ctx, [scene(START, "An"), scene(text, "An")]) is None) is ok
+
+
+@pytest.mark.parametrize("line", [
+    "An nhấc giỏ sang trái rồi đặt nó xuống.",
+    "An nhấc giỏ sang trái rồi đặt đèn lên kệ.",
+    "An nhấc giỏ sang trái rồi Hà đặt đèn lên kệ.",
+    "An nhấc giỏ lên sang trái rồi đặt giỏ xuống bàn.",
+])
+def test_directed_lift_survives_following_action(line):
+    assert verdict(line + END) == (None, [])
+
+
+@pytest.mark.parametrize("line", [
+    "An nhấc giỏ rồi đặt giỏ xuống đất.",
+    "An nhấc giỏ khỏi kệ rồi đặt nó vào chỗ cũ.",
+    "An nhấc giỏ khỏi kệ rồi đặt nó xuống bàn. An đặt giỏ lên kệ.",
+])
+def test_new_destination_requires_source_and_must_survive(line):
+    ctx = source("Dọn nhà.", "Cảnh hai, An dời giỏ khỏi kệ rồi kéo ghế về phía phải.")
+    assert outline_cut_problem(ctx, [scene(START, "An"), scene(line + END, "An")])
+
+
+@pytest.mark.parametrize("line", [
+    "Cửa chắn ánh đèn.", "Rèm có thể chắn ánh đèn.", "Cửa che bình.",
+])
+def test_only_the_authored_obstacle_counts(line):
+    assert attempt(HOLD, CARRY, line)
+
+
+def test_named_carry_cannot_switch_props():
+    ctx = source("An mang bình xanh ra hiên thử tìm chỗ đặt. " + BLOCK, "Cảnh một kết khi " + STOP)
+    line = f"An cầm bình đỏ. An mang bình xanh sang trái. {BLOCK} {STOP}"
+    assert outline_cut_problem(ctx, [scene(line, "An")])
