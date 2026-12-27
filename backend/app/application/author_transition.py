@@ -26,6 +26,21 @@ def _effect_key(text):
     return re.sub(r"\bbánh (?:trước|sau)\b", "bánh xe", text)
 
 
+def _response_actor(text, new, effect):
+    # Only the required action and its visible result belong here. A final state
+    # can accompany that result, but a further action may belong to the next scene.
+    action, _, result = text.rstrip(".").partition(", ")
+    performed = re.fullmatch(rf"(\w+) {re.escape(new)}(?: đi bộ| chậm lại| từ từ)?", action)
+    if not performed or performed[1] in PRONOUN:
+        return None
+    outcome, more, state = result.partition(", ")
+    if effect not in (outcome, _effect_key(outcome)):
+        return None
+    if more and not re.fullmatch(r"(?:\w+ ){1,4}(?:nằm|đứng|ở) yên", state):
+        return None
+    return performed[1]
+
+
 def _entry(tail, rules, actor, ending, opening):
     """Keep a placement immediately before the author's closing cue, in its own scene."""
     if len(tail) != 2 or not tail[1].quotes or tail[1].key != normalized(ending) or not _confirmed(tail[0]):
@@ -74,16 +89,13 @@ def authored_transition(context, beginning, base, ending):
     if len(mentions) != 1 or mentions[0] < 2:
         return None
     index = mentions[0]
+    if any(line.uncertain or line.polarity != "affirmative" or CUT.search(line.key) for line in lines[:index]):
+        return None
     choice, response = lines[index - 1:index + 1]
     if not _confirmed(choice) or not _confirmed(response):
         return None
-    action, _, result = response.key.rstrip(".").partition(", ")
-    performed = re.match(rf"^(\w+) {re.escape(new)}\b", action)
-    if not performed or performed[1] in PRONOUN:
-        return None
-    actor = performed[1]
-    outcome = result.split(", ")[0]
-    if effect not in (outcome, _effect_key(outcome)) or re.search(r"\b(?:rồi|sau đó)\b", result):
+    actor = _response_actor(response.key, new, effect)
+    if not actor:
         return None
     if any(contains(p.key, new) or contains(_effect_key(p.key), _effect_key(effect))
            for p in rules if p is not changes[0]):
