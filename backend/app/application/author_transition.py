@@ -4,6 +4,7 @@ import unicodedata
 from typing import NamedTuple
 
 from app.application.author_evidence import PRONOUN, passages
+from app.application.author_purpose import matches_decision, matches_preparation
 from app.application.author_sequence import NON_EVENT
 from app.application.outline_cuts import CUT, author_texts, closing_quotes
 from app.application.review_opposition import contains, normalized
@@ -284,7 +285,7 @@ def authored_transition(context, beginning, base, ending, *, raw_ending) -> Tran
     if old == new or in_body != overlap or (in_body and moving):
         return None
     # Do not reinterpret a cue that already had to be corrected or pruned.
-    if (in_body or moving or contains(raw_ending, new)) and normalized(raw_ending) != normalized(ending):
+    if (moving or contains(raw_ending, new)) and normalized(raw_ending) != normalized(ending):
         return None
     if moving and copied:
         return None
@@ -323,26 +324,41 @@ def authored_transition(context, beginning, base, ending, *, raw_ending) -> Tran
     merged = _choice(comparison) not in (_choice(step), _choice(choice.key))
     if moving and merged:
         return None
-    if copied or merged or moving or in_body:
+    # A purpose can mask an actual first action, and the planner may frame
+    # the following choice as a decision. Neither is evidence on its own.
+    started = has_start(passages("plan", beginning))
+    decision = (not (copied or moving or in_body)
+                and (merged or not started)
+                and matches_decision(base, choice, step, actor, old))
+    if (decision or in_body) and normalized(raw_ending) != normalized(ending):
+        return None
+    if copied or merged or moving or in_body or decision:
         location = changes[0].key[:match.start()]
         action = re.sub(r"^thay\s+vì\s+[^,]+,\s*", "", unicodedata.normalize("NFC", choice.text), flags=re.I)
         if not _same_subject(action) or not _confirmed_setup(setup, choice, rules, initial, location):
             return None
         if any(_choice(step) == _choice(line.key) for line in setup):
             return None
-        if in_body:
+        if in_body or decision:
             if _choice_conflicts(step, actor, setup, rules, changes[0]):
                 return None
             if any(contains(_effect_key(p.key), _effect_key(effect)) for p in setup):
                 return None
-            prefix = _opening_prefix(beginning, setup, step, response, actor, old, location)
-            if not prefix or not _matches_observation(base, response, location):
-                return None
             tail = lines[index + 1:]
-            if not _closing_placement(tail, rules, actor, context, beginning):
+            place = _closing_placement(tail, rules, actor, context, beginning)
+            if not place:
                 return None
             entry, cue = tail
             if normalized(ending) not in (cue.key, entry.key + " " + cue.key):
+                return None
+            if decision:
+                if not _same_subject(setup[-1].text):
+                    return None
+                if not matches_preparation(beginning, setup, actor, old, location, place):
+                    return None
+                return Transition(beginning, base, response.text, entry.text, cue.text)
+            prefix = _opening_prefix(beginning, setup, step, response, actor, old, location)
+            if not prefix or not _matches_observation(base, response, location):
                 return None
             return Transition(prefix, choice.text, base, entry.text, cue.text)
         if moving:
@@ -358,7 +374,7 @@ def authored_transition(context, beginning, base, ending, *, raw_ending) -> Tran
         if len(opening) > 10000:
             return None
         beginning = opening
-    elif not has_start(passages("plan", beginning)):
+    elif not started:
         return None
     if merged:
         includes_setup = normalized(beginning) == normalized(opening)
