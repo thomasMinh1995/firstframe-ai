@@ -2,6 +2,7 @@
 import re
 from dataclasses import replace
 
+from app.application.author_transition import authored_transition
 from app.application.closing_gesture import trim_repeated_pull
 from app.application.outline_cuts import (
     CUT, NUMBERED_SCENE, OBJECT_CLASSIFIER, PLACEMENT, STOP_BUTTON, action_cuts, author_texts,
@@ -318,9 +319,15 @@ def story_sections(sections, plan, context, fixed, duration):
         if outside:
             base = ""
         reserved = [*questions, *(x for group in stops.values() for x in group)]
+        mixed = "Beginning" in fixed and "Ending" not in fixed and bool(questions)
+        entry = ""
+        if len(questions) == 1 and "Ending" not in fixed:
+            contents["Ending"] = _closed_ending(plan.ending, next(iter(questions)), author, base if mixed else "")
+        if not fixed and not outside and not stops and (not turn or normalized(turn) == normalized(base)):
+            if source := authored_transition(context, contents["Beginning"], base, contents["Ending"]):
+                turn, entry = source
         if fixed:
             turn = _separate_response(turn, base, reserved)
-        mixed = "Beginning" in fixed and "Ending" not in fixed and bool(questions)
         duplicate = bool(fixed and turn) and completed_setup(turn, base, fixed.get("Beginning", ""), author)
         supported = None
         if mixed and turn:
@@ -345,6 +352,6 @@ def story_sections(sections, plan, context, fixed, duration):
             contents["Middle"] = _before_cut(base, proposal)
         else:
             contents["Middle"] = supported or (base if duplicate else _before_cut(base, turn))
-        if len(questions) == 1 and "Ending" not in fixed:
-            contents["Ending"] = _closed_ending(plan.ending, next(iter(questions)), author, base if mixed else "")
+            if entry and not _outside(entry, author) and len(entry) + len(contents["Ending"]) < 10000:
+                contents["Ending"] = entry + " " + contents["Ending"]
     return tuple(replace(s, content=contents[s.title]) for s in sections)
