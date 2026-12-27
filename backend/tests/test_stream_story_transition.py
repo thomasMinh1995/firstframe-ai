@@ -29,11 +29,13 @@ RULE = ("Phim ngắn 120 giây, đúng hai cảnh, chỉ có Huy và mẹ. Cản
         "câu này, trước khi Huy đáp. Không thuyết minh.")
 
 
-def assemble(turn=None, *, idea=IDEA, rule=RULE, start=START, base=BASE, extra=(), fixed=None, full=False):
+def assemble(turn=None, *, idea=IDEA, rule=RULE, start=START, base=BASE, extra=(), fixed=None, full=False,
+             resolution=CUE, image=None):
     ctx = AuthorContext(idea=idea, constraints=[rule, *extra], clarifications=[], pending_questions=[])
     plan = SimpleNamespace(middle=SimpleNamespace(escalation=base, turning_point=turn),
-                           ending=SimpleNamespace(resolution=CUE, final_image=None))
-    sections = [Section("Beginning", start), Section("Middle"), Section("Ending"), Section("Production Notes")]
+                           ending=SimpleNamespace(resolution=resolution, final_image=image))
+    sections = [Section("Beginning", start), Section("Middle"),
+                Section("Ending", resolution + " " + image if image else ""), Section("Production Notes")]
     result = story_sections(sections, plan, ctx, authored_plan_sections(ctx) if fixed is None else fixed,
                             SimpleNamespace(target=120))
     if full:
@@ -231,9 +233,133 @@ def test_distinct_proposal_keeps_its_original_sections():
         INSTRUCTION, COMBINED + " " + proposal, CUE)
 
 
-@pytest.mark.parametrize("merged", [True, False])
+# Reconstruct the visible sections, not an assumed raw provider response.
+ROAD = ("Huy đạp xe trên đường về nhà, mang theo hai túi vải đầu mùa treo ở hai bên tay lái. "
+        "Một túi trượt ra ngoài, làm ghi đông lệch hẳn sang trái, buộc Huy phải bóp phanh và chống chân xuống đất.")
+ADJUST = CHOICE[:-1] + " để cân bằng lại."
+JOINED = ("Huy dắt xe đi bộ với bánh trước lăn thẳng, hai túi nằm yên, rồi vào bếp đặt vải lên bàn "
+          "và xoa vết hằn đỏ trên tay.")
+
+
+def ending_turn(**changes):
+    options = dict(start=ROAD, base=ADJUST, resolution=JOINED, image=CUE, full=True) | changes
+    return assemble(**options)
+
+
+@pytest.mark.parametrize("resolution", [
+    JOINED, JOINED.replace(" với bánh", ", bánh"), JOINED.replace("đặt vải", "đặt hai túi"),
+    TURN + " " + ENTRY,
+])
+@pytest.mark.parametrize("repeat", [False, True])
+def test_move_only_the_confirmed_response_out_of_the_ending(resolution, repeat):
+    sections = ending_turn(resolution=resolution, turn=ADJUST if repeat else None)
+    assert sections == (ROAD, ADJUST + " " + TURN, ENTRY + " " + CUE)
+    for action in ["dắt xe", "lăn thẳng", "đặt hai túi", "xoa vết hằn", "kéo ghế", "Ngồi xuống"]:
+        assert " ".join(sections).count(action) == 1
+
+
+def test_move_uses_author_words_with_another_actor_item_and_room():
+    def change(text):
+        return (text.replace("Huy", "An").replace("hai túi", "hai giỏ")
+                .replace("vải", "cam").replace("bếp", "sân").replace("bàn", "kệ"))
+
+    sections = ending_turn(idea=change(IDEA), rule=change(RULE), start=change(ROAD),
+                           base=change(CHOICE), resolution=change(JOINED))
+    assert sections == (change(ROAD), change(CHOICE + " " + TURN), change(ENTRY) + " " + CUE)
+
+
+def test_split_preserves_decomposed_source_text():
+    source = unicodedata.normalize("NFD", IDEA)
+    _, middle, ending = ending_turn(idea=source)
+    assert middle == ADJUST + " " + unicodedata.normalize("NFD", TURN)
+    assert unicodedata.normalize("NFC", ending) == ENTRY + " " + CUE
+
+
+@pytest.mark.parametrize("resolution", [
+    JOINED.replace("Huy", "Nam"), JOINED.replace("dắt xe", "chưa dắt xe"),
+    JOINED.replace("dắt xe", "định dắt xe"), "Nếu " + JOINED,
+    JOINED.replace("bánh trước", "bánh sau"), JOINED.replace("lăn thẳng", "lệch phải"),
+    JOINED.replace("hai túi nằm yên", "hai túi rơi xuống"), TURN + " " + JOINED,
+    JOINED.replace("rồi vào", "rồi Nam vào"), JOINED.replace("vào bếp", "qua sân"),
+    JOINED.replace("đặt vải", "đặt sách"), JOINED.replace("lên bàn", "xuống đất"),
+    JOINED.replace("đặt vải", "mẹ kéo ghế rồi đặt vải"), JOINED.replace("và xoa", "và mẹ xoa"),
+    JOINED.replace("và xoa vết hằn đỏ trên tay", ""), JOINED[:-1] + " rồi Huy đáp.",
+    ENTRY + " " + TURN, JOINED.replace("rồi vào", "cắt ngay rồi vào"),
+    JOINED.replace("rồi vào", "trước khi vào"), JOINED.replace("rồi vào", "rồi mở cửa và vào"),
+])
+def test_do_not_delete_conflicting_or_unaccounted_actions(resolution):
+    beginning, middle, ending = ending_turn(resolution=resolution)
+    assert PENDING in middle and TURN not in middle
+    assert beginning == ROAD
+    assert ending.endswith(CUE)
+
+
+@pytest.mark.parametrize("changes", [
+    dict(start=ROAD.replace("Huy đạp", "Nam đạp")),
+    dict(start=ROAD + " " + TURN),
+    dict(start=ROAD + " " + CHOICE),
+    dict(start=ROAD + " Mẹ kéo ghế."),
+    dict(start=ROAD + " Huy không xuống xe."),
+    dict(start=ROAD + " Cắt khi Huy xuống xe."),
+    dict(start=ROAD + " Huy vào bếp."),
+    dict(start=ROAD + " Huy vào bếp đặt vải lên bàn."),
+    dict(start=ROAD + " Bánh trước lăn thẳng."),
+    dict(start=ROAD.replace("trên đường về nhà", "trong bếp")),
+    dict(rule=RULE.split(" Câu thoại")[0]),
+    dict(rule=RULE.replace("Cắt ngay sau câu này, trước khi Huy đáp.", "Huy đáp sau câu này.")),
+    dict(idea=IDEA.replace("kéo ghế", "kéo ghế rồi kéo ghế"),
+         image=CUE.replace("kéo ghế", "kéo ghế rồi kéo ghế")),
+    dict(idea=IDEA.replace("rồi xoa", "rồi Nam xoa"), resolution=JOINED.replace("và xoa", "và Nam xoa")),
+    dict(idea=IDEA.replace("rồi xoa", "rồi mẹ xoa"), resolution=JOINED.replace("và xoa", "và mẹ xoa")),
+    dict(base=ADJUST.replace("Huy", "Nam")), dict(base=ADJUST.replace("hai quai", "một quai")),
+    dict(base=ADJUST.replace("cân bằng lại", "mẹ kéo ghế")),
+    dict(idea=IDEA.replace(TURN, "")), dict(idea=IDEA.replace(TURN, TURN + " " + TURN)),
+    dict(idea=IDEA.replace(ENTRY, "")), dict(idea=IDEA.replace("Huy đặt", "Nam đặt")),
+    dict(idea=IDEA.replace(ENTRY + " " + CUE, CUE + " " + ENTRY)),
+    dict(idea=IDEA.replace("hai túi vải", "hai túi sách")),
+    dict(idea=IDEA + " Huy đáp."),
+    dict(rule=RULE.replace("Cảnh một", "Cảnh hai")),
+    dict(rule=RULE.replace("trong bếp", "trong phòng")),
+    dict(rule=RULE.replace("trước khi", "sau khi")),
+    dict(rule=RULE.replace("đặt vải", "đặt sách")),
+    dict(extra=["Cảnh một cắt ngay sau khi Huy xuống xe."]),
+    dict(extra=["Huy không được dắt xe."]),
+    dict(fixed={"Beginning": ROAD, "Middle": ADJUST, "Ending": JOINED + " " + CUE}),
+    dict(image=CUE + " Huy đáp."), dict(image=CUE.replace("Mẹ thấy", "Nam thấy")),
+])
+def test_ambiguous_source_or_changed_cut_still_needs_review(changes):
+    start, middle, end = ending_turn(**changes)
+    assert PENDING in middle and TURN not in middle
+    assert start == changes.get("start", ROAD)
+    assert "dắt xe" in end
+
+
+@pytest.mark.parametrize("act", ["không kéo ghế", "định kéo ghế", "Nam kéo ghế", "ba kéo ghế"])
+def test_a_repeated_but_inconsistent_closing_action_is_not_evidence(act):
+    cue = CUE.replace("kéo ghế", act)
+    _, middle, ending = ending_turn(idea=IDEA.replace(CUE, cue), image=cue)
+    assert PENDING in middle and TURN not in middle
+    assert ending == JOINED + " " + cue
+
+
+def test_replacing_a_conflicting_quote_must_not_authorize_the_missing_turn():
+    _, middle, ending = ending_turn(image="Nam nói “Được rồi.”", base=CHOICE)
+    assert PENDING in middle and TURN not in middle and ending == CUE
+
+
+def test_splitting_never_restores_an_action_filtered_by_the_author():
+    _, middle, ending = ending_turn(extra=["Không xoa vết hằn đỏ trên tay."])
+    assert PENDING in middle and TURN not in middle and ending == CUE
+
+
+def test_splitting_does_not_override_a_distinct_proposal():
+    proposal = "Huy nhìn xuống tay lái."
+    assert ending_turn(turn=proposal) == (ROAD, ADJUST + " " + proposal, JOINED + " " + CUE)
+
+
+@pytest.mark.parametrize("variant", ["standard", "merged", "ending"])
 @pytest.mark.parametrize("confirmed", [True, False])
-def test_automatic_run_checks_the_saved_turn_before_review_and_outline(drafting, monkeypatch, confirmed, merged):
+def test_automatic_run_checks_the_saved_turn_before_review_and_outline(drafting, monkeypatch, confirmed, variant):
     client, providers = drafting
     original = providers[0].request_structured
 
@@ -246,10 +372,14 @@ def test_automatic_run_checks_the_saved_turn_before_review_and_outline(drafting,
             story.beginning.setup = "Huy đạp xe trên đường về nhà với hai túi vải treo hai bên tay lái."
             story.beginning.key_event = "Một túi trượt ra ngoài, ghi đông lệch sang trái, Huy bóp phanh."
             story.middle.escalation, story.middle.turning_point = BASE, None
-            if merged:
+            if variant == "merged":
                 story.beginning.setup, story.beginning.key_event = INSTRUCTION, None
                 story.middle.escalation = COMBINED
             story.ending.resolution, story.ending.final_image = CUE, None
+            if variant == "ending":
+                story.beginning.setup, story.beginning.key_event = ROAD, None
+                story.middle.escalation = ADJUST
+                story.ending.resolution, story.ending.final_image = JOINED, CUE
         return result
 
     monkeypatch.setattr(providers[0], "request_structured", respond)
@@ -272,9 +402,12 @@ def test_automatic_run_checks_the_saved_turn_before_review_and_outline(drafting,
         assert PENDING in parts(candidate)["Middle"]
         assert not reviews and not providers[1].requests
         return
-    if merged:
+    if variant == "merged":
         assert parts(candidate)["Beginning"] == START
-    assert parts(candidate)["Middle"] == (CHOICE if merged else BASE) + " " + TURN
+    if variant == "ending":
+        assert parts(candidate)["Beginning"] == ROAD
+    expected = {"standard": BASE, "merged": CHOICE, "ending": ADJUST}
+    assert parts(candidate)["Middle"] == expected[variant] + " " + TURN
     assert parts(candidate)["Ending"] == ENTRY + " " + CUE
     assert len(reviews) == 1 and TURN in reviews[0].input_text
     assert len(providers[1].requests) == 1

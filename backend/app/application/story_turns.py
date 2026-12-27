@@ -310,7 +310,7 @@ def _transition_allowed(source, contents, base, author):
     if source.choice != base and _outside(source.choice, author):
         return False
     return not source.entry or (not _outside(source.entry, author)
-                                and len(source.entry) + len(contents["Ending"]) < 10000)
+                                and len(source.entry) + len(source.cue) < 10000)
 
 
 def story_sections(sections, plan, context, fixed, duration):
@@ -331,13 +331,14 @@ def story_sections(sections, plan, context, fixed, duration):
         reserved = [*questions, *(x for group in stops.values() for x in group)]
         mixed = "Beginning" in fixed and "Ending" not in fixed and bool(questions)
         opening, original_base = contents["Beginning"], base
-        entry = ""
+        entry, cue = "", ""
+        raw_ending = contents["Ending"]
         if len(questions) == 1 and "Ending" not in fixed:
             contents["Ending"] = _closed_ending(plan.ending, next(iter(questions)), author, base if mixed else "")
         if not fixed and not outside and not stops and (not turn or normalized(turn) == normalized(base)):
-            source = authored_transition(context, opening, base, contents["Ending"])
+            source = authored_transition(context, opening, base, contents["Ending"], raw_ending=raw_ending)
             if source and _transition_allowed(source, contents, base, author):
-                opening, base, turn, entry = source
+                opening, base, turn, entry, cue = source
         if fixed:
             turn = _separate_response(turn, base, reserved)
         duplicate = bool(fixed and turn) and completed_setup(turn, base, fixed.get("Beginning", ""), author)
@@ -366,5 +367,5 @@ def story_sections(sections, plan, context, fixed, duration):
             contents["Beginning"] = opening
             contents["Middle"] = supported or (base if duplicate else _before_cut(base, turn))
             if entry:
-                contents["Ending"] = entry + " " + contents["Ending"]
+                contents["Ending"] = entry + " " + cue
     return tuple(replace(s, content=contents[s.title]) for s in sections)
