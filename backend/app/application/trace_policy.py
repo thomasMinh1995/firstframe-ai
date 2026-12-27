@@ -4,7 +4,7 @@ import os
 import re
 from urllib.parse import urlsplit
 
-from app.runtime import profile
+from app.runtime import profile, stage_models
 
 
 def allowed_endpoint(url, local):
@@ -87,7 +87,28 @@ def export_fields(data):
         for key in ("prompt_sha256", "schema_sha256"):
             if re.fullmatch("[a-f0-9]{64}", meta.get(key, "")):
                 safe["metadata"][key] = meta[key]
-        if data.get("model") and data["model"] == os.getenv(options[provider]):
+        allowed = {os.getenv(options[provider], "").strip()}
+        allowed.update(model for kind, model in stage_models().values() if kind == provider)
+        allowed.discard("")
+        requested = meta.get("requested_model")
+        if isinstance(requested, str) and requested in allowed:
+            fields = safe["metadata"]
+            fields["requested_model"] = requested
+            params = meta["parameters"] if isinstance(meta.get("parameters"), dict) else {}
+            values = {k: v for k, v in params.items() if k in (
+                "timeout_seconds", "temperature", "num_ctx", "max_calls", "run_output_tokens", "max_output_tokens"
+            ) and type(v) in (int, float) and 0 <= v <= 1e9}
+            if type(params.get("think")) is bool:
+                values["think"] = params["think"]
+            fields["parameters"] = values
+            if "actual_model" in meta:
+                actual = meta["actual_model"]
+                if isinstance(actual, str) and (actual in allowed or (provider in ("gemini", "openai") and
+                        re.fullmatch(re.escape(requested) + r"-(?:\d{3}|\d{4}-\d{2}-\d{2})", actual))):
+                    fields["actual_model"] = safe["model"] = actual
+                else:
+                    fields["model_status"] = "unverified"
+        if isinstance(data.get("model"), str) and data["model"] in allowed:
             safe["model"] = data["model"]
     configured = os.getenv("GEMINI_MODEL", "").strip()
     model = data.get("model", "")

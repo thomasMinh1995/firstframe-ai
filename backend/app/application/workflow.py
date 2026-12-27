@@ -71,7 +71,7 @@ from app.core.domains import (
     DomainResourceCatalog,
 )
 from app.core.harness import EvaluationLayer, PlanningLayer, ReasoningLayer
-from app.infrastructure.provider_factory import create_provider
+from app.infrastructure.provider_factory import planner_provider as create_provider
 
 DEFAULT_DOMAIN_ID = "short-film"
 OutputT = TypeVar("OutputT", bound=BaseModel)
@@ -834,7 +834,7 @@ def create_story_generation_service(
     if draft_config is None:
         selected = writing_profile.select([selected_provider], bilingual=bilingual_ai_enabled())
     else:
-        # A queued draft already validated all four providers against the saved configuration.
+        # A queued draft already validated the providers against the saved configuration.
         saved = draft_config.get("qwen_writing")
         selected = writing_profile.WritingProfile(**saved) if saved else None
     selected_provider = recording_provider(TracedStoryProvider(selected_provider))

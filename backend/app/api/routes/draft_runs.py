@@ -31,6 +31,7 @@ from app.application.language import resolve_writing_target
 from app.application.provenance import attribute_edits, draft_fields, scene_fields
 from app.application.project_store import ProjectConflict, ProjectNotFound
 from app.application.workflow import create_provider
+from app.infrastructure.provider_factory import outline_reviewer
 
 router = APIRouter(prefix="/api/projects/{project_id}/draft-runs", tags=["draft-runs"])
 
@@ -40,7 +41,12 @@ def store():
 
 
 def providers():
-    return [create_provider(), projects.get_scene_provider(), screenplays.get_screenplay_provider(), screenplay_reviews.get_review_provider()]
+    scenes = projects.get_scene_provider()
+    selected = [create_provider(), scenes, screenplays.get_screenplay_provider(), screenplay_reviews.get_review_provider()]
+    # A fifth slot locks the independent checker. Preserve four-slot checkpoints by default.
+    if reviewer := outline_reviewer(scenes):
+        selected.append(reviewer)
+    return selected
 
 
 def brief(run):

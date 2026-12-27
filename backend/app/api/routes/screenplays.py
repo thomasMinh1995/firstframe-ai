@@ -31,7 +31,7 @@ from app.infrastructure.provider_factory import create_provider
 
 
 def get_screenplay_provider():
-    return create_provider()
+    return create_provider("writer")
 
 
 router = APIRouter(prefix="/api/projects", tags=["screenplays"])

@@ -5,6 +5,7 @@ import os
 import re
 from collections.abc import Generator
 from contextlib import closing
+from dataclasses import dataclass
 
 import httpx
 
@@ -143,6 +144,12 @@ def _limit(name: str, default: int, maximum: int) -> int:
     return int(value)
 
 
+@dataclass
+class _Budget:
+    sent: int = 0
+    stopped: bool = False
+
+
 class GeminiProvider:
     def __init__(
         self, model: str, api_key: str | None = None, *, vertex: VertexTransport | None = None
@@ -158,8 +165,7 @@ class GeminiProvider:
         self._vertex = vertex
         self._timeout = TIMEOUT
         self._limits: dict[str, int] = {}
-        self._sent = 0
-        self._stopped = False
+        self._budget = _Budget()
         if profile() == "staging":
             self._timeout = _limit("GEMINI_TIMEOUT_SECONDS", 180, 180)
             calls = _limit("GEMINI_MAX_CALLS", 1, 32)
@@ -177,15 +183,19 @@ class GeminiProvider:
                 "max_output_tokens": min(tokens // calls, SCREENPLAY_OUTPUT_TOKENS),
             }
 
+    def share_budget(self, generator):
+        # Both jobs are part of a single manual command, including its repair.
+        self._budget = generator._budget
+
     @classmethod
-    def from_env(cls) -> "GeminiProvider":
+    def from_env(cls, model: str | None = None) -> "GeminiProvider":
         load_dotenv()
         backend = os.getenv("GEMINI_BACKEND", "developer")
         if backend == "developer":
-            return cls(required("GEMINI_MODEL"), required("GEMINI_API_KEY"))
+            return cls(model or required("GEMINI_MODEL"), required("GEMINI_API_KEY"))
         if backend == "vertex":
             return cls(
-                required("GEMINI_MODEL"),
+                model or required("GEMINI_MODEL"),
                 vertex=VertexTransport(os.getenv("VERTEX_PROJECT_ID", ""), os.getenv("VERTEX_LOCATION", "")),
             )
         raise MissingProviderConfigurationError("GEMINI_BACKEND must be developer or vertex.")
@@ -222,7 +232,7 @@ class GeminiProvider:
             "responseJsonSchema": response_schema(request, "gemini"),
         }
         if self._limits:
-            if self._stopped or self._sent >= self._limits["max_calls"]:
+            if self._budget.stopped or self._budget.sent >= self._limits["max_calls"]:
                 raise ProviderRequestError("Gemini run stopped or call limit reached.")
             config["maxOutputTokens"] = self._limits["max_output_tokens"]
         elif request.stage in {"screenplay_generation", "screenplay_review"}:
@@ -233,8 +243,8 @@ class GeminiProvider:
             "generationConfig": config,
         }
         if self._limits:
-            self._sent += 1
-            self._stopped = True
+            self._budget.sent += 1
+            self._budget.stopped = True
         return body, timeout
 
     def _check_status(self, response: httpx.Response) -> None:
@@ -255,7 +265,7 @@ class GeminiProvider:
             raise ProviderRequestError("Gemini could not be reached.") from None
         self._check_status(response)
         result = self._parse(response, request)
-        self._stopped = False
+        self._budget.stopped = False
         return result
 
     def supports_stream(self, request: StructuredRequest) -> bool:
@@ -317,7 +327,7 @@ class GeminiProvider:
             raise ProviderRequestError("Gemini could not be reached.") from None
         except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
             raise MalformedProviderResponseError("Invalid Gemini stream") from None
-        self._stopped = False
+        self._budget.stopped = False
         return result
 
     def _parse(self, response: httpx.Response, request: StructuredRequest) -> StructuredResult:
@@ -349,10 +359,11 @@ class GeminiProvider:
                 "Gemini returned an invalid structured response.", raw_output=text
             ) from None
         version = data.get("modelVersion")
+        version = version if isinstance(version, str) and MODEL_ID.fullmatch(version) else None
         response_id = data.get("responseId")
         return StructuredResult(
             output=output,
-            model=version if isinstance(version, str) and MODEL_ID.fullmatch(version) else self._model,
+            model=version or self._model, reported_model=version,
             response_id=response_id if isinstance(response_id, str) else None,
             raw_output=text,
             usage_details=_usage(data.get("usageMetadata")),
