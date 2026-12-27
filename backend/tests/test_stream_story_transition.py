@@ -1,5 +1,6 @@
 """A missing provider turn is recoverable only from an explicit change in the author's text."""
 import json
+import unicodedata
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -176,6 +177,14 @@ def test_merged_actions_with_a_different_actor_and_prop():
     dict(idea=IDEA.replace("Huy bóp", "Mẹ kéo ghế bên cạnh mình. Huy bóp")),
     dict(idea=IDEA.replace("Huy bóp", "Huy đặt hai túi lên bàn. Huy bóp")),
     dict(idea=IDEA.replace("Huy bóp", "Huy dắt xe. Huy bóp")),
+    dict(idea=IDEA.replace(ENTRY, "")),
+    dict(idea=IDEA.replace(ENTRY, ENTRY + " " + ENTRY)),
+    dict(idea=IDEA.replace(ENTRY + " " + CUE, CUE + " " + ENTRY)),
+    dict(idea=IDEA.replace("Huy đặt", "Nam đặt")),
+    dict(idea=IDEA.replace("Huy đặt", "Huy chưa đặt")),
+    dict(idea=IDEA.replace("hai túi lên bàn", "hai túi lên ghế")),
+    dict(idea=IDEA + " Huy đáp."),
+    dict(extra=["Cảnh hai. Không xoa vết hằn đỏ trên tay."]),
     dict(start=INSTRUCTION.replace("một", "hai")),
     dict(start=INSTRUCTION + " Huy dắt xe đến chợ."),
     dict(start="Nam đạp xe. " + INSTRUCTION),
@@ -207,6 +216,13 @@ def test_preserve_review_for_unconfirmed_merge(changes):
     beginning, middle, ending = assemble(full=True, **options)
     assert PENDING in middle and TURN not in middle
     assert beginning == options["start"] and ending == CUE
+
+
+@pytest.mark.parametrize("start,base", [(START, BASE), (INSTRUCTION, COMBINED)])
+def test_decomposed_vietnamese_source_keeps_the_same_choice(start, base):
+    middle, ending = assemble(idea=unicodedata.normalize("NFD", IDEA), start=start, base=base)
+    assert unicodedata.normalize("NFC", middle) == (BASE if base == BASE else CHOICE) + " " + TURN
+    assert unicodedata.normalize("NFC", ending) == ENTRY + " " + CUE
 
 
 def test_distinct_proposal_keeps_its_original_sections():

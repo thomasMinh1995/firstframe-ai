@@ -1,5 +1,6 @@
 """Read a change of action explicitly required and demonstrated by the author."""
 import re
+import unicodedata
 from typing import NamedTuple
 
 from app.application.author_evidence import PRONOUN, passages
@@ -167,8 +168,7 @@ def authored_transition(context, beginning, base, ending) -> Transition | None:
     if any(contains(p.key, new) or contains(_effect_key(p.key), _effect_key(effect))
            for p in rules if p is not changes[0]):
         return None
-    action = re.sub(r"^thay vì [^,]+, ", "", choice.text, flags=re.I)
-    step = normalized(action)
+    step = re.sub(r"^thay vì [^,]+, ", "", choice.key)
     if not step.startswith(actor + " "):
         return None
 
@@ -183,6 +183,7 @@ def authored_transition(context, beginning, base, ending) -> Transition | None:
     merged = _choice(base) not in (_choice(step), _choice(choice.key))
     if copied or merged:
         location = changes[0].key[:match.start()]
+        action = re.sub(r"^thay\s+vì\s+[^,]+,\s*", "", unicodedata.normalize("NFC", choice.text), flags=re.I)
         if not _same_subject(action) or not _confirmed_setup(setup, choice, rules, initial, location):
             return None
         if any(_choice(step) == _choice(line.key) for line in setup):
@@ -202,6 +203,11 @@ def authored_transition(context, beginning, base, ending) -> Transition | None:
         if not base:
             return None
     entry = _entry(lines[index + 1:], rules, actor, ending, context.idea)
+    # A recovered setup must not unlock the outline if it loses a required placement.
+    if (copied or merged) and not entry and any(
+        p.scene == 2 and contains(p.key, "đặt") and " trước khi " in p.key for p in rules
+    ):
+        return None
     if entry and contains(beginning, normalized(entry).rstrip(".")):
         return None
     if entry and (copied or merged):

@@ -303,6 +303,16 @@ def _closed_ending(ending, quote, author, completed=""):
 
 
 
+def _transition_allowed(source, contents, base, author):
+    # Validate the replacement as a unit before committing any of its sections.
+    if source.beginning != contents["Beginning"] and _outside(source.beginning, author):
+        return False
+    if source.choice != base and _outside(source.choice, author):
+        return False
+    return not source.entry or (not _outside(source.entry, author)
+                                and len(source.entry) + len(contents["Ending"]) < 10000)
+
+
 def story_sections(sections, plan, context, fixed, duration):
     contents = {s.title: s.content for s in sections}
     contents.update(fixed)
@@ -325,10 +335,9 @@ def story_sections(sections, plan, context, fixed, duration):
         if len(questions) == 1 and "Ending" not in fixed:
             contents["Ending"] = _closed_ending(plan.ending, next(iter(questions)), author, base if mixed else "")
         if not fixed and not outside and not stops and (not turn or normalized(turn) == normalized(base)):
-            if source := authored_transition(context, contents["Beginning"], base, contents["Ending"]):
-                if not ((source.beginning != opening and _outside(source.beginning, author))
-                        or (source.choice != base and _outside(source.choice, author))):
-                    opening, base, turn, entry = source
+            source = authored_transition(context, opening, base, contents["Ending"])
+            if source and _transition_allowed(source, contents, base, author):
+                opening, base, turn, entry = source
         if fixed:
             turn = _separate_response(turn, base, reserved)
         duplicate = bool(fixed and turn) and completed_setup(turn, base, fixed.get("Beginning", ""), author)
@@ -356,6 +365,6 @@ def story_sections(sections, plan, context, fixed, duration):
         else:
             contents["Beginning"] = opening
             contents["Middle"] = supported or (base if duplicate else _before_cut(base, turn))
-            if entry and not _outside(entry, author) and len(entry) + len(contents["Ending"]) < 10000:
+            if entry:
                 contents["Ending"] = entry + " " + contents["Ending"]
     return tuple(replace(s, content=contents[s.title]) for s in sections)
