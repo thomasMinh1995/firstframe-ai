@@ -1,0 +1,16 @@
+{
+  "version": "independent-v1",
+  "metric_version": "v1.1",
+  "cases": [
+    {
+      "id": "81e39d8190e7848c0e1a56385719dbec",
+      "brief_sha256": "3fc4383017560c3b872b26a6fcd8cd9561599b0a1a097b420669892b83d55fc3",
+      "answer_sha256": "b2f4a1a7f6950a28a143120e74e6bf0d1b606798e02663dbc788266ed3ce16c7"
+    },
+    {
+      "id": "dcad60a166e5616996bb81eab34f12a7",
+      "brief_sha256": "4f93b211cc4e437df68593847a8637e57b7a1df94d4f4304539f6413096b50b2",
+      "answer_sha256": "798d935cfd7559a6e73f284010be311a505828924c9385aedbaec69b808f79cf"
+    }
+  ]
+}
