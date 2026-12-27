@@ -332,6 +332,7 @@ def story_sections(sections, plan, context, fixed, duration):
         mixed = "Beginning" in fixed and "Ending" not in fixed and bool(questions)
         opening, original_base = contents["Beginning"], base
         entry, cue = "", ""
+        comparison_base = plan.middle.escalation
         raw_ending = contents["Ending"]
         if len(questions) == 1 and "Ending" not in fixed:
             contents["Ending"] = _closed_ending(plan.ending, next(iter(questions)), author, base if mixed else "")
@@ -339,6 +340,8 @@ def story_sections(sections, plan, context, fixed, duration):
             source = authored_transition(context, opening, base, contents["Ending"], raw_ending=raw_ending)
             if source and _transition_allowed(source, contents, base, author):
                 opening, base, turn, entry, cue = source
+                # The original escalation may now be the verified turn after a different choice.
+                comparison_base = base
         if fixed:
             turn = _separate_response(turn, base, reserved)
         duplicate = bool(fixed and turn) and completed_setup(turn, base, fixed.get("Beginning", ""), author)
@@ -358,7 +361,7 @@ def story_sections(sections, plan, context, fixed, duration):
         duplicate = duplicate or (turn and contains(base, normalized(turn).rstrip(".!?")))
         if (outside or not turn or supported == "" or _outside(turn, author)
                 or any(contains(turn, normalized(x).rstrip(".!?")) for x in reserved)
-                or normalized(turn) == normalized(plan.middle.escalation) or len(base) + len(turn) >= 10000):
+                or normalized(turn) == normalized(comparison_base) or len(base) + len(turn) >= 10000):
             proposal = (f"{PENDING}. Giữ mốc đã chọn. Trước mốc đó, nhân vật nhận thấy gì "
                         "và đáp lại bằng hành động hay khoảng lặng nào? "
                         "Hãy thay câu hỏi này bằng lựa chọn của bạn hoặc rút ngắn thời lượng.")

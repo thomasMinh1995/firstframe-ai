@@ -35,7 +35,7 @@ def assemble(turn=None, *, idea=IDEA, rule=RULE, start=START, base=BASE, extra=(
     plan = SimpleNamespace(middle=SimpleNamespace(escalation=base, turning_point=turn),
                            ending=SimpleNamespace(resolution=resolution, final_image=image))
     sections = [Section("Beginning", start), Section("Middle"),
-                Section("Ending", resolution + " " + image if image else ""), Section("Production Notes")]
+                Section("Ending", resolution + " " + image if image else resolution), Section("Production Notes")]
     result = story_sections(sections, plan, ctx, authored_plan_sections(ctx) if fixed is None else fixed,
                             SimpleNamespace(target=120))
     if full:
@@ -357,7 +357,79 @@ def test_splitting_does_not_override_a_distinct_proposal():
     assert ending_turn(turn=proposal) == (ROAD, ADJUST + " " + proposal, JOINED + " " + CUE)
 
 
-@pytest.mark.parametrize("variant", ["standard", "merged", "ending"])
+RIDE = ("Huy đạp xe trên đường về, hai túi vải treo hai bên tay lái. Một túi trượt ra ngoài, "
+        "ghi đông lệch hẳn sang trái, buộc Huy phải bóp phanh và chống chân xuống đất.")
+SHIFT = "Huy xuống xe, kéo hai quai túi sát vào giữa ghi đông và chuyển sang dắt xe đi bộ."
+OPENING = RIDE + " " + SHIFT
+OBSERVED = "Huy dắt xe đi bộ trên đường về nhà, quan sát bánh trước lăn thẳng và hai túi nằm yên."
+
+
+def opening_turn(**changes):
+    return assemble(**(dict(start=OPENING, base=OBSERVED, full=True) | changes))
+
+
+@pytest.mark.parametrize("body", [OBSERVED, TURN])
+@pytest.mark.parametrize("repeat", [False, True])
+def test_move_choice_only_and_retain_the_complete_observation(body, repeat):
+    sections = opening_turn(base=body, turn=body if repeat else None)
+    assert sections == (RIDE, CHOICE + " " + body, ENTRY + " " + CUE)
+    for action in ["xuống xe", "dắt xe", "lăn thẳng", "đặt hai túi", "xoa vết hằn", "kéo ghế", "Ngồi xuống"]:
+        assert " ".join(sections).count(action) == 1
+
+
+def test_keep_source_spelling_and_existing_placement():
+    source = unicodedata.normalize("NFD", IDEA)
+    sections = opening_turn(idea=source, start=START + " " + SHIFT, resolution=ENTRY, image=CUE)
+    assert sections[1] == unicodedata.normalize("NFD", CHOICE) + " " + OBSERVED
+    assert tuple(unicodedata.normalize("NFC", s) for s in sections) == (START, CHOICE + " " + OBSERVED, ENTRY + " " + CUE)
+
+
+def test_split_opening_uses_the_source_actor_and_items():
+    def change(text):
+        return (text.replace("Huy", "An").replace("túi", "giỏ")
+                .replace("vải", "cam").replace("bếp", "sân").replace("bàn", "kệ"))
+
+    sections = opening_turn(idea=change(IDEA), rule=change(RULE), start=change(OPENING), base=change(OBSERVED))
+    assert sections == (change(RIDE), change(CHOICE + " " + OBSERVED), change(ENTRY) + " " + CUE)
+
+
+@pytest.mark.parametrize("options", [
+    dict(extra=["Cảnh một, chỉ Nam được xuống xe."]), dict(extra=["Cảnh một Huy kéo một quai túi."]),
+    dict(extra=["Cảnh hai xảy ra ở sân."]), dict(extra=["Cảnh hai. Huy xoa tay sau khi mẹ mời."]),
+    dict(extra=["Chỉ Nam được xuống xe."]), dict(extra=["Cảnh ba mẹ mời Huy."]),
+    dict(idea=IDEA.replace("Huy bóp", "Huy xuống xe. Huy bóp"),
+         start=START.replace("Huy bóp", "Huy xuống xe. Huy bóp") + " " + SHIFT),
+    dict(idea=IDEA.replace("Huy bóp", "Huy kéo hai quai túi sát vào giữa ghi đông. Huy bóp"),
+         start=START.replace("Huy bóp", "Huy kéo hai quai túi sát vào giữa ghi đông. Huy bóp") + " " + SHIFT),
+    dict(start=RIDE), dict(start="Cảnh một. " + OPENING), dict(start=OPENING + " " + SHIFT),
+    dict(start=OPENING.replace("Huy xuống", "Nam xuống")), dict(start=OPENING.replace("hai quai", "một quai")),
+    dict(start=OPENING.replace("đường về", "sân nhà")), dict(start=OPENING.replace("Huy đạp", "Nam đạp")),
+    dict(start=OPENING.replace("và chuyển", "rồi nhìn mẹ và chuyển")),
+    dict(start=OPENING.replace("và chuyển", "và Nam chuyển")), dict(start=OPENING.replace("xuống", "chưa xuống")),
+    dict(start=OPENING.replace("dắt xe", "dắt xe chậm rồi")),
+    dict(base=OBSERVED.replace("Huy", "Nam")), dict(base=OBSERVED.replace("bánh trước", "bánh sau")),
+    dict(base=OBSERVED.replace("lăn thẳng", "lăn lệch")), dict(base=OBSERVED.replace("hai túi", "một túi")),
+    dict(base=OBSERVED.replace("quan sát", "không thấy")), dict(base=OBSERVED.replace("trên đường về nhà", "ở sân")),
+    dict(base=OBSERVED.split(",")[0] + "."), dict(base=OBSERVED + " " + TURN),
+    dict(base=OBSERVED + " Huy mở túi."), dict(idea=IDEA.replace(TURN, "Nếu " + TURN)),
+    dict(idea=IDEA.replace(ENTRY, "")), dict(idea=IDEA.replace(ENTRY, ENTRY + " " + ENTRY)),
+    dict(idea=IDEA.replace(TURN, TURN + " " + TURN)), dict(idea=IDEA.replace(ENTRY, ENTRY.replace("Huy", "Nam"))),
+    dict(resolution=CUE.replace("Mẹ", "Nam")), dict(image="Huy đáp lại."),
+    dict(extra=["Cảnh một cắt ngay sau khi Huy xuống xe."]), dict(extra=["Không xoa vết hằn đỏ trên tay."]),
+    dict(fixed={"Beginning": OPENING}), dict(rule=RULE.replace("giữ trọn", "có thể giữ trọn")),
+])
+def test_uncertain_overlap_does_not_partially_reorder_the_plan(options):
+    beginning, middle, ending = opening_turn(**options)
+    assert beginning == options.get("start", OPENING)
+    assert PENDING in middle and CHOICE not in middle and ENTRY not in ending
+
+
+def test_distinct_proposal_still_takes_precedence_over_overlap():
+    proposal = "Huy nhìn xuống tay lái."
+    assert opening_turn(turn=proposal) == (OPENING, OBSERVED + " " + proposal, CUE)
+
+
+@pytest.mark.parametrize("variant", ["standard", "merged", "ending", "opening"])
 @pytest.mark.parametrize("confirmed", [True, False])
 def test_automatic_run_checks_the_saved_turn_before_review_and_outline(drafting, monkeypatch, confirmed, variant):
     client, providers = drafting
@@ -376,6 +448,9 @@ def test_automatic_run_checks_the_saved_turn_before_review_and_outline(drafting,
                 story.beginning.setup, story.beginning.key_event = INSTRUCTION, None
                 story.middle.escalation = COMBINED
             story.ending.resolution, story.ending.final_image = CUE, None
+            if variant == "opening":
+                story.beginning.setup, story.beginning.key_event = RIDE, SHIFT
+                story.middle.escalation = OBSERVED
             if variant == "ending":
                 story.beginning.setup, story.beginning.key_event = ROAD, None
                 story.middle.escalation = ADJUST
@@ -406,9 +481,12 @@ def test_automatic_run_checks_the_saved_turn_before_review_and_outline(drafting,
         assert parts(candidate)["Beginning"] == START
     if variant == "ending":
         assert parts(candidate)["Beginning"] == ROAD
-    expected = {"standard": BASE, "merged": CHOICE, "ending": ADJUST}
-    assert parts(candidate)["Middle"] == expected[variant] + " " + TURN
+    if variant == "opening":
+        assert parts(candidate)["Beginning"] == RIDE
+    expected = {"standard": BASE, "merged": CHOICE, "ending": ADJUST, "opening": CHOICE}
+    expected_turn = OBSERVED if variant == "opening" else TURN
+    assert parts(candidate)["Middle"] == expected[variant] + " " + expected_turn
     assert parts(candidate)["Ending"] == ENTRY + " " + CUE
-    assert len(reviews) == 1 and TURN in reviews[0].input_text
+    assert len(reviews) == 1 and expected_turn in reviews[0].input_text
     assert len(providers[1].requests) == 1
     assert json.loads(providers[1].requests[0].input_text)["story_plan"] == candidate["draft"]
