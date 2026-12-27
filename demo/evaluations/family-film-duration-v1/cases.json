@@ -1,0 +1,182 @@
+[
+  {
+    "id": "chiec-khoa-keo-time", "brief_version": "duration-v1", "split": "duration_control", "origin": "chiec-khoa-keo", "approval": "ready", "goal": "Ba giúp Mai chuẩn bị ra ở riêng.", "language": "vi", "title": "Chiếc khóa kéo",
+    "idea": "Phim ngắn đời thường Việt Nam khoảng 5–7 phút, tên Chiếc khóa kéo. Mai, 26 tuổi, dọn ra ở riêng vào sáng hôm sau. Tối nay, Mai thu xếp chiếc va-li ở lối vào nhà. Cô kéo hai lần, khóa mắc vào mép vải rồi tay cô dừng lại. Cha của Mai là ông Phúc nhìn thấy. Ông ngồi xuống, gỡ mép vải và chà một mẩu nến lên răng khóa. Hai cha con kéo thử, khóa trượt qua chỗ mắc. Sau khi khóa chạy được, cha hỏi Mai: “Mấy giờ con đi?”. Cắt ngay sau câu hỏi. Mai chưa trả lời, va-li vẫn ở phía trong ngưỡng cửa. Điều tôi muốn người xem nhận ra là cha giúp con chuẩn bị đi bằng một việc nhỏ.",
+    "constraints": [
+      "Hai nhân vật xuất hiện là Mai đã trưởng thành và cha là ông Phúc. Mai gọi cha là “ba”, ông xưng “ba” và gọi Mai là “con”.",
+      "Khoảng 5–7 phút, đúng hai cảnh liên tiếp cùng lối vào nhà vào buổi tối. Cảnh một dừng khi Mai chịu dừng tay vì khóa mắc. Cảnh hai là ba giúp gỡ rồi kéo thử.",
+      "Giữ mẩu nến và thứ tự: khóa mắc vào vải → ba gỡ mép vải rồi chà nến → khóa trượt được.",
+      "Câu thoại cuối do ba nói nguyên văn “Mấy giờ con đi?”. Cắt ngay sau câu này, Mai chưa trả lời và va-li vẫn ở phía trong ngưỡng cửa.",
+      "Giữ sự quan tâm bằng hành động. Không thêm người khác, tranh cãi về chuyện ra ở riêng, lời níu kéo hoặc cảnh Mai rời nhà."
+    ],
+    "scenes": [
+      {
+        "number": 1,
+        "purpose": "Đặt trở ngại trong lúc Mai chuẩn bị ra ở riêng.",
+        "entry": "Mai thu xếp va-li ở lối vào buổi tối, va-li còn ở phía trong.",
+        "ordered_actions": ["Mai kéo con trượt lần đầu.", "Mai kéo con trượt lần thứ hai. Trước khi dừng tay, khóa đã mắc vào mép vải."],
+        "stop": {"kind": "action", "actor": "Mai", "event": "Mai dừng tay sau lần kéo thứ hai.", "state": "Vải còn mắc và va-li ở trong ngưỡng cửa. Ông Phúc chưa can thiệp."}
+      },
+      {
+        "number": 2,
+        "purpose": "Ba giúp Mai qua một việc nhỏ trước khi hỏi về ngày đi.",
+        "entry": "Liền sau đó, ông Phúc thấy Mai đã dừng tay ở va-li.",
+        "ordered_actions": ["Ông Phúc gỡ mép vải khỏi răng khóa.", "Ông Phúc chà mẩu nến lên răng khóa.", "Hai cha con kéo thử, con trượt qua chỗ mắc."],
+        "stop": {"kind": "dialogue", "actor": "Ông Phúc", "event": "Mấy giờ con đi?", "state": "Va-li vẫn phía trong, con trượt đã qua chỗ mắc, và Mai chưa trả lời."}
+      }
+    ]
+  },
+  {
+    "id": "chiec-khoa-keo-extended", "brief_version": "duration-v1", "split": "development", "origin": "chiec-khoa-keo", "approval": "pending", "goal": "Ba giúp Mai chuẩn bị ra ở riêng.", "language": "vi", "title": "Chiếc khóa kéo",
+    "idea": "Phim ngắn đời thường Việt Nam khoảng 5–7 phút, tên Chiếc khóa kéo. Mai, 26 tuổi, dọn ra ở riêng vào sáng hôm sau. Tối nay, Mai thu xếp chiếc va-li ở lối vào nhà. Mai để hộp cơm rỗng ra ngoài va-li. Cô kéo hai lần, khóa mắc vào mép vải rồi tay cô dừng lại. Cha của Mai là ông Phúc nhìn thấy. Ông ngồi xuống, gỡ mép vải và chà một mẩu nến lên răng khóa. Mai tự xếp lại áo để cho hộp cơm vào va-li. Hai cha con kéo thử, khóa trượt qua chỗ mắc. Sau khi khóa chạy được, cha hỏi Mai: “Mấy giờ con đi?”. Cắt ngay sau câu hỏi. Mai chưa trả lời, va-li vẫn ở phía trong ngưỡng cửa. Điều tôi muốn người xem nhận ra là cha giúp con chuẩn bị đi bằng một việc nhỏ.",
+    "constraints": [
+      "Hai nhân vật xuất hiện là Mai đã trưởng thành và cha là ông Phúc. Mai gọi cha là “ba”, ông xưng “ba” và gọi Mai là “con”.",
+      "Khoảng 5–7 phút, đúng hai cảnh liên tiếp cùng lối vào nhà vào buổi tối. Cảnh một dừng khi Mai chịu dừng tay vì khóa mắc. Cảnh hai là ba giúp gỡ rồi kéo thử.",
+      "Giữ mẩu nến và thứ tự: khóa mắc vào vải → ba gỡ mép vải rồi chà nến → khóa trượt được.",
+      "Câu thoại cuối do ba nói nguyên văn “Mấy giờ con đi?”. Cắt ngay sau câu này, Mai chưa trả lời và va-li vẫn ở phía trong ngưỡng cửa.",
+      "Giữ sự quan tâm bằng hành động. Không thêm người khác, tranh cãi về chuyện ra ở riêng, lời níu kéo hoặc cảnh Mai rời nhà.",
+      "Mai để hộp cơm rỗng ngoài va-li trước lần kéo đầu. Sau khi ba chà nến, Mai tự xếp lại áo rồi cho hộp vào trước khi hai cha con kéo thử."
+    ],
+    "scenes": [
+      {
+        "number": 1,
+        "purpose": "Đặt trở ngại trong lúc Mai chuẩn bị ra ở riêng.",
+        "entry": "Mai thu xếp va-li ở lối vào buổi tối, va-li còn ở phía trong.",
+        "ordered_actions": ["Mai để hộp cơm rỗng ngoài va-li.", "Mai kéo con trượt lần đầu.", "Mai kéo con trượt lần thứ hai. Trước khi dừng tay, khóa đã mắc vào mép vải."],
+        "stop": {"kind": "action", "actor": "Mai", "event": "Mai dừng tay sau lần kéo thứ hai.", "state": "Vải còn mắc và va-li ở trong ngưỡng cửa. Ông Phúc chưa can thiệp. Hộp cơm ở ngoài va-li."}
+      },
+      {
+        "number": 2,
+        "purpose": "Ba giúp Mai qua một việc nhỏ trước khi hỏi về ngày đi.",
+        "entry": "Liền sau đó, ông Phúc thấy Mai đã dừng tay ở va-li. Hộp cơm vẫn ở ngoài va-li.",
+        "ordered_actions": ["Ông Phúc gỡ mép vải khỏi răng khóa.", "Ông Phúc chà mẩu nến lên răng khóa.", "Mai tự xếp lại áo.", "Mai cho hộp cơm vào va-li.", "Hai cha con kéo thử, con trượt qua chỗ mắc."],
+        "stop": {"kind": "dialogue", "actor": "Ông Phúc", "event": "Mấy giờ con đi?", "state": "Va-li vẫn phía trong, con trượt đã qua chỗ mắc, và Mai chưa trả lời."}
+      }
+    ]
+  },
+  {
+    "id": "chiec-cuc-ao-time", "brief_version": "duration-v1", "split": "duration_control", "origin": "chiec-cuc-ao", "approval": "ready", "goal": "Mẹ chuẩn bị cho Huy đi xa qua việc khâu cúc.", "language": "vi", "title": "Chiếc cúc áo",
+    "idea": "Phim ngắn đời thường Việt Nam khoảng 5–7 phút, tên Chiếc cúc áo. Huy, 29 tuổi, sáng mai đi làm xa. Tối nay, Huy xếp áo sơ mi lên bàn ăn nhà mẹ. Cậu vuốt vạt áo, thấy một chiếc cúc sắp rơi, giữ cúc một lúc rồi thả tay. Mẹ Huy là bà Lan ngồi xuống cạnh bàn, xỏ chỉ và khâu cúc lại. Bà đặt chiếc áo đã sửa lên bàn. Sau đó, bà hỏi: “Con có mang áo này theo không?”. Cắt ngay sau câu hỏi. Huy chưa trả lời và chiếc áo vẫn trên bàn. Điều tôi muốn khán giả nhận ra là mẹ giúp con chuẩn bị ngày đi bằng một việc nhỏ.",
+    "constraints": [
+      "Hai nhân vật xuất hiện là Huy đã trưởng thành và mẹ là bà Lan. Huy gọi bà là mẹ. Bà Lan xưng mẹ, gọi Huy là con.",
+      "Khoảng 5–7 phút, đúng hai cảnh liên tiếp cùng bàn ăn vào buổi tối. Cảnh một dừng khi Huy thả tay khỏi chiếc cúc. Cảnh hai là mẹ xỏ chỉ, khâu rồi đặt áo lên bàn.",
+      "Chiếc cúc lỏng ở cảnh một, được khâu lại trong cảnh hai. Xỏ chỉ trước khi khâu.",
+      "Câu thoại cuối do mẹ nói nguyên văn “Con có mang áo này theo không?”. Cắt ngay sau câu này, Huy chưa trả lời và áo vẫn nằm trên bàn.",
+      "Giữ sự quan tâm bằng hành động. Không thêm người khác, lời giải thích tình cảm hoặc cảnh Huy rời nhà."
+    ],
+    "scenes": [
+      {
+        "number": 1,
+        "purpose": "Để Huy tự phát hiện vấn đề với chiếc áo sắp mang đi.",
+        "entry": "Huy có áo sơ mi trên bàn ăn nhà mẹ vào buổi tối.",
+        "ordered_actions": ["Huy vuốt vạt áo.", "Huy phát hiện cúc lỏng và giữ cúc một lúc."],
+        "stop": {"kind": "action", "actor": "Huy", "event": "Huy thả tay khỏi chiếc cúc lỏng.", "state": "Chiếc cúc còn trên áo và áo ở bàn ăn. Bà Lan chưa vào cảnh."}
+      },
+      {
+        "number": 2,
+        "purpose": "Bà Lan chuẩn bị cho Huy đi xa bằng việc khâu lại cúc.",
+        "entry": "Liền sau đó, bà Lan ngồi cạnh Huy, chiếc áo vẫn trên bàn.",
+        "ordered_actions": ["Bà Lan xỏ chỉ vào kim.", "Bà Lan khâu lại cúc áo.", "Bà Lan đặt áo đã khâu lên bàn."],
+        "stop": {"kind": "dialogue", "actor": "Bà Lan", "event": "Con có mang áo này theo không?", "state": "Áo đã được khâu và vẫn nằm trên bàn. Huy chưa trả lời."}
+      }
+    ]
+  },
+  {
+    "id": "chiec-cuc-ao-extended", "brief_version": "duration-v1", "split": "development", "origin": "chiec-cuc-ao", "approval": "pending", "goal": "Mẹ chuẩn bị cho Huy đi xa qua việc khâu cúc.", "language": "vi", "title": "Chiếc cúc áo",
+    "idea": "Phim ngắn đời thường Việt Nam khoảng 5–7 phút, tên Chiếc cúc áo. Huy, 29 tuổi, sáng mai đi làm xa. Tối nay, Huy xếp áo sơ mi lên bàn ăn nhà mẹ. Cậu vuốt vạt áo, thấy một chiếc cúc sắp rơi, giữ cúc một lúc rồi thả tay. Mẹ Huy là bà Lan ngồi xuống cạnh bàn và lấy chỉ. Huy chọn màu chỉ khác. Mẹ xỏ chỉ theo màu Huy chọn rồi khâu cúc lại. Huy cuốn chỉ thừa vào bìa. Bà đặt chiếc áo đã sửa lên bàn. Sau đó, bà hỏi: “Con có mang áo này theo không?”. Cắt ngay sau câu hỏi. Huy chưa trả lời và chiếc áo vẫn trên bàn. Điều tôi muốn khán giả nhận ra là mẹ giúp con chuẩn bị ngày đi bằng một việc nhỏ.",
+    "constraints": [
+      "Hai nhân vật xuất hiện là Huy đã trưởng thành và mẹ là bà Lan. Huy gọi bà là mẹ. Bà Lan xưng mẹ, gọi Huy là con.",
+      "Khoảng 5–7 phút, đúng hai cảnh liên tiếp cùng bàn ăn vào buổi tối. Cảnh một dừng khi Huy thả tay khỏi chiếc cúc. Cảnh hai là mẹ xỏ chỉ, khâu rồi đặt áo lên bàn.",
+      "Chiếc cúc lỏng ở cảnh một, được khâu lại trong cảnh hai. Xỏ chỉ trước khi khâu.",
+      "Câu thoại cuối do mẹ nói nguyên văn “Con có mang áo này theo không?”. Cắt ngay sau câu này, Huy chưa trả lời và áo vẫn nằm trên bàn.",
+      "Giữ sự quan tâm bằng hành động. Không thêm người khác, lời giải thích tình cảm hoặc cảnh Huy rời nhà.",
+      "Huy chọn màu chỉ khác màu mẹ định dùng. Mẹ dùng màu Huy chọn. Sau khi mẹ khâu xong, Huy cuốn chỉ thừa vào bìa trước khi mẹ đặt áo xuống."
+    ],
+    "scenes": [
+      {
+        "number": 1,
+        "purpose": "Để Huy tự phát hiện vấn đề với chiếc áo sắp mang đi.",
+        "entry": "Huy có áo sơ mi trên bàn ăn nhà mẹ vào buổi tối.",
+        "ordered_actions": ["Huy vuốt vạt áo.", "Huy phát hiện cúc lỏng và giữ cúc một lúc."],
+        "stop": {"kind": "action", "actor": "Huy", "event": "Huy thả tay khỏi chiếc cúc lỏng.", "state": "Chiếc cúc còn trên áo và áo ở bàn ăn. Bà Lan chưa vào cảnh."}
+      },
+      {
+        "number": 2,
+        "purpose": "Bà Lan chuẩn bị cho Huy đi xa bằng việc khâu lại cúc.",
+        "entry": "Liền sau đó, bà Lan ngồi cạnh Huy, chiếc áo vẫn trên bàn.",
+        "ordered_actions": ["Bà Lan lấy chỉ.", "Huy chọn màu chỉ khác.", "Bà Lan xỏ chỉ màu Huy chọn vào kim.", "Bà Lan khâu lại cúc áo.", "Huy cuốn chỉ thừa vào bìa.", "Bà Lan đặt áo đã khâu lên bàn."],
+        "stop": {"kind": "dialogue", "actor": "Bà Lan", "event": "Con có mang áo này theo không?", "state": "Áo đã được khâu và vẫn nằm trên bàn. Huy chưa trả lời."}
+      }
+    ]
+  },
+  {
+    "id": "vach-but-chi", "brief_version": "duration-v1", "split": "development", "origin": null, "approval": "ready", "goal": "Ba học cách tự đong gạo để phần con gái tăng ca.", "language": "vi", "title": "Vạch bút chì",
+    "idea": "Phim ngắn đời thường Việt Nam khoảng 5–7 phút, tên Vạch bút chì. Cuối chiều trong bếp, Vân sắp đi làm ca tối. Ba là ông Bình vừa nghỉ hưu, lần đầu tự lo bữa chiều. Ông lấy một cái bát ăn cơm. Vân cho ba biết mình sẽ về ăn muộn. Ông lấy thêm một cái bát nữa rồi đặt chiếc bát thứ hai xuống bàn. Bên hai chiếc bát, Vân đong phần gạo cho hai người vào một ống tre khô. Vân giữ ống cho ba dùng bút chì kẻ vạch bên ngoài ngang mặt gạo. Vân thả tay khỏi ống tre. Ông Bình cầm ống đã đánh dấu, đổ gạo trở lại thùng rồi tự đong đến vạch. Ông đổ gạo vào lòng nồi, vo gạo, thêm nước rồi đặt lòng nồi vào nồi cơm điện. Ông Bình nhấn nút nấu. Cắt ngay. Tôi muốn thấy ba tự làm lại để lần tới con không phải nhắc.",
+    "constraints": [
+      "Chỉ có Vân, 28 tuổi, và ba là ông Bình trong bếp nhà mình cuối chiều.",
+      "Khoảng 5–7 phút, đúng ba cảnh liên tiếp.",
+      "Cảnh một dừng khi Ông Bình đặt chiếc bát thứ hai xuống bàn.",
+      "Cảnh hai dừng khi Vân thả tay khỏi ống tre.",
+      "Cảnh ba dừng khi Ông Bình nhấn nút nấu.",
+      "Cho phép thoại ngắn hoặc cử chỉ. Hai bát vẫn trên bàn, ba tự đong lại. Không chuyển sang bữa ăn. Không thêm lời hay hành động sau nút nấu."
+    ],
+    "scenes": [
+      {
+        "number": 1,
+        "purpose": "Từ bữa ăn một người sang hai người.",
+        "entry": "Vân sắp đi làm ca tối. Ông Bình lo bữa chiều trong bếp.",
+        "ordered_actions": ["Ông Bình lấy một cái bát.", "Vân cho ba biết mình sẽ về ăn muộn.", "Ông Bình lấy thêm một cái bát."],
+        "stop": {"kind": "action", "actor": "Ông Bình", "event": "Ông Bình đặt chiếc bát thứ hai xuống bàn.", "state": "Cả hai bát còn trên bàn."}
+      },
+      {
+        "number": 2,
+        "purpose": "Hai cha con làm một dấu để nhớ.",
+        "entry": "Hai chiếc bát trên bàn. Vân và ông Bình còn trong bếp.",
+        "ordered_actions": ["Vân đong gạo cho hai người vào ống tre khô.", "Vân giữ ống tre.", "Ông Bình kẻ vạch bút chì bên ngoài ngang mặt gạo."],
+        "stop": {"kind": "action", "actor": "Vân", "event": "Vân thả tay khỏi ống tre.", "state": "Gạo còn trong ống đã có vạch."}
+      },
+      {
+        "number": 3,
+        "purpose": "Ba chủ động thử lại.",
+        "entry": "Ông Bình cầm ống đựng gạo đã có vạch.",
+        "ordered_actions": ["Ông Bình đổ gạo trở lại thùng.", "Ông Bình tự đong gạo đến vạch.", "Ông Bình đổ gạo vào lòng nồi.", "Ông Bình vo gạo rồi thêm nước.", "Ông Bình đặt lòng nồi vào nồi cơm điện."],
+        "stop": {"kind": "action", "actor": "Ông Bình", "event": "Ông Bình nhấn nút nấu.", "state": "Nồi vừa bật, cơm chưa chín."}
+      }
+    ]
+  },
+  {
+    "id": "chu-nhat-dau-tien", "brief_version": "duration-v1", "split": "development", "origin": null, "approval": "ready", "goal": "Mẹ và con cùng chọn một ngày nghỉ cho quán.", "language": "vi", "title": "Chủ nhật đầu tiên",
+    "idea": "Phim ngắn đời thường Việt Nam khoảng 5–7 phút, tên Chủ nhật đầu tiên. Trưa thứ bảy tại quán bún gia đình vừa dọn hàng, Lộc muốn mẹ nghỉ ngày mai sau bao năm bán cả tuần. Trên bàn là tấm bảng nhỏ và viên phấn. Lộc lau bảng rồi viết “Chủ nhật con bán”. Lộc đặt viên phấn xuống bàn. Mẹ là bà Sáu nhìn dòng chữ, lấy viên phấn, khoanh chữ “con” rồi đẩy tấm bảng về phía Lộc. Lộc nhìn chữ vừa khoanh, lau riêng hai chữ “con bán” rồi viết thêm chữ “nghỉ” sau “Chủ nhật”. Bà Sáu cầm tấm bảng lên. Bà Sáu treo tấm bảng lên móc ở cửa quán. Cắt ngay. Tôi muốn khán giả thấy mẹ cũng muốn con được nghỉ.",
+    "constraints": [
+      "Chỉ có Lộc, 32 tuổi, và mẹ là bà Sáu trong quán bún nhà mình trưa thứ bảy.",
+      "Khoảng 5–7 phút, đúng ba cảnh liên tiếp.",
+      "Cảnh một dừng khi Lộc đặt viên phấn xuống bàn.",
+      "Cảnh hai dừng khi Bà Sáu đẩy tấm bảng về phía Lộc.",
+      "Cảnh ba dừng khi Bà Sáu treo tấm bảng lên móc ở cửa quán.",
+      "Giữ một bảng duy nhất. Chữ trên bảng không phải lời thoại. Cho phép trao đổi ngắn hoặc im lặng. Không thêm khách, không chuyển ngày, không thêm phản ứng sau khi treo bảng."
+    ],
+    "scenes": [
+      {
+        "number": 1,
+        "purpose": "Con nhận cả ca bán thay mẹ.",
+        "entry": "Quán vừa dọn hàng. Bảng và phấn trên bàn.",
+        "ordered_actions": ["Lộc lau bảng.", "Lộc viết “Chủ nhật con bán”."],
+        "stop": {"kind": "action", "actor": "Lộc", "event": "Lộc đặt viên phấn xuống bàn.", "state": "Bảng còn dòng chữ đầu, phấn trên bàn."}
+      },
+      {
+        "number": 2,
+        "purpose": "Mẹ chỉ ra người vẫn phải làm.",
+        "entry": "Bà Sáu thấy bảng còn ghi “Chủ nhật con bán”, phấn trên bàn.",
+        "ordered_actions": ["Bà Sáu lấy viên phấn.", "Bà Sáu khoanh chữ “con”."],
+        "stop": {"kind": "action", "actor": "Bà Sáu", "event": "Bà Sáu đẩy tấm bảng về phía Lộc.", "state": "Vòng phấn còn nguyên trên bảng."}
+      },
+      {
+        "number": 3,
+        "purpose": "Hai mẹ con cùng chọn nghỉ.",
+        "entry": "Lộc nhìn chữ “con” được khoanh trên bảng.",
+        "ordered_actions": ["Lộc lau riêng hai chữ “con bán”.", "Lộc viết thêm chữ “nghỉ” sau “Chủ nhật”.", "Bà Sáu cầm tấm bảng lên."],
+        "stop": {"kind": "action", "actor": "Bà Sáu", "event": "Bà Sáu treo tấm bảng lên móc ở cửa quán.", "state": "Bảng ghi “Chủ nhật nghỉ” trên móc."}
+      }
+    ]
+  }
+]

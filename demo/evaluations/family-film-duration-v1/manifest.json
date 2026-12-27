@@ -1,0 +1,13 @@
+{
+  "dataset_version": "family-duration-v1",
+  "dataset_sha256": "ab83c6ae177fe617535918de3033430e076f16bcf1d22c7d5c22d164a6eaef15",
+  "audit_sha256": "07fec38e7dee025a325bd1a2d795293dee00e06b50941b2c117fba10150d359a",
+  "input_sha256": {
+    "chiec-khoa-keo-time": "0c967f00a9ebbacfdf01fd770cedc06f2fe5a95d7757afc5a1a1345546a0d669",
+    "chiec-khoa-keo-extended": "f84aa07501d4c13b45b929ac6494f1d6cbcab9031065fcf8ec8548437df479de",
+    "chiec-cuc-ao-time": "bcb8b1ab2aa17029b9e0fb1e0edace1de9c2a408bed01f2e5cb4a0b4626d5463",
+    "chiec-cuc-ao-extended": "5c7df9796537d4879e196163d4ac99d119b905defb71ea865893d2c60a8a1ff9",
+    "vach-but-chi": "cb2f5ed398df687fba8a4d2c87ae6c16963e759ae49d21d9de5d7d00e5e13c2a",
+    "chu-nhat-dau-tien": "9030551773cdaea4f5e79e899348eaef28edef4c2a5619f84aa0eba6af026a24"
+  }
+}

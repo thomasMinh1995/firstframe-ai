@@ -10,10 +10,20 @@ from scripts import metric_v1 as v1
 # Canonical JSON hashes of the public and QA-only source tables, respectively.
 AUDITS = {"9bdf146fefff3c165e31ad16138d2756de86e94310cd028ab652aa8fcd67e4ce",
           "7c44c3621d617e288999865d26e76684353f3db365aada6e30ce2ef0c73623fd"}
+DURATION_AUDIT = "07fec38e7dee025a325bd1a2d795293dee00e06b50941b2c117fba10150d359a"
 
 
 def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()).hexdigest()
+
+
+def duration_brief(case, audit):
+    """Export just author input from a frozen, released duration case."""
+    if (digest(audit) != DURATION_AUDIT or case.get("approval") != "ready"
+            or digest(case) != audit["cases"].get(case["id"], {}).get("case_sha256")):
+        raise ValueError("Duration brief is pending or does not match the audit")
+    return dict(title=case["title"], idea=case["idea"], constraints=list(case["constraints"]),
+                response_language=case["language"])
 
 
 def revised(case, source):
@@ -33,8 +43,14 @@ def revised(case, source):
 
 def blank_review(root, capture, case, sheet, audit):
     source = audit["cases"].get(case["id"], {})
-    if (digest(audit) not in AUDITS or capture.get("dataset_version") != "v1"
-            or capture.get("dataset_sha256") != audit["dataset_sha256"] or digest(case) != source.get("case_sha256")):
+    version = capture.get("dataset_version")
+    verified = version == "v1" and digest(audit) in AUDITS
+    if version == "family-duration-v1":
+        duration_brief(case, audit)
+        verified = (capture.get("case_id") == case["id"]
+                    and capture.get("brief_version") == case["brief_version"])
+    if (not verified or capture.get("dataset_sha256") != audit["dataset_sha256"]
+            or digest(case) != source.get("case_sha256")):
         raise ValueError("Expected the audited dataset and original case")
     _, changes = revised(case, source)
     rows = [capture] + [capture["stages"][name] for name in sorted(capture["stages"])]
