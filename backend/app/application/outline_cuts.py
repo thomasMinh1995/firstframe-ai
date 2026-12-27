@@ -728,7 +728,8 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
                     and any(hand_stop_match(c, beat) for beat in hand_cuts.get(str(index), ()) for c in HAND_STOPS)):
                 return (f"Cảnh {index + 1}. Câu đầu lặp mốc dừng tay ở cảnh {index}. "
                         "Bắt đầu từ trạng thái sau mốc.")
-    issue = dependency_problem(scenes, requirements, target, transitions, idea=context.idea)
+    references = []
+    issue = dependency_problem(scenes, requirements, target, transitions, idea=context.idea, references=references)
     if issue:
         # A missing setup can mask a second error in the very same scene. Report
         # borrowed actions on retry without invalidating their intended scene.
@@ -739,7 +740,14 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
                 return issue + " " + extra
         return issue
     problems = action_cut_problems(scenes, cuts, target, locks=locks)
-    return " ".join(problems) if problems else None
+    if problems:
+        return " ".join(problems)
+    if references:
+        if decisions is not None:
+            decisions.extend(references)
+        if not defer_uncertain:
+            return references[0].message
+    return None
 
 
 def align_production_scene_count(draft, context, language):
