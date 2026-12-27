@@ -138,7 +138,8 @@ class ReceivedPlanReview:
         except ValidationError as error:
             raise MalformedProviderResponseError("Invalid stored response.") from error
         milestone("provider_replay", status="replay")
-        return StructuredResult(output=output, model=receipt["model"])
+        return StructuredResult(output=output, model=receipt["model"],
+                                reported_model=receipt.get("reported_model"))
 
 
 class RecordedProvider:
@@ -167,7 +168,8 @@ class RecordedProvider:
             if "output" not in old:
                 raise RuntimeError("Lần gọi AI chưa rõ kết quả; không gửi lại tự động.")
             milestone("provider_replay", status="replay", value=old["output"])
-            return StructuredResult(output=request.response_model.model_validate(old["output"]), model=old["model"])
+            return StructuredResult(output=request.response_model.model_validate(old["output"]), model=old["model"],
+                                    reported_model=old.get("reported_model"))
         if request.stage == "planning" and run.get("candidate", {}).get("draft"):
             raise RuntimeError("Không thể phát lại Story Plan đã lưu.")
         if run["cancel_requested"]:
@@ -228,6 +230,8 @@ class RecordedProvider:
             if call["key"] != key or "output" in call:
                 raise SupersededWriter
             call.update(output=result.output.model_dump(mode="json"), model=result.model)
+            if reported := getattr(result, "reported_model", None):
+                call["reported_model"] = reported
 
         # The same source and worker must own both send and receipt.
         self.store.change(self.project_id, self.run_id, received, **(options if review_call else {}))
@@ -455,6 +459,7 @@ def _execute(store, project_id, run_id, providers, trace):
                 source_revision=p.revision, source_content=p.content_key(), source_outline=p.scene_outline,
                 mode="list", instructions=scene_request(p.scene_outline.source.context)),
                 TracedStoryProvider(wrapped[1]), max_scenes=MAX_AUTO_SCENES,
+                reviewer=TracedStoryProvider(wrapped[4]) if len(wrapped) > 4 else None,
                 draft_config={**config, "outline_slots": slots}, **review_options)
             if len(proposal.scenes) > MAX_AUTO_SCENES:
                 raise ValueError("Tạo tự động hỗ trợ tối đa 6 cảnh; không cắt bỏ cảnh. Hãy giữ story plan và tạo lượt mới ngắn hơn; bạn cũng có thể tiếp tục tự viết.")

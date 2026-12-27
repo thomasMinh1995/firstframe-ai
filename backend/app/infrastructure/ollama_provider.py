@@ -70,9 +70,9 @@ class OllamaProvider:
         return matches[0] if len(matches) == 1 else None
 
     @classmethod
-    def from_env(cls) -> "OllamaProvider":
+    def from_env(cls, model: str | None = None) -> "OllamaProvider":
         load_dotenv()
-        model = os.getenv("OLLAMA_MODEL", "qwen2.5:3b").strip() or "qwen2.5:3b"
+        model = model or os.getenv("OLLAMA_MODEL", "qwen2.5:3b").strip() or "qwen2.5:3b"
         base_url = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").strip().rstrip("/")
         try:
             url = httpx.URL(base_url)
@@ -223,6 +223,7 @@ class OllamaProvider:
         actual_model = payload.get("model")
         return StructuredResult(
             output=output,
+            reported_model=actual_model if isinstance(actual_model, str) else None,
             model=actual_model
             if isinstance(actual_model, str) and actual_model
             else self._config.model,

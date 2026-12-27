@@ -126,7 +126,7 @@ def _checked_deltas(events, request: StructuredRequest, model: str) -> Generator
         raise ValueError
     raw = "".join(text for _, text in received).strip()
     output = request.response_model.model_validate(json_object(raw))
-    return StructuredResult(output, completed.model or model, response_id, raw, _usage(completed))
+    return StructuredResult(output, completed.model or model, response_id, raw, _usage(completed), reported_model=completed.model)
 
 
 class OpenAIProvider:
@@ -153,13 +153,13 @@ class OpenAIProvider:
         )
 
     @classmethod
-    def from_env(cls) -> "OpenAIProvider":
+    def from_env(cls, model: str | None = None) -> "OpenAIProvider":
         load_dotenv()
         api_key = os.getenv("OPENAI_API_KEY", "").strip()
         if not api_key:
             raise MissingProviderConfigurationError("OPENAI_API_KEY is required.")
 
-        model = os.getenv("MODEL", "gpt-5.5").strip() or "gpt-5.5"
+        model = model or os.getenv("MODEL", "gpt-5.5").strip() or "gpt-5.5"
         raw_temperature = os.getenv("TEMPERATURE", "0.3").strip() or "0.3"
 
         try:
@@ -275,6 +275,7 @@ class OpenAIProvider:
         actual_model = getattr(response, "model", None)
         return StructuredResult(
             output=parsed_output,
+            reported_model=actual_model if isinstance(actual_model, str) else None,
             model=actual_model
             if isinstance(actual_model, str) and actual_model
             else self._config.model,

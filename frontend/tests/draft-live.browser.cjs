@@ -6,8 +6,8 @@ async function fixture(path,body){
  const res=await fetch(api+'/_fixture/'+path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{});
  const result=await res.json();assert.ok(result.fixture);return result;
 }
-async function check(browser,width,old=false,leave=false,follow=false){
- const {project}=await fixture('new',{mode:'draft',sample:follow?'lychees':undefined,scenes:2,existing:false});
+async function check(browser,width,old=false,leave=false,follow=false,pauseCase=null){
+ const {project}=await fixture('new',{mode:'draft',fault:pauseCase?'pending_turn':'',sample:follow?'lychees':undefined,scenes:2,existing:false});
  const release=gate=>fixture(project.id+'/release',gate?{gate}:{all:true});
  const page=await browser.newPage({viewport:{width,height:width===320?720:900},reducedMotion:'reduce'});
  const errors=[];
@@ -89,12 +89,51 @@ async function check(browser,width,old=false,leave=false,follow=false){
    }),'focused follow checkbox must stay on screen');
    await tab(control);await focused();
    await panel.locator('[data-workflow-id=plan][aria-current=step]').waitFor();
-   await settle();await key('PageUp');
-   await page.waitForFunction(()=>!document.querySelector('.draft-workflow-follow input')?.checked);
-   await settle();await focused();await inView();
+   await settle();
+   if(pauseCase!=='following'){
+    await key('PageUp');
+    await page.waitForFunction(()=>!document.querySelector('.draft-workflow-follow input')?.checked);
+    await settle();
+   }
+   await focused();await inView();
    const planAnchor=await firstVisible();
-   assert.ok(planAnchor,'a visible card after Page Up during planning');
+   assert.ok(planAnchor,'a visible card during planning');
+   const toggle=panel.locator('.draft-workflow-toggle input');
+   const reading=panel.locator('[data-read-target=understanding]').first();
+   if(pauseCase==='moved')await tab(reading);
    await release('planning');
+   if(pauseCase){
+    await panel.getByText(/Cần tác giả duyệt trước khi lập dàn cảnh/).first().waitFor();
+    await panel.locator('[data-read-target=plan]').waitFor();
+    await settle();await fits();
+    const card=panel.locator('[data-workflow-id="'+planAnchor.id+'"]');
+    const drift=(await card.boundingBox()).y-planAnchor.y;
+    if(pauseCase!=='following'){
+     assert.ok(Math.abs(drift)<=3,'pending turn drift '+drift);
+     // A warning can wrap after the candidate has rendered, independently of React.
+     const status=panel.locator('.draft-run-status');
+     await status.evaluate(el=>el.style.paddingBottom='64px');
+     await settle();
+     assert.ok(Math.abs((await card.boundingBox()).y-planAnchor.y)<=3,'late status resize');
+     await status.evaluate(el=>el.style.removeProperty('padding-bottom'));
+     await settle();
+    }
+    assert.equal(await control.count(),0);
+    const expected=pauseCase==='moved'?reading:toggle;
+    assert.ok(await expected.evaluate(el=>{
+     const box=el.getBoundingClientRect();
+     return el===document.activeElement&&el.matches(':focus-visible')&&box.top>=0&&box.bottom<=innerHeight;
+    }),'keep the reading focus or return to the card toggle');
+    await tab(panel.locator('[data-read-target=plan]'));await key('Enter');
+    await panel.getByRole('button',{name:'Quay lại card'}).press('Enter');
+    await page.waitForFunction(()=>document.activeElement.dataset.readTarget==='plan');
+    const saved=await fixture(project.id);
+    assert.ok(!saved.calls.some(c=>['outline','writer'].includes(c.kind)));
+    assert.equal(await page.evaluate(()=>window.audit.posts),1);
+    assert.equal(saved.project.idea,project.idea);assert.deepEqual(saved.project.screenplay,project.screenplay);
+    assert.deepEqual(errors,[]);
+    console.log('PASS pending turn',width,pauseCase,{drift,focus:true});return;
+   }
    const review=panel.locator('[data-workflow-id=plan_review][aria-current=step]');
    await review.waitFor();await settle();await focused();await inView();await fits();
    const planDrift=(await panel.locator('[data-workflow-id="'+planAnchor.id+'"]').boundingBox()).y-planAnchor.y;
@@ -205,7 +244,11 @@ async function check(browser,width,old=false,leave=false,follow=false){
 }
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--disable-background-networking']});
- try{for(const w of [320,390,1280])await check(browser,w,false,false,true);
+ try{
+  for(const w of [320,390,1280])await check(browser,w,false,false,true,'paused');
+  await check(browser,1280,false,false,true,'moved');
+  await check(browser,320,false,false,true,'following');
+  for(const w of [320,390,1280])await check(browser,w,false,false,true);
   await check(browser,1280,false,true);for(const w of [1280,320,390])await check(browser,w);await check(browser,390,true)}
  finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

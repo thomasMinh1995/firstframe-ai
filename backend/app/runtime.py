@@ -41,3 +41,27 @@ def validate_profile() -> None:
     if name == "benchmark":
         required("GOLDEN_DATASET_VERSION")
         required("METRIC_VERSION")
+
+
+STAGES = ("planner", "scene_generation", "outline_cut_review", "writer", "critic")
+STAGE_ENV = "FIRSTFRAME_STAGE_MODELS"
+
+
+class InvalidStageModel(MissingProviderConfigurationError):
+    pass
+
+
+def stage_models() -> dict[str, tuple[str, str]]:
+    """Each entry is stage=provider:model. Never treat a broken override as a default."""
+    raw = os.getenv(STAGE_ENV, "")
+    routes = {}
+    for entry in raw.split(",") if raw else ():
+        stage, _, spec = entry.partition("=")
+        provider, _, model = spec.partition(":")
+        if (stage not in STAGES or stage in routes or provider not in ("gemini", "openai", "ollama")
+                or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,159}", model)
+                or (provider == "gemini" and not re.fullmatch(r"gemini-[a-zA-Z0-9][a-zA-Z0-9._-]{0,126}", model))
+                or (profile() == "staging" and provider != os.getenv("AI_PROVIDER", "").strip().lower())):
+            raise InvalidStageModel(f"Invalid or duplicate entry in {STAGE_ENV}.")
+        routes[stage] = provider, model
+    return routes

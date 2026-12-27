@@ -166,7 +166,7 @@ sudo flock -n /srv/firstframe-staging/maintenance sh -ec '
 python3 -I -c "import json, sys; sys.exit(json.load(open(\"/srv/firstframe-staging/maintenance/ledger.json\"))[\"active\"] is not False)"
 cd /srv/firstframe-staging/previous
 unset STAGING_AI_PROVIDER STAGING_GEMINI_BACKEND STAGING_GEMINI_API_KEY STAGING_VERTEX_PROJECT_ID STAGING_VERTEX_LOCATION
-unset GEMINI_MODEL GEMINI_TIMEOUT_SECONDS GEMINI_MAX_CALLS GEMINI_RUN_OUTPUT_TOKENS
+unset FIRSTFRAME_STAGE_MODELS GEMINI_MODEL GEMINI_TIMEOUT_SECONDS GEMINI_MAX_CALLS GEMINI_RUN_OUTPUT_TOKENS
 docker compose -p firstframe-staging --env-file staging.env -f compose.staging.yaml up --wait --no-build --pull never
 ln -sfn "$(pwd -P)" /srv/firstframe-staging/current
 '
@@ -209,6 +209,28 @@ Chọn `FIRSTFRAME_ENV` qua môi trường của tiến trình trước khi kh�
 | Benchmark | `FIRSTFRAME_ENV=benchmark AI_PROVIDER=ollama OLLAMA_MODEL=qwen2.5:7b GOLDEN_DATASET_VERSION=v1 METRIC_VERSION=v1` | Bắt buộc SHA và cả hai phiên bản. Ghi lại trong cấu hình lượt tạo nháp để kiểm khi tiếp tục. |
 
 Ngoài local, đặt `FIRSTFRAME_RELEASE` bằng SHA Git đầy đủ 40 ký tự của bản được đo. Log khởi động Uvicorn ghi môi trường và SHA. Profile sai hoặc thiếu SHA hợp lệ khiến backend dừng lúc khởi động. Khi gọi AI, phải chọn rõ provider và model. Staging chặn Ollama và auto. Với OpenAI, cấp `MODEL` và `OPENAI_API_KEY` ở runtime backend. Không lưu khóa trong Git, image, biến frontend hoặc báo cáo QA.
+
+### Chọn model từng bước
+
+Để trống `FIRSTFRAME_STAGE_MODELS` để dùng một model như cũ. Mỗi mục có dạng `bước=provider:model`. Phân cách bằng dấu phẩy, không chèn khoảng trắng. Cấu hình ví dụ sau chỉ thay bộ kiểm điểm dừng.
+
+```text
+FIRSTFRAME_STAGE_MODELS=outline_cut_review=gemini:gemini-3.8-flash
+```
+
+| Tên bước | Phạm vi |
+|---|---|
+| `planner` | Phân tích, Story Plan và tự kiểm plan |
+| `scene_generation` | Sinh, sửa dàn cảnh và chỉ dẫn dàn dựng |
+| `outline_cut_review` | Kiểm mốc khi dàn cảnh đủ điều kiện gửi kiểm |
+| `writer` | Viết và sửa cảnh |
+| `critic` | Nhận xét kịch bản |
+
+Mỗi bước để trống kế thừa model chung, kể cả khi bước sinh đã đổi. Cả hai bước dàn cảnh dùng chung hạn mức. Local và benchmark có thể chọn các provider khác nhau, ví dụ `scene_generation=ollama:qwen2.5:7b,outline_cut_review=gemini:gemini-3.5-flash-lite`. Cần cấu hình xác thực từng provider. Cấu hình theo bước tắt thử nghiệm Qwen V2 vốn yêu cầu một model chung.
+
+Trên VM, chỉ khai báo biến GitHub này khi được phép thử. Workflow Staging chỉ nhận Gemini và giữ nguyên backend, khóa, thời hạn và hạn mức. Sau triển khai, kiểm `/api/ai/status` có xác thực, đối chiếu `stage_models` với các bước đã chọn. Khi bật workflow tracing, kiểm `requested_model`, `actual_model` và `parameters` trong metadata của từng lần gọi. `model_status=unverified` nghĩa là thiếu phiên bản phản hồi hoặc chưa xác minh được theo danh sách cho phép. Không tính lượt phát lại thành lượt gửi mới.
+
+Để khôi phục, bỏ biến và triển khai lại cùng model mặc định. Kiểm `stage_models` không còn xuất hiện. Nháp dở chỉ tiếp tục được với cấu hình đã lưu và kết quả gửi đã rõ. Giữ nháp và mở lượt riêng khi đổi cấu hình.
 
 Ví dụ kiểm cấu hình benchmark từ thư mục backend trong checkout cô lập, không gọi model.
 
