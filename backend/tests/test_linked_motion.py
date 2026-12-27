@@ -1,0 +1,99 @@
+"""Invented props and actors. Check both the local gate and the existing review slot."""
+import json
+
+import pytest
+from test_object_reference import END, RULES, START, Reviewer, verdict
+from test_scene_review_anchors import proposal, project_client  # noqa: F401
+from test_staging_scene_evidence import scene, source
+from test_targeted_outline_repair import send
+
+from app.application.ai_provider import StructuredResult
+from app.application.outline_cuts import outline_cut_problem
+
+TRIAL = "An thử dời bình. Rèm chắn ánh đèn."
+STOP = "An dừng dời bình."
+HOLD = "An cầm chiếc bình."
+CARRY = "An mang bình sang bên trái."
+BLOCK = "Rèm chắn ánh đèn."
+ROOM = "Ngoài sân, mái hiên che chiếc xe."
+
+
+def attempt(*actions):
+    ctx = source(TRIAL, "Cảnh một kết khi " + STOP)
+    return outline_cut_problem(ctx, [scene(" ".join((*actions, STOP)), "An, Hà")])
+
+
+def test_setting_is_not_the_result_of_the_attempt():
+    assert not attempt(ROOM, HOLD, CARRY, BLOCK)
+    assert not attempt(ROOM, "An dời bình.", BLOCK)
+    assert not attempt(HOLD, CARRY, BLOCK)
+
+
+@pytest.mark.parametrize("actions", [
+    (ROOM, HOLD, CARRY), (BLOCK, HOLD, CARRY, BLOCK),
+    ("Cành cây che bình.", HOLD, CARRY, BLOCK),
+    (HOLD, "An định mang bình sang trái.", BLOCK),
+    (HOLD, "Hà mang bình sang trái.", BLOCK),
+    ("An giữ đèn.", CARRY, BLOCK), (HOLD, "An mang nắp bình sang trái.", BLOCK),
+    (HOLD, "An buông bình.", CARRY, BLOCK),
+    (HOLD, CARRY, "Rèm không chắn ánh đèn."),
+])
+def test_keep_obstruction_and_performer_constraints(actions):
+    assert attempt(*actions)
+
+
+LIFT = "An nhấc giỏ rồi đặt giỏ sang trái."
+
+
+@pytest.mark.parametrize("text", [LIFT, LIFT.replace("đặt giỏ", "đặt nó"),
+                                  LIFT.replace("nhấc giỏ", "nhấc chiếc giỏ lên")])
+def test_linked_action_is_one_displacement(text):
+    assert verdict(text + END) == (None, [])
+
+
+@pytest.mark.parametrize("bad", [
+    "An nhấc giỏ.", "An đặt giỏ sang trái.", "An nhấc nắp giỏ rồi đặt nó sang trái.",
+    "An nhấc giỏ rồi đặt lọ sang trái.", "An nhấc giỏ rồi Hà đặt giỏ sang trái.",
+    "An nhấc giỏ rồi đặt giỏ sang phải.", "An định nhấc giỏ rồi đặt nó sang trái.",
+    "An nhấc giỏ rồi chưa đặt nó sang trái.", "An nhấc giỏ rồi đặt giỏ khác sang trái.",
+    "An nhấc giỏ rồi đặt nó sang trái?", "An nhấc giỏ rồi đặt nó xuống.",
+    LIFT + " " + LIFT, END.strip() + " " + LIFT,
+])
+def test_no_review_override_for_contradictions(bad):
+    issue, pending = verdict(bad + END)
+    assert issue and not pending
+
+
+AMBIGUOUS = "An nhấc cả giỏ tre rồi đặt nó sang trái."
+
+
+class MotionReviewer(Reviewer):
+    def __init__(self, **change):
+        super().__init__(**change)
+        self.candidates[0][1] = AMBIGUOUS + END
+
+    def request_structured(self, request):
+        if request.stage != "outline_cut_review" or "reference" not in json.loads(request.input_text):
+            return super().request_structured(request)
+        self.calls.append(request.stage)
+        ref = json.loads(request.input_text)["reference"]
+        assert ref["evidence"] == AMBIGUOUS
+        fields = dict(problem="", **ref, actor="An", object_name="giỏ", whole_object=True)
+        return StructuredResult(request.response_model(**{**fields, **self.change}), "ok")
+
+
+def test_uncertain_identity_uses_existing_review_and_rechecks(proposal):
+    model = MotionReviewer()
+    ready = send(proposal, model, *RULES)
+    assert model.calls == ["scene_generation", "outline_cut_review"]
+    assert ready.scenes[1].action == AMBIGUOUS.replace(" nó ", " giỏ ") + END
+    assert not outline_cut_problem(ready.source_outline.source.context, ready.scenes)
+
+
+@pytest.mark.parametrize("change", [dict(scene=1), dict(evidence=START), dict(actor="Hà"),
+                                    dict(whole_object=False), dict(object_name="rổ")])
+def test_bad_binding_cannot_approve(proposal, change):
+    model = MotionReviewer(**change)
+    send(proposal, model, *RULES)
+    assert model.calls[:3] == ["scene_generation", "outline_cut_review", "scene_generation"]
+    assert model.sent[-1]["repair_targets"][0]["violations"][0]["evidence"] == AMBIGUOUS
