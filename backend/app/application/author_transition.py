@@ -5,7 +5,7 @@ from typing import NamedTuple
 
 from app.application.author_evidence import PRONOUN, passages
 from app.application.author_sequence import NON_EVENT
-from app.application.outline_cuts import CUT, author_texts
+from app.application.outline_cuts import CUT, author_texts, closing_quotes
 from app.application.review_opposition import contains, normalized
 
 CHANGE = re.compile(
@@ -43,30 +43,82 @@ def _response_actor(text, new, effect):
     return performed[1]
 
 
-def _entry(tail, rules, actor, ending, opening):
+class _Placement(NamedTuple):
+    room: str
+    items: tuple[str, str]
+    destination: str
+    gesture: str
+
+
+def _matches_bridge(bridge, response, entry, place):
+    """Account for the entire first-scene response and the next scene's placement."""
+    if bridge == response.key + " " + entry.key:
+        return True
+    # The planner may join the outcome with "với" and elide the same subject after "rồi".
+    action, _, result = response.key.rstrip(".").partition(", ")
+    leads = (f"{action}, {result}", f"{action} với {result}")
+    _, then, follow = entry.key.rstrip(".").partition(" rồi ")
+    for prop in place.items:
+        placement = f"vào {place.room} đặt {prop} {place.destination}"
+        if then:
+            placement += " và " + follow
+        if any(bridge == f"{lead}, rồi {placement}." for lead in leads):
+            return True
+    return False
+
+
+def _placement(tail, rules, actor, ending, opening) -> _Placement | None:
     """Keep a placement immediately before the author's closing cue, in its own scene."""
     if len(tail) != 2 or not tail[1].quotes or tail[1].key != normalized(ending) or not _confirmed(tail[0]):
-        return ""
+        return None
     place = re.fullmatch(r"(?:vào|trong|ở) ([\w ]+), (\w+) đặt ([\w ]+) (lên|xuống) ([\w ]+)",
                          tail[0].key.rstrip(".").split(" rồi ")[0])
     if not place or place[2] != actor:
-        return ""
+        return None
     room, _, item, direction, surface = place.groups()
     orders = [p for p in rules if p.scene == 2 and contains(p.key, "đặt")]
     if len(orders) != 1 or orders[0].uncertain or orders[0].polarity != "affirmative":
-        return ""
+        return None
     prefix = re.escape(f"{room}, {actor} đặt ")
     suffix = re.escape(f" {direction} {surface} trước khi ")
     order = re.fullmatch(r"(?:ở|trong|tại) " + prefix + r"([\w ]+)" + suffix + r"(\w+) (.+)",
                          orders[0].key.rstrip("."))
     if not order or not tail[1].key.startswith(order[2] + " ") or not contains(ending, order[3]):
-        return ""
+        return None
     if contains(tail[0].text, order[3]):
-        return ""
+        return None
     # The same item may be referred to by container or contents.
     if order[1] != item and not contains(opening, item + " " + order[1]):
-        return ""
-    return tail[0].text
+        return None
+    return _Placement(room, (item, order[1]), f"{direction} {surface}", order[3])
+
+
+def _split_ending(ending, tail, rules, actor, response, context, beginning):
+    """Move only the verified lead-in, retaining the author placement and closing cue."""
+    if len(tail) != 2:
+        return None
+    entry, cue = tail
+    quotes = {unicodedata.normalize("NFC", quote) for quote in closing_quotes(context)}
+    if len(quotes) != 1 or len(cue.quotes) != 1 or unicodedata.normalize("NFC", cue.quotes[0]) not in quotes:
+        return None
+    suffix = " " + cue.key
+    if not ending.endswith(suffix) or CUT.search(entry.key) or not _same_subject(entry.text.partition(", ")[2]):
+        return None
+    place = _placement(tail, rules, actor, cue.text, context.idea)
+    if not place or cue.key.count(place.gesture) != 1 or contains(beginning, place.gesture):
+        return None
+    # A named or negated gesture cannot be attributed to the speaker by proximity.
+    before, _, _ = cue.key.partition(place.gesture)
+    if (cue.uncertain or cue.polarity != "affirmative" or NON_EVENT.search(before)
+            or not _same_subject(cue.text.split(cue.quotes[0], 1)[0])):
+        return None
+    if contains(beginning, "vào " + place.room):
+        return None
+    if any(contains(beginning, f"đặt {item} {place.destination}") for item in place.items):
+        return None
+    if not _matches_bridge(ending.removesuffix(suffix), response, entry, place):
+        return None
+    return entry.text, cue.text
 
 
 class Transition(NamedTuple):
@@ -74,6 +126,7 @@ class Transition(NamedTuple):
     choice: str
     turn: str
     entry: str
+    cue: str
 
 
 def _copied_instruction(beginning, change):
@@ -134,7 +187,7 @@ def _merged_choice(base, setup, actor, step, choice, includes_setup):
     return choice.text if includes_setup else base
 
 
-def authored_transition(context, beginning, base, ending) -> Transition | None:
+def authored_transition(context, beginning, base, ending, *, raw_ending) -> Transition | None:
     """Return verbatim evidence, never an inferred response to an open question."""
     rules = [p for text in author_texts(context)[1:] for p in passages("instruction", text)]
     # A stop after a beat can be explicit without being a named action cut.
@@ -148,7 +201,13 @@ def authored_transition(context, beginning, base, ending) -> Transition | None:
         return None
     old, new, effect = match.groups()
     copied = _copied_instruction(beginning, changes[0])
-    if old == new or contains(base, new) or contains(ending, new) or (not copied and contains(beginning, new)):
+    moving = contains(ending, new)
+    if old == new or contains(base, new) or (not copied and contains(beginning, new)):
+        return None
+    # Do not reinterpret a cue that already had to be corrected or pruned.
+    if (moving or contains(raw_ending, new)) and normalized(raw_ending) != normalized(ending):
+        return None
+    if moving and copied:
         return None
     lines = list(passages("idea", context.idea))
     if any(p.scene is not None for p in lines):
@@ -180,14 +239,26 @@ def authored_transition(context, beginning, base, ending) -> Transition | None:
     setup = lines[:index - 1]
     if not has_start(setup):
         return None
-    merged = _choice(base) not in (_choice(step), _choice(choice.key))
-    if copied or merged:
+    # A short purpose can qualify the choice; it cannot prove the missing result.
+    comparison = re.sub(r" để (?:cân bằng lại|giữ thăng bằng)\.?$", "", normalized(base)) if moving else base
+    merged = _choice(comparison) not in (_choice(step), _choice(choice.key))
+    if moving and merged:
+        return None
+    if copied or merged or moving:
         location = changes[0].key[:match.start()]
         action = re.sub(r"^thay\s+vì\s+[^,]+,\s*", "", unicodedata.normalize("NFC", choice.text), flags=re.I)
         if not _same_subject(action) or not _confirmed_setup(setup, choice, rules, initial, location):
             return None
         if any(_choice(step) == _choice(line.key) for line in setup):
             return None
+        if moving:
+            if any(p.uncertain or p.polarity != "affirmative" or CUT.search(p.key)
+                   for p in passages("plan", beginning)):
+                return None
+            if location and not contains(beginning, location):
+                return None
+            if contains(_choice(beginning), _choice(step)) or contains(_effect_key(normalized(beginning)), effect):
+                return None
     opening = context.idea[:choice.start].strip()
     if copied:
         if len(opening) > 10000:
@@ -202,7 +273,14 @@ def authored_transition(context, beginning, base, ending) -> Transition | None:
         base = _merged_choice(base, setup, actor, step, choice, includes_setup)
         if not base:
             return None
-    entry = _entry(lines[index + 1:], rules, actor, ending, context.idea)
+    tail = lines[index + 1:]
+    if moving:
+        split = _split_ending(normalized(ending), tail, rules, actor, response, context, beginning)
+        if not split:
+            return None
+        entry, ending = split
+    else:
+        entry = tail[0].text if _placement(tail, rules, actor, ending, context.idea) else ""
     # A recovered setup must not unlock the outline if it loses a required placement.
     if (copied or merged) and not entry and any(
         p.scene == 2 and contains(p.key, "đặt") and " trước khi " in p.key for p in rules
@@ -210,8 +288,8 @@ def authored_transition(context, beginning, base, ending) -> Transition | None:
         return None
     if entry and contains(beginning, normalized(entry).rstrip(".")):
         return None
-    if entry and (copied or merged):
+    if entry and (copied or merged or moving):
         placement = normalized(entry).partition(", ")[2].split(" rồi ")[0].rstrip(".")
         if placement and contains(beginning, placement):
             return None
-    return Transition(beginning, base, response.text, entry)
+    return Transition(beginning, base, response.text, entry, ending)
