@@ -1,6 +1,6 @@
 # Bước 13 · Kiểm lại sáu phim gia đình sau #845
 
-PR 1 · Refs #353 · `docs/verify-six-family-films-on-staging` → `dev` · nền `5f39446bd98ddd118fa35c834b6e3f57be4309e0` · dự toán 100–260 dòng.
+PR 1 · Refs #353 · `docs/verify-six-family-films-on-staging` → `dev` · nền `56ea79928edb503fd8f02701725c88719b6ac27f` · dự toán 100–260 dòng.
 Chỉ bổ sung báo cáo đã lọc. Giữ #385 ở dạng nháp. Bước này không mở hai phong bì của #367, không dùng bản dài của #409.
 
 ## Cách thực hiện
