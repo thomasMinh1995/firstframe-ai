@@ -4,7 +4,7 @@
 
 ## Bước 12 · PR 1
 
-[Thân PR](pr-1-body.md) · Refs #367 · `feat/seal-independent-family-film-holdouts` → `dev`, nền `328467386a9ae5298d4d48e06f95a9480d8f424f`. Dự toán 270–465 dòng. Chỉ làm công cụ QA ngoại tuyến, dữ liệu xác minh và hướng dẫn.
+[Thân PR](pr-1-body.md) · Refs #367 · `feat/seal-independent-family-film-holdouts` → `dev`, nền `f00e7101ac134c5d799a1c4980bf891e634077ce`. Dự toán 270–465 dòng. Chỉ làm công cụ QA ngoại tuyến, dữ liệu xác minh và hướng dẫn.
 
 1. Chuẩn bị riêng hai chuyện gia đình Việt Nam mới. Không dùng ca từng tinh chỉnh, chấm thử hay lấy đầu ra model làm chuẩn. Khóa dải thời lượng, mục tiêu, mốc vào, hành động theo thứ tự, điểm dừng và trạng thái nối. Mỗi mốc có căn cứ trong brief. Khóa phần tự do và giới hạn theo từng cảnh. Dùng [phiếu v1.1](../../evaluations/screenplay-quality-rubric-v1-1/README.md).
 2. Chạy trên dữ liệu giả trước. Tách dữ liệu gửi ứng dụng khỏi đáp án. Mã hóa mỗi phần riêng trong vùng QA ngoài Git. Để khóa ở thư mục khác. Ghi lịch sử niêm phong và cấm ghi đè. Chỉ công bố phiên bản, ID ngẫu nhiên và SHA-256 bản mã. Không ghi dữ liệu thật vào log, CI, Langfuse hoặc lệnh chạy thử.
