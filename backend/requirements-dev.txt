@@ -5,6 +5,9 @@
 pytest~=9.2
 pytest-cov~=7.0
 
+# Offline QA sealing
+cryptography>=44
+
 # Quality
 ruff~=0.17
 mypy~=1.18
