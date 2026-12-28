@@ -135,6 +135,8 @@ def _quote_matches_cards(quote: str, cited: set[str], context: dict, target: str
             return True
     # Preserve original separators when a quote spans adjacent cited cards.
     for passage in context.get("passages", []):
+        if "text" not in passage:  # Gemini recordings only contain the ordered card IDs.
+            continue
         spans = card_spans(passage["text"])
         ids = passage["card_ids"]
         if len(spans) != len(ids):
@@ -194,10 +196,16 @@ def derive_empty_advice(review):
 
 
 def resolve_secondary_quotes(output, context: dict):
-    """Repair only a dropped part suffix in a Gemini supporting check, on a copy."""
+    """Resolve Gemini references against this snapshot without changing the receipt."""
     if len(output.reviews) != 1:
         return output
-    target = output.reviews[0].decision_id
+    review = output.reviews[0]
+    target = review.decision_id
+    cited = {review.card_id, review.related_card_id} - {None}
+    for field in (review.observation, review.suggestion):
+        for mask in re.finditer(r"(?<!\w)[‐‑–—-]{3,}(?!\w)", field):
+            if not _quote_matches_cards(mask[0], cited, context):
+                raise ReviewEvidenceError("invalid_quote", "Feedback contains a placeholder outside its source.")
     scope = set(review_card_ids(context))
     cards = {card["id"]: card["text"] for card in context["cards"]}
     choices = {d["id"]: d["text"] for d in context["decisions"]}
@@ -205,6 +213,17 @@ def resolve_secondary_quotes(output, context: dict):
              if len(p["card_ids"]) > 1}
     checks = list(output.decision_checks)
     for i, check in enumerate(checks):
+        ref = check.draft_quote
+        if not isinstance(ref, str):
+            quote = ""
+            if ref is not None:
+                key = ref.card_id
+                if (key not in scope or key not in check.card_ids or not cards.get(key, "").strip()
+                        or (check.decision_id == target and key != review.card_id)):
+                    raise ReviewEvidenceError("invalid_quote", "Invalid source for the cited decision.")
+                quote = cards[key]
+            checks[i] = check.model_copy(update={"draft_quote": quote})
+            continue
         if (check.decision_id == target or check.draft_comparison != "aligned"
                 or len(check.card_ids) != 1 or not check.draft_quote):
             continue
