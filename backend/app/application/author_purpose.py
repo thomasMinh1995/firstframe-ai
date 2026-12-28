@@ -48,7 +48,21 @@ def _matches_trip(first, wish, trip, place, action, location):
             and (cargo + " ").startswith(f"{container} {contents} "))
 
 
-def _matches_consequence(rest, cause, stop, actor, place):
+def _matches_loaded_trip(first, wish, trip, place, action, location):
+    # An alternative opening names the cargo as described by the recipient.
+    container, contents = place.items
+    prefix = f"{location}, {action}, {container} {contents} treo "
+    if not location or not trip.key.startswith(prefix):
+        return False
+    cargo = contents + " đầu mùa"
+    if not re.fullmatch(rf"\w+ muốn (?:ăn|nhận|dùng) {re.escape(cargo)}\.", wish.key):
+        return False
+    position = trip.key.removeprefix(prefix).removesuffix(".")
+    where = location + " nhà" if location.endswith(" về") else location
+    return first == f"{action} {where}, mang theo {container} {cargo} treo ở {position}"
+
+
+def _matches_consequence(rest, cause, stop, actor, place, moving):
     if rest == cause.key + " " + stop.key:
         return True
     # A joined cause and stop may name the contents of the slipping item
@@ -64,12 +78,15 @@ def _matches_consequence(rest, cause, stop, actor, place):
     caused = expanded.replace(", ", " khiến ", 1)
     expanded = expanded.replace(", ", " làm ", 1).replace(" lệch hẳn ", " lệch ")
     brake = stop.key.removeprefix(actor + " ").replace(", ", " và ")
+    events = [problem, expanded, caused]
+    if moving:
+        events.extend(problem.replace(", ", link, 1) for link in (" làm ", ", làm "))
     return any(rest == f"{event}, buộc {actor} phải {action}"
-               for event in (problem, expanded, caused)
+               for event in events
                for action in (brake, brake.replace("chống chân xuống đất.", "chống chân dừng lại.")))
 
 
-def matches_preparation(beginning, setup, actor, old, location, place):
+def matches_preparation(beginning, setup, actor, old, location, place, *, moving=False):
     text = normalized(beginning)
     if text == " ".join(p.key for p in setup):
         return True
@@ -77,5 +94,8 @@ def matches_preparation(beginning, setup, actor, old, location, place):
         return False
     wish, trip, cause, stop = setup
     first, _, rest = text.partition(". ")
-    return (_matches_trip(first, wish, trip, place, f"{actor} {old}", location)
-            and _matches_consequence(rest, cause, stop, actor, place))
+    action = f"{actor} {old}"
+    if not _matches_trip(first, wish, trip, place, action, location):
+        if not moving or not _matches_loaded_trip(first, wish, trip, place, action, location):
+            return False
+    return _matches_consequence(rest, cause, stop, actor, place, moving)

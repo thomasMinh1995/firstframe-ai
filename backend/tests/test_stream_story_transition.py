@@ -236,6 +236,9 @@ def test_distinct_proposal_keeps_its_original_sections():
 # Reconstruct the visible sections, not an assumed raw provider response.
 ROAD = ("Huy đạp xe trên đường về nhà, mang theo hai túi vải đầu mùa treo ở hai bên tay lái. "
         "Một túi trượt ra ngoài, làm ghi đông lệch hẳn sang trái, buộc Huy phải bóp phanh và chống chân xuống đất.")
+DELIVERY = ("Huy đạp xe trên đường về nhà với hai túi vải treo hai bên tay lái để mang quà đầu mùa cho mẹ. "
+            "Một túi trượt ra ngoài làm ghi đông lệch hẳn sang trái, buộc Huy phải bóp phanh và chống chân xuống đất.")
+BALANCE = "Thay vì đạp tiếp, Huy xuống xe và kéo hai quai túi sát vào giữa ghi đông để cân bằng."
 ADJUST = CHOICE[:-1] + " để cân bằng lại."
 JOINED = ("Huy dắt xe đi bộ với bánh trước lăn thẳng, hai túi nằm yên, rồi vào bếp đặt vải lên bàn "
           "và xoa vết hằn đỏ trên tay.")
@@ -592,7 +595,7 @@ def test_crossing_does_not_replace_a_locked_middle_or_a_different_turn():
     assert crossing(turn="Huy nhìn hai túi.")[1] == CORRECTION + " Huy nhìn hai túi."
 
 
-@pytest.mark.parametrize("variant", ["standard", "merged", "ending", "opening", "decision", "crossing"])
+@pytest.mark.parametrize("variant", ["standard", "merged", "ending", "opening", "decision", "crossing", "delivery"])
 @pytest.mark.parametrize("confirmed", [True, False])
 def test_automatic_run_checks_the_saved_turn_before_review_and_outline(drafting, monkeypatch, confirmed, variant):
     client, providers = drafting
@@ -611,6 +614,11 @@ def test_automatic_run_checks_the_saved_turn_before_review_and_outline(drafting,
                 story.beginning.setup, story.beginning.key_event = INSTRUCTION, None
                 story.middle.escalation = COMBINED
             story.ending.resolution, story.ending.final_image = CUE, None
+            if variant == "delivery":
+                lead, event = DELIVERY.split(". ")
+                story.beginning.setup, story.beginning.key_event = lead + ".", event
+                story.middle.escalation = BALANCE
+                story.ending.resolution, story.ending.final_image = JOINED, CUE
             if variant == "crossing":
                 lead, event = TRIP_HOME.split(". ")
                 story.beginning.setup, story.beginning.key_event = lead + ".", event
@@ -657,8 +665,10 @@ def test_automatic_run_checks_the_saved_turn_before_review_and_outline(drafting,
         assert parts(candidate)["Beginning"] == RIDE
     if variant == "decision":
         assert parts(candidate)["Beginning"] == PURPOSE
+    if variant == "delivery":
+        assert parts(candidate)["Beginning"] == DELIVERY
     expected = {"standard": BASE, "merged": CHOICE, "ending": ADJUST, "opening": CHOICE, "decision": DECISION,
-                "crossing": CORRECTION}
+                "crossing": CORRECTION, "delivery": BALANCE}
     expected_turn = OBSERVED if variant == "opening" else TURN
     assert parts(candidate)["Middle"] == expected[variant] + " " + expected_turn
     assert parts(candidate)["Ending"] == ENTRY + " " + CUE
