@@ -44,6 +44,52 @@ def _response_actor(text, new, effect):
     return performed[1]
 
 
+def conflicts_with_transition(author, turn):
+    """Check a proposed action against a single explicit, demonstrated change."""
+    rules = [p for text in author[1:] for p in passages("instruction", text)
+             if p.scene == 1 and "chuyển biến từ " in p.key]
+    if len(rules) != 1 or not _confirmed(rules[0]):
+        return False
+    match = CHANGE.search(rules[0].key)
+    if not match:
+        return False
+    action, effect = match["new"], match["effect"]
+    sources = [p for p in passages("idea", author[0])
+               if p.scene in (None, 1) and contains(p.key, action)]
+    if len(sources) != 1 or not _confirmed(sources[0]):
+        return False
+    actor = _response_actor(sources[0].key, action, effect)
+    if not actor:
+        return False
+    outcome = sources[0].key.rstrip(".").split(", ")[1]
+    # A generic instruction may refer to a specific object in the story.
+    # Accept either wording, but never swap a front wheel for the rear one.
+    width = min(2, len(effect.split()) - 1)
+    subjects = {" ".join(s.split()[:width]) for s in (effect, outcome)}
+    if "bánh xe" in subjects:
+        subjects.update(("bánh trước", "bánh sau"))
+    if not contains(turn, action):
+        return False
+    performed = re.compile(rf"^{re.escape(actor)}(?: đã| đang| tự)? {re.escape(action)}\b")
+    result = " ".join(effect.split()[width:])
+    for line in passages("turn", turn):
+        for fragment in re.split(r"[,;]|\b(?:rồi|và)\b", line.key):
+            clause = fragment.strip()
+            if contains(clause, action):
+                if line.uncertain or not (event := performed.match(clause)):
+                    return True
+                if contains(clause[event.end():], action):
+                    return True
+            for subject in subjects:
+                if clause.startswith(subject + " "):
+                    state = clause[len(subject) + 1:].removeprefix("vẫn ")
+                    if not (effect.startswith(subject + " ") or outcome.startswith(subject + " ")):
+                        return True
+                    if not re.match(rf"{re.escape(result)}\b", state):
+                        return True
+    return False
+
+
 class _Placement(NamedTuple):
     room: str
     items: tuple[str, str]
