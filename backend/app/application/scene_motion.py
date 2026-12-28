@@ -76,7 +76,7 @@ def _approach(scene, sources, stop, release, events, *, blocks=(), approved=None
                                         code="order", detail="missing_action")
         return
     move = approaches[-1]
-    manner = r"(?: (?:thật |một cách )?(?:nhẹ nhàng|chậm rãi))?$"
+    manner = r"(?: (?:thật |một cách )?(?:nhẹ nhàng|chậm rãi|cẩn thận))?$"
     goal = re.compile(rf"\btrước (?:mặt )?{target}{manner}")
     if not move.actors:
         return _decision("UNCERTAIN", "actor", stop, move, "Chưa rõ ai đưa vật tới người nhận.")

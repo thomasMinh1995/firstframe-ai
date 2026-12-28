@@ -249,6 +249,7 @@ def outline_message(run):
     hints = run.get("outline_hints")
     if isinstance(hints, dict):
         descriptions = {"direction": "bỏ chỉ dẫn", "missing_action": "bổ sung thao tác còn thiếu",
+                        "text_damage": "kiểm ký tự bất thường",
                         "actor": "kiểm người thực hiện", "speaker": "kiểm người nói", **SPEAKER_LABELS,
                         "recipient": "kiểm hướng chuyển vật và người nhận", "location": "kiểm địa điểm",
                         "order": "sắp lại thao tác", "closing_cue": "giữ đúng mốc cuối",

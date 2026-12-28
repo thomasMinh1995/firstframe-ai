@@ -487,7 +487,7 @@ def _displacement(lift, place, actor, noun, words, rule, idea, directed):
             or "khác" in lift.item.split() or "khác" in place.item.split()
             or (not directed and len(place.destination.split()) < 2)):
         return
-    name = lift.item.partition(" khỏi ")[0]
+    name = re.split(r" (?:khỏi|từ) ", lift.item, maxsplit=1)[0]
     expected = rule.partition(" khỏi ")[2].partition(" rồi")[0].strip()
     start = len(normalized(lift.source.text[:lift.offset])) + 1
     end = len(normalized(place.source.text[:place.offset])) + 1
@@ -496,7 +496,8 @@ def _displacement(lift, place, actor, noun, words, rule, idea, directed):
             or sum(word in ("và", "rồi") for word in between) != 1
             or between[-1] not in ("và", "rồi")):
         return
-    origin = " ".join(between[:-1]).partition(" khỏi ")[2].rstrip(",")
+    source = re.search(r" (?:khỏi|từ) (.+)$", " ".join(between[:-1]))
+    origin = source[1].rstrip(",") if source else ""
     if expected and (not contains(origin, expected) or contains(place.destination, expected)):
         return
     if "cũ" in place.destination.split() or contains(place.destination, "ban đầu"):
@@ -504,11 +505,12 @@ def _displacement(lift, place, actor, noun, words, rule, idea, directed):
     # Bind a compound name to the author's full phrase and explicit origin.
     # Mere mention of the noun in a nearby description cannot identify it.
     qualified = name.partition(noun)[2].strip()
-    if not _whole(lift.item, noun) and not (
-            qualified and expected and origin == expected and contains(idea, name)):
+    compound = qualified and expected and origin == expected and contains(idea, name)
+    if not _whole(name, noun) and not compound:
         return
     if place.item != lift.item and not (
-            _whole(place.item, noun) and (name == noun or place.item in (noun, name))):
+            (compound and place.item == name)
+            or (_whole(place.item, noun) and (name == noun or place.item in (noun, name)))):
         return
     if words[end:].startswith(place.verb + " nó ") and name != noun:
         return "UNCERTAIN"
@@ -776,14 +778,17 @@ def first_obstacle(setup, trial, noun, moved):
         line = normalized(lines[i])
         if line[start:].startswith("che khuất bởi ") and re.search(where, line[:start]):
             continue
-        if not HYPOTHETICAL.search(line) and not NON_EVENT.search(line) and "?" not in line:
-            candidates.append((i, start))
+        # A later reaction can be negative even when the obstruction is real.
+        # Keep conditions on either side, but don't borrow the reaction's object.
+        clause = re.split(r"[,;]|\b(?:khiến|làm cho|nên|để)\b", line[start:], maxsplit=1)[0]
+        observed = line[:start] + clause
+        if not HYPOTHETICAL.search(line) and not NON_EVENT.search(observed) and "?" not in line:
+            candidates.append((i, start, observed))
     if not candidates:
         return None
     # A clearly authored obstacle after the attempt can disambiguate
     # unrelated scenery. Never discard an earlier effect on the same prop.
-    for index, offset in candidates:
-        line = normalized(lines[index])
+    for index, offset, line in candidates:
         if (index, offset) > moved:
             effect = line[offset:]
             # Keep the original single-cue reading for an explicit search
@@ -1333,7 +1338,8 @@ def repeated_lift(scene, stop) -> str | None:
     explicit = performed_by(scene, actor, lift + surface)
     # A bare lift still changes the state. Raising it higher is a continuation.
     # "On the table" names the current support without saying "off the table".
-    implied = rf"{handling}(?: trên (?:mặt )?{surface}|(?: lên)?(?: lần nữa| lần thứ hai)?{end})"
+    implied = (rf"{handling}(?: trên (?:mặt )?{surface}| sang (?:một )?bên\b"
+               rf"|(?: lên)?(?: lần nữa| lần thứ hai)?{end})")
     bare = set(performed_by(scene, actor, implied))
     lines = sentences(scene.action)
     repeated_at = None
@@ -1443,7 +1449,7 @@ def placement_issue(scene, stop, texts) -> PlacementIssue | None:
     released = rf"(?:thả|rời|buông) (?:nhẹ )?tay (?:ra )?khỏi (?:mép |thành |miệng |quai )?{item_at_cut}[.!]?$"
     if not re.search(released, end_action):
         return PlacementIssue("release", -1, "Giữ đúng vật trong hành động buông tay ở cuối cảnh.")
-    end = rf"(?=[.!;,]|$| (?:rồi|và) | trước khi {released}| (?:thật |một cách )?(?:nhẹ nhàng|chậm rãi))"
+    end = rf"(?=[.!;,]|$| (?:rồi|và) | trước khi {released}| (?:thật |một cách )?(?:nhẹ nhàng|chậm rãi|cẩn thận)\b)"
     destination = rf"(?:(?:xuống|(?:xuống|vào) (?:đúng )?vị trí) )?trước (?:mặt )?{target}{end}"
     put = rf"(?:đặt|hạ) {prop}(?: đó| vừa \w+)? "
     # Bind a surface only to a state asserted immediately after this cut.
