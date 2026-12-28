@@ -48,6 +48,32 @@ def _matches_trip(first, wish, trip, place, action, location):
             and (cargo + " ").startswith(f"{container} {contents} "))
 
 
+def matches_reserved_opening(beginning, setup, actor, old, location, place, speaker):
+    """Match the complete ride and stop, including the contents named in the wish."""
+    if len(setup) != 4 or not location:
+        return False
+    wish, trip, cause, stop = setup
+    container, contents = place.items
+    request = re.fullmatch(rf"{re.escape(speaker)} muốn (?:ăn|nhận|dùng) ({re.escape(contents)}(?: \w+){{0,4}})\.",
+                           wish.key)
+    if not request:
+        return False
+    cargo = request[1]
+    action = f"{actor} {old}"
+    origin = f"{location}, {action}, "
+    if not trip.key.startswith(origin + f"{container} {contents} treo "):
+        return False
+    if not stop.key.startswith(actor + " "):
+        return False
+    text = normalized(beginning)
+    if text == " ".join(p.key for p in setup):
+        return True
+    load = trip.key.removeprefix(origin).removesuffix(".")
+    problem = cause.key.removesuffix(".")
+    brake = stop.key.removeprefix(actor + " ")
+    return text == f"{action} {location}, {load} chứa {cargo}. {problem} khiến {actor} phải {brake}"
+
+
 def _matches_loaded_trip(first, wish, trip, place, action, location):
     # An alternative opening names the cargo as described by the recipient.
     container, contents = place.items

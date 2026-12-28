@@ -4,6 +4,7 @@ from dataclasses import replace
 
 from app.application.author_transition import authored_transition
 from app.application.closing_gesture import trim_repeated_pull
+from app.application.generated_language import QUOTES
 from app.application.outline_cuts import (
     CUT, NUMBERED_SCENE, OBJECT_CLASSIFIER, PLACEMENT, STOP_BUTTON, action_cuts, author_texts,
     closing_quotes, cut_instructions, production_text,
@@ -376,6 +377,7 @@ def story_sections(sections, plan, context, fixed, duration):
             base, bridge = _entry_boundary(base, turn, author[1:])
         gap = (_entry_gap(base, turn, contents["Ending"], author[1:])
                if eligible and not bridge and len(questions) == 1 else None)
+        carries_quote = any(contains(turn, normalized(q).rstrip(".!?")) for q in questions)
         if gap:
             choice, outcome = gap
             source = authored_transition(context, opening, choice, contents["Ending"],
@@ -384,6 +386,16 @@ def story_sections(sections, plan, context, fixed, duration):
                 opening, base, turn, entry, cue = source
                 comparison_base = base
             else:
+                turn = ""
+        elif (eligible and not bridge and turn and len(questions) == 1
+              and any("câu thoại duy nhất" in normalized(t) for t in author[1:])
+              and (carries_quote or QUOTES.search(turn))):
+            source = authored_transition(context, opening, base, contents["Ending"],
+                                         raw_ending=raw_ending, reserved_turn=turn)
+            if source and _transition_allowed(source, contents, base, author):
+                opening, base, turn, entry, cue = source
+            elif not carries_quote:
+                # A different line cannot replace the only permitted dialogue.
                 turn = ""
         elif eligible and (bridge or not turn or normalized(turn) == normalized(base)):
             if bridge:

@@ -595,7 +595,15 @@ def test_crossing_does_not_replace_a_locked_middle_or_a_different_turn():
     assert crossing(turn="Huy nhìn hai túi.")[1] == CORRECTION + " Huy nhìn hai túi."
 
 
-@pytest.mark.parametrize("variant", ["standard", "merged", "ending", "opening", "decision", "crossing", "delivery"])
+RESERVED_OPENING = ("Huy đạp xe trên đường về, hai túi vải treo hai bên tay lái chứa vải đầu mùa. "
+           "Một túi trượt ra ngoài, ghi đông lệch hẳn sang trái khiến Huy phải bóp phanh, chống chân xuống đất.")
+RESERVED_PLACED = "Huy đặt hai túi vải lên bàn rồi xoa vết hằn đỏ trên tay."
+RESERVED_QUOTE = CUE[CUE.index("“"):]
+
+
+@pytest.mark.parametrize("variant", [
+    "standard", "merged", "ending", "opening", "decision", "crossing", "delivery", "quote", "turn_and_cue",
+])
 @pytest.mark.parametrize("confirmed", [True, False])
 def test_automatic_run_checks_the_saved_turn_before_review_and_outline(drafting, monkeypatch, confirmed, variant):
     client, providers = drafting
@@ -614,6 +622,12 @@ def test_automatic_run_checks_the_saved_turn_before_review_and_outline(drafting,
                 story.beginning.setup, story.beginning.key_event = INSTRUCTION, None
                 story.middle.escalation = COMBINED
             story.ending.resolution, story.ending.final_image = CUE, None
+            if variant in ("quote", "turn_and_cue"):
+                lead, event = RESERVED_OPENING.split(". ")
+                story.beginning.setup, story.beginning.key_event = lead + ".", event
+                story.middle.escalation = CHOICE
+                story.middle.turning_point = RESERVED_QUOTE if variant == "quote" else TURN + " " + CUE
+                story.ending.resolution, story.ending.final_image = RESERVED_PLACED, CUE
             if variant == "delivery":
                 lead, event = DELIVERY.split(". ")
                 story.beginning.setup, story.beginning.key_event = lead + ".", event
@@ -668,7 +682,7 @@ def test_automatic_run_checks_the_saved_turn_before_review_and_outline(drafting,
     if variant == "delivery":
         assert parts(candidate)["Beginning"] == DELIVERY
     expected = {"standard": BASE, "merged": CHOICE, "ending": ADJUST, "opening": CHOICE, "decision": DECISION,
-                "crossing": CORRECTION, "delivery": BALANCE}
+                "crossing": CORRECTION, "delivery": BALANCE, "quote": CHOICE, "turn_and_cue": CHOICE}
     expected_turn = OBSERVED if variant == "opening" else TURN
     assert parts(candidate)["Middle"] == expected[variant] + " " + expected_turn
     assert parts(candidate)["Ending"] == ENTRY + " " + CUE
