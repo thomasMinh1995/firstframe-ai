@@ -730,7 +730,10 @@ FINAL_LINES = re.compile(r'[“"]([^”"\n]+)[”"][.!?]?\s+cut (?:right |immedi
 
 
 def final_lines(text):
-    lines = FINAL_QUOTE.findall(text)
+    # Normalize the cut instruction, keeping the author's quoted words verbatim.
+    instruction = re.sub(r'([”"][.!?]?\s+)([^"“”\n]+)',
+                         lambda m: m[1] + unicodedata.normalize("NFC", m[2]), text)
+    lines = FINAL_QUOTE.findall(instruction)
     if bilingual_ai_enabled():
         lines.extend(FINAL_LINES.findall(text))
     return lines

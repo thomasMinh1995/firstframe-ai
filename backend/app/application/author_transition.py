@@ -263,7 +263,30 @@ def _matches_observation(base, response, location):
                for outcome in (result, result.replace(", ", " và ")))
 
 
-def authored_transition(context, beginning, base, ending, *, raw_ending) -> Transition | None:
+def _verified_entry(bridge, response, entry, cue, actor, place, raw_ending, ending):
+    """Account for every proposed clause before moving the placement to scene two."""
+    motion, _, placement = normalized(bridge).partition(" cho đến khi ")
+    action, _, result = response.key.rstrip(".").partition(", ")
+    if motion not in (f"{action}, {result}", f"{action}, {result.replace(', ', ' và ')}"):
+        return False
+    if not any(placement == f"vào {place.room} đặt {item} {place.destination}."
+               for item in (*place.items, "đồ")):
+        return False
+    # The remainder of the placement is in the resolution. The planner
+    # may restate the same cue there before supplying the literal line.
+    _, then, follow = entry.key.partition(" rồi ")
+    if not then or not follow.startswith("xoa "):
+        return False
+    lead, says, _ = cue.key.partition(" và nói “")
+    if not says or not lead.endswith(place.gesture + " bên cạnh mình"):
+        return False
+    state = f"{actor} {follow.rstrip('.')}"
+    previews = (state + ".", f"{state}, trong khi {lead} và nói câu thoại.")
+    endings = {f"{prefix} {cue.key}" for prefix in previews}
+    return normalized(raw_ending) in endings and normalized(ending) in (endings | {cue.key})
+
+
+def authored_transition(context, beginning, base, ending, *, raw_ending, bridge="") -> Transition | None:
     """Return verbatim evidence, never an inferred response to an open question."""
     rules = [p for text in author_texts(context)[1:] for p in passages("instruction", text)]
     # A stop after a beat can be explicit without being a named action cut.
@@ -321,6 +344,8 @@ def authored_transition(context, beginning, base, ending, *, raw_ending) -> Tran
         return None
     # A short purpose can qualify the choice; it cannot prove the missing result.
     comparison = re.sub(r" để (?:cân bằng lại|giữ thăng bằng)\.?$", "", normalized(base)) if moving else base
+    if bridge:
+        comparison = re.sub(r" để khắc phục sự cố\.?$", "", normalized(base))
     merged = _choice(comparison) not in (_choice(step), _choice(choice.key))
     if moving and merged:
         return None
@@ -328,9 +353,11 @@ def authored_transition(context, beginning, base, ending, *, raw_ending) -> Tran
     # the following choice as a decision. Neither is evidence on its own.
     started = has_start(passages("plan", beginning))
     decision = (not (copied or moving or in_body)
-                and (merged or not started)
-                and matches_decision(base, choice, step, actor, old))
-    if (decision or in_body) and normalized(raw_ending) != normalized(ending):
+                and (bool(bridge) or merged or not started)
+                and matches_decision(comparison, choice, step, actor, old))
+    if bridge and not decision:
+        return None
+    if not bridge and (decision or in_body) and normalized(raw_ending) != normalized(ending):
         return None
     if copied or merged or moving or in_body or decision:
         location = changes[0].key[:match.start()]
@@ -349,7 +376,10 @@ def authored_transition(context, beginning, base, ending, *, raw_ending) -> Tran
             if not place:
                 return None
             entry, cue = tail
-            if normalized(ending) not in (cue.key, entry.key + " " + cue.key):
+            if bridge:
+                if not _verified_entry(bridge, response, entry, cue, actor, place, raw_ending, ending):
+                    return None
+            elif normalized(ending) not in (cue.key, entry.key + " " + cue.key):
                 return None
             if decision:
                 if not _same_subject(setup[-1].text):

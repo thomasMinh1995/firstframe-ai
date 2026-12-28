@@ -160,7 +160,7 @@ class ReaderAnchor extends Component<AnchorProps> {
   const follow=workflow.querySelector<HTMLElement>('.draft-workflow-follow input:focus');
   // A saved result can arrive between two running steps, while the follow
   // control still has focus but no card has aria-current.
-  if(step&&!['analysis','intent','plan','plan_review'].includes(step))return null;
+  if(step&&!['analysis','intent','plan','plan_review','outline'].includes(step))return null;
   if(!step&&!follow)return null;
   const top=workflow.querySelector('.draft-workflow-current')?.getBoundingClientRect().bottom??0;
   for(const card of workflow.querySelectorAll<HTMLElement>('.draft-workflow-card')){
@@ -189,41 +189,45 @@ class ReaderAnchor extends Component<AnchorProps> {
  }
  componentDidUpdate(previous:AnchorProps,_state:unknown,snapshot:ReturnType<ReaderAnchor['getSnapshotBeforeUpdate']>){
   const {anchor,follow}=snapshot;
-  if(previous.pendingTurn&&!this.props.pendingTurn){
+  const rejected=this.props.outlineRejected&&!previous.outlineRejected;
+  if((previous.pendingTurn&&!this.props.pendingTurn)||(previous.outlineRejected&&!this.props.outlineRejected)){
    this.watch?.disconnect();this.watch=null;
   }
-  let fallback:HTMLInputElement|null=null;
+  let replacement:HTMLInputElement|null=null;
   if(follow&&!follow.isConnected&&document.activeElement===document.body){
    const toggle=document.querySelector<HTMLInputElement>('#draft-run .draft-workflow-toggle input');
    if(toggle){
     toggle.focus({preventScroll:true});
-    if(!anchor?.element.isConnected)fallback=toggle;
+    replacement=toggle;
    }
   }
   // The rejection message above the cards can push a focused read button below the fold.
-  if(this.props.outlineRejected&&!previous.outlineRejected){
-   const reading=document.querySelector<HTMLElement>('#draft-run .draft-workflow-card [data-read-target]:focus-visible');
-   if(reading)revealSceneInViewport(reading);
-  }
+  const reading=rejected?document.querySelector<HTMLElement>('#draft-run .draft-workflow-card [data-read-target]:focus-visible'):null;
   if(this.pausedRow&&!anchor)this.pausedRow=null;
+  const fallback=anchor?.element.isConnected?null:replacement;
+  const focus=reading??replacement;
   const target=fallback??anchor?.element;
-  if(!target?.isConnected||!target.getClientRects().length)return;
+  if(!target?.isConnected||!target.getClientRects().length){
+   if(reading)revealSceneInViewport(reading);
+   return;
+  }
   const restore=()=>{
    // If no card was visible, keep the replacement control in view while it has focus.
    if(fallback){revealSceneInViewport(fallback);return}
    if(!anchor)return;
    const delta=target.getBoundingClientRect().top-anchor.top;
    if(Math.abs(delta)>=0.5)window.scrollBy({top:delta,behavior:'instant'});
+   if(rejected&&focus)revealSceneInViewport(focus);
   };
   restore();
   // The saved plan and its warning can arrive after the follow control disappears.
   // Stop compensating as soon as the reader scrolls away from this position.
-  if(this.props.pendingTurn&&!previous.pendingTurn){
+  if((this.props.pendingTurn&&!previous.pendingTurn)||rejected){
    const status=target.closest('#draft-run')?.querySelector('.draft-run-status');
    if(!status)return;
    let y=window.scrollY;
    this.watch=new ResizeObserver((_entries,observer)=>{
-    if(y!==window.scrollY||!target.getClientRects().length||(fallback&&document.activeElement!==fallback)){
+    if(y!==window.scrollY||!target.getClientRects().length||(focus&&document.activeElement!==focus)){
      observer.disconnect();return;
     }
     restore();
