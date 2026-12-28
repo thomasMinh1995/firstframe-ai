@@ -9,6 +9,7 @@ import {readStream,StreamProtocolError} from './streamReader';
 import {UiError} from './uiProblems';
 import type {Notice} from './draftRunPolling';
 export type DraftRun = {
+  pending_turn_reason?: "missing"|"repeated"|"closing_quote"|"reserved_cut"|"outside_source"|"unverified"|"too_long";
   outline_speaker_issue?: {scene:number;code:"speaker_cast"|"speaker_cue"|"speaker_length";
     reason?:"empty_cast"|"empty_speaker"|"cast_format"|"not_listed"};
   error_params?: unknown;

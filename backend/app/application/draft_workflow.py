@@ -390,7 +390,8 @@ def _execute(store, project_id, run_id, providers, trace):
                 p.draft = draft
                 p.draft_provenance = ai_draft(p.draft)
                 claim = checkpoint("plan_review", completed={"plan": None}, active=("plan_review",),
-                                   evidence_warning=plan.evidence_warning)
+                                   evidence_warning=plan.evidence_warning,
+                                   pending_turn_reason=getattr(plan, "pending_turn_reason", None))
                 milestone("plan_applied", status="applied", timing=p, value=p.draft)
                 # An author decision prompt must not be sent to the critic as a story beat.
                 require_reviewable_plan()

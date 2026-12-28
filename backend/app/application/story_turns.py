@@ -348,6 +348,12 @@ def _entry_gap(base, turn, ending, rules):
 
 
 def story_sections(sections, plan, context, fixed, duration):
+    return story_sections_with_reason(sections, plan, context, fixed, duration)[0]
+
+
+def story_sections_with_reason(sections, plan, context, fixed, duration):
+    """Keep the reason at the decision point, separate from the author's text."""
+    reason = None
     contents = {s.title: s.content for s in sections}
     contents.update(fixed)
     contents["Production Notes"] = production_text(contents["Production Notes"], context, "Vietnamese")
@@ -410,9 +416,23 @@ def story_sections(sections, plan, context, fixed, duration):
             else:
                 duplicate = True
         duplicate = duplicate or (turn and contains(base, normalized(turn).rstrip(".!?")))
-        if (outside or not turn or supported == "" or _outside(turn, author)
-                or any(contains(turn, normalized(x).rstrip(".!?")) for x in reserved)
-                or normalized(turn) == normalized(comparison_base) or len(base) + len(turn) >= 10000):
+        if outside:
+            reason = "outside_source"
+        elif not turn:
+            reason = "unverified" if (plan.middle.turning_point or "").strip() else "missing"
+        elif supported == "":
+            reason = "unverified"
+        elif _outside(turn, author):
+            reason = "outside_source"
+        elif any(contains(turn, normalized(x).rstrip(".!?")) for x in questions):
+            reason = "closing_quote"
+        elif any(contains(turn, normalized(x).rstrip(".!?")) for group in stops.values() for x in group):
+            reason = "reserved_cut"
+        elif normalized(turn) == normalized(comparison_base):
+            reason = "repeated"
+        elif len(base) + len(turn) >= 10000:
+            reason = "too_long"
+        if reason:
             proposal = (f"{PENDING}. Giữ mốc đã chọn. Trước mốc đó, nhân vật nhận thấy gì "
                         "và đáp lại bằng hành động hay khoảng lặng nào? "
                         "Hãy thay câu hỏi này bằng lựa chọn của bạn hoặc rút ngắn thời lượng.")
@@ -422,4 +442,4 @@ def story_sections(sections, plan, context, fixed, duration):
             contents["Middle"] = supported or (base if duplicate else _before_cut(base, turn))
             if entry:
                 contents["Ending"] = entry + " " + cue
-    return tuple(replace(s, content=contents[s.title]) for s in sections)
+    return tuple(replace(s, content=contents[s.title]) for s in sections), reason

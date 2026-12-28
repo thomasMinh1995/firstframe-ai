@@ -38,7 +38,23 @@ export function repairStopped(run: DraftRun) {
   return run.continue_block_reason === "repair_unchanged" || run.continue_block_reason === "repair_rejected";
 }
 
+const turnReasons = {
+  missing: ["Phần thân chưa có chuyển biến.", "The turning point is missing."],
+  repeated: ["Chuyển biến lặp lại lựa chọn trước đó.", "The turning point repeats the previous choice."],
+  closing_quote: ["Chuyển biến chứa lời thoại cuối.", "The turning point includes the closing line."],
+  reserved_cut: ["Chuyển biến trùng với điểm cắt đã chọn.", "The turning point overlaps the chosen cut."],
+  outside_source: ["Phần thân chưa khớp với nguồn.", "The middle does not match the source."],
+  unverified: ["Chưa xác minh được chuyển biến.", "We could not verify the turning point."],
+  too_long: ["Phần thân quá dài.", "The middle is too long."],
+} satisfies Record<NonNullable<DraftRun["pending_turn_reason"]>, [string, string]>;
+
 export function continueMessage(run: DraftRun | null, language: UiLanguage, original: string) {
+  const reason = run?.pending_turn_reason;
+  if (run?.continue_block_reason === "pending_turn" && typeof reason === "string" && Object.hasOwn(turnReasons, reason)) {
+    return language === "vi"
+      ? turnReasons[reason][0] + " Đọc và duyệt phần thân trước khi lập dàn cảnh."
+      : turnReasons[reason][1] + " " + reasons.pending_turn;
+  }
   if (run && repairStopped(run)) {
     const repeated = run.continue_block_reason === "repair_unchanged";
     const saved = run.completed_scenes;
