@@ -118,11 +118,8 @@ def _closing_placement(tail, rules, actor, context, beginning):
     return place
 
 
-def _split_ending(ending, tail, rules, actor, response, context, beginning):
+def _split_ending(ending, tail, response, place):
     """Move only the verified lead-in, retaining the author placement and closing cue."""
-    place = _closing_placement(tail, rules, actor, context, beginning)
-    if not place:
-        return None
     entry, cue = tail
     suffix = " " + cue.key
     if not ending.endswith(suffix) or not _matches_bridge(ending.removesuffix(suffix), response, entry, place):
@@ -390,7 +387,13 @@ def authored_transition(context, beginning, base, ending, *, raw_ending, bridge=
     if not has_start(setup):
         return None
     # A short purpose can qualify the choice; it cannot prove the missing result.
-    comparison = re.sub(r" để (?:cân bằng lại|giữ thăng bằng)\.?$", "", normalized(base)) if moving else base
+    comparison = base
+    short_balance = False
+    if moving:
+        action, _, purpose = normalized(base).rstrip(".").rpartition(" để ")
+        short_balance = purpose == "cân bằng"
+        if short_balance or purpose in ("cân bằng lại", "giữ thăng bằng"):
+            comparison = action
     if bridge:
         comparison = re.sub(r" để khắc phục sự cố\.?$", "", normalized(base))
     merged = _choice(comparison) not in (_choice(step), _choice(choice.key))
@@ -399,6 +402,7 @@ def authored_transition(context, beginning, base, ending, *, raw_ending, bridge=
     # A purpose can mask an actual first action, and the planner may frame
     # the following choice as a decision. Neither is evidence on its own.
     started = has_start(passages("plan", beginning))
+    opening_purpose = moving and " để " in normalized(beginning)
     decision = (not (copied or moving or in_body)
                 and (bool(bridge) or merged or not started)
                 and matches_decision(comparison, choice, step, actor, old))
@@ -458,7 +462,7 @@ def authored_transition(context, beginning, base, ending, *, raw_ending, bridge=
         if len(opening) > 10000:
             return None
         beginning = opening
-    elif not started:
+    elif not started and not opening_purpose:
         return None
     if merged:
         includes_setup = normalized(beginning) == normalized(opening)
@@ -469,7 +473,17 @@ def authored_transition(context, beginning, base, ending, *, raw_ending, bridge=
             return None
     tail = lines[index + 1:]
     if moving:
-        split = _split_ending(normalized(ending), tail, rules, actor, response, context, beginning)
+        place = _closing_placement(tail, rules, actor, context, beginning)
+        if not place:
+            return None
+        # A purpose can mask the trip. Verify the complete opening against
+        # the author's wish, cargo and stop before moving the closing action.
+        if short_balance or opening_purpose:
+            if (_choice_conflicts(step, actor, setup, rules, changes[0])
+                    or not _same_subject(setup[-1].text)
+                    or not matches_preparation(beginning, setup, actor, old, location, place, moving=True)):
+                return None
+        split = _split_ending(normalized(ending), tail, response, place)
         if not split:
             return None
         entry, ending = split
