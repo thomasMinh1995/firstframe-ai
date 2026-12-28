@@ -46,15 +46,18 @@ export function DraftWorkflow({run,candidate,onRead,reveals=[],actions,reading=f
   const key=(event:KeyboardEvent)=>{
    if(event.defaultPrevented||!(event.target instanceof Element))return;
    if(event.target.closest('.draft-workflow-follow input')){
-    // Limit only the first Page Up to the start of the plan. Further keys scroll freely.
-    if(following&&event.key==='PageUp'&&['analysis','intent','plan'].includes(current?.id??'')&&list.current){
+    // Limit only the first Page Up. Further keys scroll freely.
+    if(following&&event.key==='PageUp'&&['analysis','intent','plan','outline'].includes(current?.id??'')&&list.current){
      event.preventDefault();
      pause();
      requestAnimationFrame(()=>{
       const first=list.current?.firstElementChild?.getBoundingClientRect();
       if(!first||event.target!==document.activeElement)return;
       const room=innerHeight-first.top-Math.min(first.height,innerHeight/4);
-      if(room>0)window.scrollBy({top:-Math.min(room,innerHeight),behavior:'instant'});
+      // At outline the list can be more than a page above the reader. Leave
+      // the first card below the sticky controls so the focus target fits too.
+      const page=current?.id==='outline'?Math.max(innerHeight,innerHeight/2-first.top):innerHeight;
+      if(room>0)window.scrollBy({top:-Math.min(room,page),behavior:'instant'});
      });
      return;
     }
