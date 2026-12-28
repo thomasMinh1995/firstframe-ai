@@ -60,10 +60,12 @@ def scene_request(context):
 def configuration(providers):
     prompts = Path(__file__).resolve().parents[3] / "domains/short-film/prompts"
     config = {"bilingual_ai": bilingual_ai_enabled(),
-        "writing_target_policy": 1, "author_scene_policy": 20, "providers": [asdict(p.metadata) for p in providers],
+        "writing_target_policy": 1, "author_scene_policy": 26, "providers": [asdict(p.metadata) for p in providers],
         "prompts": {str(p.relative_to(prompts)): sha256(p.read_bytes()).hexdigest()
                     for p in sorted(prompts.rglob("*.md"))},
         "writer_prompt_version": WRITING_PROMPT_VERSION, "max_scenes": MAX_AUTO_SCENES}
+    config["outline_cast_policy"] = 2
+    config["outline_repair_policy"] = 1
     # These instructions live outside the prompt files. Only the first provider reviews the plan.
     if config["providers"] and config["providers"][0]["provider"] == "gemini":
         guidance = [card_review_guidance(english=en, trial=config["bilingual_ai"], gemini=True)
@@ -404,7 +406,8 @@ def _execute(store, project_id, run_id, providers, trace):
                 p.draft = draft
                 p.draft_provenance = ai_draft(p.draft)
                 claim = checkpoint("plan_review", completed={"plan": None}, active=("plan_review",),
-                                   evidence_warning=plan.evidence_warning)
+                                   evidence_warning=plan.evidence_warning,
+                                   pending_turn_reason=getattr(plan, "pending_turn_reason", None))
                 milestone("plan_applied", status="applied", timing=p, value=p.draft)
                 # An author decision prompt must not be sent to the critic as a story beat.
                 require_reviewable_plan()

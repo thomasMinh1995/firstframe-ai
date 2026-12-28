@@ -5,13 +5,14 @@ from contextlib import aclosing, asynccontextmanager, suppress
 from functools import partial
 from hashlib import sha256
 from uuid import uuid4
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.api import auth
+from app.core.artifacts import PendingTurnReason
 from app.api.ai_usage import AI_REQUEST_DEPENDENCIES, check_ai_usage
 from app.api.routes import projects, screenplays, screenplay_reviews
 from app.api.schemas.projects import ProjectResponse, StoryDraft
@@ -53,7 +54,7 @@ def brief(run):
     result = {k: v for k, v in run.items() if k not in (
         "candidate", "original", "source_content", "writing_source_key", "calls", "config", "owner",
         "plan_review_result", "plan_review_failure", "repair_failure", "pending_scene", "review_scenes", "review_uid",
-        "review_receipt", "pending_discarded", "outline_speaker_issue",
+        "review_receipt", "pending_discarded", "outline_speaker_issue", "pending_turn_reason",
     )}
     result.update(progress.public_progress(run))
     config = None
@@ -66,6 +67,8 @@ def brief(run):
     reason = progress.continuation_block(run, config)
     result.update(can_continue=reason is None, continue_block_reason=reason,
                   continue_block_message=progress.CONTINUE_MESSAGES.get(reason))
+    if reason == "pending_turn" and run.get("pending_turn_reason") in get_args(PendingTurnReason):
+        result["pending_turn_reason"] = run["pending_turn_reason"]
     rejection = None
     if reason != "pending_turn" and run["status"] in ("partial", "failed", "interrupted") and run["calls"]:
         rejection = progress.confirmed_rejection(run["calls"][-1])

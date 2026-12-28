@@ -54,7 +54,10 @@ def test_last_speaker_failure_is_specific_but_repair_stays_generic(
     hints = failure.value.outline_hints
     assert code in hints["2"] and "speaker" not in hints["2"]
     _, _, info, _ = pause(drafting, monkeypatch, failure.value)
-    assert info["outline_speaker_issue"] == {"scene": 2, "code": code}
+    expected = {"scene": 2, "code": code}
+    if code == "speaker_cast":
+        expected["reason"] = "not_listed"
+    assert info["outline_speaker_issue"] == expected
     assert "Cảnh 2" in info["error"] and label in info["error"].lower()
     assert "outline_hints" not in info and info["error_code"] == "outline_rejected"
     assert info["continue_block_reason"] == "outline_rejected" and not info["can_continue"]
@@ -65,6 +68,10 @@ def test_old_and_malformed_hints_do_not_publish_speaker_data(drafting, monkeypat
         PRIVATE, outline_hints={"2": ["speaker", PRIVATE]}))
     assert "kiểm người nói" in info["error"].lower()
     assert "outline_speaker_issue" not in info
+    for detail in ([], [PRIVATE], ["empty_cast", "not_listed"], [{}]):
+        legacy = brief(dict(saved, outline_hints={"2": ["speaker_cast", *detail]}))
+        assert legacy["outline_speaker_issue"] == {"scene": 2, "code": "speaker_cast"}
+        assert PRIVATE not in str(legacy) and "danh sách nhân vật" in legacy["error"]
     for hints in ({"7": ["speaker_cast"]}, {"1": "speaker_cast"}, {"2": [PRIVATE, {}]}, None):
         result = brief(dict(saved, outline_hints=hints, outline_speaker_issue={"scene": 2, "code": PRIVATE}))
         assert PRIVATE not in str(result) and "outline_speaker_issue" not in result

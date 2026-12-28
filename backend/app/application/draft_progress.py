@@ -203,6 +203,22 @@ SPEAKER_LABELS = {
 }
 
 
+CAST_REASONS = {
+    "empty_cast": "chưa có danh sách nhân vật cảnh cuối",
+    "empty_speaker": "chưa ghi người nói câu cuối để đối chiếu với danh sách nhân vật",
+    "cast_format": "kiểm tra cách ghi tên người nói và danh sách nhân vật cảnh cuối",
+    "not_listed": "tên người nói câu cuối không có trong danh sách nhân vật cảnh cuối",
+}
+
+
+def _cast_reason(codes):
+    if "speaker_cast" in codes:
+        matches = [key for key in CAST_REASONS if key in codes]
+        if len(matches) == 1:
+            return matches[0]
+    return None
+
+
 def outline_speaker_issue(run):
     hints = run.get("outline_hints")
     if not isinstance(hints, dict):
@@ -212,7 +228,10 @@ def outline_speaker_issue(run):
         if isinstance(codes, list):
             for code in SPEAKER_LABELS:
                 if code in codes:
-                    return {"scene": scene, "code": code}
+                    issue = {"scene": scene, "code": code}
+                    if code == "speaker_cast" and (reason := _cast_reason(codes)):
+                        issue["reason"] = reason
+                    return issue
     return None
 
 
@@ -240,7 +259,9 @@ def outline_message(run):
         for i in range(1, 7):
             codes = hints.get(str(i))
             if isinstance(codes, list) and codes:
-                labels = [label for key, label in descriptions.items() if key in codes]
+                speaker = CAST_REASONS.get(_cast_reason(codes), SPEAKER_LABELS["speaker_cast"])
+                labels = [speaker if key == "speaker_cast" else label
+                          for key, label in descriptions.items() if key in codes]
                 issues.append(f"Cảnh {i} cần kiểm lại. " + (", ".join(labels).capitalize() + ". " if labels else ""))
         if issues:
             return "".join(issues) + "Đối chiếu thứ tự hành động và điểm dừng với Story plan."

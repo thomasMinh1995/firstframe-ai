@@ -46,15 +46,18 @@ export function DraftWorkflow({run,candidate,onRead,reveals=[],actions,reading=f
   const key=(event:KeyboardEvent)=>{
    if(event.defaultPrevented||!(event.target instanceof Element))return;
    if(event.target.closest('.draft-workflow-follow input')){
-    // Limit only the first Page Up to the start of the plan. Further keys scroll freely.
-    if(following&&event.key==='PageUp'&&current?.id==='plan'&&list.current){
+    // Limit only the first Page Up. Further keys scroll freely.
+    if(following&&event.key==='PageUp'&&['analysis','intent','plan','outline'].includes(current?.id??'')&&list.current){
      event.preventDefault();
      pause();
      requestAnimationFrame(()=>{
       const first=list.current?.firstElementChild?.getBoundingClientRect();
       if(!first||event.target!==document.activeElement)return;
       const room=innerHeight-first.top-Math.min(first.height,innerHeight/4);
-      if(room>0)window.scrollBy({top:-Math.min(room,innerHeight),behavior:'instant'});
+      // At outline the list can be more than a page above the reader. Leave
+      // the first card below the sticky controls so the focus target fits too.
+      const page=current?.id==='outline'?Math.max(innerHeight,innerHeight/2-first.top):innerHeight;
+      if(room>0)window.scrollBy({top:-Math.min(room,page),behavior:'instant'});
      });
      return;
     }
@@ -75,6 +78,8 @@ export function DraftWorkflow({run,candidate,onRead,reveals=[],actions,reading=f
   const observer=new ResizeObserver(draw);observer.observe(el);for(const child of el.children)observer.observe(child);draw();return()=>{observer.disconnect();cancelAnimationFrame(frame)};
  },[items]);
  if(!items.length)return <p className="storage-note">{runText("Lượt này chưa có tiến độ chi tiết. Xem trạng thái và bản đã lưu bên dưới.")}</p>;
+ const displays=items.map(item=>workflowItemDisplay(item,run,candidate,language));
+ const attention=items.filter((item,i)=>displays[i].needsApproval||['warning','failed','interrupted','needs_input'].includes(item.status)).length;
  return <section className="draft-workflow" aria-label={runText("Tiến độ tạo nháp theo từng bước")}>
   <div className={`draft-workflow-current${canFollow||current||completed?' is-active':''}`}>
    <div>
@@ -88,29 +93,30 @@ export function DraftWorkflow({run,candidate,onRead,reveals=[],actions,reading=f
     {ready&&<small>{runText("Nháp Firstframe chưa nhận")}</small>}
     {ready&&run.review_error&&<small>{runText("Góp ý chưa hoàn tất; bạn vẫn có thể đọc bản nháp đã lưu.")}</small>}
    </div>
-   {current&&<button type="button" className="secondary" onClick={()=>goCurrent()}>
-    {pending?(language==='en'?'Go to pending scene':'Đến cảnh chờ'):current.status==='needs_input'?runText("Đến phần cần làm rõ"):runText("Đến bước đang chạy")}
+   {/* Preserve the wrapped button row between steps, even at scrollY=0. */}
+   {(current||canFollow)&&<button type="button" className="secondary" onClick={()=>goCurrent()}
+    disabled={!current} style={current?undefined:{visibility:'hidden'}}>
+    {pending?(language==='en'?'Go to pending scene':'Đến cảnh chờ'):current?.status==='needs_input'?runText("Đến phần cần làm rõ"):runText("Đến bước đang chạy")}
    </button>}
    {canRead&&<button type="button" data-read-opener="summary" onClick={e=>read('script',e.currentTarget)}>{runText("Đọc nháp")}</button>}
   </div>
-  <p className="storage-note" role="status">{items.filter(i=>workflowItemDisplay(i,run,candidate,language).complete).length}/{items.length} {runText("bước đã có kết quả ·")} {items.filter(i=>['warning','failed','interrupted','needs_input'].includes(i.status)).length} {runText("bước cần xem")}</p>
+  <p className="storage-note" role="status">{displays.filter(display=>display.complete).length}/{items.length} {runText("bước đã có kết quả ·")} {attention===1?runText("1 bước cần xem"):`${attention} ${runText("bước cần xem")}`}</p>
   <div className="draft-workflow-map"><svg aria-hidden="true" className="draft-workflow-route"><defs><marker id={arrowId} markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M1,1 L7,4 L1,7"/></marker></defs>{paths.map((d,i)=><path key={i} className={items[i+1]?.status==='running'?'is-current':undefined} d={d} markerEnd={`url(#${arrowId})`}/>)}</svg>
-   <ol ref={list} role="list" className="draft-workflow-cards">{items.map((item,index)=><WorkflowCard key={item.id} item={item} run={run} index={index} candidate={candidate} onRead={read} reveal={reveals.indexOf(item.id)} actions={actions?.(item)}/>)}</ol>
+   <ol ref={list} role="list" className="draft-workflow-cards">{items.map((item,index)=><WorkflowCard key={item.id} display={displays[index]} item={item} run={run} index={index} candidate={candidate} onRead={read} reveal={reveals.indexOf(item.id)} actions={actions?.(item)}/>)}</ol>
   </div>
  </section>;
 }
-function WorkflowCard({item,run,index,candidate,onRead,reveal,actions}:{item:WorkflowItem;run:DraftRun;index:number;candidate:Candidate|null;onRead:Read;reveal:number;actions?:ReactNode}){
+function WorkflowCard({item,display,run,index,candidate,onRead,reveal,actions}:{item:WorkflowItem;display:ReturnType<typeof workflowItemDisplay>;run:DraftRun;index:number;candidate:Candidate|null;onRead:Read;reveal:number;actions?:ReactNode}){
   const runText = useLabels(runCopy);
   const language = useUiLanguage();
  const active=item.status==='running'||item.status==='needs_input';
  const [expanded,setExpanded]=useState(active),wasActive=useRef(active);
  useEffect(()=>{if(active&&!wasActive.current)setExpanded(true);wasActive.current=active},[active]);
  const result=cardResult(item,candidate,language),row=Math.floor(index/3),col=row%2?3-index%3:1+index%3;
- const display=workflowItemDisplay(item,run,candidate,language);
  const preview=result?.target&&item.kind==='draft'?(run.adopted_revision!=null?runText("Bản nháp đã nhận. Các sửa tiếp theo lưu trong workspace."):run.status==='running'?runText("Nội dung nháp đã lưu; bạn có thể đọc trong khi chờ góp ý."):result.text):result?.text;
- return <li data-workflow-id={item.id} tabIndex={-1} aria-current={item.status==='running'||item.status==='needs_input'?'step':undefined} className={`draft-workflow-card is-${item.status}`} style={{gridRow:row+1,gridColumn:col}}>
+ return <li data-workflow-id={item.id} tabIndex={-1} aria-current={item.status==='running'||item.status==='needs_input'?'step':undefined} className={`draft-workflow-card is-${display.needsApproval?'needs_input':item.status}`} style={{gridRow:row+1,gridColumn:col}}>
   <div className="draft-workflow-heading">
-   <span className="draft-workflow-badge" aria-hidden="true"><span className="draft-workflow-number">{index+1}</span>{display.complete&&<span className="draft-workflow-check">✓</span>}</span>
+   <span className="draft-workflow-badge" aria-hidden="true"><span className="draft-workflow-number">{index+1}</span>{display.complete&&!display.needsApproval&&<span className="draft-workflow-check">✓</span>}</span>
    <h3>{workflowItemLabel(item,candidate,language)}</h3>
   </div>
   <p className={`draft-workflow-status${item.status==='running'?' draft-workflow-thinking':''}`}>{item.status==='running'&&<span className="process-spinner" aria-hidden="true"/>}{item.status==='running'?runText("Đang xử lý · {0}", workflowItemLabel(item,candidate,language)):display.label}</p>

@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from test_draft_runs import begin, drafting  # noqa: F401
 from test_gemini_provider import REVIEW, answer, configured, create_provider  # noqa: F401
 from test_scene_review_anchors import project_client, proposal  # noqa: F401
 from test_targeted_outline_repair import GOOD, Model, send
@@ -59,3 +60,36 @@ def test_only_one_compact_attempt_with_no_partial_json(proposal, repeat):  # noq
         assert send(proposal, Limited([GOOD])).scenes[0].action == GOOD
     first, retry = prompts
     assert retry.input_text == first.input_text and first.instructions != retry.instructions
+
+
+def test_truncated_then_missing_cast_keeps_diagnostics_without_an_extra_retry(proposal):  # noqa: F811
+    from test_stream_closing_cast import RULE, run
+    from test_stream_outline_cast_repair import Repair
+
+    from app.application.ai_provider import TruncatedOutline
+
+    class CutThenIncomplete(Repair):
+        def request_structured(self, request):
+            if not self.requests:
+                self.requests.append(request)
+                raise TruncatedOutline("a" * 64, {"output": 99})
+            return super().request_structured(request)
+
+    engine = CutThenIncomplete()
+    with pytest.raises(SceneCountConflict) as blocked:
+        run(proposal, engine, [RULE])
+    assert blocked.value.outline_hints["2"][:2] == ["speaker_cast", "empty_cast"]
+    assert len(engine.requests) == 2
+
+
+def test_checkpoint_without_outline_repair_policy_is_not_resumed(drafting):  # noqa: F811
+    from app.api.routes import draft_runs
+
+    client, providers, project, _, url, body = begin(drafting)
+    saved = client.get(url + "/candidate").json()
+    before = [len(p.requests) for p in providers]
+    draft_runs.store().change(project["id"], body["request_id"],
+                              lambda r: r["config"].pop("outline_repair_policy"))
+    assert client.get(url).json()["continue_block_reason"] == "configuration_changed"
+    assert client.get(url + "/candidate").json() == saved
+    assert [len(p.requests) for p in providers] == before

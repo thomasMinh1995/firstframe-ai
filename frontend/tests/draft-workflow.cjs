@@ -32,6 +32,26 @@ assert.equal(summaryForUi({...run,status:'running',step:'write',total_scenes:4,c
  '2 scenes saved · Writing scene 3');
 
 const {runFailure,continueMessage}=require(process.argv[2]+'/runMessages.js');
+const pendingTurn={...run,continue_block_reason:'pending_turn'};
+for(const [code,vi,en] of [
+ ['missing',/chưa có chuyển biến/i,/missing/i],['repeated',/lặp lại/i,/repeats/i],
+ ['closing_quote',/lời thoại cuối/i,/closing line/i],['reserved_cut',/điểm cắt/i,/cut/i],
+ ['outside_source',/nguồn/i,/source/i],['unverified',/xác minh/i,/verify/i],
+ ['too_long',/quá dài/i,/too long/i],
+]){
+ const value={...pendingTurn,pending_turn_reason:code};
+ assert.match(continueMessage(value,'vi','PRIVATE'),vi);
+ assert.match(continueMessage(value,'en','PRIVATE'),en);
+}
+for(const bad of ['PRIVATE','__proto__','constructor',['missing'],null,{}]){
+ for(const language of ['vi','en']){
+  const value={...pendingTurn,pending_turn_reason:bad};
+  assert.equal(continueMessage(value,language,'legacy'),continueMessage(pendingTurn,language,'legacy'));
+  const other={...run,continue_block_reason:'outline_rejected'};
+  assert.equal(continueMessage({...other,pending_turn_reason:'missing'},language,'legacy'),
+   continueMessage(other,language,'legacy'));
+ }
+}
 const rejectedSpeaker=issue=>runFailure({...rejected,error:'PRIVATE',error_code:'outline_rejected',outline_speaker_issue:issue},'en');
 for(const [code,expected] of [['speaker_cast',/cast/],['speaker_cue',/cue/],['speaker_length',/10,000/]]){
  const message=rejectedSpeaker({scene:2,code});
@@ -41,6 +61,11 @@ for(const issue of [{code:'PRIVATE',scene:2},{code:'speaker_cast',scene:7},{code
  assert.equal(rejectedSpeaker(issue),rejectedSpeaker(undefined));
 }
 assert.match(rejectedSpeaker(undefined),/Outline check failed/);
+for(const [reason,expected] of [['empty_cast',/no cast/],['empty_speaker',/missing/],['cast_format',/format/],['not_listed',/not listed/]]){
+ const message=rejectedSpeaker({scene:2,code:'speaker_cast',reason});
+ assert.match(message,expected);assert.doesNotMatch(message,/PRIVATE/);
+}
+assert.equal(rejectedSpeaker({scene:2,code:'speaker_cast',reason:'PRIVATE'}),rejectedSpeaker({scene:2,code:'speaker_cast'}));
 assert.match(runFailure({error:'internal', provider_rejection:'rate_limited'},'en'), /429/);
 assert.match(runFailure({error:'internal', provider_rejection:'unavailable'},'en'), /503/);
 assert.ok(!runFailure({error:'Internal error or private prompt'},'en').includes('private'));

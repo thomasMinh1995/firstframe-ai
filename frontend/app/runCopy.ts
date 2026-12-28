@@ -95,6 +95,8 @@ export const runCopy = {
   "Đến bước đang chạy": "Go to the current step",
   "Đọc nháp": "Read draft",
   "bước đã có kết quả ·": "steps with results ·",
+  "Cần duyệt phần thân": "Review the middle of the Story plan",
+  "1 bước cần xem": "1 step needs attention",
   "bước cần xem": "steps need attention",
   "Bản nháp đã nhận. Các sửa tiếp theo lưu trong workspace.": "Draft accepted. Further edits belong in the writing workspace.",
   "Nội dung nháp đã lưu; bạn có thể đọc trong khi chờ góp ý.": "Draft saved. You can review it before accepting.",

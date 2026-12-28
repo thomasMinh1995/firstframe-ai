@@ -97,6 +97,8 @@ class Provider:
         c.calls.append({"kind": self.kind, "stage": request.stage, "key": key})
         gate = "critic" if self.kind == "text" and request.stage == "evaluation" else (
             "outline" if self.kind == "outline" else f"scene:{index}" if self.kind == "writer" else "review" if self.kind == "reviewer" else None)
+        if c.hold_analysis and self.kind == "text" and index == 0:
+            gate = "analysis"
         if c.lychees and request.stage == "planning":
             gate = "planning"
         if request.stage == "planning" and c.fault.startswith("planner_"):
@@ -152,6 +154,7 @@ class Case:
         self.lychees = body.get("sample") == "lychees" and body.get("mode") == "draft"
         self.mode = body.get("mode", "plan")
         self.fault = body.get("fault", "")
+        self.hold_analysis = self.lychees and body.get("holdAnalysis", False)
         self.transport = body.get("transport", "normal")
         self.armed = False
         self.calls, self.events, self.gates = [], [], {}
@@ -259,7 +262,7 @@ async def release(project_id: str, request: Request):
     for gate in gates:
         c.gates.setdefault(gate, threading.Event()).set()
     if body.get("all"):
-        for gate in ["planning", "critic", "outline", "review", *(f"scene:{i}" for i in range(6))]:
+        for gate in ["analysis", "planning", "critic", "outline", "review", *(f"scene:{i}" for i in range(6))]:
             c.gates.setdefault(gate, threading.Event()).set()
     return {"fixture": True}
 

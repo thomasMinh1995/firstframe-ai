@@ -2,6 +2,10 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
+PendingTurnReason = Literal[
+    "missing", "repeated", "closing_quote", "reserved_cut", "outside_source", "unverified", "too_long",
+]
+
 ArtifactKind = Literal["idea", "reasoning", "planning", "evaluation", "story_plan"]
 
 
@@ -101,3 +105,4 @@ class StoryPlanArtifact:
     logline: str | None = None
     sections: tuple[PlanSection, ...] = field(default_factory=tuple)
     evidence_warning: str | None = None
+    pending_turn_reason: PendingTurnReason | None = None

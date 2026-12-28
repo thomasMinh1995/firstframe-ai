@@ -4,6 +4,7 @@ from dataclasses import replace
 
 from app.application.author_transition import authored_transition
 from app.application.closing_gesture import trim_repeated_pull
+from app.application.generated_language import QUOTES
 from app.application.outline_cuts import (
     CUT, NUMBERED_SCENE, OBJECT_CLASSIFIER, PLACEMENT, STOP_BUTTON, action_cuts, author_texts,
     closing_quotes, cut_instructions, production_text,
@@ -313,7 +314,47 @@ def _transition_allowed(source, contents, base, author):
                                 and len(source.entry) + len(source.cue) < 10000)
 
 
+def _entry_boundary(base, turn, rules):
+    """Detect a proposed crossing, never use it as proof of the placement."""
+    separate = turn and normalized(base) != normalized(turn)
+    if separate:
+        choice, bridge = base, turn
+    else:
+        prior, stop, bridge = base.rpartition(". ")
+        if not stop:
+            return base, ""
+        choice = prior + "."
+    text = normalized(bridge)
+    if " cho đến khi vào " not in text or " đặt " not in text:
+        return base, ""
+    instructions = [normalized(t) for t in rules]
+    if (any("chuyển biến từ " in t for t in instructions)
+            and any(" trước khi " in t and " đặt " in t for t in instructions)):
+        return choice, bridge
+    return base, ""
+
+
+def _entry_gap(base, turn, ending, rules):
+    """A complete decision may hide a missing mandatory lead-in to the closing line."""
+    instructions = [normalized(t) for t in rules]
+    if (not re.search(r"\bquyết định .+ thay vì tiếp tục ", normalized(base))
+            or contains(ending, "đặt")
+            or not any("chuyển biến từ " in t for t in instructions)
+            or not any(" trước khi " in t and " đặt " in t for t in instructions)):
+        return None
+    first, stop, rest = base.partition(". ")
+    if stop and (not turn or normalized(turn) in (normalized(base), normalized(rest))):
+        return first + ".", rest
+    return base, turn
+
+
 def story_sections(sections, plan, context, fixed, duration):
+    return story_sections_with_reason(sections, plan, context, fixed, duration)[0]
+
+
+def story_sections_with_reason(sections, plan, context, fixed, duration):
+    """Keep the reason at the decision point, separate from the author's text."""
+    reason = None
     contents = {s.title: s.content for s in sections}
     contents.update(fixed)
     contents["Production Notes"] = production_text(contents["Production Notes"], context, "Vietnamese")
@@ -332,13 +373,44 @@ def story_sections(sections, plan, context, fixed, duration):
         mixed = "Beginning" in fixed and "Ending" not in fixed and bool(questions)
         opening, original_base = contents["Beginning"], base
         entry, cue = "", ""
+        comparison_base = plan.middle.escalation
         raw_ending = contents["Ending"]
         if len(questions) == 1 and "Ending" not in fixed:
             contents["Ending"] = _closed_ending(plan.ending, next(iter(questions)), author, base if mixed else "")
-        if not fixed and not outside and not stops and (not turn or normalized(turn) == normalized(base)):
-            source = authored_transition(context, opening, base, contents["Ending"], raw_ending=raw_ending)
+        eligible = not fixed and not outside and not stops
+        bridge = ""
+        if eligible:
+            base, bridge = _entry_boundary(base, turn, author[1:])
+        gap = (_entry_gap(base, turn, contents["Ending"], author[1:])
+               if eligible and not bridge and len(questions) == 1 else None)
+        carries_quote = any(contains(turn, normalized(q).rstrip(".!?")) for q in questions)
+        if gap:
+            choice, outcome = gap
+            source = authored_transition(context, opening, choice, contents["Ending"],
+                                         raw_ending=raw_ending, outcome=outcome)
             if source and _transition_allowed(source, contents, base, author):
                 opening, base, turn, entry, cue = source
+                comparison_base = base
+            else:
+                turn = ""
+        elif (eligible and not bridge and turn and len(questions) == 1
+              and any("câu thoại duy nhất" in normalized(t) for t in author[1:])
+              and (carries_quote or QUOTES.search(turn))):
+            source = authored_transition(context, opening, base, contents["Ending"],
+                                         raw_ending=raw_ending, reserved_turn=turn)
+            if source and _transition_allowed(source, contents, base, author):
+                opening, base, turn, entry, cue = source
+            elif not carries_quote:
+                # A different line cannot replace the only permitted dialogue.
+                turn = ""
+        elif eligible and (bridge or not turn or normalized(turn) == normalized(base)):
+            if bridge:
+                turn = ""  # Require a verified split or leave the choice for author review.
+            source = authored_transition(context, opening, base, contents["Ending"], raw_ending=raw_ending, bridge=bridge)
+            if source and _transition_allowed(source, contents, base, author):
+                opening, base, turn, entry, cue = source
+                # The original escalation may now be the verified turn after a different choice.
+                comparison_base = base
         if fixed:
             turn = _separate_response(turn, base, reserved)
         duplicate = bool(fixed and turn) and completed_setup(turn, base, fixed.get("Beginning", ""), author)
@@ -356,9 +428,23 @@ def story_sections(sections, plan, context, fixed, duration):
             else:
                 duplicate = True
         duplicate = duplicate or (turn and contains(base, normalized(turn).rstrip(".!?")))
-        if (outside or not turn or supported == "" or _outside(turn, author)
-                or any(contains(turn, normalized(x).rstrip(".!?")) for x in reserved)
-                or normalized(turn) == normalized(plan.middle.escalation) or len(base) + len(turn) >= 10000):
+        if outside:
+            reason = "outside_source"
+        elif not turn:
+            reason = "unverified" if (plan.middle.turning_point or "").strip() else "missing"
+        elif supported == "":
+            reason = "unverified"
+        elif _outside(turn, author):
+            reason = "outside_source"
+        elif any(contains(turn, normalized(x).rstrip(".!?")) for x in questions):
+            reason = "closing_quote"
+        elif any(contains(turn, normalized(x).rstrip(".!?")) for group in stops.values() for x in group):
+            reason = "reserved_cut"
+        elif normalized(turn) == normalized(comparison_base):
+            reason = "repeated"
+        elif len(base) + len(turn) >= 10000:
+            reason = "too_long"
+        if reason:
             proposal = (f"{PENDING}. Giữ mốc đã chọn. Trước mốc đó, nhân vật nhận thấy gì "
                         "và đáp lại bằng hành động hay khoảng lặng nào? "
                         "Hãy thay câu hỏi này bằng lựa chọn của bạn hoặc rút ngắn thời lượng.")
@@ -368,4 +454,4 @@ def story_sections(sections, plan, context, fixed, duration):
             contents["Middle"] = supported or (base if duplicate else _before_cut(base, turn))
             if entry:
                 contents["Ending"] = entry + " " + cue
-    return tuple(replace(s, content=contents[s.title]) for s in sections)
+    return tuple(replace(s, content=contents[s.title]) for s in sections), reason

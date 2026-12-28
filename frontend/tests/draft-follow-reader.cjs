@@ -21,6 +21,34 @@ const markup=renderToStaticMarkup(React.createElement(DraftWorkflow,{run,candida
 assert.match(markup,/Theo dõi cảnh đang chạy/);
 assert.match(markup,/Đã viết xong · Đang chờ góp ý/);
 assert.match(markup,/6\/8 bước đã có kết quả/);
+
+// A saved Story plan still needs an author decision before evaluation.
+const pendingPlan={...run,status:'partial',step:'plan_review',continue_block_reason:'pending_turn',
+  workflow_items:[make('analysis'),make('intent'),make('plan'),make('plan_review','skipped'),
+    make('outline','pending'),make('write','pending'),make('review','pending'),{...make('draft','pending'),result:null}]};
+const {UiLanguageProvider}=require(process.argv[2]+'/UiLanguage.js');
+const renderRun=(value,initial='vi')=>renderToStaticMarkup(React.createElement(UiLanguageProvider,{enabled:true,initial},
+  React.createElement(DraftWorkflow,{run:value,candidate:null,following:false,onFollowingChange(){},onRead(){}})));
+const pendingBefore=JSON.stringify(pendingPlan);
+const planMarkup=renderRun(pendingPlan);
+assert.ok(planMarkup.includes('3/8 bước đã có kết quả · 1 bước cần xem'),'pending_turn must count the saved plan once');
+assert.match(planMarkup,/Cần duyệt phần thân/);
+assert.match(renderRun(pendingPlan,'en'),/3\/8 steps with results · 1 step needs attention/);
+const planCard=planMarkup.split('data-workflow-id="plan"')[1].split('</li>')[0];
+assert.doesNotMatch(planCard,/draft-workflow-check|aria-current="step"/);
+assert.equal(workflowItemDisplay(make('plan'),pendingPlan,null,'en').label,'Review the middle of the Story plan');
+assert.equal(JSON.stringify(pendingPlan),pendingBefore);
+const attention=(change)=>renderRun({...pendingPlan,...change}).match(/· (\d+) bước cần xem/)[1];
+assert.equal(attention({workflow_items:pendingPlan.workflow_items.map(i=>i.kind==='plan'?make('plan','warning'):i)}),'1');
+assert.equal(attention({workflow_items:pendingPlan.workflow_items.map(i=>i.kind==='intent'?make('intent','warning'):i)}),'2');
+assert.equal(attention({workflow_items:pendingPlan.workflow_items.filter(i=>i.kind!=='plan')}),'0');
+for(const reason of ['pending_scene',null,'outline_rejected']){
+  const clear={...pendingPlan,continue_block_reason:reason};
+  assert.equal(attention(clear),'0');
+  assert.doesNotMatch(renderRun(clear),/Cần duyệt phần thân/);
+  assert.deepEqual(workflowItemDisplay(make('plan'),clear),{label:'Đã có kết quả',complete:true});
+}
+
 const {WorkspaceNavigation}=require(process.argv[2]+'/WorkspaceTools.js');
 const nav=(project,draftRun,tourStep)=>renderToStaticMarkup(React.createElement(WorkspaceNavigation,{project,draftRun,tourStep}));
 assert.match(nav({id:'p',screenplay:null},run),/Chưa nhận nháp vào workspace/);

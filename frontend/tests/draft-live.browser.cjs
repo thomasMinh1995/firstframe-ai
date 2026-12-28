@@ -7,7 +7,8 @@ async function fixture(path,body){
  const result=await res.json();assert.ok(result.fixture);return result;
 }
 async function check(browser,width,old=false,leave=false,follow=false,pauseCase=null,rejected=null){
- const {project}=await fixture('new',{mode:'draft',fault:rejected?'outline_rejected':pauseCase?'pending_turn':'',sample:follow?'lychees':undefined,scenes:2,existing:false});
+ const early=pauseCase==='early'||pauseCase==='past-cards';
+ const {project}=await fixture('new',{mode:'draft',holdAnalysis:early,fault:rejected?'outline_rejected':pauseCase?'pending_turn':'',sample:follow?'lychees':undefined,scenes:2,existing:false});
  const release=gate=>fixture(project.id+'/release',gate?{gate}:{all:true});
  const page=await browser.newPage({viewport:{width,height:width===320?720:900},reducedMotion:'reduce'});
  const errors=[];
@@ -88,16 +89,40 @@ async function check(browser,width,old=false,leave=false,follow=false,pauseCase=
     const box=el.getBoundingClientRect();return box.top>=0&&box.bottom<=innerHeight;
    }),'focused follow checkbox must stay on screen');
    await tab(control);await focused();
-   await panel.locator('[data-workflow-id=plan][aria-current=step]').waitFor();
-   await settle();
-   if(pauseCase!=='following'){
+   if(early){
+    await panel.locator('[data-workflow-id=analysis][aria-current=step]').waitFor();
+    await settle();await key('PageUp');await settle();
+    assert.equal(await control.isChecked(),false);
+    const first=await firstVisible();
+    if(pauseCase==='early'){
+     await focused();await inView();
+     assert.equal(first?.id,'analysis','first Page Up should keep the analysis card visible');
+    }else{
+     // A second Page Up must scroll freely, even past all the cards.
+     await key('PageUp');await settle();
+     assert.equal(await firstVisible(),undefined);
+    }
+    await release('analysis');
+    await panel.locator('[data-workflow-id=plan][aria-current=step]').waitFor();
+    await settle();
+    if(pauseCase==='early'){
+     assert.ok(Math.abs((await panel.locator('[data-workflow-id=analysis]').boundingBox()).y-first.y)<=3,
+      'keep analysis in place as the plan arrives');
+    }
+   }
+   else{
+    await panel.locator('[data-workflow-id=plan][aria-current=step]').waitFor();
+    await settle();
+   }
+   if(!early&&pauseCase!=='following'){
     await key('PageUp');
     await page.waitForFunction(()=>!document.querySelector('.draft-workflow-follow input')?.checked);
     await settle();
    }
-   await focused();await inView();
+   await focused();
+   if(pauseCase!=='past-cards')await inView();
    const planAnchor=await firstVisible();
-   assert.ok(planAnchor,'a visible card during planning');
+   if(pauseCase!=='past-cards')assert.ok(planAnchor,'a visible card during planning');
    const toggle=panel.locator('.draft-workflow-toggle input');
    const reading=panel.locator('[data-read-target=understanding]').first();
    if(pauseCase==='moved')await tab(reading);
@@ -106,9 +131,24 @@ async function check(browser,width,old=false,leave=false,follow=false,pauseCase=
     await panel.getByText(/Cần tác giả duyệt trước khi lập dàn cảnh/).first().waitFor();
     await panel.locator('[data-read-target=plan]').waitFor();
     await settle();await fits();
-    const card=panel.locator('[data-workflow-id="'+planAnchor.id+'"]');
-    const drift=(await card.boundingBox()).y-planAnchor.y;
-    if(pauseCase!=='following'){
+    const card=planAnchor&&panel.locator('[data-workflow-id="'+planAnchor.id+'"]');
+    const drift=card?(await card.boundingBox()).y-planAnchor.y:null;
+    if(pauseCase==='past-cards'){
+     const visibleToggle=()=>toggle.evaluate(el=>el===document.activeElement&&el.matches(':focus-visible')
+      &&el.getBoundingClientRect().top>=0&&el.getBoundingClientRect().bottom<=innerHeight);
+     assert.ok(await visibleToggle(),'show the focused toggle without a visible card');
+     const status=panel.locator('.draft-run-status');
+     await status.evaluate(el=>el.style.paddingBottom='180px');
+     await settle();
+     assert.ok(await visibleToggle(),'keep focus in view after a late warning');
+     await key('PageUp');await settle();
+     const y=await page.evaluate(()=>scrollY);
+     await status.evaluate(el=>el.style.paddingBottom='260px');
+     await settle();
+     assert.equal(await page.evaluate(()=>scrollY),y,'do not pull the reader back');
+     await status.evaluate(el=>el.style.removeProperty('padding-bottom'));
+     await settle();await key('Tab');await key('Shift+Tab');await settle();
+    }else if(pauseCase!=='following'){
      assert.ok(Math.abs(drift)<=3,'pending turn drift '+drift);
      // A warning can wrap after the candidate has rendered, independently of React.
      const status=panel.locator('.draft-run-status');
@@ -119,6 +159,14 @@ async function check(browser,width,old=false,leave=false,follow=false,pauseCase=
      await settle();
     }
     assert.equal(await control.count(),0);
+    const checkPlan=async()=>{
+     const plan=panel.locator('[data-workflow-id=plan]');
+     assert.equal(await panel.getByText(/Phần thân chưa có chuyển biến/).count(),1);
+     assert.match(await panel.locator('.draft-workflow .storage-note').innerText(),/3\/8 bước đã có kết quả · 1 bước cần xem/);
+     assert.equal(await plan.locator('.draft-workflow-status').innerText(),'Cần duyệt phần thân');
+     assert.equal(await plan.locator('.draft-workflow-check').count(),0);
+    };
+    await checkPlan();
     const expected=pauseCase==='moved'?reading:toggle;
     assert.ok(await expected.evaluate(el=>{
      const box=el.getBoundingClientRect();
@@ -132,6 +180,12 @@ async function check(browser,width,old=false,leave=false,follow=false,pauseCase=
     assert.equal(await page.evaluate(()=>window.audit.posts),1);
     assert.equal(saved.project.idea,project.idea);assert.deepEqual(saved.project.screenplay,project.screenplay);
     assert.deepEqual(errors,[]);
+    if(pauseCase==='early'){
+     await page.reload();
+     await panel.locator('[data-read-target=plan]').waitFor();
+     await checkPlan();await fits();
+     assert.equal(await page.evaluate(()=>window.audit.posts),0);
+    }
     console.log('PASS pending turn',width,pauseCase,{drift,focus:true});return;
    }
    const review=panel.locator('[data-workflow-id=plan_review][aria-current=step]');
@@ -155,15 +209,33 @@ async function check(browser,width,old=false,leave=false,follow=false,pauseCase=
     }
     const plan=panel.locator('[data-read-target=plan]');
     if(rejected==='reading')await tab(plan);
+    const paused=rejected==='paused'?await firstVisible():null;
+    if(rejected==='paused')assert.ok(paused,'a visible card before outline rejection');
     await release('outline');
     await panel.getByText(/Cảnh 2 cần kiểm lại.*danh sách nhân vật/).first().waitFor();
     await control.waitFor({state:'detached'});await settle();await fits();
     const expected=rejected==='reading'?plan:toggle;
-    assert.ok(await expected.evaluate(el=>{
+    const checkFocus=async()=>assert.ok(await expected.evaluate(el=>{
      const rect=el.getBoundingClientRect();
      return el===document.activeElement&&el.matches(':focus-visible')&&getComputedStyle(el).outlineStyle!=='none'
       &&rect.top>=0&&rect.bottom<=innerHeight;
     }),'outline rejection must retain focus on the reader or return it to the visible card toggle');
+    await checkFocus();
+    if(paused){
+     const anchor=panel.locator('[data-workflow-id="'+paused.id+'"]');
+     const drift=(await anchor.boundingBox()).y-paused.y;
+     assert.ok(Math.abs(drift)<=3,'outline rejection drift '+width+' '+paused.id+' '+drift);
+     const status=panel.locator('.draft-run-status');
+     await status.evaluate(el=>el.style.paddingBottom='150px');
+     await settle();
+     assert.ok(Math.abs((await anchor.boundingBox()).y-paused.y)<=3,'late outline warning');
+     await checkFocus();
+     await key('PageUp');await settle();
+     const y=await page.evaluate(()=>scrollY);
+     await status.evaluate(el=>el.style.removeProperty('padding-bottom'));
+     await settle();
+     assert.equal(await page.evaluate(()=>scrollY),y,'respect manual scroll after rejection');
+    }
     await tab(plan);await key('Enter');
     await tab(panel.getByRole('button',{name:'Quay lại card'}));await key('Enter');
     await page.waitForFunction(()=>document.activeElement.dataset.readTarget==='plan');
@@ -275,8 +347,10 @@ async function check(browser,width,old=false,leave=false,follow=false,pauseCase=
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--disable-background-networking']});
  try{
+  for(const w of [320,390,1280])await check(browser,w,false,false,true,'early');
+  await check(browser,320,false,false,true,'past-cards');
   for(const w of [320,390,1280])await check(browser,w,false,false,true,null,'following');
-  await check(browser,320,false,false,true,null,'paused');
+  for(const w of [320,390,1280])await check(browser,w,false,false,true,null,'paused');
   await check(browser,390,false,false,true,null,'reading');
   for(const w of [320,390,1280])await check(browser,w,false,false,true,'paused');
   await check(browser,1280,false,false,true,'moved');

@@ -51,6 +51,7 @@ from app.application.revision_review import (
 )
 from app.application.workflow_tracing import TracedStoryProvider
 from app.core.artifacts import (
+    PendingTurnReason,
     ArtifactKind,
     ArtifactMetadata,
     Constraint,
@@ -267,6 +268,7 @@ _PlanningOutput.model_rebuild()
 
 @dataclass(frozen=True)
 class _LLMPlanningArtifact(PlanningArtifact):
+    pending_turn_reason: PendingTurnReason | None = None
     evidence_warning: str | None = None
     title: str | None = None
     logline: str | None = None
@@ -380,7 +382,7 @@ class LLMPlanningLayer(PlanningLayer):
     def plan(self, reasoning: ReasoningArtifact, domain: DomainPlugin) -> PlanningArtifact:
         from app.application.author_sequence import PlanActionConflict, author_order, plan_order_problem
         from app.application.outline_cuts import authored_plan_sections, scene_requirements
-        from app.application.story_turns import GUIDANCE, SHARED_WORK, story_sections
+        from app.application.story_turns import GUIDANCE, SHARED_WORK, story_sections_with_reason
 
         language = _find_note(reasoning, "Target response language")
         author = _vietnamese_author(reasoning)
@@ -452,6 +454,7 @@ class LLMPlanningLayer(PlanningLayer):
                 prompt_variant=self._prompt_loader.variant,
             )
         )
+        pending_turn_reason = None
         with progress_step("planning_structure"):
             if short:
                 moment = _expect_output(result.output, moment_plan.MomentPlan)
@@ -466,7 +469,8 @@ class LLMPlanningLayer(PlanningLayer):
                 sections = tuple(_structured_plan_sections(story_plan, language))
                 # Vietnamese cuts can inform an English request. Only assemble them verbatim in Vietnamese.
                 if author and _is_vietnamese_language(language):
-                    sections = story_sections(sections, story_plan, author, locked_sections, duration)
+                    sections, pending_turn_reason = story_sections_with_reason(
+                        sections, story_plan, author, locked_sections, duration)
                     if plan_order_problem(order, sections):
                         raise PlanActionConflict("Đề cương AI không giữ đúng thứ tự hành động đã chốt ở cảnh 2.")
                 title, warning = story_plan.working_title.title, None
@@ -492,6 +496,7 @@ class LLMPlanningLayer(PlanningLayer):
                     open_questions=reasoning.open_questions,
                 )
             return _LLMPlanningArtifact(
+                pending_turn_reason=pending_turn_reason,
                 evidence_warning=warning,
                 metadata=_metadata(reasoning.metadata.domain_id, "planning"),
                 source_reasoning_id=reasoning.metadata.artifact_id,
@@ -702,6 +707,7 @@ class CreativeReasoningHarness:
             or _make_logline(_find_note(reasoning, "Original idea")),
             sections=planning.sections,
             evidence_warning=getattr(planning, "evidence_warning", None),
+            pending_turn_reason=getattr(planning, "pending_turn_reason", None),
         )
         if on_planned is not None:
             on_planned(story_plan)
