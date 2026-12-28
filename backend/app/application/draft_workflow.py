@@ -64,7 +64,7 @@ def configuration(providers):
         "prompts": {str(p.relative_to(prompts)): sha256(p.read_bytes()).hexdigest()
                     for p in sorted(prompts.rglob("*.md"))},
         "writer_prompt_version": WRITING_PROMPT_VERSION, "max_scenes": MAX_AUTO_SCENES}
-    config["outline_cast_policy"] = 1
+    config["outline_cast_policy"] = 2
     # These instructions live outside the prompt files. Only the first provider reviews the plan.
     if config["providers"] and config["providers"][0]["provider"] == "gemini":
         guidance = [card_review_guidance(english=en, trial=config["bilingual_ai"], gemini=True)
