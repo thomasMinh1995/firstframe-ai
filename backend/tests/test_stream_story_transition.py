@@ -429,7 +429,88 @@ def test_distinct_proposal_still_takes_precedence_over_overlap():
     assert opening_turn(turn=proposal) == (OPENING, OBSERVED + " " + proposal, CUE)
 
 
-@pytest.mark.parametrize("variant", ["standard", "merged", "ending", "opening"])
+PURPOSE = ("Huy đạp xe trên đường về nhà với hai túi vải treo hai bên tay lái để mang vải đầu mùa cho mẹ. "
+           "Một túi vải trượt ra ngoài làm ghi đông lệch sang trái, buộc Huy phải bóp phanh và chống chân dừng lại.")
+DECISION = "Thay vì tiếp tục đạp xe trong bất tiện, Huy quyết định xuống xe và kéo hai quai túi sát vào giữa ghi đông."
+DIRECT = PURPOSE.replace(" để mang vải đầu mùa cho mẹ", "")
+
+
+def purpose_turn(**changes):
+    return assemble(**(dict(start=PURPOSE, base=DECISION, full=True) | changes))
+
+
+@pytest.mark.parametrize("start,base", [
+    (PURPOSE, DECISION), (PURPOSE, BASE), (PURPOSE, CHOICE), (DIRECT, DECISION), (START, DECISION), (RIDE, DECISION),
+    (PURPOSE, DECISION.split(", ")[1]), (PURPOSE, DECISION.replace("quyết định ", "")),
+    (PURPOSE, DECISION.replace("tiếp tục đạp xe trong bất tiện", "đạp tiếp")),
+    (PURPOSE.split(". ")[0] + ". " + START.split("tay lái. ")[1], DECISION),
+])
+@pytest.mark.parametrize("repeat", [True, False])
+def test_purpose_and_decision_preserve_prose_and_require_a_performed_change(start, base, repeat):
+    sections = purpose_turn(start=start, base=base, turn=base if repeat else None)
+    assert sections == (start, base + " " + TURN, ENTRY + " " + CUE)
+    for event in ["dắt xe", "lăn thẳng", "đặt hai túi", "xoa vết hằn", "kéo ghế", "Ngồi xuống"]:
+        assert " ".join(sections).count(event) == 1
+
+
+def test_decision_with_another_family_and_decomposed_source():
+    def change(text):
+        return (text.replace("Huy", "An").replace("Mẹ", "Bố").replace("mẹ", "bố").replace("túi", "giỏ")
+                .replace("vải", "cam").replace("bếp", "sân").replace("bàn", "kệ"))
+
+    start, base = change(PURPOSE), change(DECISION)
+    sections = purpose_turn(start=start, base=base, rule=change(RULE), resolution=change(CUE),
+                            idea=unicodedata.normalize("NFD", change(IDEA)))
+    assert sections[1] == base + " " + unicodedata.normalize("NFD", change(TURN))
+    assert unicodedata.normalize("NFC", sections[2]) == change(ENTRY + " " + CUE)
+
+
+@pytest.mark.parametrize("options", [
+    dict(start=PURPOSE.replace("Huy đạp", "Nam đạp")), dict(start=PURPOSE.replace("đạp xe", "muốn đạp xe")),
+    dict(start=PURPOSE.replace("Huy đạp", "Huy đi bộ để đạp")), dict(start=PURPOSE.replace("Huy đạp", "Nếu Huy đạp")),
+    dict(start=PURPOSE.replace("đường về", "sân trường")), dict(start=PURPOSE.replace("hai túi", "ba túi")),
+    dict(start=PURPOSE.replace("cho mẹ", "cho Nam")), dict(start=PURPOSE.replace("mang vải", "mang cam")),
+    dict(start=PURPOSE.replace("cho mẹ", "cho mẹ rồi mở túi")), dict(start=PURPOSE.replace("để mang", "để dắt xe mang")),
+    dict(start=PURPOSE.replace("buộc Huy", "buộc Nam")), dict(start=PURPOSE.replace("sang trái", "sang phải")),
+    dict(start=PURPOSE.replace("trượt", "không trượt")), dict(start=PURPOSE.replace("phải bóp", "định bóp")),
+    dict(start=PURPOSE + " Huy xuống xe."), dict(start=PURPOSE + " " + ENTRY), dict(start=PURPOSE + " " + TURN),
+    dict(base=DECISION.replace("đạp xe", "đi bộ")), dict(base=DECISION.replace("trong bất tiện", "và nhặt túi")),
+    dict(base=DECISION.replace("Huy", "Nam")), dict(base=DECISION.replace("quyết định", "chưa quyết định")),
+    dict(base=DECISION.replace("quyết định", "có thể")), dict(base=DECISION.replace("xuống xe", "dự định xuống xe")),
+    dict(base=DECISION.replace("và kéo", "và mẹ kéo")), dict(base=DECISION.replace("hai quai", "một quai")),
+    dict(base=DECISION.replace("vào giữa", "ra ngoài")), dict(base=DECISION + " Huy nhìn mẹ."),
+    dict(idea=IDEA.replace("Mẹ muốn ăn", "Nam muốn ăn")), dict(idea=IDEA.replace("Huy xuống", "Huy quyết định xuống")),
+    dict(idea=IDEA.replace("Huy dắt", "Huy định dắt")), dict(idea=IDEA.replace("bánh trước lăn", "bánh trước chưa lăn")),
+    dict(idea=IDEA.replace(TURN, "")), dict(idea=IDEA.replace(TURN, TURN + " " + TURN)),
+    dict(idea=IDEA.replace(ENTRY, "")), dict(idea=IDEA.replace(ENTRY, ENTRY.replace("Huy", "Nam"))),
+    dict(idea=IDEA.replace("hai túi lên bàn", "hai túi lên ghế")), dict(image="Huy trả lời mẹ."),
+    dict(resolution=CUE.replace("Mẹ", "Bố")), dict(extra=["Cảnh một cắt ngay sau khi Huy xuống xe."]),
+    dict(extra=["Không xoa vết hằn đỏ trên tay."]), dict(extra=["Cảnh một chỉ Nam được xuống xe."]),
+    dict(fixed={"Beginning": PURPOSE}), dict(rule=RULE.replace("bánh xe lăn thẳng", "bánh xe dừng lại")),
+])
+def test_purpose_or_decision_alone_cannot_unlock_the_outline(options):
+    beginning, middle, ending = purpose_turn(**options)
+    assert beginning == options.get("start", PURPOSE)
+    assert PENDING in middle and TURN not in middle and ENTRY not in ending
+
+
+def test_an_unrelated_purpose_does_not_disable_an_already_verified_start():
+    opening = RIDE + " Huy nhìn xuống để tìm chỗ đặt chân."
+    assert purpose_turn(start=opening, base=BASE) == (opening, BASE + " " + TURN, ENTRY + " " + CUE)
+
+
+def test_do_not_merge_another_actor_into_the_stop():
+    idea = IDEA.replace("chống chân", "Nam chống chân")
+    start = PURPOSE.replace("và chống chân", "và Nam chống chân")
+    assert PENDING in purpose_turn(idea=idea, start=start)[1]
+
+
+def test_decision_does_not_overwrite_a_different_proposal():
+    proposal = "Huy nhìn xuống tay lái."
+    assert purpose_turn(turn=proposal) == (PURPOSE, DECISION + " " + proposal, CUE)
+
+
+@pytest.mark.parametrize("variant", ["standard", "merged", "ending", "opening", "decision"])
 @pytest.mark.parametrize("confirmed", [True, False])
 def test_automatic_run_checks_the_saved_turn_before_review_and_outline(drafting, monkeypatch, confirmed, variant):
     client, providers = drafting
@@ -448,6 +529,10 @@ def test_automatic_run_checks_the_saved_turn_before_review_and_outline(drafting,
                 story.beginning.setup, story.beginning.key_event = INSTRUCTION, None
                 story.middle.escalation = COMBINED
             story.ending.resolution, story.ending.final_image = CUE, None
+            if variant == "decision":
+                lead, event = PURPOSE.split(". ")
+                story.beginning.setup, story.beginning.key_event = lead + ".", event
+                story.middle.escalation = DECISION
             if variant == "opening":
                 story.beginning.setup, story.beginning.key_event = RIDE, SHIFT
                 story.middle.escalation = OBSERVED
@@ -483,7 +568,9 @@ def test_automatic_run_checks_the_saved_turn_before_review_and_outline(drafting,
         assert parts(candidate)["Beginning"] == ROAD
     if variant == "opening":
         assert parts(candidate)["Beginning"] == RIDE
-    expected = {"standard": BASE, "merged": CHOICE, "ending": ADJUST, "opening": CHOICE}
+    if variant == "decision":
+        assert parts(candidate)["Beginning"] == PURPOSE
+    expected = {"standard": BASE, "merged": CHOICE, "ending": ADJUST, "opening": CHOICE, "decision": DECISION}
     expected_turn = OBSERVED if variant == "opening" else TURN
     assert parts(candidate)["Middle"] == expected[variant] + " " + expected_turn
     assert parts(candidate)["Ending"] == ENTRY + " " + CUE
