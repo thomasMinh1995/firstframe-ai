@@ -38,10 +38,13 @@ def _matches_trip(first, wish, trip, place, action, location):
     if not reason:
         return True
     request = re.fullmatch(r"(\w+) muốn (?:ăn|nhận|dùng) ([\w ]+)", wish.key.removesuffix("."))
-    if not request or purpose != f"mang {request[2]} cho {request[1]}":
+    if not request:
         return False
     container, contents = place.items
-    return ((request[2] + " ").startswith(contents + " ")
+    purposes = [f"mang {request[2]} cho {request[1]}"]
+    if request[2] == contents + " đầu mùa":
+        purposes.append(f"mang quà đầu mùa cho {request[1]}")
+    return (purpose in purposes and (request[2] + " ").startswith(contents + " ")
             and (cargo + " ").startswith(f"{container} {contents} "))
 
 
@@ -58,10 +61,11 @@ def _matches_consequence(rest, cause, stop, actor, place):
     if not item or not problem.startswith(f"một {item} "):
         return False
     expanded = problem.replace(f"một {item} ", f"một {item} {contents} ", 1)
+    caused = expanded.replace(", ", " khiến ", 1)
     expanded = expanded.replace(", ", " làm ", 1).replace(" lệch hẳn ", " lệch ")
     brake = stop.key.removeprefix(actor + " ").replace(", ", " và ")
     return any(rest == f"{event}, buộc {actor} phải {action}"
-               for event in (problem, expanded)
+               for event in (problem, expanded, caused)
                for action in (brake, brake.replace("chống chân xuống đất.", "chống chân dừng lại.")))
 
 

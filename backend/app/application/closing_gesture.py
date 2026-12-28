@@ -28,6 +28,11 @@ def trim_repeated_pull(before, prefix, source):
     # When the author actually specifies two pulls, preserve them both.
     if len(re.findall(r"\bkéo (?:chiếc )?ghế\b", normalized(source))) > 1:
         return before
+    # A placeholder for the same spoken cue can trail a simultaneous
+    # action in the resolution. Keep that action, not the duplicate cue.
+    state, link, preview = before.rpartition(", trong khi ")
+    if link and state and normalized(preview) == normalized(prefix.rstrip(" :") + " câu thoại."):
+        return state + "."
     prior = re.search(rf"(?:^|(?P<sep>[.!?,]) ){re.escape(cue['actor'])} {_PULL}\.?$", before, re.I)
     if not prior:
         return before
