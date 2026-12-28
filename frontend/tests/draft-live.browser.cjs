@@ -195,15 +195,33 @@ async function check(browser,width,old=false,leave=false,follow=false,pauseCase=
     }
     const plan=panel.locator('[data-read-target=plan]');
     if(rejected==='reading')await tab(plan);
+    const paused=rejected==='paused'?await firstVisible():null;
+    if(rejected==='paused')assert.ok(paused,'a visible card before outline rejection');
     await release('outline');
     await panel.getByText(/Cảnh 2 cần kiểm lại.*danh sách nhân vật/).first().waitFor();
     await control.waitFor({state:'detached'});await settle();await fits();
     const expected=rejected==='reading'?plan:toggle;
-    assert.ok(await expected.evaluate(el=>{
+    const checkFocus=async()=>assert.ok(await expected.evaluate(el=>{
      const rect=el.getBoundingClientRect();
      return el===document.activeElement&&el.matches(':focus-visible')&&getComputedStyle(el).outlineStyle!=='none'
       &&rect.top>=0&&rect.bottom<=innerHeight;
     }),'outline rejection must retain focus on the reader or return it to the visible card toggle');
+    await checkFocus();
+    if(paused){
+     const anchor=panel.locator('[data-workflow-id="'+paused.id+'"]');
+     const drift=(await anchor.boundingBox()).y-paused.y;
+     assert.ok(Math.abs(drift)<=3,'outline rejection drift '+width+' '+paused.id+' '+drift);
+     const status=panel.locator('.draft-run-status');
+     await status.evaluate(el=>el.style.paddingBottom='150px');
+     await settle();
+     assert.ok(Math.abs((await anchor.boundingBox()).y-paused.y)<=3,'late outline warning');
+     await checkFocus();
+     await key('PageUp');await settle();
+     const y=await page.evaluate(()=>scrollY);
+     await status.evaluate(el=>el.style.removeProperty('padding-bottom'));
+     await settle();
+     assert.equal(await page.evaluate(()=>scrollY),y,'respect manual scroll after rejection');
+    }
     await tab(plan);await key('Enter');
     await tab(panel.getByRole('button',{name:'Quay lại card'}));await key('Enter');
     await page.waitForFunction(()=>document.activeElement.dataset.readTarget==='plan');
@@ -318,7 +336,7 @@ async function check(browser,width,old=false,leave=false,follow=false,pauseCase=
   for(const w of [320,390,1280])await check(browser,w,false,false,true,'early');
   await check(browser,320,false,false,true,'past-cards');
   for(const w of [320,390,1280])await check(browser,w,false,false,true,null,'following');
-  await check(browser,320,false,false,true,null,'paused');
+  for(const w of [320,390,1280])await check(browser,w,false,false,true,null,'paused');
   await check(browser,390,false,false,true,null,'reading');
   for(const w of [320,390,1280])await check(browser,w,false,false,true,'paused');
   await check(browser,1280,false,false,true,'moved');
