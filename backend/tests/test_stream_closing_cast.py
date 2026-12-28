@@ -3,6 +3,9 @@ import json
 import unicodedata
 
 import pytest
+from test_draft_outline_status import pause
+from test_draft_runs import begin, drafting  # noqa: F401
+from app.api.routes import draft_runs
 from test_scene_review_anchors import project_client, proposal  # noqa: F401
 from test_stream_story_transition import CHOICE, CUE, ENTRY, IDEA, RULE, START, TURN
 
@@ -79,3 +82,68 @@ def test_uncertain_or_conflicting_cast_stays_blocked(proposal, cast, speaker, ru
         run(proposal, engine, [rule])
     assert code in error.value.outline_hints["2"]
     assert set(engine.calls) == {"scene_generation"}
+
+
+@pytest.mark.parametrize("cast,speaker", [
+    ("Huy&Mẹ", "Mẹ"), ("Huy，Mẹ", "Mẹ"), ("Huy、Mẹ", "Mẹ"),
+    ("Huy và Mẹ", "MẸ:"), ("Huy, Mẹ", " Mẹ : "), ("Huy, Mẹ", "Mẹ："),
+    ("Huy và Mẹ", unicodedata.normalize("NFD", "MẸ:")),
+])
+def test_typography_only_for_the_exact_confirmed_pair(proposal, cast, speaker):
+    engine = Outline(cast, speaker)
+    with pytest.raises(ReviewReached) as review:
+        run(proposal, engine, [RULE])
+    assert engine.calls == ["scene_generation", "outline_cut_review"]
+    last = review.value.args[0]["scenes"][-1]
+    assert last["characters"] == "Huy, Mẹ"
+    assert last["action"] == ENTRY + " " + CUE.replace("nói “", "nói: “") + "."
+
+
+@pytest.mark.parametrize("cast,speaker", [
+    ("Huy&Mẹ", "Bà"), ("Huy, Mẹ", "Mẹ (V.O.)"), ("Huy, Mẹ", "Mẹ::"),
+    ("Huy, Mẹ", "Mẹ: Huy"), ("Huy, Mẹ", "Huy:"), ("Huy, Mẹ", "Mẹ và Huy"),
+    ("Huy，Mẹ，Lan", "Mẹ"), ("Huy, Lan", "Mẹ:"), ("Huy, Mẹ, Mẹ", "Mẹ:"),
+])
+def test_punctuation_cannot_resolve_a_different_actor_or_cue(proposal, cast, speaker):
+    engine = Outline(cast, speaker)
+    with pytest.raises(SceneCountConflict):
+        run(proposal, engine, [RULE])
+    assert engine.calls == ["scene_generation", "scene_generation"]
+
+
+def test_punctuation_requires_an_explicit_author_pair(proposal):
+    with pytest.raises(SceneCountConflict):
+        run(proposal, Outline("Huy&Mẹ", "Mẹ:"), [RULE.replace("chỉ có", "có")])
+
+
+@pytest.mark.parametrize("cast,speaker,reason,label", [
+    ("", "Mẹ", "empty_cast", "chưa có danh sách"),
+    ("Huy và Mẹ", "  ", "empty_speaker", "chưa ghi người nói"),
+    ("Huy và Mẹ (V.O.)", "Mẹ", "cast_format", "cách ghi"),
+    ("Huy", "Mẹ", "not_listed", "không có trong"),
+])
+def test_final_refusal_explains_only_the_category(proposal, drafting, monkeypatch, cast, speaker, reason, label):
+    engine = Outline(cast, speaker)
+    with pytest.raises(SceneCountConflict) as failure:
+        run(proposal, engine, [RULE])
+    assert engine.calls == ["scene_generation", "scene_generation"]
+    _, _, info, _ = pause(drafting, monkeypatch, failure.value)
+    assert info["outline_speaker_issue"] == {"scene": 2, "code": "speaker_cast", "reason": reason}
+    assert label in info["error"].lower()
+    assert all(word not in info["error"] for word in ("Huy", "Mẹ", "V.O."))
+    assert info["continue_block_reason"] == "outline_rejected" and not info["can_continue"]
+
+
+def test_draft_before_cast_policy_stays_readable_but_cannot_resume(drafting):
+    client, providers, project, _, url, body = begin(drafting)
+    before = [len(p.requests) for p in providers]
+    candidate = client.get(url + "/candidate").json()
+
+    def before_policy(run):
+        run["config"].pop("outline_cast_policy", None)
+
+    draft_runs.store().change(project["id"], body["request_id"], before_policy)
+    assert client.get(url).json()["continue_block_reason"] == "configuration_changed"
+    assert client.post(url + "/continue", json={"candidate_revision": candidate["revision"]}).status_code == 409
+    assert client.get(url + "/candidate").json() == candidate
+    assert [len(p.requests) for p in providers] == before

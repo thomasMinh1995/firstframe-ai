@@ -294,18 +294,18 @@ def _record_repair(before, candidates, attempt, problem):
                   status="blocked" if problem else "completed")
 
 
-def _closing_cast(characters, context):
+def _confirmed_pair(characters, context):
     """Use one representation for a declared pair throughout outline checks and replay."""
-    names = re.split(r"\s+(?:và|and|&)\s+", unicodedata.normalize("NFC", characters.strip()), flags=re.I)
+    names = re.split(r"\s+(?:và|and)\s+|\s*[&,，、]\s*", unicodedata.normalize("NFC", characters.strip()), flags=re.I)
     if len(names) != 2 or not all(re.fullmatch(r"[^\W\d_]+(?: [^\W\d_]+){0,2}", name) for name in names):
-        return characters
+        return None
     first, second = map(normalized, names)
     if first == second:
-        return characters
+        return None
     # A quoted line, extra cast limit or mere co-occurrence is not an exclusive cast declaration.
     texts = [normalized(unquoted(text)) for text in author_texts(context)]
     if sum(len(re.findall(r"\bchỉ có\b", text)) for text in texts) != 1:
-        return characters
+        return None
     pairs = {f"{first} và {second}", f"{second} và {first}"}
     for rule in context.constraints:
         for sentence in re.split(r"[.!?;\n]", unquoted(rule)):
@@ -313,7 +313,17 @@ def _closing_cast(characters, context):
                                  normalized(sentence))
             if limit and limit[1] in pairs:
                 return ", ".join(names)
-    return characters
+    return None
+
+
+def _cast_reason(final, speaker):
+    if not normalized(speaker):
+        return "empty_speaker"
+    if not cast_names([final]):
+        return "empty_cast"
+    if re.search(r"(?i)\b(?:và|and)\b|[&，、()]", normalized(final.characters)) or re.search(r"[:：()]", speaker):
+        return "cast_format"
+    return "not_listed"
 
 
 def _complete_cue(action, speaker, quote, cast=(), texts=(), *, english=False):
@@ -519,9 +529,12 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 scene = Scene(id=slots[attempt][len(scenes)] if slots else str(uuid4()), **data)
             scenes[scene.id], transitions[scene.id] = scene, item.transition
         candidates = list(scenes.values())
+        pair = None
         if quote and draft_config is not None and proposal.mode == "list":
             final = candidates[-1]
-            final.characters = _closing_cast(final.characters, source.source.context)
+            pair = _confirmed_pair(final.characters, source.source.context)
+            if pair:
+                final.characters = pair
         before = fingerprints(value=candidates) if workflow_enabled() else None
         raw, position = candidates, None
         if proposal.mode == "develop":
@@ -578,13 +591,18 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 requirements, author_texts(source.source.context), raw, target=n, transitions=transitions)
                 or motion_problem(source.source.context, raw, target=n, transitions=transitions)}
         problem = None
-        speaker_code = None
+        speaker_code = cast_reason = None
         if quote and len(candidates) - 1 not in preserved:
             final = candidates[-1]
-            speaker = next((name for name in cast_names([final])
-                            if normalized(name) == normalized(output.closing_speaker)), None)
+            requested = normalized(output.closing_speaker)
+            # A single trailing colon marks a speaker label. Never infer a name
+            # from an action, alias or partial match, or change an existing line.
+            if pair and quote not in final.action:
+                requested = re.sub(r"\s*[:：]$", "", requested)
+            speaker = next((name for name in cast_names([final]) if normalized(name) == requested), None)
             if speaker is None:
                 speaker_code = "speaker_cast"
+                cast_reason = _cast_reason(final, output.closing_speaker)
                 problem = "Ghi tên nhân vật nói câu cuối trong closing_speaker và danh sách nhân vật cảnh cuối."
             elif quote not in final.action:
                 completed = _complete_cue(final.action, speaker, quote, cast_names([final]),
@@ -795,7 +813,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 request = replace(request, response_model=response_model)
         if attempt or focused:
             raise outline_repair.refusal(
-                problem, repair_targets, speaker_code=speaker_code,
+                problem, repair_targets, speaker_code=speaker_code, cast_reason=cast_reason,
                 repeated=attempt and normalized(problem) == normalized(input_data["handoff_feedback"]),
                 unchanged=attempt and (not retry_speaker or speaker_error)
                 and outline_repair.same_work(input_data["previous_candidate"], current))

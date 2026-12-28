@@ -107,7 +107,14 @@ function failureText(run: DraftRun, language: UiLanguage, review: boolean) {
       if (issue && Number.isInteger(issue.scene) && issue.scene >= 1 && issue.scene <= 6) {
         const scene = `Scene ${issue.scene}: `;
         switch (issue.code) {
-          case "speaker_cast": return scene + "Check that the final speaker is in the scene’s cast.";
+          case "speaker_cast":
+            switch (issue.reason) {
+              case "empty_cast": return scene + "The final scene has no cast list.";
+              case "empty_speaker": return scene + "The final speaker’s name is missing.";
+              case "cast_format": return scene + "Check the format of the speaker’s name and the cast list.";
+              case "not_listed": return scene + "The final speaker is not listed in the scene’s cast.";
+              default: return scene + "Check that the final speaker is in the scene’s cast.";
+            }
           case "speaker_cue": return scene + "Check the dialogue cue and who speaks the final line.";
           case "speaker_length": return scene + "Shorten the action so it fits within 10,000 characters including the final line.";
         }

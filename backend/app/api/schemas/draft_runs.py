@@ -60,6 +60,8 @@ class PendingSceneResponse(BaseModel):
 class OutlineSpeakerIssue(BaseModel):
     scene: int = Field(ge=1, le=6, strict=True)
     code: Literal["speaker_cast", "speaker_cue", "speaker_length"]
+    reason: Literal["empty_cast", "empty_speaker", "cast_format", "not_listed"] | None = Field(
+        default=None, exclude_if=lambda value: value is None)
 
 
 class DraftRunResponse(BaseModel):
