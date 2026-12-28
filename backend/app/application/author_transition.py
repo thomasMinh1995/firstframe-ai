@@ -286,7 +286,52 @@ def _verified_entry(bridge, response, entry, cue, actor, place, raw_ending, endi
     return normalized(raw_ending) in endings and normalized(ending) in (endings | {cue.key})
 
 
-def authored_transition(context, beginning, base, ending, *, raw_ending, bridge="") -> Transition | None:
+def _entry_matches_cast(entry, cue, actor, rules):
+    speaker = cue.key.partition(" ")[0]
+    if speaker == actor or speaker in PRONOUN:
+        return False
+    limits = [p.key.partition("chỉ có ")[2].rstrip(".") for p in rules if "chỉ có " in p.key]
+    if len(limits) != 1 or limits[0] not in (f"{actor} và {speaker}", f"{speaker} và {actor}"):
+        return False
+    lines = [p for p in rules if p.quotes]
+    if len(lines) != 1 or not lines[0].key.startswith(f"câu thoại duy nhất do {speaker} nói nguyên văn "):
+        return False
+    # A follow-up must be a single visible action, not a new sequence or speaker.
+    _, then, follow = entry.key.partition(" rồi ")
+    return not then or (re.fullmatch(r"xoa [\w ]+\.", follow)
+                        and not re.search(r"\b(?:và|rồi|sau đó|xong|trước khi|để)\b", follow))
+
+
+def _complete_body(beginning, decision, outcome, setup, step, response, actor, old, location):
+    """Match the performed change and its result, including the objects' final state."""
+    action, _, result = response.key.rstrip(".").partition(", ")
+    old_verb = old.split()[0]
+    motion = action.removeprefix(actor + " ")
+    if normalized(decision).rstrip(".") != f"{actor} quyết định {motion} thay vì tiếp tục {old_verb}":
+        return False
+    visible = normalized(outcome).rstrip(".")
+    expected = result.replace(", ", " và ")
+    if visible not in (expected, expected + " ổn định suốt quãng đường còn lại về nhà"):
+        return False
+    # The opening can already contain the preparation. Do not replay it in the middle.
+    if len(setup) != 4 or not location:
+        return False
+    _, trip, cause, brake = setup
+    lead = f"{location}, {actor} {old}, "
+    if not trip.key.startswith(lead) or not brake.key.startswith(actor + " "):
+        return False
+    if not _same_subject(brake.text):
+        return False
+    first = trip.key.replace(lead, f"{location}, {actor} {old} với ", 1)
+    event = cause.key.rstrip(".").replace(", ", " khiến ", 1).replace(" lệch hẳn ", " lệch ")
+    stop = brake.key.replace(", ", " và ")
+    text = re.sub(r"^cảnh (?:một|1) ", "", normalized(beginning))
+    prefix, _, last = text.rpartition(". ")
+    return (prefix + "." in (" ".join(p.key for p in setup), f"{first} {event}, {stop}")
+            and _choice(last) == _choice(step))
+
+
+def authored_transition(context, beginning, base, ending, *, raw_ending, bridge="", outcome=None) -> Transition | None:
     """Return verbatim evidence, never an inferred response to an open question."""
     rules = [p for text in author_texts(context)[1:] for p in passages("instruction", text)]
     # A stop after a beat can be explicit without being a named action cut.
@@ -302,10 +347,12 @@ def authored_transition(context, beginning, base, ending, *, raw_ending, bridge=
     copied = _copied_instruction(beginning, changes[0])
     moving = contains(ending, new)
     in_body = contains(base, new)
-    # The action can already be in the body only if we can remove its
-    # duplicate in the opening. A second overlap in the ending is ambiguous.
+    # A complete body needs no duplicate in the opening. The older recovery
+    # path instead moves a repeated action out of the opening.
     overlap = not copied and contains(beginning, new)
-    if old == new or in_body != overlap or (in_body and moving):
+    if outcome is not None and (not in_body or overlap or moving or bridge):
+        return None
+    if old == new or (outcome is None and in_body != overlap) or (in_body and moving):
         return None
     # Do not reinterpret a cue that already had to be corrected or pruned.
     if (moving or contains(raw_ending, new)) and normalized(raw_ending) != normalized(ending):
@@ -381,6 +428,13 @@ def authored_transition(context, beginning, base, ending, *, raw_ending, bridge=
                     return None
             elif normalized(ending) not in (cue.key, entry.key + " " + cue.key):
                 return None
+            if outcome is not None:
+                if (normalized(ending) != cue.key or not _complete_body(
+                        beginning, base, outcome, setup, step, response, actor, old, location)):
+                    return None
+                if not _entry_matches_cast(entry, cue, actor, rules):
+                    return None
+                return Transition(beginning, base, outcome, entry.text, cue.text)
             if decision:
                 if not _same_subject(setup[-1].text):
                     return None
