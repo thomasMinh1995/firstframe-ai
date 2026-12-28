@@ -333,6 +333,20 @@ def _entry_boundary(base, turn, rules):
     return base, ""
 
 
+def _entry_gap(base, turn, ending, rules):
+    """A complete decision may hide a missing mandatory lead-in to the closing line."""
+    instructions = [normalized(t) for t in rules]
+    if (not re.search(r"\bquyết định .+ thay vì tiếp tục ", normalized(base))
+            or contains(ending, "đặt")
+            or not any("chuyển biến từ " in t for t in instructions)
+            or not any(" trước khi " in t and " đặt " in t for t in instructions)):
+        return None
+    first, stop, rest = base.partition(". ")
+    if stop and (not turn or normalized(turn) in (normalized(base), normalized(rest))):
+        return first + ".", rest
+    return base, turn
+
+
 def story_sections(sections, plan, context, fixed, duration):
     contents = {s.title: s.content for s in sections}
     contents.update(fixed)
@@ -360,7 +374,18 @@ def story_sections(sections, plan, context, fixed, duration):
         bridge = ""
         if eligible:
             base, bridge = _entry_boundary(base, turn, author[1:])
-        if eligible and (bridge or not turn or normalized(turn) == normalized(base)):
+        gap = (_entry_gap(base, turn, contents["Ending"], author[1:])
+               if eligible and not bridge and len(questions) == 1 else None)
+        if gap:
+            choice, outcome = gap
+            source = authored_transition(context, opening, choice, contents["Ending"],
+                                         raw_ending=raw_ending, outcome=outcome)
+            if source and _transition_allowed(source, contents, base, author):
+                opening, base, turn, entry, cue = source
+                comparison_base = base
+            else:
+                turn = ""
+        elif eligible and (bridge or not turn or normalized(turn) == normalized(base)):
             if bridge:
                 turn = ""  # Require a verified split or leave the choice for author review.
             source = authored_transition(context, opening, base, contents["Ending"], raw_ending=raw_ending, bridge=bridge)
