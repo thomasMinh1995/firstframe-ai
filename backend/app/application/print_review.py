@@ -1,7 +1,6 @@
 """Read the frozen selection, never the live draft. No rewriting or inferred v1 grades."""
 from collections import Counter
 import re
-import unicodedata
 
 from app.application.film_duration import target_for
 from app.application.generated_language import QUOTES
@@ -11,15 +10,8 @@ from app.application.scene_development import gesture_key, performed_seconds
 from app.application.scene_dialogue import evidence_slot, premature_result, quiet_scene, resolved_obstruction
 from app.application.screenplay_composition import cast_names, dialogue_key, sentences
 from app.application.screenplay_pdf import printable, selection_title
+from app.application.text_integrity import suspect, unusual
 from app.application.short_film_beats import ONLY_DIALOGUE, _family_roles, _split_closing
-
-
-def suspect(text):
-    # Remove tone marks, retaining vowel shapes. Only flag unlikely Vietnamese pairs.
-    word = "".join(c for c in unicodedata.normalize("NFD", text.casefold())
-                   if c not in "\u0300\u0301\u0303\u0309\u0323")
-    return any(not token.isascii() and re.search(r"[eêâă]i", plain)
-               for token, plain in zip(text.split(), unicodedata.normalize("NFC", word).split()))
 
 
 def timing(scene, cast):
@@ -60,8 +52,7 @@ def preflight(selection):
             printable(text)
         except ValueError:
             violations.append(dict(ref, code="unsupported_glyph"))
-        if re.search(r"[\u0180-\u01ff\u200b\ufffd]", text.replace("ơ", "").replace("ư", "")
-                     .replace("Ơ", "").replace("Ư", "")):
+        if unusual(text):
             warnings.append(dict(ref, code="unusual_character"))
         if selection.document_language != "en" and suspect(text):
             warnings.append(dict(ref, code="spelling"))

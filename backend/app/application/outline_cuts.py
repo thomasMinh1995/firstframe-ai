@@ -5,6 +5,7 @@ import unicodedata
 
 from app.application.author_sequence import NON_EVENT, prose_requirements, unquoted
 from app.application.film_duration import film_duration
+from app.application.text_integrity import damaged_field
 from app.application.generated_language import bilingual_ai_enabled
 from app.application.opening_activity import opening_activity, opening_problem
 from app.application.prop_location import displaced_pair, persistent_locations
@@ -649,6 +650,9 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
     for index, scene in enumerate(scenes, 1):
         if target is not None and target != index:
             continue
+        link = transitions.get(scene.id, "") if transitions else ""
+        if damage := damaged_field(scene, link, texts):
+            return f"Cảnh {index}. Kiểm tra ký tự bất thường trong {damage[0]} trước khi viết."
         cues = locks.get(str(index), []) + (locks.get("final", []) if index == len(scenes) else [])
         if conflict := numbered_conflict(requirements, index, scene.action):
             return conflict

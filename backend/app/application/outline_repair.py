@@ -10,6 +10,7 @@ from app.application.scene_motion import motion_decisions
 from app.application.scene_review import assigned_decisions
 from app.application.scene_sequence import assess_outline
 from app.application.screenplay_composition import sentences
+from app.application.text_integrity import damaged_field
 
 
 def material(scenes, links):
@@ -49,6 +50,9 @@ def targets(context, scenes, links, rules, locks, checks, message, *, reviewer=N
             if item not in items:
                 items.append(item)
 
+        if damage := damaged_field(scene, links.get(scene.id, ""), author_texts(context)):
+            field, evidence = damage
+            add("text_damage", "Kiểm tra ký tự bất thường, giữ nguyên ý và lời tác giả.", evidence, field=field)
         if n > 1 and (conflict := repair_conflict(scenes[n-2].action, scene.action, author_texts(context))):
             requirement, evidence = conflict
             add("location", requirement, evidence)
