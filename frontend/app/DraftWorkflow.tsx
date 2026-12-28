@@ -47,7 +47,7 @@ export function DraftWorkflow({run,candidate,onRead,reveals=[],actions,reading=f
    if(event.defaultPrevented||!(event.target instanceof Element))return;
    if(event.target.closest('.draft-workflow-follow input')){
     // Limit only the first Page Up to the start of the plan. Further keys scroll freely.
-    if(following&&event.key==='PageUp'&&current?.id==='plan'&&list.current){
+    if(following&&event.key==='PageUp'&&['analysis','intent','plan'].includes(current?.id??'')&&list.current){
      event.preventDefault();
      pause();
      requestAnimationFrame(()=>{
@@ -88,8 +88,10 @@ export function DraftWorkflow({run,candidate,onRead,reveals=[],actions,reading=f
     {ready&&<small>{runText("Nháp Firstframe chưa nhận")}</small>}
     {ready&&run.review_error&&<small>{runText("Góp ý chưa hoàn tất; bạn vẫn có thể đọc bản nháp đã lưu.")}</small>}
    </div>
-   {current&&<button type="button" className="secondary" onClick={()=>goCurrent()}>
-    {pending?(language==='en'?'Go to pending scene':'Đến cảnh chờ'):current.status==='needs_input'?runText("Đến phần cần làm rõ"):runText("Đến bước đang chạy")}
+   {/* Preserve the wrapped button row between steps, even at scrollY=0. */}
+   {(current||canFollow)&&<button type="button" className="secondary" onClick={()=>goCurrent()}
+    disabled={!current} style={current?undefined:{visibility:'hidden'}}>
+    {pending?(language==='en'?'Go to pending scene':'Đến cảnh chờ'):current?.status==='needs_input'?runText("Đến phần cần làm rõ"):runText("Đến bước đang chạy")}
    </button>}
    {canRead&&<button type="button" data-read-opener="summary" onClick={e=>read('script',e.currentTarget)}>{runText("Đọc nháp")}</button>}
   </div>
