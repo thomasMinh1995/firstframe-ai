@@ -159,6 +159,13 @@ async function check(browser,width,old=false,leave=false,follow=false,pauseCase=
      await settle();
     }
     assert.equal(await control.count(),0);
+    const checkPlan=async()=>{
+     const plan=panel.locator('[data-workflow-id=plan]');
+     assert.match(await panel.locator('.draft-workflow .storage-note').innerText(),/3\/8 bước đã có kết quả · 1 bước cần xem/);
+     assert.equal(await plan.locator('.draft-workflow-status').innerText(),'Cần duyệt phần thân');
+     assert.equal(await plan.locator('.draft-workflow-check').count(),0);
+    };
+    await checkPlan();
     const expected=pauseCase==='moved'?reading:toggle;
     assert.ok(await expected.evaluate(el=>{
      const box=el.getBoundingClientRect();
@@ -172,6 +179,12 @@ async function check(browser,width,old=false,leave=false,follow=false,pauseCase=
     assert.equal(await page.evaluate(()=>window.audit.posts),1);
     assert.equal(saved.project.idea,project.idea);assert.deepEqual(saved.project.screenplay,project.screenplay);
     assert.deepEqual(errors,[]);
+    if(pauseCase==='early'){
+     await page.reload();
+     await panel.locator('[data-read-target=plan]').waitFor();
+     await checkPlan();await fits();
+     assert.equal(await page.evaluate(()=>window.audit.posts),0);
+    }
     console.log('PASS pending turn',width,pauseCase,{drift,focus:true});return;
    }
    const review=panel.locator('[data-workflow-id=plan_review][aria-current=step]');

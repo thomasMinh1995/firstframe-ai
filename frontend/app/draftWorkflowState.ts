@@ -67,8 +67,11 @@ export function draftRunSummary(run:DraftRun,candidate:Candidate|null|undefined 
  return `${run.status==='needs_input'?runText("Cần bạn làm rõ"):run.status==='cancelled'?runText("Lượt đã kết thúc"):runText("Lượt chưa hoàn tất")} · ${scenes}`;
 }
 // These labels describe the view; stored workflow states remain untouched.
-export function workflowItemDisplay(item:WorkflowItem,run:DraftRun,candidate:Candidate|null|undefined = undefined,language:UiLanguage="vi"):{label:string;complete:boolean}{
+export function workflowItemDisplay(item:WorkflowItem,run:DraftRun,candidate:Candidate|null|undefined = undefined,language:UiLanguage="vi"):{label:string;complete:boolean;needsApproval?:true}{
   const runText = labelsFor(runCopy, language);
+ if(item.kind==='plan'&&item.status==='completed'&&run.continue_block_reason==='pending_turn'){
+  return {label:runText("Cần duyệt phần thân"),complete:true,needsApproval:true};
+ }
  if(item.kind==='outline'){
   if(run.step==='outline'&&run.continue_block_reason==='outline_rejected')return {label:runText("Chưa qua kiểm tra dàn cảnh"),complete:false};
   if(item.status==='completed'&&candidate&&item.result&&candidate.revision>=item.result.candidate_revision
