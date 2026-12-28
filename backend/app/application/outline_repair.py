@@ -30,7 +30,8 @@ def facts(context, scenes, links, rules, cuts, number):
     yield from assigned_decisions(rules, scenes, target=number, cuts=cuts)
 
 
-def targets(context, scenes, links, rules, locks, checks, message, *, reviewer=None, speaker=False, references=()):
+def targets(context, scenes, links, rules, locks, checks, message, *, reviewer=None, speaker=False, references=(),
+            missing_cast=False):
     cuts = action_cuts(locks, include_hands=True)
     total = len(scenes)
     result = []
@@ -97,7 +98,12 @@ def targets(context, scenes, links, rules, locks, checks, message, *, reviewer=N
             linked = any(normalized(s).rstrip(".!? ") == quote for s in sentences(links[scene.id]))
             add("review", reviewer.requirement, reviewer.evidence, field="transition" if linked else "action")
         if n == total and speaker:
-            add("speaker", keep, actions[-1])
+            if missing_cast:
+                add("speaker", "Restore the final scene characters from the brief, including the exact "
+                    "closing_speaker. Keep the speaker and cue unchanged. Do not invent names.",
+                    "", field="characters")
+            else:
+                add("speaker", keep, actions[-1])
         only = solo_cast(locks.get(str(n), []))
         if len(only) == 1 and not scene.characters.strip():
             add("actor", f"Ghi đúng nhân vật duy nhất của cảnh là {only[0]}.", "", field="characters")

@@ -134,13 +134,17 @@ def test_final_refusal_explains_only_the_category(proposal, drafting, monkeypatc
     assert info["continue_block_reason"] == "outline_rejected" and not info["can_continue"]
 
 
-def test_draft_before_cast_policy_stays_readable_but_cannot_resume(drafting):
+@pytest.mark.parametrize("previous", [None, 1])
+def test_draft_before_cast_policy_stays_readable_but_cannot_resume(drafting, previous):
     client, providers, project, _, url, body = begin(drafting)
     before = [len(p.requests) for p in providers]
     candidate = client.get(url + "/candidate").json()
 
     def before_policy(run):
-        run["config"].pop("outline_cast_policy", None)
+        if previous is None:
+            run["config"].pop("outline_cast_policy", None)
+        else:
+            run["config"]["outline_cast_policy"] = previous
 
     draft_runs.store().change(project["id"], body["request_id"], before_policy)
     assert client.get(url).json()["continue_block_reason"] == "configuration_changed"

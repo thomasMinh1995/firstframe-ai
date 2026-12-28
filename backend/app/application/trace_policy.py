@@ -46,7 +46,7 @@ def exporter(url):
 WORKFLOW_STEPS = {
     "brief", "clarification", "reasoning", "plan_applied", "plan_review", "draft_run", "resume",
     "outline_proposal", "scene_generation", "staging_generation", "outline_cut_review", "cut_check",
-    "outline_raw", "outline_repaired", "outline_retry", "outline_ready", "outline_applied",
+    "outline_raw", "outline_cast", "outline_repaired", "outline_retry", "outline_ready", "outline_applied",
     "writer", "screenplay_generation", "scene_ready", "scene_applied", "feedback", "screenplay_review",
     "image", "selection", "pdf", "adopt", "provider_replay", "draft_result",
 }
@@ -135,6 +135,13 @@ def export_fields(data):
         if meta.get("status") in ("completed", "failed", "blocked", "retry", "replay", "applied",
                                   "ready", "partial", "interrupted", "cancelled", "needs_input", "unverified"):
             extra["status"] = meta["status"]
+        # Scene order within each row. Never accept labels, text or booleans.
+        counts = meta.get("cast_counts")
+        if (isinstance(counts, list) and len(counts) == 3
+                and all(isinstance(row, list) and 1 <= len(row) <= 60
+                        and all(type(n) is int and 0 <= n <= 1000 for n in row) for row in counts)
+                and len({len(row) for row in counts}) == 1):
+            extra["cast_counts"] = counts
         latency = meta.get("first_delta_ms")
         if type(latency) is int and 0 <= latency <= 86_400_000:
             extra["first_delta_ms"] = latency
