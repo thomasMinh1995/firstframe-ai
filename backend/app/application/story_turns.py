@@ -2,7 +2,7 @@
 import re
 from dataclasses import replace
 
-from app.application.author_transition import authored_transition
+from app.application.author_transition import authored_transition, conflicts_with_transition
 from app.application.closing_gesture import trim_repeated_pull
 from app.application.generated_language import QUOTES
 from app.application.outline_cuts import (
@@ -444,6 +444,8 @@ def story_sections_with_reason(sections, plan, context, fixed, duration):
             reason = "repeated"
         elif len(base) + len(turn) >= 10000:
             reason = "too_long"
+        elif not fixed and conflicts_with_transition(author, turn):
+            reason = "unverified"
         if reason:
             proposal = (f"{PENDING}. Giữ mốc đã chọn. Trước mốc đó, nhân vật nhận thấy gì "
                         "và đáp lại bằng hành động hay khoảng lặng nào? "
