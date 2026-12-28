@@ -190,7 +190,7 @@ def fingerprints(**values):
 
 
 @contextmanager
-def action(name, trace_id=None, *, status="completed", attempt=None, timing=None, script=None, **values):
+def action(name, trace_id=None, *, status="completed", attempt=None, timing=None, script=None, cast_counts=None, **values):
     parent = _current_trace.get()
     if not workflow_enabled() or not (trace_id or parent):
         yield PlanTrace()
@@ -220,6 +220,8 @@ def action(name, trace_id=None, *, status="completed", attempt=None, timing=None
         _current_trace.reset(token)
         status = trace.result or status
         metadata = {"status": status, "attempt": attempt, **fingerprints(**{**values, **trace.evidence})}
+        if name == "outline_cast":
+            metadata["cast_counts"] = cast_counts
         if script is not None:
             timing = script.source_outline.source.context
         if timing is not None:
