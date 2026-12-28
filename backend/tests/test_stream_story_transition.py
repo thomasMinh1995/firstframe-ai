@@ -510,7 +510,89 @@ def test_decision_does_not_overwrite_a_different_proposal():
     assert purpose_turn(turn=proposal) == (PURPOSE, DECISION + " " + proposal, CUE)
 
 
-@pytest.mark.parametrize("variant", ["standard", "merged", "ending", "opening", "decision"])
+TRIP_HOME = ("Huy đạp xe trên đường về nhà với hai túi vải treo hai bên tay lái để mang quà đầu mùa cho mẹ. "
+             "Một túi vải trượt ra ngoài khiến ghi đông lệch hẳn sang trái, buộc Huy phải bóp phanh và chống chân xuống đất.")
+CORRECTION = "Huy xuống xe, kéo hai quai túi sát vào giữa ghi đông để khắc phục sự cố."
+CROSSING = "Huy dắt xe đi bộ, bánh trước lăn thẳng và hai túi nằm yên cho đến khi vào bếp đặt đồ lên bàn."
+PREVIEW = "Huy xoa vết hằn đỏ trên tay, trong khi mẹ thấy vết hằn, kéo ghế bên cạnh mình và nói câu thoại."
+
+
+def crossing(**changes):
+    args = dict(start=TRIP_HOME, base=CORRECTION, turn=CROSSING, resolution=PREVIEW, image=CUE, full=True)
+    return assemble(**{**args, **changes})
+
+
+@pytest.mark.parametrize("thing", ["đồ", "vải", "hai túi"])
+@pytest.mark.parametrize("combined", [True, False])
+def test_crossing_keeps_the_whole_result_and_one_authored_entry(thing, combined):
+    end = dict(resolution=PREVIEW + " " + CUE, image=None) if combined else {}
+    result = crossing(turn=CROSSING.replace("đồ", thing), **end)
+    assert result == (TRIP_HOME, CORRECTION + " " + TURN, ENTRY + " " + CUE)
+    assert " ".join(result).count("kéo ghế") == 1
+
+
+@pytest.mark.parametrize("repeat", [False, True])
+def test_crossing_at_the_end_of_the_choice_field(repeat):
+    body = CORRECTION + " " + CROSSING
+    assert crossing(base=body, turn=body if repeat else None) == (
+        TRIP_HOME, CORRECTION + " " + TURN, ENTRY + " " + CUE)
+
+
+def test_a_second_performed_gesture_in_the_source_is_not_a_single_chair_cue():
+    altered = CUE.replace("thấy vết hằn", "kéo ghế bên cạnh mình và thấy vết hằn")
+    assert PENDING in crossing(idea=IDEA.replace(CUE, altered), image=altered)[1]
+
+
+def test_crossing_is_not_tied_to_a_character_name():
+    def other(text):
+        return unicodedata.normalize("NFD", text.replace("Huy", "Lâm").replace("bếp", "phòng ăn"))
+    args = [TRIP_HOME, CORRECTION, CROSSING, PREVIEW, CUE, IDEA, RULE]
+    result = crossing(**dict(zip(("start", "base", "turn", "resolution", "image", "idea", "rule"), map(other, args))))
+    assert result == tuple(map(other, [TRIP_HOME, CORRECTION + " " + TURN, ENTRY + " " + CUE]))
+
+
+@pytest.mark.parametrize("options", [
+    dict(idea=IDEA.replace("Huy dắt", "Huy định dắt")),
+    dict(idea=IDEA.replace("Huy đặt", "Lan đặt")),
+    dict(idea=IDEA.replace("lăn thẳng", "lăn chậm")),
+    dict(idea=IDEA.replace(CUE, "Mẹ kéo ghế. " + CUE)),
+    dict(idea=IDEA.replace("vải đầu mùa", "xoài đầu mùa")),
+    dict(start=TRIP_HOME.replace("trái", "phải")),
+    dict(start=TRIP_HOME.replace("cho mẹ", "cho bố")),
+    dict(base=CORRECTION.replace("hai quai", "một quai")),
+    dict(turn=CROSSING.replace("Huy dắt", "Nam dắt")),
+    dict(turn=CROSSING.replace("nằm yên", "đung đưa")),
+    dict(turn=CROSSING.replace("đồ", "tiền")),
+    dict(turn=CROSSING.replace("bàn.", "bàn rồi đi ra.")),
+    dict(resolution=PREVIEW.replace("mẹ thấy", "bố thấy")),
+    dict(resolution=PREVIEW.replace("kéo ghế", "không kéo ghế")),
+    dict(resolution=PREVIEW.replace("xoa", "nhìn")),
+    dict(image=CUE.replace("Ngồi", "Đứng")),
+    dict(extra=["Không xoa vết hằn đỏ trên tay."]),
+    dict(rule=RULE.replace("Huy đặt vải", "Huy đặt cam")),
+])
+def test_uncertain_crossing_requires_review_without_inserting_an_entry(options):
+    _, middle, ending = crossing(**options)
+    assert PENDING in middle and ENTRY not in ending
+
+
+def test_placeholder_duplicate_also_trims_without_a_boundary_repair():
+    clean = crossing(turn=TURN)
+    assert clean[1] == CORRECTION + " " + TURN
+    assert clean[2] == "Huy xoa vết hằn đỏ trên tay. " + CUE
+    assert crossing(turn=TURN, resolution=PREVIEW.replace("mẹ thấy", "bố thấy"))[2].startswith("Huy xoa")
+    repeated = IDEA.replace(CUE, "Mẹ kéo ghế. " + CUE)
+    assert crossing(turn=TURN, idea=repeated)[2].count("kéo ghế") == 2
+    changed = PREVIEW.replace("câu thoại.", "câu thoại rồi đứng lên.")
+    assert crossing(turn=TURN, resolution=changed)[2].startswith(changed)
+
+
+def test_crossing_does_not_replace_a_locked_middle_or_a_different_turn():
+    assert crossing(fixed={"Middle": "Giữ phần này."})[1].startswith("Giữ phần này.")
+    assert crossing(turn="Huy nhìn hai túi.")[1] == CORRECTION + " Huy nhìn hai túi."
+
+
+@pytest.mark.parametrize("variant", ["standard", "merged", "ending", "opening", "decision", "crossing"])
 @pytest.mark.parametrize("confirmed", [True, False])
 def test_automatic_run_checks_the_saved_turn_before_review_and_outline(drafting, monkeypatch, confirmed, variant):
     client, providers = drafting
@@ -529,6 +611,11 @@ def test_automatic_run_checks_the_saved_turn_before_review_and_outline(drafting,
                 story.beginning.setup, story.beginning.key_event = INSTRUCTION, None
                 story.middle.escalation = COMBINED
             story.ending.resolution, story.ending.final_image = CUE, None
+            if variant == "crossing":
+                lead, event = TRIP_HOME.split(". ")
+                story.beginning.setup, story.beginning.key_event = lead + ".", event
+                story.middle.escalation, story.middle.turning_point = CORRECTION, CROSSING
+                story.ending.resolution, story.ending.final_image = PREVIEW, CUE
             if variant == "decision":
                 lead, event = PURPOSE.split(". ")
                 story.beginning.setup, story.beginning.key_event = lead + ".", event
@@ -570,7 +657,8 @@ def test_automatic_run_checks_the_saved_turn_before_review_and_outline(drafting,
         assert parts(candidate)["Beginning"] == RIDE
     if variant == "decision":
         assert parts(candidate)["Beginning"] == PURPOSE
-    expected = {"standard": BASE, "merged": CHOICE, "ending": ADJUST, "opening": CHOICE, "decision": DECISION}
+    expected = {"standard": BASE, "merged": CHOICE, "ending": ADJUST, "opening": CHOICE, "decision": DECISION,
+                "crossing": CORRECTION}
     expected_turn = OBSERVED if variant == "opening" else TURN
     assert parts(candidate)["Middle"] == expected[variant] + " " + expected_turn
     assert parts(candidate)["Ending"] == ENTRY + " " + CUE

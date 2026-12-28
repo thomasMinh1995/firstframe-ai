@@ -313,6 +313,26 @@ def _transition_allowed(source, contents, base, author):
                                 and len(source.entry) + len(source.cue) < 10000)
 
 
+def _entry_boundary(base, turn, rules):
+    """Detect a proposed crossing, never use it as proof of the placement."""
+    separate = turn and normalized(base) != normalized(turn)
+    if separate:
+        choice, bridge = base, turn
+    else:
+        prior, stop, bridge = base.rpartition(". ")
+        if not stop:
+            return base, ""
+        choice = prior + "."
+    text = normalized(bridge)
+    if " cho đến khi vào " not in text or " đặt " not in text:
+        return base, ""
+    instructions = [normalized(t) for t in rules]
+    if (any("chuyển biến từ " in t for t in instructions)
+            and any(" trước khi " in t and " đặt " in t for t in instructions)):
+        return choice, bridge
+    return base, ""
+
+
 def story_sections(sections, plan, context, fixed, duration):
     contents = {s.title: s.content for s in sections}
     contents.update(fixed)
@@ -336,8 +356,14 @@ def story_sections(sections, plan, context, fixed, duration):
         raw_ending = contents["Ending"]
         if len(questions) == 1 and "Ending" not in fixed:
             contents["Ending"] = _closed_ending(plan.ending, next(iter(questions)), author, base if mixed else "")
-        if not fixed and not outside and not stops and (not turn or normalized(turn) == normalized(base)):
-            source = authored_transition(context, opening, base, contents["Ending"], raw_ending=raw_ending)
+        eligible = not fixed and not outside and not stops
+        bridge = ""
+        if eligible:
+            base, bridge = _entry_boundary(base, turn, author[1:])
+        if eligible and (bridge or not turn or normalized(turn) == normalized(base)):
+            if bridge:
+                turn = ""  # Require a verified split or leave the choice for author review.
+            source = authored_transition(context, opening, base, contents["Ending"], raw_ending=raw_ending, bridge=bridge)
             if source and _transition_allowed(source, contents, base, author):
                 opening, base, turn, entry, cue = source
                 # The original escalation may now be the verified turn after a different choice.
