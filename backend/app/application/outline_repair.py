@@ -111,13 +111,15 @@ def targets(context, scenes, links, rules, locks, checks, message, *, reviewer=N
     return result, message
 
 
-def refusal(problem, selected, *, speaker_code=None, repeated=False, unchanged=False):
+def refusal(problem, selected, *, speaker_code=None, cast_reason=None, repeated=False, unchanged=False):
     hints = {str(t["scene"]): list(dict.fromkeys(v["code"] for v in t["violations"])) for t in selected}
     # Keep the provider's repair contract unchanged. Refine only the final refusal.
     if speaker_code:
         for codes in hints.values():
             if "speaker" in codes:
                 codes[codes.index("speaker")] = speaker_code
+                if speaker_code == "speaker_cast" and cast_reason:
+                    codes.append(cast_reason)
     if unchanged:
         problem += " Bản sửa chưa thay đổi."
         for codes in hints.values():

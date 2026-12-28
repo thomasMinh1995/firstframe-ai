@@ -41,6 +41,11 @@ for(const issue of [{code:'PRIVATE',scene:2},{code:'speaker_cast',scene:7},{code
  assert.equal(rejectedSpeaker(issue),rejectedSpeaker(undefined));
 }
 assert.match(rejectedSpeaker(undefined),/Outline check failed/);
+for(const [reason,expected] of [['empty_cast',/no cast/],['empty_speaker',/missing/],['cast_format',/format/],['not_listed',/not listed/]]){
+ const message=rejectedSpeaker({scene:2,code:'speaker_cast',reason});
+ assert.match(message,expected);assert.doesNotMatch(message,/PRIVATE/);
+}
+assert.equal(rejectedSpeaker({scene:2,code:'speaker_cast',reason:'PRIVATE'}),rejectedSpeaker({scene:2,code:'speaker_cast'}));
 assert.match(runFailure({error:'internal', provider_rejection:'rate_limited'},'en'), /429/);
 assert.match(runFailure({error:'internal', provider_rejection:'unavailable'},'en'), /503/);
 assert.ok(!runFailure({error:'Internal error or private prompt'},'en').includes('private'));
