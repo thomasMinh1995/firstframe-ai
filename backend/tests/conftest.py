@@ -6,6 +6,17 @@ import pytest
 os.environ["PYTHON_DOTENV_DISABLED"] = "1"
 
 
+@pytest.hookimpl(tryfirst=True)
+def pytest_cmdline_main(config):
+    """Set defaults before xdist builds the pool, only in the backend Actions job."""
+    if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("GITHUB_JOB") != "backend":
+        return
+    if "PYTEST_XDIST_WORKER" in os.environ or config.getoption("numprocesses", default=0) is not None:
+        return  # Respect explicit -n, including -n 0, and disabled plugins.
+    config.option.numprocesses = 2
+    config.option.dist = "worksteal"
+
+
 @pytest.fixture(autouse=True)
 def isolate_gemini_backend(monkeypatch):
     # Developer fixtures stub httpx.post only. Never discover ADC from the test runner.

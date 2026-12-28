@@ -4,7 +4,7 @@ import unicodedata
 from typing import NamedTuple
 
 from app.application.author_evidence import PRONOUN, passages
-from app.application.author_purpose import matches_decision, matches_preparation
+from app.application.author_purpose import matches_decision, matches_preparation, matches_reserved_opening
 from app.application.author_sequence import NON_EVENT
 from app.application.outline_cuts import CUT, author_texts, closing_quotes
 from app.application.review_opposition import contains, normalized
@@ -328,7 +328,30 @@ def _complete_body(beginning, decision, outcome, setup, step, response, actor, o
             and _choice(last) == _choice(step))
 
 
-def authored_transition(context, beginning, base, ending, *, raw_ending, bridge="", outcome=None) -> Transition | None:
+def _reserved_ending(turn, response, entry, cue, actor, place, ending):
+    # The only removable material is an exact copy of the closing line or
+    # the complete cue. A partial response, added reply or new speaker blocks recovery.
+    quote = unicodedata.normalize("NFC", cue.quotes[0])
+    copies = (quote, f"“{quote}”", f'"{quote}"', unicodedata.normalize("NFC", cue.text))
+    supplied = unicodedata.normalize("NFC", turn.strip())
+    lead = unicodedata.normalize("NFC", response.text) + " "
+    if supplied not in copies and supplied not in tuple(lead + copy for copy in copies):
+        return False
+    # Demand a separately verified placement in scene two. A cue alone
+    # is not evidence that the planner preserved the boundary.
+    container, contents = place.items
+    state = response.key.rstrip(".").split(", ")[2:]
+    if state and not state[0].startswith(container + " "):
+        return False
+    action = entry.key.partition(", ")[2]
+    if not action.startswith(f"{actor} đặt {container} {place.destination}"):
+        return False
+    named = action.replace(f"đặt {container} ", f"đặt {container} {contents} ", 1)
+    return normalized(ending) in (entry.key + " " + cue.key, named + " " + cue.key)
+
+
+def authored_transition(context, beginning, base, ending, *, raw_ending, bridge="", outcome=None,
+                        reserved_turn="") -> Transition | None:
     """Return verbatim evidence, never an inferred response to an open question."""
     rules = [p for text in author_texts(context)[1:] for p in passages("instruction", text)]
     # A stop after a beat can be explicit without being a named action cut.
@@ -397,6 +420,8 @@ def authored_transition(context, beginning, base, ending, *, raw_ending, bridge=
     if bridge:
         comparison = re.sub(r" để khắc phục sự cố\.?$", "", normalized(base))
     merged = _choice(comparison) not in (_choice(step), _choice(choice.key))
+    if reserved_turn and (copied or moving or in_body or bridge or merged):
+        return None
     if moving and merged:
         return None
     # A purpose can mask an actual first action, and the planner may frame
@@ -410,14 +435,14 @@ def authored_transition(context, beginning, base, ending, *, raw_ending, bridge=
         return None
     if not bridge and (decision or in_body) and normalized(raw_ending) != normalized(ending):
         return None
-    if copied or merged or moving or in_body or decision:
+    if copied or merged or moving or in_body or decision or reserved_turn:
         location = changes[0].key[:match.start()]
         action = re.sub(r"^thay\s+vì\s+[^,]+,\s*", "", unicodedata.normalize("NFC", choice.text), flags=re.I)
         if not _same_subject(action) or not _confirmed_setup(setup, choice, rules, initial, location):
             return None
         if any(_choice(step) == _choice(line.key) for line in setup):
             return None
-        if in_body or decision:
+        if in_body or decision or reserved_turn:
             if _choice_conflicts(step, actor, setup, rules, changes[0]):
                 return None
             if any(contains(_effect_key(p.key), _effect_key(effect)) for p in setup):
@@ -427,6 +452,15 @@ def authored_transition(context, beginning, base, ending, *, raw_ending, bridge=
             if not place:
                 return None
             entry, cue = tail
+            if reserved_turn:
+                if (normalized(raw_ending) != normalized(ending)
+                        or not _entry_matches_cast(entry, cue, actor, rules)
+                        or not _same_subject(setup[-1].text)
+                        or not matches_reserved_opening(beginning, setup, actor, old, location, place,
+                                                        cue.key.partition(" ")[0])
+                        or not _reserved_ending(reserved_turn, response, entry, cue, actor, place, ending)):
+                    return None
+                return Transition(beginning, base, response.text, entry.text, cue.text)
             if bridge:
                 if not _verified_entry(bridge, response, entry, cue, actor, place, raw_ending, ending):
                     return None

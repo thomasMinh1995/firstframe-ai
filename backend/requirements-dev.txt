@@ -4,6 +4,7 @@
 # Testing
 pytest~=9.2
 pytest-cov~=7.0
+pytest-xdist~=3.9.0
 
 # Offline QA sealing
 cryptography>=44
