@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.application.intent_validation import EvidenceWarning, IntentLocation
 from app.application.language import WritingLanguage
+from app.core.artifacts import PendingTurnReason
 
 ItemStatus = Literal[
     "pending", "running", "needs_input", "completed", "warning", "failed",
@@ -89,6 +90,7 @@ class DraftRunResponse(BaseModel):
         "rate_limited", "unavailable", "outline_rejected", "source_conflict", "generation_failed",
         "generated_language_mismatch", "author_intent_conflict",
     ] | None = None
+    pending_turn_reason: PendingTurnReason | None = Field(default=None, exclude_if=lambda v: v is None)
     outline_speaker_issue: OutlineSpeakerIssue | None = Field(default=None, exclude_if=lambda v: v is None)
     error_params: IntentLocation | None = Field(default=None, exclude_if=lambda v: v is None)
     adopted_revision: int | None
