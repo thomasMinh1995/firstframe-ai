@@ -155,13 +155,19 @@ class ReaderAnchor extends Component<AnchorProps> {
  }
  private visiblePlanCard(){
   const workflow=document.querySelector('#draft-run .draft-workflow');
-  if(!workflow?.querySelector('[data-workflow-id="plan"][aria-current="step"],[data-workflow-id="plan_review"][aria-current="step"]'))return null;
+  if(!workflow)return null;
+  const step=workflow.querySelector<HTMLElement>('[data-workflow-id][aria-current="step"]')?.dataset.workflowId;
+  const follow=workflow.querySelector<HTMLElement>('.draft-workflow-follow input:focus');
+  // A saved result can arrive between two running steps, while the follow
+  // control still has focus but no card has aria-current.
+  if(step&&!['analysis','intent','plan','plan_review'].includes(step))return null;
+  if(!step&&!follow)return null;
   const top=workflow.querySelector('.draft-workflow-current')?.getBoundingClientRect().bottom??0;
   for(const card of workflow.querySelectorAll<HTMLElement>('.draft-workflow-card')){
    const rect=card.getBoundingClientRect();
    if(rect.height&&rect.top>=Math.max(0,top)&&rect.top<innerHeight)return card;
   }
-  return workflow.querySelector<HTMLElement>('.draft-workflow-follow input:focus');
+  return follow;
  }
  private visibleRow(){
   // Keep the row that was visible at pause, even after aria-current moves to a new scene.
@@ -186,11 +192,12 @@ class ReaderAnchor extends Component<AnchorProps> {
   if(previous.pendingTurn&&!this.props.pendingTurn){
    this.watch?.disconnect();this.watch=null;
   }
+  let fallback:HTMLInputElement|null=null;
   if(follow&&!follow.isConnected&&document.activeElement===document.body){
    const toggle=document.querySelector<HTMLInputElement>('#draft-run .draft-workflow-toggle input');
    if(toggle){
     toggle.focus({preventScroll:true});
-    if(!anchor?.element.isConnected)revealSceneInViewport(toggle);
+    if(!anchor?.element.isConnected)fallback=toggle;
    }
   }
   // The rejection message above the cards can push a focused read button below the fold.
@@ -199,20 +206,26 @@ class ReaderAnchor extends Component<AnchorProps> {
    if(reading)revealSceneInViewport(reading);
   }
   if(this.pausedRow&&!anchor)this.pausedRow=null;
-  if(!anchor?.element.isConnected||!anchor.element.getClientRects().length)return;
+  const target=fallback??anchor?.element;
+  if(!target?.isConnected||!target.getClientRects().length)return;
   const restore=()=>{
-   const delta=anchor.element.getBoundingClientRect().top-anchor.top;
+   // If no card was visible, keep the replacement control in view while it has focus.
+   if(fallback){revealSceneInViewport(fallback);return}
+   if(!anchor)return;
+   const delta=target.getBoundingClientRect().top-anchor.top;
    if(Math.abs(delta)>=0.5)window.scrollBy({top:delta,behavior:'instant'});
   };
   restore();
   // The saved plan and its warning can arrive after the follow control disappears.
   // Stop compensating as soon as the reader scrolls away from this position.
   if(this.props.pendingTurn&&!previous.pendingTurn){
-   const status=anchor.element.closest('#draft-run')?.querySelector('.draft-run-status');
+   const status=target.closest('#draft-run')?.querySelector('.draft-run-status');
    if(!status)return;
    let y=window.scrollY;
    this.watch=new ResizeObserver((_entries,observer)=>{
-    if(y!==window.scrollY||!anchor.element.getClientRects().length){observer.disconnect();return}
+    if(y!==window.scrollY||!target.getClientRects().length||(fallback&&document.activeElement!==fallback)){
+     observer.disconnect();return;
+    }
     restore();
     y=window.scrollY;
    });
