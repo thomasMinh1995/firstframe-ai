@@ -42,6 +42,12 @@ class MalformedProviderResponseError(ProviderError):
         self.raw_output = raw_output
 
 
+class TruncatedOutline(MalformedProviderResponseError):
+    def __init__(self, digest, usage):
+        super().__init__("Gemini MAX_TOKENS")
+        self.digest, self.usage = digest, usage
+
+
 class InvalidCompletedReview(MalformedProviderResponseError):
     """The optional Critic returned a complete answer that failed schema validation."""
 

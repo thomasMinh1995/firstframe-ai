@@ -19,7 +19,7 @@ from app.api.schemas.story import AnalysisResponse
 from app.api.schemas.screenplays import ScriptScene
 from app.api.schemas.provenance import TextProvenance
 from app.application.ai_provider import (
-    InvalidCompletedReview, MalformedProviderResponseError, ProviderRequestError, ProviderUnavailableError, StructuredResult,
+    TruncatedOutline, InvalidCompletedReview, MalformedProviderResponseError, ProviderRequestError, ProviderUnavailableError, StructuredResult,
 )
 from app.application.film_duration import film_duration
 from app.application.generated_language import GeneratedLanguageMismatch, MISMATCH, bilingual_ai_enabled, writing_check
@@ -65,6 +65,7 @@ def configuration(providers):
                     for p in sorted(prompts.rglob("*.md"))},
         "writer_prompt_version": WRITING_PROMPT_VERSION, "max_scenes": MAX_AUTO_SCENES}
     config["outline_cast_policy"] = 2
+    config["outline_repair_policy"] = 1
     # These instructions live outside the prompt files. Only the first provider reviews the plan.
     if config["providers"] and config["providers"][0]["provider"] == "gemini":
         guidance = [card_review_guidance(english=en, trial=config["bilingual_ai"], gemini=True)
@@ -164,6 +165,8 @@ class RecordedProvider:
             if len(matches) == 1 and "output" in matches[0]:
                 old = matches[0]
         if old:
+            if progress.truncated(old):
+                raise TruncatedOutline(old["truncated_sha256"], old["usage"])
             if progress.invalid_review(old):
                 raise InvalidCompletedReview("The saved Critic response was unusable.")
             if "output" not in old:
@@ -206,6 +209,19 @@ class RecordedProvider:
         self.store.change(self.project_id, self.run_id, begin, **options)
         try:
             result = self.provider.request_structured(request)
+        except TruncatedOutline as error:
+            if self.metadata.provider != "gemini" or request.stage != "scene_generation":
+                raise
+
+            def truncated(r, error=error):
+                call = r["calls"][-1]
+                if call["key"] != key or "output" in call:
+                    raise SupersededWriter
+                call.update(truncated_sha256=error.digest, usage=error.usage)
+                r["sending"] = False
+
+            self.store.change(self.project_id, self.run_id, truncated, **(options if review_call else {}))
+            raise
         except InvalidCompletedReview as error:
             if self.metadata.provider != "gemini" or request.stage != "evaluation" or not error.raw_output:
                 raise

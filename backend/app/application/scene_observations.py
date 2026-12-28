@@ -191,8 +191,16 @@ def collect(text, number, cast, field, block):
         quotes = [m.end() for m in QUOTES.finditer(source.text)
                   if m[m.lastindex].strip().endswith((".", "!", "?"))]
         masked = QUOTES.sub(lambda m: " " * len(m[0]), source.text)
-        tokens = list(TOKEN.finditer(masked))
-        words = [normalized(t[0]) for t in tokens]
+        tokens, words = [], []
+        for token in TOKEN.finditer(masked):
+            word = normalized(token[0])
+            # A compound move is one event. Keep the first offset and never join across speech.
+            if (word == "chuyển" and words and words[-1] == "dịch"
+                    and source.text[tokens[-1].end():token.start()].isspace()):
+                words[-1] = word
+                continue
+            words.append(word)
+            tokens.append(token)
         indices = [i for i, w in enumerate(words) if w in CHANGES and not (
             w in cast and tokens[i][0].istitle() and (not i or words[i-1] in SPLIT)
         )]

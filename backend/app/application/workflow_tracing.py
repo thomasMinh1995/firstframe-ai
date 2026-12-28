@@ -15,7 +15,7 @@ from uuid import uuid4
 from pydantic_core import to_json
 
 from app.application.ai_provider import (
-    MalformedProviderResponseError,
+    MalformedProviderResponseError, TruncatedOutline,
     ProviderError,
     ProviderUnavailableError,
     response_schema,
@@ -402,6 +402,11 @@ class TracedStoryProvider(StreamLayer):
             update_trace(span, metadata={"status": "cancelled", **(stream.timing if stream else {})})
             raise
         except Exception as error:
+            if isinstance(error, TruncatedOutline):
+                update_trace(span, level="ERROR", usage_details=error.usage,
+                             output={"error_type": type(error).__name__},
+                             metadata={**keys, "status": "failed", "provider": metadata.provider, "raw_sha256": error.digest})
+                raise
             update_trace(span, level="ERROR", output={"error_type": type(error).__name__} if stream else _error_details(error),
                          **({"metadata": {**keys, "status": "failed", "provider": metadata.provider,
                              **(stream.timing if stream else {}),

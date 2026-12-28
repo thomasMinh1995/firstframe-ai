@@ -17,10 +17,20 @@ def _decision(status, reason, rule, beat, message=""):
                             f"Cảnh {source.scene}. {message}" if message else "", "order", reason)
 
 
+def _carries(beat, who, item):
+    if beat.item == item:
+        return True
+    vessel, _, contents = item.partition(" ")
+    if beat.item != "phần" or not contents or beat.actors != (who,):
+        return False
+    divided = rf"\b{re.escape(who)} chia {re.escape(contents)} (?:vào|ra) (?:hai|2) {re.escape(vessel)}\b"
+    lead = beat.source.text[:beat.offset - beat.source.start]
+    return bool(re.search(divided, unquoted(normalized(lead))))
+
+
 def _requested_delivery(scene, sources, who, item, target, number, recipient):
     """Distinguish an authored transfer from an optional slide on the same surface."""
     cast = tuple(map(normalized, cast_names([scene], joined=True))) or (who, recipient)
-    vessel, _, contents = item.partition(" ")
     for text in sources:
         for beat in collect(text, None, cast, "requirement", None):
             if beat.source.uncertain or beat.source.scene not in (None, number):
@@ -29,13 +39,8 @@ def _requested_delivery(scene, sources, who, item, target, number, recipient):
                 continue
             if not re.fullmatch(rf"(?:về phía|tới|đến) (?:trước (?:mặt )?)?{target}", beat.destination):
                 continue
-            if beat.item == item:
+            if _carries(beat, who, item):
                 return True
-            if beat.item == "phần" and contents:
-                divided = rf"\b{re.escape(who)} chia {re.escape(contents)} (?:vào|ra) (?:hai|2) {re.escape(vessel)}\b"
-                lead = beat.source.text[:beat.offset - beat.source.start]
-                if re.search(divided, unquoted(normalized(lead))):
-                    return True
     return False
 
 
@@ -59,7 +64,7 @@ def _approach(scene, sources, stop, release, events, *, blocks=(), approved=None
     if any(b.verb in {"đẩy", "kéo"} and b.item == item for b in events):
         if _requested_delivery(scene, sources, who, item, target, number, recipient):
             verbs.update(("đẩy", "kéo"))
-    approaches = [b for b in events if b.verb in verbs and b.item == item
+    approaches = [b for b in events if b.verb in verbs and _carries(b, who, item)
                   and b.mode in {"performed", "ongoing"} and b.destination.startswith(("về phía ", "tới ", "đến "))
                   and (not b.actors or b.actors == (who,))]
     if not approaches:
@@ -113,6 +118,9 @@ def _approach(scene, sources, stop, release, events, *, blocks=(), approved=None
                        or blocks[-1].text[end.source.end:].strip() or missing_placement(scene, stop, sources)):
             return _decision("FAIL", "closing_cue", stop, end or move, f"Dừng đúng lúc {stop}.")
         return _decision("PASS", "placed", stop, placed)
+    if placed:
+        return _decision("FAIL", "recipient", stop, placed,
+                         f"Đã có thao tác đặt. Ghi rõ đích đặt {item} trước {recipient} rồi mới buông tay.")
     return _decision("FAIL", "missing_action", stop, move,
                      f"Sau khi đưa {item}, cần một hành động {who} đặt {item} trước {recipient} "
                      f"rồi mới tới mốc ‘{stop}’.")

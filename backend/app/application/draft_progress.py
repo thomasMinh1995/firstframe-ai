@@ -184,8 +184,16 @@ def invalid_review(call):
             and isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest) is not None)
 
 
+def truncated(call):
+    digest = call.get("truncated_sha256")
+    return (call.get("stage") == "scene_generation" and "output" not in call and "rejection" not in call
+            and isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest) is not None
+            and isinstance(call.get("usage"), dict) and type(call["usage"].get("output")) is int
+            and call["usage"]["output"] > 0)
+
+
 def unknown_call(call):
-    return "output" not in call and not confirmed_rejection(call) and not invalid_review(call)
+    return "output" not in call and not confirmed_rejection(call) and not invalid_review(call) and not truncated(call)
 
 
 SPEAKER_LABELS = {
@@ -236,6 +244,8 @@ def outline_message(run):
     if not (run.get("source_conflict") or run.get("outline_rejected")
             or ("outline_rejected" not in run and message.startswith("Lỗi lặp lại sau khi thử sửa. Cảnh "))):
         return None
+    if run.get("calls") and truncated(run["calls"][-1]):
+        return "Dàn cảnh vượt giới hạn đầu ra Gemini. Đã giữ Story Plan và bỏ bản dở."
     hints = run.get("outline_hints")
     if isinstance(hints, dict):
         descriptions = {"direction": "bỏ chỉ dẫn", "missing_action": "bổ sung thao tác còn thiếu",
@@ -315,7 +325,7 @@ def continuation_block(run, config):
     )) for c in calls):
         return "unknown_result"
     if limits and len(calls) >= min(limits) and (
-        run.get("call_limit_reached") or confirmed_rejection(calls[-1]) or invalid_review(calls[-1])
+        run.get("call_limit_reached") or confirmed_rejection(calls[-1]) or invalid_review(calls[-1]) or truncated(calls[-1])
     ):
         return "call_limit"
     # A retry would replay the very same rejected responses from the durable log.
