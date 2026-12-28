@@ -8,7 +8,12 @@ from pydantic import BaseModel
 from app.application.ai_provider import MalformedProviderResponseError
 from app.application.demo import DemoScenario
 from app.application.ordered_story_review import OrderedStoryReview, ordered_story_review_schema
+from app.application.revision_review import (
+    resolve_secondary_quotes, validate_feedback_for_publication, validate_scene_count_basis,
+)
 from app.application.workflow import (
+    _ReferencedRevisionReviewOutput,
+    _card_review_schema,
     _evaluation_findings,
     _EvaluationOutput,
     _PlanningOutput,
@@ -62,6 +67,9 @@ def _review_model(step: dict) -> type[BaseModel] | None:
     schema = step.get("request", {}).get("response_schema", {})
     if schema.get("title") == "OrderedStoryReview":
         return ordered_story_review_schema(card_review_context(step))
+    if schema.get("title") == "_ReferencedRevisionReviewOutput":
+        context = card_review_context(step)
+        return _card_review_schema(context, card_source=True, with_beats="story_evidence" in context)
     return _recorded_review_model(schema) if "reviews" in schema.get("properties", {}) else _EvaluationOutput
 
 
@@ -70,6 +78,12 @@ def _review_evaluation(output: _RevisionReviewOutput | OrderedStoryReview, step:
     if isinstance(output, OrderedStoryReview):
         return ordered_revision_evaluation(output, context)[1]
     _validate_recorded_card_shape(output, raw, step["request"]["response_schema"])
+    if isinstance(output, _ReferencedRevisionReviewOutput):
+        review = resolve_secondary_quotes(output, context)
+        result = revision_evaluation(review, context)
+        validate_feedback_for_publication(review.reviews[0], review.decision_checks, context)
+        validate_scene_count_basis(review.reviews[0], review.decision_checks, context)
+        return result
     return revision_evaluation(output, context)
 
 

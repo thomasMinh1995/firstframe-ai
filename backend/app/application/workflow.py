@@ -11,6 +11,7 @@ from typing import Literal, TypeVar
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
+from pydantic.json_schema import SkipJsonSchema
 
 from app.application.stream_control import request_with_cancellation
 from app.application.ai_provider import (
@@ -142,6 +143,10 @@ class _TargetedRevisionReviewOutput(_GroundedRevisionReviewOutput):
     model_config = ConfigDict(title="_TargetedRevisionReviewOutput")
 
 
+class _ReferencedRevisionReviewOutput(_TargetedRevisionReviewOutput):
+    model_config = ConfigDict(title="_ReferencedRevisionReviewOutput")
+
+
 @dataclass(frozen=True)
 class RevisionEvaluation:
     passed: bool | None
@@ -152,7 +157,7 @@ class RevisionEvaluation:
     rubric_scores: EvaluationRubricScores | None = None
 
 
-def _card_review_schema(context: dict, *, with_beats=False) -> type[_RevisionReviewOutput]:
+def _card_review_schema(context: dict, *, with_beats=False, card_source=False) -> type[_RevisionReviewOutput]:
     neighbors = list(dict.fromkeys(pair["related_card_id"] for pair in context["neighbor_checks"]))
     cards = review_card_ids(context)
     decisions = [item["id"] for item in context["decisions"]]
@@ -162,10 +167,19 @@ def _card_review_schema(context: dict, *, with_beats=False) -> type[_RevisionRev
                                decision_id=(Literal[tuple(decisions)], ...),
                                related_card_id=(related, ...))
     details = {"beats": (list[story_evidence_checks.Beat], ...)} if with_beats else {}
+    if card_source:
+        # Ask Gemini for an explicit reference. Still parse existing text responses
+        # through the exact-quote checks, without offering free text in the schema.
+        source = create_model("DraftSource", __config__=ConfigDict(extra="forbid"),
+                              card_id=(Literal[tuple(cards)], ...))
+        details["draft_quote"] = (source | None | SkipJsonSchema[str], Field(
+            description="Pick one cited card. Use the main card for the reviewed decision. "
+                        "Null only for uncertain or not_applicable when evidence is absent."))
     decision_check = create_model("ScopedDecisionCheck", __base__=GroundedDecisionCheck,
                                   decision_id=(Literal[tuple(decisions)], ...),
                                   card_ids=(list[Literal[tuple(cards)]], ...), **details)
-    return create_model("_RevisionReviewOutput", __base__=_TargetedRevisionReviewOutput,
+    base = _ReferencedRevisionReviewOutput if card_source else _TargetedRevisionReviewOutput
+    return create_model("_RevisionReviewOutput", __base__=base,
                         reviews=(list[card_review], Field(min_length=1, max_length=1)),
                         decision_checks=(list[decision_check], Field(min_length=len(decisions), max_length=len(decisions))),
                         rubric_scores=(type(None), ...))
@@ -542,14 +556,20 @@ def card_review_guidance(*, english: bool, trial: bool, gemini: bool) -> str:
                      if gemini else " With no suggestion use not_applicable throughout.")
     if gemini:
         guidance += (
-            "\nCopy draft_quote and card_ids together from the same card for every decision. "
+            "\nSet draft_quote.card_id to the exact ID of one visible card in card_ids. "
+            "For the main decision use reviews[0].card_id. The app quotes the card verbatim. "
+            "Use null only for uncertain or not_applicable without evidence. "
+            "Do not mask text with dashes. Describe your finding without repeating dialogue. "
             "Keep the full -part- suffix. Two fragments of one passage do not establish two scenes."
             "\nCards are evidence anchors. Acts, sections, cards, paragraphs and locations do not count as "
             "scenes. Keep the author's exact count or range separate from the draft. For a count mismatch "
             "cite the actual scene breaks, using headings or changes in time and action. If the visible "
             "excerpt does not establish a conflict, ask for clarification or mark it uncertain."
             if english else
-            "\nVới từng lựa chọn, chép draft_quote cùng card_ids từ chính thẻ chứa câu đó. "
+            "\nĐặt draft_quote.card_id bằng đúng ID một thẻ đang thấy trong card_ids. "
+            "Với lựa chọn chính, dùng reviews[0].card_id. Ứng dụng trích nguyên văn từ thẻ. "
+            "Chỉ dùng null cho uncertain hoặc not_applicable khi thiếu căn cứ. "
+            "Không che chữ bằng dấu gạch. Nêu nhận xét mà không chép lại lời thoại. "
             "Giữ nguyên hậu tố -part-. Hai thẻ của cùng một đoạn chưa chứng minh có hai cảnh."
             "\nThẻ dùng để dẫn chứng. Không lấy số hồi, phần, thẻ, đoạn hay địa điểm làm số cảnh. "
             "Phân biệt giới hạn của tác giả với diễn biến thực tế. Muốn báo sai số cảnh, hãy dẫn đúng "
@@ -607,14 +627,17 @@ class LLMEvaluationLayer(EvaluationLayer):
             checks = (story_evidence_checks.collect(review_context)
                         if self._verify_author and review_context is not None and not ordered else None)
             evidence = None if self._candidate else checks
+            card_source = review_context is not None and provider.provider == "gemini"
             if ordered:
                 schema = ordered_story_review_schema(review_context)
                 prompt_name = "card_review_compact_vi"
             else:
-                schema = (_card_review_schema(review_context, with_beats=evidence is not None)
+                schema = (_card_review_schema(review_context, with_beats=evidence is not None, card_source=card_source)
                           if review_context is not None else _EvaluationOutput)
             instructions = self._prompt_loader.writing_prompt(prompt_name, domain, target_language)
-            card_source = review_context is not None and provider.provider == "gemini"
+            if card_source:
+                # The shared local-model prompt still asks for a literal excerpt.
+                instructions = re.sub(r"(?m)^- draft_quote:.*\n?", "", instructions)
             if review_context is not None and not ordered:
                 instructions += card_review_guidance(english=english, trial=trial, gemini=card_source)
             if evidence is not None:
