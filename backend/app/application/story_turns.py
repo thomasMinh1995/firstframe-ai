@@ -2,7 +2,7 @@
 import re
 from dataclasses import replace
 
-from app.application.author_transition import authored_transition
+from app.application.author_transition import authored_transition, conflicts_with_transition
 from app.application.closing_gesture import trim_repeated_pull
 from app.application.generated_language import QUOTES
 from app.application.outline_cuts import (
@@ -304,6 +304,26 @@ def _closed_ending(ending, quote, author, completed=""):
 
 
 
+def _possible_bare_line(turn, quote):
+    """Flag a near-copy for review only. Never restore dialogue by similarity."""
+    expected = re.findall(r"\w+", normalized(quote))
+    # One common word is not evidence of speech in a narrative sentence.
+    if len(expected) < 4:
+        return False
+    for sentence in re.split(r"[.!?;\n]", normalized(turn)):
+        words = re.findall(r"\w+", sentence)
+        for length in (len(expected), len(expected) - 1, len(expected) + 1):
+            if len(words) < length:
+                continue
+            tail = words[-length:]
+            # Skip one inserted, omitted or replaced word at the first difference.
+            prefix = next((i for i, (a, b) in enumerate(zip(expected, tail)) if a != b),
+                          min(length, len(expected)))
+            if expected[prefix + (length <= len(expected)):] == tail[prefix + (length >= len(expected)):]:
+                return True
+    return False
+
+
 def _transition_allowed(source, contents, base, author):
     # Validate the replacement as a unit before committing any of its sections.
     if source.beginning != contents["Beginning"] and _outside(source.beginning, author):
@@ -395,7 +415,8 @@ def story_sections_with_reason(sections, plan, context, fixed, duration):
                 turn = ""
         elif (eligible and not bridge and turn and len(questions) == 1
               and any("câu thoại duy nhất" in normalized(t) for t in author[1:])
-              and (carries_quote or QUOTES.search(turn))):
+              and (carries_quote or QUOTES.search(turn)
+                   or _possible_bare_line(turn, next(iter(questions))))):
             source = authored_transition(context, opening, base, contents["Ending"],
                                          raw_ending=raw_ending, reserved_turn=turn)
             if source and _transition_allowed(source, contents, base, author):
@@ -444,6 +465,8 @@ def story_sections_with_reason(sections, plan, context, fixed, duration):
             reason = "repeated"
         elif len(base) + len(turn) >= 10000:
             reason = "too_long"
+        elif not fixed and conflicts_with_transition(author, turn):
+            reason = "unverified"
         if reason:
             proposal = (f"{PENDING}. Giữ mốc đã chọn. Trước mốc đó, nhân vật nhận thấy gì "
                         "và đáp lại bằng hành động hay khoảng lặng nào? "

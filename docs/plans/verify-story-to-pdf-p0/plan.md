@@ -1,0 +1,21 @@
+# Từ chuyển biến tác giả đến PDF · P0 01–05
+
+Nền dev 7b2787e63badcda0731e01d3eb52e34f9f89f8ce, main 180612ad. Mục tiêu là dừng đúng bản sai trước Critic, rồi kiểm một lô sáu phim trên cùng SHA. Giữ nguyên quyền chọn của tác giả, không sửa bản nguồn, không mở hai mẫu độc lập #367.
+
+| Thứ tự | Phạm vi và nhánh dự kiến vào dev | Nghiệm thu |
+|---|---|---|
+| 01 · Refs #297 | fix/verify-authored-story-turns · khoảng 140 dòng | Từ một yêu cầu chuyển biến rõ và hành động được xác nhận, kiểm người làm, phủ định, kết quả. Giữ diễn đạt tương đương và phần tự do. Dừng trước đánh giá và dàn cảnh, giữ bản nguồn. |
+| 02 · Refs #297 | Cùng PR với 01 · khoảng 80 dòng | Với một lời chốt duy nhất, thử cùng câu bị đổi khi có và không có ngoặc, dấu câu, Unicode, câu đúng, lời kể. Chỉ phục hồi lời đúng khi đủ bằng chứng. Cả hai bước dùng chung phiên bản checkpoint mới. |
+| 03 · Refs #353, #725 | fix/preserve-staging-evidence-and-scene-cuts · PR #852, tối đa 499 dòng | Ghép dev, giữ chẩn đoán cast và chặn nối nháp cũ. Kiểm gói QA khi ngắt kết nối, checksum, MAX_TOKENS và giới hạn hai lần sinh. Không gửi lại khi kết quả chưa rõ. |
+| 04 · Refs #725 | fix/verify-outline-before-writer · dự kiến 250–450 dòng | Phát lại #813, #827, #852. Tách lọt, chặn nhầm, chưa rõ. Khoanh vùng hành động và ký tự hỏng trên mẫu công khai. Giữ 12/12 đúng và chặn 32/32 sai #704. Không dùng đáp án kín để chỉnh luật. |
+| 05 · Refs #353 | docs/verify-story-to-pdf · dự kiến 120 dòng | Chỉ sau 04. Kiểm triển khai, SHA, cấu hình, quota và trace. Một lô 4+2 v1 mới, cùng model và prompt. Đối chiếu v1.1 riêng trên cùng văn bản. |
+
+## Cách kiểm
+
+1. SQLite tạm, tắt dotenv, dùng provider giả. Chạy từng nhóm mới trước và sau sửa bằng pytest. Kỳ vọng đỏ đúng lỗi rồi xanh. Với PR tích hợp kiểm lại trên dev trước ghép, sau ghép và cả trường hợp đã được dev sửa. Không thay đổi golden.
+2. Chạy hồi quy backend, typecheck, lint, test, build frontend, mobile 320/390 px và diff. Xác minh PR, CI và SHA trước merge khi có quyền. Chốt nền mới sau squash cho PR phụ thuộc.
+3. So khớp bước, input, prompt và schema trước khi dùng lại phản hồi cũ. Đếm riêng bản bị loại. Dừng tại bước khác đầu tiên, không coi phát lại là sinh mới.
+4. Trước chạy thật cần quyền và ít nhất 96 lượt miễn phí, Gemini Developer Flash-Lite, billing tắt. Giữ 180 giây mỗi yêu cầu, tối đa 16 lượt mỗi ca gồm retry, dự kiến 150–300 nghìn token. Không chạy bù, không góp ý tay. Dừng khi sai SHA, mất trace, vượt trần hoặc có nguy cơ gọi trùng.
+5. Đạt khi 6/6 liền mạch, 58/58 mốc, 13/13 điểm cắt trên đúng bản áp dụng, 6 PDF khớp phiên bản và khối Writer, 120–180 giây từng phim, không lặp thoại và đối soát 100% lượt gửi. Báo riêng kỹ thuật, chất lượng, thời lượng, token, độ trễ và lỗi dịch vụ. Giữ issue mở khi thiếu bằng chứng.
+
+Khi nguồn đổi, chặn nhầm hoặc lỗi checkpoint, dừng mở rộng. Giữ nháp cũ đọc được. Nếu đã phát hành, hoàn tác phần gây lỗi bằng PR riêng, kiểm nguồn, nháp, số lượt, trace và PDF trên bản khôi phục trước khi tiếp tục. Không ghi dữ liệu QA riêng vào Git.
