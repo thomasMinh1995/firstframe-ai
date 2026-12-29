@@ -16,7 +16,7 @@ export type Scene = {
 export type SceneOutline = {
   provenance?: Record<string, import('./provenance').TextProvenance>;
   id: string; version: number; scenes: Scene[];
-  source: { id: string; project_revision: number; version_id: string; draft: StoryDraft;
+  source: { import_version_id?: string; id: string; project_revision: number; version_id: string; draft: StoryDraft;
     context: AuthorContext; response_language: "auto" | "vi" | "en";
     draft_provenance?: Record<string, import('./provenance').TextProvenance> };
 };
