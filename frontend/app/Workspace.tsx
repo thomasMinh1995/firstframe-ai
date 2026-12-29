@@ -1,4 +1,5 @@
 "use client";
+import {ImportDialog} from "./screenplayImport/ImportDialog";
 import {WritingNotice} from "./WritingNotice";
 import { libraryCopy } from "./libraryCopy";
 import { operationCopy } from "./operationCopy";
@@ -72,6 +73,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const feedbackText = useLabels(feedbackCopy);
   const planText = useLabels(planCopy);
   const briefText = useLabels(briefCopy);
+  const [importing,setImporting] = useState(false);
   const [writingHelp, setWritingHelp] = useState(false);
   const tr = useLabels(navigationCopy);
   const router = useRouter();
@@ -930,6 +932,9 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             } catch (caught) { tour.failed(ticket); throw caught; }
           });
         }}>{tr("Dự án mới")}</button>}
+        {!library && process.env.NEXT_PUBLIC_SCREENPLAY_IMPORT==="true" &&
+          <button type="button" className="secondary" disabled={!!busy} aria-haspopup="dialog"
+            onClick={()=>{tour.pause();setImporting(true);}}>{en?"Import screenplay":"Nhập kịch bản"}</button>}
         <p className="storage-note" id="project-storage">{googleAuthEnabled()
           ? tr("Dự án lưu theo tài khoản Google.")
           : tr("Dự án lưu trên máy đang chạy FirstFrame.")}</p>
@@ -952,6 +957,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   return (
     <main className={`page-shell story-workspace${library ? " library-workspace" : ""}`} data-desktop-stage="workspace-idea"
       onCompositionStartCapture={() => autosave.setComposing(true)} onCompositionEndCapture={() => autosave.setComposing(false)}><div className="workspace">
+      {importing && <ImportDialog onClose={()=>setImporting(false)} />}
       <header className="intro">
         <p className="eyebrow">{tr("Câu chuyện của bạn. Kịch bản đầu tiên của bạn.")}</p>
         <h1 id="workspace-title" tabIndex={-1}>

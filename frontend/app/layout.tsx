@@ -4,6 +4,7 @@ import AuthGate from "./AuthGate";
 import { UiLanguageProvider } from "./UiLanguage";
 import { interfaceCopy, readUiLanguage, uiCookie } from "./language";
 import "./globals.css";
+import "./screenplayImport/import.css";
 import "./typography.css";
 import "./interfaceLanguage.css";
 
