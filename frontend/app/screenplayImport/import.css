@@ -76,3 +76,13 @@
   .ff-import [data-import-review] .import-fields { margin-block: 10px; }
   .ff-import [data-import-review] > .import-bar { margin-top: 8px; padding-bottom: 8px; }
 }
+
+.ff-import pre {
+  font: 1rem/1.65 ui-monospace, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+  padding: 14px;
+  border-inline-start: 3px solid var(--accent);
+  background: var(--soft);
+}

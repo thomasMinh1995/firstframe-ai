@@ -108,6 +108,40 @@ async function check(browser,width) {
   assert.equal(new URL(page.url()).searchParams.get("project"),saved.id);
   assert.equal(await page.locator("#project-picker").inputValue(),saved.id);
   assert.equal(posts.length,1);
+  const speech=page.locator(".script-dialogue .script-copy-input");
+  const written=page.waitForResponse(r=>r.request().method()==="PUT" && r.url().endsWith(saved.id));
+  await speech.fill("Con về rồi!");
+  assert.equal((await written).status(),200);
+  await page.locator("#save-status").filter({hasText:/^Đã lưu$/}).waitFor();
+  await page.reload();
+  await page.locator(".project-switcher > summary").click();
+  await button("Xem bản gốc").click();
+  const original=page.getByRole("dialog",{name:"Bản gốc"});
+  assert.equal(await original.locator("pre").textContent(),"Mưa rơi.\nMây tan.\n\nHuy: Mẹ ơi!");
+  await page.keyboard.press("Escape");
+  await page.locator(".project-switcher > summary").click();
+  if(await page.locator(".workspace-mobile-toggle").isVisible()) await page.locator(".workspace-mobile-toggle").click();
+  await page.locator('.workspace-stage-nav button[aria-controls="workspace-script"]').click();
+  assert.equal(await speech.inputValue(),"Con về rồi!");
+  await button("Đọc & xuất PDF").click();
+  const select=page.locator(".screenplay-version-picker select");
+  assert.match(await select.locator("option").last().textContent(),/Bản đã nhập/);
+  for(const id of ["current",saved.import_version_id]){
+    await select.selectOption(id);
+    const download=page.waitForEvent("download");
+    await page.locator("#workspace-export-choice").click();
+    const pdf=await download;
+    const path=qa+"/import-"+width+"-"+(id==="current"?"edited":"initial")+".pdf";
+    await pdf.saveAs(path);
+    assert.equal(require("node:fs").readFileSync(path).subarray(0,4).toString(),"%PDF");
+  }
+  await button("Mở bản đã nhập").click();
+  await page.locator(".library-document-heading").filter({hasText:"Bản đã nhập"}).waitFor();
+  assert.match(await page.locator(".library-scenes").innerText(),/Mẹ ơi!/);
+  await button("Khôi phục kịch bản này").click();
+  await page.locator(".library-restore-notice").waitFor();
+  assert.match(await page.locator(".library-scenes").innerText(),/Mẹ ơi!/);
+  assert.equal(posts.filter(u=>!/screenplay-(selections|versions)/.test(u)).length,1);
   assert.deepEqual(errors,[]);
   await page.close();
 }

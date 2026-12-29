@@ -108,7 +108,7 @@ export function SavedLibrary({project, busy, outline, storyPlan, initialScreenpl
           {versions.map(version => <button type="button" key={version.id} aria-pressed={selected.id===version.id}
             onClick={() => chooseVersion(version.id)}>
             <strong>{libraryText("Phiên bản")} {version.screenplay.version}</strong>
-            <small>{libraryText(screenplayVersionKind(version.id))}</small>
+            <small>{libraryText(screenplayVersionKind(version))}</small>
             {version.id !== "current" && <small><time dateTime={version.created_at}>{formatScreenplayVersionTime(version.created_at,language)}</time></small>}
             <small>{version.screenplay.scenes.length} {libraryText("cảnh")}</small>
           </button>)}

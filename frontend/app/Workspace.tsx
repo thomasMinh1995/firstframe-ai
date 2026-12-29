@@ -1,4 +1,5 @@
 "use client";
+import {ImportSource} from "./screenplayImport/ImportSource";
 import {pendingImport} from "./screenplayImport/ImportSave";
 import {ImportDialog} from "./screenplayImport/ImportDialog";
 import {WritingNotice} from "./WritingNotice";
@@ -75,6 +76,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const planText = useLabels(planCopy);
   const briefText = useLabels(briefCopy);
   const [importing,setImporting] = useState(false);
+  const [sourceId,setSourceId] = useState<string|null>(null);
   const [recoverImport,setRecoverImport] = useState(false);
   useEffect(()=>{setRecoverImport(!!pendingImport());},[importing]);
   const [writingHelp, setWritingHelp] = useState(false);
@@ -938,6 +940,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         {!library && (recoverImport || process.env.NEXT_PUBLIC_SCREENPLAY_IMPORT==="true") &&
           <button type="button" className="secondary" disabled={!!busy} aria-haspopup="dialog"
             onClick={()=>{tour.pause();setImporting(true);}}>{en?"Import screenplay":"Nhập kịch bản"}</button>}
+        {project?.import_version_id && <button type="button" className="secondary" disabled={!!busy}
+          aria-haspopup="dialog" onClick={()=>{tour.pause();setSourceId(project.id);}}>{libraryText("Xem bản gốc")}</button>}
         <p className="storage-note" id="project-storage">{googleAuthEnabled()
           ? tr("Dự án lưu theo tài khoản Google.")
           : tr("Dự án lưu trên máy đang chạy FirstFrame.")}</p>
@@ -960,6 +964,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   return (
     <main className={`page-shell story-workspace${library ? " library-workspace" : ""}`} data-desktop-stage="workspace-idea"
       onCompositionStartCapture={() => autosave.setComposing(true)} onCompositionEndCapture={() => autosave.setComposing(false)}><div className="workspace">
+      {project?.import_version_id && project.id===sourceId && <ImportSource key={project.id}
+        projectId={project.id} versionId={project.import_version_id} close={()=>setSourceId(null)}/>}
       {importing && <ImportDialog onClose={()=>setImporting(false)} persist={()=>persist(true)} open={next=>{
         openProject(next);
         setImporting(false);
