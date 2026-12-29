@@ -22,7 +22,7 @@ from app.application.scene_development import (
 )
 from app.application.scene_dialogue import (
     DIVIDED_LIFT, FAMILY, LIFT_COUNT, WORK, evidence_slot, agreement_before_moving, agreement_words,
-    applies, in_sequence, observation_slot, pending_result, quiet_scene,
+    applies, in_sequence, observation_slot, pending_result, proposed_lift, quiet_scene,
     recording_windows, requires_agreement, spoken_offer, wrong_voice,
 )
 from app.application.screenplay_composition import (
@@ -570,6 +570,14 @@ def check_coordination(texts, position, scene, rules=()):
     at, = cutoff
     if markers and (reported or max(markers) >= at):
         raise SceneSourceConflict("Giữ một nhịp thỏa thuận trước hành động, không lặp lại phần đã nói.")
+    # An unspecified exchange can still be written later. A request answered
+    # only by a nod already describes the exchange and omits its second voice.
+    if not reported and not markers and at >= 2 and proposed_lift(actions[at - 2]):
+        response = normalized(actions[at - 1])
+        speaker = _leading_actor(response, cast)
+        gesture = r"(?:im lặng (?:rồi )?)?(?:khẽ )?gật đầu(?: đồng ý(?: với [\w ]+)?)?[.!]?"
+        if speaker and re.fullmatch(gesture, response[len(normalized(speaker)):].strip()):
+            raise SceneSourceConflict("Cần lời xác nhận của người thứ hai trước khi cùng nhấc, ngoài cử chỉ gật đầu.")
     if not reported and not any(re.search(
             r"\b(?:nói với|đáp lại lời) .+? rằng (?:mẹ|ba|bố|cha|con) (?:nhấc|nâng|bưng|giữ|đỡ)\b",
             normalized(line)) for line in actions):
