@@ -394,8 +394,44 @@ def _extends_final_cut(review: CardReview, context: dict) -> bool:
     return False
 
 
+_INTERNAL_ID = re.compile(r"\b(?:section-\d+(?:-part-\d+)?|(?:constraint|answer|card)-\d+|draft-(?:logline|title))\b", re.I)
+
+
+def _unsupported_cut_claim(review, check, context):
+    # Compare only with the actual final passage. An edited excerpt may omit the ending.
+    passages = context.get("passages")
+    if not passages or context.get("focus_card_ids"):
+        return False
+    final = passages[-1]
+    if final.get("section", "Ending") != "Ending":
+        return False
+    choice = normalized(next(d["text"] for d in context["decisions"] if d["id"] == review.decision_id))
+    ending = normalized(final.get("text", ""))
+    claim = normalized(review.observation)
+    if review.card_id in final["card_ids"]:
+        # The locked line itself can be the cut. Do not require a production note.
+        lines = FINAL_QUOTE.findall(choice)
+        return (len(lines) == 1 and ending.rstrip(' .').endswith(('“' + lines[0] + '”', '"' + lines[0] + '"'))
+                and re.search(r"\b(?:thiếu|chưa)(?: (?:có|vế|điểm))? cắt (?:ngay )?sau câu\b", claim))
+    # A gesture preceding a verbatim ending is not by itself an overrun.
+    return (choice.startswith(("dừng khi ", "cắt khi ")) and ending == choice
+            and any(review.card_id in p["card_ids"] for p in passages[:-1])
+            and "trước kết thúc" in normalized(check.draft_reason)
+            and re.search(r"\b(?:kết thúc|điểm dừng)\b", claim))
+
+
 def validate_feedback_for_publication(review: CardReview, checks: list[GroundedDecisionCheck], context: dict) -> None:
     cited = {review.card_id, review.related_card_id} - {None}
+    for field in (review.observation, review.suggestion):
+        if not _INTERNAL_ID.search(field):
+            continue
+        # Only preserve an ID when it is literal quoted text from a cited card.
+        for match in INLINE_QUOTE.finditer(field):
+            quote = next(group for group in match.groups() if group is not None)
+            if _quote_matches_cards(quote, cited, context):
+                field = field.replace(match[0], " ")
+        if _INTERNAL_ID.search(field):
+            raise ReviewEvidenceError("invalid_card", "Internal references must stay out of published feedback.")
     # A comparison can quote the exact selected constraint after citing draft evidence.
     # The constraint alone never establishes what happened on screen.
     constraint = next((d["text"] for d in context["decisions"]
@@ -421,6 +457,8 @@ def validate_feedback_for_publication(review: CardReview, checks: list[GroundedD
         return
 
     selected = next(check for check in checks if check.decision_id == review.decision_id)
+    if _unsupported_cut_claim(review, selected, context):
+        raise ReviewEvidenceError("invalid_decision", "The cited passage does not establish a cut violation.")
     if _needs_voiced_evidence(review, selected, context) and not _quote_matches_cards(
             selected.draft_quote, set(selected.card_ids), context, review.card_id, voiced=True):
         raise ReviewEvidenceError("invalid_quote", "An address mismatch requires speech on the cited target card.")
