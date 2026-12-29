@@ -1,5 +1,6 @@
 "use client";
 import { outlineCopy } from "./outlineCopy";
+import {libraryCopy} from "./libraryCopy";
 import { readingCopy } from "./readingCopy";
 import { useLabels } from "./UiLanguage";
 import {useEffect,useId,useState} from 'react';
@@ -24,6 +25,7 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
   onOpenSavedVersion:(href:string)=>void;
   saved:Project;dirty:boolean;onSelect:(input:ScreenplaySelectionInput,read:Screenplay,previewRevision?:number)=>Promise<void>;onDownload?:(selectionId:string,includeImages?:boolean)=>Promise<void>;onInspect:()=>Promise<boolean>;onEdit:(sceneId:string)=>void;
 }) {
+  const libraryText=useLabels(libraryCopy);
   const readingText = useLabels(readingCopy);
   const id=useId(),[version,setVersion]=useState('current'),[exportId,setExportId]=useState(''),[sent,setSent]=useState<string|null>(null);
   const [showImages,setShowImages]=useState(false),[inspection,setInspection]=useState(0);
@@ -56,6 +58,8 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
     <div className="screenplay-version-picker">
       <ScreenplayVersionSelect versions={versions} selectedId={selected.id} onChange={setVersion} infoId={`${id}-read-info`} />
       <ScreenplayVersionInfo id={`${id}-read-info`} version={selected} pdf />
+      {selected.id===saved.import_version_id && <button type="button" className="secondary"
+        onClick={()=>onOpenSavedVersion(libraryHref)}>{libraryText("Mở bản đã nhập")}</button>}
     </div>
     <label><input type="checkbox" checked={showImages} onChange={e=>{setShowImages(e.target.checked);setPreview(null);}}/> {readingText("Đọc kèm ảnh đã giữ")}</label>
     {showImages&&(previewResult===null

@@ -1,4 +1,13 @@
 export const libraryCopy = {
+  "Bản gốc": "Original text",
+  "Xem bản gốc": "View original",
+  "Đóng bản gốc": "Close original",
+  "Nguyên văn trước khi duyệt cấu trúc. Mọi chỉnh sửa sau khi nhập nằm trong các phiên bản kịch bản.": "Text before structural review. Edits after import are kept in screenplay versions.",
+  "Chưa đọc được bản gốc.": "Could not load the original.",
+  "Đang tải bản gốc…": "Loading original…",
+  "Đọc lại": "Retry",
+  "Bản đã nhập": "Imported version",
+  "Mở bản đã nhập": "Open imported version",
   "Quản lý bản đã lưu": "Manage saved versions",
   "Bản đã lưu": "Library",
   "Loại nội dung đã lưu": "Saved content type",

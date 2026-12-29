@@ -14,7 +14,10 @@ export function screenplayVersions(project: Project): ScreenplayVersion[] {
   ];
 }
 
-export const screenplayVersionKind = (id: string) => id === "current" ? "Bản hiện tại" : "Bản lịch sử";
+const imported = (version:ScreenplayVersion) =>
+  version.id === version.screenplay.source_outline.source.import_version_id;
+export const screenplayVersionKind = (version:ScreenplayVersion) => version.id === "current" ? "Bản hiện tại"
+  : imported(version) ? "Bản đã nhập" : "Bản lịch sử";
 export const formatScreenplayVersionTime = formatUiTime;
 
 export function ScreenplayVersionSelect({ versions, selectedId, onChange, infoId }: {
@@ -26,7 +29,7 @@ export function ScreenplayVersionSelect({ versions, selectedId, onChange, infoId
     <label htmlFor={id}>{libraryText("Bản để đọc và đối chiếu")}</label>
     <select id={id} value={selectedId} aria-describedby={infoId} onChange={event => onChange(event.target.value)}>
       {versions.map(version => <option key={version.id} value={version.id}>
-        {libraryText("{0} · Bản {1}", version.id === "current" ? libraryText("Hiện tại") : libraryText("Lịch sử"), version.screenplay.version)}
+        {libraryText("{0} · Bản {1}", version.id === "current" ? libraryText("Hiện tại") : imported(version) ? libraryText("Bản đã nhập") : libraryText("Lịch sử"), version.screenplay.version)}
       </option>)}
     </select>
   </>;
@@ -40,7 +43,7 @@ export function ScreenplayVersionInfo({ id, version, label, pdf = false }: {
   const script = version.screenplay;
   const title = script.source_outline.source.draft.title.trim();
   return <div id={id} className="screenplay-version-info" role="status">
-    <p className="screenplay-version-summary"><strong>{label ?? libraryText("Đang đọc · {0}", libraryText(screenplayVersionKind(version.id)))}</strong>
+    <p className="screenplay-version-summary"><strong>{label ?? libraryText("Đang đọc · {0}", libraryText(screenplayVersionKind(version)))}</strong>
       {" "}<span>{libraryText("· Phiên bản")} {script.version}</span>
     </p>
     <p>{version.id === "current" && (libraryText("Dự án cập nhật ·") + " ")}<time dateTime={version.created_at}>{formatUiTime(version.created_at,language)}</time></p>
