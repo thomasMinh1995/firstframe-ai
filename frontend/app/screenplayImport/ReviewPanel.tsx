@@ -20,7 +20,7 @@ export function ReviewPanel({state:s,update,back}:Props) {
     heading:t("Cần tiêu đề cảnh, tối đa 500 ký tự.","Add a scene heading up to 500 characters."),
     scene:t("Tối đa 60 cảnh. Hãy gộp hoặc chia nhỏ bản nhập.","Up to 60 scenes. Merge scenes or shorten the import."),
     speaker:t("Cần tên nhân vật đi cùng lời thoại, tối đa 200 ký tự.","Pair dialogue with a name up to 200 characters."),
-    inline:t("Cần dấu hai chấm sau tên.","Use a colon after the name."),
+    inline:t("Tách thành một dòng với dấu hai chấm sau tên.","Use one line with a colon after the name."),
     empty:t("Mỗi cảnh cần ít nhất một đoạn hành động hoặc thoại.","Each scene needs action or dialogue."),
     length:t("Cần 1–10.000 ký tự mỗi đoạn và tối đa 200.000 ký tự cả phim.","Use 1–10,000 characters per block and up to 200,000 overall."),
     blocks:t("Tối đa 200 đoạn mỗi cảnh và 1.000 đoạn cả phim.","Up to 200 blocks per scene and 1,000 overall."),

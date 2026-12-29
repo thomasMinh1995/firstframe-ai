@@ -125,6 +125,7 @@ export function assemble(s: Review) {
     if (role==="heading") continue;
     segment.block=current.blocks.length;
     if (role==="speaker") {
+      if(size(value)>200) error(from,"speaker");
       pending={name:value,line:from};
       continue;
     }
@@ -132,7 +133,7 @@ export function assemble(s: Review) {
     let text=value;
     if (role==="inline_dialogue") {
       const colon=value.indexOf(":");
-      if (colon<1) error(from,"inline");
+      if (from!==to || colon<1 || !value.slice(0,colon).trim()) error(from,"inline");
       speaker=value.slice(0,colon).trim();
       text=value.slice(colon+1).trimStart();
     }
