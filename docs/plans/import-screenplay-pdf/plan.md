@@ -118,3 +118,7 @@ Từ backend cách ly, chạy `python -m scripts.pdf_import_corpus /private/tmp/
 ### P03 · Giải mã VNI theo vùng
 
 `feat/pdf-import-vni` → dev tại `afef82fd98a6dfd59501ec0d350dd405e1f829ea`, Refs #894. Dự toán 250–390 dòng. [Kiểm P03](pr-3-body.md). Dùng các cặp mã trong [bảng đối chiếu VietUnicode](https://vietunicode.sourceforge.net/charset/) để xây quy tắc riêng, không kèm phông. Giữ chuỗi gốc, đề xuất theo từng vùng, yêu cầu xem lại vùng có tín hiệu xung đột.
+
+### P04 · Dựng dòng và lề
+
+`feat/pdf-import-layout` → dev tại `c2eb7cb74af1db60a853c4aaa9c29a50393a738d`, Refs #894. Dự toán 240–360 dòng. [Kiểm P04](pr-4-body.md). Không lọc mất bìa, đầu trang hoặc số cảnh. Gắn vai gợi ý và giữ liên kết mọi vùng.

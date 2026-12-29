@@ -13,8 +13,8 @@ const origin="http://127.0.0.1:3034";
       if(url===origin+"/")return route.fulfill({contentType:"text/html",body:
         '<script type="importmap">{"imports":{"pdfjs-dist":"/pdf.mjs"}}</script><input type=file>'});
       if(url===origin+"/pdf.mjs")return route.fulfill({path:"node_modules/pdfjs-dist/build/pdf.mjs",contentType:"text/javascript"});
-      if(url===origin+"/reader.js" || url===origin+"/vni.js")return route.fulfill({contentType:"text/javascript",body:
-        ts.transpileModule(fs.readFileSync(url.endsWith("vni.js")?"app/screenplayImport/pdfVni.ts":"app/screenplayImport/pdfReader.ts","utf8"),
+      if(url===origin+"/reader.js" || url===origin+"/vni.js" || url===origin+"/layout.js")return route.fulfill({contentType:"text/javascript",body:
+        ts.transpileModule(fs.readFileSync(url.endsWith("layout.js")?"app/screenplayImport/pdfLayout.ts":url.endsWith("vni.js")?"app/screenplayImport/pdfVni.ts":"app/screenplayImport/pdfReader.ts","utf8"),
           {compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText});
       if(url===origin+"/pdf-worker" && route.request().method()==="GET")return route.continue();
       unexpected.push(url);
@@ -34,10 +34,13 @@ const origin="http://127.0.0.1:3034";
         controller.abort();
         const code=await readPdf(file,controller.signal).catch(e=>e.name);
         const {readRegions}=await import("/vni.js");
-        const decoded=readRegions(pages).map(r=>r.text).join("");
-        return {code,decoded,count:pages.length,text:pages.flatMap(p=>p.runs.map(r=>r.text)).join("")};
+        const {layoutPdf}=await import("/layout.js");
+        const lines=layoutPdf(pages,readRegions(pages)).flatMap(p=>p.lines.filter(l=>l.text).map(l=>l.text));
+        const decoded=lines.join("");
+        return {code,lines,decoded,count:pages.length,text:pages.flatMap(p=>p.runs.map(r=>r.text)).join("")};
       });
       const gold=JSON.parse(fs.readFileSync(path.join(root,f.replace(/\.pdf$/,".json")),"utf8"));
+      assert.deepEqual(result.lines,gold.lines.map(l=>l.text),f);
       assert.equal(result.decoded,gold.lines.map(l=>l.text).join(""),f);
       assert.equal(result.code,"AbortError");
       assert.equal(result.count,f.includes("split1")?2:1);
