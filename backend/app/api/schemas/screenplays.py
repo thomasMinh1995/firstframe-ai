@@ -33,11 +33,18 @@ class ScriptScene(BaseModel):
         return self
 
 
+class FeatureScriptScene(ScriptScene):
+    blocks: list[ScriptBlock] = Field(default_factory=list, max_length=500)
+
+
 class ScreenplayEdit(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: SceneId
     version: int = Field(ge=1)
     scenes: list[ScriptScene] = Field(min_length=1, max_length=60)
+
+    def feature_limits(self) -> bool:
+        return False
 
     @model_validator(mode="after")
     def check_size_and_ids(self):
@@ -45,9 +52,12 @@ class ScreenplayEdit(BaseModel):
         sources = [s.source_scene_id for s in self.scenes]
         if len(set(ids)) != len(ids) or len(set(sources)) != len(sources):
             raise ValueError("Screenplay scene/block IDs must be unique.")
-        if sum(len(s.blocks) for s in self.scenes) > 1000 or sum(
+        feature = self.feature_limits()
+        if not feature and (len(self.scenes) > 60 or any(len(s.blocks) > 200 for s in self.scenes)):
+            raise ValueError("Screenplay exceeds scene limits.")
+        if sum(len(s.blocks) for s in self.scenes) > (10000 if feature else 1000) or sum(
             len(s.heading) + sum(len(b.text) + len(b.speaker) for b in s.blocks) for s in self.scenes
-        ) > 200000:
+        ) > (600000 if feature else 200000):
             raise ValueError("Screenplay exceeds text/block limits.")
         return self
 

@@ -148,3 +148,9 @@ Chạy `PYTHON_DOTENV_DISABLED=1 python -m scripts.long_screenplay_budget` từ 
 **Quyết định cho P07–P12.** Giữ trần cấu trúc thử 300 cảnh, 500 khối mỗi cảnh, 10.000 khối tổng, 600.000 ký tự nguồn và bản viết, 40.000 dòng. Giữ giới hạn từng trường và 200.000 ký tự mỗi cảnh. Giữ riêng v1 và AI. Áp dụng đồng thời giới hạn byte UTF-8 thực tế theo API tối đa 8 MiB mặc định, lấy ngưỡng thấp hơn nếu cấu hình triển khai chặt hơn. Không cam kết nhận mọi tổ hợp cực đại. Bắt lỗi ký tự điều khiển bất thường, báo vượt dung lượng trước gửi và giữ bản duyệt. Không đổi trần toàn API. Dùng một JSON khi đủ nhỏ, giữ khoảng trang gọn và không gửi hình hoặc tọa độ.
 
 **Điều kiện mở ghi.** Kiểm lại với DTO thật và reverse proxy trước khi bật, gồm phiên bản cũ, sửa dài và chọn bản xuất. Đo tải khi có nhiều snapshot. Mô phỏng 21 bản cực đại gần 96 MB cho thấy không thể giả định toàn bộ lịch sử luôn nhẹ. Nếu không đạt ngân sách, tách đọc lịch sử theo yêu cầu trước phát hành. Không cắt lịch sử hoặc làm mất v1.
+
+### P07 · Đọc dự án dài ở backend
+
+`feat/screenplay-long-read` → dev tại `2d789b372c18815df50ae5dcf0d0a619f51591db`, Refs #894. Dự toán 180–340 dòng. [Kiểm P07](pr-7-body.md). Chỉ nới đọc khi snapshot dàn cảnh có nguồn PDF v2 do server ghi. Chưa mở nhận v2 hoặc mở ghi dài qua API.
+
+P07 tái hiện lỗi nền riêng khi dùng dòng toàn chữ a trong mẫu v1. Chuỗi SPACE tại backend có dấu gạch chéo ngược kép nên loại nhầm chữ và số. Bổ sung kiểm đối chiếu với trim của JavaScript ở P11 trước khi dùng chung validator. Đã tách nguyên nhân bằng mẫu dấu Việt và tái hiện đúng lỗi trần 60 thay vì thay đổi validator trong P07.
