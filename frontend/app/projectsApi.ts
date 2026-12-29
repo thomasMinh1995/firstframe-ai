@@ -334,6 +334,7 @@ export function isProject(value: unknown): value is Project {
   if (!isSummary(value) || !isRecord(value)) return false;
   const analysis = value.analysis;
   if (value.import_version_id !== undefined && !uuid(value.import_version_id)) return false;
+  const imported=value.import_version_id;
   const targets = value.writing_targets;
   return validChoice(value.response_language)
     && (targets === undefined || (isRecord(targets) && ["project", "outline", "screenplay"]
@@ -366,19 +367,19 @@ export function isProject(value: unknown): value is Project {
     && (value.current_screenplay_review_ids===undefined||(Array.isArray(value.current_screenplay_review_ids)&&value.current_screenplay_review_ids.every(uuid)))
     && (value.screenplay_proposals===undefined||(Array.isArray(value.screenplay_proposals)&&value.screenplay_proposals.length<=100&&value.screenplay_proposals.every(isScreenplayProposal)))
     && (value.applicable_screenplay_proposal_ids===undefined||(Array.isArray(value.applicable_screenplay_proposal_ids)&&value.applicable_screenplay_proposal_ids.every(uuid)))
-    && (value.screenplay == null || isScreenplay(value.screenplay))
-    && (value.screenplay_versions === undefined || (Array.isArray(value.screenplay_versions) && value.screenplay_versions.every(v=>isRecord(v)&&uuid(v.id)&&typeof v.created_at==="string"&&isScreenplay(v.screenplay))))
+    && (value.screenplay == null || isScreenplay(value.screenplay,imported))
+    && (value.screenplay_versions === undefined || (Array.isArray(value.screenplay_versions) && value.screenplay_versions.every(v=>isRecord(v)&&uuid(v.id)&&typeof v.created_at==="string"&&isScreenplay(v.screenplay,imported))))
     && (value.screenplay_source_is_current === undefined || typeof value.screenplay_source_is_current === "boolean")
     && (value.screenplay_selections===undefined||(Array.isArray(value.screenplay_selections)&&value.screenplay_selections.length<=100
-      &&value.screenplay_selections.every(isScreenplaySelection)&&new Set(value.screenplay_selections.map(s=>s.id)).size===value.screenplay_selections.length))
-    && (value.screenplay_handoff===undefined||((value.screenplay_handoff===null||isScreenplaySelection(value.screenplay_handoff))
+      &&value.screenplay_selections.every(s=>isScreenplaySelection(s,imported))&&new Set(value.screenplay_selections.map(s=>s.id)).size===value.screenplay_selections.length))
+    && (value.screenplay_handoff===undefined||((value.screenplay_handoff===null||isScreenplaySelection(value.screenplay_handoff,imported))
       &&JSON.stringify(value.screenplay_handoff)===JSON.stringify(Array.isArray(value.screenplay_selections)?value.screenplay_selections.at(-1)??null:null)))
-    && (value.scene_outline == null || isSceneOutline(value.scene_outline))
+    && (value.scene_outline == null || isSceneOutline(value.scene_outline,imported))
     && (value.scene_versions === undefined || (Array.isArray(value.scene_versions)
       && value.scene_versions.every(v => isRecord(v) && typeof v.id === "string"
-        && typeof v.created_at === "string" && isSceneOutline(v.outline))))
+        && typeof v.created_at === "string" && isSceneOutline(v.outline,imported))))
     && (value.scene_source_is_current === undefined || typeof value.scene_source_is_current === "boolean")
-    && (value.scene_handoff == null || isSceneHandoff(value.scene_handoff))
+    && (value.scene_handoff == null || isSceneHandoff(value.scene_handoff,value.scene_outline))
     && typeof value.feedback_is_current === "boolean" && Array.isArray(value.versions)
     && value.versions.every((version) => isClarificationVersion(version) && isRecord(version)
       && isDraft(version.draft) && (version.feedback === null || isFeedback(version.feedback))
@@ -395,11 +396,14 @@ function isScene(v: unknown): v is Scene {
       .every(k => typeof v[k] === "string") && isRecord(v.staging_choices)
     && Object.entries(v.staging_choices).every(([key, text]) => Object.hasOwn(stagingLabels, key) && typeof text === "string");
 }
-function isScenes(v: unknown): v is Scene[] {
-  return Array.isArray(v) && v.length <= 60 && v.every(isScene) && new Set(v.map(s => s.id)).size === v.length;
+function isScenes(v: unknown, limit=60): v is Scene[] {
+  return Array.isArray(v) && v.length <= limit && v.every(isScene) && new Set(v.map(s => s.id)).size === v.length;
 }
-function isSceneOutline(v: unknown): v is SceneOutline {
-  return isRecord(v) && uuid(v.id) && positive(v.version) && isScenes(v.scenes) && isRecord(v.source)
+function isSceneOutline(v: unknown, imported?:unknown): v is SceneOutline {
+  if (!isRecord(v) || !isRecord(v.source)) return false;
+  const version=v.source.import_schema_version;
+  if (version!==undefined && (version!==2 || !uuid(imported) || v.source.import_version_id!==imported)) return false;
+  return uuid(v.id) && positive(v.version) && isScenes(v.scenes,version===2?300:60)
     && isProvenanceMap(v.provenance) && isProvenanceMap(v.source.draft_provenance)
     && (v.source.import_version_id === undefined || uuid(v.source.import_version_id))
     && uuid(v.source.id) && Number.isInteger(v.source.project_revision) && Number(v.source.project_revision) >= 0
@@ -432,9 +436,12 @@ function isStagingIdea(v: unknown): v is StagingIdea {
     && (v.applied_text === null || typeof v.applied_text === "string")
     && (v.applied_revision === null || positive(v.applied_revision));
 }
-function isSceneHandoff(v: unknown): v is SceneHandoff {
+function isSceneHandoff(v: unknown, outline?:SceneOutline|null): v is SceneHandoff {
+  const feature=outline?.source.import_schema_version===2;
   return isRecord(v) && uuid(v.outline_id) && uuid(v.source_id) && positive(v.version)
-    && Number.isInteger(v.project_revision) && Number(v.project_revision) >= 0 && isScenes(v.scenes);
+    && Number.isInteger(v.project_revision) && Number(v.project_revision) >= 0 && isScenes(v.scenes,feature?300:60)
+    && (!feature || (v.outline_id===outline.id && v.source_id===outline.source.id
+      && v.scenes.length===outline.scenes.length && v.scenes.every((scene,i)=>scene.id===outline.scenes[i].id)));
 }
 function isSketchAttempt(v: unknown): v is SketchAttempt & Record<string, unknown> {
   return isRecord(v) && uuid(v.id) && typeof v.created_at === "string"
@@ -472,22 +479,24 @@ function isClarificationVersion(value: unknown): value is ClarificationVersion &
     && strings(value.answers);
 }
 
-function isScriptScene(v:unknown):v is ScriptScene {
+function isScriptScene(v:unknown,limit=200):v is ScriptScene {
   if(!isRecord(v)||!uuid(v.id)||!uuid(v.source_scene_id)||typeof v.heading!=="string"||Array.from(v.heading).length>500
-    ||!Array.isArray(v.blocks)||v.blocks.length>200)return false;
+    ||!Array.isArray(v.blocks)||v.blocks.length>limit)return false;
   return v.blocks.every(b=>isRecord(b)&&uuid(b.id)&&['action','dialogue'].includes(String(b.kind))
     &&typeof b.text==='string'&&Array.from(b.text).length<=10000&&typeof b.speaker==='string'&&Array.from(b.speaker).length<=200)
     &&new Set([v.id,...v.blocks.map(b=>b.id)]).size===v.blocks.length+1
     &&Array.from(v.heading).length+v.blocks.reduce((n,b)=>n+Array.from(b.text).length+Array.from(b.speaker).length,0)<=200000;
 }
-function isScreenplay(v: unknown): v is Screenplay {
+function isScreenplay(v: unknown,imported?:unknown): v is Screenplay {
   if(!isRecord(v)||!validTarget(v.writing_language)||!isProvenanceMap(v.provenance)||!uuid(v.id)||!positive(v.version)||!Number.isInteger(v.source_revision)||Number(v.source_revision)<0
-    ||!isSceneOutline(v.source_outline)||!Array.isArray(v.scenes)||!v.scenes.length||v.scenes.length>60||!v.scenes.every(isScriptScene))return false;
+    ||!isSceneOutline(v.source_outline,imported)||!Array.isArray(v.scenes)||!v.scenes.length)return false;
+  const feature=v.source_outline.source.import_schema_version===2;
+  if(v.scenes.length>(feature?300:60)||!v.scenes.every((s):s is ScriptScene=>isScriptScene(s,feature?500:200)))return false;
   const scenes=v.scenes,outline=v.source_outline;
   const ids=scenes.flatMap(s=>[s.id,...s.blocks.map(b=>b.id)]);
   return scenes.length===outline.scenes.length&&scenes.every((s,i)=>s.source_scene_id===outline.scenes[i].id)
-    &&new Set(ids).size===ids.length&&scenes.reduce((n,s)=>n+s.blocks.length,0)<=1000
-    &&scenes.reduce((n,s)=>n+Array.from(s.heading).length+s.blocks.reduce((n,b)=>n+Array.from(b.text).length+Array.from(b.speaker).length,0),0)<=200000;
+    &&new Set(ids).size===ids.length&&scenes.reduce((n,s)=>n+s.blocks.length,0)<=(feature?10000:1000)
+    &&scenes.reduce((n,s)=>n+Array.from(s.heading).length+s.blocks.reduce((n,b)=>n+Array.from(b.text).length+Array.from(b.speaker).length,0),0)<=(feature?600000:200000);
 }
 function isScreenplayProposal(v:unknown):v is ScreenplayProposal {
   if(!isRecord(v)||!validTarget(v.target_language)||!uuid(v.id)||typeof v.created_at!=='string'||!Number.isInteger(v.source_revision)||Number(v.source_revision)<0
@@ -520,9 +529,9 @@ function isSketchIdMap(value: unknown): value is Record<string,string> {
   return isRecord(value) && !Array.isArray(value) && Object.entries(value).every(([scene, id]) => uuid(scene) && uuid(id));
 }
 
-function isScreenplaySelection(v:unknown):v is ScreenplaySelection {
+function isScreenplaySelection(v:unknown,imported?:unknown):v is ScreenplaySelection {
   if (!isRecord(v)||!validTarget(v.document_language)||!uuid(v.id)||typeof v.created_at!=='string'||!Number.isInteger(v.source_revision)||Number(v.source_revision)<0
-    ||(v.source_version_id!=='current'&&!uuid(v.source_version_id))||!isScreenplay(v.screenplay)||unfinishedScriptScenes(v.screenplay).length) return false;
+    ||(v.source_version_id!=='current'&&!uuid(v.source_version_id))||!isScreenplay(v.screenplay,imported)||unfinishedScriptScenes(v.screenplay).length) return false;
   const {screenplay, screenplay_sketch_ids: ids}=v;
   return ids===undefined || (isSketchIdMap(ids) && Object.keys(ids).every(id=>screenplay.scenes.some(scene=>scene.id===id)));
 }

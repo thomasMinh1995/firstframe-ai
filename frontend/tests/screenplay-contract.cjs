@@ -10,6 +10,35 @@ const script={id:uuid(),version:1,source_revision:1,source_outline:outline,scene
  assert.deepEqual(await decode(base),base);
  const p={...base,screenplay:script,screenplay_versions:[],screenplay_source_is_current:true};
  assert.deepEqual(await decode(p),p);
+ const imported=uuid();
+ const filmOutline={...outline,source:{...outline.source,import_schema_version:2,import_version_id:imported},
+   scenes:Array.from({length:94},(_,i)=>({...scene,id:uuid(),title:"Room "+i}))};
+ const feature={...script,source_outline:filmOutline,scenes:filmOutline.scenes.map((s,i)=>({
+   ...script.scenes[0],id:uuid(),source_scene_id:s.id,
+   blocks:Array.from({length:i===93?500:12},()=>({...block,id:uuid()}))
+ }))};
+ const film={...p,import_version_id:imported,scene_outline:filmOutline,screenplay:feature,
+  scene_handoff:{outline_id:filmOutline.id,source_id:filmOutline.source.id,version:1,project_revision:2,scenes:filmOutline.scenes},
+  screenplay_versions:[{id:imported,created_at:"now",screenplay:feature}]};
+ const loaded=await decode(film);
+ assert.equal(loaded.screenplay.scenes.at(-1).blocks.length,500);
+ assert.deepEqual(loaded.screenplay_versions[0].screenplay,feature);
+ assert.equal("source_outline" in editableProject(loaded).screenplay,false);
+ for (const mutate of [
+   f=>delete f.import_version_id,
+   f=>f.import_version_id=uuid(),
+   f=>f.scene_outline.source.import_schema_version=3,
+   f=>delete f.screenplay.source_outline.source.import_schema_version,
+   f=>f.screenplay.scenes.at(-1).blocks.push({...block,id:uuid()}),
+   f=>f.screenplay_versions[0].screenplay.source_outline.source.import_version_id=uuid(),
+   f=>f.screenplay.scenes.at(-1).source_scene_id=uuid(),
+   f=>f.scene_handoff.outline_id=uuid(),
+   f=>f.screenplay.scenes.forEach(s=>s.blocks[0].text="x".repeat(7000)),
+ ]){
+   const bad=JSON.parse(JSON.stringify(film));
+   mutate(bad);
+   await assert.rejects(()=>decode(bad),/không hợp lệ/);
+ }
  const unicode=structuredClone(p);unicode.screenplay.scenes[0].blocks[0].text="🙂".repeat(10000);assert.deepEqual(await decode(unicode),unicode);
  assert.deepEqual(Object.keys(editableProject(p).screenplay).sort(),['id','scenes','version']);
  assert.equal(editableProject(p).screenplay.scenes[0].blocks[0].text,block.text);

@@ -154,3 +154,7 @@ Chạy `PYTHON_DOTENV_DISABLED=1 python -m scripts.long_screenplay_budget` từ 
 `feat/screenplay-long-read` → dev tại `2d789b372c18815df50ae5dcf0d0a619f51591db`, Refs #894. Dự toán 180–340 dòng. [Kiểm P07](pr-7-body.md). Chỉ nới đọc khi snapshot dàn cảnh có nguồn PDF v2 do server ghi. Chưa mở nhận v2 hoặc mở ghi dài qua API.
 
 P07 tái hiện lỗi nền riêng khi dùng dòng toàn chữ a trong mẫu v1. Chuỗi SPACE tại backend có dấu gạch chéo ngược kép nên loại nhầm chữ và số. Bổ sung kiểm đối chiếu với trim của JavaScript ở P11 trước khi dùng chung validator. Đã tách nguyên nhân bằng mẫu dấu Việt và tái hiện đúng lỗi trần 60 thay vì thay đổi validator trong P07.
+
+### P08 · Workspace đọc phim dài
+
+`feat/screenplay-long-client` → dev tại `810c485589e834b2208282cc54dc2ec97f012c84`, Refs #894. Dự toán 160–310 dòng. [Kiểm P08](pr-8-body.md). Xác thực marker và tham chiếu nguồn ở từng bản, kiểm giới hạn editor và giữ công cụ AI trong phạm vi cũ.
