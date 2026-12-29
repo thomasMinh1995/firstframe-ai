@@ -147,7 +147,7 @@ export function parseText(raw: string, format: "text" | "fountain" = "text"): Pa
       issues.push({line,code:special ? "unsupported" : "check_role"});
     }
     if (last?.role === role && !last.strip_marker && (dialogue || (!suspect && !uppercase(value) &&
-        issues[issues.length-1]?.line !== i))) {
+        (issues[issues.length-1]?.line !== i || issues[issues.length-1]?.code === "missing_heading")))) {
       last.to = line;
     } else {
       segments.push({...at,role,scene,block:block++});
