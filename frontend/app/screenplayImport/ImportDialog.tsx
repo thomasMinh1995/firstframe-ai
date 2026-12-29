@@ -1,6 +1,7 @@
 "use client";
 import {useEffect, useRef, useState} from "react";
 import {useUiLanguage} from "../UiLanguage";
+import {ReviewPanel} from "./ReviewPanel";
 import {decodeFile, fileLimit} from "./text";
 import {startReview, type Review} from "./review";
 
@@ -103,9 +104,9 @@ export function ImportDialog({onClose}:{onClose:()=>void}) {
       <p className="import-note">{t("Bản xem trước chỉ ở trong thẻ này. FirstFrame chỉ nhận nội dung khi bạn xác nhận. Phân tích không dùng AI.",
         "The preview stays in this tab. FirstFrame only receives the text when you confirm. No AI is used.")}</p>
       <button type="button" disabled={!raw.trim() || loading} onClick={analyze}>{t("Phân tích cấu trúc","Analyze structure")}</button>
-    </> : <div data-import-review="">
-      <p role="status">{t("Đã đọc","Read")} {review.lines.length} {t("dòng","lines")}</p>
-      <button type="button" onClick={()=>setReview(null)}>{t("Quay lại nguồn","Back to source")}</button>
-    </div>}
+    </> : <ReviewPanel state={review} update={setReview} back={()=>{
+      if(!review.history.length || window.confirm(t("Phân tích lại sẽ bỏ các chỉnh sửa cấu trúc. Tiếp tục?",
+        "Reanalyzing discards structural edits. Continue?"))) setReview(null);
+    }}/>}
   </dialog>;
 }
