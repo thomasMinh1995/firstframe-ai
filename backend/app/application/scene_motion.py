@@ -17,12 +17,18 @@ def _decision(status, reason, rule, beat, message=""):
                             f"Cảnh {source.scene}. {message}" if message else "", "order", reason)
 
 
-def _carries(beat, who, item):
+def _carries(beat, who, item, previous=None):
     if beat.item == item:
         return True
     vessel, _, contents = item.partition(" ")
     if beat.item != "phần" or not contents or beat.actors != (who,):
         return False
+    # A portion can refer to the vessel just lifted by the same actor.
+    # Never bridge a sentence, a block, or an intervening action.
+    if (previous and previous.source == beat.source and beat.link == "then"
+            and previous.actors == beat.actors and previous.item == item
+            and previous.change == "lifted" and previous.mode == "performed"):
+        return True
     divided = rf"\b{re.escape(who)} chia {re.escape(contents)} (?:vào|ra) (?:hai|2) {re.escape(vessel)}\b"
     lead = beat.source.text[:beat.offset - beat.source.start]
     return bool(re.search(divided, unquoted(normalized(lead))))
@@ -64,7 +70,8 @@ def _approach(scene, sources, stop, release, events, *, blocks=(), approved=None
     if any(b.verb in {"đẩy", "kéo"} and b.item == item for b in events):
         if _requested_delivery(scene, sources, who, item, target, number, recipient):
             verbs.update(("đẩy", "kéo"))
-    approaches = [b for b in events if b.verb in verbs and _carries(b, who, item)
+    approaches = [b for i, b in enumerate(events) if b.verb in verbs
+                  and _carries(b, who, item, events[i - 1] if i else None)
                   and b.mode in {"performed", "ongoing"} and b.destination.startswith(("về phía ", "tới ", "đến "))
                   and (not b.actors or b.actors == (who,))]
     if not approaches:
