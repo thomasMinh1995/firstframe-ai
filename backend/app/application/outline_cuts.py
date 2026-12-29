@@ -706,6 +706,9 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
                 pull_error = actor and zipper_pull_problem(actions, actor, texts)
                 instruction = ("Giữ đúng người kéo con trượt của khóa hai lần trước khi dừng tay. Đếm số lần, giữ đúng vật."
                                if pull_error else "Giữ đúng người và số lần thao tác trước mốc.")
+                # A pause on approach cannot mark the end of a joint release.
+                if COLLECTIVE_RELEASE.search(stop) and not any(performed_hand_stop(cue, a) for a in actions):
+                    return f"Cảnh {index}. Viết rõ cả hai buông tay ở mốc ‘{stop}’."
                 if overrun := after_hand_stop(actions, cue):
                     line, tail = overrun
                     return (f"Cảnh {index}, câu {line}. Kết cảnh ngay khi {stop}. "

@@ -496,8 +496,14 @@ def _agreement_turns(reported, moves, at, cast, addresses, *, one):
     if not replies and not signals:
         return reported
     error = "Xác nhận cách phối hợp, để đúng người đếm một lần rồi hai người mới cùng nhấc."
-    counts = [(i, m[1]) for i, move in enumerate(moves)
-              if (m := re.fullmatch(r"(.+?) đếm (?:đến ba|một, hai, ba)[.!]", move, re.I))]
+    counts = []
+    for i, move in enumerate(moves):
+        count = re.fullmatch(r"(.+?) đếm (?:đến ba|một, hai, ba|một hai ba)[.!]", move, re.I)
+        if count:
+            # A grip can share the counter's beat. Require the same named actor twice.
+            lead = normalized(count[1])
+            grip = re.fullmatch(r"(.+?) siết (?:chặt )?(?:ngón )?tay vào [^,.!?]+ (?:và|rồi) \1", lead)
+            counts.append((i, grip[1] if grip else lead))
     # In an open exchange "cứ đếm đi" alone may grant permission without fixing a cue.
     if not one and not signals and not counts and all(not m[2] for _, _, m in replies):
         return reported
@@ -523,7 +529,7 @@ def _agreement_turns(reported, moves, at, cast, addresses, *, one):
     first, second = map(re.escape, cast)
     together = (rf"(?:cả hai|họ|hai (?:người|mẹ con|ba con|bố con|cha con)|"
                 rf"{first} và {second}|{second} và {first})")
-    if not re.match(rf"{together} (?:cùng )?{verb}\b", moves[at], re.I):
+    if not re.match(rf"{together} (?:cùng )?(?:dùng lực )?{verb}\b", moves[at], re.I):
         raise SceneSourceConflict(error)
     return {i: pair for i, pair in reported.items() if i != number}
 
