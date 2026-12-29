@@ -55,3 +55,24 @@ const speaker=make('INT. X\n\nAN\nChào.');
 assert.equal(request(change(speaker,4,{speaker:'Huy'})).reviewed.scenes[0].characters,'Huy');
 assert.equal(request(change(speaker,4,{role:'action'})),null);
 assert.equal(request(make('INT. X\nChào.')).reviewed.scenes[0].characters,'');
+
+const invalid=change(make("INT. ROOM\nA: Snow.\nRain."),2,{role:"action"});
+const joined=change(invalid,2,{merge:true});
+const multi=change(joined,2,{role:"inline_dialogue"});
+assert.ok(assemble(multi).errors.some(e=>e.code==="inline"),"inline cue must fit one line");
+assert.equal(request(multi),null);
+const longCue=make("INT. ROOM\n"+"a".repeat(201)+"\nHi.");
+const splitCue=change(longCue,2,{split:3});
+const cue=change(change(change(splitCue,2,{role:"speaker"}),3,{role:"dialogue"}),3,{speaker:"A"});
+assert.equal(request(cue),null);
+assert.ok(request(make("INT. X\nRain.\n".repeat(60))));
+const scene=n=>"INT. X\n"+"Action.\n\n".repeat(n);
+assert.ok(request(make(scene(200).repeat(5))));
+assert.equal(request(make(scene(200).repeat(5)+scene(1))),null);
+assert.equal(request(make(scene(201))),null);
+assert.ok(request(make("INT. X\n"+"a".repeat(10000))));
+
+const fs=require("node:fs");
+assert.match(fs.readFileSync("../compose.staging.yaml","utf8"),/NEXT_PUBLIC_SCREENPLAY_IMPORT: "\$\{NEXT_PUBLIC_SCREENPLAY_IMPORT:-false\}"/);
+assert.match(fs.readFileSync("../compose.staging.yaml","utf8"),/FIRSTFRAME_SCREENPLAY_IMPORT: "\$\{FIRSTFRAME_SCREENPLAY_IMPORT:-false\}"/);
+assert.match(fs.readFileSync("../deploy/staging/frontend.Dockerfile","utf8"),/ARG NEXT_PUBLIC_SCREENPLAY_IMPORT=false/);

@@ -146,9 +146,86 @@ async function check(browser,width) {
   await page.close();
 }
 
+async function checkEnglish(browser) {
+  const context=await browser.newContext({viewport:{width:390,height:840}});
+  await context.addCookies([{url:app,name:"ff_ui_language",value:"en"}]);
+  const page=await context.newPage();
+  page.setDefaultTimeout(7000);
+  let external=0, writes=0;
+  const api="http://127.0.0.1:8034/api";
+  const button=name=>page.getByRole("button",{name,exact:true});
+  await page.route("https://example.invalid/**",route=>{external++;return route.abort();});
+  await page.route(api+"/projects",route=>route.fulfill({json:[]}));
+  page.on("request",r=>{if(r.method()==="POST") writes++;});
+  await page.goto(app+"/workspace");
+  await button("Import screenplay").click();
+  const source='\ufeff[[<img src="https://example.invalid/script">]]\r\n.Bến tàu\r\n@An\r\nTạm biệt.';
+  await page.locator("dialog input[type=file]").setInputFiles({
+    name:"Chào.fountain",mimeType:"text/plain",buffer:Buffer.from(source),
+  });
+  await button("Analyze structure").click();
+  await page.getByLabel("Script language").selectOption("vi");
+  assert.equal(await button("Preview import").isEnabled(),false);
+  await button("Keep only in source").click();
+  await button("Preview import").click();
+  assert.equal(await page.locator("dialog img").count(),0);
+  assert.equal(writes,0);
+  const sent=page.waitForRequest(r=>r.url()===api+"/screenplay-imports"&&r.method()==="POST");
+  await button("Confirm and create project").click();
+  const payload=(await sent).postDataJSON();
+  assert.equal(payload.language,"vi");
+  assert.equal(payload.raw_text,source);
+  await page.locator(".script-heading-input").waitFor();
+  const id=new URL(page.url()).searchParams.get("project");
+  assert.ok(id);
+  const other=await context.newPage();
+  const replay=await other.request.post(api+"/screenplay-imports",{data:payload});
+  assert.equal(replay.status(),200);
+  assert.equal((await replay.json()).id,id);
+  assert.equal(writes,1);
+  assert.equal(external,0);
+  await context.close();
+}
+
+async function checkDirty(browser) {
+  const page=await browser.newPage({viewport:{width:1280,height:900}});
+  page.setDefaultTimeout(7000);
+  const api="http://127.0.0.1:8034/api/projects";
+  const fresh=await (await page.request.post(api)).json();
+  assert.ok(fresh.id);
+  const current=api+"/"+fresh.id;
+  let failed=0, submitted=0;
+  await page.route(current,route=>{
+    if(route.request().method()!=="PUT") return route.continue();
+    failed++;
+    return route.fulfill({status:503,json:{detail:"test failure"}});
+  });
+  page.on("request",r=>{if(r.method()==="POST") submitted++;});
+  const button=name=>page.getByRole("button",{name,exact:true});
+  await page.goto(app+"/workspace?project="+fresh.id);
+  await page.locator("#idea").fill("Ý tưởng chưa lưu");
+  await page.locator(".project-switcher > summary").click();
+  await button("Nhập kịch bản").click();
+  await page.locator("#import-raw").fill("INT. HOME\nHello.");
+  await button("Phân tích cấu trúc").click();
+  await page.locator("#import-film").fill("Bản mới");
+  await button("Xem bản sẽ nhập").click();
+  await button("Xác nhận & tạo dự án").click();
+  await page.getByRole("dialog").getByText(/Chưa lưu được dự án/).waitFor();
+  assert.ok(failed);
+  assert.equal(submitted,0);
+  assert.equal(await page.locator("#idea").inputValue(),"Ý tưởng chưa lưu");
+  await page.unroute(current);
+  await button("Xác nhận & tạo dự án").click();
+  await page.locator(".script-heading-input").waitFor();
+  assert.equal((await (await page.request.get(current)).json()).idea,"Ý tưởng chưa lưu");
+  assert.equal(submitted,1);
+  await page.close();
+}
+
 (async()=>{
   const browser=await chromium.launch({channel:"chrome",headless:true});
-  try {for(const width of [1280,320,390]) await check(browser,width);}
+  try {await checkEnglish(browser);await checkDirty(browser);for(const width of [1280,320,390]) await check(browser,width);}
   finally {await browser.close();}
   console.log("PASS local import at 1280, 320 and 390");
 })().catch(error=>{console.error(error);process.exitCode=1;});

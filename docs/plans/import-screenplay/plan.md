@@ -1,6 +1,6 @@
 # Nhập kịch bản có sẵn vào FirstFrame
 
-**Trạng thái** · Đang triển khai theo #874, từng PR dùng Refs cho đến khi nghiệm thu. Cờ mặc định tắt. Mốc khảo sát là `dev` tại `ffd03d1e5514d4548fae4e7d6b9401e778a4fb82`. Đối chiếu lại khi bắt đầu vì Workspace và tour đang có thay đổi riêng. Các giới hạn mới, ngưỡng và ước lượng dưới đây là đề xuất.
+**Trạng thái** · Đã kiểm tra kỹ thuật A1–A9 cho #874 trên fixture cách ly. Xem [bằng chứng và cách thử](acceptance.md). Cờ mặc định tắt. Chưa thử với tác giả hoặc phát hành. Mốc khảo sát là `dev` tại `ffd03d1e5514d4548fae4e7d6b9401e778a4fb82`. Đối chiếu lại khi bắt đầu vì Workspace và tour đang có thay đổi riêng. Các giới hạn mới, ngưỡng và ước lượng dưới đây là đề xuất.
 
 ## 1. Tác giả cần làm được gì?
 
