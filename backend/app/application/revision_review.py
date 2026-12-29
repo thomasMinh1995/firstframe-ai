@@ -195,6 +195,23 @@ def derive_empty_advice(review):
     return review.model_copy(update={"decision_checks": checks})
 
 
+def withheld_question(suggestion: str, context: dict) -> bool:
+    """Only suppress an open question the author explicitly wants left unanswered."""
+    def key(text):
+        return re.sub(r"^ai đã ", "ai ", normalized(text).rstrip("?.!").strip())
+
+    question = key(suggestion)
+    if not question or not any(key(q) == question for q in context.get("open_questions", [])):
+        return False
+    for choice in context["decisions"]:
+        hidden = re.fullmatch(r"(?:giữ kín|không tiết lộ|không cho biết) (.+)", normalized(choice["text"]))
+        if hidden:
+            subject = re.split(r" (?:cho tới|cho đến|đến|tới) khi ", hidden[1], maxsplit=1)[0]
+            if question in (key(hidden[1]), key(subject)):
+                return True
+    return False
+
+
 def resolve_secondary_quotes(output, context: dict):
     """Resolve Gemini references against this snapshot without changing the receipt."""
     if len(output.reviews) != 1:
@@ -238,7 +255,15 @@ def resolve_secondary_quotes(output, context: dict):
         if (len(hits) == 1 and hits[0] in parts[source] and hits[0] in scope
                 and cards[hits[0]] == quote):
             checks[i] = check.model_copy(update={"card_ids": hits})
-    return output.model_copy(update={"decision_checks": checks})
+    resolved = output.model_copy(update={"decision_checks": checks})
+    if (review.comparison == "uncertain" and review.suggestion.endswith("?")
+            and withheld_question(review.suggestion, context)):
+        # Validate before dropping advice so an invalid source or unsafe edit cannot disappear.
+        validate_decision_checks([review], checks, context, require_target_quote=True)
+        validate_observation_recovery(review, context)
+        note = review.model_copy(update={"suggestion": ""})
+        return derive_empty_advice(resolved.model_copy(update={"reviews": [note]}))
+    return resolved
 
 
 def validate_decision_checks(reviews: list[CardReview], checks: list[DecisionCheck], context: dict,
