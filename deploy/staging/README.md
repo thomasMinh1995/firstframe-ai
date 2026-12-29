@@ -25,10 +25,17 @@ Tạo GitHub Environment `staging` cho nhánh `dev`. Thiết lập [Workload Ide
 | `GCE_PROJECT`, `GCE_ZONE`, `GCE_VM` | Project ID, zone và tên VM staging |
 | `GCE_WIF_PROVIDER`, `GCE_DEPLOY_SERVICE_ACCOUNT` | Tên resource của provider và email tài khoản deploy |
 | `STAGING_HOST` | Hostname DNS đã trỏ tới VM, dạng `staging.example.com` |
+| `STAGING_SCREENPLAY_IMPORT` | Đặt `true` để bật Nhập kịch bản cho người dùng đã đăng nhập trên staging. Mặc định tắt. |
 | `STAGING_STREAMING_UI` | Đặt `true` để bật các luồng v2, Dừng, xem trước, events nháp, khôi phục và đo trong tab QA. Thiếu biến thì tắt các tính năng mới. |
 | `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_APP_ID` | Cấu hình công khai Firebase Web của staging |
 
 Đặt repository variable `FIRSTFRAME_STAGING_ENABLED=true` sau khi VM, IAP, đĩa và DNS sẵn sàng. Chạy lại workflow `Staging` của lần push vào `dev` gần nhất nếu nó đã chạy qua. Ghi SHA từ bước deploy và kiểm `https://<hostname>/health` từ ngoài VM.
+
+### Thử Nhập kịch bản trên staging
+
+Workflow lấy một biến cho cả NEXT_PUBLIC_SCREENPLAY_IMPORT khi build Next và FIRSTFRAME_SCREENPLAY_IMPORT trong backend. Sau khi thay đổi, chạy lại toàn bộ workflow Staging của HEAD dev. Kiểm giá trị `screenplay_import` trong bước build và kết quả probe của trình cài đặt. Đăng nhập Google, tải lại Workspace, mở menu dự án → **Nhập kịch bản**. Chỉ dùng kịch bản được phép. Trước xác nhận, tác giả có thể hủy mà không tạo dự án.
+
+Để dừng tạo mới, đặt STAGING_SCREENPLAY_IMPORT thành `false` rồi chạy lại workflow như trên. Giữ bảng dữ liệu và kiểm khả năng đọc bản gốc, tải PDF và tra cứu lượt nhập cũ. Không sửa env trực tiếp trên VM.
 
 ### Kiểm Streaming UI trên staging
 

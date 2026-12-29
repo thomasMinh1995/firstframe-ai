@@ -44,6 +44,14 @@ tar() {
   [[ $fault != tar ]] || return 12
   printf 'FIRSTFRAME_SHA=%s\nSTAGING_HOST=test.invalid\n' "$sha" > "$release/staging.env"
   if [[ $fault == stream ]]; then echo STAGING_STREAMING_UI=true >> "$release/staging.env"; fi
+  if [[ $fault == import-* ]]; then
+    echo FIRSTFRAME_SCREENPLAY_IMPORT=true >> "$release/staging.env"
+    if [[ $fault == import-pair ]]; then
+      echo NEXT_PUBLIC_SCREENPLAY_IMPORT=false >> "$release/staging.env"
+    else
+      echo NEXT_PUBLIC_SCREENPLAY_IMPORT=true >> "$release/staging.env"
+    fi
+  fi
   touch "$release/images.tar.gz"
 }
 docker() {
@@ -52,6 +60,9 @@ docker() {
       if [[ -f "$root/app/api/routes/health.py" ]]; then
         while [[ $1 != python ]]; do shift; done
         shift
+        if [[ $fault == import-* && $fault != import-runtime ]] && grep -q "$sha" "$root/running"; then
+          export FIRSTFRAME_SCREENPLAY_IMPORT=true
+        fi
         FIRSTFRAME_RELEASE="$(cat "$root/running")" python3 "$@"
       fi ;;
     *"image load"*) [[ $fault != load ]] || return 13 ;;
@@ -176,6 +187,22 @@ curl() {
                 elif backend == "vertex":
                     expected.update(STAGING_VERTEX_PROJECT_ID="fixture-vertex-601", STAGING_VERTEX_LOCATION="global")
                 self.assertEqual(env, expected)
+
+    def test_import_matching_runtime(self):
+        self.fault = "import-ok"
+        result, _ = self.install_runtime("845678", "developer")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_import_mismatch_rolls_back_to_release_without_flags(self):
+        previous = self.root / "current/staging.env"
+        previous.write_text(previous.read_text() + "STAGING_AI_PROVIDER=gemini\n")
+        for suffix, fault in (("845679", "import-runtime"), ("845680", "import-pair")):
+            with self.subTest(fault=fault):
+                self.fault = fault
+                result, _ = self.install_runtime(suffix, "developer")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("rollback=success", result.stdout)
+                self.assertEqual(self.running.read_text().strip(), fixture.CURRENT)
 
     def test_missing_stream_flags_roll_back_when_release_opts_in(self):
         previous = self.root / "current/staging.env"
