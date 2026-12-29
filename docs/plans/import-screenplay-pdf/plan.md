@@ -126,3 +126,25 @@ Từ backend cách ly, chạy `python -m scripts.pdf_import_corpus /private/tmp/
 ### P05 · Nhận diện lượt thoại
 
 `feat/pdf-import-dialogue` → dev tại `867568638a67d0f22587504c242ef90e8b73f708`, Refs #894. Dự toán 260–390 dòng. [Kiểm P05](pr-5-body.md). Gợi ý theo vị trí, giữ nguyên chỉ dẫn và nguồn. Đánh dấu lượt qua trang thiếu bằng chứng, cột song song và tên thiếu thoại. Điểm tổng hợp không thay thế tập phim giữ riêng.
+
+### P06 · Dung lượng phim
+
+`feat/screenplay-long-budget` → dev tại `2f2cdc1801d9dcc0638ddbef9770eb87234f2934`, Refs #894. Dự toán 190–330 dòng. [Kiểm P06](pr-6-body.md). Đo nền riêng, không thay ngưỡng runtime. Phân biệt mô phỏng JSON và lưu thực tế.
+
+#### Kết quả mô phỏng P06
+
+Chạy `PYTHON_DOTENV_DISABLED=1 python -m scripts.long_screenplay_budget` từ backend cách ly. Tất cả 5 tệp SQLite tạm đọc lại khớp byte. Số liệu dưới đây tính bằng byte với JSON UTF-8 gọn, gồm nhãn và trường lặp.
+
+| Cảnh / khối / ký tự / dòng | Nhập | Sửa | Một snapshot | Số bản | SQLite | Đỉnh Python |
+|---|---:|---:|---:|---:|---:|---:|
+| 60 / 1.000 / 100.000 / 3.000 ASCII | 469.015 | 187.795 | 353.151 | 2 | 712.704 | 3.219.302 |
+| 94 / 2.200 / 144.154 / 4.711 dấu Việt | 1.265.126 | 599.319 | 965.719 | 2 | 1.941.504 | 8.321.444 |
+| 100 / 2.000 / 150.000 / 4.200 dấu Việt | 1.263.432 | 603.533 | 946.202 | 21 | 19.902.464 | 7.805.271 |
+| 300 / 10.000 / 600.000 / 40.000 emoji | 7.797.816 | 2.939.242 | 4.579.361 | 21 | 96.272.384 | 63.770.902 |
+| Cùng kích thước, ký tự điều khiển phải escape | 9.855.866 | 3.953.060 | 5.623.593 | 2 | 11.264.000 | 40.515.574 |
+
+Đây là dữ liệu giả, một nửa khối thoại, phần dư dùng làm dòng chỉ giữ nguồn. Đỉnh tracemalloc phụ thuộc môi trường, không gồm bộ nhớ native, proxy hay trình duyệt. SQLite đo các bản lặp độc lập, chưa đo JSON dự án thật, ghi đồng thời hoặc 20 lượt autosave. Ca 94 cảnh chỉ gần quy mô tệp 115 trang. V2 chưa sẵn sàng để đo đầu cuối.
+
+**Quyết định cho P07–P12.** Giữ trần cấu trúc thử 300 cảnh, 500 khối mỗi cảnh, 10.000 khối tổng, 600.000 ký tự nguồn và bản viết, 40.000 dòng. Giữ giới hạn từng trường và 200.000 ký tự mỗi cảnh. Giữ riêng v1 và AI. Áp dụng đồng thời giới hạn byte UTF-8 thực tế theo API tối đa 8 MiB mặc định, lấy ngưỡng thấp hơn nếu cấu hình triển khai chặt hơn. Không cam kết nhận mọi tổ hợp cực đại. Bắt lỗi ký tự điều khiển bất thường, báo vượt dung lượng trước gửi và giữ bản duyệt. Không đổi trần toàn API. Dùng một JSON khi đủ nhỏ, giữ khoảng trang gọn và không gửi hình hoặc tọa độ.
+
+**Điều kiện mở ghi.** Kiểm lại với DTO thật và reverse proxy trước khi bật, gồm phiên bản cũ, sửa dài và chọn bản xuất. Đo tải khi có nhiều snapshot. Mô phỏng 21 bản cực đại gần 96 MB cho thấy không thể giả định toàn bộ lịch sử luôn nhẹ. Nếu không đạt ngân sách, tách đọc lịch sử theo yêu cầu trước phát hành. Không cắt lịch sử hoặc làm mất v1.
