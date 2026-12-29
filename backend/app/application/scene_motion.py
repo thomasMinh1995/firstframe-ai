@@ -191,6 +191,7 @@ def motion_decisions(context, scenes, *, target=None, transitions=None, blocks=(
     from app.application.outline_cuts import (
         action_cuts, author_texts, cut_instructions, scene_action_cuts, scene_requirements,
     )
+    from app.application.scene_prerequisites import prerequisites
     if requirements is None:
         requirements = scene_requirements(context)
     if cuts is None:
@@ -198,7 +199,9 @@ def motion_decisions(context, scenes, *, target=None, transitions=None, blocks=(
     for n, scene in enumerate(scenes, 1):
         if target is not None and n != target:
             continue
-        releases = [(stop, r) for stop in scene_action_cuts(cuts, n, len(scenes)) if (r := named_release(stop))]
+        stops = scene_action_cuts(cuts, n, len(scenes))
+        yield from prerequisites(scene, n, requirements.get(str(n), []), stops, approved)
+        releases = [(stop, r) for stop in stops if (r := named_release(stop))]
         future = list(_future_crossings(n, requirements))
         if not future and not releases:
             continue

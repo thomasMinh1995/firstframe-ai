@@ -30,11 +30,24 @@ Kiểm `outline_cut_problem` riêng từng cảnh trên cùng bản đề xuất
 | #813 | 2 → 2 | 1 → 1 | 0 |
 | #827 | 2 → 2 | 0 → 0 | 2 |
 | #852 | 1 → 1 | 1 → 1 | 0 |
-| Sau #854 | 0 → 0 | 3 → 2 | 3 |
+| Sau #854 | 0 → 0 | 3 → 1 | 3 |
 
-- Ca 04 sau #854 đã chặn đúng cảnh 2. Ca 02 còn sai theo v1 vì thiếu cử chỉ giữ vạt áo, nhưng [v1.1](../../../demo/evaluations/family-short-film-golden-v1-1/README.md) cho phép tự chọn khi sinh mới. Không biến đáp án cũ thành luật chặn.
-- Ca 03 sau #854 còn thiếu nhịp nhận ra hai vật trước lúc cắt. Cần đối chiếu nghĩa và dẫn chứng của #801 trên nguồn trước khi giao Writer. Trường hợp này thuộc bộ khác với ca 03 của lô 28/12.
+- Ca 04 sau #854 đã chặn đúng cảnh 2. Ca 02 vẫn bị tính sai theo v1 vì thiếu cử chỉ giữ vạt áo. [v1.1](../../../demo/evaluations/family-short-film-golden-v1-1/README.md) cho phép tự chọn khi sinh mới. Mốc bắt buộc của cảnh 2 theo [phiếu từ brief](../../evaluations/screenplay-quality-rubric-v1-1/working_set.json) là xỏ chỉ, khâu, đặt áo rồi hỏi. Không đổi nhãn cũ.
+- Ca 03 sau #854 đã bị chặn ở cảnh 1 vì từ nhấc chuyển thẳng sang đặt, thiếu nhịp nhận ra hai vật. Trường hợp này thuộc bộ khác với ca 03 của lô 28/12.
 - Bộ #704 giữ 12/12 đúng và loại 32/32 sai. Lượt 25–26 mỗi lượt có 18 bản dàn cảnh thô và kiểm điểm dừng, tương ứng 40 lần xét cảnh. Gộp cùng mã ca, vị trí và nội dung cảnh thành 29 và 28 mẫu. Lượt 25 có 6 chặn nhầm, 1 lọt, 7 chưa rõ. Lượt 26 có 5 chặn nhầm, 1 lọt, 0 chưa rõ. Không đổi tổng trước và sau.
-- Trên Writer lưu từ lượt 25, 26 và ngày 28/12, kiểm 8, 6 và 2 cảnh gắn đúng ID nguồn. Phần phối hợp không chặn thêm. Kiểm thứ tự bằng `_scene_order_error` vẫn chặn một cảnh lượt 26. Chưa kết luận chất lượng cho các bản thiếu hoặc bị chặn.
+- Trên Writer lưu từ lượt 25, 26 và ngày 28/12, kiểm 8, 6 và 2 cảnh gắn đúng ID nguồn. Phần phối hợp không chặn thêm. Kiểm thứ tự bằng `_scene_order_error` chặn thêm cảnh 1 ca 03 lượt 25 vì đã đặt vật xuống trước khi nhìn. Vẫn chặn cảnh 2 ca 03 lượt 26. Hai cảnh ngày 28/12 đều qua. Chưa kết luận chất lượng cho các bản thiếu hoặc bị chặn.
+
+### Đối chứng bổ sung trên #872
+
+Chạy `python -m pytest -q tests/test_scene_prerequisites.py` cùng kỳ vọng trên nền `ffd03d1e` và bản sửa. Từ 25 trượt, 8 đạt thành 33/33 đạt. Dùng nhân vật và vật khác với bộ chấm. Không lấy lời thoại làm hành động.
+
+| Nguồn | Đối chứng | Kết quả |
+|---|---|---|
+| Ca 02 sau #854 | Giữ nguyên bản từ brief, mẹ tự khâu | Qua dàn cảnh và Writer. Tách riêng sai khác v1/v1.1. |
+| Biến thể ca 02 | Thêm vào bản duyệt hành động giữ vạt trong lúc khâu | Writer nhận khi giữ nguyên, chặn khi bỏ hoặc đổi người. Mục đích sau động tác không xóa phần việc đồng thời. |
+| Ca 03 sau #854 | Bản lưu và biến thể khôi phục nhịp nhìn giữa lần nhấc và lần đặt đầu tiên | Bản lưu bị chặn cả trước và sau khi giao Writer. Bản thêm đủ hai trạng thái qua cả hai bước. Bỏ nhịp nhìn ở Writer bị chặn. |
+| Ca 03 ngày 28/12 | Cử chỉ đưa tay liền trước động tác nhấc | Giữ kết quả cũ ở cả dàn cảnh đầu và bản tự sửa. |
+
+Phạm vi xác định gồm câu nêu rõ ai giữ bộ phận nào và cảnh một người có nhịp nhìn thấy hai vật cùng loại sau khi nhấc hoặc mở. Khi cách nói khác khiến quan hệ đồng thời hoặc hai trạng thái chưa rõ, chuyển các trường hợp mơ hồ đã kiểm về `UNCERTAIN`. Cần #801 cho đánh giá nghĩa rộng hơn. Ba cảnh chưa xác minh sau #854 vẫn giữ riêng.
 
 Đây là các phép kiểm trực tiếp trên dữ liệu đã lưu. Chưa phát lại trọn pipeline với cùng prompt và schema, chưa chấm lại toàn bộ PDF hay đọc diễn. Không dùng kết quả này thay cho sáu dự án mới. Chờ báo người giao việc trước khi chạy staging và chỉ chạy khi đủ quyền, đủ 96 lượt miễn phí và đã kiểm billing tắt.

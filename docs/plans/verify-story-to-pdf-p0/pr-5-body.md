@@ -1,7 +1,7 @@
 Refs #725
 Refs #353
 
-Kiểm lời xác nhận trước động tác chung ở cả dàn cảnh và Writer. Xem [kế hoạch](plan.md).
+Kiểm lời xác nhận, phần việc đã duyệt và trạng thái hai vật trước điểm dừng ở dàn cảnh và Writer. Xem [kế hoạch](plan.md).
 
 - Nền, head, phạm vi và số dòng ___
 - Kiểm đỏ rồi xanh, hồi quy #704, kết quả phát lại, frontend và mobile ___

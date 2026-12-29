@@ -24,4 +24,6 @@ Khi nguồn đổi, chặn nhầm hoặc lỗi checkpoint, dừng mở rộng. G
 
 PR 5 · `fix/verify-scene-action-state` → `dev`, nền ban đầu `bbd4a870`, cập nhật lên `ffd03d1e5514d4548fae4e7d6b9401e778a4fb82` sau #871. Refs #725, #353. Phạm vi còn thiếu trên cả nền và #871 là lời đề nghị phối hợp gián tiếp chỉ được đáp lại bằng cử chỉ trước khi nhấc. Dùng cùng bộ kiểm dàn cảnh và Writer. Giữ chỗ cho Writer khi dàn cảnh chưa mô tả cuộc trao đổi, chấp nhận lời xác nhận và tôn trọng brief cho phép im lặng. Kiểm đỏ rồi xanh bằng `python -m pytest -q tests/test_indirect_coordination.py`. Tách phép kiểm này khỏi thay đổi nhận biết vật và hành động của #871. Chi phí AI của phần ngoại tuyến là 0 lượt.
 
-Dự toán 110–220 dòng. [Nội dung PR](pr-5-body.md) và [kết quả phát lại](offline-p0.md). Áp dụng kiểm thử và điều kiện khôi phục ở trên. Tách phần Critic sang nhánh độc lập.
+Tiếp tục trên #872 sau `f03844d3`. Kiểm riêng nguồn của phần việc phụ ở ca 02 và thứ tự nhận ra hai vật ở ca 03. Dùng lại quyết định của `motion_decisions` cho đề xuất, tự sửa, bản ghép và Writer. Không khóa lựa chọn sáng tác khi sinh mới. Dùng `python -m pytest -q tests/test_scene_prerequisites.py tests/test_action_order_and_scene_dialogue.py tests/test_outline_action_sequence.py` và đối chứng lô có nhãn. Chỉ kiểm bản lưu ngoại tuyến, không đổi bộ chấm hoặc thêm lượt gọi.
+
+Dự toán cập nhật 400–460 dòng cho PR 5. [Nội dung PR](pr-5-body.md) và [kết quả phát lại](offline-p0.md). Áp dụng kiểm thử và điều kiện khôi phục ở trên. Tách phần Critic sang nhánh độc lập.
