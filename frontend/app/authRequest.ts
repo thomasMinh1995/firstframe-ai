@@ -52,3 +52,9 @@ export async function authenticatedFetch(input: string, init?: RequestInit): Pro
   if (response.status === 401) requestReauthentication();
   return response;
 }
+
+// A workflow that spans multiple requests must stay within the same sign-in.
+export function currentAccount() {
+  return googleAuthEnabled() ? session && {owner:"user:"+session.uid, signal:session.controller.signal}
+    : {owner:"local", signal:undefined};
+}

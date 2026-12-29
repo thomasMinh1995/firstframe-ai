@@ -28,8 +28,12 @@ const user = (uid) => ({ uid, token: async () => `${uid}-session` });
 
   let release;
   setAuthSession({ uid: 'alice', token: () => new Promise(resolve => { release = resolve; }) });
+  const importAccount = auth.currentAccount();
+  assert.equal(importAccount.owner, 'user:alice');
   const pending = authenticatedFetch(`${base}/api/projects`, { method: 'POST' });
   setAuthSession(user('bob'));
+  assert.equal(importAccount.signal.aborted, true, 'an import cannot open after changing accounts');
+  assert.equal(auth.currentAccount().owner, 'user:bob');
   release('alice-session');
   await assert.rejects(pending, /Tài khoản đã thay đổi/);
   assert.equal(calls.length, 1, 'queued write never leaves under a changed account');

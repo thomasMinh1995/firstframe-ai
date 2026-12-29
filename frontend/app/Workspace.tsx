@@ -1,4 +1,5 @@
 "use client";
+import {pendingImport} from "./screenplayImport/ImportSave";
 import {ImportDialog} from "./screenplayImport/ImportDialog";
 import {WritingNotice} from "./WritingNotice";
 import { libraryCopy } from "./libraryCopy";
@@ -74,6 +75,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const planText = useLabels(planCopy);
   const briefText = useLabels(briefCopy);
   const [importing,setImporting] = useState(false);
+  const [recoverImport,setRecoverImport] = useState(false);
+  useEffect(()=>{setRecoverImport(!!pendingImport());},[importing]);
   const [writingHelp, setWritingHelp] = useState(false);
   const tr = useLabels(navigationCopy);
   const router = useRouter();
@@ -932,7 +935,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             } catch (caught) { tour.failed(ticket); throw caught; }
           });
         }}>{tr("Dự án mới")}</button>}
-        {!library && process.env.NEXT_PUBLIC_SCREENPLAY_IMPORT==="true" &&
+        {!library && (recoverImport || process.env.NEXT_PUBLIC_SCREENPLAY_IMPORT==="true") &&
           <button type="button" className="secondary" disabled={!!busy} aria-haspopup="dialog"
             onClick={()=>{tour.pause();setImporting(true);}}>{en?"Import screenplay":"Nhập kịch bản"}</button>}
         <p className="storage-note" id="project-storage">{googleAuthEnabled()
@@ -957,7 +960,14 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   return (
     <main className={`page-shell story-workspace${library ? " library-workspace" : ""}`} data-desktop-stage="workspace-idea"
       onCompositionStartCapture={() => autosave.setComposing(true)} onCompositionEndCapture={() => autosave.setComposing(false)}><div className="workspace">
-      {importing && <ImportDialog onClose={()=>setImporting(false)} />}
+      {importing && <ImportDialog onClose={()=>setImporting(false)} persist={()=>persist(true)} open={next=>{
+        openProject(next);
+        setImporting(false);
+        const menu=document.querySelector<HTMLDetailsElement>(".project-switcher");
+        if(menu) menu.open=false;
+        const script=next.screenplay;
+        if(script?.scenes[0]) setAdoptedScene({scriptId:script.id,sceneId:script.scenes[0].id});
+      }} />}
       <header className="intro">
         <p className="eyebrow">{tr("Câu chuyện của bạn. Kịch bản đầu tiên của bạn.")}</p>
         <h1 id="workspace-title" tabIndex={-1}>
