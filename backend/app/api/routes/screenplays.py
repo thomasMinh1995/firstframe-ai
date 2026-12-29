@@ -221,6 +221,7 @@ def _prepare_writing(project_id, request, call=None):
     with projects.project_errors():
         with progress_step("screenplay_source"):
             project = projects.load_project(project_id)
+            projects.require_scene_ai(project)
             existing = next((p for p in project.screenplay_proposals if p.id == request.request_id), None)
             if existing:
                 if (existing.target_scene_id, existing.instructions, existing.scope, existing.block_ids, existing.review_id, existing.note_id, existing.dialogue_only) != (request.target_scene_id, request.instructions, request.scope, request.block_ids, request.review_id, request.note_id, request.dialogue_only):

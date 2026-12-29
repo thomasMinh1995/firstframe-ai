@@ -41,6 +41,7 @@ def _prepare_review(project_id, request, call=None):
     with projects.project_errors():
         with progress_step("screenplay_review_source"):
             project = projects.load_project(project_id)
+            projects.require_scene_ai(project)
             existing = next((r for r in project.screenplay_reviews if r.id == request.request_id), None)
             if existing:
                 if (existing.target_scene_id, existing.instructions) != (request.target_scene_id, request.instructions):

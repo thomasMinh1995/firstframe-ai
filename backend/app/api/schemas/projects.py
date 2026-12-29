@@ -51,6 +51,17 @@ class RevisionRequest(BaseModel):
     revision: int = Field(ge=0)
 
 
+class FeatureOutlineEdit(SceneOutlineEdit):
+    scenes: list[Scene] = Field(max_length=300)
+
+
+class FeatureScreenplayEdit(ScreenplayEdit):
+    scenes: list[ScriptScene | FeatureScriptScene] = Field(min_length=1, max_length=300)
+
+    def feature_limits(self) -> bool:
+        return True
+
+
 class ProjectUpdate(RevisionRequest):
     save_mode: Literal["checkpoint", "autosave"] = "checkpoint"
     edit_session_id: SceneId | None = None
@@ -62,10 +73,10 @@ class ProjectUpdate(RevisionRequest):
     constraints: list[ShortText] = Field(max_length=20)
     answers: list[ShortText] = Field(max_length=MAX_CHOICES)
     draft: StoryDraft | None
-    screenplay: ScreenplayEdit | None = None
+    screenplay: ScreenplayEdit | FeatureScreenplayEdit | None = Field(default=None, union_mode="left_to_right")
     screenplay_proposal_id: SceneId | None = None
     screenplay_proposal_previews: dict[SceneId, ScriptScene] = Field(default_factory=dict, max_length=100)
-    scene_outline: SceneOutlineEdit | None = None
+    scene_outline: SceneOutlineEdit | FeatureOutlineEdit | None = Field(default=None, union_mode="left_to_right")
     scene_proposal_id: SceneId | None = None
     staging_use: StagingUse | None = None
     staging_idea_edits: dict[SceneId, SceneText] = Field(default_factory=dict, max_length=100)
