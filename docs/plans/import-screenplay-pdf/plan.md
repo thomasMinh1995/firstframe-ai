@@ -1,0 +1,112 @@
+# Nhập trực tiếp kịch bản phim điện ảnh từ PDF
+
+**Trạng thái** · Đề xuất kỹ thuật và nghiệm thu tại checkout `9eaeb0b72f8e009b3056bd621e5cae3f83701349`. Chưa triển khai, chưa đo chất lượng trên tập chuẩn. Kế thừa [luồng nhập hiện có](../import-screenplay/plan.md) và [nghiệm thu A1–A9](../import-screenplay/acceptance.md). Các hạn mức, lịch, cờ mới và ngưỡng bên dưới là đề xuất cần chốt trước khi chạy thử. [Checklist và phiếu đo](checklist.md).
+
+## 1. Kết quả tác giả cần
+
+Từ **Đổi hoặc tạo dự án → Nhập kịch bản**, chọn một PDF có lớp chữ tiếng Việt hoặc Anh, đối chiếu với trang gốc, sửa cách đọc và xác nhận một lần. Toàn bộ phim nằm trong một dự án mới, một dàn cảnh, một v1. Có thể tìm cảnh bất kỳ, sửa thoại, lưu, mở lại và xuất đúng phiên bản. Tác giả không cần chuyển mã, chèn dòng trắng, chia tệp hay có khóa AI.
+
+**Ca quyết định** · Tệp 115 trang đã thử tại máy. Đối chiếu cả trang bìa và trang cuối. Đếm cảnh, lượt thoại và người nói bằng bản đánh dấu độc lập trước khi đánh giá. Không lấy số cảnh từ bộ phân tích làm đáp án.
+
+| Quan sát local trên bản hiện tại | Hệ quả cho thiết kế |
+|---|---|
+| Hộp chọn chỉ nhận TXT và Fountain. PDF hiển thị đúng nhưng trích chữ bị sai dấu, có VNI-Couri và CourierFinalDraft. | Đọc theo từng vùng chữ và so với trang hiển thị. |
+| Bỏ bìa để chẩn đoán, văn bản thô cho 93 cảnh và 1.745 khối. Sau chuyển mã thử, giao diện báo 94 cảnh, 10 lượt thoại, 1.279 mục cần xem. | Đây là hai đầu vào khác nhau. Chưa biết số đúng. Phải đo riêng mất chữ, lỗi bố cục và lỗi gán vai. |
+| Đoạn hai cảnh mất dòng trống cho 0 lượt thoại. Chèn lại một dòng trước tên thì có 1 lượt và đến được xem trước. | Kiểm hồi quy từ PDF gốc, giữ tọa độ và khoảng cách dọc. Không phụ thuộc dòng trống. |
+| Thử nghiệm dừng trước POST, phiên local dùng danh sách dự án giả. | Cần chứng minh vòng đời lưu thật trên DB riêng. Không suy ra khả năng lưu từ màn xem trước. |
+
+**Phạm vi đầu** · PDF có lớp chữ trích xuất được, kể cả tệp trộn Unicode và VNI. Bìa, chú thích và số trang được kiểm kê dù không đưa vào thân phim. Không hứa tái tạo nguyên bố cục khi xuất. PDF ảnh, trang có chữ chỉ dưới dạng ảnh hoặc bảng mã chưa giải được phải hiện rõ trang bị ảnh hưởng. Cho nhập lại nội dung trang bằng tay, đối chiếu và xác nhận hoặc dừng. Tách OCR tự động thành nhánh tiếp theo nếu khảo sát thấy nhu cầu. Không tự gửi tệp cho dịch vụ OCR hoặc model.
+
+## 2. Các quyết định kỹ thuật
+
+**Ưu tiên đọc trong trình duyệt.** Thử PDF.js đóng gói cùng ứng dụng trong worker, tải khi chọn PDF. Trước khi chọn phiên bản, kiểm giấy phép, cảnh báo bảo mật, kích thước bundle, CSP và khả năng lấy font, vị trí, ánh xạ ký tự trên mẫu. So sánh với kết quả trích văn bản phẳng trong cùng tập. Nếu tên font hoặc mã gốc không đủ, thử bộ đọc cục bộ thứ hai trên fixture trước khi chốt. Không buộc chuyển toàn bộ tài liệu qua VNI chỉ vì thấy tên phông. Đọc trên server sẽ thay đổi cam kết riêng tư trước xác nhận, cần quyết định sản phẩm riêng.
+
+**Tách hai trục.** PDF là nguồn có bố cục. Dung lượng phim là thuộc tính dự án. Dùng chung quy tắc lưu dài cho dữ liệu cấu trúc, giữ đường nhập TXT/Fountain v1 hoạt động như trước. Không tách phim thành nhiều dự án hoặc tự gộp cảnh cho vừa trần. Không nới ngân sách AI theo dung lượng phim.
+
+### 2.1. Từ trang PDF đến lời thoại
+
+1. **Kiểm tệp.** Kiểm dung lượng trước đọc, loại thực, mở bằng parser, số trang và ngân sách giải nén, số đối tượng chữ, thời gian, bộ nhớ. Không chạy script, mở liên kết, tải tài nguyên ngoài hay xử lý tệp đính kèm. Tệp khóa, hỏng, quá giới hạn có lỗi riêng. Kết thúc worker khi hủy, đổi nguồn hoặc tài khoản. Bỏ phản hồi cũ theo mã phiên.
+2. **Lập bản đồ trang.** Mỗi cụm chữ có ID ổn định trong phiên, trang, thứ tự, tọa độ đã hiệu chỉnh xoay và vùng cắt, kích cỡ, tham chiếu phông và chuỗi trước chuyển. Gom theo đường cơ sở và khoảng cách tương đối với chiều cao chữ. Tách cột và mã cảnh ngoài lề trước khi ghép từ. Đánh dấu vùng trùng, chữ ẩn, thứ tự bất thường và trang có hình mà thiếu chữ. Giữ ảnh xem trước theo nhu cầu, giải phóng trang cũ.
+3. **Giải mã.** Ưu tiên chuỗi Unicode hợp lệ đã đọc đúng. Đánh giá theo phông và cụm liền kề, đối chiếu tên phông sau bỏ tiền tố subset, bảng ánh xạ nếu có, chuỗi dấu VNI đặc trưng và mức lỗi trước/sau. So khớp chuỗi dài trước, xử lý dấu bị tách qua cụm cùng phông trên cùng dòng, giữ chữ hoa, đ/Đ, ơ/ư, dấu câu và tiếng Anh. Chuẩn hóa NFC sau giải mã. Ghi phiên bản bảng chuyển, có kiểm tra quyền sử dụng. Không tự sửa chính tả hoặc chuyển lần hai. Khi tín hiệu xung đột cho so sánh **Giữ Unicode / Đọc theo VNI** tại vùng, trang hoặc nhóm cùng phông với xem trước và hoàn tác.
+4. **Dựng dòng.** Ước lượng lề, độ rộng khối và khoảng cách dòng theo tài liệu và từng trang. Tách số cảnh hai mép, tiêu đề lặp, số trang, bìa, watermark thành ứng viên chỉ giữ ở nguồn, duyệt theo nhóm có liệt kê ngoại lệ. Phân biệt số trong thoại với số trang. Giữ mã cảnh như 12A để đối chiếu, dùng ID nội bộ riêng. Không xóa dòng dựa vào vị trí đơn lẻ.
+5. **Phân vai theo chuỗi.** Kết hợp hình dạng tiêu đề INT./EXT., NỘI./NGOẠI., lề hành động, tên căn giữa, khối thoại hẹp, chỉ dẫn trong ngoặc, khoảng cách và vai trước/sau. Tên nhiều từ, có dấu, V.O., O.S., CONT'D và tên viết thường cần ngữ cảnh. Chữ hoa trong hành động, chuyển cảnh và tên địa điểm không đủ để gán người nói. Chỉ nối thoại qua trang nếu có bằng chứng tiếp diễn, không vượt cảnh, không tính MORE/CONT'D là nhân vật mới. Giữ xuống dòng có chủ ý. Với hai cột hoặc hai người nói đồng thời, yêu cầu duyệt từng cột và thứ tự. Không âm thầm biến chỉ dẫn diễn xuất thành câu nói.
+6. **Chuyển sang editor.** Giữ vai chi tiết trong bản đồ nguồn. Với mô hình hiện chỉ có action/dialogue, cho duyệt cách biểu diễn chỉ dẫn, chuyển cảnh và song thoại. Ví dụ tách chỉ dẫn thành hành động giữa hai khối thoại có cùng tên, giữ liên kết một lượt gốc. Nếu không biểu diễn được mà vẫn bảo toàn nghĩa thì chặn và mở mục sửa. Không điền tên suy đoán cho câu thiếu người nói.
+7. **Kiểm kê.** Mỗi cụm đầu vào thuộc đúng một vùng nguồn. Mỗi dòng sau giải mã ánh xạ đúng một lần sang khối hoặc phần chỉ giữ nguồn có quyết định. Theo dõi cả trang trắng và dòng bổ sung thủ công. Kiểm vùng thiếu, đảo thứ tự, ký tự thay thế, câu mất đuôi và trùng khi ghép trang. Bản đồ phủ đủ chữ trích được chưa chứng minh đọc đủ PDF, cần đối chiếu trực quan độc lập.
+
+### 2.2. Trải nghiệm duyệt phim dài
+
+- **Đang đọc trang n/N** → **Kiểm tra chữ** → **Duyệt cấu trúc** → **Xem bản sẽ nhập** → **Xác nhận & tạo dự án**. Cho hủy, thử lại trang lỗi, quay lại bước trước. Hiển thị riêng số trang đã đọc, cảnh, lượt thoại, vùng chưa giải mã và lỗi chặn. Nêu rõ bản nháp ở trong thẻ và dữ liệu nào sẽ lưu.
+- Chọn một lượt thoại để mở đúng trang và tô vùng gốc, chọn trang để quay lại khối. Bộ lọc theo cảnh, tên, trang, loại lỗi. Cho sửa mã, vai, tên người nói, tách/gộp, ghép qua trang, khôi phục và hoàn tác. Nhóm lỗi lặp như số trang có xem trước phạm vi. Không chấp nhận hàng loạt các tên mơ hồ. Đổi phông hoặc ranh giới chỉ tính lại vùng liên quan, đánh dấu quyết định cũ bị ảnh hưởng và vô hiệu bản xem trước.
+- Chỉ dựng DOM các hàng đang xem, giữ focus và vị trí khi nhảy cảnh. Phân trang ảnh, lưu thao tác hoàn tác dạng thay đổi nhỏ. Cảnh báo trước khi thoát nếu có sửa. Trên 320/390 px chuyển qua lại nguồn và kết quả tại đúng vị trí. Kiểm VI/EN, bàn phím, IME, trình đọc màn hình theo [DESIGN](../../../DESIGN.md).
+- Chặn nếu thiếu trang, vượt hạn mức, gán vai chưa rõ, thay đổi chưa duyệt hoặc bản lưu không khớp. Cho xem số dòng chỉ giữ ở nguồn và trang tương ứng. Sau xác nhận mở cảnh đầu trong **Viết & sửa**, giữ dự án trước nguyên vẹn. **Xem văn bản trích từ PDF** ghi rõ nguồn lưu là chữ và số trang. Muốn xem lại hình gốc sau tải lại, chọn lại đúng PDF trên máy và kiểm khớp tệp trước khi tô vùng.
+
+## 3. Hợp đồng, giới hạn và tương thích
+
+| Lớp hiện tại | Phần phải thay và kiểm |
+|---|---|
+| [ImportDialog](../../../frontend/app/screenplayImport/ImportDialog.tsx), [text](../../../frontend/app/screenplayImport/text.ts), [review](../../../frontend/app/screenplayImport/review.ts), [ReviewPanel](../../../frontend/app/screenplayImport/ReviewPanel.tsx) | Giữ v1. Thêm đầu vào PDF riêng, ánh xạ trang, bỏ cắt danh sách ở 60 cho phim dài, kiểm cả tổng và từng cảnh. |
+| [contract](../../../frontend/app/screenplayImport/contract.ts), [schema](../../../backend/app/api/schemas/screenplay_import.py), [validator](../../../backend/app/application/screenplay_import.py) | Tách v2 theo schema_version, format pdf, parser_version có danh sách cho phép. Mở chỉ số cảnh, khối, dòng, kiểm tham chiếu và đối chiếu bản đã duyệt. |
+| [Dàn cảnh](../../../backend/app/api/schemas/scenes.py), [kịch bản](../../../backend/app/api/schemas/screenplays.py), [dự án](../../../backend/app/api/schemas/projects.py), [khởi tạo](../../../backend/app/application/import_project.py) | Đọc được phim dài trước khi cho ghi. Kiểm mục lục, nguồn dàn cảnh, trường nhân vật, ID, provenance, snapshot, lịch sử, lưu phiên bản, khôi phục và dữ liệu cũ. |
+| [projectsApi](../../../frontend/app/projectsApi.ts), [ScreenplayEditor](../../../frontend/app/ScreenplayEditor.tsx), [SceneOutlineEditor](../../../frontend/app/SceneOutlineEditor.tsx) | Sửa guard nhận phản hồi, thêm cảnh/khối, định tuyến lỗi và lưu tự động. Kiểm cảnh 61, 100, cuối phim. Tách giới hạn gợi ý AI khỏi giới hạn biên tập. |
+| [Request body](../../../backend/app/api/request_body.py), [route](../../../backend/app/api/routes/screenplay_imports.py), [store](../../../backend/app/application/import_store.py), [xuất PDF](../../../backend/app/application/screenplay_pdf.py) | Đo byte JSON và phản hồi qua proxy, đọc nguồn theo chủ sở hữu, một giao dịch, thử lại an toàn, kiểm đủ nội dung PDF xuất. |
+
+**Hạn mức thử, chưa phải cam kết phát hành**
+
+| Đại lượng | Hiện tại | Mục tiêu thử cho phim dài |
+|---|---|---|
+| PDF | Chưa nhận | 25 MiB, 250 trang, chỉ đọc local |
+| Nguồn | TXT/Fountain 1 MiB, 200.000 ký tự, 20.000 dòng | 600.000 ký tự Unicode sau giải mã, 40.000 dòng |
+| Cấu trúc | 60 cảnh, 200 khối/cảnh, 1.000 khối/phim | 300 cảnh, 500 khối/cảnh, 10.000 khối/phim |
+| Bản viết | 200.000 ký tự/phim | 600.000 ký tự/phim, tiếp tục kiểm riêng độ dài trường và cảnh |
+| Yêu cầu API | Mặc định 8 MiB, cần xác minh cấu hình thật | Đo JSON UTF-8 sau serialize cho nhập và sửa. Giữ trần chung. |
+
+Các trần đồng thời có thể làm JSON vượt 8 MiB. Đo ca 115 trang và tổ hợp cực đại trước khi chốt hợp đồng. Ưu tiên lưu khoảng dòng và trang gọn, giữ tọa độ chi tiết ở máy. Nếu vẫn vượt, thử hạn mức riêng có kiểm soát theo tuyến sau đo bộ nhớ, proxy và tải đồng thời hoặc thiết kế tải từng phần có dọn phiên dở và chốt nguyên tử. Không mở ghi dài khi chưa chứng minh nhập **và lưu lần sau** qua được. Báo trước khi gửi nếu quá cỡ, không cắt ngầm.
+
+**Dữ liệu v2 đề xuất**
+
+- Trước xác nhận, PDF, ảnh và cụm chữ ở máy. Khi xác nhận gửi JSON gồm request_id, phiên bản parser và bộ chuyển mã, văn bản Unicode trích xuất bất biến trước sửa tay, chỉ mục trang/dòng, biến đổi được duyệt, segments, decisions, reviewed và confirmed. Với sửa tay, lưu riêng giá trị thay thế cùng phạm vi gốc, không ghi đè nguồn. Không gửi PDF nhị phân, ảnh trang, tên tệp hoặc đường dẫn máy. Nêu rõ giới hạn phục hồi vì server không có PDF để kiểm chứng phép trích.
+- Backend xác thực chủ sở hữu, kiểm phiên bản, kích thước, thứ tự, phạm vi, phủ dòng, vai, người nói và quyết định. Dựng lại từ nguồn và phép sửa cho phép, so khớp reviewed rồi tạo ID server. Sai khác trả lỗi chỉ vị trí, không trả nội dung nhạy cảm. Một giao dịch cho dự án, nguồn, dàn cảnh và v1. Cùng chủ và request_id cùng nội dung trả lại đúng dự án, đổi nội dung báo xung đột. Mất phản hồi dùng **Kiểm tra kết quả nhập** trước mọi lần ghi lại.
+- Phân biệt phiên bản hợp đồng và phiên bản kịch bản. Cả hợp đồng v1 và v2 đều tạo bản viết v1. Đọc dữ liệu cũ không cần chuyển đổi hàng loạt. Dùng cấu hình hạn mức do server xác định theo dự án, không tin cờ client. Mọi tuyến ghi thường, phục hồi, xuất và đọc nguồn phải hiểu dự án dài. Chặn rõ thao tác AI vượt phạm vi hỗ trợ, không tự gửi cả phim hoặc cắt mất cảnh. Kiểm tab dùng bundle cũ không ghi đè phim dài.
+
+## 4. Thứ tự triển khai dự kiến
+
+Ước lượng sơ bộ 24–37 ngày công kỹ thuật gồm test, chưa tính thời gian chờ review, tổ chức thử với tác giả và OCR. P01–P05 khoảng 7–11 ngày, P06–P11 khoảng 8–12 ngày, P12–P16 khoảng 7–10 ngày, P17–P18 khoảng 2–4 ngày. Đánh giá lại sau P02 và P06. Đây là ranh giới dự kiến, tách thêm nếu diff thực tế vượt trần. Mọi nhánh dưới đây dùng tiền tố `feat/` ghép với tên trong bảng, base `dev`. Thực hiện tuần tự theo số, kể cả khi một phần chỉ phụ thuộc kỹ thuật vào vài phần trước.
+
+| PR | Tên sau tiền tố | Phạm vi và bằng chứng để qua bước | Dự toán dòng thêm + xóa |
+|---|---|---|---|
+| P01 | pdf-import-corpus | Fixture tự tạo và công cụ đo theo trang, cảnh, lượt. Bộ đo bắt được mất dòng, tráo người nói và nhập lặp. | 240–360 |
+| P02 | pdf-import-reader | Thử và chốt thư viện, worker tự lưu trữ, giới hạn, hủy. Đọc trang xoay, font trộn, báo đúng trang lỗi, không gọi ra ngoài. | 300–450 |
+| P03 | pdf-import-vni | Bảng chuyển có nguồn hợp lệ, quyết định theo cụm, kiểm hoa thường và phục hồi Unicode. | 270–420 |
+| P04 | pdf-import-layout | Tọa độ → dòng, lề, cột, bìa, mã cảnh, vùng lặp. Kiểm phủ nguồn khi mất khoảng trắng. | 300–450 |
+| P05 | pdf-import-dialogue | Máy trạng thái cảnh và thoại, chỉ dẫn và nối trang. Đo trên tập giữ riêng, trả vị trí cần xác nhận. | 310–460 |
+| P06 | screenplay-long-budget | Fixture biên, đo JSON, DB, phiên bản và bộ nhớ. Chốt hạn mức hai phía và phương án vận chuyển trước P07. | 200–350 |
+| P07 | screenplay-long-read | Backend đọc được dự án, dàn cảnh, snapshot và phiên bản dài. Giữ khóa ghi mới. Kiểm dự án cũ và giới hạn AI. | 280–440 |
+| P08 | screenplay-long-client | Guard phản hồi, điều hướng dàn cảnh, editor và cảnh báo chức năng chưa hỗ trợ. Đọc dự án dài bằng fixture. | 300–450 |
+| P09 | screenplay-long-edit | Lưu sửa, xung đột phiên bản, lịch sử và xuất ở cảnh cuối trên DB riêng. Đo độ tăng dữ liệu qua nhiều lượt lưu. | 300–460 |
+| P10 | pdf-import-contract | Kiểu TS và schema Python v2, cờ tắt, ca chung hợp lệ/sai. V1 vẫn tuân thủ trần cũ. | 260–420 |
+| P11 | pdf-import-validate | Dựng lại từ nguồn, kiểm sửa tay, phủ dòng, quyết định và sai khác preview. Từ chối không ghi. | 300–460 |
+| P12 | pdf-import-commit | Route có cờ, store và đọc lại nguồn theo trang. Thử lỗi giữa giao dịch, mất phản hồi và khác tài khoản. | 300–460 |
+| P13 | pdf-import-picker | Chọn PDF, tiến độ, hủy, vùng lỗi, so Unicode/VNI, xác nhận dữ liệu lưu. Không POST trước chốt. | 280–440 |
+| P14 | pdf-import-review | Đối chiếu trang và khối hai chiều, sửa vai, nhóm lỗi lặp, hoàn tác và vô hiệu xác nhận cũ. | 320–460 |
+| P15 | pdf-import-navigation | Danh sách dài, focus, nhảy cảnh, VI/EN, IME, mobile và kiểm độ trễ. | 250–410 |
+| P16 | pdf-import-confirm | Nối xem trước, xác nhận, phục hồi yêu cầu và mở v1. Kiểm toàn hành trình bằng trình duyệt với DB riêng. | 280–440 |
+| P17 | pdf-import-acceptance | Chạy bộ đo cố định, hồi quy A1–A9, lưu kết quả đã lọc và diễn tập tắt cờ. | 180–350 |
+| P18 | pdf-import-staging | Nối cờ build và runtime riêng, kế hoạch smoke và rollback. Chỉ bật staging khi được giao. | 100–260 |
+
+**Quy trình FirstFrame khi chuyển sang triển khai** · Kiểm tra lại origin/dev, main, kế hoạch đang chạy và issue liên quan. Dùng lại issue cùng phạm vi hoặc tạo khi được giao triển khai. Ghi SHA nền, quyền, nhánh đầy đủ, Refs/Closes, dự toán, lệnh và kỳ vọng trong plan và thân PR. Worktree sạch, tránh thay đổi dở. Từng PR tối đa 499 dòng thêm + xóa kể cả lockfile, fixture và docs. Nếu riêng dependency vượt trần, đánh giá cách đóng gói hợp lệ khác hoặc báo trở ngại trước khi tiếp tục. Không bỏ lockfile hoặc test để vừa trần.
+
+Chứng minh đỏ đúng nguyên nhân trên SHA nền, xanh cùng test sau sửa. Với đo nền, ghi số thực, không tạo lỗi giả. Docs thuần ghi RED/GREEN N/A. Kiểm issue, diff, tự review, CI trên head mới nhất và lưu mốc sau từng phần. Chỉ squash khi có quyền áp dụng, đủ review và CI xanh. Xác minh commit trên dev và trạng thái main, cập nhật base sau squash trước khi mở phần phụ thuộc. Nghiệm thu kỹ thuật, quyết định mở staging và phát hành production là ba quyết định riêng.
+
+## 5. Rủi ro cao, phát hành và khôi phục
+
+- **Trước khi ghi dài** · Triển khai bản đọc tương thích và diễn tập đọc lại cả dữ liệu cũ lẫn mới khi tắt cờ trên bản sao cách ly. Kiểm điểm phục hồi DB, mọi thay đổi schema bổ sung phải có kiểm thử nâng cấp. Nếu chưa có bản tương thích để quay lại, giữ khóa ghi.
+- **Cờ đề xuất** · Giữ cờ nhập hiện tại. Thêm `NEXT_PUBLIC_SCREENPLAY_PDF_IMPORT` cho UI và `FIRSTFRAME_SCREENPLAY_PDF_IMPORT` cho API, mặc định tắt. Chỉ nhận mới khi tính năng gốc và nhánh PDF cùng bật ở phía tương ứng. Tắt ghi mới không chặn tra yêu cầu cũ, đọc nguồn, sửa hoặc xuất phim đã nhập. Kiểm lệch phiên bản frontend/backend.
+- **Thứ tự** · Fixture tổng hợp → tệp tham chiếu tại máy → staging bằng dữ liệu được phép → thử có giám sát với 5 tác giả có quyền sử dụng kịch bản. Chỉ mở rộng sau khi qua [các điều kiện nghiệm thu](checklist.md). Không dùng PDF cá nhân trên staging nếu chưa được phép riêng. Không lưu văn bản, ảnh, tên, đường dẫn, token hoặc mã nhận diện tệp trong repo, CI, log, issue, PR, checkpoint.
+- **Dừng ngay** nếu mất trang, gán sai người nói không cảnh báo trong ca kiểm phát hành, lộ nguồn, tạo trùng, ghi đè, mất v1, lưu xong không mở lại được, lỗi đọc dự án cũ hoặc vượt ngân sách trên thiết bị chuẩn. Phân biệt lỗi chất lượng khi thử nghiệm và sự cố đã ghi dữ liệu.
+- **Khôi phục** · Ngừng nhận PDF ở API trước, ẩn UI ở build kế tiếp. Tra các yêu cầu đang chờ theo tài khoản, không gửi lại mù. Giữ bản đọc tương thích, không quay về bản chỉ hiểu 60 cảnh. Nếu cần sửa dữ liệu, kiểm kê dự án ảnh hưởng, tạo bản sao riêng, đối chiếu v1 và các bản sau, chỉ sửa theo thẩm quyền. Không phục hồi đè DB dùng chung. Chạy lại ca lỗi, kiểm TXT/Fountain, sửa và tải lại cảnh cuối, xuất đúng phiên bản, xác nhận không phát sinh dự án thứ hai rồi mới xem xét mở lại.
+
+### Khởi động P01 · [#894](https://github.com/thomasMinh1995/firstframe-ai/issues/894)
+
+Nhánh `feat/pdf-import-corpus` vào dev tại `9eaeb0b72f8e009b3056bd621e5cae3f83701349`. Dự toán cập nhật 420–490 dòng gồm plan. [Lệnh và kỳ vọng đỏ → xanh](pr-1-body.md). Giữ Refs #894. Chỉ đo bằng PDF tổng hợp, chưa nghiệm thu bộ đọc thực.
+
+Từ backend cách ly, chạy `python -m scripts.pdf_import_corpus /private/tmp/firstframe-pdf-cases` với đường dẫn mới. Mỗi PDF đi kèm JSON đáp án độc lập, vị trí trang và dòng tính từ 1. Chỉ đưa PDF vào bộ đọc. So kết quả với JSON sau khi chạy. Mẫu mô phỏng lỗi bảng ToUnicode trên phông có sẵn, chưa thay thế kiểm chứng phông VNI thật. Đo lỗi ký tự theo từng dòng đã căn vị trí, sau NFC và chuẩn hóa khoảng trắng.

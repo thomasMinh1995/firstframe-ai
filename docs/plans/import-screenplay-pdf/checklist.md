@@ -1,0 +1,66 @@
+# Checklist nghiệm thu nhập PDF phim điện ảnh
+
+Theo [kế hoạch triển khai](plan.md). Tất cả ô dưới đây đang chờ thực hiện. Ghi SHA, cấu hình, phiên bản bộ đọc, bảng mã, trình duyệt, máy, hạn mức và mã ca ẩn danh trước mỗi lần đo. Các ngưỡng là đề xuất cần chốt trước khi mở tập đánh giá.
+
+## A. Chuẩn bị và đo độc lập
+
+- [ ] QA dùng PDF tổng hợp tự tạo, có dữ liệu chuẩn theo trang, vùng, văn bản, cảnh, vai, người nói, thứ tự và liên kết qua trang. Không dùng đoạn phim thật làm fixture repo.
+- [ ] Tạo tối thiểu 24 ca nhỏ, chia đều Unicode, VNI và hỗn hợp. Có cặp cùng nội dung khác font và cặp có/không dòng trắng. Thêm phim dài tổng hợp và tệp 115 trang chỉ ở máy.
+- [ ] Hai người được phép đọc đánh dấu độc lập tệp tham chiếu theo trang hiển thị, phân xử bất đồng trước khi so kết quả. Nếu chưa đủ quyền hoặc nhân lực, báo phần chưa kiểm. Tách tài liệu dùng tinh chỉnh và tài liệu giữ riêng theo phim, không chia các trang cùng phim sang hai tập.
+- [ ] Đo ba lần trên cùng nguồn gồm văn bản phẳng, giải mã có giữ bố cục và kết quả sau tác giả duyệt. Tách chỉ số tự động khỏi số sau sửa. Không dùng bản TXT đã chèn dòng làm đầu vào chính.
+- [ ] Đối chiếu bộ đo bằng lỗi chủ động mất trang cuối, nhân đôi câu, đổi người nói, ghép hai lượt, tách một lượt, lệch dấu và sai thứ tự.
+
+## B. Ngưỡng đề xuất trước khi cho thử có giám sát
+
+| Chỉ số | Cách chấm | Điều kiện |
+|---|---|---|
+| Độ đúng chữ | Khoảng cách chỉnh sửa ký tự chia số ký tự chuẩn sau NFC, thống nhất xuống dòng và khoảng trắng trình bày, giữ dấu, chữ hoa và dấu câu | Đúng toàn bộ bảng chuyển tổng hợp. Tỷ lệ lỗi ≤ 0,5% trên mỗi phim thật hỗ trợ, báo riêng vùng VNI và Unicode. |
+| Ranh giới cảnh | Ghép một–một theo vị trí tiêu đề chuẩn trên trang. Tính precision, recall và F1 | F1 ≥ 98% mỗi phim |
+| Lượt thoại | Ghép một–một theo khoảng nguồn đầu và cuối đã gắn nhãn, bỏ ngắt dòng trình bày. Tách/gộp sai tính lỗi. | F1 ≥ 95% mỗi phim |
+| Gán người nói | Số lượt đúng cả ranh giới và người nói chia tổng lượt chuẩn. Thiếu hoặc bỏ qua vẫn tính sai. Đo thêm số gán sai trong các lượt không cảnh báo. | ≥ 95% trước sửa, 0 gán sai không cảnh báo trong tập nghiệm thu |
+| Công duyệt | Đếm riêng lỗi chặn, vùng mơ hồ, số quyết định tay và số lượt cần xem trên tổng lượt chuẩn. Không dùng duyệt hàng loạt để che lỗi. | ≤ 10% lượt cần xem. Báo cả thời gian duyệt và sửa ngoài cảnh báo. |
+| Toàn vẹn | Đối chiếu trang, thứ tự, dòng chỉ giữ nguồn, cảnh, tên và thoại sau duyệt với bản chuẩn đã chốt | 100% trang được kiểm kê, 0 mất/lặp ngoài quyết định và 0 sai người nói sau duyệt |
+| Lưu và riêng tư | Kiểm network, DB, API, bản mở lại và xuất | 0 nội dung rời máy trước xác nhận, 0 gọi AI, một dự án mới, v1 và nguồn không đổi |
+
+Precision = số ghép đúng / số dự đoán. Recall = số ghép đúng / số chuẩn. F1 là trung bình điều hòa của hai tỷ lệ. Không có mẫu thì ghi N/A và kiểm riêng cảnh không thoại có phát sinh thoại giả hay không. Báo số đếm và mẫu số từng phim, từng loại font, kèm tổng. Không coi việc vượt ngưỡng trên một phim là bằng chứng khái quát.
+
+## C. Ma trận kiểm
+
+- [ ] **Đọc tệp** · Tệp sai đuôi, hỏng, khóa, PDF ảnh, trang trắng, trang trộn ảnh và chữ, chữ ẩn, xoay, nhiều cột, quá lớn, hủy giữa chừng, đổi tệp và đăng xuất. Không treo, không chạy nội dung tệp, không tự bỏ trang.
+- [ ] **VNI** · Phông subset, thiếu tên, ánh xạ sai, dấu qua hai cụm, tiếng Việt xen tiếng Anh, ký tự lạ, chữ Unicode cùng trang. So sánh vùng gốc, đổi cách đọc, đổi lại, kiểm không chuyển hai lần.
+- [ ] **Cấu trúc** · Bìa, số trang, mã cảnh lặp hai lề, hành động toàn chữ hoa, cảnh không thoại, hai tên liên tiếp, tên nhiều từ, V.O./O.S., ngoặc diễn xuất, song thoại, MORE/CONT'D, thoại qua trang và trang sau mở cảnh mới.
+- [ ] **Hồi quy thực tế** · Chọn trực tiếp PDF 115 trang. Hai cảnh đầu phải nhận đúng lượt thoại đã kiểm thủ công dù thiếu dòng trắng. Đối chiếu từng trang với bản chuẩn. Không cố định 93 hay 94 là số cảnh đúng.
+- [ ] **Duyệt** · Thu phóng và nhảy tới trang, đổi vai, tách/gộp, sửa mã, hoàn tác, thay nguồn, hủy và tiếp tục dự án trước. Kiểm Escape, focus, IME, VI/EN, màn 320/390 px và desktop.
+- [ ] **Hạn mức** · Thử dưới, bằng, vượt mỗi trần, đặc biệt 59/60/61 cảnh và 999/1.000/1.001 khối. Thử chuỗi nhiều byte, JSON sát trần, body gửi từng phần, timeout và 413 qua proxy. Cùng cách đếm code point ở JS/Python.
+- [ ] **Lưu thật** · Chạy SQLite tạm. Chặn payload thay đổi sau duyệt, thiếu dòng, sai ID, phiên bản lạ, chưa xác nhận và truy cập chéo. Giả lập lỗi giữa transaction, mất phản hồi, nhấn đôi, request_id cũ khác nội dung, tranh chấp hai tab.
+- [ ] **Biên tập** · Mở và sửa cảnh đầu, giữa, 61, cuối. Lưu, tải lại, tìm v1, so nguồn, kiểm dàn cảnh, sửa tiếp v2. Xuất riêng v1 và v2, kiểm tiếng Việt và câu cuối. Kiểm số trang xuất có thể thay đổi theo dàn trang.
+- [ ] **Hiệu năng** · Đề xuất máy chuẩn 8 GB RAM, ghi CPU và trình duyệt. Chạy 20 lần trên fixture tương đương 115 trang. Đo p95 từ chọn đến có thể duyệt ≤ 15 giây, nhảy cảnh ≤ 250 ms, phản hồi hủy ≤ 1 giây. Đo đỉnh bộ nhớ, kích thước phản hồi, số lần ghi và tăng DB qua 20 lần sửa. Kiểm riêng mobile và phim sát trần, ghi rõ thiết bị nào chưa đạt.
+- [ ] **Khôi phục** · Tắt cờ sau khi tạo phim dài, tra kết quả ghi, đọc nguồn, sửa, xuất, kiểm dự án cũ, TXT/Fountain và A1–A9. Không mở staging nếu chưa chứng minh đường quay lại.
+
+## D. Lệnh và bằng chứng khi triển khai
+
+Dùng worktree sạch, không nạp hoặc liên kết bất kỳ .env nào của repo. Truyền cấu hình local rõ ràng, kiểm đích SQLite mới trong thư mục tạm và vô hiệu tự nạp dotenv. Chạy test mới riêng trước và sau thay đổi, ghi nguyên nhân đỏ và bằng chứng xanh. Các lệnh hiện có từ thư mục tương ứng, bổ sung test PDF cụ thể vào từng PR khi tạo.
+
+```sh
+# frontend/
+pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check
+# Sau khi dựng fixture QA cách ly, server và trình duyệt theo hướng dẫn repo
+node tests/screenplay-import.browser.cjs
+pnpm test:browser:screenplay-mobile
+# backend/
+PYTHON_DOTENV_DISABLED=1 python -m pytest tests/test_screenplay_import*.py
+# Từ thư mục gốc
+git diff --check origin/dev...HEAD
+git diff --numstat origin/dev...HEAD
+```
+
+- [ ] Bổ sung suite dự án, dàn cảnh, biên tập, phân quyền, phiên bản, xuất và request body theo diff. Kiểm số dòng PR trên GitHub, issue, review và CI trên head cuối.
+- [ ] Staging khi được phép dùng fixture tổng hợp trước, kiểm build, API, cờ, lưu và tắt cờ. Không dùng kịch bản riêng tư làm dữ liệu smoke.
+- [ ] Sau khi đạt kỹ thuật, mời 5 tác giả theo phạm vi đồng ý riêng. Mỗi người dùng một phim có quyền thử. Ghi độc lập thời gian đọc, duyệt, sửa, trợ giúp, lỗi gán vai, tìm lại v1 và xuất. Mục tiêu thăm dò ≥ 4/5 tự hoàn tất. Không loại người bị chặn khỏi mẫu. Nếu so tốc độ với chép tay, dùng hai đoạn tương đương và đảo thứ tự theo [kế hoạch gốc](../import-screenplay/plan.md), không so toàn phim với một đoạn.
+- [ ] Báo kết quả, ca thất bại, điều kiện dừng, quyết định giữ tắt hoặc đề xuất mở rộng. Không tự triển khai production.
+
+### Phiếu đo cho mỗi lần chạy
+
+| Mã ca và môi trường | Trang đọc/chuẩn | Lỗi chữ VNI/Unicode | Cảnh và thoại đúng/dự đoán/chuẩn | Đúng người/tổng, sai không báo | Mục duyệt và phút sửa | Lưu, mở lại, v1, xuất | Kết luận |
+|---|---|---|---|---|---|---|---|
+| Chưa chạy | — | — | — | — | — | — | Chờ đo |
