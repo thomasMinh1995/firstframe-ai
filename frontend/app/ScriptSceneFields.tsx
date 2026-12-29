@@ -4,8 +4,8 @@ import { useLabels } from "./UiLanguage";
 import {useId} from "react";
 import type {ScriptScene,ScriptBlock} from "./screenplayTypes";
 
-export function ScriptSceneFields({scene,onChange,onDelete}: {
-  scene:ScriptScene;onChange:(scene:ScriptScene)=>void;onDelete?:(id:string)=>void;
+export function ScriptSceneFields({scene,onChange,onDelete,blockLimit=200}: {
+  blockLimit?:number; scene:ScriptScene;onChange:(scene:ScriptScene)=>void;onDelete?:(id:string)=>void;
 }) {
   const writerText = useLabels(writerCopy);
   const prefix=useId();
@@ -24,7 +24,7 @@ export function ScriptSceneFields({scene,onChange,onDelete}: {
       <button type="button" disabled={i===scene.blocks.length-1} onClick={()=>move(i,1)}>{writerText("Đưa khối xuống")}</button>
       <button type="button" onClick={()=>onDelete?onDelete(b.id):onChange({...scene,blocks:scene.blocks.filter(x=>x.id!==b.id)})}>{writerText("Xóa khối")}</button>
     </fieldset>)}
-    <button type="button" disabled={scene.blocks.length>=200} onClick={()=>add('action')}>{writerText("Thêm hành động")}</button>
-    <button type="button" disabled={scene.blocks.length>=200} onClick={()=>add('dialogue')}>{writerText("Thêm lời thoại")}</button>
+    <button type="button" disabled={scene.blocks.length>=blockLimit} onClick={()=>add('action')}>{writerText("Thêm hành động")}</button>
+    <button type="button" disabled={scene.blocks.length>=blockLimit} onClick={()=>add('dialogue')}>{writerText("Thêm lời thoại")}</button>
   </div>;
 }

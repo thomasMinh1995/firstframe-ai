@@ -42,6 +42,8 @@ export function SceneOutlineEditor({targetHint, project, saved, dirty, sourceDir
   const outlineText = useLabels(outlineCopy);
   const language = useUiLanguage();
   const outline = project.scene_outline;
+  const feature=outline?.source.import_schema_version===2;
+  const maxScenes=feature?300:60;
   const changes = outline ? storySourceChanges(project, outline.source, language) : [];
   const needsComparison = changes.length > 0 || (!sourceDirty && project.scene_source_is_current === false);
   const [source, setSource] = useState("current");
@@ -124,7 +126,7 @@ export function SceneOutlineEditor({targetHint, project, saved, dirty, sourceDir
     onChange({ ...outline, scenes }); setNotice(message);
   }
   function add() {
-    if (!outline || outline.scenes.length >= 60) return;
+    if (!outline || outline.scenes.length >= maxScenes) return;
     const scene = emptyScene(); replace([...outline.scenes, scene], "Đã thêm cảnh trong bản chưa lưu."); choose(scene.id);
   }
   function remove(sceneId: string) {
@@ -178,7 +180,7 @@ export function SceneOutlineEditor({targetHint, project, saved, dirty, sourceDir
   return <section className="scene-outline panel" data-workspace-stage="workspace-outline" aria-labelledby="workspace-outline">
     <header className="scene-heading">
       <h2 id="workspace-outline" data-tour="outline" tabIndex={-1}>{workspaceStepLabels.outline}</h2>
-      {outline && <button type="button" onClick={add} disabled={outline.scenes.length >= 60}>{outlineText("Tự thêm cảnh")}</button>}</header>
+      {outline && <button type="button" onClick={add} disabled={outline.scenes.length >= maxScenes}>{outlineText("Tự thêm cảnh")}</button>}</header>
     {!outline && guide}
     {!outline ? <div className="scene-start">
       <label htmlFor={`${id}-source`}>{outlineText("Story plan nguồn")}</label>
@@ -244,13 +246,14 @@ export function SceneOutlineEditor({targetHint, project, saved, dirty, sourceDir
         {outline.source.draft.sections.map((s, i) => <div key={i}><h4>{s.title}</h4><p className="preserve-lines">{s.content}</p></div>)}
       </details>
       {targetHint}
+      {feature?<p>{language==="en"?"You can edit this imported outline manually. AI suggestions are unavailable for PDF projects.":"Bạn có thể sửa dàn cảnh bằng tay. Gợi ý AI chưa hỗ trợ dự án nhập từ PDF."}</p>:
       <SceneSuggestions project={project} dirty={dirty} onSuggest={onSuggest} onInspect={onInspect} onDiscard={onDiscard}
         onPreviewChange={onPreviewChange} canUse={canUseProposal}
         onKeepManual={() => { onChange(outline, null, null); setUndo(null);
           setNotice("Đã giữ nội dung để tự chỉnh; chưa lưu và không đánh dấu đề xuất đã dùng. Nguồn dàn cảnh vẫn giữ nguyên."); }}
         onUse={(scenes, proposalId) => { setUndo({ before: structuredClone(outline.scenes), after: JSON.stringify(scenes), proposalId: project.pending_scene_proposal_id, stagingUse: project.pending_staging_use });
           onChange({ ...outline, scenes }, proposalId, null);
-          setNotice("Đã đưa đề xuất vào bản đang sửa. Bạn tự chỉnh và lưu; Firstframe chưa xác nhận chất lượng."); }} />
+          setNotice("Đã đưa đề xuất vào bản đang sửa. Bạn tự chỉnh và lưu; Firstframe chưa xác nhận chất lượng."); }} />}
       {guide}
       {selectedScene && <div ref={dialog} popover="auto" className="scene-popover" role="dialog" aria-labelledby={`${id}-dialog-title`}
         onToggle={e => { if (e.target === e.currentTarget && (e.nativeEvent as ToggleEvent).newState === "closed") { setSelected(null); setEditingChoice(null); } }}>
@@ -282,7 +285,7 @@ export function SceneOutlineEditor({targetHint, project, saved, dirty, sourceDir
             {fields("viewer_intent", outlineText("Bạn muốn người xem cảm nhận điều gì? · tùy chọn"))}
             {fields("keep_or_avoid", outlineText("Có chi tiết nào muốn giữ hoặc tránh? · tùy chọn"))}
             {targetHint}
-            <SceneStagingSuggestions project={project} scene={selectedScene} canUse={canUseProposal}
+            {!feature && <SceneStagingSuggestions project={project} scene={selectedScene} canUse={canUseProposal}
               onSuggest={onSuggest} onInspect={onInspect} onEdit={onStagingEdit} onDiscard={onDiscardIdea} onDiscardBatch={onDiscard}
               onUse={(use, field) => {
                 const scenes = outline.scenes.map(s => s.id === selected ? { ...s,
@@ -290,7 +293,7 @@ export function SceneOutlineEditor({targetHint, project, saved, dirty, sourceDir
                 setUndo({ before: structuredClone(outline.scenes), after: JSON.stringify(scenes),
                   proposalId: project.pending_scene_proposal_id, stagingUse: project.pending_staging_use });
                 onChange({ ...outline, scenes }, null, use); setNotice("Đã dùng một ý trong bản chưa lưu; chỉ thay mục đã nêu.");
-              }} />
+              }} />}
             <details className="scene-choices"><summary>{outlineText("Các lựa chọn đang giữ · xem hoặc tự chỉnh")}</summary>
               {groups.map(group => <section key={group.title}><h4>{outlineText(group.title)}</h4>{group.keys.map(choice => <div className="scene-choice" key={choice}>
                 <div className="scene-heading"><span>{outlineText(stagingLabels[choice])}</span>
@@ -301,7 +304,8 @@ export function SceneOutlineEditor({targetHint, project, saved, dirty, sourceDir
                   } })} /> : <p className="preserve-lines">{selectedScene.staging_choices[choice] || outlineText("Chưa quyết định")}</p>}
               </div>)}</section>)}
             </details></>}
-          {key === "sketch" && <SceneSketchPanel key={selectedScene.id} project={project} scene={selectedScene} dirty={dirty}
+          {key === "sketch" && feature && <p>{language==="en"?"Sketches are unavailable for PDF projects.":"Phác họa chưa hỗ trợ dự án nhập từ PDF."}</p>}
+          {key === "sketch" && !feature && <SceneSketchPanel key={selectedScene.id} project={project} scene={selectedScene} dirty={dirty}
             onGenerate={onSketch} onInspect={onInspect} onDecide={onSketchDecision} />}
         </div>)}
         <div className="scene-heading">{dirty && <p className="storage-note">{outlineText("Có thay đổi chưa lưu trong dự án.")}</p>}

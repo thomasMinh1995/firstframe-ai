@@ -98,12 +98,15 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
   const [undo, setUndo] = useState<{before: Screenplay; after: string; label:"Hoàn tác xóa khối" | "Hoàn tác dùng phương án"} | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const script = project.screenplay;
+  const feature=script?.source_outline.source.import_schema_version===2;
   const scriptId = script?.id;
   const sceneStorageKey = `firstframe-screenplay-scene:${project.id}:${scriptId}`;
   const comparison = script && screenplaySourceChanges(project, script, language);
   const fallbackComparison = comparison && !comparison.changes.length && !sourceDirty && project.screenplay_source_is_current === false;
   const uncertain = sent !== null && script?.id !== sent && !project.screenplay_versions?.some(v=>v.screenplay.id===sent);
   const scene = selected?.scriptId===script?.id ? script?.scenes.find(s=>s.id===selected?.sceneId) : undefined;
+  const blockLimit=Math.min(feature?500:200,(feature?10000:1000)-
+    (script?.scenes.reduce((n,s)=>n+(s.id===scene?.id?0:s.blocks.length),0)??0));
   const sceneId = scene?.id;
   const position=scene && script ? script.scenes.indexOf(scene) : -1;
   const words=scene?.blocks.reduce((sum,b)=>sum+(b.text.match(/\S+/gu)?.length??0),0);
@@ -319,7 +322,7 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
       </div>
       <div className="screenplay-actions">
         <button ref={toolsButton} type="button" className="secondary" disabled={!scene} aria-expanded={toolsOpen&&!focused&&!!scene} aria-haspopup="dialog" aria-controls={scene?`${editorId}-support`:undefined} onClick={e=>openSupport("feedback",e.currentTarget)}>{writerText("Dàn cảnh & góp ý")}</button>
-        {scene&&<button type="button" className="secondary" aria-haspopup="dialog" aria-controls={`${editorId}-support`}
+        {scene&&!feature&&<button type="button" className="secondary" aria-haspopup="dialog" aria-controls={`${editorId}-support`}
           onClick={e=>openSupport("writing",e.currentTarget)}>{writerText("Phương án sửa")}</button>}
         <button type="button" className="secondary" disabled={busy||savedProject.id!==project.id||!savedProject.screenplay} onClick={()=>openWorkspaceTarget('workspace-export')}>{writerText("Đọc & xuất PDF")}</button>
       </div>
@@ -374,10 +377,10 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
               {useBlockEditor?writerText("Dùng editor liền mạch"):writerText("Dùng editor dạng khối")}
             </button>
             {useBlockEditor
-              ? <ScriptSceneFields key={`${script.id}:${scene.id}`} scene={scene} onChange={edit} onDelete={remove}/>
+              ? <ScriptSceneFields key={`${script.id}:${scene.id}`} scene={scene} blockLimit={blockLimit} onChange={edit} onDelete={remove}/>
               : <ContinuousSceneEditor key={`${script.id}:${scene.id}`} scene={scene} scope={script.id}
                   hasFeedback={id=>!focused && cited.has(id)} onFeedback={(opener,id)=>openNote(opener,cited.get(id))}
-                  blockLimit={Math.min(200,1000-script.scenes.filter(s=>s.id!==scene.id).reduce((total,s)=>total+s.blocks.length,0))} onChange={edit}/>}
+                  blockLimit={blockLimit} onChange={edit}/>}
             </div>
             <footer className="writing-footer">
               <button type="button" className="secondary" disabled={!position} onClick={()=>chooseScene(script.scenes[position-1].id)}>{writerText("Cảnh trước")}</button>
@@ -386,7 +389,7 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
             </footer>
             <button type="button" disabled={busy} onClick={onSave}>{writerText("Lưu kịch bản")}</button>
             <p>{writerText("Chuyển cảnh giữ phần đang viết. Thay đổi tự lưu khi dừng gõ; bản nháp không cần đủ mọi cảnh.")}</p>
-            {savedProject.id === project.id && savedProject.screenplay?.id === script.id &&
+            {!feature && savedProject.id === project.id && savedProject.screenplay?.id === script.id &&
               <ScreenplaySketchPanel busy={busy} key={`${project.id}:${script.id}:${scene.id}`} saved={savedProject} scriptId={script.id}
                 scene={scene} dirty={dirty} progress={sketchProgress} onGenerate={onSketchGenerate}
                 onDecide={onSketchDecision} onInspect={onSketchInspect}/>}
@@ -396,6 +399,7 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
                 <p>{writerText("Bản đang viết · Phiên bản")} {script.version}{dirty&&(" " + writerText("· Có sửa chưa lưu"))}</p>
                 {targetHint}
               </section>
+            {feature?<p>{language==="en"?"AI feedback and rewrites are unavailable for PDF projects. You can edit and export manually.":"Góp ý và viết lại bằng AI chưa hỗ trợ dự án nhập từ PDF. Bạn có thể tự sửa và xuất bản viết."}</p>:<>
             <details name={editorId} className="screenplay-feedback-tools"><summary>{writerText("Góp ý")}</summary>
             <ScreenplayFeedback blocked={uncertainTask} uncertain={uncertainTask && task.tool==="feedback"} key={`review:${script.id}:${scene.id}`} project={project} scene={scene} canNavigate={canNavigateReview}
               sourceLink={sourceLink}
@@ -416,6 +420,7 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
                 setUndo({before:structuredClone(script),after:undoContent(next),label:"Hoàn tác dùng phương án"});onChange(next,id);
               }}/>
             </details>
+            </>}
               <details name={editorId} className="screenplay-source"><summary>{writerText("Nguồn")}</summary>
                 <p>{writerText("Đây là nguồn được giữ lúc bắt đầu, không phải bản soạn.")}</p>
                 {source && <><h3>{source.title}</h3><p className="preserve-lines">{source.action}</p>
@@ -451,7 +456,7 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
               </details>)}
               {!pastScenes.length && <p>{writerText("Chưa có phiên bản trước của cảnh này.")}</p>}
             </details>
-            <div className="assistant-start">
+            {!feature && <div className="assistant-start">
               {notes.length ? <>
                 <h4>{writerText("Góp ý gần nhất")}</h4>
                 <blockquote lang="">{notes[0].evidence[0].quote}</blockquote>
@@ -462,7 +467,7 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
                 <p>{writerText("Bạn có thể xem nguồn, yêu cầu góp ý hoặc thử cách viết khác trước khi quyết định.")}</p>
                 <button type="button" onClick={e=>openSupport("feedback",e.currentTarget)}>{writerText("Mở phần góp ý")}</button>
               </>}
-            </div>
+            </div>}
             {undo && undoContent(script)===undo.after && <button type="button" onClick={()=>{onChange({...script,scenes:undo.before.scenes});setUndo(null);}}>{writerText(undo.label)}</button>}
             </div></ReviewPanel>
           </> : <div className="screenplay-empty" role="status"><h3>{writerText("Chọn một cảnh để viết")}</h3><p>{writerText("Chọn cảnh trong danh sách để bắt đầu viết. Bản đối chiếu chưa có những thay đổi bạn chưa lưu.")}</p></div>}
