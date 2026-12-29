@@ -782,7 +782,8 @@ def first_obstacle(setup, trial, noun, moved):
         # Keep conditions on either side, but don't borrow the reaction's object.
         clause = re.split(r"[,;]|\b(?:khiến|làm cho|nên|để)\b", line[start:], maxsplit=1)[0]
         observed = line[:start] + clause
-        if not HYPOTHETICAL.search(line) and not NON_EVENT.search(observed) and "?" not in line:
+        absent = re.search(r"\b(?:đâu có|đã thôi|từng|có lẽ|tưởng|mơ thấy|trong (?:giấc )?mơ)\b", observed)
+        if not (absent or HYPOTHETICAL.search(line) or NON_EVENT.search(observed) or "?" in line):
             candidates.append((i, start, observed))
     if not candidates:
         return None
@@ -795,6 +796,14 @@ def first_obstacle(setup, trial, noun, moved):
             # when the obstacle itself is named and the effect paraphrased.
             search = contains(sentences(trial)[0], "thử tìm")
             subject = line[:offset]
+            # In a passive clause the affected object comes before the obstacle.
+            if " bị " in subject:
+                affected, _, agent = subject.partition(" bị ")
+                if (after and re.fullmatch(OBJECT + re.escape(after), affected)
+                        and re.fullmatch(OBJECT + re.escape(before), agent.strip())
+                        and effect.rstrip(".! ") == relation[0]):
+                    return index, offset
+                continue
             same_source = contains(subject, before) or subject.split()[-1:] == before.split()[-1:]
             if same_source and (contains(effect, after) or contains(effect, noun)
                                 or (search and len(candidates) == 1)):

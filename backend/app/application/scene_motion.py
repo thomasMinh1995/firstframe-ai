@@ -101,7 +101,18 @@ def _approach(scene, sources, stop, release, events, *, blocks=(), approved=None
         if end:
             continue
         refers_back = placed and events[i-1] is placed and beat.item == "nó"
-        if (beat.item != item and not refers_back) or beat.mode != "performed":
+        if beat.mode != "performed":
+            continue
+        if placed and beat.change in {"moving", "lifted", "placed"} and " " in item:
+            short = item.split()[0]
+            if beat.item in {short, short + " ấy"}:
+                # Only resolve an abbreviation within this action track.
+                if any(b.mode == "performed" and b.item.startswith(short + " ")
+                       and b.item not in {item, short + " ấy"} for b in events[:i]):
+                    return _decision("UNCERTAIN", "object", stop, beat,
+                                     f"Chưa rõ có phải {item} vừa đặt hay không.")
+                refers_back = True
+        if beat.item != item and not refers_back:
             continue
         if placed and beat.change in {"moving", "lifted", "placed"}:
             return _decision("FAIL", "repeated_action", stop, beat,
