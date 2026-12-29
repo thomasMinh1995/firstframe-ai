@@ -35,7 +35,7 @@ const reasons = {
 };
 
 export function repairStopped(run: DraftRun) {
-  return run.continue_block_reason === "repair_unchanged" || run.continue_block_reason === "repair_rejected";
+  return ["repair_unchanged", "repair_rejected", "repair_refused"].includes(run.continue_block_reason ?? "");
 }
 
 const turnReasons = {
@@ -56,15 +56,18 @@ export function continueMessage(run: DraftRun | null, language: UiLanguage, orig
       : turnReasons[reason][1] + " " + reasons.pending_turn;
   }
   if (run && repairStopped(run)) {
+    const refused = run.continue_block_reason === "repair_refused";
     const repeated = run.continue_block_reason === "repair_unchanged";
     const saved = run.completed_scenes;
     const count = saved + "/" + run.total_scenes;
     if (language === "vi") {
-      const why = repeated ? "Bản sửa lặp lại nội dung cũ." : "Cảnh đã sửa vẫn chưa đạt yêu cầu.";
+      const why = refused ? "Dịch vụ từ chối lượt sửa duy nhất của cảnh này."
+        : repeated ? "Bản sửa lặp lại nội dung cũ." : "Cảnh đã sửa vẫn chưa đạt yêu cầu.";
       const next = saved ? "Bạn có thể đọc và nhận bản nháp để tự viết tiếp." : "Hãy kiểm tra dàn cảnh trước khi tạo lượt mới.";
       return "Đã lưu " + count + " cảnh. " + why + " " + next;
     }
-    const why = repeated ? "The revision repeated the same content." : "The revised scene still needs work.";
+    const why = refused ? "The service declined the only revision allowed for this scene."
+      : repeated ? "The revision repeated the same content." : "The revised scene still needs work.";
     const next = saved ? "Read and accept the draft to finish writing it yourself." : "Check the outline before starting a new run.";
     return "Saved " + count + " scenes. " + why + " " + next;
   }

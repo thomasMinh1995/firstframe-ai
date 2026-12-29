@@ -348,3 +348,26 @@ def test_shared_entry_subject_reaches_pdf_without_repair(drafting, monkeypatch):
     }).json()
     doc = PdfReader(BytesIO(exported(client, select(client, saved)[0].json()).content))
     assert action in " ".join(" ".join(page.extract_text() for page in doc.pages).split())
+
+
+@pytest.mark.parametrize("error", [ProviderUnavailableError, ProviderRateLimitError])
+@pytest.mark.parametrize("during_repair", [False, True])
+def test_confirmed_writer_refusal_only_blocks_spent_repair(request, monkeypatch, error, during_repair):
+    def hook(client, url, run, repair):
+        if bool(repair) == during_repair and not refused:
+            refused.append(True)
+            raise error("failed")
+
+    refused = []
+    client, run, calls = setup_run(request.getfixturevalue("drafting"), monkeypatch, hook=hook)
+    assert resume(client, run).is_success
+    status, lines = snapshot(client, run)
+    assert not lines and status["completed_scenes"] == 1
+    if not during_repair:
+        assert status["can_continue"] and resume(client, run).is_success
+        assert snapshot(client, run)[1] == DONE
+        return
+    assert not status["can_continue"] and status["continue_block_reason"] == "repair_refused"
+    response = resume(client, run)
+    assert response.status_code == 409 and response.json()["detail"] == status["continue_block_message"]
+    assert snapshot(client, run) == (status, lines) and len(calls) == 3
