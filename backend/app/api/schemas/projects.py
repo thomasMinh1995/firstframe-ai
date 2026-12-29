@@ -24,7 +24,7 @@ from app.application.clarification import MAX_CHOICES
 from app.application.review_failure import CriticCode
 from app.api.schemas.provenance import TextProvenance
 
-from app.api.schemas.screenplays import ScreenplayEdit, ScriptScene, ReviewSource, SavedReviewNote
+from app.api.schemas.screenplays import FeatureScriptScene, ScreenplayEdit, ScriptScene, ReviewSource, SavedReviewNote
 
 ShortText = Annotated[str, Field(max_length=2000)]
 
@@ -240,6 +240,9 @@ class PlanGeneration(BaseModel):
 
 
 class ScenePlanSource(BaseModel):
+    # Server-owned. Older imports do not acquire long-form limits on reload.
+    import_schema_version: Literal[2] | None = Field(default=None, exclude_if=lambda v: v is None)
+
     import_version_id: SceneId | None = Field(default=None, exclude_if=lambda v: v is None)
     workflow_trace_id: str | None = Field(default=None, pattern="^[0-9a-f]{32}$", exclude_if=lambda v: v is None)
     id: str
@@ -259,6 +262,17 @@ class ScenePlanSource(BaseModel):
 
 
 class SceneOutline(SceneOutlineEdit):
+    scenes: list[Scene] = Field(max_length=300)
+
+    @model_validator(mode="after")
+    def check_snapshot_capacity(self):
+        if self.source.import_schema_version == 2:
+            if not self.source.import_version_id:
+                raise ValueError("Missing feature import version.")
+        elif len(self.scenes) > 60:
+            raise ValueError("Long outlines require a feature import.")
+        return self
+
     scene_budgets: dict[SceneId, Annotated[int, Field(strict=True, gt=0, le=420)]] = Field(
         default_factory=dict, exclude_if=lambda budgets: not budgets)
     source: ScenePlanSource
@@ -273,6 +287,12 @@ class SceneOutline(SceneOutlineEdit):
 
 
 class Screenplay(ScreenplayEdit):
+    # Keep ordinary scenes first to preserve equality with existing ScriptScene snapshots.
+    scenes: list[ScriptScene | FeatureScriptScene] = Field(min_length=1, max_length=300)
+
+    def feature_limits(self) -> bool:
+        return self.source_outline.source.import_schema_version == 2
+
     writing_language: WritingLanguage | None = Field(default=None, exclude_if=lambda v: v is None)
     source_revision: int
     source_outline: SceneOutline
@@ -494,6 +514,21 @@ class ProjectResponse(BaseModel):
     selected_scene_sketches: dict[SceneId, SceneId] = Field(default_factory=dict)
     screenplay_sketches: list[ScreenplaySketch] = Field(default_factory=list)
     selected_screenplay_sketches: dict[SceneId, SceneId] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def feature_source_ids(self):
+        snapshots = [
+            self.scene_outline,
+            self.screenplay.source_outline if self.screenplay else None,
+            *(v.outline for v in self.scene_versions),
+            *(v.screenplay.source_outline for v in self.screenplay_versions),
+            *(v.screenplay.source_outline for v in self.screenplay_selections),
+        ]
+        for outline in snapshots:
+            if outline and outline.source.import_schema_version == 2:
+                if outline.source.import_version_id != self.import_version_id:
+                    raise ValueError("Invalid feature import reference.")
+        return self
 
     @computed_field
     @property
