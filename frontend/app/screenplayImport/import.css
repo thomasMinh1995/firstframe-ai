@@ -1,0 +1,38 @@
+.ff-import {
+  color: var(--foreground);
+  background: var(--panel);
+  width: min(720px, calc(100% - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  padding: clamp(16px, 3vw, 32px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 18px 64px rgb(32 35 66 / 18%);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.ff-import::backdrop { background: rgb(20 22 49 / 53%); }
+.ff-import .import-bar, .ff-import .import-fields {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.ff-import .import-bar { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.ff-import .import-bar h2 { margin: 0; font-size: 1.45rem; }
+.ff-import .import-fields { margin-block: 18px; align-items: end; }
+.ff-import .import-fields label { flex: 1 1 185px; display: grid; gap: 6px; min-width: 0; }
+.ff-import .import-fields label:first-child { flex: 2 1 260px; }
+.ff-import :is(select, input, textarea) { min-width: 0; max-width: 100%; width: 100%; }
+.ff-import #import-raw {
+  margin-top: 6px;
+  line-height: 1.6;
+  font: 16px/1.6 ui-monospace, monospace;
+  background: white;
+  resize: vertical;
+}
+.ff-import .import-note { color: var(--muted); font-size: .9rem; }
+.ff-import button { min-height: 44px; }
