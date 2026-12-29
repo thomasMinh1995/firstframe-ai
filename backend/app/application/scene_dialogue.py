@@ -67,10 +67,22 @@ def requires_agreement(texts, position):
                if (m := re.search(r"\b(?:nói|bằng lời|trao đổi) .*?thống nhất .+? trước khi\b", line)))
 
 
+TRANSFER = re.compile(r"\b(?:nhấc|nâng|bưng|đếm nhịp|đưa .+? qua|di chuyển)\b")
+
+
+def proposed_lift(action):
+    # A narrated request describes speech, not the physical lift that follows.
+    lead, _, offer = normalized(action).partition(" đề nghị ")
+    request = re.match(r"(?:mẹ|ba|bố|cha|con|cả hai|hai người) (?:cùng )?(?:nhấc|nâng|bưng)\b", offer)
+    return bool(request and not TRANSFER.search(lead) and not TRANSFER.search(offer, request.end()))
+
+
 def agreement_before_moving(texts, position, actions, available):
     if requires_agreement(texts, position):
         for i, action in enumerate(actions):
-            if re.search(r"\b(?:nhấc|nâng|bưng|đếm nhịp|đưa .+? qua|di chuyển)\b", normalized(action)):
+            if proposed_lift(action):
+                continue
+            if TRANSFER.search(normalized(action)):
                 return {max((p for p in available if p <= i), default=-1)}
     return set()
 
