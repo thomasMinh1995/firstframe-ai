@@ -114,3 +114,7 @@ Từ backend cách ly, chạy `python -m scripts.pdf_import_corpus /private/tmp/
 ### P02 · Bộ đọc PDF
 
 `feat/pdf-import-reader` → dev tại `a2de0ba45bcb8a8ef312e522ed36c0a1b6e8bd35`, Refs #894. Dự toán cập nhật 445–495 dòng kể cả 278 dòng lockfile. [Kiểm P02](pr-2-body.md). Thử PDF.js 6.5.438 (Apache-2.0) với worker cùng origin, giới hạn số cụm và chữ khi đọc. ID font trong lớp chữ có thể là mã nội bộ. P03 cần dựa cả vào tín hiệu văn bản. Chưa nối UI.
+
+### P03 · Giải mã VNI theo vùng
+
+`feat/pdf-import-vni` → dev tại `afef82fd98a6dfd59501ec0d350dd405e1f829ea`, Refs #894. Dự toán 250–390 dòng. [Kiểm P03](pr-3-body.md). Dùng các cặp mã trong [bảng đối chiếu VietUnicode](https://vietunicode.sourceforge.net/charset/) để xây quy tắc riêng, không kèm phông. Giữ chuỗi gốc, đề xuất theo từng vùng, yêu cầu xem lại vùng có tín hiệu xung đột.
