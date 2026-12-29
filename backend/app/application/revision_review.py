@@ -203,7 +203,7 @@ def resolve_secondary_quotes(output, context: dict):
     target = review.decision_id
     cited = {review.card_id, review.related_card_id} - {None}
     for field in (review.observation, review.suggestion):
-        for mask in re.finditer(r"(?<!\w)[‐‑–—-]{3,}(?!\w)", field):
+        for mask in re.finditer(r"(?<!\w)\w*[‐‑‒–—―−-]{3,}\w*", field):
             if not _quote_matches_cards(mask[0], cited, context):
                 raise ReviewEvidenceError("invalid_quote", "Feedback contains a placeholder outside its source.")
     scope = set(review_card_ids(context))

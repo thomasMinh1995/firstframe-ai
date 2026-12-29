@@ -28,6 +28,7 @@ MAYBE = "Cô mở hộp."
 @pytest.mark.parametrize("outcome,line", [
     *(("PASS", s) for s in [
         VALID, "Thu mở hộp.", "Thu nói “Vâng.” rồi mở hộp.", "Thu mở hộp bằng chìa khóa.", "Thu mở hộp từ từ.",
+        "Thu thử mở hộp nhưng không được. Thu mở hộp.", "Thu mở hộp nhưng không được lấy đồ.",
         "Thu mở hộp thật nhẹ.", "Duyên nhìn Thu. Thu mở chiếc hộp đó.", "Thu mở hộp khẽ khàng.",
         "Thu nhìn Duyên, rồi tự mở hộp.", "Thu gật đầu và mở chiếc hộp.", "Duyên giữ khay trong khi Thu mở hộp.",
         "Duyên nhìn Thu, Thu khui hộp.", "Thu cầm hộp rồi mở nó.", "Thu cúi đầu rồi khẽ mở hộp."]),
@@ -35,6 +36,8 @@ MAYBE = "Cô mở hộp."
         "Duyên gật đầu rồi khui hộp. Thu mở hộp.", "Thu chỉ cho Duyên cách mở hộp.", "Thu chọn cách mở hộp.",
         "Duyên nói “Đợi chút. Thu mở hộp.”", "Thu mở hộp nhạc.", "Thu bảo Duyên mở hộp.", "Thu đang chờ Duyên mở hộp.",
         "Duyên mở hộp.", "Thu đưa tay, Duyên mở hộp.", "Thu mở tủ.", "Thu không mở hộp.",
+        "Thu đâu có mở hộp.", "Thu mơ thấy mình mở hộp.", "Thu thử mở hộp nhưng không được.",
+        "Thu thử mở hộp, nhưng không thành.", "Thu có lẽ đã mở hộp.",
         "Thu kể đã mở hộp.", "Thu nhìn hộp.", "Duyên nói “Thu mở hộp.”", "Thu định mở hộp."]),
     ("UNCERTAIN", MAYBE), ("UNCERTAIN", "Thu ngắm Duyên mở hộp."),
 ])

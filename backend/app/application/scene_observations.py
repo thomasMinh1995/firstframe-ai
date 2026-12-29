@@ -112,7 +112,12 @@ def _observes_other(clause, tokens, cast):
 def _mode(prefix, ending, previous, boundary, passage):
     if previous and previous.item and not boundary and prefix and prefix[-1] in {"đã", "vừa", "được"}:
         return "state"
-    if REPORT.intersection(prefix):
+    lead = " ".join(prefix)
+    if "đâu có" in lead:
+        return "negative"
+    if "có lẽ" in lead:
+        return "uncertain"
+    if REPORT.intersection(prefix) or "mơ thấy" in lead:
         return "reported"
     if {"chưa", "không", "chẳng", "đừng", "cấm"}.intersection(prefix):
         return "negative"
@@ -226,7 +231,14 @@ def collect(text, number, cast, field, block):
                 tail.append(word)
             mode = _clause_mode(prefix, " ".join(tail), previous, boundary, actors, source)
             next_word = i + 1 + len(tail)
-            if words[next_word:next_word+3] == ["nhưng", "không", "thành"]:
+            if words[next_word:next_word+1] == [","]:
+                next_word += 1
+            # A failed attempt is not a completed action. A separate prohibition
+            # ("nhưng không được lấy đồ") does not negate an earlier success.
+            outcome = words[next_word:next_word+3]
+            if (outcome == ["nhưng", "không", "thành"]
+                    or outcome == ["nhưng", "không", "được"]
+                    and (next_word + 3 == len(words) or words[next_word+3] in {".", ",", ";", "!", "?"})):
                 mode = "negative"
             item, destination = _object(tail, words[i], previous, actors)
             after = CHANGES[words[i]] if (actors and item and field == "action" and mode == "performed") else None
