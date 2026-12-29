@@ -110,3 +110,7 @@ Chứng minh đỏ đúng nguyên nhân trên SHA nền, xanh cùng test sau s�
 Nhánh `feat/pdf-import-corpus` vào dev tại `9eaeb0b72f8e009b3056bd621e5cae3f83701349`. Dự toán cập nhật 420–490 dòng gồm plan. [Lệnh và kỳ vọng đỏ → xanh](pr-1-body.md). Giữ Refs #894. Chỉ đo bằng PDF tổng hợp, chưa nghiệm thu bộ đọc thực.
 
 Từ backend cách ly, chạy `python -m scripts.pdf_import_corpus /private/tmp/firstframe-pdf-cases` với đường dẫn mới. Mỗi PDF đi kèm JSON đáp án độc lập, vị trí trang và dòng tính từ 1. Chỉ đưa PDF vào bộ đọc. So kết quả với JSON sau khi chạy. Mẫu mô phỏng lỗi bảng ToUnicode trên phông có sẵn, chưa thay thế kiểm chứng phông VNI thật. Đo lỗi ký tự theo từng dòng đã căn vị trí, sau NFC và chuẩn hóa khoảng trắng.
+
+### P02 · Bộ đọc PDF
+
+`feat/pdf-import-reader` → dev tại `a2de0ba45bcb8a8ef312e522ed36c0a1b6e8bd35`, Refs #894. Dự toán cập nhật 445–495 dòng kể cả 278 dòng lockfile. [Kiểm P02](pr-2-body.md). Thử PDF.js 6.5.438 (Apache-2.0) với worker cùng origin, giới hạn số cụm và chữ khi đọc. ID font trong lớp chữ có thể là mã nội bộ. P03 cần dựa cả vào tín hiệu văn bản. Chưa nối UI.

@@ -1,0 +1,87 @@
+const {chromium}=require("playwright");
+const fs=require("node:fs"),assert=require("node:assert/strict"),ts=require("typescript");
+const path=require("node:path");
+const root=process.env.PDF_CASES;
+const origin="http://127.0.0.1:3034";
+(async()=>{
+  const browser=await chromium.launch({channel:"chrome"});
+  try {
+    const page=await browser.newPage();
+    const unexpected=[];
+    await page.route("**/*",route=>{
+      const url=route.request().url();
+      if(url===origin+"/")return route.fulfill({contentType:"text/html",body:
+        '<script type="importmap">{"imports":{"pdfjs-dist":"/pdf.mjs"}}</script><input type=file>'});
+      if(url===origin+"/pdf.mjs")return route.fulfill({path:"node_modules/pdfjs-dist/build/pdf.mjs",contentType:"text/javascript"});
+      if(url===origin+"/reader.js")return route.fulfill({contentType:"text/javascript",body:
+        ts.transpileModule(fs.readFileSync("app/screenplayImport/pdfReader.ts","utf8"),
+          {compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText});
+      if(url===origin+"/pdf-worker" && route.request().method()==="GET")return route.continue();
+      unexpected.push(url);
+      return route.abort();
+    });
+    await page.goto(origin);
+    const files=fs.readdirSync(root).filter(f=>f.endsWith(".pdf"));
+    assert.equal(files.length,24);
+    assert.ok(fs.existsSync("app/screenplayImport/pdfReader.ts"),"Missing PDF reader");
+    for(const f of files){
+      await page.locator("input").setInputFiles(path.join(root,f));
+      const result=await page.evaluate(async()=>{
+        const {readPdf}=await import("/reader.js");
+        const file=document.querySelector("input").files[0];
+        const controller=new AbortController();
+        const pages=await readPdf(file,controller.signal);
+        controller.abort();
+        const code=await readPdf(file,controller.signal).catch(e=>e.name);
+        return {code,count:pages.length,text:pages.flatMap(p=>p.runs.map(r=>r.text)).join("")};
+      });
+      assert.equal(result.code,"AbortError");
+      assert.equal(result.count,f.includes("split1")?2:1);
+      assert.ok(result.text.includes(f.startsWith("unicode")?"MẸ":"MEÏ"));
+      assert.ok(result.text.includes(f.startsWith("vni")?"ÑEØN":"ĐÈN"));
+      assert.ok(result.text.includes("Con xem ngay."));
+    }
+    await page.locator("input").setInputFiles(path.join(root,files.find(f=>f.includes("split1"))));
+    const errors=await page.evaluate(async()=>{
+      const {readPdf}=await import("/reader.js");
+      const controller=new AbortController();
+      const abort=await readPdf(document.querySelector("input").files[0],controller.signal,
+        ()=>controller.abort()).catch(e=>e.name);
+      const signal=new AbortController().signal;
+      const bad=await readPdf(new File(["%PDF-1.7 garbage"],"bad.pdf"),signal).catch(e=>e.message);
+      const large=await readPdf(new File([new Uint8Array(25*1024*1024+1)],"big.pdf"),signal).catch(e=>e.message);
+      return [abort,bad,large];
+    });
+    assert.deepEqual(errors,["AbortError","pdf_invalid","pdf_size"]);
+    for(const mode of ["rotated","blank","locked","long"]){
+      const buffer=require("node:child_process").execFileSync(process.env.PYTHON||"python",["-c",`
+import sys
+from io import BytesIO
+from pypdf import PdfReader, PdfWriter
+mode, path = sys.argv[1:]
+writer = PdfWriter()
+if mode == "rotated":
+    writer.add_page(PdfReader(path).pages[0].rotate(90))
+else:
+    for _ in range(251 if mode == "long" else 1):
+        writer.add_blank_page(width=300, height=400)
+    if mode == "locked":
+        writer.encrypt("fixture")
+out = BytesIO()
+writer.write(out)
+sys.stdout.buffer.write(out.getvalue())
+`,mode,path.join(root,files[0])]);
+      await page.locator("input").setInputFiles({name:"edge.pdf",mimeType:"application/pdf",buffer});
+      const result=await page.evaluate(async()=>{
+        const {readPdf}=await import("/reader.js");
+        try {
+          const [p]=await readPdf(document.querySelector("input").files[0],new AbortController().signal);
+          return p.needsInspection?"blank":p.width>p.height && p.runs[0].transform[1]!==0?"rotated":"unexpected";
+        }catch(e){return e.message;}
+      });
+      assert.equal(result,({long:"pdf_pages",locked:"pdf_locked"})[mode]||mode);
+    }
+    assert.deepEqual(unexpected,[]);
+    console.log("PASS 24 PDF inputs, local worker, cancellation");
+  }finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});
