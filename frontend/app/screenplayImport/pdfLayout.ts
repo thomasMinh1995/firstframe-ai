@@ -7,7 +7,7 @@ type Issue="margin"|"encoding"|"overlap"|"orientation"|"columns";
 type Box={x:number;y:number;right:number;height:number};
 type Cell=Box & {region:DecodedRegion; tilted:boolean};
 export type PdfLine=Box & {
-  page:number; gap:number; text:string; ids:string[]; hint:Hint; issues:Issue[];
+  heading?:boolean; page:number; gap:number; text:string; ids:string[]; hint:Hint; issues:Issue[];
 };
 export type LayoutPage=Pick<PdfPage,"width"|"height"|"number"|"needsInspection"> & {lines:PdfLine[]};
 
@@ -92,7 +92,10 @@ function arrange(page:PdfPage,groups:Cell[][],rails:Map<number,number>):LayoutPa
   for (const row of groups) {
     const anchor=row[0];
     const batch=rowLines(page,row,lastY===undefined?0:anchor.y-lastY,rails);
-    for (const line of batch) lines.push(line);
+    for (const line of batch) {
+      if (line.hint==="body" && scenePrefix.test(line.text)) line.heading=true;
+      lines.push(line);
+    }
     if (batch.some(l=>l.hint==="body")) lastY=anchor.y;
   }
   const {number,width,height,needsInspection}=page;

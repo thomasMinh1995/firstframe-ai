@@ -122,3 +122,7 @@ Từ backend cách ly, chạy `python -m scripts.pdf_import_corpus /private/tmp/
 ### P04 · Dựng dòng và lề
 
 `feat/pdf-import-layout` → dev tại `c2eb7cb74af1db60a853c4aaa9c29a50393a738d`, Refs #894. Dự toán 240–360 dòng. [Kiểm P04](pr-4-body.md). Không lọc mất bìa, đầu trang hoặc số cảnh. Gắn vai gợi ý và giữ liên kết mọi vùng.
+
+### P05 · Nhận diện lượt thoại
+
+`feat/pdf-import-dialogue` → dev tại `867568638a67d0f22587504c242ef90e8b73f708`, Refs #894. Dự toán 260–390 dòng. [Kiểm P05](pr-5-body.md). Gợi ý theo vị trí, giữ nguyên chỉ dẫn và nguồn. Đánh dấu lượt qua trang thiếu bằng chứng, cột song song và tên thiếu thoại. Điểm tổng hợp không thay thế tập phim giữ riêng.
