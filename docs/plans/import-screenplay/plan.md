@@ -206,3 +206,11 @@ Dùng checkout cách ly không có tệp môi trường tự nạp, SQLite tạm
 2. Sau khi A1–A9 đạt và có số đo tập giữ riêng, đề xuất bật cho nhóm nhỏ đã được cấp quyền trên staging. Đếm lần bắt đầu, hủy, cảnh báo, sửa phân loại, xác nhận, mở lại và lỗi theo mã nếu có cơ chế đo phù hợp. Chỉ lưu số tổng hợp, không lưu tên phim, tên tệp, tên người nói hay trích đoạn.
 3. Dừng mở rộng ngay khi có một lần mất nội dung, ghi trái xác nhận, trùng dự án cùng khóa, lộ nguồn, tải sai phiên bản hoặc can thiệp bản đang viết. Tắt POST trước, ẩn điểm vào, giữ bảng phụ và phiên bản đã tạo. Không khôi phục đè cơ sở dữ liệu đang có sửa mới. Khi cần lùi mã, dùng bản đọc được schema mới, kiểm đường lưu không làm rơi metadata.
 4. Sau khi tắt, tra lại lần ghi chưa rõ, đối chiếu số bản, quyền, nội dung v1 và sửa mới. Mở dự án cũ, dự án nhập, thử lưu, tải PDF đã chọn và chạy lại ca gây lỗi. Chỉ đề xuất bật lại khi có bằng chứng phục hồi. Quyết định phát hành tách khỏi hoàn tất code.
+
+## 8. Bật thử staging sau nghiệm thu · #892
+
+PR 14 · `fix/import-staging` → `dev` từ `b6c86e54d10495dbadbfe61318755785efe1a369`, sau #887. Refs #892 vì cần xác minh sau merge. Dự kiến 120–230 dòng. Phạm vi chỉ là staging. Trước thay đổi, bản b6c86e54 qua kiểm HTTPS 200/200/401 nhưng không có ô dán trong build Workspace. Mốc kỹ thuật A1–A9 ở [báo cáo nghiệm thu](acceptance.md).
+
+- Ghi cùng lựa chọn từ biến STAGING_SCREENPLAY_IMPORT vào build Next và backend. Kiểm bằng test workflow, Compose và probe với dữ liệu giả trước và sau thay đổi. Kiểm cả khi tắt và quay lại bản cũ chưa có hai cờ. Giữ nguyên xác thực, model, dữ liệu và production.
+- Sau review và CI, đặt biến của Environment staging rồi squash. Chờ job Staging của đúng SHA trên dev, đối chiếu install, rollback, cờ backend, HTTPS, bản Workspace công khai và luồng import trên fixture. Không tạo bản thảo trong tài khoản thật khi kiểm tra.
+- Dừng nếu cờ không khớp, mất xác thực, deploy hoặc probe lỗi. Dùng rollback sẵn có của installer khi probe thất bại. Để tắt sau khi đã bật, đặt biến false rồi chạy lại workflow của HEAD dev, kiểm cả hai cờ cùng đường đọc nguồn cũ, không xóa dữ liệu. Chỉ kết thúc issue khi có bằng chứng trên staging.
