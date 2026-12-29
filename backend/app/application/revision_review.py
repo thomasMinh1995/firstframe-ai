@@ -412,9 +412,11 @@ def _unsupported_cut_claim(review, check, context):
         # The locked line itself can be the cut. Do not require a production note.
         lines = FINAL_QUOTE.findall(choice)
         return (len(lines) == 1 and ending.rstrip(' .').endswith(('“' + lines[0] + '”', '"' + lines[0] + '"'))
-                and re.search(r"\b(?:thiếu|chưa)(?: (?:có|vế|điểm))? cắt (?:ngay )?sau câu\b", claim))
+                and re.search(r"\b(?:thiếu|chưa)(?: (?:thể hiện|nêu)(?: rõ)?)?"
+                              r"(?: (?:có|vế|điểm|việc))? cắt (?:ngay )?sau câu\b"
+                              r"(?! (?:hỏi )?(?:đầu|thứ|trước|khác)\b)", claim))
     # A gesture preceding a verbatim ending is not by itself an overrun.
-    return (choice.startswith(("dừng khi ", "cắt khi ")) and ending == choice
+    return (review.comparison == "mismatch" and choice.startswith(("dừng khi ", "cắt khi ")) and ending == choice
             and any(review.card_id in p["card_ids"] for p in passages[:-1])
             and "trước kết thúc" in normalized(check.draft_reason)
             and re.search(r"\b(?:kết thúc|điểm dừng)\b", claim))
@@ -453,12 +455,14 @@ def validate_feedback_for_publication(review: CardReview, checks: list[GroundedD
         raise ReviewEvidenceError("unsafe_suggestion", "A suggestion cannot require speech against the author's choice.")
     if review.comparison == "uncertain" and review.suggestion and not review.suggestion.endswith("?"):
         raise ReviewEvidenceError("unsafe_suggestion", "Uncertain feedback may ask the author a question.")
-    if review.comparison != "mismatch":
+    if review.comparison == "aligned":
         return
 
     selected = next(check for check in checks if check.decision_id == review.decision_id)
     if _unsupported_cut_claim(review, selected, context):
         raise ReviewEvidenceError("invalid_decision", "The cited passage does not establish a cut violation.")
+    if review.comparison != "mismatch":
+        return
     if _needs_voiced_evidence(review, selected, context) and not _quote_matches_cards(
             selected.draft_quote, set(selected.card_ids), context, review.card_id, voiced=True):
         raise ReviewEvidenceError("invalid_quote", "An address mismatch requires speech on the cited target card.")
