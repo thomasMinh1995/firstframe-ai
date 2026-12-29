@@ -45,6 +45,7 @@ export type PlanGeneration = {
   applied_revision: number | null; feedback: Feedback | null; feedback_source: FeedbackSource | null;
 };
 export type Project = {
+  import_version_id?: string;
   writing_targets?: WritingTargets;
   last_save_id?: string | null;
   last_save_revision?: number | null;
@@ -332,6 +333,7 @@ export function isFeedback(value: unknown): value is Feedback {
 export function isProject(value: unknown): value is Project {
   if (!isSummary(value) || !isRecord(value)) return false;
   const analysis = value.analysis;
+  if (value.import_version_id !== undefined && !uuid(value.import_version_id)) return false;
   const targets = value.writing_targets;
   return validChoice(value.response_language)
     && (targets === undefined || (isRecord(targets) && ["project", "outline", "screenplay"]
@@ -399,6 +401,7 @@ function isScenes(v: unknown): v is Scene[] {
 function isSceneOutline(v: unknown): v is SceneOutline {
   return isRecord(v) && uuid(v.id) && positive(v.version) && isScenes(v.scenes) && isRecord(v.source)
     && isProvenanceMap(v.provenance) && isProvenanceMap(v.source.draft_provenance)
+    && (v.source.import_version_id === undefined || uuid(v.source.import_version_id))
     && uuid(v.source.id) && Number.isInteger(v.source.project_revision) && Number(v.source.project_revision) >= 0
     && typeof v.source.version_id === "string" && isDraft(v.source.draft) && isAuthorContext(v.source.context)
     && validChoice(v.source.response_language);

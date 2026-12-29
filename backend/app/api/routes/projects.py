@@ -623,6 +623,12 @@ def require_duration(project, source):
 
 
 def archive_screenplay(project: ProjectResponse) -> None:
+    # The immutable import is already in the library when the first edit arrives.
+    if project.import_version_id and any(
+        v.id == project.import_version_id and v.screenplay == project.screenplay
+        for v in project.screenplay_versions
+    ):
+        return
     if project.screenplay is not None:
         project.screenplay_versions.append(ScreenplayVersion(
             id=str(uuid4()), created_at=datetime.now(UTC).isoformat(),

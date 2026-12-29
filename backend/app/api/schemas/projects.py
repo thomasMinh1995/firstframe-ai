@@ -240,6 +240,7 @@ class PlanGeneration(BaseModel):
 
 
 class ScenePlanSource(BaseModel):
+    import_version_id: SceneId | None = Field(default=None, exclude_if=lambda v: v is None)
     workflow_trace_id: str | None = Field(default=None, pattern="^[0-9a-f]{32}$", exclude_if=lambda v: v is None)
     id: str
     project_revision: int
@@ -456,6 +457,7 @@ class WritingTargets(BaseModel):
 
 
 class ProjectResponse(BaseModel):
+    import_version_id: SceneId | None = Field(default=None, exclude_if=lambda v: v is None)
     workflow_trace_id: str | None = Field(default=None, pattern="^[0-9a-f]{32}$", exclude_if=lambda v: v is None)
     last_save_id: SceneId | None = None
     last_save_revision: int | None = None
