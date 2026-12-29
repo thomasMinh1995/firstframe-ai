@@ -72,6 +72,42 @@ async function check(browser,width) {
   assert.equal(await title.inputValue(),"Tháng ba");
   assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
   assert.deepEqual(posts,[]);
+  await next.click();
+  const submit=button("Xác nhận & tạo dự án");
+  const endpoint="**/api/screenplay-imports";
+  let saved;
+  await page.route(endpoint,async route=>{
+    assert.equal(route.request().method(),"POST");
+    const body=route.request().postDataJSON();
+    assert.equal(body.confirmed,true);
+    assert.equal(body.reviewed.scenes[0].blocks[1].speaker,"HUY");
+    const result=await route.fetch();
+    saved=await result.json();
+    if(width===320) await route.abort("failed");
+    else await route.fulfill({response:result});
+  });
+  await submit.evaluate(b=>{b.click();b.click();});
+  if(width===320){
+    await button("Kiểm tra kết quả nhập").waitFor();
+    assert.ok(saved.id);
+    assert.equal(await page.locator("#project-picker").inputValue(),seed.id);
+    assert.equal(await page.evaluate(()=>JSON.stringify(sessionStorage).includes("Mưa rơi")),false);
+    page.once("dialog",d=>d.accept());
+    await page.reload();
+    await page.locator(".project-switcher > summary").click();
+    await trigger.click();
+    await button("Kiểm tra kết quả nhập").click();
+  }
+  await dialog.waitFor({state:"hidden"});
+  const input=page.locator(".script-heading-input");
+  await input.waitFor();
+  assert.equal(await input.inputValue(),"NỘI. BẾP");
+  await page.waitForFunction(()=>document.activeElement?.classList.contains("script-heading-input"));
+  assert.ok(saved.import_version_id);
+  assert.notEqual(saved.id,seed.id);
+  assert.equal(new URL(page.url()).searchParams.get("project"),saved.id);
+  assert.equal(await page.locator("#project-picker").inputValue(),saved.id);
+  assert.equal(posts.length,1);
   assert.deepEqual(errors,[]);
   await page.close();
 }

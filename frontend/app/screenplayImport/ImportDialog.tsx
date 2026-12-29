@@ -5,7 +5,9 @@ import {ReviewPanel} from "./ReviewPanel";
 import {decodeFile, fileLimit} from "./text";
 import {startReview, type Review} from "./review";
 
-export function ImportDialog({onClose}:{onClose:()=>void}) {
+import {useImportSave, type SaveProps} from "./ImportSave";
+
+export function ImportDialog({onClose,...props}:{onClose:()=>void} & SaveProps) {
   const language=useUiLanguage();
   const t=(vi:string,en:string)=>language==="en"?en:vi;
   const dialog=useRef<HTMLDialogElement>(null);
@@ -17,6 +19,7 @@ export function ImportDialog({onClose}:{onClose:()=>void}) {
   const [error,setError]=useState("");
   const [review,setReview]=useState<Review|null>(null);
 
+  const save=useImportSave(review,props);
   useEffect(()=>{
     const modal=dialog.current!;
     modal.showModal();
@@ -29,7 +32,8 @@ export function ImportDialog({onClose}:{onClose:()=>void}) {
     return ()=>window.removeEventListener("beforeunload",warn);
   },[raw]);
   function close(){
-    if(review?.history.length && !window.confirm(t("Bỏ những chỉnh sửa trong bản nhập?","Discard your import edits?"))) return;
+    if(save.busy) return;
+    if(!save.pending && review?.history.length && !window.confirm(t("Bỏ những chỉnh sửa trong bản nhập?","Discard your import edits?"))) return;
     read.current++;
     dialog.current?.close();
     onClose();
@@ -75,9 +79,10 @@ export function ImportDialog({onClose}:{onClose:()=>void}) {
     onCancel={event=>{event.preventDefault();close();}}>
     <div className="import-bar">
       <h2 id="import-title">{t("Nhập kịch bản","Import screenplay")}</h2>
-      <button type="button" className="secondary" onClick={close}>{t("Hủy","Cancel")}</button>
+      <button type="button" className="secondary" disabled={save.busy} onClick={close}>{save.pending?t("Đóng","Close"):t("Hủy","Cancel")}</button>
     </div>
-    {!review ? <>
+    <div inert={save.busy || !!save.pending} hidden={!!save.pending}>
+    {!review ? process.env.NEXT_PUBLIC_SCREENPLAY_IMPORT!=="true"?null:<>
       <p>{t("Dán kịch bản hoặc chọn tệp. Bạn có thể chỉnh lại cách chia cảnh trước khi tạo dự án mới.",
         "Paste a screenplay or choose a file. Review the scene breaks before creating a new project.")}</p>
       <div className="import-fields">
@@ -108,5 +113,7 @@ export function ImportDialog({onClose}:{onClose:()=>void}) {
       if(!review.history.length || window.confirm(t("Phân tích lại sẽ bỏ các chỉnh sửa cấu trúc. Tiếp tục?",
         "Reanalyzing discards structural edits. Continue?"))) setReview(null);
     }}/>}
+    </div>
+    {(review?.ready || save.pending) && save.controls}
   </dialog>;
 }
