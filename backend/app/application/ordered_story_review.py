@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
 from app.application.review_failure import ReviewEvidenceError
-from app.application.revision_review import CardReview, GroundedDecisionCheck, review_card_ids
+from app.application.revision_review import CardReview, GroundedDecisionCheck, review_card_ids, withheld_question
 
 
 class _Strict(BaseModel):
@@ -104,12 +104,8 @@ class OrderedStoryReview(_Strict):
         edits = fields.pop("edit_checks", {})
         suggestion = fields.pop("question", fields.pop("suggestion", ""))
         primary, _, neighbor = fields.pop("anchor").partition("/")
-        if fields["comparison"] == "uncertain" and suggestion:
-            question = suggestion.rstrip("?").strip().casefold()
-            withheld = rf"\b(?:giữ kín|không tiết lộ|không cho biết) {re.escape(question)}\b"
-            if (any(q.rstrip("?").strip().casefold() == question for q in context.get("open_questions", []))
-                    and any(re.search(withheld, d["text"].casefold()) for d in context["decisions"])):
-                suggestion = ""
+        if fields["comparison"] == "uncertain" and suggestion and withheld_question(suggestion, context):
+            suggestion = ""
         cards = {card["id"]: card["text"] for card in context["cards"]}
         draft_checks = self.draft_checks.model_dump()
         if fields["comparison"] == "aligned":
