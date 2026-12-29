@@ -332,6 +332,12 @@ def continuation_block(run, config):
     # A retry would replay the very same rejected responses from the durable log.
     if run.get("error_code") in (MISMATCH, CONFLICT):
         return run["error_code"]
+    # Writer reserves one correction per scene, even when the provider refuses it.
+    if run.get("step") == "write" and calls and calls[-1].get("repair_of") and confirmed_rejection(calls[-1]):
+        script = run.get("candidate", {}).get("screenplay")
+        pending = next((s for s in script["scenes"] if not s["blocks"]), None) if script else None
+        if pending and pending["id"] == calls[-1].get("writer_scene"):
+            return "repair_refused"
     failure = run.get("repair_failure")
     if failure and failure["revision"] == run["candidate_revision"] and run["step"] == "write":
         return "repair_unchanged" if failure["reason"] == "unchanged" else "repair_rejected"
@@ -348,6 +354,7 @@ def continuation_block(run, config):
 CONTINUE_MESSAGES = {
     "pending_discarded": "Đã bỏ cảnh chờ. Bạn có thể đọc phần đã giữ hoặc kết thúc lượt này.",
     "pending_scene": "Hãy xem lại cảnh chưa đủ căn cứ trước khi tiếp tục.",
+    "repair_refused": "Dịch vụ từ chối lượt sửa duy nhất của cảnh này. Phần đã lưu vẫn được giữ.",
     "repair_unchanged": "AI đã trả lại cùng nội dung sau khi sửa. Hãy xem phần đã viết hoặc tạo lượt mới.",
     "repair_rejected": "Cảnh sau khi sửa vẫn chưa đạt yêu cầu. Hãy xem phần đã viết hoặc tạo lượt mới.",
     CONFLICT: "Phần mới viết trái với lựa chọn của tác giả. Hãy kết thúc lượt này rồi bắt đầu lượt mới.",

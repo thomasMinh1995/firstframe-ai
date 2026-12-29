@@ -31,7 +31,7 @@ const {draftRunSummary:summaryForUi}=require(process.argv[2]+'/draftWorkflowStat
 assert.equal(summaryForUi({...run,status:'running',step:'write',total_scenes:4,completed_scenes:2},undefined,'en'),
  '2 scenes saved · Writing scene 3');
 
-const {runFailure,continueMessage}=require(process.argv[2]+'/runMessages.js');
+const {runFailure,continueMessage,repairStopped}=require(process.argv[2]+'/runMessages.js');
 const pendingTurn={...run,continue_block_reason:'pending_turn'};
 for(const [code,vi,en] of [
  ['missing',/chưa có chuyển biến/i,/missing/i],['repeated',/lặp lại/i,/repeats/i],
@@ -76,3 +76,7 @@ const stopped = {continue_block_reason:'repair_rejected',completed_scenes:0,tota
 assert.match(continueMessage(stopped,'en',''),/Check the outline/);
 assert.match(continueMessage(stopped,'vi',''),/kiểm tra dàn cảnh/);
 assert.match(continueMessage({...stopped,completed_scenes:1},'en',''),/accept the draft/);
+const refused = {...stopped,continue_block_reason:'repair_refused',completed_scenes:1};
+assert.ok(repairStopped(refused));
+assert.match(continueMessage(refused,'vi',''),/1\/2 cảnh.*từ chối.*tự viết tiếp/);
+assert.match(continueMessage(refused,'en',''),/1\/2 scenes.*declined.*accept the draft/);
