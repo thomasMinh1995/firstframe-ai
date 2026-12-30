@@ -1,3 +1,4 @@
+import type {PdfImport} from "./contract";
 import {useEffect, useRef, useState} from "react";
 import {useUiLanguage} from "../UiLanguage";
 import {authenticatedFetch, currentAccount} from "../authRequest";
@@ -17,7 +18,8 @@ export function pendingImport() {
   return null;
 }
 
-export function useImportSave(review:Review|null,{persist,open}:SaveProps) {
+export function useImportSave(review:Review|null,{persist,open}:SaveProps,pdf:PdfImport|null=null) {
+  const ready=pdf || review?.ready;
   const lang=useUiLanguage();
   const t=(vi:string,en:string)=>lang==="en"?en:vi;
   const [pending,setPending]=useState(pendingImport);
@@ -37,7 +39,7 @@ export function useImportSave(review:Review|null,{persist,open}:SaveProps) {
     setRetry(false);
   }
   async function save(check:boolean) {
-    if(lock.current || (!check && !review?.ready)) return;
+    if(lock.current || (!check && !ready)) return;
     const account=currentAccount();
     if(!account) return;
     lock.current=true;
@@ -52,7 +54,7 @@ export function useImportSave(review:Review|null,{persist,open}:SaveProps) {
       error=t("Cần trình duyệt cho phép lưu mã tra cứu trong thẻ này. Chưa gửi bản thảo.",
         "Allow session storage to save a recovery ID. Your script has not been sent.");
       const id=pending??crypto.randomUUID();
-      const request=review && confirm(review,id);
+      const request=pdf?{...pdf,request_id:id}:review && confirm(review,id);
       if(!check) {
         if(!request || (pending && !retry)) return;
         sessionStorage.setItem(key,JSON.stringify({id,owner:account.owner}));
@@ -115,13 +117,14 @@ export function useImportSave(review:Review|null,{persist,open}:SaveProps) {
         <p>{t("Đã gửi yêu cầu. Đóng cửa sổ này không hủy việc tạo dự án.",
           "Request sent. Closing this window will not cancel project creation.")}</p>
         <button type="button" onClick={()=>void save(true)}>{t("Kiểm tra kết quả nhập","Check import status")}</button>
-        {retry && (review?.ready?
+        {retry && (ready?
           <button type="button" className="secondary" onClick={()=>void save(false)}>{t("Gửi lại cùng mã","Retry with same ID")}</button>:
           <button type="button" className="secondary" onClick={()=>{
             if(window.confirm(t("Dự án có thể vẫn đang được tạo. Bỏ mã tra cứu?", "Creation may still be in progress. Forget this ID?"))) clear();
           }}>{t("Bỏ mã tra cứu","Forget recovery ID")}</button>)}
       </> : <>
-        <p>{t("FirstFrame sẽ lưu riêng bản gốc và tạo dự án mới từ bản đã duyệt.",
+        <p>{pdf?t("Lưu văn bản trích từ PDF và tạo dự án mới từ bản đã duyệt. Tệp PDF vẫn ở trên máy.",
+          "Save the extracted text and create a project from this preview. The PDF stays on your device."):t("FirstFrame sẽ lưu riêng bản gốc và tạo dự án mới từ bản đã duyệt.",
           "FirstFrame will keep the original separately and create a new project from this preview.")}</p>
         <button type="button" onClick={()=>void save(false)}>{t("Xác nhận & tạo dự án","Confirm and create project")}</button>
       </>}

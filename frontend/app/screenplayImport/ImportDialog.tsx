@@ -1,5 +1,6 @@
 "use client";
 import {useEffect, useRef, useState} from "react";
+import type {PdfImport} from "./contract";
 import {isComposingKey} from "../inputEvents";
 import {useUiLanguage} from "../UiLanguage";
 import {PdfPicker,type PdfFile} from "./PdfPicker";
@@ -22,7 +23,8 @@ export function ImportDialog({onClose,...props}:{onClose:()=>void} & SaveProps) 
   const [error,setError]=useState("");
   const [review,setReview]=useState<Review|null>(null);
 
-  const save=useImportSave(review,props);
+  const [approved,setApproved]=useState<PdfImport|null>(null);
+  const save=useImportSave(review,props,approved);
   useEffect(()=>{
     const modal=dialog.current!;
     modal.showModal();
@@ -93,7 +95,7 @@ export function ImportDialog({onClose,...props}:{onClose:()=>void} & SaveProps) 
     </div>
     <div inert={save.busy || !!save.pending} hidden={!!save.pending}>
     {!review ? process.env.NEXT_PUBLIC_SCREENPLAY_IMPORT!=="true"?null:<>
-      {process.env.NEXT_PUBLIC_SCREENPLAY_PDF_IMPORT==="true" && <PdfPicker file={pdf} change={file=>{
+      {process.env.NEXT_PUBLIC_SCREENPLAY_PDF_IMPORT==="true" && <PdfPicker approve={setApproved} file={pdf} change={file=>{
         read.current++;setLoading(false);setPdf(file);
       }}/>}
       {!pdf && <>
@@ -129,6 +131,6 @@ export function ImportDialog({onClose,...props}:{onClose:()=>void} & SaveProps) 
         "Reanalyzing discards structural edits. Continue?"))) setReview(null);
     }}/>}
     </div>
-    {(review?.ready || save.pending) && save.controls}
+    {(approved || review?.ready || save.pending) && save.controls}
   </dialog>;
 }

@@ -1,3 +1,4 @@
+import type {PdfImport} from "./contract";
 import {flushSync} from "react-dom";
 import {PdfNavigation} from "./PdfNavigation";
 import {useRef,useMemo,useState} from "react";
@@ -5,7 +6,7 @@ import {useUiLanguage} from "../UiLanguage";
 import type {LayoutPage} from "./pdfLayout";
 import {pdfRows,previewPdf,type Row} from "./pdfReview";
 
-export function PdfReview({pages,title:initial,back,encodingChanged}:{encodingChanged:boolean;pages:LayoutPage[];title:string;back:()=>void}){
+export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{approve:(pdf:PdfImport|null)=>void;encodingChanged:boolean;pages:LayoutPage[];title:string;back:()=>void}){
   const lang=useUiLanguage();
   const t=(vi:string,en:string)=>lang==="en"?en:vi;
   const [title,setTitle]=useState(initial);
@@ -16,9 +17,13 @@ export function PdfReview({pages,title:initial,back,encodingChanged}:{encodingCh
   const [history,remember]=useState<Row[][]>([]);
   const [active,select]=useState(0);
   const focus=useRef<HTMLHeadingElement>(null);
-  const [ready,show]=useState(false);
+  const [ready,setReady]=useState(false);
   const data=useMemo(()=>previewPdf(rows,title,language,"00000000-0000-4000-8000-000000000000"),[rows,title,language]);
   const {issues,links,scenes,starts,request}=data;
+  function show(value:boolean){
+    setReady(value);
+    approve(value?request:null);
+  }
   const row=rows[active], link=links.get(active);
   const labels={
     heading:t("Tiêu đề cảnh","Scene heading"),action:t("Hành động / chỉ dẫn","Action / direction"),
@@ -95,7 +100,7 @@ export function PdfReview({pages,title:initial,back,encodingChanged}:{encodingCh
     {!request && !issues.length && <p role="alert">{t("Kiểm tra tên phim, số cảnh và dung lượng bản nhập.","Check title, scene count and size.")}</p>}
     <div className="import-fields">
       <button type="button" className="secondary" onClick={()=>{
-        if(!dirty || window.confirm(t("Bỏ chỉnh sửa cấu trúc?","Discard structural edits?"))) back();
+        if(!dirty || window.confirm(t("Bỏ chỉnh sửa cấu trúc?","Discard structural edits?"))) {show(false);back();}
       }}>{t("Quay lại PDF","Back to PDF")}</button>
       {!ready && !!history.length && <button type="button" className="secondary" onClick={()=>{
         set(history[history.length-1]);remember(history.slice(0,-1));

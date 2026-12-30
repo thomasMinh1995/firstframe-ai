@@ -196,3 +196,14 @@ Kiểm bổ sung P14 trên `43f2c7a1` · Chrome 320 px đóng hộp thoại khi 
 `feat/pdf-import-navigation` → dev tại `9c68d43014af679c89ddfe4119ad24eb4f4767c9`, Refs #894. Dự toán 250–410 dòng. [Kiểm P15](pr-15-body.md). Nhảy theo cảnh hoặc trang, giới hạn số dòng dựng cùng lúc, đọc cảnh theo nhóm khối và quay đúng dòng. Dùng lại màu P13 và dữ liệu P01.
 
 Chrome 159.0.8154.113, Apple M5 16 GiB, 20 lượt mỗi viewport VI/EN với 115 trang 4255 dòng tổng hợp. p95 mở/nhảy cảnh/đóng hộp sau khi đã đọc, ms, lần lượt 320 px 901/42/7, 390 px 889/42/8, 1440 px 894/41/7. Không suy ra thời gian hủy worker đang đọc, điện thoại thật hoặc máy 8 GB. Kiểm dòng cuối, quay về trang 61, Tab, Enter, Escape, IME và focus đạt. Màu chữ/soft và focus/soft dùng lại biến hiện có. Build với NEXT_PUBLIC_ENABLE_UI_LANGUAGE, NEXT_PUBLIC_SCREENPLAY_IMPORT và NEXT_PUBLIC_SCREENPLAY_PDF_IMPORT đều true. Dùng PDF_NAV_RUNS=20 node tests/pdf-navigation.browser.cjs với TOUR_TEST_URL trỏ bản local.
+
+### P16 · Xác nhận và mở v1 PDF
+
+`feat/pdf-import-confirm` → dev tại `9d862947d4f7e8f0c6d87e542d51a5121d8faf27`, Refs #894. Dự toán 280–440 dòng. [Kiểm P16](pr-16-body.md). Tạo dự án sau khi chốt bản duyệt, giữ ticket cùng tài khoản khi mất phản hồi, xem chữ nguồn theo trang. Dùng fixture tạm, không gửi tài liệu thật.
+
+Chrome 320/390/1440 px bàn phím và chuột, tạo v1 từ tệp VNI và phim tổng hợp 115 trang, kiểm thoại cuối và xem nguồn theo trang. Yêu cầu dài 662006 byte. Chặn phản hồi sau 201 rồi tra cứu, đúng một POST. Thử lại TXT/Fountain và lịch sử đạt. Không đưa tên tệp vào tên phim mặc định. Màu kế thừa P13.
+
+**Kiểm phục hồi P16** · Trên nền `9d862947`, chưa có bước xác nhận PDF. Bản thử đầu còn dùng tên tệp làm tên phim. Kiểm lại bằng `node tests/pdf-recovery.browser.cjs` trong frontend với cùng fixture SQLite tạm như `pdf-confirm.browser.cjs`, biến `FIRSTFRAME_QA_DIRECTORY` trỏ tới thư mục fixture và `PDF_CASES` tới corpus P01. Bật cả hai cờ nhập ở UI và API trong môi trường kiểm thử.
+
+- Nhấn đúp chỉ gửi một lần. Khi chưa ghi, tra cứu trả 404 mới cho gửi lại đúng mã và nội dung đã duyệt. Nếu đã ghi nhưng mất phản hồi, tải lại và tra cứu mở đúng v1 mà không POST lần nữa. Cả hai ca chỉ tạo một dự án và giữ nguyên dự án trước.
+- Tên tệp không được dùng làm tên mặc định. Mã tra cứu trong phiên không chứa kịch bản. Nguồn vẫn là chữ trước sửa. Khi bản duyệt lệch với dữ liệu nguồn và phép sửa, API trả 409, không ghi và tác giả vẫn sửa tiếp được.

@@ -18,7 +18,7 @@ async function check(browser,width) {
   await trigger.click();
   const dialog=page.getByRole("dialog",{name:"Nhập kịch bản"});
   await dialog.waitFor();
-  const file=dialog.locator("input[type=file]");
+  const file=dialog.locator("input[accept='.txt,.fountain']");
   await file.setInputFiles({name:"invalid.txt",mimeType:"text/plain",buffer:Buffer.from([255])});
   await dialog.getByRole("alert").waitFor();
   await file.setInputFiles({name:"Mưa.fountain",mimeType:"text/plain",buffer:Buffer.from(".BẾP\r\n!Mưa rơi.")});
@@ -160,7 +160,7 @@ async function checkEnglish(browser) {
   await page.goto(app+"/workspace");
   await button("Import screenplay").click();
   const source='\ufeff[[<img src="https://example.invalid/script">]]\r\n.Bến tàu\r\n@An\r\nTạm biệt.';
-  await page.locator("dialog input[type=file]").setInputFiles({
+  await page.locator("dialog input[accept='.txt,.fountain']").setInputFiles({
     name:"Chào.fountain",mimeType:"text/plain",buffer:Buffer.from(source),
   });
   await button("Analyze structure").click();
