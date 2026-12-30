@@ -188,3 +188,5 @@ Chrome 320/390/1440 px. PDF lỗi rồi chọn lại VNI, đối chiếu và ho�
 `feat/pdf-import-review` → dev tại `0375cc20a58012ea4c1f8e3f120c2b9464537826`, Refs #894. Dự toán 320–460 dòng. [Kiểm P14](pr-14-body.md). Đối chiếu theo trang, chỉnh dòng, vai và người nói, duyệt phần chỉ lưu nguồn, hoàn tác và dựng bản xem trước. Dùng corpus P01 và kiểu chữ hiện có.
 
 Chrome 320/390/1440 px. Duyệt mẫu VNI, chỉnh tiêu đề và hoàn tác, không tràn ngang hoặc POST. Bàn phím Enter, Tab, Space, Escape và trả focus đạt. Kế thừa màu P13.
+
+Kiểm bổ sung P14 trên `43f2c7a1` · Chrome 320 px đóng hộp thoại khi nhấn Escape sau sửa dòng. `tests/pdf-import.browser.cjs` phải giữ bản sửa khi từ chối bỏ, kể cả đổi bảng mã, tên phim hoặc ngôn ngữ, không chặn đóng khi hoàn tác hết, không POST và trả focus cho nút nhập.

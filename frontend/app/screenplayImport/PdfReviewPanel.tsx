@@ -3,12 +3,14 @@ import {useUiLanguage} from "../UiLanguage";
 import type {LayoutPage} from "./pdfLayout";
 import {pdfRows,previewPdf,type Row} from "./pdfReview";
 
-export function PdfReview({pages,title:initial,back}:{pages:LayoutPage[];title:string;back:()=>void}){
+export function PdfReview({pages,title:initial,back,encodingChanged}:{encodingChanged:boolean;pages:LayoutPage[];title:string;back:()=>void}){
   const lang=useUiLanguage();
   const t=(vi:string,en:string)=>lang==="en"?en:vi;
   const [title,setTitle]=useState(initial);
   const [language,setLanguage]=useState(lang);
-  const [rows,set]=useState(()=>pdfRows(pages));
+  const [original]=useState(()=>({rows:pdfRows(pages),language:lang}));
+  const [rows,set]=useState(original.rows);
+  const dirty=rows!==original.rows || title!==initial || language!==original.language;
   const [history,remember]=useState<Row[][]>([]);
   const [active,select]=useState(0);
   const [ready,show]=useState(false);
@@ -31,7 +33,7 @@ export function PdfReview({pages,title:initial,back}:{pages:LayoutPage[];title:s
     (r.hint==="running" || r.hint==="sceneCode")?[i]:[]),[rows,row]);
   const block=link?scenes[link.scene].blocks[link.block]:null;
   const heading=starts.indexOf(active);
-  return <section data-pdf-review="">
+  return <section data-pdf-review="" data-pdf-dirty={dirty || encodingChanged || undefined}>
     <div className="import-fields">
       <label>{t("Tên phim","Film title")}<input value={title} onChange={e=>{setTitle(e.target.value);show(false);}}/></label>
       <label>{t("Ngôn ngữ","Language")}<select value={language} onChange={e=>{
@@ -81,7 +83,7 @@ export function PdfReview({pages,title:initial,back}:{pages:LayoutPage[];title:s
     {!request && !issues.length && <p role="alert">{t("Kiểm tra tên phim, số cảnh và dung lượng bản nhập.","Check title, scene count and size.")}</p>}
     <div className="import-fields">
       <button type="button" className="secondary" onClick={()=>{
-        if(!history.length || window.confirm(t("Bỏ chỉnh sửa cấu trúc?","Discard structural edits?"))) back();
+        if(!dirty || window.confirm(t("Bỏ chỉnh sửa cấu trúc?","Discard structural edits?"))) back();
       }}>{t("Quay lại PDF","Back to PDF")}</button>
       {!ready && !!history.length && <button type="button" className="secondary" onClick={()=>{
         set(history[history.length-1]);remember(history.slice(0,-1));
