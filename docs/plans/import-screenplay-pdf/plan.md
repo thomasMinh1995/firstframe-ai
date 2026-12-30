@@ -168,3 +168,7 @@ SQLite local, mẫu 101 cảnh sau 20 lần tự lưu vẫn giữ v1. Tệp DB t
 ### P10 · Hợp đồng PDF v2
 
 `feat/pdf-import-contract` → dev tại `0c5b6a1f7e38cbf844a93a7a38306facf0c5af71`, Refs #894. Dự toán 260–420 dòng. [Kiểm P10](pr-10-body.md). Giữ v1 riêng, chỉ nhận chữ, chỉ mục trang, sửa dòng đã duyệt và bản xem trước. Chưa mở tuyến ghi.
+
+### P11 · Dựng lại bản duyệt PDF
+
+`feat/pdf-import-validate` → dev tại `c2d8876614abef42e7da780ceacf95a021be6bb3`, Refs #894. Dự toán 300–460 dòng. [Kiểm P11](pr-11-body.md). Kiểm từng trang, khoảng dòng, sửa tay và bản xem trước trước khi tạo dự án. Sửa trim dùng chung với v1.
