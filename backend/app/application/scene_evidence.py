@@ -207,6 +207,8 @@ def direction_problem(rule, action, offset):
     return False
 
 
+SLIDER = r"(?:đầu khóa|con trượt|thanh trượt)"
+
 # A container, lid or hem can be held still without being the thing that is pulled.
 WRONG_PULL = re.compile(
     rf"^(?:kéo|giật) (?:(?:khẽ|nhẹ|mạnh|lại|cả|nguyên|một bên) )*{OBJECT}"
@@ -215,8 +217,32 @@ WRONG_PULL = re.compile(
 )
 
 
+def _numbered_grips(actions, actor):
+    """A purpose clause alone is not an attempt. Require both numbered grips and their outcomes."""
+    name = re.escape(actor)
+    grip = re.compile(
+        rf"{name} (?:thả tay ra rồi )?(?:{HAND_USE} )?(?:cầm|nắm) "
+        rf"(?:thanh|tay|cần) kéo của ({SLIDER}) để (kéo|giật) lần thứ (nhất|hai)\."
+    )
+    lines = [normalized(line) for line in actions]
+    for i in range(len(lines) - 3):
+        first, second = grip.fullmatch(lines[i]), grip.fullmatch(lines[i + 2])
+        if not first or not second or first[1] != second[1] or (first[3], second[3]) != ("nhất", "hai"):
+            continue
+        state = (rf"{first[1]} (?:(?:đi|chạy)(?: dọc)? trên đường ray nhưng )?"
+                 r"(?:(?:lại|vẫn|bị) )*(?:mắc|kẹt|vướng)(?: chặt| cứng)? vào (?:mép )?vải(?: bên trong)?")
+        stop = rf" và {name} (?:chịu )?dừng tay(?: vì khóa (?:mắc|kẹt|vướng))?"
+        if re.fullmatch(state + r"\.", lines[i + 1]) and re.fullmatch(state + rf"(?:{stop})?[.!]?", lines[i + 3]):
+            yield i, f"{first[2]} {first[1]}"
+            yield i + 2, f"{second[2]} {second[1]}"
+
+
 def _pull_targets(actions, actor):
-    for action in actions:
+    grips = dict(_numbered_grips(actions, actor)) if len(actions) >= 4 else {}
+    for i, action in enumerate(actions):
+        if i in grips:
+            yield grips[i]
+            continue
         if action.rstrip().endswith("?"):
             continue
         line = re.sub(r'“[^”]*”|"[^"]*"', "", normalized(action))
@@ -240,7 +266,6 @@ def _requires_slider(actor, texts):
     return not any(WRONG_PULL.match(t) for t in _pull_targets(source, actor))
 
 
-SLIDER = r"(?:đầu khóa|con trượt|thanh trượt)"
 INDEXED = re.compile(
     rf"\b{SLIDER}(?: khóa)? (?:thứ (nhất|hai|ba|[123])|số ([123])|(khác|còn lại))\b"
 )

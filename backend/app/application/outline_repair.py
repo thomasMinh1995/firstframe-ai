@@ -118,6 +118,11 @@ def targets(context, scenes, links, rules, locks, checks, message, *, reviewer=N
         if not items:
             add("check", keep or " ".join(rules.get(str(n), [])), actions[-1])
         result.append(dict(scene=n, keep_end=keep[:200], violations=items))
+    if any(v["code"] == "closing_cue" for target in result for v in target["violations"]):
+        message += " Với cảnh cần sửa mốc kết, viết riêng câu cuối, nêu người và hành động đã thực hiện."
+    if any("đứng vững" in normalized(target["keep_end"]) and any(
+            v["code"] in {"closing_cue", "direction"} for v in target["violations"]) for target in result):
+        message += " Tả trạng thái thực tế khi vật đã đứng vững trước lúc buông tay, tránh viết thành mục đích."
     return result, message
 
 

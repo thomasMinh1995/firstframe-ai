@@ -146,3 +146,32 @@ def test_critic_resume_reuses_same_plan(drafting, monkeypatch):  # noqa: F811
     assert stages == ["planning", "evaluation", "evaluation"]
     assert client.get(url + "/candidate").json()["project"]["draft"] == draft
     assert client.get(url).json()["status"] == "ready"
+
+
+@pytest.mark.parametrize("first_failure", ["evaluation", "reasoning"])
+def test_critic_outage_keeps_one_plan_and_no_invented_review(drafting, monkeypatch, first_failure):
+    client, providers = drafting
+    original = providers[0].request_structured
+    stages = []
+    monkeypatch.setattr(httpx, "post", lambda *_a, **_kw: httpx.Response(503, json=UNAVAILABLE))
+
+    def respond(request):
+        stages.append(request.stage)
+        if request.stage == "evaluation" or stages == [first_failure]:
+            return GeminiProvider(MODEL, KEY).request_structured(request)
+        return original(request)
+
+    monkeypatch.setattr(providers[0], "request_structured", respond)
+    _, _, project, _, url, _ = begin(drafting)
+    for _ in range(2):
+        revision = client.get(url).json()["candidate_revision"]
+        assert client.post(url + "/continue", json={"candidate_revision": revision}).status_code == 200
+    status = client.get(url).json()
+    assert status["step"] == "plan_review" and status["provider_rejection"] == "unavailable"
+    candidate = client.get(url + "/candidate").json()
+    assert candidate["project"]["draft"] and not candidate["plan_review"]
+    expected = ["reasoning", "planning", "evaluation"]
+    expected.insert(0 if first_failure == "reasoning" else 3, first_failure)
+    calls = draft_runs.store().get_run(project["id"], url.split("/")[-1])["calls"]
+    assert stages == [c["stage"] for c in calls] == expected
+    assert [c["stage"] for c in calls if "output" in c] == ["reasoning", "planning"]

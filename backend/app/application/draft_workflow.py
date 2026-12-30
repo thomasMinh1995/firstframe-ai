@@ -60,7 +60,7 @@ def scene_request(context):
 def configuration(providers):
     prompts = Path(__file__).resolve().parents[3] / "domains/short-film/prompts"
     config = {"bilingual_ai": bilingual_ai_enabled(),
-        "writing_target_policy": 1, "author_scene_policy": 32, "providers": [asdict(p.metadata) for p in providers],
+        "writing_target_policy": 1, "author_scene_policy": 33, "providers": [asdict(p.metadata) for p in providers],
         "prompts": {str(p.relative_to(prompts)): sha256(p.read_bytes()).hexdigest()
                     for p in sorted(prompts.rglob("*.md"))},
         "writer_prompt_version": WRITING_PROMPT_VERSION, "max_scenes": MAX_AUTO_SCENES}
@@ -435,9 +435,9 @@ def _execute(store, project_id, run_id, providers, trace):
             except Exception as error:
                 if p.draft is None:
                     raise
-                def failed_plan_review(r):
+                def failed_plan_review(r, failure=error):
                     revision = verify_claim(r)
-                    status, code = _review_failure(r, error, plan=True, saving=saving_review,
+                    status, code = _review_failure(r, failure, plan=True, saving=saving_review,
                                                    reviewed_revision=revision)
                     progress.update_item(r, "plan_review", status, error_code=code)
                 store.change(project_id, run_id, failed_plan_review)
@@ -554,8 +554,8 @@ def _execute(store, project_id, run_id, providers, trace):
                         p.screenplay_reviews.append(review_scene(review, TracedStoryProvider(wrapped[3], scene.id)))
                     checkpoint("review", completed={f"review_scene:{scene.id}": review.id})
                 except Exception as error:
-                    def failed_review(r):
-                        status, code = _review_failure(r, error)
+                    def failed_review(r, failure=error):
+                        status, code = _review_failure(r, failure)
                         progress.update_item(r, f"review_scene:{scene.id}", status, error_code=code)
                         progress.update_item(r, "review", status, error_code=code)
                         summary = next(i for i in r["workflow_items"] if i["id"] == "review")

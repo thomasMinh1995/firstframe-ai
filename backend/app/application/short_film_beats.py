@@ -603,6 +603,11 @@ def check_coordination(texts, position, scene, rules=()):
             or not agreement_words(normalized(first.text), None, moves[at])
             or not agreement_words(normalized(second.text), normalized(first.text), moves[at],
                                    nod=nod, address=addresses.get(second.speaker))):
+        if (first.speaker != second.speaker and re.fullmatch(
+                r"(?:mẹ|ba|bố|cha|con) giữ (?:chặt )?[\w ]+ bên (?:này|kia) nhé[.!]?", normalized(second.text))):
+            raise SceneSourceConflict(
+                "Cần lời đề nghị và xác nhận của hai người trước lúc chuyển vật. "
+                "Trong cùng lượt đáp, nói rõ đồng ý trước chỉ dẫn cách giữ. Không thêm lượt thoại.")
         raise SceneSourceConflict("Cần lời đề nghị và xác nhận của hai người trước lúc chuyển vật.")
     for _, line in reported.values():
         address = addresses.get(line.speaker)
