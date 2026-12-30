@@ -80,6 +80,28 @@ def examples():
     ]], (Turn((1, 5), (1, 5), "LAN"),))
 
 
+def features():
+    """Repeatable lifecycle fixtures, not a held-out evaluation of real screenplays."""
+    for name, length, cast in (("VI", 115, ("AN", "BÌNH")), ("EN", 115, ("SAM", "JOY")),
+                               ("MIX", 65, ("AN", "JOY"))):
+        pages, turns = [], []
+        for n in range(1, length + 1):
+            heading = f"NỘI. XƯỞNG {n} - NGÀY" if name == "VI" else f"INT. STUDIO {n} - DAY"
+            action = f"Sam checks sheet {n}." if name == "EN" else f"An mở phiếu số {n}."
+            cells = [(80, 740, "heading", heading), (80, 710, "action", action)]
+            for i in range(6):
+                speaker, y = cast[i % 2], 660 - 90 * i
+                reply = f"Sheet {n}, light {i + 1} is on."
+                if name != "EN":
+                    lamp = "Đèn" if name == "VI" else "Light"
+                    reply = f"{lamp} {i + 1} trên phiếu {n} sáng rồi."
+                cells.extend([(250, y, "speaker", speaker), (160, y - 20, "dialogue", reply)])
+                at = (n, len(cells))
+                turns.append(Turn(at, at, speaker))
+            pages.append(cells)
+        yield _case(name, pages, tuple(turns))
+
+
 def _words(doc, page):
     return " ".join(" ".join(line.text for line in doc.lines if line.at[0] == page).split())
 
@@ -127,7 +149,10 @@ def score(case, actual):
     assert detected <= expected, (case.name, detected - expected)
     for start, _, _ in expected - detected:
         report(start, "turn")
-    print(case.name, "scene_f1", metrics["scene_f1"], "turn_f1", metrics["turn_f1"],
+    print(case.name, "pages", len(gold.pages), "chars", metrics["character_errors"],
+          "scenes", len(headings), len(gold.headings), "turns", len(turns), len(gold.turns),
+          "flagged", sum(turn.flagged for turn in turns),
+          "scene_f1", metrics["scene_f1"], "turn_f1", metrics["turn_f1"],
           "speaker_accuracy", metrics["speaker_accuracy"], "check", sorted(failures), flush=True)
     return failures
 
@@ -137,9 +162,10 @@ if __name__ == "__main__":
     import sys
 
     results = json.load(sys.stdin)
-    assert set(results) == {case.name for case in examples()}
+    cases = [*examples(), *features()]
+    assert set(results) == {case.name for case in cases}
     regressions = {}
-    for case in examples():
+    for case in cases:
         errors = score(case, results[case.name])
         if errors:
             regressions[case.name] = sorted(errors)
