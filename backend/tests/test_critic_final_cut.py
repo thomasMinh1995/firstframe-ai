@@ -149,3 +149,24 @@ def test_speaker_can_be_named_by_the_author_in_a_different_way():
     choice = f'Câu cuối do con nói “{LINE}”. Cắt sau câu này.'
     with pytest.raises(MalformedProviderResponseError, match="cut"):
         evaluate(ENDING, ENDING, claim=NOTE, tip="Thêm một bước sau câu hỏi của con.", choice=choice)
+
+
+@pytest.mark.parametrize("claim", [
+    "Lúc giữ ghế, Hà làm lệch thứ tự kết thúc theo yêu cầu cắt ngay sau câu hỏi.",
+    "Hành động nắm ghế vi phạm yêu cầu cắt ngay sau câu thoại.",
+])
+def test_earlier_beat_cannot_be_the_only_basis_for_a_post_line_overrun(claim):
+    first = "Hà giữ ghế."
+    with pytest.raises(MalformedProviderResponseError, match="cut"):
+        evaluate(first, first, claim=claim, tip="Bỏ hành động giữ ghế.",
+                 neighbor=ENDING, other_passage=True, choice=CUT)
+
+
+@pytest.mark.parametrize("before,after", [
+    ("Hà giữ ghế.", ENDING + " Mẹ quay đi."),
+    (ENDING + " Hà giữ ghế.", ENDING),
+    ("Hà giữ ghế.", "Hà nhìn mẹ."),
+])
+def test_a_repeated_missing_or_overrun_line_still_permits_feedback(before, after):
+    evaluate(before, before, claim="Hành động giữ ghế vi phạm yêu cầu cắt ngay sau câu thoại.",
+             tip="Bỏ hành động giữ ghế.", neighbor=after, other_passage=True, choice=CUT)

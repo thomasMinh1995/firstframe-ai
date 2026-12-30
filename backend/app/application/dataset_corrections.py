@@ -100,6 +100,12 @@ def _validate_recorded_card_shape(output: _RevisionReviewOutput, raw: dict, sche
         raise ValueError("Điểm không khớp schema của bản ghi.")
     item = reviews["items"]
     fields = schema.get("$defs", {}).get(item.get("$ref", "").rsplit("/", 1)[-1], item)["properties"]
+    if isinstance(output, _ReferencedRevisionReviewOutput) and "card_id" not in fields:
+        # The main ID is derived from a recorded DraftSource, not a free review field.
+        fields = {**fields, "card_id": schema["$defs"]["DraftSource"]["properties"]["card_id"]}
+    elif isinstance(output, _ReferencedRevisionReviewOutput) and any(
+            "supporting_card_ids" in check for check in raw["decision_checks"]):
+        raise ValueError("Bản ghi cũ yêu cầu đối chiếu riêng thẻ chính và danh sách thẻ đã dẫn.")
     for review in output.reviews:
         if any(not _recorded_id_allows(getattr(review, key), fields[key])
                for key in ("card_id", "decision_id", "related_card_id")):
@@ -110,9 +116,10 @@ def _validate_recorded_card_shape(output: _RevisionReviewOutput, raw: dict, sche
         fields = schema.get("$defs", {}).get(item.get("$ref", "").rsplit("/", 1)[-1], item)["properties"]
         if not checks.get("minItems", 0) <= len(output.decision_checks) <= checks.get("maxItems", len(output.decision_checks)):
             raise ValueError("Số đối chiếu không khớp schema của bản ghi.")
+        sources = fields.get("supporting_card_ids") or fields["card_ids"]
         for check in output.decision_checks:
             if (not _recorded_id_allows(check.decision_id, fields["decision_id"])
-                    or any(not _recorded_id_allows(key, fields["card_ids"]["items"]) for key in check.card_ids)):
+                    or any(not _recorded_id_allows(key, sources["items"]) for key in check.card_ids)):
                 raise ValueError("ID kiểm tra không khớp schema của bản ghi.")
 
 

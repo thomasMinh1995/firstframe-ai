@@ -98,14 +98,26 @@ def by_reference(body, case, english=False):
     return httpx.Response(200, json=data)
 
 
+def by_anchor(body, case, english=False):
+    data = by_reference(body, case, english).json()
+    part = data["candidates"][0]["content"]["parts"][0]
+    value = json.loads(part["text"])
+    value["reviews"][0].pop("card_id")
+    for check in value["decision_checks"]:
+        check["supporting_card_ids"] = check.pop("card_ids")[1:]
+    part["text"] = json.dumps(value)
+    return httpx.Response(200, json=data)
+
+
+@pytest.mark.parametrize("respond", [by_reference, by_anchor])
 @pytest.mark.parametrize("backend", ["developer", "vertex"])
 @pytest.mark.parametrize("stream", [False, True])
 @pytest.mark.parametrize("english", [False, True])
-def test_manual_and_stream_keep_the_author_draft(project_client, monkeypatch, backend, stream, english):  # noqa: F811
+def test_manual_and_stream_keep_the_author_draft(project_client, monkeypatch, backend, stream, english, respond):  # noqa: F811
     client, _ = project_client
     url = manual.saved_plan(english, "safe")
     before = client.get(url).json()
-    monkeypatch.setattr(manual, "answer", by_reference)
+    monkeypatch.setattr(manual, "answer", respond)
     calls = manual.mock_gemini(monkeypatch, backend, "safe", english)
     response = client.post(
         url + ("/review/stream" if stream else "/review"), json={"revision": before["revision"]}
@@ -117,8 +129,9 @@ def test_manual_and_stream_keep_the_author_draft(project_client, monkeypatch, ba
 
 
 @pytest.mark.parametrize("backend", ["developer", "vertex"])
-def test_restart_reuses_the_pointer_once_on_the_original_revision(drafting, monkeypatch, backend):  # noqa: F811
-    monkeypatch.setattr(recovery, "answer", by_reference)
+@pytest.mark.parametrize("respond", [by_reference, by_anchor])
+def test_restart_reuses_the_pointer_once_on_the_original_revision(drafting, monkeypatch, backend, respond):  # noqa: F811
+    monkeypatch.setattr(recovery, "answer", respond)
     run = recovery.experiment(drafting, monkeypatch, backend=backend)
     result, saved = recovery.resume(run)
     assert not result["review_error"] and len(run.sends) == 1
@@ -128,7 +141,8 @@ def test_restart_reuses_the_pointer_once_on_the_original_revision(drafting, monk
     assert isinstance(call["output"]["decision_checks"][0]["draft_quote"], dict)
 
 
-def test_recorded_review_uses_its_own_contract_and_visible_cards():
+@pytest.mark.parametrize("legacy", [False, True])
+def test_recorded_review_uses_its_own_contract_and_visible_cards(legacy):
     ctx = review_context(*context_fixture(), True)
     raw = checked_output(ctx)
     select_cards(raw["reviews"][0], raw["decision_checks"])
@@ -141,8 +155,23 @@ def test_recorded_review_uses_its_own_contract_and_visible_cards():
         "status": "completed",
         "steps": [{"stage": "evaluation", "status": "completed", "output": {}, "request": req}],
     }
+    defs = req["response_schema"]["$defs"]
+    if legacy:
+        # Pre-migration datasets retain an explicit review anchor and full citation lists.
+        defs["FocusedCardReview"]["properties"]["card_id"] = defs["DraftSource"]["properties"]["card_id"]
+        properties = defs["ScopedDecisionCheck"]["properties"]
+        properties["card_ids"] = properties.pop("supporting_card_ids")
     snapshot = deepcopy(raw)
     assert validate_corrections(sample, {"0": raw})["0"] == snapshot == raw
+    single = deepcopy(raw)
+    single["reviews"][0].pop("card_id")
+    for check in single["decision_checks"]:
+        check["supporting_card_ids"] = check.pop("card_ids")[1:]
+    if legacy:
+        with pytest.raises(ValueError):
+            validate_corrections(sample, {"0": single})
+    else:
+        assert validate_corrections(sample, {"0": single})["0"] == snapshot
     for claim in ("Có lời “Ngoài nguồn”.", "Không còn lời ‐‐‐."):
         wrong = deepcopy(raw)
         wrong["reviews"][0]["observation"] = claim

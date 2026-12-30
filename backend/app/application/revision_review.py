@@ -98,6 +98,11 @@ def _voiced(text: str, start: int, end: int) -> bool:
     return False
 
 
+def address_evidence_card_ids(cards: list[dict]) -> list[str]:
+    """Use the same evidence rule for the visible choices and the publication check."""
+    return [card["id"] for card in cards if _voiced(card["text"], 0, len(card["text"]))]
+
+
 def _address_choice(text: str) -> bool:
     return bool(_ADDRESS_CLAIM.search(text) or _REPORTED_ADDRESS.search(text)
                 or re.search(r"\bcách gọi (?:nhau|cha|bố|ba|mẹ|con)\b", text, re.I))
@@ -408,17 +413,22 @@ def _unsupported_cut_claim(review, check, context):
     choice = normalized(next(d["text"] for d in context["decisions"] if d["id"] == review.decision_id))
     ending = normalized(final.get("text", ""))
     claim = normalized(review.observation)
+    lines = FINAL_QUOTE.findall(choice)
+    ends_on_line = len(lines) == 1 and ending.rstrip(" .").endswith(('“' + lines[0] + '”', '"' + lines[0] + '"'))
     if review.card_id in final["card_ids"]:
         # The locked line itself can be the cut. Do not require a production note.
-        lines = FINAL_QUOTE.findall(choice)
-        return (len(lines) == 1 and ending.rstrip(' .').endswith(('“' + lines[0] + '”', '"' + lines[0] + '"'))
-                and re.search(r"\b(?:thiếu|chưa)(?: (?:thể hiện|nêu)(?: rõ)?)?"
+        return (ends_on_line and re.search(r"\b(?:thiếu|chưa)(?: (?:thể hiện|nêu)(?: rõ)?)?"
                               r"(?: (?:có|vế|điểm|việc))? cắt (?:ngay )?sau câu\b"
                               r"(?! (?:hỏi )?(?:đầu|thứ|trước|khác)\b)", claim))
     # A gesture preceding a verbatim ending is not by itself an overrun.
+    earlier = any(review.card_id in p["card_ids"] for p in passages[:-1])
+    if (earlier and ends_on_line and review.comparison == "mismatch"
+            and sum(normalized(p.get("text", "")).count(lines[0]) for p in passages) == 1
+            and re.search(r"\b(?:vi phạm|trái|lệch|sai)[^.!?]{0,60}yêu cầu cắt ngay sau "
+                          r"(?:câu thoại|câu hỏi|câu cuối|lời thoại)\b(?! (?:đầu|thứ|trước|khác)\b)", claim)):
+        return True
     return (review.comparison == "mismatch" and choice.startswith(("dừng khi ", "cắt khi ")) and ending == choice
-            and any(review.card_id in p["card_ids"] for p in passages[:-1])
-            and "trước kết thúc" in normalized(check.draft_reason)
+            and earlier and "trước kết thúc" in normalized(check.draft_reason)
             and re.search(r"\b(?:kết thúc|điểm dừng)\b", claim))
 
 

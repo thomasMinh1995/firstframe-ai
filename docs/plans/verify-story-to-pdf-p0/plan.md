@@ -27,3 +27,13 @@ PR 5 · `fix/verify-scene-action-state` → `dev`, nền ban đầu `bbd4a870`, 
 Tiếp tục trên #872 sau `f03844d3`. Kiểm riêng nguồn của phần việc phụ ở ca 02 và thứ tự nhận ra hai vật ở ca 03. Dùng lại quyết định của `motion_decisions` cho đề xuất, tự sửa, bản ghép và Writer. Không khóa lựa chọn sáng tác khi sinh mới. Dùng `python -m pytest -q tests/test_scene_prerequisites.py tests/test_action_order_and_scene_dialogue.py tests/test_outline_action_sequence.py` và đối chứng lô có nhãn. Chỉ kiểm bản lưu ngoại tuyến, không đổi bộ chấm hoặc thêm lượt gọi.
 
 Dự toán cập nhật 400–460 dòng cho PR 5. [Nội dung PR](pr-5-body.md) và [kết quả phát lại](offline-p0.md). Áp dụng kiểm thử và điều kiện khôi phục ở trên. Tách phần Critic sang nhánh độc lập.
+
+## 07 · Phát lại lô 41 lượt trên 4abdf1d2
+
+Refs #725 và #356. Nhánh `fix/verify-pull-and-critic-evidence` vào dev, nền ban đầu `e9fdc33c`, cập nhật lên `031ec0d8` sau #917, dự kiến 300–430 dòng. Dùng bản chụp bốn ca công khai. Khớp khóa từng yêu cầu trước khi phát lại. Tách kiểm phản hồi giả nếu schema đổi. Không dùng ca A/B để chỉnh luật, không gọi mạng hoặc chạy staging.
+
+- Kiểm hai lần kéo qua tay nắm bằng kết quả quan sát được, tách ý định khỏi hành động. Làm rõ phản hồi sửa khi thiếu xác nhận hoặc chưa chứng minh điểm dừng. Không sửa nội dung thay tác giả.
+- Chỉ chọn một ID nguồn cho mỗi trích dẫn Gemini. Bảo toàn kiểm tra trích dẫn cũ, phạm vi thẻ, lời nói, nguồn và nhãn trước khi hiển thị. Giữ giới hạn gửi và khóa checkpoint cũ khi chính sách thay đổi.
+- Đỏ rồi xanh bằng `python -m pytest -q tests/test_grip_and_cut_repair.py tests/test_gemini_decision_sources.py tests/test_critic_final_cut.py`. Kiểm toàn bộ backend, frontend và mobile. Dừng nếu cho qua hành động sai hay nhận xét thiếu nguồn. Nếu cần hoàn tác, revert thay đổi trên dev bằng PR riêng, kiểm lại nháp cũ và bộ hồi quy.
+
+[Phạm vi, phát lại và giới hạn của PR 6](pr-6-body.md).

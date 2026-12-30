@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Literal, TypeVar
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, create_model
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, create_model, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
 from app.application.stream_control import request_with_cancellation
@@ -38,6 +38,7 @@ from app.application.revision_review import (
     CardReview,
     DecisionCheck,
     GroundedDecisionCheck,
+    address_evidence_card_ids,
     clarify_partial_address,
     compact_review_prompt,
     derive_empty_advice,
@@ -147,6 +148,37 @@ class _TargetedRevisionReviewOutput(_GroundedRevisionReviewOutput):
 class _ReferencedRevisionReviewOutput(_TargetedRevisionReviewOutput):
     model_config = ConfigDict(title="_ReferencedRevisionReviewOutput")
 
+    @model_validator(mode="before")
+    @classmethod
+    def bind_sources(cls, data):
+        """Expand the single choice on the wire into the existing checked receipt."""
+        if not isinstance(data, dict) or not isinstance(data.get("decision_checks"), list):
+            return data
+        rows = data["decision_checks"]
+        if not any(isinstance(row, dict) and "supporting_card_ids" in row for row in rows):
+            return data  # Existing receipts must pass the original independent checks.
+        notes = data.get("reviews")
+        if (not isinstance(notes, list) or len(notes) != 1 or not isinstance(notes[0], dict)
+                or "card_id" in notes[0]):
+            raise ValueError("Expected one review anchored by its decision.")
+        checks, anchors = [], []
+        for row in rows:
+            if not isinstance(row, dict) or "card_ids" in row or not isinstance(row.get("supporting_card_ids"), list):
+                raise ValueError("Mixed citation formats.")
+            ref = row.get("draft_quote")
+            if ref is not None and not isinstance(ref, dict):
+                raise ValueError("Expected a visible card reference.")
+            anchor = ref.get("card_id") if ref else None
+            if row.get("decision_id") == notes[0].get("decision_id"):
+                anchors.append(anchor)
+            ids = row["supporting_card_ids"]
+            if anchor is not None:
+                ids = [anchor, *(key for key in ids if key != anchor)]
+            checks.append({**row, "supporting_card_ids": ids})
+        if len(anchors) != 1 or not anchors[0]:
+            raise ValueError("The reviewed decision needs one explicit source.")
+        return {**data, "reviews": [{**notes[0], "card_id": anchors[0]}], "decision_checks": checks}
+
 
 @dataclass(frozen=True)
 class RevisionEvaluation:
@@ -163,8 +195,12 @@ def _card_review_schema(context: dict, *, with_beats=False, card_source=False) -
     cards = review_card_ids(context)
     decisions = [item["id"] for item in context["decisions"]]
     related = Literal[tuple(cards)] if neighbors else Literal[tuple(cards)] | None
+    card = Literal[tuple(cards)]
+    # Gemini selects the anchor once, through the reviewed decision's draft_quote.
+    anchor = SkipJsonSchema[card] if card_source else card
+    citations = Field(validation_alias=AliasChoices("supporting_card_ids", "card_ids")) if card_source else ...
     card_review = create_model("FocusedCardReview", __base__=CardReview,
-                               card_id=(Literal[tuple(cards)], ...),
+                               card_id=(anchor, ...),
                                decision_id=(Literal[tuple(decisions)], ...),
                                related_card_id=(related, ...))
     details = {"beats": (list[story_evidence_checks.Beat], ...)} if with_beats else {}
@@ -174,11 +210,11 @@ def _card_review_schema(context: dict, *, with_beats=False, card_source=False) -
         source = create_model("DraftSource", __config__=ConfigDict(extra="forbid"),
                               card_id=(Literal[tuple(cards)], ...))
         details["draft_quote"] = (source | None | SkipJsonSchema[str], Field(
-            description="Pick one cited card. Use the main card for the reviewed decision. "
+            description="Choose one visible card. Required for the reviewed decision. "
                         "Null only for uncertain or not_applicable when evidence is absent."))
     decision_check = create_model("ScopedDecisionCheck", __base__=GroundedDecisionCheck,
                                   decision_id=(Literal[tuple(decisions)], ...),
-                                  card_ids=(list[Literal[tuple(cards)]], ...), **details)
+                                  card_ids=(list[card], citations), **details)
     base = _ReferencedRevisionReviewOutput if card_source else _TargetedRevisionReviewOutput
     return create_model("_RevisionReviewOutput", __base__=base,
                         reviews=(list[card_review], Field(min_length=1, max_length=1)),
@@ -557,9 +593,11 @@ def card_review_guidance(*, english: bool, trial: bool, gemini: bool) -> str:
                      if gemini else " With no suggestion use not_applicable throughout.")
     if gemini:
         guidance += (
-            "\nSet draft_quote.card_id to the exact ID of one visible card in card_ids. "
-            "For the main decision use reviews[0].card_id. The app quotes the card verbatim. "
-            "Use null only for uncertain or not_applicable without evidence. "
+            "\nSelect one visible draft_quote.card_id per decision. For the decision named in the review "
+            "this is the main card and is required. Only list other relevant cards in supporting_card_ids. "
+            "For other decisions use null only for uncertain or not_applicable without evidence. "
+            "For an address mismatch choose a main card from address_evidence_card_ids with contrary speech "
+            "or a contrary stated form of address. Absence of speech alone is not a violation. "
             "Do not mask text with dashes. Describe your finding without repeating dialogue. "
             "Never put internal IDs in observations or suggestions. Read visible cards in order. "
             "An earlier action alone does not contradict the cut. Check what actually follows it. "
@@ -572,9 +610,11 @@ def card_review_guidance(*, english: bool, trial: bool, gemini: bool) -> str:
             "cite the actual scene breaks, using headings or changes in time and action. If the visible "
             "excerpt does not establish a conflict, ask for clarification or mark it uncertain."
             if english else
-            "\nĐặt draft_quote.card_id bằng đúng ID một thẻ đang thấy trong card_ids. "
-            "Với lựa chọn chính, dùng reviews[0].card_id. Ứng dụng trích nguyên văn từ thẻ. "
-            "Chỉ dùng null cho uncertain hoặc not_applicable khi thiếu căn cứ. "
+            "\nChọn một draft_quote.card_id đang thấy cho mỗi quyết định. Với quyết định được nhận xét, "
+            "đây là thẻ chính bắt buộc. Chỉ liệt kê các thẻ liên quan khác trong supporting_card_ids. "
+            "Với quyết định khác, chỉ dùng null cho uncertain hoặc not_applicable khi thiếu căn cứ. "
+            "Muốn báo sai xưng hô, chọn thẻ chính trong address_evidence_card_ids có lời nói hoặc "
+            "cách gọi thực sự trái yêu cầu. Thiếu thoại không tự tạo ra vi phạm. "
             "Không che chữ bằng dấu gạch. Nêu nhận xét mà không chép lại lời thoại. "
             "Không đưa mã nội bộ vào nhận xét hay góp ý. Đọc các thẻ đang thấy theo thứ tự. "
             "Một hành động trước điểm cắt tự nó không vi phạm điểm cắt. Kiểm tra điều thực sự diễn ra sau mốc. "
@@ -1226,6 +1266,8 @@ def _evaluation_input(planning: PlanningArtifact, rubric: object, *, card_source
                    "open_questions": review_context.get("open_questions", []),
                    "neighbor_checks": review_context["neighbor_checks"],
                    "focus_card_ids": review_context["focus_card_ids"]}
+        if card_source:
+            context["address_evidence_card_ids"] = address_evidence_card_ids(cards)
         if evidence is not None:
             context["story_evidence"] = [ref.wire(key) for key, ref in evidence.items()]
         if card_source or evidence is not None:
