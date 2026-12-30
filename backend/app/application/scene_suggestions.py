@@ -801,7 +801,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                     raise MalformedProviderResponseError("Invalid outline review", raw_output=review.raw_output) from error
                 from app.application.scene_review import review_claim
 
-                problem, binding = review_claim(checked, candidates, review_locks, transitions, findings)
+                problem, binding = review_claim(checked, candidates, review_locks, transitions, findings,
+                                                author=author_texts(source.source.context))
                 if problem:
                     checked_review = checked
                     problem += f" Yêu cầu ‘{checked.requirement}’. Dẫn chứng ‘{checked.evidence}’."

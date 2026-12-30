@@ -38,6 +38,7 @@ from app.application.revision_review import (
     CardReview,
     DecisionCheck,
     GroundedDecisionCheck,
+    clarify_partial_address,
     compact_review_prompt,
     derive_empty_advice,
     feedback_messages,
@@ -1280,6 +1281,7 @@ def _observation_only(review: _TargetedRevisionReviewOutput, context: dict) -> _
             or re.search(directive, card.observation, re.IGNORECASE)):
         return None
     validate_observation_recovery(card, context)
+    card = clarify_partial_address(card, selected, context)
     # Do not change the provider response in the durable call log. Validate the
     # published view separately so findings and actionable notes stay consistent.
     checks = [check.model_copy(update={"suggestion_comparison": "not_applicable",
