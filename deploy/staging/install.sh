@@ -26,6 +26,7 @@ if [[ -n "${gemini_backend:-}" ]]; then
   unset gemini_key vertex_project vertex_location
 fi
 # Compose prioritizes the shell over --env-file. Always use the selected release, also on rollback.
+unset FIRSTFRAME_SCREENPLAY_PDF_IMPORT NEXT_PUBLIC_SCREENPLAY_PDF_IMPORT
 unset STAGING_STREAMING_UI FIRSTFRAME_SCREENPLAY_IMPORT NEXT_PUBLIC_SCREENPLAY_IMPORT
 unset STAGING_AI_PROVIDER STAGING_GEMINI_BACKEND STAGING_GEMINI_API_KEY STAGING_VERTEX_PROJECT_ID STAGING_VERTEX_LOCATION
 unset FIRSTFRAME_STAGE_MODELS GEMINI_MODEL GEMINI_TIMEOUT_SECONDS GEMINI_MAX_CALLS GEMINI_RUN_OUTPUT_TOKENS
@@ -63,6 +64,13 @@ probe() {
     [[ "$import_flag" == true || "$import_flag" == false ]] || return 1
     [[ "$(sed -n 's/^NEXT_PUBLIC_SCREENPLAY_IMPORT=//p' "$release/staging.env")" == "$import_flag" ]] || return 1
   fi
+  local pdf_flag=legacy
+  if grep -Eq '^(NEXT_PUBLIC|FIRSTFRAME)_SCREENPLAY_PDF_IMPORT=' "$release/staging.env"; then
+    pdf_flag=$(sed -n 's/^FIRSTFRAME_SCREENPLAY_PDF_IMPORT=//p' "$release/staging.env")
+    [[ "$pdf_flag" == true || "$pdf_flag" == false ]] || return 1
+    [[ "$pdf_flag" != true || "$import_flag" == true ]] || return 1
+    [[ "$(sed -n 's/^NEXT_PUBLIC_SCREENPLAY_PDF_IMPORT=//p' "$release/staging.env")" == "$pdf_flag" ]] || return 1
+  fi
   routes=$(sed -n 's/^FIRSTFRAME_STAGE_MODELS=//p' "$release/staging.env")
   if grep -q '^STAGING_STREAMING_UI=' "$release/staging.env"; then
     streaming=$(sed -n 's/^STAGING_STREAMING_UI=//p' "$release/staging.env")
@@ -87,6 +95,8 @@ if backend != "vertex" and (os.getenv("VERTEX_PROJECT_ID") or os.getenv("VERTEX_
     sys.exit(1)
 if sys.argv[6] != "legacy" and os.getenv("FIRSTFRAME_SCREENPLAY_IMPORT") != sys.argv[6]:
     sys.exit(1)
+if sys.argv[7] != "legacy" and os.getenv("FIRSTFRAME_SCREENPLAY_PDF_IMPORT") != sys.argv[7]:
+    sys.exit(1)
 streaming = sys.argv[4]
 if streaming != "legacy":
     for flag in ("STRUCTURED_STREAM", "STREAM_BLOCKS", "SCREENPLAY_PREVIEW", "DRAFT_RUN_EVENTS",
@@ -95,7 +105,7 @@ if streaming != "legacy":
             sys.exit(1)
     if streaming == "true" and backend == "vertex" and status.get("model") != os.getenv("FIRSTFRAME_VERTEX_PREVIEW_MODEL"):
         sys.exit(1)
-sys.exit([status["status"], backend, os.environ["FIRSTFRAME_RELEASE"]] != sys.argv[1:4])' "$expected" "$backend" "$revision" "$streaming" "$routes" "$import_flag" &&
+sys.exit([status["status"], backend, os.environ["FIRSTFRAME_RELEASE"]] != sys.argv[1:4])' "$expected" "$backend" "$revision" "$streaming" "$routes" "$import_flag" "$pdf_flag" &&
     status 200 "$base/health" --fail --retry 10 --retry-delay 4 --retry-all-errors &&
     status 200 "$base/" && status 401 "$base/api/auth/me"
 }

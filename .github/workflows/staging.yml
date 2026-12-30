@@ -56,6 +56,7 @@ jobs:
           done
       - name: Build and bundle staging images
         env:
+          STAGING_SCREENPLAY_PDF_IMPORT: ${{ vars.STAGING_SCREENPLAY_PDF_IMPORT == 'true' }}
           STAGING_SCREENPLAY_IMPORT: ${{ vars.STAGING_SCREENPLAY_IMPORT == 'true' }}
           STAGING_STREAMING_UI: ${{ vars.STAGING_STREAMING_UI == 'true' }}
           STAGING_HOST: ${{ vars.STAGING_HOST }}
@@ -66,11 +67,18 @@ jobs:
         run: |
           [[ "$STAGING_HOST" =~ ^[a-z0-9][a-z0-9.-]+[a-z0-9]$ ]]
           unset FIRSTFRAME_SCREENPLAY_IMPORT NEXT_PUBLIC_SCREENPLAY_IMPORT
+          unset FIRSTFRAME_SCREENPLAY_PDF_IMPORT NEXT_PUBLIC_SCREENPLAY_PDF_IMPORT
+          pdf=false
+          if [[ "$STAGING_SCREENPLAY_IMPORT" == true && "${STAGING_SCREENPLAY_PDF_IMPORT:-false}" == true ]]; then
+            pdf=true
+          fi
           bundle="$RUNNER_TEMP/staging"
           mkdir -p "$bundle/deploy/staging"
           {
             printf 'NEXT_PUBLIC_SCREENPLAY_IMPORT=%s\n' "$STAGING_SCREENPLAY_IMPORT"
             printf 'FIRSTFRAME_SCREENPLAY_IMPORT=%s\n' "$STAGING_SCREENPLAY_IMPORT"
+            printf 'NEXT_PUBLIC_SCREENPLAY_PDF_IMPORT=%s\n' "$pdf"
+            printf 'FIRSTFRAME_SCREENPLAY_PDF_IMPORT=%s\n' "$pdf"
             printf 'STAGING_STREAMING_UI=%s\n' "$STAGING_STREAMING_UI"
             printf 'FIRSTFRAME_SHA=%s\n' "$GITHUB_SHA"
             printf 'STAGING_DATA_DIR=/srv/firstframe-staging/data/backend\n'
@@ -80,6 +88,7 @@ jobs:
             done
           } > "$bundle/staging.env"
           docker compose -f compose.staging.yaml --env-file "$bundle/staging.env" build
+          echo "screenplay_pdf_import=$pdf"
           echo "screenplay_import=$STAGING_SCREENPLAY_IMPORT"
           docker pull caddy:2-alpine
           docker save "firstframe-staging-frontend:$GITHUB_SHA" "firstframe-staging-backend:$GITHUB_SHA" caddy:2-alpine > "$RUNNER_TEMP/images.tar"
