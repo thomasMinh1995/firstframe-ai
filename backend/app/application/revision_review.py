@@ -497,6 +497,30 @@ _COUNT_CLAIM = re.compile(
 _CHANGE_COUNT = re.compile(r"\b(?:thu gọn|gộp|rút xuống|reduce|merge|combine)\b.{0,45}\b(?:cảnh|scenes?)\b")
 
 
+def clarify_partial_address(review: CardReview, selected: GroundedDecisionCheck, context: dict) -> CardReview:
+    """Keep uncertainty, never a claim of missing speech contradicted by the cited card."""
+    if ("xưng hô" not in normalized(review.observation) or not review.decision_id.startswith("constraint-")
+            or _INTERNAL_ID.search(review.observation) or selected.card_ids != [review.card_id]):
+        return review
+    choice = next((d["text"] for d in context["decisions"] if d["id"] == review.decision_id), "")
+    terms = {m[1] for m in _REPORTED_ADDRESS.finditer(choice)}
+    terms &= {next(g for g in m.groups() if g) for m in INLINE_QUOTE.finditer(choice)}
+    quoted = {next(g for g in m.groups() if g) for m in INLINE_QUOTE.finditer(review.observation)}
+    cited = {review.card_id, review.related_card_id} - {None}
+    if len(quoted) < 2 or not quoted <= terms or all(_quote_matches_cards(t, cited, context) for t in quoted):
+        return review
+    text = selected.draft_quote
+    if not any(c["id"] == review.card_id and c["text"] == text for c in context["cards"]):
+        return review
+    spoken = {term for term in quoted for match in re.finditer(rf"\b{re.escape(term)}\b", text, re.I)
+              if _voiced(text, *match.span())}
+    if not spoken or spoken == quoted:
+        return review
+    return review.model_copy(update={
+        "observation": "Lời thoại trong đoạn này đã đủ để kiểm tra cách xưng hô đã chọn chưa?"
+    })
+
+
 def validate_observation_recovery(review: CardReview, context: dict) -> None:
     """Check the original advice before dropping it and validating the remaining draft evidence."""
     if _extends_final_cut(review, context) or _forces_dialogue(review.suggestion, context):

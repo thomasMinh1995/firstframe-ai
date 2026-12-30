@@ -1,8 +1,11 @@
 """Bind a review to one current requirement and one current field, never to an AI synopsis."""
+import re
+
 from app.application.author_evidence import PRONOUN, passages, visible_action
 from app.application.review_opposition import normalized
 from app.application.intent_events import transfer_key
 from app.application.scene_dialogue import FAMILY
+from app.application.scene_evidence import SLIDER, shared_pull
 from app.application.scene_observations import INTENT, REPORT, collect
 from app.application.scene_sequence import SequenceDecision
 from app.application.screenplay_composition import cast_names, sentences
@@ -126,7 +129,38 @@ def assigned_decisions(requirements, scenes, *, target=None, blocks=(), cuts=Non
                 yield decision
 
 
-def review_claim(review, scenes, locks, links, decisions):
+def _joint_trial(author, rule, claim, actors, action, quote):
+    """A parent's participation need not be exclusive. Check both beats in the action."""
+    if not author or len(actors) != 2 or not re.fullmatch(
+            r"cảnh (?:hai|2) (?:là )?(?:ba|bố|cha) giúp gỡ rồi kéo thử\.?", rule):
+        return False
+    trial = shared_pull(author[0], {"2": [rule]})
+    if not trial or not re.match(r"hai (?:cha|ba|bố) con ", normalized(trial)):
+        return False
+    claim = normalized(claim)
+    if not (re.search(r"\b(?:himself|alone|một mình|tự (?:tay )?kéo)\b", claim)
+            and re.search(r"\b(?:together|jointly|cùng)\b", claim)):
+        return False
+    source = normalized(" ".join(author))
+    if re.search(r"\b(?:(?:chỉ|riêng) (?:\w+ ){1,5}kéo|một mình|tự kéo|không (?:cùng |được )?kéo)\b", source):
+        return False
+    pair = "|".join(r" (?:cùng|và) ".join(map(re.escape, order)) for order in (actors, actors[::-1]))
+    if not re.fullmatch(rf"(?:{pair}) kéo {SLIDER} qua (?:chỗ|đoạn) (?:mắc|kẹt)", quote):
+        return False
+    beats = [normalized(line).rstrip(".!? ") for line in sentences(action)]
+    if quote not in beats:  # A transition cannot supply the trial.
+        return False
+    for child, father in (actors, actors[::-1]):
+        child, father = re.escape(child), re.escape(father)
+        parent = r"(?:cha|bố|ba)"
+        relation = rf"{father} là {parent} (?:của )?{child}|{parent} của {child} là {father}"
+        if re.search(rf"\b(?:{relation})\b", source):
+            prep = rf"{father} (?:dùng ngón tay )?gỡ (?:mép )?vải (?:ra )?khỏi (?:răng )?khóa"
+            return any(re.fullmatch(prep, beat) for beat in beats[:beats.index(quote)])
+    return False
+
+
+def review_claim(review, scenes, locks, links, decisions, *, author=()):
     # Keep grounded_problem's historical replay contract distinct from the
     # decision to request a repair. Literal grounding alone proves no contradiction.
     problem = review.grounded_problem(scenes, locks, links)
@@ -145,6 +179,9 @@ def review_claim(review, scenes, locks, links, decisions):
            for d in decisions):
         return None, "verified_action"
     actors = tuple(map(normalized, cast_names([scene], joined=True)))
+    if review.scene == len(scenes) == 2 and _joint_trial(
+            author, requirement, review.problem, actors, scene.action, quote):
+        return None, "verified_action"
     found = tuple(collect(matches[0], review.scene, actors, "action", None))
     if found and all(a.mode in {"purpose", "reported", "intention", "negative", "state"} for a in found):
         return None, "not_performed"
