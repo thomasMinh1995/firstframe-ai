@@ -150,3 +150,10 @@ assert.equal(analyze([start,speaker("CUT TONY"),say("Hi.")]).turns[0].speaker,"C
 for(const cue of ["CUT TO the street","Cắt sang căn bếp","FADE IN on a studio","MONTAGE OF the city"]){
   assert.equal(analyze([start,speaker(cue),say("A door opens.")]).turns.length,0,cue);
 }
+// Shouting in the dialogue column must not silently end the turn.
+for(const text of ["CẮT SANG BÊN TRÁI ĐI!","CUT TO THE CHASE!","CUT TO WHAT?"]){
+  const shout=analyze([start,speaker("MAI"),say(text),say("Này."),say(text),say("CUT TO: RAIN!")]);
+  assert.deepEqual(shout.turns.map(t=>[t.speaker,t.lines]),[["MAI",[2,3,4]]],text);
+  assert.equal(shout.lines[5].role,"transition");
+  assert.equal(analyze([start,speaker(text),say("Rain.")]).turns.length,0);
+}

@@ -21,7 +21,8 @@ function direction(text:string,spoken=false) {
   const label=cut??text.match(marker);
   if (!label) return;
   const rest=text.slice(label[0].length).trimStart();
-  if (spoken && rest && !/^[:.(–—-]/u.test(rest) && text!==text.toUpperCase()) return;
+  if (spoken && rest && !/^[:.(–—-]/u.test(rest) &&
+      (text!==text.toUpperCase() || /[!?]$/u.test(rest))) return;
   return cut?"transition":"action";
 }
 
