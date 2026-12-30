@@ -1,5 +1,6 @@
 "use client";
 import {useEffect, useRef, useState} from "react";
+import {isComposingKey} from "../inputEvents";
 import {useUiLanguage} from "../UiLanguage";
 import {PdfPicker,type PdfFile} from "./PdfPicker";
 import {ReviewPanel} from "./ReviewPanel";
@@ -35,7 +36,8 @@ export function ImportDialog({onClose,...props}:{onClose:()=>void} & SaveProps) 
   },[raw,pdf]);
   function close(){
     if(save.busy) return;
-    if(!save.pending && review?.history.length && !window.confirm(t("Bỏ những chỉnh sửa trong bản nhập?","Discard your import edits?"))) return;
+    const dirty=review?.history.length || dialog.current?.querySelector("[data-pdf-dirty]");
+    if(!save.pending && dirty && !window.confirm(t("Bỏ những chỉnh sửa trong bản nhập?","Discard your import edits?"))) return;
     read.current++;
     dialog.current?.close();
     onClose();
@@ -78,6 +80,12 @@ export function ImportDialog({onClose,...props}:{onClose:()=>void} & SaveProps) 
     }
   }
   return <dialog ref={dialog} className="ff-import" aria-labelledby="import-title"
+    onKeyDown={event=>{
+      // Repeated native Escape requests can close a dialog even after preventDefault on cancel.
+      if(!pdf || event.key!=="Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      if(!event.repeat && !isComposingKey(event)) close();
+    }}
     onCancel={event=>{event.preventDefault();close();}}>
     <div className="import-bar">
       <h2 id="import-title">{t("Nhập kịch bản","Import screenplay")}</h2>

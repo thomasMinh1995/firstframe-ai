@@ -1,3 +1,4 @@
+import {PdfReview} from "./PdfReviewPanel";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {currentAccount} from "../authRequest";
 import {useUiLanguage} from "../UiLanguage";
@@ -18,6 +19,7 @@ export function PdfPicker({file,change}:Props) {
   const [page,go]=useState(1);
   const [choices,choose]=useState<Choices>({});
   const [history,remember]=useState<Choices[]>([]);
+  const [review,analyze]=useState(false);
   const [consent,agree]=useState(false);
   const preview=useRef<HTMLHeadingElement>(null);
   useEffect(()=>()=>job.current?.abort(),[]);
@@ -72,13 +74,15 @@ export function PdfPicker({file,change}:Props) {
     {error && <span role="alert" className="error">{error}</span>}
   </div>;
 
+  const dirty=Object.keys(choices).length>0;
+  if(review) return <PdfReview encodingChanged={dirty} pages={pages} title={file.title} back={()=>analyze(false)}/>;
   const candidates=regions.filter(r=>r.page===page && (r.review || r.raw!==r.candidate || r.choice));
   function apply(id:string,value:"unicode"|"vni"){
     remember([...history.slice(-19),choices]);
     choose({...choices,[id]:value});
     agree(false);
   }
-  return <section data-pdf-preview="">
+  return <section data-pdf-preview="" data-pdf-dirty={dirty || undefined}>
     <h3 ref={preview} tabIndex={-1}>{file.title} · {pages.length} {t("trang","pages")}</h3>
     <p>{t("PDF ở trên máy. Khi xác nhận, FirstFrame lưu chữ trích xuất, số trang, các chỉnh sửa và kịch bản. Không dùng AI.",
       "The PDF stays on this device. Confirmation saves extracted text, page numbers, edits and the screenplay. No AI is used.")}</p>
@@ -107,6 +111,9 @@ export function PdfPicker({file,change}:Props) {
     }}>{t("Hoàn tác","Undo")}</button>}
     <p><label><input type="checkbox" checked={consent} onChange={e=>agree(e.target.checked)}/>
       {t("Tôi đã đối chiếu chữ và hiểu dữ liệu sẽ lưu.","I checked the text and understand what will be saved.")}</label></p>
-    <button type="button" className="secondary" onClick={()=>change(null)}>{t("Quay lại chọn tệp","Back to files")}</button>
+    <button type="button" className="secondary" onClick={()=>{
+      if(!dirty || window.confirm(t("Bỏ các lựa chọn bảng mã?","Discard encoding choices?"))) change(null);
+    }}>{t("Quay lại chọn tệp","Back to files")}</button>
+    <button type="button" disabled={!consent} onClick={()=>analyze(true)}>{t("Phân tích cấu trúc","Analyze structure")}</button>
   </section>;
 }
