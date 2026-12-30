@@ -1,3 +1,4 @@
+import type {PdfImport} from "./contract";
 import {PdfReview} from "./PdfReviewPanel";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {currentAccount} from "../authRequest";
@@ -8,9 +9,9 @@ import {layoutPdf} from "./pdfLayout";
 
 export type PdfFile={pages:PdfPage[];title:string};
 type Choices=Record<string,"vni"|"unicode">;
-type Props={file:PdfFile|null;change:(file:PdfFile|null)=>void};
+type Props={approve:(pdf:PdfImport|null)=>void;file:PdfFile|null;change:(file:PdfFile|null)=>void};
 
-export function PdfPicker({file,change}:Props) {
+export function PdfPicker({file,change,approve}:Props) {
   const lang=useUiLanguage();
   const t=(vi:string,en:string)=>lang==="en"?en:vi;
   const job=useRef<AbortController|null>(null);
@@ -75,7 +76,7 @@ export function PdfPicker({file,change}:Props) {
   </div>;
 
   const dirty=Object.keys(choices).length>0;
-  if(review) return <PdfReview encodingChanged={dirty} pages={pages} title={file.title} back={()=>analyze(false)}/>;
+  if(review) return <PdfReview approve={approve} encodingChanged={dirty} pages={pages} title={t("Phim chưa đặt tên","Untitled film")} back={()=>analyze(false)}/>;
   const candidates=regions.filter(r=>r.page===page && (r.review || r.raw!==r.candidate || r.choice));
   function apply(id:string,value:"unicode"|"vni"){
     remember([...history.slice(-19),choices]);
