@@ -7,11 +7,11 @@ from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal, TypeVar
+from typing import Annotated, Literal, TypeVar
 from uuid import uuid4
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, create_model, model_validator
-from pydantic.json_schema import SkipJsonSchema
+from pydantic.json_schema import SkipJsonSchema, WithJsonSchema
 
 from app.application.stream_control import request_with_cancellation
 from app.application.ai_provider import (
@@ -155,13 +155,15 @@ class _ReferencedRevisionReviewOutput(_TargetedRevisionReviewOutput):
         if not isinstance(data, dict) or not isinstance(data.get("decision_checks"), list):
             return data
         rows = data["decision_checks"]
-        if not any(isinstance(row, dict) and "supporting_card_ids" in row for row in rows):
-            return data  # Existing receipts must pass the original independent checks.
         notes = data.get("reviews")
+        if not any(isinstance(row, dict) and "supporting_card_ids" in row for row in rows):
+            if isinstance(notes, list) and any(isinstance(n, dict) and "related_source" in n for n in notes):
+                raise ValueError("A related source requires supporting cards.")
+            return data  # Existing receipts must pass the original independent checks.
         if (not isinstance(notes, list) or len(notes) != 1 or not isinstance(notes[0], dict)
                 or "card_id" in notes[0]):
             raise ValueError("Expected one review anchored by its decision.")
-        checks, anchors = [], []
+        checks, selected = [], None
         for row in rows:
             if not isinstance(row, dict) or "card_ids" in row or not isinstance(row.get("supporting_card_ids"), list):
                 raise ValueError("Mixed citation formats.")
@@ -169,15 +171,27 @@ class _ReferencedRevisionReviewOutput(_TargetedRevisionReviewOutput):
             if ref is not None and not isinstance(ref, dict):
                 raise ValueError("Expected a visible card reference.")
             anchor = ref.get("card_id") if ref else None
-            if row.get("decision_id") == notes[0].get("decision_id"):
-                anchors.append(anchor)
             ids = row["supporting_card_ids"]
+            if row.get("decision_id") == notes[0].get("decision_id"):
+                if selected is not None or not anchor:
+                    raise ValueError("The reviewed decision needs one explicit source.")
+                selected = (anchor, ids)
             if anchor is not None:
                 ids = [anchor, *(key for key in ids if key != anchor)]
             checks.append({**row, "supporting_card_ids": ids})
-        if len(anchors) != 1 or not anchors[0]:
+        if selected is None:
             raise ValueError("The reviewed decision needs one explicit source.")
-        return {**data, "reviews": [{**notes[0], "card_id": anchors[0]}], "decision_checks": checks}
+        main, support = selected
+        note = {**notes[0], "card_id": main}
+        if "related_source" in note:
+            mode = note.pop("related_source")
+            if "related_card_id" in note or mode not in ("none", "first_support"):
+                raise ValueError("Invalid or mixed related source.")
+            # Do not silently skip a repeated first ID and cite a different card.
+            if mode == "first_support" and (not support or not support[0] or support[0] == main):
+                raise ValueError("Expected a distinct first supporting card.")
+            note["related_card_id"] = support[0] if mode == "first_support" else None
+        return {**data, "reviews": [note], "decision_checks": checks}
 
 
 @dataclass(frozen=True)
@@ -199,10 +213,16 @@ def _card_review_schema(context: dict, *, with_beats=False, card_source=False) -
     # Gemini selects the anchor once, through the reviewed decision's draft_quote.
     anchor = SkipJsonSchema[card] if card_source else card
     citations = Field(validation_alias=AliasChoices("supporting_card_ids", "card_ids")) if card_source else ...
+    related_field = ...
+    if card_source:
+        # The provider selects a role. The expanded receipt still validates real IDs.
+        modes = ["first_support"] if neighbors else ["none", "first_support"]
+        related = Annotated[related, WithJsonSchema({"type": "string", "enum": modes}, mode="validation")]
+        related_field = Field(validation_alias=AliasChoices("related_source", "related_card_id"))
     card_review = create_model("FocusedCardReview", __base__=CardReview,
                                card_id=(anchor, ...),
                                decision_id=(Literal[tuple(decisions)], ...),
-                               related_card_id=(related, ...))
+                               related_card_id=(related, related_field))
     details = {"beats": (list[story_evidence_checks.Beat], ...)} if with_beats else {}
     if card_source:
         # Ask Gemini for an explicit reference. Still parse existing text responses
@@ -568,13 +588,15 @@ def card_review_guidance(*, english: bool, trial: bool, gemini: bool) -> str:
     if trial:
         guidance += (
             "Read actions in context. A paraphrase or a different language is not a contradiction. "
-            "Keep author decisions fixed. Edit only the draft. Pick one main card and set related_card_id "
-            "to null unless citing a distinct second card. "
+            "Keep author decisions fixed. Edit only the draft. "
             if english else
             "Xét nghĩa trong ngữ cảnh. Không coi khác cách diễn đạt hay khác ngôn ngữ là mâu thuẫn. "
-            "Chỉ sửa bản thảo, giữ lựa chọn tác giả. Đặt related_card_id là null trừ khi cần dẫn "
-            "một thẻ thứ hai khác thẻ chính. "
+            "Chỉ sửa bản thảo, giữ lựa chọn tác giả. "
         )
+        if not gemini:
+            guidance += ("Pick one main card and set related_card_id to null unless citing a distinct second card. "
+                         if english else
+                         "Đặt related_card_id là null trừ khi cần dẫn một thẻ thứ hai khác thẻ chính. ")
     guidance += (
         "Check two states. draft_comparison describes the cited text BEFORE the edit. "
         "For suggestion_comparison imagine applying just your proposed edit. Check the result "
@@ -595,6 +617,10 @@ def card_review_guidance(*, english: bool, trial: bool, gemini: bool) -> str:
         guidance += (
             "\nSelect one visible draft_quote.card_id per decision. For the decision named in the review "
             "this is the main card and is required. Only list other relevant cards in supporting_card_ids. "
+            "Set related_source to none for a single card. For a comparison across cards, put the distinct "
+            "second card first in its supporting_card_ids and choose first_support. "
+            "With neighbor_checks use first_support for a listed pair. Describe the two actions by their "
+            "order in the story, without card numbers or IDs. "
             "For other decisions use null only for uncertain or not_applicable without evidence. "
             "For an address mismatch choose a main card from address_evidence_card_ids with contrary speech "
             "or a contrary stated form of address. Absence of speech alone is not a violation. "
@@ -612,6 +638,10 @@ def card_review_guidance(*, english: bool, trial: bool, gemini: bool) -> str:
             if english else
             "\nChọn một draft_quote.card_id đang thấy cho mỗi quyết định. Với quyết định được nhận xét, "
             "đây là thẻ chính bắt buộc. Chỉ liệt kê các thẻ liên quan khác trong supporting_card_ids. "
+            "Đặt related_source là none khi chỉ dẫn một thẻ. Nếu cần đối chiếu hai thẻ, đặt thẻ thứ hai "
+            "khác thẻ chính ở đầu supporting_card_ids của chính quyết định đó và chọn first_support. "
+            "Khi có neighbor_checks, dùng first_support cho một cặp đã liệt kê. Nêu hai hành động theo "
+            "thứ tự trong truyện, không viết số hay mã thẻ. "
             "Với quyết định khác, chỉ dùng null cho uncertain hoặc not_applicable khi thiếu căn cứ. "
             "Muốn báo sai xưng hô, chọn thẻ chính trong address_evidence_card_ids có lời nói hoặc "
             "cách gọi thực sự trái yêu cầu. Thiếu thoại không tự tạo ra vi phạm. "

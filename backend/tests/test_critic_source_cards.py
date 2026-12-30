@@ -109,7 +109,18 @@ def by_anchor(body, case, english=False):
     return httpx.Response(200, json=data)
 
 
-@pytest.mark.parametrize("respond", [by_reference, by_anchor])
+def by_role(body, case, english=False):
+    data = by_anchor(body, case, english).json()
+    part = data["candidates"][0]["content"]["parts"][0]
+    value = json.loads(part["text"])
+    review = value["reviews"][0]
+    assert review.pop("related_card_id") is None
+    review["related_source"] = "none"
+    part["text"] = json.dumps(value)
+    return httpx.Response(200, json=data)
+
+
+@pytest.mark.parametrize("respond", [by_reference, by_anchor, by_role])
 @pytest.mark.parametrize("backend", ["developer", "vertex"])
 @pytest.mark.parametrize("stream", [False, True])
 @pytest.mark.parametrize("english", [False, True])
@@ -129,7 +140,7 @@ def test_manual_and_stream_keep_the_author_draft(project_client, monkeypatch, ba
 
 
 @pytest.mark.parametrize("backend", ["developer", "vertex"])
-@pytest.mark.parametrize("respond", [by_reference, by_anchor])
+@pytest.mark.parametrize("respond", [by_reference, by_anchor, by_role])
 def test_restart_reuses_the_pointer_once_on_the_original_revision(drafting, monkeypatch, backend, respond):  # noqa: F811
     monkeypatch.setattr(recovery, "answer", respond)
     run = recovery.experiment(drafting, monkeypatch, backend=backend)
@@ -157,6 +168,9 @@ def test_recorded_review_uses_its_own_contract_and_visible_cards(legacy):
     }
     defs = req["response_schema"]["$defs"]
     if legacy:
+        review_fields = defs["FocusedCardReview"]["properties"]
+        review_fields.pop("related_source", None)
+        review_fields["related_card_id"] = defs["DraftSource"]["properties"]["card_id"]
         # Pre-migration datasets retain an explicit review anchor and full citation lists.
         defs["FocusedCardReview"]["properties"]["card_id"] = defs["DraftSource"]["properties"]["card_id"]
         properties = defs["ScopedDecisionCheck"]["properties"]
@@ -171,6 +185,26 @@ def test_recorded_review_uses_its_own_contract_and_visible_cards(legacy):
         with pytest.raises(ValueError):
             validate_corrections(sample, {"0": single})
     else:
+        assert validate_corrections(sample, {"0": single})["0"] == snapshot
+    linked = deepcopy(single)
+    review = linked["reviews"][0]
+    other = review.pop("related_card_id")
+    review["related_source"] = "first_support"
+    target = next(row for row in linked["decision_checks"] if row["decision_id"] == review["decision_id"])
+    target["supporting_card_ids"] = [other]
+    if legacy:
+        with pytest.raises(ValueError):
+            validate_corrections(sample, {"0": linked})
+    else:
+        receipt = validate_corrections(sample, {"0": linked})["0"]
+        assert receipt["reviews"] == snapshot["reviews"]
+        assert validate_corrections(sample, {"0": receipt})["0"] == receipt
+        # The preceding single-anchor contract still required a separate related ID.
+        fields = defs["FocusedCardReview"]["properties"]
+        fields.pop("related_source")
+        fields["related_card_id"] = defs["DraftSource"]["properties"]["card_id"]
+        with pytest.raises(ValueError):
+            validate_corrections(sample, {"0": linked})
         assert validate_corrections(sample, {"0": single})["0"] == snapshot
     for claim in ("Có lời “Ngoài nguồn”.", "Không còn lời ‐‐‐."):
         wrong = deepcopy(raw)
