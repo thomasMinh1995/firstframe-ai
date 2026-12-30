@@ -1,0 +1,63 @@
+import {useUiLanguage} from "../UiLanguage";
+import type {Row,previewPdf} from "./pdfReview";
+
+type Props={
+  rows:Row[];active:number;data:ReturnType<typeof previewPdf>;ready:boolean;
+  jump:(i:number,edit?:boolean)=>void;
+};
+
+export function PdfNavigation({rows,active,data,ready,jump}:Props){
+  const english=useUiLanguage()==="en";
+  const t=(vi:string,en:string)=>english?en:vi;
+  const {starts,scenes,links,issues}=data;
+  const pageStarts:number[]=[];
+  const targets:number[][]=scenes.map(()=>[]);
+  rows.forEach((r,i)=>{
+    pageStarts[r.page-1]??=i;
+    const link=links.get(i);
+    if(link && r.role!=="speaker") targets[link.scene][link.block]??=i;
+  });
+  const index=starts.findLastIndex(start=>start<=active);
+  const scene=scenes[index];
+  const block=links.get(active)?.block??0;
+  const start=Math.max(0,Math.min(rows.length-7,active-3));
+  const offset=Math.floor(block/12)*12;
+  return <nav aria-label={t("Duyệt PDF","Browse PDF")}>
+    <div className="import-fields">
+      <label>{t("Đến trang","Go to page")}
+        <select aria-label={t("Đến trang","Go to page")} value={rows[active].page} onChange={e=>jump(pageStarts[Number(e.target.value)-1])}>
+          {pageStarts.map((line,i)=><option value={i+1} key={line}>{i+1}</option>)}
+        </select>
+      </label>
+      <label>{t("Đến cảnh","Go to scene")}
+        <select aria-label={t("Đến cảnh","Go to scene")} value={index} disabled={!starts.length} onChange={e=>jump(starts[Number(e.target.value)])}>
+          {index<0 && <option value={-1} disabled>{t("Trước cảnh đầu","Before first scene")}</option>}
+          {starts.map((line,i)=><option key={line} value={i}>{i+1} · {scenes[i].heading.slice(0,90)}</option>)}
+        </select>
+      </label>
+    </div>
+    {ready && scene?<section className="pdf-blocks">
+      <h3 tabIndex={-1}>{index+1} · {scene.heading}</h3>
+      <p>{t("Chọn một khối để sửa dòng nguồn.","Choose a block to edit its source.")}</p>
+      {scene.blocks.slice(offset,offset+12).map((b,i)=>
+        <button type="button" className="secondary" data-pdf-block={offset+i} key={offset+i}
+          onClick={()=>jump(targets[index][offset+i],true)}>
+          {b.speaker && <strong>{b.speaker}</strong>}{b.text}
+        </button>)}
+      <div className="import-bar">
+        <button type="button" className="secondary" disabled={!offset && !index}
+          onClick={()=>jump(offset?targets[index][offset-1]:starts[index-1])}>
+          {offset?t("Khối trước","Previous blocks"):t("Cảnh trước","Previous scene")}</button>
+        <button type="button" className="secondary" disabled={offset+12>=scene.blocks.length && index===scenes.length-1}
+          onClick={()=>jump(targets[index][offset+12]??starts[index+1])}>
+          {offset+12<scene.blocks.length?t("Khối tiếp","More blocks"):t("Cảnh sau","Next scene")}</button>
+      </div>
+    </section>:<div className="pdf-context">
+      {rows.slice(start,start+7).map((r,i)=>
+        <button type="button" className="secondary" key={start+i} data-pdf-line={start+i+1}
+          aria-current={start+i===active?"true":undefined} onClick={()=>jump(start+i,true)}>
+          {issues.includes(start+i)?"⚠ ":""}{start+i+1} · {r.text || t("Trang trống","Empty page")}
+        </button>)}
+    </div>}
+  </nav>;
+}

@@ -90,3 +90,24 @@
 .ff-import :is([data-pdf-preview],[data-pdf-review]) input[type=checkbox] { width: auto; margin-inline-end: .5em; }
 .ff-import [data-pdf-preview] button { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
 .ff-import [data-pdf-preview] button[aria-pressed=true] { box-shadow: inset 0 -3px var(--accent); }
+
+.ff-import :is(.pdf-context,.pdf-blocks) > button.secondary {
+  display: block;
+  text-align: left;
+  width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-bottom: 6px;
+  font: 1rem/1.5 ui-monospace, monospace;
+}
+.ff-import .pdf-blocks strong { display: block; text-align: center; }
+.ff-import .pdf-context > button.secondary {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ff-import .pdf-context > button[aria-current=true] {
+  background: var(--soft);
+  color: var(--foreground);
+  border-inline-start: 4px solid var(--accent);
+}

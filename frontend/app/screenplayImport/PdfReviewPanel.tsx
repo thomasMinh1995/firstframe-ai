@@ -1,4 +1,6 @@
-import {useMemo,useState} from "react";
+import {flushSync} from "react-dom";
+import {PdfNavigation} from "./PdfNavigation";
+import {useRef,useMemo,useState} from "react";
 import {useUiLanguage} from "../UiLanguage";
 import type {LayoutPage} from "./pdfLayout";
 import {pdfRows,previewPdf,type Row} from "./pdfReview";
@@ -13,6 +15,7 @@ export function PdfReview({pages,title:initial,back,encodingChanged}:{encodingCh
   const dirty=rows!==original.rows || title!==initial || language!==original.language;
   const [history,remember]=useState<Row[][]>([]);
   const [active,select]=useState(0);
+  const focus=useRef<HTMLHeadingElement>(null);
   const [ready,show]=useState(false);
   const data=useMemo(()=>previewPdf(rows,title,language,"00000000-0000-4000-8000-000000000000"),[rows,title,language]);
   const {issues,links,scenes,starts,request}=data;
@@ -33,6 +36,14 @@ export function PdfReview({pages,title:initial,back,encodingChanged}:{encodingCh
     (r.hint==="running" || r.hint==="sceneCode")?[i]:[]),[rows,row]);
   const block=link?scenes[link.scene].blocks[link.block]:null;
   const heading=starts.indexOf(active);
+  function jump(i:number,edit=false){
+    if(!rows[i]) return;
+    flushSync(()=>{if(edit) show(false);select(i);});
+    {
+      const target=ready && !edit && focus.current?.closest("section")?.querySelector<HTMLElement>(".pdf-blocks h3");
+      (target || focus.current)?.focus();
+    }
+  }
   return <section data-pdf-review="" data-pdf-dirty={dirty || encodingChanged || undefined}>
     <div className="import-fields">
       <label>{t("Tên phim","Film title")}<input value={title} onChange={e=>{setTitle(e.target.value);show(false);}}/></label>
@@ -41,13 +52,14 @@ export function PdfReview({pages,title:initial,back,encodingChanged}:{encodingCh
       }}><option value="vi">{t("Tiếng Việt","Vietnamese")}</option><option value="en">{t("Tiếng Anh","English")}</option></select></label>
     </div>
     <p>{scenes.length} {t("cảnh","scenes")} · {rows.filter(r=>r.role==="source").length} {t("dòng chỉ lưu nguồn","source-only lines")}</p>
+    <PdfNavigation rows={rows} data={data} active={active} jump={jump} ready={ready}/>
     <div className="import-bar">
       <button type="button" className="secondary" disabled={!active} onClick={()=>select(active-1)}>{t("Dòng trước","Previous line")}</button>
       <button type="button" className="secondary" disabled={active===rows.length-1} onClick={()=>select(active+1)}>{t("Dòng sau","Next line")}</button>
-      {!!issues.length && <button type="button" onClick={()=>select(issues.find(i=>i>active)??issues[0])}>
+      {!!issues.length && <button type="button" onClick={()=>jump(issues.find(i=>i>active)??issues[0])}>
         {t("Cần kiểm tra","Check lines")} ({issues.length})</button>}
     </div>
-    <h3>{t("Trang","Page")} {row.page} · {t("Dòng","Line")} {active+1} / {rows.length}</h3>
+    <h3 tabIndex={-1} ref={focus}>{t("Trang","Page")} {row.page} · {t("Dòng","Line")} {active+1} / {rows.length}</h3>
     <pre>{row.raw || t("Không trích được chữ","No text extracted")}</pre>
     {!ready && <>
       <label>{t("Sửa dòng","Edit line")}<input value={row.text} onChange={e=>patch({text:e.target.value,review:true})}/></label>
@@ -88,7 +100,11 @@ export function PdfReview({pages,title:initial,back,encodingChanged}:{encodingCh
       {!ready && !!history.length && <button type="button" className="secondary" onClick={()=>{
         set(history[history.length-1]);remember(history.slice(0,-1));
       }}>{t("Hoàn tác","Undo")}</button>}
-      <button type="button" disabled={!request} onClick={()=>show(!ready)}>
+      <button type="button" disabled={!request} onClick={event=>{
+        flushSync(()=>show(!ready));
+        const dialog=event.currentTarget.closest("dialog");
+        dialog?.querySelector<HTMLElement>("nav select")?.focus();
+      }}>
         {ready?t("Sửa cấu trúc","Edit structure"):t("Xem bản sẽ nhập","Preview import")}</button>
     </div>
   </section>;
