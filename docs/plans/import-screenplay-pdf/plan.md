@@ -190,3 +190,9 @@ Chrome 320/390/1440 px. PDF lỗi rồi chọn lại VNI, đối chiếu và ho�
 Chrome 320/390/1440 px. Duyệt mẫu VNI, chỉnh tiêu đề và hoàn tác, không tràn ngang hoặc POST. Bàn phím Enter, Tab, Space, Escape và trả focus đạt. Kế thừa màu P13.
 
 Kiểm bổ sung P14 trên `43f2c7a1` · Chrome 320 px đóng hộp thoại khi nhấn Escape sau sửa dòng. `tests/pdf-import.browser.cjs` phải giữ bản sửa khi từ chối bỏ, kể cả đổi bảng mã, tên phim hoặc ngôn ngữ, không chặn đóng khi hoàn tác hết, không POST và trả focus cho nút nhập.
+
+### P15 · Điều hướng bản duyệt phim dài
+
+`feat/pdf-import-navigation` → dev tại `9c68d43014af679c89ddfe4119ad24eb4f4767c9`, Refs #894. Dự toán 250–410 dòng. [Kiểm P15](pr-15-body.md). Nhảy theo cảnh hoặc trang, giới hạn số dòng dựng cùng lúc, đọc cảnh theo nhóm khối và quay đúng dòng. Dùng lại màu P13 và dữ liệu P01.
+
+Chrome 159.0.8154.113, Apple M5 16 GiB, 20 lượt mỗi viewport VI/EN với 115 trang 4255 dòng tổng hợp. p95 mở/nhảy cảnh/đóng hộp sau khi đã đọc, ms, lần lượt 320 px 901/42/7, 390 px 889/42/8, 1440 px 894/41/7. Không suy ra thời gian hủy worker đang đọc, điện thoại thật hoặc máy 8 GB. Kiểm dòng cuối, quay về trang 61, Tab, Enter, Escape, IME và focus đạt. Màu chữ/soft và focus/soft dùng lại biến hiện có. Build với NEXT_PUBLIC_ENABLE_UI_LANGUAGE, NEXT_PUBLIC_SCREENPLAY_IMPORT và NEXT_PUBLIC_SCREENPLAY_PDF_IMPORT đều true. Dùng PDF_NAV_RUNS=20 node tests/pdf-navigation.browser.cjs với TOUR_TEST_URL trỏ bản local.
