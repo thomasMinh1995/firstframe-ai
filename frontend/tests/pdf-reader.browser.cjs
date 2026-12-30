@@ -84,7 +84,7 @@ const origin="http://127.0.0.1:3034";
       return [abort,bad,large];
     });
     assert.deepEqual(errors,["AbortError","pdf_invalid","pdf_size"]);
-    for(const mode of ["rotated","blank","locked","long"]){
+    for(const mode of ["rotated","blank","locked","249","250","251"]){
       const buffer=require("node:child_process").execFileSync(process.env.PYTHON||"python",["-c",`
 import sys
 from io import BytesIO
@@ -94,7 +94,7 @@ writer = PdfWriter()
 if mode == "rotated":
     writer.add_page(PdfReader(path).pages[0].rotate(90))
 else:
-    for _ in range(251 if mode == "long" else 1):
+    for _ in range(int(mode) if mode.isdigit() else 1):
         writer.add_blank_page(width=300, height=400)
     if mode == "locked":
         writer.encrypt("fixture")
@@ -106,15 +106,38 @@ sys.stdout.buffer.write(out.getvalue())
       const result=await page.evaluate(async()=>{
         const {readPdf}=await import("/reader.js");
         try {
-          const [p]=await readPdf(document.querySelector("input").files[0],new AbortController().signal);
-          return p.needsInspection?"blank":p.width>p.height && p.runs[0].transform[1]!==0?"rotated":"unexpected";
+          const pages=await readPdf(document.querySelector("input").files[0],new AbortController().signal);
+          if(pages.length>1)return String(pages.length);
+          const [p]=pages;
+          if(p.needsInspection)return "blank";
+          const {readRegions}=await import("/vni.js"),{layoutPdf}=await import("/layout.js");
+          const [layout]=layoutPdf(pages,readRegions(pages));
+          const tilted=layout.lines.some(l=>l.issues.includes("orientation"));
+          return p.width>p.height && p.runs[0].transform[1]!==0 && tilted?"rotated":"unexpected";
         }catch(e){return e.message;}
       });
-      assert.equal(result,({long:"pdf_pages",locked:"pdf_locked"})[mode]||mode);
+      assert.equal(result,({251:"pdf_pages",locked:"pdf_locked"})[mode]||mode);
     }
-    const extra=path.join(root,"bilingual"),observed={};
-    for(const file of fs.readdirSync(extra).filter(f=>f.endsWith(".pdf"))){
-      observed[path.basename(file,".pdf")]=await read(path.join(extra,file),true);
+    const layers={};
+    for(const mode of ["image","mixed","hidden","clip","alpha","visible","large"]){
+      await page.locator("input").setInputFiles(path.join(root,"layers",mode+".pdf"));
+      layers[mode]=await page.evaluate(async()=>{
+        const {readPdf}=await import("/reader.js");
+        try{
+          const pages=await readPdf(document.querySelector("input").files[0],new AbortController().signal);
+          return pages.map(p=>[!!p.hasImage,p.runs.some(r=>r.text.trim())]);
+        }catch(e){return [e.message,e.page];}
+      });
+    }
+    assert.deepEqual(layers,{image:["pdf_image",2],mixed:[[false,true],[true,true]],
+      hidden:["pdf_hidden",2],clip:["pdf_hidden",2],alpha:["pdf_hidden",2],
+      visible:[[false,true],[false,true]],large:["pdf_layers",2]});
+    const observed={};
+    for(const folder of ["bilingual","long"]){
+      const extra=path.join(root,folder);
+      for(const file of fs.readdirSync(extra).filter(f=>f.endsWith(".pdf"))){
+        observed[path.basename(file,".pdf")]=await read(path.join(extra,file),true);
+      }
     }
     // Only observations leave the page. The scorer keeps the reference labels outside Chrome.
     require("node:child_process").execFileSync(process.env.PYTHON||"python",

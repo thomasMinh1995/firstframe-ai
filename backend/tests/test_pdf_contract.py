@@ -46,3 +46,20 @@ def test_long_limits():
     data["reviewed"]["scenes"].append(data["reviewed"]["scenes"][0])
     with pytest.raises(ValidationError):
         PdfImport.model_validate(data)
+
+
+@pytest.mark.parametrize("delta", [-1, 0, 1])
+def test_pdf_envelope_edges(delta):
+    data = sample()
+    for change in (
+        {"raw_text": "🎬" * (600000 + delta)}, {"raw_text": "\n" * (39999 + delta)},
+        {"page_ends": [1] * (250 + delta)},
+        {"edits": data["edits"] * (40000 + delta)},
+        {"segments": data["segments"][:1] * (40000 + delta)},
+        {"decisions": data["decisions"] * (40300 + delta)},
+    ):
+        if delta > 0:
+            with pytest.raises(ValidationError):
+                PdfImport.model_validate(data | change)
+        else:
+            PdfImport.model_validate(data | change)

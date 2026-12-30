@@ -56,8 +56,20 @@ async function sample(browser,width,en){
   const cancel=performance.now()-stop;
   assert.ok(await trigger.evaluate(n=>document.activeElement===n));
   assert.deepEqual(writes,[]);
+  // Closing a finished preview and interrupting a live worker exercise different paths.
+  await trigger.press("Enter");
+  await dialog.locator('input[accept=".pdf"]').setInputFiles({name:"again.pdf",mimeType:"application/pdf",buffer});
+  const status=dialog.getByRole("status");
+  await status.filter({hasText:/Đang đọc trang|Reading page/}).waitFor();
+  const cancelRead=performance.now();
+  await dialog.getByRole("button",{name:en?"Stop reading":"Dừng đọc",exact:true}).press("Enter");
+  await status.waitFor({state:"hidden"});
+  await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+  const inFlight=performance.now()-cancelRead;
+  assert.equal(await dialog.locator("[data-pdf-preview]").count(),0);
+  assert.deepEqual(writes,[]);
   await test.close();
-  return {load,jump,cancel};
+  return {load,jump,cancel,inFlight};
 }
 
 (async()=>{
@@ -68,7 +80,7 @@ async function sample(browser,width,en){
       const results=[];
       for(let i=0;i<runs;i++) results.push(await sample(browser,width,(width===390)!==(i%2===1)));
       const p95=key=>Math.ceil(results.map(r=>r[key]).sort((a,b)=>a-b)[Math.ceil(runs*.95)-1]);
-      console.log(width,"p95 ms",{load:p95("load"),jump:p95("jump"),cancel:p95("cancel")});
+      console.log(width,"p95 ms",{load:p95("load"),jump:p95("jump"),cancel:p95("cancel"),inFlight:p95("inFlight")});
     }
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

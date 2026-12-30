@@ -177,23 +177,66 @@ def measure(reference: Transcript, prediction: Transcript):
     }
 
 
+def _layers(directory):
+    """The second page must not silently become blank or add invisible dialogue."""
+    from PIL import Image
+    from reportlab.lib.utils import ImageReader
+
+    directory.mkdir()
+    for mode in ("image", "mixed", "hidden", "clip", "alpha", "visible", "large"):
+        canvas = Canvas(str(directory / f"{mode}.pdf"), invariant=True)
+        canvas.drawString(70, 740, "EXT. PIER - DAY")
+        canvas.drawString(70, 710, "A bell rings.")
+        canvas.showPage()
+        if mode == "image":
+            canvas.drawInlineImage(Image.new("RGB", (32, 32), "red"), 70, 600)
+        elif mode in ("mixed", "large"):
+            side = 4097 if mode == "large" else 32
+            canvas.drawImage(ImageReader(Image.new("L", (side, side), 77)), 70, 600, 80, 80)
+            canvas.drawString(70, 710, "The ferry docks.")
+        elif mode == "alpha":
+            canvas.drawString(70, 740, "The ferry docks.")
+            canvas.setFillAlpha(0)
+            canvas.drawString(70, 710, "INT. INVISIBLE - NIGHT")
+        elif mode == "visible":
+            canvas.saveState()
+            canvas.setFillAlpha(0)
+            text = canvas.beginText(70, 740)
+            text.setTextRenderMode(3)
+            text.setTextRenderMode(1)  # Only the stroke paints these letters.
+            text.textLine("A boat leaves.")
+            canvas.drawText(text)
+            canvas.restoreState()
+            canvas.drawString(70, 710, "The ferry docks.")
+        else:
+            text = canvas.beginText(70, 710)
+            text.setTextRenderMode(3 if mode == "hidden" else 7)
+            text.textLine("INT. INVISIBLE - NIGHT")
+            canvas.drawText(text)
+        canvas.save()
+
+
 def export_cases(directory):
     """Use a fresh directory so a benchmark never overwrites prior artifacts."""
     import json
     from dataclasses import asdict
 
-    from scripts.pdf_bilingual_cases import examples
+    from scripts.pdf_bilingual_cases import examples, features
 
     directory.mkdir()
+    _layers(directory / "layers")
     extra = directory / "bilingual"
     extra.mkdir()
     for case in examples():
         (extra / f"{case.name}.pdf").write_bytes(render(case))
-    for case in corpus():
-        (directory / f"{case.name}.pdf").write_bytes(render(case))
-        (directory / f"{case.name}.json").write_text(
-            json.dumps(asdict(case.expected), ensure_ascii=False), encoding="utf-8"
-        )
+    long = directory / "long"
+    long.mkdir()
+    for folder, cases in ((directory, corpus()), (long, features())):
+        for case in cases:
+            (folder / f"{case.name}.pdf").write_bytes(render(case))
+            (folder / f"{case.name}.json").write_text(
+                json.dumps(asdict(case.expected), ensure_ascii=False), encoding="utf-8"
+            )
 
 
 if __name__ == "__main__":
