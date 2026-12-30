@@ -182,3 +182,9 @@ SQLite local, mẫu 101 cảnh sau 20 lần tự lưu vẫn giữ v1. Tệp DB t
 `feat/pdf-import-picker` → dev tại `e74adba6a85a2e657cd487d298d598255113167e`, Refs #894. Dự toán 280–440 dòng. [Kiểm P13](pr-13-body.md). Dùng hộp Nhập kịch bản và màu hiện có, chọn PDF riêng để giữ nguyên nội dung đã dán. Dùng dữ liệu kiểm thử P01 và dự án mẫu onboarding. Hủy, thử lại, so sánh VNI trước khi duyệt.
 
 Chrome 320/390/1440 px. PDF lỗi rồi chọn lại VNI, đối chiếu và hoàn tác, không tràn ngang hoặc POST. Bàn phím Enter, Tab, Escape và trả focus về nút mở đạt. Màu dùng lại từ globals.css, chữ/panel 15,08, trắng/accent 9,84 và focus/panel 6,47.
+
+### P14 · Duyệt dòng và khối PDF
+
+`feat/pdf-import-review` → dev tại `0375cc20a58012ea4c1f8e3f120c2b9464537826`, Refs #894. Dự toán 320–460 dòng. [Kiểm P14](pr-14-body.md). Đối chiếu theo trang, chỉnh dòng, vai và người nói, duyệt phần chỉ lưu nguồn, hoàn tác và dựng bản xem trước. Dùng corpus P01 và kiểu chữ hiện có.
+
+Chrome 320/390/1440 px. Duyệt mẫu VNI, chỉnh tiêu đề và hoàn tác, không tràn ngang hoặc POST. Bàn phím Enter, Tab, Space, Escape và trả focus đạt. Kế thừa màu P13.
