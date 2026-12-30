@@ -80,18 +80,6 @@ def examples():
     ]], (Turn((1, 5), (1, 5), "LAN"),))
 
 
-# Only the specific observed errors may remain. A fix can remove an entry.
-# Keys are page.cell, counting nonempty cells from left to right on each baseline.
-KNOWN = {
-    "VI-1": "",
-    "VI-2": "1.4/action 2.1/action 2.1/turn",
-    "EN-1": "",
-    "EN-2": "2.4/action 2.5/action 2.5/turn",
-    "MIX-1": "",
-    "MIX-2": "",
-}
-
-
 def _words(doc, page):
     return " ".join(" ".join(line.text for line in doc.lines if line.at[0] == page).split())
 
@@ -146,16 +134,14 @@ def score(case, actual):
 
 if __name__ == "__main__":
     import json
-    import os
     import sys
 
     results = json.load(sys.stdin)
-    assert set(results) == set(KNOWN) == {case.name for case in examples()}
+    assert set(results) == {case.name for case in examples()}
     regressions = {}
     for case in examples():
         errors = score(case, results[case.name])
-        allowed = set() if os.getenv("PDF_STRICT") == "1" else set(KNOWN[case.name].split())
-        if errors - allowed:
-            regressions[case.name] = sorted(errors - allowed)
+        if errors:
+            regressions[case.name] = sorted(errors)
     if regressions:
         raise SystemExit(f"PDF mismatches: {regressions}")

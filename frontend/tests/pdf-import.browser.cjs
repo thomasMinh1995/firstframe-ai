@@ -14,6 +14,11 @@ sys.stdout.buffer.write(render(_case("languages", [[
     (32,740,"source","13"), (100,740,"action","BẾN XE"), (540,740,"source","13"),
     (100,710,"action","Xe dừng."), (100,670,"heading","EXT. PIER - DAY"),
     (100,640,"action","The boat leaves."),
+    (250,80,"speaker","HẠ (LỚN)"),
+], [
+    (275,820,"source","One-off header"), (160,740,"dialogue","Chờ nhé."),
+    (250,710,"speaker","GUARD #1 (O.S.)"), (160,690,"dialogue","All clear."),
+    (250,650,"inline_dialogue","TÚ (TEXT): Hẹn lúc 10:30."),
 ]], encoding="mixed")))
 `],{cwd:"../backend"});
  await box.locator('input[accept=".pdf"]').setInputFiles({name:"mixed.pdf",mimeType:"application/pdf",buffer});
@@ -48,7 +53,37 @@ sys.stdout.buffer.write(render(_case("languages", [[
    assert.ok(await panel.getByRole("button",{name:en?"Preview import":"Xem bản sẽ nhập"}).isDisabled());
    await panel.getByRole("button",{name:en?"Undo":"Hoàn tác"}).click();
    assert.equal(await jump.count(),1);
-   await panel.getByLabel(en?"Go to page":"Đến trang",{exact:true}).selectOption("1");
+   const go=panel.getByLabel(en?"Go to page":"Đến trang",{exact:true});
+   const role=panel.getByLabel(en?"Role":"Vai trò");
+   const who=panel.getByLabel(en?"Speaker":"Người nói",{exact:true});
+   const undo=()=>panel.getByRole("button",{name:en?"Undo":"Hoàn tác"}).press("Enter");
+   const line=n=>panel.locator('[data-pdf-line="'+n+'"]').press("Enter");
+   await go.selectOption("3");
+   assert.equal(await role.inputValue(),"speaker");
+   await role.selectOption("source");
+   await line(15);
+   assert.equal(await who.inputValue(),"HẠ (LỚN)");
+   await undo();
+   assert.equal(await who.inputValue(),"One-off header");
+   await who.fill("HẠ");
+   await line(14);
+   await role.selectOption("source");
+   await line(15);
+   assert.equal(await who.inputValue(),"HẠ");
+   await undo();
+   await undo();
+   await line(16);
+   await role.selectOption("source");
+   await line(17);
+   assert.equal(await who.inputValue(),"");
+   assert.match(await panel.getByRole("alert").innerText(),en?/Enter a speaker/:/Nhập tên người nói/);
+   await undo();
+   assert.equal(await who.inputValue(),"GUARD #1 (O.S.)");
+   await line(18);
+   assert.equal(await role.inputValue(),"inline_dialogue");
+   assert.equal(await who.inputValue(),"TÚ (TEXT)");
+   assert.ok(await box.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+   await go.selectOption("1");
   }
  }
 }

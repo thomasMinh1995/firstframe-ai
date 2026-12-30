@@ -1,14 +1,26 @@
 import type {LayoutPage,PdfLine} from "./pdfLayout";
 
-type Role="heading"|"speaker"|"dialogue"|"aside"|"action"|"transition"|"continuation"|"source";
+type Role="heading"|"speaker"|"dialogue"|"inline_dialogue"|"aside"|"action"|"transition"|"continuation"|"source";
 export type Reading = {source:PdfLine;role:Role;review:boolean;scene?:number;turn?:number};
 export type Turn = {speaker:string;cue:number;lines:number[];review:boolean};
 type Scene = {heading:number;turns:number[]};
-const continued=/\s*\(CONT[’']?D\)\s*$/iu;
+export const continued=/\s*\((?:CONT[’']?D|TIẾP)\)\s*$/iu;
 const more=/^\(MORE\)$/iu;
 const aside=/^\(.+\)$/u;
 const transition=/^(?:FADE (?:IN|OUT)|(?:SMASH )?CUT TO|DISSOLVE TO|CẮT ĐẾN|CHUYỂN CẢNH)\b/iu;
-const name=/^\p{L}[\p{L}\p{M}\d .’'\-]*(?:\s*\((?:O\.?S\.?|V\.?O\.?)\))?$/iu;
+const name=/^\p{L}[\p{L}\p{M}\d .’'\-]*(?:#\d+)?(?:\s*\(LỚN\))?$/iu;
+const channel=/\s*\((?:O\.?S\.?|V\.?O\.?|TEXT(?:\s*\/\s*V\.?O\.?|\s+CHO\s+[\p{L}\p{M} ]+)?)\)$/iu;
+function validName(text:string) {
+  return text.length<=200 && name.test(text.replace(channel,""));
+}
+
+// PDF v2 splits on the first colon. The remainder can include a time or more colons.
+export function inlineParts(text:string) {
+  const colon=text.indexOf(":");
+  if (colon<1) return;
+  const speaker=text.slice(0,colon).trim(),reply=text.slice(colon+1).trimStart();
+  if (speaker && reply) return {speaker,reply};
+}
 
 function column(line:PdfLine,page:LayoutPage) {
   return Math.round(100*line.x/page.width);
@@ -53,6 +65,7 @@ export function analyzePdf(pages:LayoutPage[]) {
     !line.numbered && inset(line)>0.035 && inset(line)<inset(cue)-0.025;
   let active:Turn|undefined, previous:PdfLine|undefined;
   const evidence=new Map<string,number>();
+  const known=new Set<string>();
   const cueKey=(speaker:string,line:PdfLine)=>Math.round(100*inset(line))+":"+speaker;
   let pendingMore=false;
   function close() {
@@ -61,6 +74,7 @@ export function analyzePdf(pages:LayoutPage[]) {
       lines[active.cue].review=true;
     }
     if (active && !active.review && active.speaker===active.speaker.toUpperCase()) {
+      known.add(active.speaker);
       const key=cueKey(active.speaker,lines[active.cue].source);
       evidence.set(key,(evidence.get(key)??0)+1);
     }
@@ -102,7 +116,7 @@ export function analyzePdf(pages:LayoutPage[]) {
       row.role="transition";
       continue;
     }
-    if (more.test(text)) {
+    if (more.test(text) || (text==="(TIẾP)" && next && next.page>line.page)) {
       row.role="continuation";
       if (active) {
         pendingMore=true;
@@ -123,8 +137,26 @@ export function analyzePdf(pages:LayoutPage[]) {
       continue;
     }
 
+    // A colon alone can introduce a direction. Propose a split only for a known
+    // speaker or a cue in the name column. Never split a line inside a speech.
+    const inline=!spoken && inlineParts(text);
+    if (inline && validName(inline.speaker)) {
+      close();
+      const seen=known.has(inline.speaker.toUpperCase());
+      // Flag a new title-case name for review without turning prose into a speaker.
+      const titled=!/(?:^|\s)\p{Ll}/u.test(inline.speaker);
+      row.review ||= seen || titled || dx>0.035;
+      if (seen || (titled && dx>=0.16)) {
+        row.role="inline_dialogue";
+        row.turn=turns.length;
+        if (row.scene!==undefined) scenes[row.scene].turns.push(row.turn);
+        turns.push({speaker:inline.speaker,cue:index,lines:[index],review:true});
+      }
+      continue;
+    }
+
     const speaker=text.replace(continued,"").trim();
-    const isName=!line.heading && dx>=0.16 && name.test(speaker) && speaker.length<=200;
+    const isName=!line.heading && dx>=0.16 && validName(speaker);
     const reply=next && aside.test(next.text)?lines[content[pos+2]]?.source:next;
     const hasReply=next && reply && !uncertain(next) && !uncertain(reply)
       && reply.page-line.page<=1 && inSpeech(reply,line)

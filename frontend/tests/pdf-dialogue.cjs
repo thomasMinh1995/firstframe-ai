@@ -91,3 +91,40 @@ const aligned=analyze([line(76.5,"INT. HOUSE"),speaker("MIA"),say("Hi."),line(98
 assert.equal(aligned.lines.at(-1).role,"action");
 const indented=analyze([start,speaker("LAN"),line(196,"Ngoại. Chờ con."),say("Con về rồi.")]);
 assert.deepEqual(indented.turns.map(t=>[t.speaker,t.lines]),[["LAN",[2,3]]]);
+
+const older=analyze([start,speaker("HẠ (LỚN)")],
+  [line(280,"Revision 2",[],"running"),line(190,"(khẽ)"),say("Đến giờ rồi."),
+    speaker("GUARD #1 (O.S.)"),say("Ready."),speaker("HẠ"),say("Đi.")]);
+assert.deepEqual(older.turns.map(t=>[t.speaker,t.lines]),[
+  ["HẠ (LỚN)",[4]],["GUARD #1 (O.S.)",[6]],["HẠ",[8]]]);
+assert.equal(older.lines[3].role,"aside");
+assert.ok(older.turns[0].review);
+for(const cue of ["AN (TEXT)","AN (TEXT/ VO)","AN (TEXT CHO BÌNH)","AN (LỚN) (V.O)","BẢO #2"]){
+  assert.equal(analyze([start,speaker(cue),say("A: B.")]).turns[0].speaker,cue);
+  assert.equal(analyze([start,action(cue),action("Mưa.")]).turns.length,0);
+}
+const silent=analyze([start,action("MONTAGE: Đường vắng."),speaker("LAN (LỚN)"),action("Mưa.")]);
+assert.equal(silent.turns.length,0);
+assert.equal(silent.lines[2].review,true);
+const tiep=analyze([start,speaker("LAN (LỚN)"),say("Một"),speaker("(MORE)")],
+  [speaker("LAN (LỚN) (TIẾP)"),say("hai."),action("Đèn tắt."),speaker("LAN (TIẾP)"),say("Ba.")]);
+assert.deepEqual(tiep.turns.map(t=>[t.speaker,t.lines]),[["LAN (LỚN)",[2,5]],["LAN",[8]]]);
+assert.equal(tiep.lines[4].role,"continuation");
+assert.ok(tiep.turns[1].review);
+const inline=analyze([start,speaker("AN"),say("Wait."),action("An sits."),
+  action("AN: Time: 10."),speaker("TÚ (TEXT): Đi thôi."),action("GHI CHÚ: Tối.")]);
+assert.deepEqual(inline.turns.map(t=>[t.speaker,t.lines]),[["AN",[2]],["AN",[4]],["TÚ (TEXT)",[5]]]);
+assert.equal(inline.lines[4].role,"inline_dialogue");
+assert.equal(inline.lines[6].role,"action");
+assert.ok(inline.lines[6].review);
+const plain=analyze([start,speaker("MAI"),say("Wait."),action("Đèn sáng."),action("Mai: 10:30.")]);
+assert.equal(plain.turns.at(-1).speaker,"Mai");
+assert.ok(plain.lines.at(-1).review);
+const moreVi=analyze([start,speaker("AN"),line(190,"(tiếp)"),say("Một"),speaker("(TIẾP)")],
+  [speaker("AN (TIẾP)"),say("hai.")]);
+assert.equal(moreVi.lines[2].role,"aside");
+assert.equal(moreVi.lines[4].role,"continuation");
+assert.deepEqual(moreVi.turns.map(t=>t.lines),[[3,6]]);
+const unknown=analyze([start,action("Lan: Chờ đã.")]);
+assert.equal(unknown.lines[1].review,true);
+assert.equal(unknown.turns.length,0);

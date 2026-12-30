@@ -1,11 +1,11 @@
 import {pdfFits,type PdfImport,type ReviewedScene} from "./contract";
-import {analyzePdf} from "./pdfDialogue";
+import {analyzePdf,continued,inlineParts} from "./pdfDialogue";
 import type {LayoutPage} from "./pdfLayout";
 import {vniVersion} from "./pdfVni";
 
-type Role="heading"|"action"|"speaker"|"dialogue"|"source";
+type Role="heading"|"action"|"speaker"|"dialogue"|"inline_dialogue"|"source";
 export type Row={raw:string;text:string;page:number;role:Role;review:boolean;
-  numbered?:boolean;join?:boolean;speaker?:string;turn?:number;aside?:boolean;hint?:string};
+  manualRole?:boolean;numbered?:boolean;join?:boolean;speaker?:string;turn?:number;aside?:boolean;hint?:string};
 
 export function pdfRows(pages:LayoutPage[]):Row[] {
   const {lines,turns}=analyzePdf(pages);
@@ -20,13 +20,40 @@ export function pdfRows(pages:LayoutPage[]):Row[] {
         line.role==="continuation"?"source":line.role;
       const join=role==="dialogue" && lines[index-1]?.role==="dialogue" && lines[index-1]?.turn===line.turn;
       rows.push({raw:source.text,text:source.headingText??source.text,page:page.number,role,join,
-        turn:line.turn,aside:line.role==="aside",hint:source.hint,numbered:source.numbered,
+        turn:turn?.cue,aside:line.role==="aside",hint:source.hint,numbered:source.numbered,
         review:line.review || page.needsInspection || (role==="source" && source.hint!=="blank") ||
           (role==="speaker" && !!turn?.review) || source.text.includes("\ufffd")});
       index++;
     }
   }
   return rows;
+}
+
+// A missed header can look like the speaker of the first reply on the next page.
+// Reuse the layout reader and apply only the turn connected to the stranded cue.
+export function changePdfRole(pages:LayoutPage[],rows:Row[],i:number,role:Role) {
+  const next=rows.slice(),row=rows[i];
+  next[i]={...row,role,manualRole:true,review:true,join:false,aside:false,turn:undefined};
+  if(role!=="source" || row.hint!=="body") return next;
+  let cue=i-1;
+  while(rows[cue]?.role==="source" || rows[cue]?.aside) cue--;
+  const prior=rows[cue];
+  if(!prior || prior.page+1!==row.page || prior.role!=="action" || prior.manualRole ||
+     prior.text!==prior.raw) return next;
+
+  const page=pages[row.page-1],start=rows.findIndex(r=>r.page===row.page);
+  const corrected=pages.slice();
+  corrected[row.page-1]={...page,lines:page.lines.map((l,j)=>
+    next[start+j].role==="source" && l.hint==="body"?{...l,hint:"running"}:l)};
+  const parsed=pdfRows(corrected);
+  if(parsed[cue].role!=="speaker") return next;
+  for(let j=cue;j<rows.length && rows[j].page<=row.page;j++){
+    const current=next[j],read=parsed[j];
+    if(current.role==="source") continue;
+    if(current.manualRole || read.turn!==parsed[cue].turn) break;
+    next[j]={...read,text:current.text,speaker:current.speaker,review:true};
+  }
+  return next;
 }
 
 export function previewPdf(rows:Row[],title:string,language:PdfImport["language"],request_id:string) {
@@ -80,7 +107,7 @@ export function previewPdf(rows:Row[],title:string,language:PdfImport["language"
     if(role==="speaker"){
       if(cue>=0 && !spoken) issues.add(cue);
       cue=i;spoken=false;
-      speaker=text.replace(/\s*\(CONT[’']?D\)\s*$/iu,"").trim();
+      speaker=text.replace(continued,"").trim();
       if(!speaker || size(speaker)>200) issues.add(i);
       adjacent=rows[i+1]?.role==="dialogue";
       if(adjacent) segments.push({from,to:from,role,scene,block:blocks.length});
@@ -90,13 +117,30 @@ export function previewPdf(rows:Row[],title:string,language:PdfImport["language"
       }
       continue;
     }
+    const direction=/^\(.+\)$/u.test(text) &&
+      (!spoken || (row.aside && row.turn!==undefined && rows[cue]?.turn===row.turn));
+    const otherTurn=row.turn!==undefined && rows[cue]?.turn!==undefined && row.turn!==rows[cue].turn;
+    if(role==="inline_dialogue" || (role==="action" && !direction) || otherTurn){
+      if(cue>=0 && !spoken) issues.add(cue);
+      speaker="";cue=-1;spoken=false;
+    }
+    const block=blocks.length;
+    if(role==="inline_dialogue"){
+      const parts=inlineParts(text);
+      const name=row.speaker??parts?.speaker??"";
+      if(!parts || !name.trim() || size(name)>200) issues.add(i);
+      if(row.speaker!==undefined) decisions.push({from,speaker:name});
+      segments.push({from,to:from,role,scene,block});
+      links.set(i,{scene,block});
+      blocks.push({kind:"dialogue",speaker:name,text:parts?.reply??text});
+      continue;
+    }
     const name=role==="dialogue"?row.speaker??speaker:"";
     const last=blocks.at(-1);
     if(role==="dialogue"){
       if(!name.trim() || size(name)>200) issues.add(i);
+      if(cue>=0) speaker=name;
       spoken=true;
-    } else if(spoken && !(row.aside && row.turn!==undefined && rows[cue]?.turn===row.turn)){
-      speaker="";cue=-1;
     }
     if(row.join && last && rows[i-1]?.role===role && last.kind===role && last.speaker===name){
       segments[segments.length-1].to=from;
@@ -108,7 +152,6 @@ export function previewPdf(rows:Row[],title:string,language:PdfImport["language"
     }
     if(role==="dialogue" && (cue!==i-1 || !adjacent || rows[cue]?.text!==name))
       decisions.push({from,speaker:name});
-    const block=blocks.length;
     links.set(i,{scene,block});
     if(role==="dialogue" && cue>=0 && !links.has(cue)) links.set(cue,{scene,block});
     segments.push({from,to:from,role,scene,block});
