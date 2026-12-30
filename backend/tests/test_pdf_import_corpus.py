@@ -132,3 +132,18 @@ def test_pdf_coordinates_isolate_a_merged_margin_and_reject_lost_words():
     rows.pop()
     with pytest.raises(AssertionError):
         score(case, actual)
+
+
+def test_revision_cannot_replace_the_speaker_even_when_flagged():
+    from scripts.pdf_bilingual_cases import KNOWN, examples, score
+
+    assert not KNOWN["VI-1"] and not KNOWN["EN-1"]
+    case = next(example for example in examples() if example.name == "EN-1")
+    rows = [[(line.at[0], *xy), line.text, line.role, False]
+            for line, xy in zip(case.expected.lines, case.coordinates, strict=True)]
+    reply = next(at for at, _, role, _ in rows if role == "dialogue")
+    actual = {"lines": rows, "pages": [1, 2], "turns": [(reply, reply, "DRIVER", True)]}
+    assert not score(case, actual)
+    actual["turns"] = [(reply, reply, "Revision Blue 2", True)]
+    with pytest.raises(AssertionError):
+        score(case, actual)
