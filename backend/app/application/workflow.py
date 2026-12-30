@@ -50,6 +50,7 @@ from app.application.revision_review import (
     validate_feedback_for_publication,
     validate_scene_count_basis,
     validate_observation_recovery,
+    render_gemini_references,
     resolve_secondary_quotes,
 )
 from app.application.workflow_tracing import TracedStoryProvider
@@ -738,7 +739,8 @@ class LLMEvaluationLayer(EvaluationLayer):
             elif not ordered and isinstance(raw, _TargetedRevisionReviewOutput):
                 review = raw
                 if card_source:
-                    review = resolve_secondary_quotes(raw, review_context)
+                    review = render_gemini_references(raw, review_context, english=english)
+                    review = resolve_secondary_quotes(review, review_context)
                     review = _observation_only(review, review_context) or review
                 if self._verify_author and not card_source:
                     review = derive_empty_advice(raw)
