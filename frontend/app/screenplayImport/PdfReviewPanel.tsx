@@ -41,6 +41,7 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
     (r.hint==="running" || r.hint==="sceneCode")?[i]:[]),[rows,row]);
   const block=link?scenes[link.scene].blocks[link.block]:null;
   const heading=starts.indexOf(active);
+  const mismatch=rows.findIndex(r=>r.numbered && r.role!=="heading" && r.review);
   function jump(i:number,edit=false){
     if(!rows[i]) return;
     flushSync(()=>{if(edit) show(false);select(i);});
@@ -61,6 +62,8 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
     <div className="import-bar">
       <button type="button" className="secondary" disabled={!active} onClick={()=>select(active-1)}>{t("Dòng trước","Previous line")}</button>
       <button type="button" className="secondary" disabled={active===rows.length-1} onClick={()=>select(active+1)}>{t("Dòng sau","Next line")}</button>
+      {mismatch>=0 && <button type="button" className="secondary" onClick={()=>jump(mismatch,true)}>
+        {t("Xem mã cảnh chưa khớp · Trang","Check unmatched scene code · Page")} {rows[mismatch].page}</button>}
       {!!issues.length && <button type="button" onClick={()=>jump(issues.find(i=>i>active)??issues[0])}>
         {t("Cần kiểm tra","Check lines")} ({issues.length})</button>}
     </div>

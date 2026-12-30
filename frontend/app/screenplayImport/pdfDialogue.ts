@@ -10,6 +10,10 @@ const aside=/^\(.+\)$/u;
 const transition=/^(?:FADE (?:IN|OUT)|(?:SMASH )?CUT TO|DISSOLVE TO|CẮT ĐẾN|CHUYỂN CẢNH)\b/iu;
 const name=/^\p{L}[\p{L}\p{M}\d .’'\-]*(?:\s*\((?:O\.?S\.?|V\.?O\.?)\))?$/iu;
 
+function column(line:PdfLine,page:LayoutPage) {
+  return Math.round(100*line.x/page.width);
+}
+
 // Use the predominant heading margin. Fall back to the left-most body line.
 function margin(pages:LayoutPage[]) {
   const counts=new Map<number,number>();
@@ -18,7 +22,7 @@ function margin(pages:LayoutPage[]) {
     if (line.hint!=="body") continue;
     min=Math.min(min,line.x/page.width);
     if (!line.heading) continue;
-    const x=Math.round(100*line.x/page.width);
+    const x=column(line,page);
     const n=(counts.get(x)??0)+1;
     counts.set(x,n);
     if (n>hits) { best=x/100; hits=n; }
@@ -31,7 +35,8 @@ function uncertain(line:PdfLine) {
 }
 
 export function analyzePdf(pages:LayoutPage[]) {
-  const left=margin(pages);
+  const dominant=margin(pages);
+  let left=dominant;
   const lines:Reading[]=[], turns:Turn[]=[], scenes:Scene[]=[];
   const content:number[]=[];
   const blocked:number[]=[];
@@ -44,6 +49,8 @@ export function analyzePdf(pages:LayoutPage[]) {
   }
 
   const inset=(l:PdfLine)=>l.x/pages[l.page-1].width-left;
+  const inSpeech=(line:PdfLine,cue:PdfLine)=>
+    !line.numbered && inset(line)>0.035 && inset(line)<inset(cue)-0.025;
   let active:Turn|undefined, previous:PdfLine|undefined;
   const evidence=new Map<string,number>();
   const cueKey=(speaker:string,line:PdfLine)=>Math.round(100*inset(line))+":"+speaker;
@@ -68,8 +75,13 @@ export function analyzePdf(pages:LayoutPage[]) {
     previous=line;
     const newPage=prior && line.page!==prior.page;
     if (prior && line.page>prior.page+1) close();
-    if (line.heading) {
+    // Apply the same test to the first reply and later lines of the turn.
+    const spoken=active && inSpeech(line,lines[active.cue].source);
+    if (line.heading && !spoken) {
       close();
+      // Repeated calls in a dialogue column can outnumber the actual headings.
+      // A fused code starts at the gutter, so its x is not the body margin.
+      left=line.headingText?dominant:Math.min(dominant,column(line,pages[line.page-1])/100);
       row.role="heading";
       row.scene=scenes.length;
       scenes.push({heading:index,turns:[]});
@@ -77,10 +89,9 @@ export function analyzePdf(pages:LayoutPage[]) {
     }
     if (scenes.length) row.scene=scenes.length-1;
     else row.review=true;
-    const before=lines[index-1]?.source;
-    if (before?.hint==="sceneCode" && before.page===line.page) row.review=true;
+    if (line.heading) row.review=true;
     row.role="action";
-    if (uncertain(line)) {
+    if (line.numbered || uncertain(line)) {
       close();
       row.review=true;
       continue;
@@ -113,10 +124,10 @@ export function analyzePdf(pages:LayoutPage[]) {
     }
 
     const speaker=text.replace(continued,"").trim();
-    const isName=dx>=0.16 && name.test(speaker) && speaker.length<=200;
+    const isName=!line.heading && dx>=0.16 && name.test(speaker) && speaker.length<=200;
     const reply=next && aside.test(next.text)?lines[content[pos+2]]?.source:next;
-    const hasReply=next && reply && !uncertain(next) && !reply.heading && !uncertain(reply)
-      && reply.page-line.page<=1 && inset(reply)>0.035 && inset(reply)<dx-0.025
+    const hasReply=next && reply && !uncertain(next) && !uncertain(reply)
+      && reply.page-line.page<=1 && inSpeech(reply,line)
       && !aside.test(reply.text) && !transition.test(reply.text);
     if (isName && hasReply) {
       const continuation=continued.test(text);
@@ -146,7 +157,7 @@ export function analyzePdf(pages:LayoutPage[]) {
       continue;
     }
 
-    if (active && dx>0.035 && dx<inset(lines[active.cue].source)-0.025) {
+    if (active && spoken) {
       const first=lines[active.lines[0]]?.source;
       if (first && Math.abs(inset(first)-dx)>0.035) row.review=true;
       if (newPage && !pendingMore) row.review=true;

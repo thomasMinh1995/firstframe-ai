@@ -84,7 +84,7 @@ def examples():
 # Keys are page.cell, counting nonempty cells from left to right on each baseline.
 KNOWN = {
     "VI-1": "1.9/action",
-    "VI-2": "1.2/action 1.3/heading 1.4/action 2.1/action 1.3/turn 2.1/turn",
+    "VI-2": "1.4/action 2.1/action 2.1/turn",
     # Page one is no longer a cover. DRIVER still needs review across the revision (P24/P23).
     "EN-1": "1.6/action 2.1/speaker 2.2/speaker-name",
     "EN-2": "2.4/action 2.5/action 2.5/turn",

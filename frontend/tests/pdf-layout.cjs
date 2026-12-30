@@ -121,3 +121,21 @@ const long=layout(...[1,2,3].flatMap(n=>[
   run(String(n),40,n*100),run("INT. HALL",100,n*100,n===3?434:70),run(String(n),540,n*100),
 ]));
 assert.equal(long.filter(l=>l.hint==="sceneCode").length,6);
+
+const marked=layout(run("°EXT. STATION - NIGHT",58,140),run("72",562,140));
+assert.ok(marked[0].heading);
+assert.equal(marked[0].text,"°EXT. STATION - NIGHT");
+assert.equal(marked[1].hint,"sceneCode");
+assert.equal(layout(run("°EXT. STATION - NIGHT",58,140))[0].heading,undefined);
+const skipped=layout(run("7",40,150),run("MONTAGE",100,150),run("7",532,150));
+assert.deepEqual(skipped.map(l=>l.hint),["sceneCode","body","sceneCode"]);
+assert.ok(skipped[1].numbered && !skipped[1].heading);
+const revision=layout(...[1,2,3].flatMap(n=>[
+  run("EXT. GATE",100,n*100),run(String(n),540,n*100),
+]),run("Revision",260,24),run("4",540,24));
+assert.equal(revision[1].hint,"pageNumber");
+assert.ok(!revision[0].numbered);
+const alone=layout(...[1,2,3].flatMap(n=>[
+  run("PART "+n,100,n*100),run(String(n),540,n*100),
+]));
+assert.equal(alone.filter(l=>l.numbered).length,3);
