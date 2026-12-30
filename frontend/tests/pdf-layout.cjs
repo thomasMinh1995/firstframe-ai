@@ -139,3 +139,36 @@ const alone=layout(...[1,2,3].flatMap(n=>[
   run("PART "+n,100,n*100),run(String(n),540,n*100),
 ]));
 assert.equal(alone.filter(l=>l.numbered).length,3);
+
+// A counter is meaningful at the page edge. Keep the same string in the script.
+const counters=layout(run("EXT. HILL",100,110),run("1 of 1",155,240),run("1 of 1",40,774));
+assert.deepEqual(counters.map(l=>l.hint),["body","body","pageNumber"]);
+const splitCounter=layout(run("1",30,754),run("of",42,754),run("12",60,754));
+assert.deepEqual(splitCounter.map(l=>[l.hint,l.text]),[["pageNumber","1 of 12"]]);
+assert.equal(splitCounter[0].ids.length,3);
+assert.equal(layout(run("Wait for 1 of 2",155,758))[0].hint,"body");
+for(const value of ["1","42","1/2","1999"]) assert.equal(layout(run(value,160,752))[0].hint,"body");
+assert.equal(layout(run("42",294,768))[0].hint,"pageNumber");
+assert.equal(layout(run("1",40,35),run("INT. BUS",100,35),run("1",538,35))[0].hint,"sceneCode");
+assert.equal(layout(run("Trang 2 / 12",480,36))[0].hint,"pageNumber");
+assert.equal(layout(run("Page 3 of 9",40,760))[0].hint,"pageNumber");
+
+const versions=[1,2,3].map(n=>page(n,
+  run(n===2?"The lights flicker.":"Revision Blue "+n,270,22),
+  ...(n>1?[run("Wait here.",155,31)]:[]),
+  run("INT. CABIN - DAY",95,90),run("Revision Blue "+n,270,260),
+  run("GUARD "+n,245,738),run("Wait here.",155,754),run("JOSÉ",245,772)));
+const originals=readRegions(versions);
+const checked=layoutPdf(versions,originals);
+assert.deepEqual(checked.map(p=>p.lines[0].hint),["running","body","running"]);
+for(const pg of checked) assert.ok(pg.lines.slice(1).every(l=>l.hint==="body"));
+assert.deepEqual(checked.flatMap(p=>p.lines.flatMap(l=>l.ids)).sort(),originals.map(r=>r.id).sort());
+const firstPage=layout(run("MÙA XA",230,30),run("INT. HALL - DAY",100,90),run("Rain.",100,120));
+assert.deepEqual(firstPage.map(l=>l.hint),["cover","body","body"]);
+assert.ok(firstPage[1].heading);
+
+const headers=[1,2,3].map(n=>page(n,run("SHOOTING SCRIPT",240,20),
+  run(n===2?"Bản sửa đỏ 2":"Bản sửa xanh "+n,267,42),run("INT. BUS",100,100)));
+const repeats=layoutPdf(headers,readRegions(headers));
+assert.deepEqual(repeats.map(p=>p.lines[0].hint),["running","running","running"]);
+assert.deepEqual(repeats.map(p=>p.lines[1].hint),["running","body","running"]);

@@ -63,6 +63,17 @@ function margins(row:Cell[],width:number) {
 }
 function column(page:PdfPage,x:number) { return Math.round(x/page.width*100); }
 
+const digits=/^\d{1,4}\.?$/u;
+const counter=/^(?:(?:page|trang)\s+)?\d{1,4}\s+of\s+\d{1,4}\.?$/iu;
+const pageLabel=/^(?:page|trang)\s+\d{1,4}(?:\s*\/\s*\d{1,4})?\.?$/iu;
+function centered(line:PdfLine,width:number) {
+  return Math.abs((line.x+line.right)/(2*width)-0.5)<0.04;
+}
+function nearSide(x:number) { return x<0.14 || x>0.7; }
+function atEdge(y:number,height:number) {
+  return y<height*0.09 || y>height*0.91;
+}
+
 function rowLines(page:PdfPage,info:ReturnType<typeof margins>,gap:number,rails:Map<number,number>):PdfLine[] {
   const {row,left,heading,pair}=info;
   const lines:PdfLine[]=[];
@@ -72,7 +83,7 @@ function rowLines(page:PdfPage,info:ReturnType<typeof margins>,gap:number,rails:
     const {x,y,height,right,region}=cell;
     const text=region.text.trim();
     const repeated=(rails.get(column(page,x))??0)>=3;
-    const edge=y<page.height*0.09 || y>page.height*0.91;
+    const outerCell=cell===info.outerLeft || cell===info.outerRight;
     let hint:Hint="body";
     const issues:Issue[]=[];
     // Keep the spacer's source ID without inserting a blank screenplay line.
@@ -86,8 +97,8 @@ function rowLines(page:PdfPage,info:ReturnType<typeof margins>,gap:number,rails:
       const separated=info.gap>=height && (pair || outer || repeated);
       if (cell===left || separated || (pair && outer && repeated)) hint="sceneCode";
       else issues.push("margin");
-    } else if (edge && !paired && /^\d{1,4}\.?$/u.test(text)) hint="pageNumber";
-    else if ((paired || repeated) && (cell===info.outerLeft || cell===info.outerRight)) {
+    } else if (outerCell && !paired && atEdge(y,page.height) && digits.test(text)) hint="pageNumber";
+    else if ((paired || repeated) && outerCell) {
       hint="sceneCode";
       issues.push("margin");
     }
@@ -133,6 +144,12 @@ function arrange(page:PdfPage,groups:ReturnType<typeof margins>[],rails:Map<numb
     const batch=rowLines(page,info,lastY===undefined?0:anchor.y-lastY,rails);
     const numbered=batch.some(l=>l.hint==="sceneCode");
     for (const line of batch) {
+      // A counter can be split across fonts. Check it after merging adjacent text.
+      if (line.hint==="body" && !numbered && atEdge(line.y,page.height)) {
+        const aligned=nearSide(line.x/page.width) || centered(line,page.width);
+        if (counter.test(line.text) || (aligned && (digits.test(line.text) || pageLabel.test(line.text))))
+          line.hint="pageNumber";
+      }
       const title=line.hint==="body" && headingTitle(line.text,numbered);
       if (title) {
         line.heading=true;
@@ -181,10 +198,17 @@ export function layoutPdf(pages:PdfPage[],regions:DecodedRegion[]):LayoutPage[] 
   const edges:{key:string;line:PdfLine}[]=[];
   for (const page of result) {
     for (const line of page.lines) {
-      if (line.hint!=="body" || line.heading) continue;
+      if (line.hint!=="body" || line.heading || line.numbered) continue;
       const y=line.y/page.height;
       if (y>=0.08 && y<=0.92) continue;
-      const key=[Math.round(y*50),Math.round(line.x/page.width*30),line.text].join("|");
+      const x=line.x/page.width;
+      const text=line.text.replace(/\s+/gu," ");
+      const revision=/^(?:revision|rev\.|draft|bản sửa|bản thảo)(?: |$)/iu.test(text);
+      // In script columns, repetition alone is weak evidence, especially for page-end cues.
+      const masthead=y<0.04 && centered(line,page.width);
+      if (!revision && !masthead && !nearSide(x)) continue;
+      const label=text.replace(/ (\d{1,4})\.?$/u,(suffix,n)=>revision || Number(n)===page.number?"":suffix);
+      const key=[Math.round(y*50),Math.round(x*30),label].join("|");
       if (!repeated.has(key)) repeated.set(key,new Set());
       repeated.get(key)!.add(page.number);
       edges.push({key,line});

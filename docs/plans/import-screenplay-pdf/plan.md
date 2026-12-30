@@ -231,3 +231,7 @@ Ghi nhận kiểm thử cấu hình local. 119 ca đạt, 1 bỏ qua. Chrome tr�
 ### P22 · Ranh giới cảnh theo ngữ cảnh
 
 `fix/pdf-scene-boundaries` → dev tại `4abdf1d2631b772646149a755520cb1238920a6b`, Refs #894. Dự toán 150–320 dòng. Sau P20 + P21, trước P24. [Tiêu chí](p19-p28.md) · [Cách kiểm](pr-22-body.md). Dùng mã cùng hàng, lề và vị trí thoại để xét đầu cảnh. Dẫn tới dòng còn nghi ngờ để người viết quyết định. Nếu mất chữ hoặc sinh cảnh từ thoại, dừng nghiệm thu, hoàn tác PR và kiểm lại vị trí, người nói và nguồn. Không đổi API hay dữ liệu đã lưu.
+
+### P24 · Đầu trang, chân trang và revision
+
+`fix/pdf-page-margins` → dev tại `9d68fe56f0a7d8b81e5a5becda89a1f93c6b3e0b`, Refs #894. Dự toán 130–260 dòng. Sau P22, trước P23. [Tiêu chí](p19-p28.md) · [Cách kiểm](pr-24-body.md). Dùng lại vị trí và phần chữ ổn định ở mép trang, giữ nguồn từng dòng và yêu cầu duyệt. Nếu tên cuối trang hay thoại bị loại, dừng nghiệm thu, hoàn tác PR và kiểm lại các dòng gốc, tên, lượt và đầu cảnh. Giữ nguyên API và dữ liệu đã lưu.
