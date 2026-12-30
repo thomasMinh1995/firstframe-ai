@@ -3,8 +3,9 @@ import {flushSync} from "react-dom";
 import {PdfNavigation} from "./PdfNavigation";
 import {useRef,useMemo,useState} from "react";
 import {useUiLanguage} from "../UiLanguage";
+import {inlineParts} from "./pdfDialogue";
 import type {LayoutPage} from "./pdfLayout";
-import {pdfRows,previewPdf,type Row} from "./pdfReview";
+import {changePdfRole,pdfRows,previewPdf,type Row} from "./pdfReview";
 
 export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{approve:(pdf:PdfImport|null)=>void;encodingChanged:boolean;pages:LayoutPage[];title:string;back:()=>void}){
   const lang=useUiLanguage();
@@ -27,6 +28,7 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
   const row=rows[active], link=links.get(active);
   const labels={
     heading:t("Tiêu đề cảnh","Scene heading"),action:t("Hành động / chỉ dẫn","Action / direction"),
+    inline_dialogue:t("Tên và thoại cùng dòng","Name and dialogue on one line"),
     dialogue:t("Lời thoại","Dialogue"),speaker:t("Tên người nói","Speaker cue"),source:t("Chỉ lưu nguồn","Source only"),
   };
   function change(next:Row[]){
@@ -40,6 +42,8 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
     r.review && r.raw===row.raw && r.text===row.text && r.hint===row.hint &&
     (r.hint==="running" || r.hint==="sceneCode")?[i]:[]),[rows,row]);
   const block=link?scenes[link.scene].blocks[link.block]:null;
+  const dialogue=row.role==="dialogue" || row.role==="inline_dialogue";
+  const invalidInline=row.role==="inline_dialogue" && !inlineParts(row.text);
   const heading=starts.indexOf(active);
   const mismatch=rows.findIndex(r=>r.numbered && r.role!=="heading" && r.review);
   function jump(i:number,edit=false){
@@ -72,16 +76,19 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
     {!ready && <>
       <label>{t("Sửa dòng","Edit line")}<input value={row.text} onChange={e=>patch({text:e.target.value,review:true})}/></label>
       <div className="import-fields">
-        <label>{t("Vai trò","Role")}<select value={row.role} onChange={e=>patch({
-          role:e.target.value as Row["role"],review:true,join:false,speaker:undefined,aside:false,
-        })}>{Object.entries(labels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
-        {row.role==="dialogue" && <label>{t("Người nói","Speaker")}<input value={row.speaker??block?.speaker??""}
-          onChange={e=>patch({speaker:e.target.value,review:true})}/></label>}
+        <label>{t("Vai trò","Role")}<select value={row.role}
+          onChange={e=>change(changePdfRole(pages,rows,active,e.target.value as Row["role"]))}>
+          {Object.entries(labels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+        {dialogue && <label>{t("Người nói","Speaker")}
+          <input value={row.speaker??block?.speaker??""} onChange={e=>patch({speaker:e.target.value,review:true})}/>
+        </label>}
       </div>
       {["action","dialogue"].includes(row.role) && rows[active-1]?.role===row.role &&
         <label><input type="checkbox" checked={!!row.join} onChange={e=>patch({join:e.target.checked,review:true})}/>
           {t("Gộp với dòng trước cùng loại và người nói","Join previous line with matching role and speaker")}</label>}
-      {row.review?<p><button type="button" onClick={()=>patch({review:false})}>
+      {invalidInline?<p role="alert">{t("Tách tên và lời bằng dấu hai chấm.","Separate the name and dialogue with a colon.")}</p>:
+        dialogue && !block?.speaker.trim()?<p role="alert">{t("Nhập tên người nói cho lời thoại này.","Enter a speaker for this line.")}</p>:
+        row.review?<p><button type="button" onClick={()=>patch({review:false})}>
         {row.role==="source"?t("Chỉ giữ dòng này ở nguồn","Keep only in source"):t("Duyệt dòng","Approve line")}</button></p>:
         issues.includes(active) && <p role="alert">{t("Kiểm tra tiêu đề, nội dung cảnh, độ dài và người nói.",
           "Check the heading, scene content, length and speaker.")}</p>}

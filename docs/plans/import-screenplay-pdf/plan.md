@@ -235,3 +235,7 @@ Ghi nhận kiểm thử cấu hình local. 119 ca đạt, 1 bỏ qua. Chrome tr�
 ### P24 · Đầu trang, chân trang và revision
 
 `fix/pdf-page-margins` → dev tại `9d68fe56f0a7d8b81e5a5becda89a1f93c6b3e0b`, Refs #894. Dự toán 130–260 dòng. Sau P22, trước P23. [Tiêu chí](p19-p28.md) · [Cách kiểm](pr-24-body.md). Dùng lại vị trí và phần chữ ổn định ở mép trang, giữ nguồn từng dòng và yêu cầu duyệt. Nếu tên cuối trang hay thoại bị loại, dừng nghiệm thu, hoàn tác PR và kiểm lại các dòng gốc, tên, lượt và đầu cảnh. Giữ nguyên API và dữ liệu đã lưu.
+
+### P23 · Người nói, chỉ dẫn và thoại qua trang
+
+`fix/pdf-dialogue-cues` → dev tại `e9fdc33cda1699c82ba8c4c2fa92e0647f2e9f7b`, Refs #894. Dự toán 240–440 dòng, sau P24 và trước P26. [Tiêu chí](p19-p28.md) · [Cách kiểm](pr-23-body.md). Dùng cột tên, vị trí câu đáp và lượt liền trước, giữ nhãn tác giả. Cho duyệt tên và lời cùng dòng bằng hợp đồng PDF v2. Khi đổi vai đầu trang, giữ tên sửa tay, báo ngay tại lời thiếu tên và cho hoàn tác. Dùng lại màn duyệt, các mẫu VI/EN của P19 và SQLite tạm. Nếu sai người, mất nguồn hoặc bản mở lại khác bản duyệt, dừng nghiệm thu, hoàn tác PR và kiểm lại tên, lời, chỉ dẫn và trang. Không đổi dữ liệu đã lưu.

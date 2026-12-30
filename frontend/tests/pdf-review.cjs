@@ -90,3 +90,55 @@ assert.deepEqual(confirmed.page_ends,[5,10]);
 assert.deepEqual(confirmed.raw_text.split("\n"),spreads.flatMap(p=>p.runs.map(r=>r.text)));
 const reply={kind:"dialogue",speaker:"DRIVER",text:"Last stop."};
 assert.deepEqual(confirmed.reviewed.scenes[0].blocks.slice(1),[reply,reply]);
+
+// An action between the name and the first line is not a parenthetical.
+const cut=preview([...rows.slice(0,2),{...aside,raw:"Rain.",text:"Rain."},rows[2]]);
+assert.deepEqual(cut.issues,[1,3]);
+assert.equal(cut.scenes[0].blocks[1].speaker,"");
+
+const {changePdfRole}=require(process.argv[2]+"/screenplayImport/pdfReview.js");
+const run=(text,x,y)=>({text,font:"A",transform:[12,0,0,-12,x,y],width:text.length*6,height:12,endOfLine:true});
+const pair=(first,second)=>[first,second].map((runs,i)=>({number:i+1,width:600,height:800,runs}));
+const before=pair([run("INT. HOME",90,100),run("AN (LỚN)",245,744)],
+  [run("One-off header",270,25),run("Đợi nhé.",155,80),run("BÌNH",245,110),run("Ừ.",155,134)]);
+const sheet=layoutPdf(before,readRegions(before)),bad=pdfRows(sheet);
+const good=changePdfRole(sheet,bad,2,"source");
+assert.equal(bad[2].role,"speaker");
+assert.deepEqual(good.map(r=>r.role),["heading","speaker","source","dialogue","speaker","dialogue"]);
+const accept=list=>preview(list.map(r=>({...r,review:false})));
+assert.deepEqual(accept(good).scenes[0].blocks.map(b=>b.speaker),["AN (LỚN)","BÌNH"]);
+assert.ok(accept(good).request);
+const manual=bad.map((r,i)=>i===3?{...r,speaker:"Tên đã sửa"}:r);
+assert.equal(accept(changePdfRole(sheet,manual,2,"source")).scenes[0].blocks[0].speaker,"Tên đã sửa");
+assert.equal(preview(bad).scenes[0].blocks[1].speaker,"One-off header");
+const missing=changePdfRole(sheet,good,4,"source");
+assert.ok(accept(missing).issues.includes(5));
+assert.equal(accept(missing).scenes[0].blocks.at(-1).speaker,"");
+assert.equal(accept(missing).request,null);
+
+const compact={page:1,role:"inline_dialogue",raw:"TÚ (TEXT): Hẹn lúc 10:30.",text:"TÚ (TEXT): Hẹn lúc 10:30."};
+const single=accept([rows[0],compact]);
+assert.equal(single.request.segments[1].role,"inline_dialogue");
+assert.deepEqual(single.scenes[0].blocks,[{kind:"dialogue",speaker:"TÚ (TEXT)",text:"Hẹn lúc 10:30."}]);
+assert.equal(single.request.raw_text.split("\n")[1],compact.raw);
+const renamed=accept([rows[0],{...compact,speaker:"AN"}]).request;
+assert.ok(renamed.decisions.some(d=>d.from===2 && d.speaker==="AN"));
+for (const text of ["AN",": Lên!","AN:   "]) assert.deepEqual(accept([rows[0],{...compact,text}]).issues,[1]);
+const noLeak=accept([rows[0],compact,{...rows[2],review:false}]);
+assert.deepEqual(noLeak.issues,[2]);
+const described=accept([...continuation.slice(0,-2),{...continuation.at(-2),text:"An đứng lên."},continuation.at(-1)]);
+assert.deepEqual(described.issues,[4]);
+const multiple=accept([...rows.slice(0,2),{...rows[2],speaker:"THU"},extra]);
+assert.equal(multiple.scenes[0].blocks[0].speaker,"THU");
+assert.equal(multiple.scenes[0].blocks.length,1);
+const locked=bad.map((r,i)=>i===1?{...r,manualRole:true}:r);
+assert.equal(changePdfRole(sheet,locked,2,"source")[1].role,"action");
+
+// A direction can stay below a stranded cue. An intervening action breaks the link.
+for(const [middle,expectedName] of [["(ngập ngừng)","AN (LỚN)"],["Rain.",""]]){
+  const test=pair([...before[0].runs,run(middle,middle==="Rain."?90:190,762)],before[1].runs);
+  const pages=layoutPdf(test,readRegions(test)),rows=pdfRows(pages);
+  const fixed=accept(changePdfRole(pages,rows,3,"source"));
+  assert.equal(fixed.scenes[0].blocks.find(b=>b.text==="Đợi nhé.").speaker,expectedName);
+  assert.equal(fixed.issues.includes(4),!expectedName);
+}
