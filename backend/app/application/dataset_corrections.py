@@ -106,6 +106,15 @@ def _validate_recorded_card_shape(output: _RevisionReviewOutput, raw: dict, sche
     elif isinstance(output, _ReferencedRevisionReviewOutput) and any(
             "supporting_card_ids" in check for check in raw["decision_checks"]):
         raise ValueError("Bản ghi cũ yêu cầu đối chiếu riêng thẻ chính và danh sách thẻ đã dẫn.")
+    if isinstance(output, _ReferencedRevisionReviewOutput):
+        if "related_source" in fields:
+            modes = fields["related_source"]["enum"]
+            allowed = [fields["card_id"]]
+            if "none" in modes:
+                allowed.append({"type": "null"})
+            fields = {**fields, "related_card_id": {"anyOf": allowed}}
+        elif any("related_source" in note for note in raw["reviews"]):
+            raise ValueError("Bản ghi cũ yêu cầu thẻ liên quan theo ID.")
     for review in output.reviews:
         if any(not _recorded_id_allows(getattr(review, key), fields[key])
                for key in ("card_id", "decision_id", "related_card_id")):

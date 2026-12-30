@@ -37,3 +37,11 @@ Refs #725 và #356. Nhánh `fix/verify-pull-and-critic-evidence` vào dev, nền
 - Đỏ rồi xanh bằng `python -m pytest -q tests/test_grip_and_cut_repair.py tests/test_gemini_decision_sources.py tests/test_critic_final_cut.py`. Kiểm toàn bộ backend, frontend và mobile. Dừng nếu cho qua hành động sai hay nhận xét thiếu nguồn. Nếu cần hoàn tác, revert thay đổi trên dev bằng PR riêng, kiểm lại nháp cũ và bộ hồi quy.
 
 [Phạm vi, phát lại và giới hạn của PR 6](pr-6-body.md).
+
+## 08 · Thẻ liên quan của Critic Gemini
+
+Refs #356 và #353. Nhánh `fix/critic-related-source`, đích dev, nền `45c5ccb756657ace9fed3e5dc7e6225799705bfa`. Dự kiến 180–310 dòng gồm kiểm thử. [PR 7](pr-7-body.md).
+
+- Phát lại ca 02 của af167c68 với phản hồi lưu riêng. Giữ nguyên quyết định, thẻ chính và trích dẫn. Cho Gemini chỉ rõ khi nào cần dẫn thẻ bổ sung đầu tiên của cùng quyết định. Chặn nguồn trùng, sai phạm vi, thiếu, nhầm hàng và mã nội bộ. Không đoán thẻ thay cho tác giả hay sửa phản hồi đã lưu.
+- Kiểm đỏ rồi xanh bằng `python -m pytest -q tests/test_gemini_related_source.py tests/test_gemini_decision_sources.py tests/test_critic_source_cards.py tests/test_critic_card_alignment.py tests/test_critic_final_cut.py tests/test_plan_review_constraints.py tests/test_recover_plan_review.py` trên SQLite tạm, chặn mạng. Kiểm thêm bộ backend, frontend và mobile. Giữ kiểm thẻ lân cận, tương thích hồ sơ cũ và mã khóa cấu hình. Không tăng số lần gọi.
+- Nếu lộ ID, đổi nguồn, cho qua lời góp ý sai hoặc nối cấu hình cũ thì dừng. Giữ bản hiện hành, hoàn tác bằng PR riêng nếu đã phát hành. Kiểm dịch vụ độc lập với tối đa ba mẫu hư cấu, cách nhau ít nhất 60 giây, billing tắt. Dừng khi lặp 503, gặp 429 hoặc không rõ trạng thái. Không chạy lại nghiệm thu.
