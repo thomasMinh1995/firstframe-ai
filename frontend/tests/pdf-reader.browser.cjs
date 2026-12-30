@@ -24,9 +24,9 @@ const origin="http://127.0.0.1:3034";
     const files=fs.readdirSync(root).filter(f=>f.endsWith(".pdf"));
     assert.equal(files.length,24);
     assert.ok(fs.existsSync("app/screenplayImport/pdfReader.ts"),"Missing PDF reader");
-    for(const f of files){
-      await page.locator("input").setInputFiles(path.join(root,f));
-      const result=await page.evaluate(async()=>{
+    async function read(filePath, bilingual=false){
+      await page.locator("input").setInputFiles(filePath);
+      return page.evaluate(async bilingual=>{
         const {readPdf}=await import("/reader.js");
         const file=document.querySelector("input").files[0];
         const controller=new AbortController();
@@ -41,13 +41,26 @@ const origin="http://127.0.0.1:3034";
         const roles=parsed.lines.filter(l=>l.source.text).map(l=>l.role);
         const at=i=>{
           const src=parsed.lines[i].source;
+          if(bilingual)return [src.page,Math.round(src.x),Math.round(layout[src.page-1].height-src.y)];
           return [src.page,layout[src.page-1].lines.filter(l=>l.text).indexOf(src)+1];
         };
+        if(bilingual){
+          return {
+            pages:pages.map(p=>p.number),
+            lines:parsed.lines.flatMap((l,i)=>l.source.text?[[at(i),l.source.text,l.role,l.review]]:[]),
+            turns:parsed.turns.map(t=>[
+              at(t.lines[0]),at(t.lines.at(-1)),t.speaker,t.review,
+            ]),
+          };
+        }
         const turns=parsed.turns.map(t=>[t.speaker,at(t.lines[0]),at(t.lines.at(-1))]);
         const lines=layout.flatMap(p=>p.lines.filter(l=>l.text).map(l=>l.text));
         const decoded=lines.join("");
         return {code,roles,turns,lines,decoded,count:pages.length,text:pages.flatMap(p=>p.runs.map(r=>r.text)).join("")};
-      });
+      },bilingual);
+    }
+    for(const f of files){
+      const result=await read(path.join(root,f));
       const gold=JSON.parse(fs.readFileSync(path.join(root,f.replace(/\.pdf$/,".json")),"utf8"));
       assert.deepEqual(result.roles,gold.lines.map(l=>l.role),f);
       assert.deepEqual(result.turns,gold.turns.map(t=>[t.speaker,t.start,t.end]),f);
@@ -99,6 +112,15 @@ sys.stdout.buffer.write(out.getvalue())
       });
       assert.equal(result,({long:"pdf_pages",locked:"pdf_locked"})[mode]||mode);
     }
+    const extra=path.join(root,"bilingual"),observed={};
+    for(const file of fs.readdirSync(extra).filter(f=>f.endsWith(".pdf"))){
+      observed[path.basename(file,".pdf")]=await read(path.join(extra,file),true);
+    }
+    // Only observations leave the page. The scorer keeps the reference labels outside Chrome.
+    require("node:child_process").execFileSync(process.env.PYTHON||"python",
+      ["-m","scripts.pdf_bilingual_cases"],{
+        cwd:path.resolve("../backend"),input:JSON.stringify(observed),stdio:["pipe","inherit","inherit"],
+      });
     assert.deepEqual(unexpected,[]);
     console.log("PASS 24 PDF inputs, local worker, cancellation");
   }finally{await browser.close();}

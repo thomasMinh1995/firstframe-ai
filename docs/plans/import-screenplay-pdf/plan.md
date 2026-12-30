@@ -1,6 +1,6 @@
 # Nhập trực tiếp kịch bản phim điện ảnh từ PDF
 
-**Trạng thái** · Đề xuất kỹ thuật và nghiệm thu tại checkout `9eaeb0b72f8e009b3056bd621e5cae3f83701349`. Đã nối toàn luồng đến P16 trên dev. Xem [kết quả kỹ thuật](acceptance.md). Chưa đủ đánh giá độc lập để phát hành. Kế thừa [luồng nhập hiện có](../import-screenplay/plan.md) và [nghiệm thu A1–A9](../import-screenplay/acceptance.md). Các hạn mức, lịch, cờ mới và ngưỡng bên dưới là đề xuất cần chốt trước khi chạy thử. [Checklist và phiếu đo](checklist.md).
+**Trạng thái** · Đề xuất kỹ thuật và nghiệm thu tại checkout `9eaeb0b72f8e009b3056bd621e5cae3f83701349`. P01–P18 đã tích hợp trên dev. Xem [P19–P28 · VI/EN](p19-p28.md). Xem [kết quả kỹ thuật](acceptance.md). Chưa đủ đánh giá độc lập để phát hành. Kế thừa [luồng nhập hiện có](../import-screenplay/plan.md) và [nghiệm thu A1–A9](../import-screenplay/acceptance.md). Các hạn mức, lịch, cờ mới và ngưỡng bên dưới là đề xuất cần chốt trước khi chạy thử. [Checklist và phiếu đo](checklist.md).
 
 ## 1. Kết quả tác giả cần
 
@@ -219,3 +219,7 @@ Xem [nghiệm thu A1–A9 và phần chưa đạt](acceptance.md). Kiểm lại 
 `feat/pdf-import-staging` → dev tại `492789b3a5b1a54166c9bb16120112f99458a143`, Refs #894. Dự toán 100–260 dòng. [Kiểm P18](pr-18-body.md). Kiểm đồng nhất cờ build và runtime, từ chối cấu hình lệch, giữ khả năng quay lại release cũ. Giữ issue mở vì còn nghiệm thu độc lập và staging.
 
 Ghi nhận kiểm thử cấu hình local. 119 ca đạt, 1 bỏ qua. Chrome trên bản build tắt riêng PDF vẫn mở TXT. Khi cờ build và runtime không khớp, kiểm thử bộ cài quay lại release trước. [Quy trình bật và tắt](../../../deploy/staging/README.md). Giữ cờ PDF tắt, chưa nghiệm thu staging hoặc mời tác giả.
+
+### P19 · Đo nền VI/EN và kịch bản trộn
+
+`feat/pdf-import-bilingual-cases` → dev tại `9b0d8481658ec5514a9a9b8ecdf43ac6df2e2435`, Refs #894. Dự toán 330–475 dòng. [Thứ tự bảy nhóm và tiêu chí](p19-p28.md) · [Cách kiểm](pr-19-body.md). Đỏ khi chưa có sáu ca, xanh khi đo được vị trí, vai và lượt, phát hiện lỗi chủ động và giữ 24 ca cũ. Chưa sửa hành vi nhập.

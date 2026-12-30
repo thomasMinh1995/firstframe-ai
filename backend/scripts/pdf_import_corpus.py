@@ -43,6 +43,7 @@ class Case:
     encoding: str
     gap: bool
     expected: Transcript
+    coordinates: tuple[tuple[int, int], ...] = ()
 
 
 def corpus():
@@ -77,14 +78,15 @@ def render(case: Case) -> bytes:
     canvas = Canvas(stream, invariant=True)
     left = {"heading": 70, "action": 70, "speaker": 250, "dialogue": 165, "aside": 205}
     page, y = 1, 750
-    for line in case.expected.lines:
+    for index, line in enumerate(case.expected.lines):
         if line.at[0] != page:
             canvas.showPage()
             page, y = line.at[0], 750
         if case.gap and line.role == "speaker":
             y -= 18
         canvas.setFont("Screenplay", 12)
-        canvas.drawString(left[line.role], y, line.text)
+        x, baseline = case.coordinates[index] if case.coordinates else (left[line.role], y)
+        canvas.drawString(x, baseline, line.text)
         y -= 16
     canvas.save()
     if case.encoding == "unicode":
@@ -180,7 +182,13 @@ def export_cases(directory):
     import json
     from dataclasses import asdict
 
+    from scripts.pdf_bilingual_cases import examples
+
     directory.mkdir()
+    extra = directory / "bilingual"
+    extra.mkdir()
+    for case in examples():
+        (extra / f"{case.name}.pdf").write_bytes(render(case))
     for case in corpus():
         (directory / f"{case.name}.pdf").write_bytes(render(case))
         (directory / f"{case.name}.json").write_text(
