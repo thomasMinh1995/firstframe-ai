@@ -239,3 +239,7 @@ Ghi nhận kiểm thử cấu hình local. 119 ca đạt, 1 bỏ qua. Chrome tr�
 ### P23 · Người nói, chỉ dẫn và thoại qua trang
 
 `fix/pdf-dialogue-cues` → dev tại `e9fdc33cda1699c82ba8c4c2fa92e0647f2e9f7b`, Refs #894. Dự toán 240–440 dòng, sau P24 và trước P26. [Tiêu chí](p19-p28.md) · [Cách kiểm](pr-23-body.md). Dùng cột tên, vị trí câu đáp và lượt liền trước, giữ nhãn tác giả. Cho duyệt tên và lời cùng dòng bằng hợp đồng PDF v2. Khi đổi vai đầu trang, giữ tên sửa tay, báo ngay tại lời thiếu tên và cho hoàn tác. Dùng lại màn duyệt, các mẫu VI/EN của P19 và SQLite tạm. Nếu sai người, mất nguồn hoặc bản mở lại khác bản duyệt, dừng nghiệm thu, hoàn tác PR và kiểm lại tên, lời, chỉ dẫn và trang. Không đổi dữ liệu đã lưu.
+
+### P26 · Đọc bản tạm và duyệt nguồn
+
+`feat/pdf-draft-preview` → dev tại `af167c688114e2441702bf61f2a6d07a7cdf2957`, Refs #894. Dự toán 260–450 dòng, sau P23 và trước P25. [Tiêu chí](p19-p28.md) · [Cách kiểm](pr-26-body.md). Dùng các mẫu P19, màn duyệt, màu và điều hướng hiện có. Khi có cảnh, cho đọc và quay lại đúng dòng dù còn cảnh báo. Nếu chưa có cảnh, chỉ tới dòng cần sửa. Tách lỗi chặn và nội dung chưa gắn vào cảnh khỏi quyết định giữ nguồn. Chỉ cho gửi khi đã duyệt đủ và xác nhận bản sẽ nhập. Nếu tự gửi, bỏ sót chữ hoặc lưu khác bản duyệt, dừng, hoàn tác PR và kiểm lại nguồn, v1 cùng dự án đang viết. Giữ hợp đồng PDF v2 và cờ hiện có.

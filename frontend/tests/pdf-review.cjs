@@ -142,3 +142,67 @@ for(const [middle,expectedName] of [["(ngập ngừng)","AN (LỚN)"],["Rain.","
   assert.equal(fixed.scenes[0].blocks.find(b=>b.text==="Đợi nhé.").speaker,expectedName);
   assert.equal(fixed.issues.includes(4),!expectedName);
 }
+
+// A readable draft is independent from permission to submit it.
+const orphan={...rows[0],role:"action",text:"Intro",raw:"Intro",review:true};
+const draft=preview([orphan,...rows,{...extra,speaker:"",review:true}]);
+assert.deepEqual(draft.blockers,[0,4]);
+assert.deepEqual(draft.unassigned,[0]);
+assert.equal(draft.scenes[0].blocks[0].speaker,"MẸ");
+assert.equal(draft.request,null);
+assert.deepEqual(preview([rows[0]]).blockers,[0]);
+assert.equal(accept([...rows,{...blank(true),page:3}]).request,null);
+assert.equal(accept([...rows,{...blank(false),page:2}]).request.page_ends[1],4);
+assert.equal(accept([...rows,{...extra,raw:"Hi",text:"A\x01B"}]).request,null);
+assert.equal(accept([rows[0],{...rows[1],text:"X".repeat(199)+" (TIẾP)"},rows[2]]).request,null);
+
+const {selectSourceGroup}=require(process.argv[2]+"/screenplayImport/pdfReview.js");
+const numberedRows=preview(flagged);
+assert.deepEqual(numberedRows.groups.sceneCode,[6,8]);
+assert.deepEqual(numberedRows.exceptions,[2,4]);
+assert.deepEqual(numberedRows.blockers,[]);
+const selected=selectSourceGroup(flagged,numberedRows.groups.sceneCode,true);
+assert.deepEqual(preview(selected).issues,[2,3,4]);
+assert.equal(preview(selected).request,null);
+assert.deepEqual(preview(selectSourceGroup(selected,[6,8],false)).issues,numberedRows.issues);
+const changedTitle=selected.map((r,i)=>i===7?{...r,role:"action",manualRole:true}:r);
+assert.deepEqual(preview(changedTitle).groups.sceneCode,[]);
+assert.deepEqual(preview(changedTitle).issues,[2,3,4,6,8]);
+
+const sample=pair([run("12A",32,100),run("INT. SET",100,100),run("12A",540,100),
+  run("Lights.",100,122),run("1 of 2",40,770)],[run("Rain.",100,150),run("2 of 2",40,770)]);
+const groupLayout=layoutPdf(sample,readRegions(sample));
+const margins=pdfRows(groupLayout),groups=preview(margins).groups;
+assert.deepEqual(groups,{pageNumber:[4,6],sceneCode:[0,2]});
+const both=selectSourceGroup(margins,[...groups.pageNumber,...groups.sceneCode],true);
+const grouped=preview(both).request;
+assert.deepEqual(grouped.decisions,[1,3,5,7].map(from=>({from,keep_source_only:true})));
+assert.deepEqual(grouped.page_ends,[5,7]);
+assert.equal(grouped.raw_text,margins.map(r=>r.raw).join("\n"));
+assert.deepEqual(grouped.reviewed,accept(margins).request.reviewed);
+assert.equal(preview(margins).request,null);
+for(const issue of ["encoding","columns","overlap","orientation"]){
+  const unsafe=structuredClone(groupLayout);
+  unsafe[1].lines.at(-1).issues.push(issue);
+  assert.deepEqual(preview(pdfRows(unsafe)).groups.pageNumber,[4]);
+}
+const mismatch=structuredClone(sample);
+mismatch[0].runs[2].text="12B";
+mismatch[1].runs.at(-1).text="2 of 9";
+const manualCheck=preview(pdfRows(layoutPdf(mismatch,readRegions(mismatch))));
+assert.deepEqual(manualCheck.groups,{pageNumber:[4],sceneCode:[]});
+assert.deepEqual(manualCheck.exceptions,[0,2,6]);
+assert.equal(preview(both.map((r,i)=>i===0?{...r,text:"42"}:r)).request,null);
+assert.equal(preview(both.map((r,i)=>i===4?{...r,role:"dialogue"}:r)).request,null);
+
+// A matching number inside the heading column may be a room number.
+const interior=structuredClone(sample);
+interior[0].runs[2].transform[4]=182;
+const ambiguous=pdfRows(layoutPdf(interior,readRegions(interior)));
+assert.deepEqual(preview(ambiguous).groups.sceneCode,[]);
+const missingPage={...blank(true),page:3};
+assert.ok(accept([...rows,{...missingPage,blankPage:true}]).request);
+const accidental=selectSourceGroup([...rows,missingPage],[1,2,3],true);
+assert.equal(preview(accidental).request,null);
+const lengthy=Array.from({length:60},()=>({...extra,raw:"n",role:"source",text:"A".repeat(10000)}));
+assert.equal(accept([...rows,...lengthy]).request,null);

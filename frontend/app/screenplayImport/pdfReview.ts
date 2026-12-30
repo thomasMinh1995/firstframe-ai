@@ -1,25 +1,36 @@
 import {pdfFits,type PdfImport,type ReviewedScene} from "./contract";
 import {analyzePdf,continued,inlineParts} from "./pdfDialogue";
-import type {LayoutPage} from "./pdfLayout";
+import type {LayoutPage,PdfLine} from "./pdfLayout";
 import {vniVersion} from "./pdfVni";
 
 type Role="heading"|"action"|"speaker"|"dialogue"|"inline_dialogue"|"source";
 export type Row={raw:string;text:string;page:number;role:Role;review:boolean;
+  warning?:PdfLine["issues"][number] | "missing";anchor?:number;grouped?:boolean;blankPage?:boolean;
   manualRole?:boolean;numbered?:boolean;join?:boolean;speaker?:string;turn?:number;aside?:boolean;hint?:string};
+
+function matchesPage(line:PdfLine,total:number,cover:boolean) {
+  const [n,end]=line.text.match(/\d+/g)?.map(Number)??[];
+  const offset=cover && n===line.page-1?1:0;
+  return n>0 && n===line.page-offset && (end===undefined || end===total-offset);
+}
 
 export function pdfRows(pages:LayoutPage[]):Row[] {
   const {lines,turns}=analyzePdf(pages);
   const rows:Row[]=[];
+  const cover=pages[0]?.lines.some(l=>l.hint==="cover") && !pages[0].lines.some(l=>l.heading);
   let index=0;
   for(const page of pages) {
-    if(!page.lines.length) rows.push({page:page.number,raw:"",text:"",role:"source",review:true});
+    if(!page.lines.length) rows.push({page:page.number,raw:"",text:"",role:"source",review:true,warning:"missing"});
     for(const source of page.lines) {
       const line=lines[index];
       const turn=line.turn===undefined?null:turns[line.turn];
       const role=line.role==="aside" || line.role==="transition"?"action":
         line.role==="continuation"?"source":line.role;
       const join=role==="dialogue" && lines[index-1]?.role==="dialogue" && lines[index-1]?.turn===line.turn;
-      rows.push({raw:source.text,text:source.headingText??source.text,page:page.number,role,join,
+      const warning=page.needsInspection?"missing":source.issues[0];
+      const anchor=source.hint==="pageNumber" && matchesPage(source,pages.length,cover)?rows.length:
+        source.headingOffset!==undefined?rows.length+source.headingOffset:undefined;
+      rows.push({raw:source.text,text:source.headingText??source.text,page:page.number,role,join,warning,anchor,
         turn:turn?.cue,aside:line.role==="aside",hint:source.hint,numbered:source.numbered,
         review:line.review || page.needsInspection || (role==="source" && source.hint!=="blank") ||
           (role==="speaker" && !!turn?.review) || source.text.includes("\ufffd")});
@@ -29,11 +40,17 @@ export function pdfRows(pages:LayoutPage[]):Row[] {
   return rows;
 }
 
+export function selectSourceGroup(rows:Row[],indices:number[],grouped:boolean) {
+  const next=rows.slice();
+  for(const i of indices) next[i]={...rows[i],grouped};
+  return next;
+}
+
 // A missed header can look like the speaker of the first reply on the next page.
 // Reuse the layout reader and apply only the turn connected to the stranded cue.
 export function changePdfRole(pages:LayoutPage[],rows:Row[],i:number,role:Role) {
   const next=rows.slice(),row=rows[i];
-  next[i]={...row,role,manualRole:true,review:true,join:false,aside:false,turn:undefined};
+  next[i]={...row,role,manualRole:true,review:true,join:false,aside:false,turn:undefined,grouped:false,blankPage:false};
   if(role!=="source" || row.hint!=="body") return next;
   let cue=i-1;
   while(rows[cue]?.role==="source" || rows[cue]?.aside) cue--;
@@ -60,8 +77,11 @@ export function previewPdf(rows:Row[],title:string,language:PdfImport["language"
   const segments:PdfImport["segments"]=[], decisions:PdfImport["decisions"]=[];
   const scenes:ReviewedScene[]=[], edits:PdfImport["edits"]=[], page_ends:number[]=[];
   const issues=new Set<number>();
+  const groups={pageNumber:[] as number[],sceneCode:[] as number[]};
+  const pending:number[]=[],unassigned:number[]=[],exceptions:number[]=[];
   const starts:number[]=[];
   const links=new Map<number,{scene:number;block:number}>();
+  let editedSize=rows.length-1; // newline separators also count towards the PDF v2 limit
   let blockSize=0;
   let speaker="",cue=-1,spoken=false,adjacent=false;
   const size=(s:string)=>Array.from(s).length;
@@ -84,7 +104,21 @@ export function previewPdf(rows:Row[],title:string,language:PdfImport["language"
     page_ends[row.page-1]=from;
     const {text,role}=row;
     if(text!==row.raw) edits.push({line:from,text});
-    if(row.review || /[\r\n\ufffd]/u.test(text) || size(text)>10000 ||
+    const {hint}=row;
+    let covered=false;
+    if(role==="source" && row.review && (hint==="pageNumber" || hint==="sceneCode")){
+      const anchor=row.anchor===undefined?null:rows[row.anchor];
+      if(anchor && !row.warning && !row.manualRole && text===row.raw &&
+        (hint==="pageNumber" || (anchor.role==="heading" && !anchor.manualRole && anchor.text===anchor.raw))){
+        groups[hint].push(i);
+        covered=!!row.grouped;
+      } else exceptions.push(i);
+    }
+    if(row.review && !covered) pending.push(i);
+    const length=size(text);
+    editedSize+=length;
+    if((row.warning==="missing" && !text.trim() && !row.blankPage) ||
+       /[\p{Cc}\ufffd]/u.test(text.replaceAll("\t","")) || length>10000 ||
        (!text.trim() && (role!=="source" || text!==row.raw))) issues.add(i);
     if(role==="source"){
       const blank=!text.trim();
@@ -102,13 +136,13 @@ export function previewPdf(rows:Row[],title:string,language:PdfImport["language"
       continue;
     }
     const scene=scenes.length-1;
-    if(scene<0){issues.add(i);continue;}
+    if(scene<0){unassigned.push(i);issues.add(i);continue;}
     const blocks=scenes[scene].blocks;
     if(role==="speaker"){
       if(cue>=0 && !spoken) issues.add(cue);
       cue=i;spoken=false;
       speaker=text.replace(continued,"").trim();
-      if(!speaker || size(speaker)>200) issues.add(i);
+      if(!speaker || size(text)>200) issues.add(i);
       adjacent=rows[i+1]?.role==="dialogue";
       if(adjacent) segments.push({from,to:from,role,scene,block:blocks.length});
       else {
@@ -159,10 +193,12 @@ export function previewPdf(rows:Row[],title:string,language:PdfImport["language"
     blocks.push({kind:role,text,speaker:name});
   }
   finish();
+  const blockers=[...issues].sort((a,b)=>a-b);
+  for(const i of pending) issues.add(i);
   const data:PdfImport={schema_version:2,format:"pdf",parser_version:"2.0",decoder_version:vniVersion,
     request_id,confirmed:true,raw_text:rows.map(r=>r.raw).join("\n"),title,language,
     page_ends,edits,segments,decisions,reviewed:{title,language,scenes}};
   const total=scenes.reduce((n,s)=>n+size(s.heading)+s.blocks.reduce((v,b)=>v+size(b.text)+size(b.speaker),0),0);
-  const request=!issues.size && title.trim() && size(title)<=200 && total<=600000 && pdfFits(data)?data:null;
-  return {request,scenes,starts,links,issues:[...issues].sort((a,b)=>a-b)};
+  const request=!issues.size && title.trim() && size(title)<=200 && editedSize<=600000 && total<=600000 && pdfFits(data)?data:null;
+  return {request,scenes,starts,links,groups,exceptions,unassigned,blockers,issues:[...issues].sort((a,b)=>a-b)};
 }

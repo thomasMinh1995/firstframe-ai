@@ -101,6 +101,11 @@
   font: 1rem/1.5 ui-monospace, monospace;
 }
 .ff-import .pdf-blocks strong { display: block; text-align: center; }
+.ff-import .pdf-source { padding-block: 12px; border-bottom: 1px solid var(--line); }
+.ff-import .pdf-source :is(summary,label) { cursor: pointer; font-weight: 600; }
+.ff-import .pdf-source label { display: block; padding-block: 10px; }
+.ff-import .pdf-source div p { margin-top: 0; font-size: .9rem; }
+.ff-import [data-pdf-review] button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .ff-import .pdf-context > button.secondary {
   white-space: nowrap;
   overflow: hidden;
