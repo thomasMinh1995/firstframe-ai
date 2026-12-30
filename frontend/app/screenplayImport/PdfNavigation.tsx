@@ -2,11 +2,11 @@ import {useUiLanguage} from "../UiLanguage";
 import type {Row,previewPdf} from "./pdfReview";
 
 type Props={
-  rows:Row[];active:number;data:ReturnType<typeof previewPdf>;ready:boolean;
+  rows:Row[];active:number;data:ReturnType<typeof previewPdf>;mode:"edit"|"draft"|"ready";
   jump:(i:number,edit?:boolean)=>void;
 };
 
-export function PdfNavigation({rows,active,data,ready,jump}:Props){
+export function PdfNavigation({rows,active,data,mode,jump}:Props){
   const english=useUiLanguage()==="en";
   const t=(vi:string,en:string)=>english?en:vi;
   const {starts,scenes,links,issues}=data;
@@ -19,6 +19,11 @@ export function PdfNavigation({rows,active,data,ready,jump}:Props){
   });
   const index=starts.findLastIndex(start=>start<=active);
   const scene=scenes[index];
+  const flagged=new Map<number,number>();
+  for(const i of issues){
+    const link=links.get(i);
+    if(link?.scene===index && !flagged.has(link.block)) flagged.set(link.block,i);
+  }
   const block=links.get(active)?.block??0;
   const start=Math.max(0,Math.min(rows.length-7,active-3));
   const offset=Math.floor(block/12)*12;
@@ -36,12 +41,16 @@ export function PdfNavigation({rows,active,data,ready,jump}:Props){
         </select>
       </label>
     </div>
-    {ready && scene?<section className="pdf-blocks">
-      <h3 tabIndex={-1}>{index+1} · {scene.heading}</h3>
-      <p>{t("Chọn một khối để sửa dòng nguồn.","Choose a block to edit its source.")}</p>
+    {mode!=="edit" && scene?<section className="pdf-blocks">
+      <h3 tabIndex={-1}>{mode==="draft" && t("Bản tạm · ","Draft · ")}{index+1} · {scene.heading}</h3>
+      {mode==="draft" && <p>{t("Bản tạm chưa thể gửi. Chọn đoạn để sửa, ⚠ đánh dấu chỗ cần xem.",
+        "This draft cannot be submitted. Select a block to edit it. ⚠ marks lines to check.")}</p>}
+      {mode==="ready" && <p>{t("Chọn một khối để sửa dòng nguồn.","Choose a block to edit its source.")}</p>}
+      {!scene.blocks.length && <p>{t("Cảnh này chưa có nội dung.","This scene has no content yet.")}</p>}
       {scene.blocks.slice(offset,offset+12).map((b,i)=>
         <button type="button" className="secondary" data-pdf-block={offset+i} key={offset+i}
-          onClick={()=>jump(targets[index][offset+i],true)}>
+          onClick={()=>jump(flagged.get(offset+i)??targets[index][offset+i],true)}>
+          {flagged.has(offset+i) && "⚠ "}
           {b.speaker && <strong>{b.speaker}</strong>}{b.text}
         </button>)}
       <div className="import-bar">

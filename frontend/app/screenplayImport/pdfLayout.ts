@@ -9,7 +9,7 @@ type Box={x:number;y:number;right:number;height:number};
 type Cell=Box & {region:DecodedRegion; tilted:boolean};
 export type PdfLine=Box & {
   // A prefix is only a candidate. Dialogue context determines the final role.
-  heading?:boolean; headingText?:string; numbered?:boolean;
+  heading?:boolean; headingText?:string; numbered?:boolean; headingOffset?:number;
   page:number; gap:number; text:string; ids:string[]; hint:Hint; issues:Issue[];
 };
 export type LayoutPage=Pick<PdfPage,"width"|"height"|"number"|"needsInspection"> & {lines:PdfLine[]};
@@ -165,6 +165,13 @@ function arrange(page:PdfPage,groups:ReturnType<typeof margins>[],rails:Map<numb
     const target=batch.find(l=>l.heading) ?? batch.find(l=>l.hint==="body");
     if (target) {
       if (numbered) target.numbered=true;
+      // Preserve the link to this exact heading. Mismatched rails stay individual.
+      if (numbered && target.heading && (!info.left || info.outerLeft) && (!info.right || info.outerRight)
+          && (!info.left || !info.right || info.pair)
+          && batch.every(l=>!l.issues.length && (l===target || l.hint!=="body"))) {
+        const title=batch.indexOf(target);
+        batch.forEach((line,i)=>{if(line.hint==="sceneCode") line.headingOffset=title-i;});
+      }
       lastY=anchor.y;
     }
   }

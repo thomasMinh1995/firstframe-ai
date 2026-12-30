@@ -5,7 +5,7 @@ import {useRef,useMemo,useState} from "react";
 import {useUiLanguage} from "../UiLanguage";
 import {inlineParts} from "./pdfDialogue";
 import type {LayoutPage} from "./pdfLayout";
-import {changePdfRole,pdfRows,previewPdf,type Row} from "./pdfReview";
+import {changePdfRole,pdfRows,previewPdf,selectSourceGroup,type Row} from "./pdfReview";
 
 export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{approve:(pdf:PdfImport|null)=>void;encodingChanged:boolean;pages:LayoutPage[];title:string;back:()=>void}){
   const lang=useUiLanguage();
@@ -17,13 +17,15 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
   const dirty=rows!==original.rows || title!==initial || language!==original.language;
   const [history,remember]=useState<Row[][]>([]);
   const [active,select]=useState(0);
-  const focus=useRef<HTMLHeadingElement>(null);
-  const [ready,setReady]=useState(false);
+  const resume=useRef<number|null>(null);
+  const panel=useRef<HTMLElement>(null);
+  const [mode,setMode]=useState<"edit"|"draft"|"ready">("edit");
+  const editing=mode==="edit";
   const data=useMemo(()=>previewPdf(rows,title,language,"00000000-0000-4000-8000-000000000000"),[rows,title,language]);
-  const {issues,links,scenes,starts,request}=data;
-  function show(value:boolean){
-    setReady(value);
-    approve(value?request:null);
+  const {issues,links,scenes,starts,request,groups,exceptions,unassigned,blockers}=data;
+  function show(value:typeof mode){
+    setMode(value);
+    approve(value==="ready"?request:null);
   }
   const row=rows[active], link=links.get(active);
   const labels={
@@ -32,48 +34,105 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
     dialogue:t("Lời thoại","Dialogue"),speaker:t("Tên người nói","Speaker cue"),source:t("Chỉ lưu nguồn","Source only"),
   };
   function change(next:Row[]){
-    remember([...history.slice(-19),rows]);set(next);show(false);
+    remember([...history.slice(-19),rows]);set(next);show("edit");
   }
   function patch(fields:Partial<Row>){
     const next=rows.slice();
-    next[active]={...row,...fields};change(next);
+    next[active]={...row,grouped:false,blankPage:false,...fields};change(next);
   }
   const repeated=useMemo(()=>rows.flatMap((r,i)=>row.role==="source" && r.role==="source" &&
-    r.review && r.raw===row.raw && r.text===row.text && r.hint===row.hint &&
-    (r.hint==="running" || r.hint==="sceneCode")?[i]:[]),[rows,row]);
+    r.review && !r.manualRole && !r.warning && r.raw===row.raw && r.text===r.raw &&
+    r.hint==="running" && row.hint==="running" && row.raw===row.text?[i]:[]),[rows,row]);
   const block=link?scenes[link.scene].blocks[link.block]:null;
   const dialogue=row.role==="dialogue" || row.role==="inline_dialogue";
   const invalidInline=row.role==="inline_dialogue" && !inlineParts(row.text);
   const heading=starts.indexOf(active);
   const mismatch=rows.findIndex(r=>r.numbered && r.role!=="heading" && r.review);
+  const sourceCount=rows.filter(r=>r.role==="source" && r.text.trim()).length;
+  const groupCount=Number(!!groups.pageNumber.length)+Number(!!groups.sceneCode.length);
+  const lineCount=(n:number)=>n+" "+t("dòng",n===1?"line":"lines");
+  const warnings={
+    missing:t("Trang này thiếu lớp chữ. Đối chiếu với PDF gốc.","Missing text layer. Check the original page."),
+    encoding:t("Đối chiếu chữ và dấu với bản gốc.","Check the encoding and accents against the original."),
+    margin:t("Kiểm tra mã lề và tiêu đề cảnh.","Check the margin code and scene heading."),
+    columns:t("Kiểm tra thứ tự đọc giữa các cột.","Check the reading order across columns."),
+    overlap:t("Kiểm tra các dòng chồng lên nhau.","Check overlapping lines."),
+    orientation:t("Đối chiếu chiều đọc với trang gốc.","Check the text orientation against the page."),
+  };
+  const reason=row.warning?warnings[row.warning]:
+    unassigned.includes(active)?t("Chọn tiêu đề cảnh trước dòng này hoặc chỉ giữ dòng ở nguồn.",
+      "Set a preceding scene heading or keep this line only in the source."):
+    heading>=0 && !scenes[heading].blocks.length?t("Cảnh này chưa có nội dung.","This scene has no content yet."):
+    exceptions.includes(active)?t("Số hoặc mã chưa khớp. Duyệt riêng dòng này.","Unmatched number or code. Review this line separately."):
+    row.role==="speaker" || dialogue?t("Đối chiếu tên và lời thoại.","Check the speaker and dialogue."):
+    row.role==="source"?t("Dòng này sẽ chỉ có ở bản gốc.","This line will appear only in the original."):
+    t("Kiểm tra nội dung và vai trò của dòng.","Check the text and role of this line.");
   function jump(i:number,edit=false){
     if(!rows[i]) return;
-    flushSync(()=>{if(edit) show(false);select(i);});
-    {
-      const target=ready && !edit && focus.current?.closest("section")?.querySelector<HTMLElement>(".pdf-blocks h3");
-      (target || focus.current)?.focus();
-    }
+    resume.current=null;
+    flushSync(()=>{if(edit || i<starts[0]) show("edit");select(i);});
+    panel.current?.querySelector<HTMLElement>("h3[tabindex]")?.focus();
   }
-  return <section data-pdf-review="" data-pdf-dirty={dirty || encodingChanged || undefined}>
+  function check(indices:number[]){
+    const from=mode==="draft"?active:resume.current;
+    jump(indices.find(i=>i>active)??indices[0],true);
+    resume.current=from;
+  }
+  function read(view:"draft"|"ready"){
+    flushSync(()=>show(view));
+    const line=view==="draft"?resume.current??active:active;
+    jump(Math.max(line,starts[0]));
+  }
+  return <section ref={panel} data-pdf-review="" data-pdf-dirty={dirty || encodingChanged || undefined}>
     <div className="import-fields">
-      <label>{t("Tên phim","Film title")}<input value={title} onChange={e=>{setTitle(e.target.value);show(false);}}/></label>
+      <label>{t("Tên phim","Film title")}<input value={title} onChange={e=>{setTitle(e.target.value);show("edit");}}/></label>
       <label>{t("Ngôn ngữ sáng tác","Writing language")}<select value={language} onChange={e=>{
-        setLanguage(e.target.value==="vi"?"vi":"en");show(false);
+        setLanguage(e.target.value==="vi"?"vi":"en");show("edit");
       }}><option value="vi">{t("Tiếng Việt","Vietnamese")}</option><option value="en">{t("Tiếng Anh","English")}</option></select></label>
     </div>
-    <p>{scenes.length} {t("cảnh","scenes")} · {rows.filter(r=>r.role==="source").length} {t("dòng chỉ lưu nguồn","source-only lines")}</p>
-    <PdfNavigation rows={rows} data={data} active={active} jump={jump} ready={ready}/>
     <div className="import-bar">
-      <button type="button" className="secondary" disabled={!active} onClick={()=>select(active-1)}>{t("Dòng trước","Previous line")}</button>
-      <button type="button" className="secondary" disabled={active===rows.length-1} onClick={()=>select(active+1)}>{t("Dòng sau","Next line")}</button>
-      {mismatch>=0 && <button type="button" className="secondary" onClick={()=>jump(mismatch,true)}>
-        {t("Xem mã cảnh chưa khớp · Trang","Check unmatched scene code · Page")} {rows[mismatch].page}</button>}
-      {!!issues.length && <button type="button" onClick={()=>jump(issues.find(i=>i>active)??issues[0])}>
+      <span>{scenes.length} {t("cảnh",scenes.length===1?"scene":"scenes")}</span>
+      {editing && !!scenes.length && <button type="button" onClick={()=>read("draft")}>{t("Đọc bản tạm","Read draft")}</button>}
+      {!editing && <button type="button" className="secondary" onClick={()=>jump(active,true)}>{t("Sửa cấu trúc","Edit structure")}</button>}
+      {!!blockers.length && <button type="button" className="secondary" onClick={()=>check(blockers)}>
+        {t("Đến lỗi chặn","Go to blocking line")} ({blockers.length})</button>}
+      {!!unassigned.length && <button type="button" className="secondary" onClick={()=>check(unassigned)}>
+        {t("Chưa gắn vào cảnh","Outside a scene")} ({unassigned.length})</button>}
+      {!!issues.length && <button type="button" className={editing?"secondary":""} onClick={()=>check(issues)}>
         {t("Cần kiểm tra","Check lines")} ({issues.length})</button>}
     </div>
-    <h3 tabIndex={-1} ref={focus}>{t("Trang","Page")} {row.page} · {t("Dòng","Line")} {active+1} / {rows.length}</h3>
+    {!scenes.length && <p>{t("Chọn một dòng làm tiêu đề cảnh để bắt đầu đọc.","Mark a line as a scene heading to start reading.")}</p>}
+    {!!sourceCount && <details className="pdf-source">
+      <summary>{t("Chỉ lưu nguồn","Source only")} · {lineCount(sourceCount)}
+        {!!groupCount && " · "+groupCount+t(" nhóm",groupCount===1?" group":" groups")}</summary>
+      <p>{t("Các dòng này vẫn có trong bản gốc.","These lines stay in the original.")}</p>
+      {(["pageNumber","sceneCode"] as const).map(key=>{
+        const indices=groups[key];
+        if(!indices.length) return null;
+        const pages=[...new Set(indices.map(i=>rows[i].page))];
+        return <div key={key}>
+          <label><input type="checkbox" disabled={!editing} checked={indices.every(i=>rows[i].grouped)}
+            onChange={e=>change(selectSourceGroup(rows,indices,e.target.checked))}/>
+            {key==="pageNumber"?t("Số trang đã khớp","Matched page numbers"):t("Mã cảnh đã khớp","Matched scene codes")}
+            {" · "}{lineCount(indices.length)}</label>
+          <p>{t("Mẫu","Sample")} · {[...new Set(indices.slice(0,6).map(i=>rows[i].raw))].slice(0,3).join(", ")}<br/>
+            {t("Trang","Pages")} · {pages.join(", ")}</p>
+        </div>;
+      })}
+      {!!exceptions.length && <button className="secondary" type="button" onClick={()=>check(exceptions)}>
+        {t("Duyệt riêng số hoặc mã chưa khớp","Check unmatched numbers or codes individually")} ({exceptions.length})</button>}
+    </details>}
+    <PdfNavigation rows={rows} data={data} active={active} jump={jump} mode={mode}/>
+    {editing && <>
+    <div className="import-bar">
+      <button type="button" className="secondary" disabled={!active} onClick={()=>jump(active-1)}>{t("Dòng trước","Previous line")}</button>
+      <button type="button" className="secondary" disabled={active===rows.length-1} onClick={()=>jump(active+1)}>{t("Dòng sau","Next line")}</button>
+      {mismatch>=0 && <button type="button" className="secondary" onClick={()=>jump(mismatch,true)}>
+        {t("Xem mã cảnh chưa khớp · Trang","Check unmatched scene code · Page")} {rows[mismatch].page}</button>}
+    </div>
+    <h3 tabIndex={-1}>{t("Trang","Page")} {row.page} · {t("Dòng","Line")} {active+1} / {rows.length}</h3>
+    {issues.includes(active) && <p>{reason}</p>}
     <pre>{row.raw || t("Không trích được chữ","No text extracted")}</pre>
-    {!ready && <>
       <label>{t("Sửa dòng","Edit line")}<input value={row.text} onChange={e=>patch({text:e.target.value,review:true})}/></label>
       <div className="import-fields">
         <label>{t("Vai trò","Role")}<select value={row.role}
@@ -86,19 +145,20 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
       {["action","dialogue"].includes(row.role) && rows[active-1]?.role===row.role &&
         <label><input type="checkbox" checked={!!row.join} onChange={e=>patch({join:e.target.checked,review:true})}/>
           {t("Gộp với dòng trước cùng loại và người nói","Join previous line with matching role and speaker")}</label>}
-      {invalidInline?<p role="alert">{t("Tách tên và lời bằng dấu hai chấm.","Separate the name and dialogue with a colon.")}</p>:
-        dialogue && !block?.speaker.trim()?<p role="alert">{t("Nhập tên người nói cho lời thoại này.","Enter a speaker for this line.")}</p>:
-        row.review?<p><button type="button" onClick={()=>patch({review:false})}>
-        {row.role==="source"?t("Chỉ giữ dòng này ở nguồn","Keep only in source"):t("Duyệt dòng","Approve line")}</button></p>:
-        issues.includes(active) && <p role="alert">{t("Kiểm tra tiêu đề, nội dung cảnh, độ dài và người nói.",
-          "Check the heading, scene content, length and speaker.")}</p>}
+      {row.warning==="missing" && row.role==="source" && !row.text.trim() && row.review?
+        <button type="button" onClick={()=>patch({review:false,blankPage:true})}>
+          {t("Xác nhận trang gốc trống","Confirm the original page is blank")}</button>:
+        invalidInline?<p role="alert">{t("Tách tên và lời bằng dấu hai chấm.","Separate the name and dialogue with a colon.")}</p>:
+        dialogue && block && !block.speaker.trim()?<p role="alert">{t("Nhập tên người nói cho lời thoại này.","Enter a speaker for this line.")}</p>:
+        blockers.includes(active)?<p role="alert">{t("Cần sửa dòng này trước khi lưu.","Fix this line before saving.")}</p>:
+        issues.includes(active) && <p><button type="button" onClick={()=>patch({review:false})}>
+        {row.role==="source"?t("Chỉ giữ dòng này ở nguồn","Keep only in source"):t("Duyệt dòng","Approve line")}</button></p>}
       {repeated.length>1 && <details><summary>{t("Dòng lặp trên các trang","Repeated on pages")} {repeated.map(i=>rows[i].page).join(", ")}</summary>
         <button type="button" onClick={()=>{
           const next=rows.slice();
           for(const i of repeated) next[i]={...rows[i],review:false};
           change(next);
         }}>{t("Chỉ giữ nhóm này ở nguồn","Keep this group only in source")}</button></details>}
-    </>}
     <h3>{t("Bản sẽ nhập","Preview")}</h3>
     {block && link?<><p>{scenes[link.scene].heading}</p>
       <pre>{block.speaker && block.speaker+"\n"}{block.text}</pre>
@@ -107,20 +167,16 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
         if(first>=0) select(first);
       }}>{t("Đến dòng đầu của khối","Go to first line of block")}</button></>:
       <pre>{heading>=0?scenes[heading].heading:labels[row.role]}</pre>}
+    </>}
     {!request && !issues.length && <p role="alert">{t("Kiểm tra tên phim, số cảnh và dung lượng bản nhập.","Check title, scene count and size.")}</p>}
     <div className="import-fields">
       <button type="button" className="secondary" onClick={()=>{
-        if(!dirty || window.confirm(t("Bỏ chỉnh sửa cấu trúc?","Discard structural edits?"))) {show(false);back();}
+        if(!dirty || window.confirm(t("Bỏ chỉnh sửa cấu trúc?","Discard structural edits?"))) {show("edit");back();}
       }}>{t("Quay lại PDF","Back to PDF")}</button>
-      {!ready && !!history.length && <button type="button" className="secondary" onClick={()=>{
+      {editing && !!history.length && <button type="button" className="secondary" onClick={()=>{
         set(history[history.length-1]);remember(history.slice(0,-1));
       }}>{t("Hoàn tác","Undo")}</button>}
-      <button type="button" disabled={!request} onClick={event=>{
-        flushSync(()=>show(!ready));
-        const dialog=event.currentTarget.closest("dialog");
-        dialog?.querySelector<HTMLElement>("nav select")?.focus();
-      }}>
-        {ready?t("Sửa cấu trúc","Edit structure"):t("Xem bản sẽ nhập","Preview import")}</button>
+      {editing && <button type="button" disabled={!request} onClick={()=>read("ready")}>{t("Xem bản sẽ nhập","Preview import")}</button>}
     </div>
   </section>;
 }
