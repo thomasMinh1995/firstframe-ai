@@ -112,3 +112,12 @@ assert.equal(single[0].headingText,"INT. ROOM 12");
 assert.deepEqual(single[0].ids,["1:0"]);
 assert.equal(layout(run("INT. ROOM 12",40,200))[0].heading,true);
 assert.equal(layout(run("Kịch bản",70,30))[0].hint,"body");
+// The room number coincides with the left scene code, but is not in a gutter.
+const same=layout(run("12",40,150),run("INT. ROOM",100,150),run("12",160,150));
+assert.equal(same.find(l=>l.heading).text,"INT. ROOM 12");
+assert.equal(same.filter(l=>l.hint==="sceneCode").length,1);
+// A long heading can run up against a known right-hand column.
+const long=layout(...[1,2,3].flatMap(n=>[
+  run(String(n),40,n*100),run("INT. HALL",100,n*100,n===3?434:70),run(String(n),540,n*100),
+]));
+assert.equal(long.filter(l=>l.hint==="sceneCode").length,6);

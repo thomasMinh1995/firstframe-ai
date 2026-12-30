@@ -76,7 +76,9 @@ function rowLines(page:PdfPage,info:ReturnType<typeof margins>,gap:number,rails:
     }
     if (!text) hint="blank";
     else if (heading && (cell===left || cell===info.right)) {
-      if (cell===left || pair || (info.gap>=height && (right>page.width*0.86 || repeated))) hint="sceneCode";
+      const outer=right>page.width*0.86;
+      const separated=info.gap>=height && (pair || outer || repeated);
+      if (cell===left || separated || (pair && outer && repeated)) hint="sceneCode";
       else issues.push("margin");
     } else if (edge && /^\d{1,4}\.?$/u.test(text)) hint="pageNumber";
     else if (cell===left && hasBody && x<page.width*0.14 && repeated) {
