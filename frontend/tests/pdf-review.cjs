@@ -37,3 +37,16 @@ function blank(needsInspection) {
 assert.equal(blank(false).review,false);
 assert.equal(blank(true).review,true);
 assert.equal(preview([...rows, {...blank(false),page:2}]).request.segments.at(-1).role,"blank");
+
+const {layoutPdf}=require(process.argv[2]+"/screenplayImport/pdfLayout.js");
+const {readRegions}=require(process.argv[2]+"/screenplayImport/pdfVni.js");
+const input=[{number:1,width:600,height:800,runs:["96B. NỘI.NHÀ","Mưa rơi."].map((text,i)=>({
+  text,transform:[12,0,0,-12,100,120+i*24],font:"A",width:80,height:12,endOfLine:true,
+}))}];
+const numbered=pdfRows(layoutPdf(input,readRegions(input)));
+assert.ok(numbered[0].review);
+assert.equal(preview(numbered).request,null);
+const approved=preview(numbered.map(r=>({...r,review:false}))).request;
+assert.equal(approved.raw_text,"96B. NỘI.NHÀ\nMưa rơi.");
+assert.deepEqual(approved.edits,[{line:1,text:"NỘI.NHÀ"}]);
+assert.equal(approved.reviewed.scenes[0].heading,"NỘI.NHÀ");
