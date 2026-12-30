@@ -213,3 +213,9 @@ Chrome 320/390/1440 px bàn phím và chuột, tạo v1 từ tệp VNI và phim 
 `feat/pdf-import-acceptance` → dev tại `a9429c9338c806f1583385b74866c6cfa09a44ee`, Refs #894. Dự toán 180–350 dòng. [Kiểm P17](pr-17-body.md). Đối chiếu mẫu cố định, khôi phục khi tắt cờ, backup và ghi giới hạn trước khi cân nhắc mở thử. Không phê duyệt phát hành.
 
 Xem [nghiệm thu A1–A9 và phần chưa đạt](acceptance.md). Kiểm lại Chrome 320/390/1440, bàn phím, nhập 24 tài liệu tổng hợp đến v1, ngắt phản hồi và 62/62 ca mobile. Không thay giao diện màu. Bổ sung sửa lỗi mất liên kết người nói giữa một lượt và yêu cầu duyệt từng dòng trắng sau khi đo R1.
+
+### P18 · Cấu hình PDF mặc định tắt trên staging
+
+`feat/pdf-import-staging` → dev tại `492789b3a5b1a54166c9bb16120112f99458a143`, Refs #894. Dự toán 100–260 dòng. [Kiểm P18](pr-18-body.md). Kiểm đồng nhất cờ build và runtime, từ chối cấu hình lệch, giữ khả năng quay lại release cũ. Giữ issue mở vì còn nghiệm thu độc lập và staging.
+
+Ghi nhận kiểm thử cấu hình local. 119 ca đạt, 1 bỏ qua. Chrome trên bản build tắt riêng PDF vẫn mở TXT. Khi cờ build và runtime không khớp, kiểm thử bộ cài quay lại release trước. [Quy trình bật và tắt](../../../deploy/staging/README.md). Giữ cờ PDF tắt, chưa nghiệm thu staging hoặc mời tác giả.

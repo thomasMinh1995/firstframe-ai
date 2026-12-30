@@ -52,6 +52,14 @@ tar() {
       echo NEXT_PUBLIC_SCREENPLAY_IMPORT=true >> "$release/staging.env"
     fi
   fi
+  if [[ $fault == import-pdf-* ]]; then
+    echo FIRSTFRAME_SCREENPLAY_PDF_IMPORT=true >> "$release/staging.env"
+    if [[ $fault == import-pdf-pair ]]; then
+      echo NEXT_PUBLIC_SCREENPLAY_PDF_IMPORT=false >> "$release/staging.env"
+    else
+      echo NEXT_PUBLIC_SCREENPLAY_PDF_IMPORT=true >> "$release/staging.env"
+    fi
+  fi
   touch "$release/images.tar.gz"
 }
 docker() {
@@ -62,6 +70,7 @@ docker() {
         shift
         if [[ $fault == import-* && $fault != import-runtime ]] && grep -q "$sha" "$root/running"; then
           export FIRSTFRAME_SCREENPLAY_IMPORT=true
+          if [[ $fault == import-pdf-ok ]]; then export FIRSTFRAME_SCREENPLAY_PDF_IMPORT=true; fi
         fi
         FIRSTFRAME_RELEASE="$(cat "$root/running")" python3 "$@"
       fi ;;
@@ -188,6 +197,11 @@ curl() {
                     expected.update(STAGING_VERTEX_PROJECT_ID="fixture-vertex-601", STAGING_VERTEX_LOCATION="global")
                 self.assertEqual(env, expected)
 
+    def test_pdf_matching_runtime(self):
+        self.fault = "import-pdf-ok"
+        result, _ = self.install_runtime("845683", "developer")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_import_matching_runtime(self):
         self.fault = "import-ok"
         result, _ = self.install_runtime("845678", "developer")
@@ -196,7 +210,8 @@ curl() {
     def test_import_mismatch_rolls_back_to_release_without_flags(self):
         previous = self.root / "current/staging.env"
         previous.write_text(previous.read_text() + "STAGING_AI_PROVIDER=gemini\n")
-        for suffix, fault in (("845679", "import-runtime"), ("845680", "import-pair")):
+        for suffix, fault in (("845679", "import-runtime"), ("845680", "import-pair"),
+                              ("845681", "import-pdf-pair"), ("845682", "import-pdf-runtime")):
             with self.subTest(fault=fault):
                 self.fault = fault
                 result, _ = self.install_runtime(suffix, "developer")

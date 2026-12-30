@@ -289,3 +289,12 @@ GitHub Actions dùng `developer` khi không có giá trị cho variable. Trong m
 | `GEMINI_RUN_OUTPUT_TOKENS` | 1024 | Từ số lần gọi tới 131072 |
 
 Một lần chạy nháp tự động chia sẻ lịch sử gọi giữa các bước và khi tiếp tục. Chạy từng bước tính theo một yêu cầu thao tác, gồm lần thử lại trong thao tác đó. Mỗi lần gửi lấy phần nguyên ngân sách đầu ra chia số lần gọi, tối đa 4096 token. Không chuyển phần dư sang lần sau. Đọc lại kết quả đã lưu không tốn lượt. Giới hạn này không bao gồm token đầu vào hay các yêu cầu riêng của người khác. Cấu hình một lần gửi chỉ dành cho phép thử, chưa đủ chạy trọn phim.
+
+### Nhập PDF phim điện ảnh
+
+`STAGING_SCREENPLAY_PDF_IMPORT` mặc định tắt. Khi được duyệt thử PDF, đặt biến này và `STAGING_SCREENPLAY_IMPORT` thành `true` rồi chạy lại toàn bộ workflow Staging của HEAD dev. Cờ PDF có hiệu lực ở cả build Next và backend. Đổi biến không thay bản đang chạy. Không chỉnh trực tiếp env trên VM.
+
+1. Trước khi mở, kiểm [báo cáo kỹ thuật](../../docs/plans/import-screenplay-pdf/acceptance.md), quyền dùng dữ liệu và khả năng khôi phục bản sao DB. Chỉ dùng PDF tổng hợp P01 để smoke.
+2. Kiểm SHA, `screenplay_pdf_import=true`, job compose và probe. Đăng nhập, mở menu dự án, chọn Nhập kịch bản và kiểm PDF VNI. Kiểm worker cùng origin, không POST trước xác nhận. Hủy một lượt, sau đó tạo v1, kiểm nguồn trang, câu cuối, sửa, tải lại và xuất.
+3. Dừng thử nếu thiếu chữ, sai người nói không cảnh báo, lỗi lưu hoặc lộ dữ liệu. Đặt riêng `STAGING_SCREENPLAY_PDF_IMPORT=false` rồi build và triển khai lại. Kiểm `screenplay_pdf_import=false`, PDF bị ẩn, TXT/Fountain vẫn dùng được khi cờ chính bật. Giữ DB và phiên bản server đọc được v2. Kiểm tra cứu, đọc nguồn, lưu và xuất dự án đã tạo.
+4. Khi bộ cài phát hiện cờ lệch, kiểm trạng thái rollback và SHA đang chạy. Release cũ thiếu cờ được phép khi kiểm tra cấu hình, nhưng sau khi đã có dữ liệu v2 chỉ dùng bản có thể đọc và lưu phim dài.

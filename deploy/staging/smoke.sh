@@ -15,7 +15,9 @@ cat > "$scratch/staging.env" <<CONFIG
 STAGING_HOST=localhost
 STAGING_STREAMING_UI=true
 NEXT_PUBLIC_SCREENPLAY_IMPORT=true
+NEXT_PUBLIC_SCREENPLAY_PDF_IMPORT=true
 FIRSTFRAME_SCREENPLAY_IMPORT=true
+FIRSTFRAME_SCREENPLAY_PDF_IMPORT=true
 NEXT_PUBLIC_ENABLE_UI_LANGUAGE=true
 STAGING_HTTP_BIND=127.0.0.1::80
 STAGING_HTTPS_BIND=127.0.0.1::443
@@ -31,6 +33,7 @@ unset STAGING_HOST STAGING_HTTP_BIND STAGING_HTTPS_BIND STAGING_DATA_DIR FIRSTFR
 unset FIREBASE_PROJECT_ID FIREBASE_API_KEY FIREBASE_AUTH_DOMAIN FIREBASE_APP_ID
 unset STAGING_STREAMING_UI FIRSTFRAME_STAGE_MODELS
 unset NEXT_PUBLIC_SCREENPLAY_IMPORT FIRSTFRAME_SCREENPLAY_IMPORT
+unset NEXT_PUBLIC_SCREENPLAY_PDF_IMPORT FIRSTFRAME_SCREENPLAY_PDF_IMPORT
 unset STAGING_AI_PROVIDER STAGING_GEMINI_API_KEY STAGING_GEMINI_BACKEND STAGING_VERTEX_PROJECT_ID STAGING_VERTEX_LOCATION
 # Unprefixed values from a developer shell must not opt staging in.
 export GEMINI_BACKEND=vertex VERTEX_PROJECT_ID="fixture-vertex-$$-$RANDOM" VERTEX_LOCATION=global
@@ -40,6 +43,7 @@ export LANGFUSE_PUBLIC_KEY=offline-public LANGFUSE_SECRET_KEY=offline-secret
 "${compose[@]}" config --quiet
 "${compose[@]}" up --build --detach --wait --wait-timeout 60
 "${compose[@]}" exec -T frontend grep -rq 'import-raw' .next/static/chunks
+"${compose[@]}" exec -T frontend grep -rq --include='*.js' 'data-pdf-preview' .next/static/chunks
 "${compose[@]}" exec -T backend python -m scripts.workflow_readback --help >/dev/null
 "${compose[@]}" exec -T backend python -c '
 import os
@@ -52,7 +56,7 @@ from app.infrastructure.provider_factory import create_provider
 assert os.environ["FIRSTFRAME_ENV"] == "staging"
 for flag in ("STORY_STREAM_V2", "ASSISTANT_STREAM_V2", "OUTLINE_STREAM_V2", "STREAM_CANCEL",
              "STREAM_RECOVERY", "DRAFT_RUN_EVENTS", "STREAM_BLOCKS", "STRUCTURED_STREAM",
-             "SCREENPLAY_PREVIEW", "SCREENPLAY_IMPORT", "VERTEX_STREAM"):
+             "SCREENPLAY_PREVIEW", "SCREENPLAY_IMPORT", "SCREENPLAY_PDF_IMPORT", "VERTEX_STREAM"):
     assert os.environ["FIRSTFRAME_" + flag] == "true"
 assert os.environ["AI_PROVIDER"] == "disabled" and not os.getenv("GEMINI_API_KEY")
 assert not os.getenv("VERTEX_PROJECT_ID") and not os.getenv("VERTEX_LOCATION")
