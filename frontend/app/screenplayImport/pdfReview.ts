@@ -5,7 +5,7 @@ import {vniVersion} from "./pdfVni";
 
 type Role="heading"|"action"|"speaker"|"dialogue"|"source";
 export type Row={raw:string;text:string;page:number;role:Role;review:boolean;
-  join?:boolean;speaker?:string;hint?:string};
+  join?:boolean;speaker?:string;turn?:number;aside?:boolean;hint?:string};
 
 export function pdfRows(pages:LayoutPage[]):Row[] {
   const {lines,turns}=analyzePdf(pages);
@@ -20,7 +20,8 @@ export function pdfRows(pages:LayoutPage[]):Row[] {
         line.role==="continuation"?"source":line.role;
       const join=role==="dialogue" && lines[index-1]?.role==="dialogue" && lines[index-1]?.turn===line.turn;
       rows.push({raw:source.text,text:source.text,page:page.number,role,join,
-        hint:source.hint,review:line.review || page.needsInspection || role==="source" ||
+        turn:line.turn,aside:line.role==="aside",hint:source.hint,
+        review:line.review || page.needsInspection || (role==="source" && source.hint!=="blank") ||
           (role==="speaker" && !!turn?.review) || source.text.includes("\ufffd")});
       index++;
     }
@@ -94,7 +95,9 @@ export function previewPdf(rows:Row[],title:string,language:PdfImport["language"
     if(role==="dialogue"){
       if(!name.trim() || size(name)>200) issues.add(i);
       spoken=true;
-    } else if(spoken){speaker="";cue=-1;}
+    } else if(spoken && !(row.aside && row.turn!==undefined && rows[cue]?.turn===row.turn)){
+      speaker="";cue=-1;
+    }
     if(row.join && last && rows[i-1]?.role===role && last.kind===role && last.speaker===name){
       segments[segments.length-1].to=from;
       last.text+="\n"+text;

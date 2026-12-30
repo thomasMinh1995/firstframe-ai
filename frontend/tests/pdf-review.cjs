@@ -18,3 +18,22 @@ assert.deepEqual(result.reviewed.scenes[0].blocks.map(b=>b.kind),["action","dial
 assert.equal(result.reviewed.scenes[0].blocks[1].speaker,"MẸ");
 assert.equal(result.decisions[0].keep_source_only,true);
 assert.ok(!preview([...rows,rows[0],extra]).request);
+
+// The parser keeps a single turn across parentheticals. The preview must not
+// forget the cue on the second piece of dialogue or cross a newly added scene.
+const continuation=[...rows.map(r=>({...r,turn:1})),
+  {...aside,turn:1,aside:true},{...extra,turn:1,join:false}];
+const second=preview(continuation);
+assert.deepEqual(second.issues,[]);
+assert.equal(second.request.reviewed.scenes[0].blocks[2].speaker,"MẸ");
+assert.ok(!preview([...continuation.slice(0,-1),rows[0],continuation.at(-1)]).request);
+assert.ok(!preview(continuation.map((r,i)=>i===3?{...r,aside:false}:r)).request);
+const {pdfRows}=require(process.argv[2]+"/screenplayImport/pdfReview.js");
+function blank(needsInspection) {
+  return pdfRows([{number:1,width:600,needsInspection,lines:[
+    {hint:"blank",page:1,text:"",issues:[]}
+  ]}])[0];
+}
+assert.equal(blank(false).review,false);
+assert.equal(blank(true).review,true);
+assert.equal(preview([...rows, {...blank(false),page:2}]).request.segments.at(-1).role,"blank");
