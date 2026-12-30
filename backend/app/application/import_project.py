@@ -14,8 +14,9 @@ from app.api.schemas.projects import (
 )
 from app.api.schemas.provenance import TextProvenance
 from app.api.schemas.scenes import Scene
+from app.api.schemas.pdf_import import PdfImport
 from app.api.schemas.screenplay_import import ScreenplayImport
-from app.api.schemas.screenplays import ScriptBlock, ScriptScene
+from app.api.schemas.screenplays import FeatureScriptScene, ScriptBlock, ScriptScene
 from app.application.provenance import draft_fields, scene_fields
 from app.application.screenplay_import import validate_import
 
@@ -35,7 +36,7 @@ def _unknown(fields):
     return {key: TextProvenance() for key, value in fields.items() if value}
 
 
-def build_project(request: ScreenplayImport) -> ProjectResponse:
+def build_project(request: ScreenplayImport | PdfImport) -> ProjectResponse:
     reviewed = validate_import(request)
     version = str(uuid4())
     draft = StoryDraft(
@@ -53,6 +54,7 @@ def build_project(request: ScreenplayImport) -> ProjectResponse:
         draft_provenance=_unknown(draft_fields(draft)),
     )
     outline_scenes, scenes = [], []
+    scene_type = FeatureScriptScene if isinstance(request, PdfImport) else ScriptScene
     for item in reviewed.scenes:
         scene = Scene(
             id=str(uuid4()),
@@ -62,7 +64,7 @@ def build_project(request: ScreenplayImport) -> ProjectResponse:
         )
         outline_scenes.append(scene)
         scenes.append(
-            ScriptScene(
+            scene_type(
                 id=str(uuid4()),
                 source_scene_id=scene.id,
                 heading=item.heading,
@@ -77,6 +79,7 @@ def build_project(request: ScreenplayImport) -> ProjectResponse:
         context=project.author_context,
         response_language=reviewed.language,
         import_version_id=version,
+        import_schema_version=2 if isinstance(request, PdfImport) else None,
         draft_provenance=project.draft_provenance.copy(),
     )
     project.scene_outline = SceneOutline(

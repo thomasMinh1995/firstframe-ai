@@ -4,6 +4,7 @@ import json
 from hashlib import sha256
 
 from app.api.schemas.projects import ProjectResponse
+from app.api.schemas.pdf_import import PdfImport
 from app.api.schemas.screenplay_import import ScreenplayImport
 from app.application.import_project import build_project
 from app.application.project_store import ProjectConflict, ProjectNotFound, ProjectStore
@@ -38,7 +39,15 @@ def _source(request, project):
             if row.block is not None:
                 ref["block_id"] = scene.blocks[row.block].id
         mapping.append(ref)
+    extra = {}
+    if isinstance(request, PdfImport):
+        extra = {
+            "decoder_version": request.decoder_version,
+            "page_ends": request.page_ends,
+            "edits": [edit.model_dump() for edit in request.edits],
+        }
     return {
+        **extra,
         "schema_version": request.schema_version,
         "parser_version": request.parser_version,
         "format": request.format,
@@ -56,7 +65,7 @@ class ImportStore:
     def __init__(self, projects: ProjectStore):
         self.projects = projects
 
-    def create(self, request: ScreenplayImport, owner: str | None) -> tuple[ProjectResponse, bool]:
+    def create(self, request: ScreenplayImport | PdfImport, owner: str | None) -> tuple[ProjectResponse, bool]:
         scope = _scope(owner)
         fingerprint = sha256(
             request.model_dump_json(by_alias=True, exclude_none=True).encode()
