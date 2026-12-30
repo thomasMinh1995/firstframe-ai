@@ -7,11 +7,23 @@ type Scene = {heading:number;turns:number[]};
 export const continued=/\s*\((?:CONT[’']?D|TIẾP)\)\s*$/iu;
 const more=/^\(MORE\)$/iu;
 const aside=/^\(.+\)$/u;
-const transition=/^(?:FADE (?:IN|OUT)|(?:SMASH )?CUT TO|DISSOLVE TO|CẮT ĐẾN|CHUYỂN CẢNH)\b/iu;
+const transition=/^(?:FADE\s+(?:IN|OUT)|(?:SMASH\s+)?CUT\s+TO|DISSOLVE\s+TO|CẮT\s+(?:ĐẾN|SANG)|CHUYỂN\s+CẢNH)\b/iu;
+const marker=/^(?:(?:END\s+(?:OF\s+)?)?(?:MONTAGE|FLASHBACK|HỒI\s+TƯỞNG)|OMITTED)\b/iu;
 const name=/^\p{L}[\p{L}\p{M}\d .’'\-]*(?:#\d+)?(?:\s*\(LỚN\))?$/iu;
 const channel=/\s*\((?:O\.?S\.?|V\.?O\.?|TEXT(?:\s*\/\s*V\.?O\.?|\s+CHO\s+[\p{L}\p{M} ]+)?)\)$/iu;
 function validName(text:string) {
   return text.length<=200 && name.test(text.replace(channel,""));
+}
+
+// "CUT TO BLACK" and "CUT TO: Hall" are directions. "Cut to the chase." can be speech.
+function direction(text:string,spoken=false) {
+  const cut=text.match(transition);
+  const label=cut??text.match(marker);
+  if (!label) return;
+  const rest=text.slice(label[0].length).trimStart();
+  if (spoken && rest && !/^[:.(–—-]/u.test(rest) &&
+      (text!==text.toUpperCase() || /[!?]$/u.test(rest))) return;
+  return cut?"transition":"action";
 }
 
 // PDF v2 splits on the first colon. The remainder can include a time or more colons.
@@ -111,9 +123,10 @@ export function analyzePdf(pages:LayoutPage[]) {
       continue;
     }
     const text=line.text;
-    if (transition.test(text)) {
+    const label=direction(text,spoken);
+    if (label) {
       close();
-      row.role="transition";
+      row.role=label;
       continue;
     }
     if (more.test(text) || (text==="(TIẾP)" && next && next.page>line.page)) {
@@ -160,7 +173,7 @@ export function analyzePdf(pages:LayoutPage[]) {
     const reply=next && aside.test(next.text)?lines[content[pos+2]]?.source:next;
     const hasReply=next && reply && !uncertain(next) && !uncertain(reply)
       && reply.page-line.page<=1 && inSpeech(reply,line)
-      && !aside.test(reply.text) && !transition.test(reply.text);
+      && !aside.test(reply.text) && !direction(reply.text,true);
     if (isName && hasReply) {
       const continuation=continued.test(text);
       if (continuation && newPage && active?.speaker===speaker && active.lines.length) {

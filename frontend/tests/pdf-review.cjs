@@ -206,3 +206,27 @@ const accidental=selectSourceGroup([...rows,missingPage],[1,2,3],true);
 assert.equal(preview(accidental).request,null);
 const lengthy=Array.from({length:60},()=>({...extra,raw:"n",role:"source",text:"A".repeat(10000)}));
 assert.equal(accept([...rows,...lengthy]).request,null);
+
+// Two columns on page two need the reader's explicit decision, even after generic approval.
+const sides=pair([run("INT. HALL",100,90),run("FLASHBACK",250,112),run("Rain.",155,130)],
+  [run("TRÁI",100,100),run("RIGHT",370,100),run("CẮT SANG:",400,132),
+   run("EXT. PARK",100,168),run("No one.",100,190)]);
+const splitLayout=layoutPdf(sides,readRegions(sides)),splitRows=pdfRows(splitLayout);
+const unchecked=accept(splitRows);
+assert.deepEqual(unchecked.blockers,[3,4]);
+assert.equal(unchecked.request,null);
+assert.deepEqual(unchecked.blockers.map(i=>splitRows[i].page),[2,2]);
+assert.equal(accept(selectSourceGroup(splitRows,[3,4],true)).request,null);
+const ordered=splitRows.map((r,i)=>i===3 || i===4?{...r,orderChecked:true}:r);
+assert.deepEqual(accept(ordered.map((r,i)=>i===4?splitRows[i]:r)).blockers,[4]);
+const savedOrder=accept(ordered).request;
+assert.deepEqual(savedOrder.page_ends,[3,8]);
+assert.deepEqual(savedOrder.raw_text.split("\n"),sides.flatMap(p=>p.runs.map(r=>r.text)));
+assert.deepEqual(savedOrder.reviewed.scenes.map(s=>s.blocks.map(b=>[b.kind,b.text])),[
+  ["FLASHBACK","Rain.","TRÁI","RIGHT","CẮT SANG:"].map(t=>["action",t]),[["action","No one."]]]);
+assert.equal(accept(changePdfRole(splitLayout,ordered,3,"source")).request,null);
+const twoWarnings=structuredClone(splitLayout);
+twoWarnings[1].lines[0].issues.push("encoding");
+const bothChecks=pdfRows(twoWarnings);
+assert.equal(bothChecks[3].warning,"encoding");
+assert.deepEqual(accept(bothChecks).blockers,[3,4]);
