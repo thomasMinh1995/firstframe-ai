@@ -1,10 +1,11 @@
 from copy import deepcopy
 
 import pytest
+from pydantic import ValidationError
 from test_pdf_contract import sample
 
 from app.api.schemas.pdf_import import PdfImport
-from app.application.screenplay_import import ImportProblem, SPACE, validate_import
+from app.application.screenplay_import import SPACE, ImportProblem, validate_import
 
 
 def check(data):
@@ -69,12 +70,14 @@ def test_missing_duplicate_or_unapproved():
             check(invalid)
 
 
-def film(scenes, blocks, text="a"):
+def film(scenes, blocks, text="a", *, last_blocks=None):
     data = sample()
     data.update(edits=[], segments=[], decisions=[])
     data["reviewed"]["scenes"] = []
     lines = []
     for i in range(scenes):
+        if i == scenes - 1 and last_blocks is not None:
+            blocks = last_blocks
         heading = f"INT. ROOM {i}"
         lines.append(heading)
         data["segments"].append({"from": len(lines), "to": len(lines), "scene": i, "role": "heading"})
@@ -91,9 +94,27 @@ def film(scenes, blocks, text="a"):
 
 
 def test_feature_boundaries():
+    for n in (59, 60, 61, 299):
+        assert len(check(film(n, 1)).scenes) == n
+    for n in (249, 250):
+        assert len(check(film(1, n - 1) | {"page_ends": list(range(1, n + 1))}).scenes) == 1
+    for scenes, blocks in ((301, 1), (1, 501)):
+        with pytest.raises(ValidationError):
+            check(film(scenes, blocks))
     assert len(check(film(300, 1)).scenes) == 300
     assert len(check(film(20, 500)).scenes[-1].blocks) == 500
     with pytest.raises(ImportProblem):
         check(film(21, 500))
     with pytest.raises(ImportProblem):
         check(film(1, 20, "x" * 10000))
+
+
+@pytest.mark.parametrize("count", [999, 1000, 1001, 9999, 10000, 10001])
+def test_total_blocks(count):
+    full, tail = divmod(count, 500)
+    data = film(full + bool(tail), 500, last_blocks=tail or 500)
+    if count > 10000:
+        with pytest.raises(ImportProblem):
+            check(data)
+    else:
+        assert sum(len(scene.blocks) for scene in check(data).scenes) == count

@@ -55,6 +55,9 @@ export function PdfPicker({file,change,approve}:Props) {
         pdf_size:t("Tệp vượt 25 MiB.","File exceeds 25 MiB."),
         pdf_pages:t("Tệp vượt 250 trang.","File exceeds 250 pages."),
         pdf_locked:t("Hãy chọn bản không khóa.","Choose an unlocked PDF."),
+        pdf_image:t("Trang chỉ có ảnh. Hãy dùng bản PDF cho phép chọn và sao chép chữ.","Image only. Choose a PDF with selectable text."),
+        pdf_layers:t("Không kiểm tra được lớp chữ. Hãy xuất lại PDF với ảnh nhỏ hơn.","Cannot verify the text layer. Export the PDF with smaller images."),
+        pdf_hidden:t("Có lớp chữ ẩn. Hãy xuất lại PDF chỉ có chữ hiển thị.","Found invisible text. Export a PDF with only visible text."),
         pdf_timeout:t("Hết thời gian đọc. Thử lại.","Reading timed out. Retry."),
         pdf_text_limit:t("Quá nhiều chữ hoặc cụm chữ.","Too much text or too many fragments."),
       };
@@ -77,6 +80,7 @@ export function PdfPicker({file,change,approve}:Props) {
 
   const dirty=Object.keys(choices).length>0;
   if(review) return <PdfReview approve={approve} encodingChanged={dirty} pages={pages} title={t("Phim chưa đặt tên","Untitled film")} back={()=>analyze(false)}/>;
+  const imagePages=file.pages.filter(p=>p.hasImage).map(p=>p.number).join(", ");
   const candidates=regions.filter(r=>r.page===page && (r.review || r.raw!==r.candidate || r.choice));
   function apply(id:string,value:"unicode"|"vni"){
     remember([...history.slice(-19),choices]);
@@ -90,7 +94,7 @@ export function PdfPicker({file,change,approve}:Props) {
     <div className="import-fields">
       <label>{t("Đối chiếu trang","Compare page")}
         <select value={page} onChange={e=>go(Number(e.target.value))}>
-          {pages.map(p=><option key={p.number} value={p.number}>{p.number}{p.needsInspection?" ⚠":""}</option>)}
+          {file.pages.map(p=><option key={p.number} value={p.number}>{p.number}{p.needsInspection || p.hasImage?" ⚠":""}</option>)}
         </select>
       </label>
       {!!issues.length && <button type="button" className="secondary" onClick={()=>go(issues[0].page)}>
@@ -111,7 +115,9 @@ export function PdfPicker({file,change,approve}:Props) {
       choose(history[history.length-1]);remember(history.slice(0,-1));agree(false);
     }}>{t("Hoàn tác","Undo")}</button>}
     <p><label><input type="checkbox" checked={consent} onChange={e=>agree(e.target.checked)}/>
-      {t("Tôi đã đối chiếu chữ và hiểu dữ liệu sẽ lưu.","I checked the text and understand what will be saved.")}</label></p>
+      {imagePages ? t(`FirstFrame bỏ qua chữ trong ảnh. Tôi đã kiểm tra đủ chữ ở trang ${imagePages} và hiểu dữ liệu sẽ lưu.`,
+        `FirstFrame skips text in images. I checked that no text is missing (pages ${imagePages}) and understand what will be saved.`) :
+        t("Tôi đã đối chiếu chữ và hiểu dữ liệu sẽ lưu.","I checked the text and understand what will be saved.")}</label></p>
     <button type="button" className="secondary" onClick={()=>{
       if(!dirty || window.confirm(t("Bỏ các lựa chọn bảng mã?","Discard encoding choices?"))) change(null);
     }}>{t("Quay lại chọn tệp","Back to files")}</button>

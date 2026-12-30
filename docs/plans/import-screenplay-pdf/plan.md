@@ -247,3 +247,7 @@ Ghi nhận kiểm thử cấu hình local. 119 ca đạt, 1 bỏ qua. Chrome tr�
 ### P25 · Chỉ dẫn và thứ tự đọc
 
 `fix/pdf-special-directions` → dev tại `45c5ccb756657ace9fed3e5dc7e6225799705bfa`, Refs #894. Sau P26, trước P27. Dự toán 130–240 dòng. [Tiêu chí](p19-p28.md) · [Cách kiểm](pr-25-body.md). Dùng lại vai hành động và màn duyệt dòng. Kiểm MIX-2, nhãn nằm ở cột tên và câu thoại có từ trùng nhãn. Với hai cột, đọc bản tạm, đối chiếu thứ tự từng dòng với trang gốc rồi mới cho lưu. Nếu không giữ được thứ tự, dùng bản một cột. Dừng và hoàn tác PR nếu tạo thoại giả, đổi thứ tự hoặc gửi khi chưa xác nhận. Kiểm lại nguồn, bản lưu đầu tiên và dự án đang viết.
+
+### P27 · Nghiệm thu PDF đầu cuối
+
+`fix/pdf-import-acceptance` → dev tại `0029bc3e532f3104497fc58daa9cb39666d2f747`, Refs #894. Sau [P25](https://github.com/thomasMinh1995/firstframe-ai/pull/921), trước quyết định G1. Dự toán 320–475 dòng. [Tiêu chí PDF1–PDF6](p19-p28.md) · [Cách kiểm](pr-27-body.md). Chốt nhãn mẫu trước khi chạy. Kiểm trang ảnh, chữ ẩn, xoay, hạn mức và đường lưu, sửa, mở lại, xuất từng phiên bản với mẫu VI, EN và trộn. Dùng bộ đọc, bộ đo và giao diện sẵn có. Chỉ sửa lỗi tái hiện được. Không thêm OCR, AI hoặc hợp đồng mới. Tách hồi quy A–E khỏi phim độc lập. Dừng nếu thiếu chữ, sai người không báo, gửi sớm, ghi trùng hoặc mất phiên bản. Giữ nguồn và v1, kiểm tra yêu cầu đang chờ, thử phục hồi trên bản sao rồi kiểm TXT/Fountain. Không thay đổi cờ dùng chung trong lượt đo.
