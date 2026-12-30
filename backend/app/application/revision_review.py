@@ -402,6 +402,69 @@ def _extends_final_cut(review: CardReview, context: dict) -> bool:
 _INTERNAL_ID = re.compile(r"\b(?:section-\d+(?:-part-\d+)?|(?:constraint|answer|card)-\d+|draft-(?:logline|title))\b", re.I)
 
 
+# Match whole location references, never a prefix of a longer identifier.
+_CARD_LOCATION = re.compile(r"\b(?:ở|tại|trong|in|at|from)\s+(?P<card>section-[\w-]+)", re.I)
+
+
+def _quotes_id(text: str) -> bool:
+    return any(_INTERNAL_ID.search(q[0]) for q in INLINE_QUOTE.finditer(text))
+
+
+def _corroborated_pair(review: CardReview, check: GroundedDecisionCheck) -> bool:
+    """An omitted link needs independent agreement on exactly the same two sources."""
+    ids = check.card_ids
+    if (review.comparison != "mismatch" or check.draft_comparison != "mismatch"
+            or len(ids) != 2 or ids[0] != review.card_id or ids[0] == ids[1]
+            or _quotes_id(review.observation) or _quotes_id(check.draft_reason)):
+        return False
+    mentions = _CARD_LOCATION.findall(review.observation)
+    # A quoted line or a partial ID in the rationale cannot establish a second source.
+    reason = re.findall(r"(?<![\w-])section-[\w-]+", check.draft_reason, re.I)
+    return sorted(mentions) == sorted(ids) == sorted(reason)
+
+
+def render_gemini_references(output, context: dict, *, english: bool):
+    """Render only grounded locations in a copy. The provider receipt stays unchanged."""
+    if len(output.reviews) != 1:
+        return output
+    review = output.reviews[0]
+    if not any(_CARD_LOCATION.search(text) for text in (review.observation, review.suggestion)):
+        return output
+    selected = [row for row in output.decision_checks if row.decision_id == review.decision_id]
+    main, other = review.card_id, review.related_card_id
+    if len(selected) != 1 or getattr(selected[0].draft_quote, "card_id", None) != main:
+        return output
+    check = selected[0]
+    order = [key for passage in context.get("passages", []) for key in passage["card_ids"]]
+    if main not in order or main not in check.card_ids:
+        return output
+    if other is None and _corroborated_pair(review, check):
+        other = check.card_ids[1]
+
+    names = {main: "this passage" if english else "đoạn này"}
+    if other is not None:
+        if other == main or other not in order or other not in check.card_ids:
+            return output
+        earlier = order.index(other) < order.index(main)
+        if english:
+            names[other] = "the earlier passage" if earlier else "the later passage"
+        else:
+            names[other] = "đoạn trước đó" if earlier else "đoạn sau đó"
+
+    def render(text: str) -> str:
+        # Leave quoted author text and unresolved IDs to the existing publication guard.
+        if _quotes_id(text):
+            return text
+        return _CARD_LOCATION.sub(lambda m: m[0].removesuffix(m["card"]) + names.get(m["card"], m["card"]), text)
+
+    note = review.model_copy(update={
+        "related_card_id": other,
+        "observation": render(review.observation),
+        "suggestion": render(review.suggestion),
+    })
+    return output.model_copy(update={"reviews": [note]})
+
+
 def _unsupported_cut_claim(review, check, context):
     # Compare only with the actual final passage. An edited excerpt may omit the ending.
     passages = context.get("passages")

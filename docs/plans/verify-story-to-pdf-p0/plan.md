@@ -45,3 +45,11 @@ Refs #356 và #353. Nhánh `fix/critic-related-source`, đích dev, nền `45c5c
 - Phát lại ca 02 của af167c68 với phản hồi lưu riêng. Giữ nguyên quyết định, thẻ chính và trích dẫn. Cho Gemini chỉ rõ khi nào cần dẫn thẻ bổ sung đầu tiên của cùng quyết định. Chặn nguồn trùng, sai phạm vi, thiếu, nhầm hàng và mã nội bộ. Không đoán thẻ thay cho tác giả hay sửa phản hồi đã lưu.
 - Kiểm đỏ rồi xanh bằng `python -m pytest -q tests/test_gemini_related_source.py tests/test_gemini_decision_sources.py tests/test_critic_source_cards.py tests/test_critic_card_alignment.py tests/test_critic_final_cut.py tests/test_plan_review_constraints.py tests/test_recover_plan_review.py` trên SQLite tạm, chặn mạng. Kiểm thêm bộ backend, frontend và mobile. Giữ kiểm thẻ lân cận, tương thích hồ sơ cũ và mã khóa cấu hình. Không tăng số lần gọi.
 - Nếu lộ ID, đổi nguồn, cho qua lời góp ý sai hoặc nối cấu hình cũ thì dừng. Giữ bản hiện hành, hoàn tác bằng PR riêng nếu đã phát hành. Kiểm dịch vụ độc lập với tối đa ba mẫu hư cấu, cách nhau ít nhất 60 giây, billing tắt. Dừng khi lặp 503, gặp 429 hoặc không rõ trạng thái. Không chạy lại nghiệm thu.
+
+## 09 · Hai nguồn trong lời nhận xét của Gemini
+
+Refs #356 và #353. [PR 8](pr-8-body.md) từ `fix/critic-feedback-references` vào dev, nền `0029bc3e532f3104497fc58daa9cb39666d2f747`. Dự kiến 200–340 dòng.
+
+- Phát lại riêng ca 02, so khớp khóa yêu cầu và phản hồi đã lưu. Xác nhận lỗi trước sửa rồi đòi hỏi cùng phản hồi tạo được góp ý với hai trích dẫn chính xác. Không đổi brief, nguồn, câu trích, điểm chấm hoặc bản ghi của provider.
+- Chỉ diễn đạt lại vị trí có căn cứ trong bản hiển thị của Gemini. Nếu thiếu liên kết thứ hai, yêu cầu nhận xét và lý do của cùng quyết định cùng chỉ ra đúng hai nguồn có cấu trúc. Giữ bộ kiểm mã nội bộ, nguồn đang hiển thị, điểm cắt và đề xuất an toàn. Dừng nếu lộ mã, đoán thẻ hoặc đổi ý tác giả.
+- Chạy `python -m pytest -q tests/test_gemini_feedback_references.py` trước và sau sửa, bộ liên quan, toàn backend, frontend và mobile. SQLite tạm, tắt mạng khi phát lại, không gọi model. Nếu hồi quy, giữ bản đang phục vụ và hoàn tác bằng PR riêng sau khi được phép. Không chạy lại staging.
