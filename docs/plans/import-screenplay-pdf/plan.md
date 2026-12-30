@@ -1,6 +1,6 @@
 # Nhập trực tiếp kịch bản phim điện ảnh từ PDF
 
-**Trạng thái** · Đề xuất kỹ thuật và nghiệm thu tại checkout `9eaeb0b72f8e009b3056bd621e5cae3f83701349`. Chưa triển khai, chưa đo chất lượng trên tập chuẩn. Kế thừa [luồng nhập hiện có](../import-screenplay/plan.md) và [nghiệm thu A1–A9](../import-screenplay/acceptance.md). Các hạn mức, lịch, cờ mới và ngưỡng bên dưới là đề xuất cần chốt trước khi chạy thử. [Checklist và phiếu đo](checklist.md).
+**Trạng thái** · Đề xuất kỹ thuật và nghiệm thu tại checkout `9eaeb0b72f8e009b3056bd621e5cae3f83701349`. Đã nối toàn luồng đến P16 trên dev. Xem [kết quả kỹ thuật](acceptance.md). Chưa đủ đánh giá độc lập để phát hành. Kế thừa [luồng nhập hiện có](../import-screenplay/plan.md) và [nghiệm thu A1–A9](../import-screenplay/acceptance.md). Các hạn mức, lịch, cờ mới và ngưỡng bên dưới là đề xuất cần chốt trước khi chạy thử. [Checklist và phiếu đo](checklist.md).
 
 ## 1. Kết quả tác giả cần
 
@@ -8,7 +8,7 @@ Từ **Đổi hoặc tạo dự án → Nhập kịch bản**, chọn một PDF 
 
 **Ca quyết định** · Tệp 115 trang đã thử tại máy. Đối chiếu cả trang bìa và trang cuối. Đếm cảnh, lượt thoại và người nói bằng bản đánh dấu độc lập trước khi đánh giá. Không lấy số cảnh từ bộ phân tích làm đáp án.
 
-| Quan sát local trên bản hiện tại | Hệ quả cho thiết kế |
+| Quan sát local trước P01 | Hệ quả cho thiết kế |
 |---|---|
 | Hộp chọn chỉ nhận TXT và Fountain. PDF hiển thị đúng nhưng trích chữ bị sai dấu, có VNI-Couri và CourierFinalDraft. | Đọc theo từng vùng chữ và so với trang hiển thị. |
 | Bỏ bìa để chẩn đoán, văn bản thô cho 93 cảnh và 1.745 khối. Sau chuyển mã thử, giao diện báo 94 cảnh, 10 lượt thoại, 1.279 mục cần xem. | Đây là hai đầu vào khác nhau. Chưa biết số đúng. Phải đo riêng mất chữ, lỗi bố cục và lỗi gán vai. |
@@ -207,3 +207,9 @@ Chrome 320/390/1440 px bàn phím và chuột, tạo v1 từ tệp VNI và phim 
 
 - Nhấn đúp chỉ gửi một lần. Khi chưa ghi, tra cứu trả 404 mới cho gửi lại đúng mã và nội dung đã duyệt. Nếu đã ghi nhưng mất phản hồi, tải lại và tra cứu mở đúng v1 mà không POST lần nữa. Cả hai ca chỉ tạo một dự án và giữ nguyên dự án trước.
 - Tên tệp không được dùng làm tên mặc định. Mã tra cứu trong phiên không chứa kịch bản. Nguồn vẫn là chữ trước sửa. Khi bản duyệt lệch với dữ liệu nguồn và phép sửa, API trả 409, không ghi và tác giả vẫn sửa tiếp được.
+
+### P17 · Nghiệm thu kỹ thuật PDF local
+
+`feat/pdf-import-acceptance` → dev tại `a9429c9338c806f1583385b74866c6cfa09a44ee`, Refs #894. Dự toán 180–350 dòng. [Kiểm P17](pr-17-body.md). Đối chiếu mẫu cố định, khôi phục khi tắt cờ, backup và ghi giới hạn trước khi cân nhắc mở thử. Không phê duyệt phát hành.
+
+Xem [nghiệm thu A1–A9 và phần chưa đạt](acceptance.md). Kiểm lại Chrome 320/390/1440, bàn phím, nhập 24 tài liệu tổng hợp đến v1, ngắt phản hồi và 62/62 ca mobile. Không thay giao diện màu. Bổ sung sửa lỗi mất liên kết người nói giữa một lượt và yêu cầu duyệt từng dòng trắng sau khi đo R1.

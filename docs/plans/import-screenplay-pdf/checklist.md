@@ -1,11 +1,11 @@
 # Checklist nghiệm thu nhập PDF phim điện ảnh
 
-Theo [kế hoạch triển khai](plan.md). Tất cả ô dưới đây đang chờ thực hiện. Ghi SHA, cấu hình, phiên bản bộ đọc, bảng mã, trình duyệt, máy, hạn mức và mã ca ẩn danh trước mỗi lần đo. Các ngưỡng là đề xuất cần chốt trước khi mở tập đánh giá.
+Theo [kế hoạch triển khai](plan.md). Đối chiếu [bằng chứng local](acceptance.md). Ô còn trống có thể đã kiểm một phần. Ghi SHA, cấu hình, phiên bản bộ đọc, bảng mã, trình duyệt, máy, hạn mức và mã ca ẩn danh trước mỗi lần đo. Các ngưỡng là đề xuất cần chốt trước khi mở tập đánh giá.
 
 ## A. Chuẩn bị và đo độc lập
 
 - [ ] QA dùng PDF tổng hợp tự tạo, có dữ liệu chuẩn theo trang, vùng, văn bản, cảnh, vai, người nói, thứ tự và liên kết qua trang. Không dùng đoạn phim thật làm fixture repo.
-- [ ] Tạo tối thiểu 24 ca nhỏ, chia đều Unicode, VNI và hỗn hợp. Có cặp cùng nội dung khác font và cặp có/không dòng trắng. Thêm phim dài tổng hợp và tệp 115 trang chỉ ở máy.
+- [x] Tạo tối thiểu 24 ca nhỏ, chia đều Unicode, VNI và hỗn hợp. Có cặp cùng nội dung khác font và cặp có/không dòng trắng. Thêm phim dài tổng hợp và tệp 115 trang chỉ ở máy.
 - [ ] Hai người được phép đọc đánh dấu độc lập tệp tham chiếu theo trang hiển thị, phân xử bất đồng trước khi so kết quả. Nếu chưa đủ quyền hoặc nhân lực, báo phần chưa kiểm. Tách tài liệu dùng tinh chỉnh và tài liệu giữ riêng theo phim, không chia các trang cùng phim sang hai tập.
 - [ ] Đo ba lần trên cùng nguồn gồm văn bản phẳng, giải mã có giữ bố cục và kết quả sau tác giả duyệt. Tách chỉ số tự động khỏi số sau sửa. Không dùng bản TXT đã chèn dòng làm đầu vào chính.
 - [ ] Đối chiếu bộ đo bằng lỗi chủ động mất trang cuối, nhân đôi câu, đổi người nói, ghép hai lượt, tách một lượt, lệch dấu và sai thứ tự.

@@ -70,7 +70,7 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
       <label>{t("Sửa dòng","Edit line")}<input value={row.text} onChange={e=>patch({text:e.target.value,review:true})}/></label>
       <div className="import-fields">
         <label>{t("Vai trò","Role")}<select value={row.role} onChange={e=>patch({
-          role:e.target.value as Row["role"],review:true,join:false,speaker:undefined,
+          role:e.target.value as Row["role"],review:true,join:false,speaker:undefined,aside:false,
         })}>{Object.entries(labels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
         {row.role==="dialogue" && <label>{t("Người nói","Speaker")}<input value={row.speaker??block?.speaker??""}
           onChange={e=>patch({speaker:e.target.value,review:true})}/></label>}
