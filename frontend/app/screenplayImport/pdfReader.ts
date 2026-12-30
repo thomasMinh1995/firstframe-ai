@@ -57,7 +57,10 @@ export async function readPdf(file: File, signal: AbortSignal,
         const {mode,fill,stroke}=state;
         // Tr 0 fills, 1 strokes, 2 does both and 3 paints nothing.
         const visible=(fill && (mode===0 || mode===2)) || (stroke && (mode===1 || mode===2));
-        if(!visible) throw new PdfReadError("pdf_hidden",page);
+        if(!visible){
+          // Ignore numeric spacing adjustments and whitespace, as in the text stream.
+          for(const glyph of args[0]) if(glyph.unicode?.trim()) throw new PdfReadError("pdf_hidden",page);
+        }
       }
     }
     if(hasText && !sawText) throw new PdfReadError("pdf_layers",page);

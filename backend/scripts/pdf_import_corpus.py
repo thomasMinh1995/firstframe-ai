@@ -203,6 +203,7 @@ def _layers(directory):
             canvas.setFillAlpha(0)
             text = canvas.beginText(70, 740)
             text.setTextRenderMode(3)
+            text.textLine("   ")  # Invisible spacing adds no text to the script.
             text.setTextRenderMode(1)  # Only the stroke paints these letters.
             text.textLine("A boat leaves.")
             canvas.drawText(text)
