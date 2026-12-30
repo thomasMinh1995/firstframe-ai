@@ -164,3 +164,7 @@ P07 tái hiện lỗi nền riêng khi dùng dòng toàn chữ a trong mẫu v1.
 `feat/screenplay-long-edit` → dev tại `b07ef7905efa987cd8899b764fc2da8008c9e86a`, Refs #894. Dự toán 210–380 dòng. [Kiểm P09](pr-9-body.md). Chỉ chấp nhận dữ liệu dài nếu bản đang lưu có nguồn v2. Kiểm thời điểm chuyển sang phiên bản khác và từ chối gửi dữ liệu dài đến AI.
 
 SQLite local, mẫu 101 cảnh sau 20 lần tự lưu vẫn giữ v1. Tệp DB tăng từ 770048 lên 1523712 byte, phản hồi 763754 byte. Cần đo thêm với kịch bản cực đại qua proxy ở P17.
+
+### P10 · Hợp đồng PDF v2
+
+`feat/pdf-import-contract` → dev tại `0c5b6a1f7e38cbf844a93a7a38306facf0c5af71`, Refs #894. Dự toán 260–420 dòng. [Kiểm P10](pr-10-body.md). Giữ v1 riêng, chỉ nhận chữ, chỉ mục trang, sửa dòng đã duyệt và bản xem trước. Chưa mở tuyến ghi.
