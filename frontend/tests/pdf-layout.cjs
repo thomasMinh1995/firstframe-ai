@@ -61,3 +61,63 @@ assert.deepEqual(rail[6].issues,["margin"]);
 assert.equal(rail[6].hint,"sceneCode");
 assert.equal(rail[7].hint,"body");
 assert.equal(rail[8].hint,"body");
+
+for(const prefix of ["INT.","EXT.","INT/EXT.","INT. / EXT.","EXT./INT.","I/E.",
+  "NỘI.","NGOẠI.","NỘI/NGOẠI.","NGOẠI. / NỘI."]){
+  const text=prefix+"SÂN GA / PLATFORM 7";
+  assert.equal(layout(run(text,100,120))[0].heading,true,text);
+}
+for(const code of ["12","12A","96B.","105","A12B"]){
+  const title="INT./EXT.BUS - DAY";
+  for(const side of ["left","right","both"]){
+    const runs=[run(title,100,150)];
+    if(side!=="right") runs.push(run(code,40,150));
+    if(side!=="left") runs.push(run(code,540,150));
+    const items=layout(...runs);
+    assert.deepEqual(items.filter(l=>l.heading).map(l=>l.text),[title]);
+    assert.deepEqual(items.filter(l=>l.hint==="sceneCode").map(l=>l.text),runs.slice(1).map(r=>r.text));
+  }
+  const [glued]=layout(run(code+title,95,150));
+  assert.equal(glued.text,code+title);
+  assert.equal(glued.headingText,title);
+  assert.ok(glued.issues.includes("margin"));
+}
+const split=page(1,...[run("105",40,100),run(" ",58,100,42),run("NGO",100,100),
+  {...run("ẠI.NHÀ",118,100),font:"B"},run(" ",154,100,366),run("105",520,100)]
+  .map(r=>({...r,endOfLine:false})));
+const decoded=readRegions([split]);
+const cells=layoutPdf([split],decoded)[0].lines;
+assert.deepEqual(cells.flatMap(l=>l.ids).sort(),decoded.map(r=>r.id).sort());
+assert.deepEqual(cells.filter(l=>l.text).map(l=>[l.hint,l.text]),
+  [["sceneCode","105"],["body","NGOẠI.NHÀ"],["sceneCode","105"]]);
+assert.ok(cells.find(l=>l.heading));
+for(const value of ["1999 INT. HOTEL","12 High Street","GUARD #1","Wait 12.","INT. ROOM 12","JOSÉ","Chờ 12 phút."]){
+  const [line]=layout(run(value,100,150));
+  assert.equal(line.headingText??line.text,value);
+  assert.equal(line.hint,"body");
+}
+const room=layout(run("INT. ROOM",445,150),run("12",505,150));
+assert.equal(room[0].text,"INT. ROOM 12");
+assert.ok(room[0].issues.includes("margin"));
+const mixedPage=layout(run("Revision 1",260,30),run("12INT. ROOM 12",100,100),run("12",540,100));
+assert.equal(mixedPage[0].hint,"cover");
+assert.equal(mixedPage[1].headingText,"INT. ROOM 12");
+assert.equal(mixedPage[2].hint,"sceneCode");
+const repeatedRight=layout(...[1,2,3].flatMap(n=>[
+  run("NỘI. SẢNH",100,100*n),run(String(n),475,100*n),
+]));
+assert.equal(repeatedRight.filter(l=>l.hint==="sceneCode").length,3);
+const single=layout(run("12A INT. ROOM 12    12A",40,200));
+assert.equal(single[0].headingText,"INT. ROOM 12");
+assert.deepEqual(single[0].ids,["1:0"]);
+assert.equal(layout(run("INT. ROOM 12",40,200))[0].heading,true);
+assert.equal(layout(run("Kịch bản",70,30))[0].hint,"body");
+// The room number coincides with the left scene code, but is not in a gutter.
+const same=layout(run("12",40,150),run("INT. ROOM",100,150),run("12",160,150));
+assert.equal(same.find(l=>l.heading).text,"INT. ROOM 12");
+assert.equal(same.filter(l=>l.hint==="sceneCode").length,1);
+// A long heading can run up against a known right-hand column.
+const long=layout(...[1,2,3].flatMap(n=>[
+  run(String(n),40,n*100),run("INT. HALL",100,n*100,n===3?434:70),run(String(n),540,n*100),
+]));
+assert.equal(long.filter(l=>l.hint==="sceneCode").length,6);

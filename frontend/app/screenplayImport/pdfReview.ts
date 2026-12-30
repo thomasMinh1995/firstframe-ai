@@ -19,7 +19,7 @@ export function pdfRows(pages:LayoutPage[]):Row[] {
       const role=line.role==="aside" || line.role==="transition"?"action":
         line.role==="continuation"?"source":line.role;
       const join=role==="dialogue" && lines[index-1]?.role==="dialogue" && lines[index-1]?.turn===line.turn;
-      rows.push({raw:source.text,text:source.text,page:page.number,role,join,
+      rows.push({raw:source.text,text:source.headingText??source.text,page:page.number,role,join,
         turn:line.turn,aside:line.role==="aside",hint:source.hint,
         review:line.review || page.needsInspection || (role==="source" && source.hint!=="blank") ||
           (role==="speaker" && !!turn?.review) || source.text.includes("\ufffd")});

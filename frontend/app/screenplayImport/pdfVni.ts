@@ -34,8 +34,14 @@ export function decodeVni(raw:string) {
   return raw.replace(encoded, key=>table.get(key)!).normalize("NFC");
 }
 
+// PDF.js can fill a whole gutter with one zero-height space.
+function gutter(run:Run) {
+  return !run.text.trim() && run.width>(run.height || Math.abs(run.transform[3]));
+}
+
 function adjacent(a:Run,b:Run) {
   if (a.font!==b.font || a.endOfLine || !a.text || !b.text) return false;
+  if (gutter(a) || gutter(b)) return false;
   const [sx,sy,,dy,x,y]=a.transform;
   const [bx,by,,bd,u,v]=b.transform;
   if (sx<=0 || bx!==sx || dy!==bd || sy!==0 || by!==0) return false;

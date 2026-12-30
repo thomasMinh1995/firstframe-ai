@@ -52,7 +52,7 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
   return <section data-pdf-review="" data-pdf-dirty={dirty || encodingChanged || undefined}>
     <div className="import-fields">
       <label>{t("Tên phim","Film title")}<input value={title} onChange={e=>{setTitle(e.target.value);show(false);}}/></label>
-      <label>{t("Ngôn ngữ","Language")}<select value={language} onChange={e=>{
+      <label>{t("Ngôn ngữ sáng tác","Writing language")}<select value={language} onChange={e=>{
         setLanguage(e.target.value==="vi"?"vi":"en");show(false);
       }}><option value="vi">{t("Tiếng Việt","Vietnamese")}</option><option value="en">{t("Tiếng Anh","English")}</option></select></label>
     </div>

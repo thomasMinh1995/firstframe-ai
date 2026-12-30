@@ -80,15 +80,16 @@ def examples():
     ]], (Turn((1, 5), (1, 5), "LAN"),))
 
 
-# Only the specific observed P18 errors may remain. A fix can remove an entry.
+# Only the specific observed errors may remain. A fix can remove an entry.
 # Keys are page.cell, counting nonempty cells from left to right on each baseline.
 KNOWN = {
-    "VI-1": "1.1/action 1.2/missing 1.3/missing 1.5/action 1.6/missing 1.7/missing 1.9/action",
+    "VI-1": "1.9/action",
     "VI-2": "1.2/action 1.3/heading 1.4/action 2.1/action 1.3/turn 2.1/turn",
-    "EN-1": "1.2/merged 1.3/missing 1.4/missing 1.5/source 1.6/source 2.1/speaker 2.2/speaker-name",
+    # Page one is no longer a cover. DRIVER still needs review across the revision (P24/P23).
+    "EN-1": "1.6/action 2.1/speaker 2.2/speaker-name",
     "EN-2": "2.4/action 2.5/action 2.5/turn",
     "MIX-1": "",
-    "MIX-2": "1.6/merged 1.7/missing 1.6/unflagged 1.7/unflagged",
+    "MIX-2": "",
 }
 
 
@@ -125,6 +126,9 @@ def score(case, actual):
         if not cell:
             report(ref.at, "missing")
         elif cell.role != ref.role:
+            if case.name == "EN-1" and ref.at == (1, 6):
+                assert any(positions[tuple(at)] == ref.at and flagged
+                           for at, _, _, flagged in actual["lines"]), "Unflagged page-end cue"
             report(ref.at, cell.role)
         elif cell.text != ref.text:
             report(ref.at, "merged")

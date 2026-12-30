@@ -223,3 +223,7 @@ Ghi nhận kiểm thử cấu hình local. 119 ca đạt, 1 bỏ qua. Chrome tr�
 ### P19 · Đo nền VI/EN và kịch bản trộn
 
 `feat/pdf-import-bilingual-cases` → dev tại `9b0d8481658ec5514a9a9b8ecdf43ac6df2e2435`, Refs #894. Dự toán 330–475 dòng. [Thứ tự bảy nhóm và tiêu chí](p19-p28.md) · [Cách kiểm](pr-19-body.md). Đỏ khi chưa có sáu ca, xanh khi đo được vị trí, vai và lượt, phát hiện lỗi chủ động và giữ 24 ca cũ. Chưa sửa hành vi nhập.
+
+### P20 + P21 · Mã lề và tiêu đề VI/EN
+
+`fix/pdf-bilingual-headings` → dev tại `bcf7de1eb495d2588578096933e402ef098122d6`, Refs #894. Dự toán 220–360 dòng. Sau P19, trước P22. [Tiêu chí và số đo](p19-p28.md) · [Cách kiểm](pr-20-body.md). Giữ mã trong nguồn, yêu cầu duyệt khi sửa một cụm dính mã. Nếu mất chữ hoặc đổi cấu trúc theo ngôn ngữ, dừng nghiệm thu và hoàn tác PR, chạy lại các ca tọa độ và bốn tổ hợp. Giữ nguyên dữ liệu đã lưu và cờ hiện hành.
