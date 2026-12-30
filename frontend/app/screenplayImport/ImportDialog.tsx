@@ -1,6 +1,7 @@
 "use client";
 import {useEffect, useRef, useState} from "react";
 import {useUiLanguage} from "../UiLanguage";
+import {PdfPicker,type PdfFile} from "./PdfPicker";
 import {ReviewPanel} from "./ReviewPanel";
 import {decodeFile, fileLimit} from "./text";
 import {startReview, type Review} from "./review";
@@ -12,6 +13,7 @@ export function ImportDialog({onClose,...props}:{onClose:()=>void} & SaveProps) 
   const t=(vi:string,en:string)=>language==="en"?en:vi;
   const dialog=useRef<HTMLDialogElement>(null);
   const read=useRef(0);
+  const [pdf,setPdf]=useState<PdfFile|null>(null);
   const [raw,setRaw]=useState("");
   const [format,setFormat]=useState<Review["format"]>("text");
   const [filename,setFilename]=useState("");
@@ -26,11 +28,11 @@ export function ImportDialog({onClose,...props}:{onClose:()=>void} & SaveProps) 
     return ()=>modal.close();
   },[]);
   useEffect(()=>{
-    if(!raw) return;
+    if(!raw && !pdf) return;
     const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=true;};
     window.addEventListener("beforeunload",warn);
     return ()=>window.removeEventListener("beforeunload",warn);
-  },[raw]);
+  },[raw,pdf]);
   function close(){
     if(save.busy) return;
     if(!save.pending && review?.history.length && !window.confirm(t("Bỏ những chỉnh sửa trong bản nhập?","Discard your import edits?"))) return;
@@ -83,6 +85,10 @@ export function ImportDialog({onClose,...props}:{onClose:()=>void} & SaveProps) 
     </div>
     <div inert={save.busy || !!save.pending} hidden={!!save.pending}>
     {!review ? process.env.NEXT_PUBLIC_SCREENPLAY_IMPORT!=="true"?null:<>
+      {process.env.NEXT_PUBLIC_SCREENPLAY_PDF_IMPORT==="true" && <PdfPicker file={pdf} change={file=>{
+        read.current++;setLoading(false);setPdf(file);
+      }}/>}
+      {!pdf && <>
       <p>{t("Dán kịch bản hoặc chọn tệp. Bạn có thể chỉnh lại cách chia cảnh trước khi tạo dự án mới.",
         "Paste a screenplay or choose a file. Review the scene breaks before creating a new project.")}</p>
       <div className="import-fields">
@@ -109,6 +115,7 @@ export function ImportDialog({onClose,...props}:{onClose:()=>void} & SaveProps) 
       <p className="import-note">{t("Bản xem trước chỉ ở trong thẻ này. FirstFrame chỉ nhận nội dung khi bạn xác nhận. Phân tích không dùng AI.",
         "The preview stays in this tab. FirstFrame only receives the text when you confirm. No AI is used.")}</p>
       <button type="button" disabled={!raw.trim() || loading} onClick={analyze}>{t("Phân tích cấu trúc","Analyze structure")}</button>
+      </>}
     </> : <ReviewPanel state={review} update={setReview} back={()=>{
       if(!review.history.length || window.confirm(t("Phân tích lại sẽ bỏ các chỉnh sửa cấu trúc. Tiếp tục?",
         "Reanalyzing discards structural edits. Continue?"))) setReview(null);

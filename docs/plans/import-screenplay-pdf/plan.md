@@ -176,3 +176,9 @@ SQLite local, mẫu 101 cảnh sau 20 lần tự lưu vẫn giữ v1. Tệp DB t
 ### P12 · Ghi PDF sau xác nhận
 
 `feat/pdf-import-commit` → dev tại `2c95e954553734653ce37b5a96bbf2b7274c653f`, Refs #894. Dự toán 300–460 dòng. [Kiểm P12](pr-12-body.md). Hai cờ độc lập, dữ liệu trang và sửa tay lưu trong cùng giao dịch với v1, kiểm đọc khi tắt cờ và cách ly tài khoản.
+
+### P13 · Chọn và đối chiếu PDF
+
+`feat/pdf-import-picker` → dev tại `e74adba6a85a2e657cd487d298d598255113167e`, Refs #894. Dự toán 280–440 dòng. [Kiểm P13](pr-13-body.md). Dùng hộp Nhập kịch bản và màu hiện có, chọn PDF riêng để giữ nguyên nội dung đã dán. Dùng dữ liệu kiểm thử P01 và dự án mẫu onboarding. Hủy, thử lại, so sánh VNI trước khi duyệt.
+
+Chrome 320/390/1440 px. PDF lỗi rồi chọn lại VNI, đối chiếu và hoàn tác, không tràn ngang hoặc POST. Bàn phím Enter, Tab, Escape và trả focus về nút mở đạt. Màu dùng lại từ globals.css, chữ/panel 15,08, trắng/accent 9,84 và focus/panel 6,47.
