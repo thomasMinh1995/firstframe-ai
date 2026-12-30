@@ -36,6 +36,7 @@ const issues = {
   revision_undo: ["Cảnh hoặc nguồn đã sửa sau khi nhận; không ghi đè để hoàn tác.", "The scene or source changed. Undo would overwrite your edits."],
   scene_source_required: ["Chọn nguồn story plan trước khi nhận gợi ý cảnh.", "Choose a source story plan before requesting scenes."],
   scene_list_not_empty: ["Chỉ gợi ý danh sách ban đầu khi dàn cảnh chưa có cảnh.", "An initial list is only available for an empty outline."],
+  feature_ai_unavailable: ["AI chưa hỗ trợ cảnh nhập từ PDF.", "AI is unavailable for scenes imported from PDF."],
   scene_limit: ["Dàn cảnh đã có tối đa 60 cảnh.", "The outline already has 60 scenes."],
   scene_missing: ["Không tìm thấy cảnh đích trong bản nguồn.", "The scene is missing from the source version."],
   scene_pending: ["Đang có yêu cầu chưa rõ kết quả; mở lại đề xuất, không tự chạy thêm.", "A request is still pending. Check the saved proposals before requesting another."],

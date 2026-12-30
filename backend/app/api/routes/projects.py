@@ -26,7 +26,7 @@ from app.api.schemas.projects import (
     PlanGeneration,
     ProjectResponse,
     ProjectSummary,
-    ProjectUpdate,
+    ProjectUpdate, FeatureOutlineEdit, FeatureScreenplayEdit,
     RevisionRequest,
     StoryDraft,
     ScreenplayVersion,
@@ -391,10 +391,30 @@ def _screenplay_text(scenes):
     return [(s.heading, [(b.speaker, b.text) for b in s.blocks if b.speaker or b.text]) for s in scenes]
 
 
+def require_scene_ai(project: ProjectResponse):
+    outline = project.scene_outline
+    script = project.screenplay
+    if ((outline and outline.source.import_schema_version == 2)
+            or (script and script.source_outline.source.import_schema_version == 2)):
+        raise CodedError(422, "feature_ai_unavailable", "AI chưa hỗ trợ cảnh nhập từ PDF.")
+
+
+def _check_edit_limits(project: ProjectResponse, request: ProjectUpdate):
+    # The union first tries the original DTO. Only a stored v2 source can authorize
+    # its larger fallback. Check before any checkpoint, preview or provider call.
+    if isinstance(request.scene_outline, FeatureOutlineEdit):
+        if not project.scene_outline or project.scene_outline.source.import_schema_version != 2:
+            raise HTTPException(422, "Dàn cảnh vượt giới hạn của dự án.")
+    if isinstance(request.screenplay, FeatureScreenplayEdit):
+        if not project.screenplay or project.screenplay.source_outline.source.import_schema_version != 2:
+            raise HTTPException(422, "Kịch bản vượt giới hạn của dự án.")
+
+
 @router.put("/{project_id}", response_model=ProjectResponse)
 def update_project(project_id: str, request: ProjectUpdate):
     with project_errors():
         project = load_project(project_id)
+        _check_edit_limits(project, request)
         fingerprint = sha256(json.dumps(request.model_dump(exclude={"revision"}, exclude_unset=True),
             sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         if request.save_id and request.save_id == project.last_save_id:
@@ -714,6 +734,7 @@ def _prepare_suggestions(project_id, request, call=None):
     with project_errors():
         with progress_step("scene_source"):
             project = load_project(project_id)
+            require_scene_ai(project)
             pool_name = "staging_proposals" if request.mode == "staging" else "scene_proposals"
             pool = getattr(project, pool_name)
             existing = next((p for p in [*project.scene_proposals, *project.staging_proposals] if p.id == request.request_id), None)

@@ -158,3 +158,9 @@ P07 tái hiện lỗi nền riêng khi dùng dòng toàn chữ a trong mẫu v1.
 ### P08 · Workspace đọc phim dài
 
 `feat/screenplay-long-client` → dev tại `810c485589e834b2208282cc54dc2ec97f012c84`, Refs #894. Dự toán 160–310 dòng. [Kiểm P08](pr-8-body.md). Xác thực marker và tham chiếu nguồn ở từng bản, kiểm giới hạn editor và giữ công cụ AI trong phạm vi cũ.
+
+### P09 · Sửa và xuất phim dài
+
+`feat/screenplay-long-edit` → dev tại `b07ef7905efa987cd8899b764fc2da8008c9e86a`, Refs #894. Dự toán 210–380 dòng. [Kiểm P09](pr-9-body.md). Chỉ chấp nhận dữ liệu dài nếu bản đang lưu có nguồn v2. Kiểm thời điểm chuyển sang phiên bản khác và từ chối gửi dữ liệu dài đến AI.
+
+SQLite local, mẫu 101 cảnh sau 20 lần tự lưu vẫn giữ v1. Tệp DB tăng từ 770048 lên 1523712 byte, phản hồi 763754 byte. Cần đo thêm với kịch bản cực đại qua proxy ở P17.

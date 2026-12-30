@@ -62,6 +62,7 @@ def create_sketch(project_id: str, request: SketchRequest):
 def _prepare_sketch(project_id, request, call=None):
     with projects.project_errors():
         project = projects.load_project(project_id)
+        projects.require_scene_ai(project)
         existing = next((s for s in project.scene_sketches if s.id == request.request_id), None)
         if existing:
             if (existing.scene_id, existing.instructions) != (request.scene_id, request.instructions):
@@ -217,6 +218,7 @@ async def stream_screenplay_sketch(project_id: str, request: SketchRequest, http
 def _prepare_screenplay_sketch(project_id, request, call=None):
     with projects.project_errors():
         project = projects.load_project(project_id)
+        projects.require_scene_ai(project)
         existing = next((s for s in project.screenplay_sketches if s.id == request.request_id), None)
         if existing:
             saved_request = (existing.source.target_scene_id, existing.source.source_revision, existing.instructions)
