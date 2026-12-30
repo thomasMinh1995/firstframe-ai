@@ -71,3 +71,22 @@ const fixed=flagged.map((r,i)=>({...r,role:i===3?"heading":r.role,review:false})
 const repaired=preview(fixed).request;
 assert.deepEqual(repaired.reviewed.scenes.map(s=>s.heading),["INT. GATE","SÂN GA","INT. GATE"]);
 assert.deepEqual(repaired.raw_text.split("\n"),points.map(([text])=>text));
+
+// A revision must never become the speaker of a reply carried over to the next page.
+const spreads=[
+  [["Revision Blue 1",270,24],["INT. BUS - DAY",100,110],["The bus stops.",100,138],
+    ["DRIVER",250,746],["1 of 2",34,780]],
+  [["Revision Blue 2",270,24],["Last stop.",155,100],["DRIVER",250,746],["Last stop.",155,762],["2 of 2",34,780]],
+].map((items,i)=>({number:i+1,width:600,height:800,runs:items.map(([text,x,y])=>({
+  text,font:"A",transform:[12,0,0,-12,x,y],width:text.length*6,height:12,endOfLine:true,
+}))}));
+const across=pdfRows(layoutPdf(spreads,readRegions(spreads)));
+assert.deepEqual(across.map(r=>r.role),["source","heading","action","speaker","source",
+  "source","dialogue","speaker","dialogue","source"]);
+assert.ok(across.filter(r=>r.role==="source").every(r=>r.review));
+assert.equal(preview(across).request,null);
+const confirmed=preview(across.map(r=>({...r,review:false}))).request;
+assert.deepEqual(confirmed.page_ends,[5,10]);
+assert.deepEqual(confirmed.raw_text.split("\n"),spreads.flatMap(p=>p.runs.map(r=>r.text)));
+const reply={kind:"dialogue",speaker:"DRIVER",text:"Last stop."};
+assert.deepEqual(confirmed.reviewed.scenes[0].blocks.slice(1),[reply,reply]);

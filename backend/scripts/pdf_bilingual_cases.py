@@ -83,10 +83,9 @@ def examples():
 # Only the specific observed errors may remain. A fix can remove an entry.
 # Keys are page.cell, counting nonempty cells from left to right on each baseline.
 KNOWN = {
-    "VI-1": "1.9/action",
+    "VI-1": "",
     "VI-2": "1.4/action 2.1/action 2.1/turn",
-    # Page one is no longer a cover. DRIVER still needs review across the revision (P24/P23).
-    "EN-1": "1.6/action 2.1/speaker 2.2/speaker-name",
+    "EN-1": "",
     "EN-2": "2.4/action 2.5/action 2.5/turn",
     "MIX-1": "",
     "MIX-2": "",
@@ -126,9 +125,6 @@ def score(case, actual):
         if not cell:
             report(ref.at, "missing")
         elif cell.role != ref.role:
-            if case.name == "EN-1" and ref.at == (1, 6):
-                assert any(positions[tuple(at)] == ref.at and flagged
-                           for at, _, _, flagged in actual["lines"]), "Unflagged page-end cue"
             report(ref.at, cell.role)
         elif cell.text != ref.text:
             report(ref.at, "merged")
@@ -140,11 +136,9 @@ def score(case, actual):
     assert [t.start for t in turns] == sorted({t.start for t in turns}), case.name
     expected = {(t.start, t.end, t.speaker) for t in gold.turns}
     detected = {(t.start, t.end, t.speaker) for t in turns}
-    detected_spans = {(t.start, t.end) for t in turns}
-    for start, end, _ in expected - detected:
-        report(start, "speaker-name" if (start, end) in detected_spans else "turn")
-    for start, end, speaker in detected - expected:
-        assert (case.name, start, end, speaker) == ("EN-1", (2, 2), (2, 2), "Revision Blue 2")
+    assert detected <= expected, (case.name, detected - expected)
+    for start, _, _ in expected - detected:
+        report(start, "turn")
     print(case.name, "scene_f1", metrics["scene_f1"], "turn_f1", metrics["turn_f1"],
           "speaker_accuracy", metrics["speaker_accuracy"], "check", sorted(failures), flush=True)
     return failures
