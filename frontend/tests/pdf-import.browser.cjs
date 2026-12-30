@@ -1,6 +1,55 @@
 const {chromium}=require("playwright");
 const assert=require("node:assert/strict");
 const {setup,project}=require("./onboarding.browser.cjs");
+async function checkColumns(page,box){
+ const button=name=>box.getByRole("button",{name,exact:true});
+ await box.locator('input[accept=".pdf"]').setInputFiles(process.env.PDF_CASES+"/bilingual/MIX-2.pdf");
+ await box.getByRole("checkbox").check();
+ await button("Phân tích cấu trúc").press("Enter");
+ const panel=box.locator("[data-pdf-review]");
+ await panel.waitFor();
+ const preview=button("Xem bản sẽ nhập");
+ assert.ok(await preview.isDisabled());
+ await button("Đọc bản tạm").press("Enter");
+ assert.deepEqual(await panel.locator(".pdf-blocks strong").allTextContents(),["LAN"]);
+ assert.match(await panel.locator('[data-pdf-block="1"]').innerText(),/\(khẽ\)/);
+ assert.equal(await button("Đến lỗi chặn (2)").count(),1,"Both columns require a reading order check");
+ await button("Đến lỗi chặn (2)").press("Enter");
+ const edit=panel.getByLabel("Sửa dòng");
+ assert.equal(await edit.inputValue(),"TRÁI");
+ assert.match(await panel.locator("h3:focus").innerText(),/Trang 1/);
+ assert.match(await panel.getByRole("alert").innerText(),/Trang 1.*cột/);
+ assert.equal(await button("Duyệt dòng").count(),0);
+ await button("Xác nhận thứ tự dòng này").press("Enter");
+ assert.ok(await preview.isDisabled());
+ await page.locator("#ui-language").selectOption("en",{force:true});
+ await button("Go to blocking line (1)").press("Enter");
+ assert.equal(await panel.getByLabel("Edit line").inputValue(),"RIGHT");
+ assert.match(await panel.getByRole("alert").innerText(),/Page 1.*columns/);
+ await button("Confirm this line’s position").press("Space");
+ await button("Preview import").press("Enter");
+ await button("Next scene").press("Enter");
+ assert.equal(await panel.locator(".pdf-blocks strong").count(),0);
+ assert.equal(await panel.locator("[data-pdf-block]").innerText(),"Không một bóng người.");
+ await button("Previous scene").press("Enter");
+ await panel.locator('[data-pdf-block="4"]').press("Enter");
+ await panel.getByLabel("Edit line").fill("RIGHT!");
+ assert.equal(await button("Confirm and create project").count(),0);
+ assert.equal(await button("Go to blocking line (1)").count(),1);
+ await button("Confirm this line’s position").press("Enter");
+ assert.ok(await button("Preview import").isDisabled(),"Confirming order must not approve a text edit");
+ assert.equal(await button("Approve line").count(),1);
+ await button("Undo").press("Enter");
+ await button("Undo").press("Enter");
+ assert.ok(await button("Preview import").isEnabled());
+ await button("Undo").press("Enter");
+ assert.ok(await button("Preview import").isDisabled());
+ await button("Undo").press("Enter");
+ await page.locator("#ui-language").selectOption("vi",{force:true});
+ assert.ok(await box.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+ await page.keyboard.press("Escape");
+ await box.waitFor({state:"hidden"});
+}
 async function languages(page,box,width){
  const buffer=require("node:child_process").execFileSync(process.env.PYTHON||"python3",["-c",`
 import sys
@@ -212,6 +261,8 @@ sys.stdout.buffer.write(render(_case("languages", [[
    await escape();
    await box.waitFor({state:"hidden"});
    assert.ok(await trigger.evaluate(n=>document.activeElement===n));
+   await trigger.press("Enter");
+   await checkColumns(page,box);
    await trigger.press("Enter");
    await languages(page,box,width);
    assert.deepEqual(writes,[]);

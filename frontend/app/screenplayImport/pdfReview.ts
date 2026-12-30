@@ -6,6 +6,7 @@ import {vniVersion} from "./pdfVni";
 type Role="heading"|"action"|"speaker"|"dialogue"|"inline_dialogue"|"source";
 export type Row={raw:string;text:string;page:number;role:Role;review:boolean;
   warning?:PdfLine["issues"][number] | "missing";anchor?:number;grouped?:boolean;blankPage?:boolean;
+  orderChecked?:boolean; // Only set on a line with competing columns.
   manualRole?:boolean;numbered?:boolean;join?:boolean;speaker?:string;turn?:number;aside?:boolean;hint?:string};
 
 function matchesPage(line:PdfLine,total:number,cover:boolean) {
@@ -27,10 +28,11 @@ export function pdfRows(pages:LayoutPage[]):Row[] {
       const role=line.role==="aside" || line.role==="transition"?"action":
         line.role==="continuation"?"source":line.role;
       const join=role==="dialogue" && lines[index-1]?.role==="dialogue" && lines[index-1]?.turn===line.turn;
-      const warning=page.needsInspection?"missing":source.issues[0];
+      const warning=page.needsInspection?"missing":source.issues.find(w=>w!=="columns")??source.issues[0];
       const anchor=source.hint==="pageNumber" && matchesPage(source,pages.length,cover)?rows.length:
         source.headingOffset!==undefined?rows.length+source.headingOffset:undefined;
       rows.push({raw:source.text,text:source.headingText??source.text,page:page.number,role,join,warning,anchor,
+        orderChecked:source.issues.includes("columns")?false:undefined,
         turn:turn?.cue,aside:line.role==="aside",hint:source.hint,numbered:source.numbered,
         review:line.review || page.needsInspection || (role==="source" && source.hint!=="blank") ||
           (role==="speaker" && !!turn?.review) || source.text.includes("\ufffd")});
@@ -51,6 +53,7 @@ export function selectSourceGroup(rows:Row[],indices:number[],grouped:boolean) {
 export function changePdfRole(pages:LayoutPage[],rows:Row[],i:number,role:Role) {
   const next=rows.slice(),row=rows[i];
   next[i]={...row,role,manualRole:true,review:true,join:false,aside:false,turn:undefined,grouped:false,blankPage:false};
+  if(row.orderChecked) next[i].orderChecked=false;
   if(role!=="source" || row.hint!=="body") return next;
   let cue=i-1;
   while(rows[cue]?.role==="source" || rows[cue]?.aside) cue--;
@@ -117,7 +120,7 @@ export function previewPdf(rows:Row[],title:string,language:PdfImport["language"
     if(row.review && !covered) pending.push(i);
     const length=size(text);
     editedSize+=length;
-    if((row.warning==="missing" && !text.trim() && !row.blankPage) ||
+    if(row.orderChecked===false || (row.warning==="missing" && !text.trim() && !row.blankPage) ||
        /[\p{Cc}\ufffd]/u.test(text.replaceAll("\t","")) || length>10000 ||
        (!text.trim() && (role!=="source" || text!==row.raw))) issues.add(i);
     if(role==="source"){

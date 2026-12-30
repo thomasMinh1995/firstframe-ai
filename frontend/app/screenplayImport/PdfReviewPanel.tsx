@@ -38,7 +38,9 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
   }
   function patch(fields:Partial<Row>){
     const next=rows.slice();
-    next[active]={...row,grouped:false,blankPage:false,...fields};change(next);
+    next[active]={...row,grouped:false,blankPage:false,...fields};
+    if(fields.review && row.orderChecked) next[active].orderChecked=false;
+    change(next);
   }
   const repeated=useMemo(()=>rows.flatMap((r,i)=>row.role==="source" && r.role==="source" &&
     r.review && !r.manualRole && !r.warning && r.raw===row.raw && r.text===r.raw &&
@@ -46,6 +48,8 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
   const block=link?scenes[link.scene].blocks[link.block]:null;
   const dialogue=row.role==="dialogue" || row.role==="inline_dialogue";
   const invalidInline=row.role==="inline_dialogue" && !inlineParts(row.text);
+  const orderOnly=row.warning==="columns" && row.role==="action" && row.text===row.raw &&
+    !row.manualRole && !row.join && !row.numbered;
   const heading=starts.indexOf(active);
   const mismatch=rows.findIndex(r=>r.numbered && r.role!=="heading" && r.review);
   const sourceCount=rows.filter(r=>r.role==="source" && r.text.trim()).length;
@@ -55,11 +59,10 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
     missing:t("Trang này thiếu lớp chữ. Đối chiếu với PDF gốc.","Missing text layer. Check the original page."),
     encoding:t("Đối chiếu chữ và dấu với bản gốc.","Check the encoding and accents against the original."),
     margin:t("Kiểm tra mã lề và tiêu đề cảnh.","Check the margin code and scene heading."),
-    columns:t("Kiểm tra thứ tự đọc giữa các cột.","Check the reading order across columns."),
     overlap:t("Kiểm tra các dòng chồng lên nhau.","Check overlapping lines."),
     orientation:t("Đối chiếu chiều đọc với trang gốc.","Check the text orientation against the page."),
   };
-  const reason=row.warning?warnings[row.warning]:
+  const reason=row.warning && row.warning!=="columns"?warnings[row.warning]:
     unassigned.includes(active)?t("Chọn tiêu đề cảnh trước dòng này hoặc chỉ giữ dòng ở nguồn.",
       "Set a preceding scene heading or keep this line only in the source."):
     heading>=0 && !scenes[heading].blocks.length?t("Cảnh này chưa có nội dung.","This scene has no content yet."):
@@ -131,7 +134,7 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
         {t("Xem mã cảnh chưa khớp · Trang","Check unmatched scene code · Page")} {rows[mismatch].page}</button>}
     </div>
     <h3 tabIndex={-1}>{t("Trang","Page")} {row.page} · {t("Dòng","Line")} {active+1} / {rows.length}</h3>
-    {issues.includes(active) && <p>{reason}</p>}
+    {row.orderChecked!==false && issues.includes(active) && <p>{reason}</p>}
     <pre>{row.raw || t("Không trích được chữ","No text extracted")}</pre>
       <label>{t("Sửa dòng","Edit line")}<input value={row.text} onChange={e=>patch({text:e.target.value,review:true})}/></label>
       <div className="import-fields">
@@ -150,6 +153,12 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
           {t("Xác nhận trang gốc trống","Confirm the original page is blank")}</button>:
         invalidInline?<p role="alert">{t("Tách tên và lời bằng dấu hai chấm.","Separate the name and dialogue with a colon.")}</p>:
         dialogue && block && !block.speaker.trim()?<p role="alert">{t("Nhập tên người nói cho lời thoại này.","Enter a speaker for this line.")}</p>:
+        row.orderChecked===false?<div>
+          <p role="alert">{t("Trang "+row.page+" có nhiều cột. Nếu thứ tự dòng khác bản gốc, hãy nhập bản một cột.",
+            "Page "+row.page+" has multiple columns. If the line order differs from the original, import a single-column copy.")}</p>
+          <button type="button" onClick={()=>patch({orderChecked:true,review:!orderOnly})}>
+            {t("Xác nhận thứ tự dòng này","Confirm this line’s position")}</button>
+        </div>:
         blockers.includes(active)?<p role="alert">{t("Cần sửa dòng này trước khi lưu.","Fix this line before saving.")}</p>:
         issues.includes(active) && <p><button type="button" onClick={()=>patch({review:false})}>
         {row.role==="source"?t("Chỉ giữ dòng này ở nguồn","Keep only in source"):t("Duyệt dòng","Approve line")}</button></p>}

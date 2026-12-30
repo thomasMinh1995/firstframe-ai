@@ -243,3 +243,7 @@ Ghi nhận kiểm thử cấu hình local. 119 ca đạt, 1 bỏ qua. Chrome tr�
 ### P26 · Đọc bản tạm và duyệt nguồn
 
 `feat/pdf-draft-preview` → dev tại `af167c688114e2441702bf61f2a6d07a7cdf2957`, Refs #894. Dự toán 260–450 dòng, sau P23 và trước P25. [Tiêu chí](p19-p28.md) · [Cách kiểm](pr-26-body.md). Dùng các mẫu P19, màn duyệt, màu và điều hướng hiện có. Khi có cảnh, cho đọc và quay lại đúng dòng dù còn cảnh báo. Nếu chưa có cảnh, chỉ tới dòng cần sửa. Tách lỗi chặn và nội dung chưa gắn vào cảnh khỏi quyết định giữ nguồn. Chỉ cho gửi khi đã duyệt đủ và xác nhận bản sẽ nhập. Nếu tự gửi, bỏ sót chữ hoặc lưu khác bản duyệt, dừng, hoàn tác PR và kiểm lại nguồn, v1 cùng dự án đang viết. Giữ hợp đồng PDF v2 và cờ hiện có.
+
+### P25 · Chỉ dẫn và thứ tự đọc
+
+`fix/pdf-special-directions` → dev tại `45c5ccb756657ace9fed3e5dc7e6225799705bfa`, Refs #894. Sau P26, trước P27. Dự toán 130–240 dòng. [Tiêu chí](p19-p28.md) · [Cách kiểm](pr-25-body.md). Dùng lại vai hành động và màn duyệt dòng. Kiểm MIX-2, nhãn nằm ở cột tên và câu thoại có từ trùng nhãn. Với hai cột, đọc bản tạm, đối chiếu thứ tự từng dòng với trang gốc rồi mới cho lưu. Nếu không giữ được thứ tự, dùng bản một cột. Dừng và hoàn tác PR nếu tạo thoại giả, đổi thứ tự hoặc gửi khi chưa xác nhận. Kiểm lại nguồn, bản lưu đầu tiên và dự án đang viết.
