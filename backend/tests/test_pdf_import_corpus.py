@@ -77,3 +77,58 @@ def test_export_for_browser_and_role_error(tmp_path):
     assert measure(gold, replace(gold, lines=changed))["role_errors"] == 1
     with pytest.raises(FileExistsError):
         export_cases(target)
+
+
+def test_bilingual_inputs_separate_from_the_original_24(tmp_path):
+    from scripts.pdf_import_corpus import export_cases
+
+    export_cases(tmp_path / "cases")
+    folder = tmp_path / "cases" / "bilingual"
+    assert {p.stem for p in folder.glob("*.pdf")} == {
+        "VI-1", "VI-2", "EN-1", "EN-2", "MIX-1", "MIX-2",
+    }
+    from scripts.pdf_bilingual_cases import examples
+
+    for case in examples():
+        gold = case.expected
+        pages = PdfReader(folder / f"{case.name}.pdf").pages
+        assert len(pages) == len(gold.pages)
+        text = "".join(page.extract_text() for page in pages)
+        assert ("MEÏ" in text) == (case.name == "VI-2")
+        assert measure(gold, gold)["role_errors"] == 0
+        assert [line.at for line in gold.lines if line.role == "heading"] == list(gold.headings)
+        spoken = {line.at for line in gold.lines if line.role == "dialogue"}
+        for turn in gold.turns:
+            assert turn.start in spoken and turn.end in spoken
+
+
+def test_bilingual_positions_catch_equal_counts_and_cross_page_errors():
+    from scripts.pdf_bilingual_cases import examples
+
+    refs = {case.name: case.expected for case in examples()}
+    gold = refs["VI-1"]
+    assert len(gold.headings) == 2
+    fake = next(line.at for line in gold.lines if line.role == "action")
+    assert measure(gold, replace(gold, headings=(gold.headings[0], fake)))["scene_f1"] == 0.5
+    gold = refs["EN-2"]
+    assert measure(gold, replace(gold, pages=gold.pages[:-1]))["missing_pages"] == [2]
+    assert measure(gold, replace(gold, lines=gold.lines[::-1]))["order_changed"]
+    first, second = gold.turns
+    assert first.start[0] != first.end[0]
+    wrong = (replace(first, speaker=second.speaker), second)
+    assert measure(gold, replace(gold, turns=wrong))["silent_errors"] == 1
+
+
+def test_pdf_coordinates_isolate_a_merged_margin_and_reject_lost_words():
+    from scripts.pdf_bilingual_cases import examples, score
+
+    case = next(example for example in examples() if example.name == "VI-1")
+    rows = [[(line.at[0], *xy), line.text, line.role, False]
+            for line, xy in zip(case.expected.lines, case.coordinates, strict=True)]
+    actual = {"lines": rows, "pages": [1], "turns": []}
+    assert not score(case, actual)
+    rows[0][1] += " " + rows.pop(1)[1]
+    assert score(case, actual) == {"1.1/merged", "1.2/missing"}
+    rows.pop()
+    with pytest.raises(AssertionError):
+        score(case, actual)
