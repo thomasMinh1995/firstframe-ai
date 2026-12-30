@@ -1,7 +1,7 @@
 const {chromium}=require("playwright");
 const assert=require("node:assert/strict");
 const {setup,project}=require("./onboarding.browser.cjs");
-async function languages(page,box){
+async function languages(page,box,width){
  const buffer=require("node:child_process").execFileSync(process.env.PYTHON||"python3",["-c",`
 import sys
 from scripts.pdf_bilingual_cases import _case
@@ -10,6 +10,10 @@ sys.stdout.buffer.write(render(_case("languages", [[
     (32,740,"source","12A"), (100,740,"heading","I/E.BUS - DAY"), (540,740,"source","12A"),
     (100,710,"action","MẸ chờ ở bến."), (250,670,"speaker","JOSÉ"),
     (160,650,"dialogue","Wait 12 phút nhé."),
+], [
+    (32,740,"source","13"), (100,740,"action","BẾN XE"), (540,740,"source","13"),
+    (100,710,"action","Xe dừng."), (100,670,"heading","EXT. PIER - DAY"),
+    (100,640,"action","The boat leaves."),
 ]], encoding="mixed")))
 `],{cwd:"../backend"});
  await box.locator('input[accept=".pdf"]').setInputFiles({name:"mixed.pdf",mimeType:"application/pdf",buffer});
@@ -18,7 +22,7 @@ sys.stdout.buffer.write(render(_case("languages", [[
  const panel=box.locator("[data-pdf-review]");
  const expected=[["12A","source"],["I/E.BUS - DAY","heading"],["12A","source"],
    ["MẸ chờ ở bến.","action"],["JOSÉ","speaker"],["Wait 12 phút nhé.","dialogue"]];
- for(const writing of ["en","vi"]){
+ for(const writing of width===1440?["en","vi"]:["vi"]){
   const select=panel.getByLabel(/Ngôn ngữ sáng tác|Writing language/);
   await select.selectOption(writing);
   for(const ui of ["en","vi"]){
@@ -26,13 +30,25 @@ sys.stdout.buffer.write(render(_case("languages", [[
    await page.locator("#ui-language").selectOption(ui,{force:true});
    const en=ui==="en";
    assert.equal(await panel.getByLabel(en?"Writing language":"Ngôn ngữ sáng tác").inputValue(),writing);
-   assert.equal(await panel.locator("[data-pdf-line]").count(),expected.length);
+   assert.equal(await panel.locator("[data-pdf-line]").count(),7);
    for(const [i,[text,role]] of expected.entries()){
     await panel.locator('[data-pdf-line="'+(i+1)+'"]').click();
     assert.equal(await panel.getByLabel(en?"Edit line":"Sửa dòng").inputValue(),text);
     assert.equal(await panel.getByLabel(en?"Role":"Vai trò").inputValue(),role);
    }
    assert.equal(await panel.getByLabel(en?"Speaker":"Người nói",{exact:true}).inputValue(),"JOSÉ");
+   // Two headings and two numbered rows, but one pair is at the wrong position.
+   const jump=panel.getByRole("button",{name:en?"Check unmatched scene code · Page 2":"Xem mã cảnh chưa khớp · Trang 2"});
+   await jump.press("Enter");
+   assert.equal(await panel.locator("h3:focus").count(),1);
+   assert.equal(await panel.getByLabel(en?"Edit line":"Sửa dòng").inputValue(),"BẾN XE");
+   assert.ok(await box.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+   await panel.getByLabel(en?"Role":"Vai trò").selectOption("heading");
+   assert.equal(await jump.count(),0);
+   assert.ok(await panel.getByRole("button",{name:en?"Preview import":"Xem bản sẽ nhập"}).isDisabled());
+   await panel.getByRole("button",{name:en?"Undo":"Hoàn tác"}).click();
+   assert.equal(await jump.count(),1);
+   await panel.getByLabel(en?"Go to page":"Đến trang",{exact:true}).selectOption("1");
   }
  }
 }
@@ -123,11 +139,9 @@ sys.stdout.buffer.write(render(_case("languages", [[
    await escape();
    await box.waitFor({state:"hidden"});
    assert.ok(await trigger.evaluate(n=>document.activeElement===n));
-   if(width===1440){
-    await trigger.press("Enter");
-    await languages(page,box);
-    assert.deepEqual(writes,[]);
-   }
+   await trigger.press("Enter");
+   await languages(page,box,width);
+   assert.deepEqual(writes,[]);
    assert.deepEqual(errors,[]);
    console.log("PASS PDF",width);
    await t.close();

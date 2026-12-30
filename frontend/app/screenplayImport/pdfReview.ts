@@ -5,7 +5,7 @@ import {vniVersion} from "./pdfVni";
 
 type Role="heading"|"action"|"speaker"|"dialogue"|"source";
 export type Row={raw:string;text:string;page:number;role:Role;review:boolean;
-  join?:boolean;speaker?:string;turn?:number;aside?:boolean;hint?:string};
+  numbered?:boolean;join?:boolean;speaker?:string;turn?:number;aside?:boolean;hint?:string};
 
 export function pdfRows(pages:LayoutPage[]):Row[] {
   const {lines,turns}=analyzePdf(pages);
@@ -20,7 +20,7 @@ export function pdfRows(pages:LayoutPage[]):Row[] {
         line.role==="continuation"?"source":line.role;
       const join=role==="dialogue" && lines[index-1]?.role==="dialogue" && lines[index-1]?.turn===line.turn;
       rows.push({raw:source.text,text:source.headingText??source.text,page:page.number,role,join,
-        turn:line.turn,aside:line.role==="aside",hint:source.hint,
+        turn:line.turn,aside:line.role==="aside",hint:source.hint,numbered:source.numbered,
         review:line.review || page.needsInspection || (role==="source" && source.hint!=="blank") ||
           (role==="speaker" && !!turn?.review) || source.text.includes("\ufffd")});
       index++;

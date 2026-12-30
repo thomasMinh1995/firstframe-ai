@@ -227,3 +227,7 @@ Ghi nhận kiểm thử cấu hình local. 119 ca đạt, 1 bỏ qua. Chrome tr�
 ### P20 + P21 · Mã lề và tiêu đề VI/EN
 
 `fix/pdf-bilingual-headings` → dev tại `bcf7de1eb495d2588578096933e402ef098122d6`, Refs #894. Dự toán 220–360 dòng. Sau P19, trước P22. [Tiêu chí và số đo](p19-p28.md) · [Cách kiểm](pr-20-body.md). Giữ mã trong nguồn, yêu cầu duyệt khi sửa một cụm dính mã. Nếu mất chữ hoặc đổi cấu trúc theo ngôn ngữ, dừng nghiệm thu và hoàn tác PR, chạy lại các ca tọa độ và bốn tổ hợp. Giữ nguyên dữ liệu đã lưu và cờ hiện hành.
+
+### P22 · Ranh giới cảnh theo ngữ cảnh
+
+`fix/pdf-scene-boundaries` → dev tại `4abdf1d2631b772646149a755520cb1238920a6b`, Refs #894. Dự toán 150–320 dòng. Sau P20 + P21, trước P24. [Tiêu chí](p19-p28.md) · [Cách kiểm](pr-22-body.md). Dùng mã cùng hàng, lề và vị trí thoại để xét đầu cảnh. Dẫn tới dòng còn nghi ngờ để người viết quyết định. Nếu mất chữ hoặc sinh cảnh từ thoại, dừng nghiệm thu, hoàn tác PR và kiểm lại vị trí, người nói và nguồn. Không đổi API hay dữ liệu đã lưu.

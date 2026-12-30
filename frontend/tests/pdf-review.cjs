@@ -50,3 +50,24 @@ const approved=preview(numbered.map(r=>({...r,review:false}))).request;
 assert.equal(approved.raw_text,"96B. NỘI.NHÀ\nMưa rơi.");
 assert.deepEqual(approved.edits,[{line:1,text:"NỘI.NHÀ"}]);
 assert.equal(approved.reviewed.scenes[0].heading,"NỘI.NHÀ");
+
+// One coded row has no heading and another heading has no code. The totals still match.
+const points=[
+  ["INT. GATE",100,120],["Cửa mở.",100,140],
+  ["12A",32,180],["SÂN GA",100,180],["12A",540,180],["Xe đi.",100,200],
+  ["13",32,240],["INT. GATE",100,240],["13",540,240],["Đèn tắt.",100,260],
+];
+const pages=[{number:1,width:600,height:800,runs:points.map(([text,x,y])=>({
+  text,transform:[12,0,0,-12,x,y],font:"A",width:text.length*6,height:12,endOfLine:true,
+}))}];
+const flagged=pdfRows(layoutPdf(pages,readRegions(pages)));
+assert.deepEqual(flagged.flatMap((r,i)=>r.numbered?[i]:[]),[3,7]);
+assert.deepEqual(preview(flagged).starts,[0,7]);
+assert.equal(flagged[3].role,"action");
+assert.equal(flagged[3].review,true);
+assert.equal(flagged[9].review,false);
+assert.equal(preview(flagged).request,null);
+const fixed=flagged.map((r,i)=>({...r,role:i===3?"heading":r.role,review:false}));
+const repaired=preview(fixed).request;
+assert.deepEqual(repaired.reviewed.scenes.map(s=>s.heading),["INT. GATE","SÂN GA","INT. GATE"]);
+assert.deepEqual(repaired.raw_text.split("\n"),points.map(([text])=>text));

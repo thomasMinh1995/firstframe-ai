@@ -8,7 +8,9 @@ type Issue="margin"|"encoding"|"overlap"|"orientation"|"columns";
 type Box={x:number;y:number;right:number;height:number};
 type Cell=Box & {region:DecodedRegion; tilted:boolean};
 export type PdfLine=Box & {
-  heading?:boolean; headingText?:string; page:number; gap:number; text:string; ids:string[]; hint:Hint; issues:Issue[];
+  // A prefix is only a candidate. Dialogue context determines the final role.
+  heading?:boolean; headingText?:string; numbered?:boolean;
+  page:number; gap:number; text:string; ids:string[]; hint:Hint; issues:Issue[];
 };
 export type LayoutPage=Pick<PdfPage,"width"|"height"|"number"|"needsInspection"> & {lines:PdfLine[]};
 
@@ -30,7 +32,9 @@ function cells(page:PdfPage,regions:DecodedRegion[]) {
 }
 
 const marginCode=/^[A-Z]?\d{1,3}[A-Z]?\.?$/iu;
-function headingTitle(text:string) {
+function headingTitle(text:string,numbered:boolean) {
+  // A stray degree mark can precede a numbered slug. Keep it in the source.
+  if (numbered && text.startsWith("°") && isHeading(text.slice(1).trimStart())) return text;
   const pair=text.match(/^([A-Z]?\d{1,3}[A-Z]?\.?)\s*(\S.{0,199}?)\s{2,}\1$/iu);
   if (pair && isHeading(pair[2])) return pair[2];
   if (isHeading(text)) return text;
@@ -42,7 +46,7 @@ function headingTitle(text:string) {
     if (isHeading(title)) return title;
 }
 
-function margins(row:Cell[]) {
+function margins(row:Cell[],width:number) {
   row.sort((a,b)=>a.x-b.x);
   const visible=row.filter(c=>c.region.text.trim());
   const first=visible[0], last=visible.at(-1);
@@ -50,10 +54,12 @@ function margins(row:Cell[]) {
   const right=last && last!==first && marginCode.test(last.region.text.trim()) ? last : undefined;
   // Accented letters can use a separate font and occupy their own region.
   const body=visible.slice(left?1:0,right?-1:undefined);
-  const heading=headingTitle(body.map(c=>c.region.text).join("").trim());
+  const heading=headingTitle(body.map(c=>c.region.text).join("").trim(),!!(left || right));
   const pair=left && right && left.region.text.trim()===right.region.text.trim();
   const gap=right && body.length ? right.x-body[body.length-1].right : 0;
-  return {row,left,right,heading,pair,gap};
+  const outerLeft=left && body.length && left.x<width*0.14 && body[0].x-left.right>=left.height ? left : undefined;
+  const outerRight=right && right.right>width*0.86 && gap>=right.height*2.5 ? right : undefined;
+  return {row,left,right,heading,pair,gap,outerLeft,outerRight};
 }
 function column(page:PdfPage,x:number) { return Math.round(x/page.width*100); }
 
@@ -61,7 +67,7 @@ function rowLines(page:PdfPage,info:ReturnType<typeof margins>,gap:number,rails:
   const {row,left,heading,pair}=info;
   const lines:PdfLine[]=[];
   let previous:PdfLine|undefined;
-  const hasBody=row.some(c=>c.x>=page.width*0.14 && c.x<page.width*0.86 && c.region.text.trim());
+  const paired=pair && !!info.outerLeft && !!info.outerRight;
   for (const cell of row) {
     const {x,y,height,right,region}=cell;
     const text=region.text.trim();
@@ -80,8 +86,8 @@ function rowLines(page:PdfPage,info:ReturnType<typeof margins>,gap:number,rails:
       const separated=info.gap>=height && (pair || outer || repeated);
       if (cell===left || separated || (pair && outer && repeated)) hint="sceneCode";
       else issues.push("margin");
-    } else if (edge && /^\d{1,4}\.?$/u.test(text)) hint="pageNumber";
-    else if (cell===left && hasBody && x<page.width*0.14 && repeated) {
+    } else if (edge && !paired && /^\d{1,4}\.?$/u.test(text)) hint="pageNumber";
+    else if ((paired || repeated) && (cell===info.outerLeft || cell===info.outerRight)) {
       hint="sceneCode";
       issues.push("margin");
     }
@@ -125,19 +131,25 @@ function arrange(page:PdfPage,groups:ReturnType<typeof margins>[],rails:Map<numb
   for (const info of groups) {
     const anchor=info.row[0];
     const batch=rowLines(page,info,lastY===undefined?0:anchor.y-lastY,rails);
+    const numbered=batch.some(l=>l.hint==="sceneCode");
     for (const line of batch) {
-      const title=line.hint==="body" && headingTitle(line.text);
+      const title=line.hint==="body" && headingTitle(line.text,numbered);
       if (title) {
         line.heading=true;
         // An inseparable code has one source ID. Propose an edit and keep the original.
         if (title!==line.text) {
+          line.numbered=true;
           line.headingText=title;
           line.issues.push("margin");
         }
       }
       lines.push(line);
     }
-    if (batch.some(l=>l.hint==="body")) lastY=anchor.y;
+    const target=batch.find(l=>l.heading) ?? batch.find(l=>l.hint==="body");
+    if (target) {
+      if (numbered) target.numbered=true;
+      lastY=anchor.y;
+    }
   }
   const {number,width,height,needsInspection}=page;
   return {number,width,height,needsInspection,lines};
@@ -154,10 +166,10 @@ export function layoutPdf(pages:PdfPage[],regions:DecodedRegion[]):LayoutPage[] 
   const rails=new Map<number,number>();
   const sorted=pages.map((page,i)=>{
     if (page.number!==i+1) throw Error("pdf_coverage");
-    const ordered=rows(cells(page,byPage[i])).map(margins);
-    for (const {left,right,heading} of ordered) {
-      if (!heading) continue;
-      for (const c of [left,right]) if (c) {
+    const ordered=rows(cells(page,byPage[i])).map(row=>margins(row,page.width));
+    for (const {left,right,heading,outerLeft,outerRight} of ordered) {
+      const columns=heading?[left,right]:[outerLeft,outerRight];
+      for (const c of columns) if (c) {
         const key=column(page,c.x);
         rails.set(key,1+(rails.get(key)??0));
       }

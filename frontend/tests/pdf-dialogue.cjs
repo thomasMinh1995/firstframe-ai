@@ -63,3 +63,31 @@ assert.equal(match.turns.at(-1).speaker,"An");
 assert.equal(match.turns.at(-1).review,false);
 assert.equal(analyze([...known.slice(0,-2),line(275,"An"),say("Ừ.")]).turns.at(-1).review,true);
 assert.equal(analyze([start,speaker("AN"),say("Hi"),speaker("An"),say("Hi")]).turns.at(-1).review,true);
+
+// Equal counts can hide both a false cut and a missed one. Check the exact positions.
+const address=analyze([action("FADE IN:"),start,action("ĐÈN BẬT"),speaker("MẸ"),
+  say("Ngoại. Đợi con với!"),say("Con về rồi."),start,action("Mưa rơi.")]);
+assert.deepEqual(address.scenes.map(s=>s.heading),[1,6]);
+assert.deepEqual(address.turns.map(t=>[t.speaker,t.lines]),[["MẸ",[4,5]]]);
+assert.equal(address.lines[2].role,"action");
+assert.equal(address.lines[0].role,"transition");
+const quoted=analyze([start,speaker("MIA"),line(190,"(reading)"),say("INT. A room."),
+  say("Go on."),say("EXT. The park."),start]);
+assert.deepEqual(quoted.scenes.map(s=>s.heading),[0,6]);
+assert.deepEqual(quoted.turns[0].lines,[3,4,5]);
+const coded=analyze([start,speaker("MIA"),say("Wait."),
+  {...say("INT. HALL"),numbered:true},action("Doors open.")]);
+assert.deepEqual(coded.scenes.map(s=>s.heading),[0,3]);
+assert.deepEqual(coded.turns[0].lines,[2]);
+const repeat=analyze([start,speaker("MẸ"),say("Ngoại. Con đây."),say("Ngoại. Mở cửa đi.")]);
+assert.equal(repeat.scenes.length,1);
+assert.deepEqual(repeat.turns[0].lines,[2,3]);
+// A single outlying opening heading must not shift the body of later scenes.
+const margins=analyze([line(36,"EXT. PARK"),action("Rain."),start,action("Smoke."),start,
+  speaker("MIA"),say("Hi."),action("A door opens.")]);
+assert.deepEqual(margins.lines.slice(-3).map(l=>l.role),["speaker","dialogue","action"]);
+// Small differences within the same rounded column must not turn an action into a reply.
+const aligned=analyze([line(76.5,"INT. HOUSE"),speaker("MIA"),say("Hi."),line(98,"A door opens.")]);
+assert.equal(aligned.lines.at(-1).role,"action");
+const indented=analyze([start,speaker("LAN"),line(196,"Ngoại. Chờ con."),say("Con về rồi.")]);
+assert.deepEqual(indented.turns.map(t=>[t.speaker,t.lines]),[["LAN",[2,3]]]);
