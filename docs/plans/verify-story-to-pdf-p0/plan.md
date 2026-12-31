@@ -114,3 +114,11 @@ Refs #356, #725, #353. [PR 14](pr-14-body.md) từ `fix/critic-edit-and-opening`
 - Phát lại ngoại tuyến ca 06, so khóa Planning, Critic, tạo cảnh và yêu cầu sửa tới chỗ khác đầu tiên. Kiểm cả phản hồi gốc và bản chuẩn hóa. Giữ nguyên bản thảo, phản hồi, quyết định và đích sửa. Chỉ hiển thị nhãn đọc được khi cùng nguồn được chứng minh trong nhận xét và đề xuất. Không đoán khi có xung đột.
 - Dùng ví dụ hư cấu để kiểm thao tác gõ phím gắn đúng người, công cụ và vị trí mở cảnh. Không suy diễn chuyển cả thiết bị từ việc nhấc một bộ phận. Kiểm thứ tự và điểm cắt riêng. Đổi phiên bản quy tắc cảnh, giữ nháp cũ đọc được và chặn nối tự động.
 - Chạy đỏ rồi xanh với `python -m pytest -q tests/test_edit_and_opening.py tests/test_author_action_sequence.py`. Kiểm hồi quy backend, frontend và mobile cách ly. Dừng khi gắn sai nguồn, lộ mã, bỏ qua hành động thiếu hoặc nối nháp cũ. Có thể hoàn tác riêng PR và kiểm lại các phản hồi. Không gọi model, không bật billing. Chờ xác nhận trước khi nghiệm thu staging.
+
+## 16 · Phân biệt ánh sáng ban đầu với tác động sau lần thử
+
+Refs #725, #353. [PR 15](pr-15-body.md) từ `fix/outline-obstacle-timing` vào dev, nền `c79c96c5d947787a2057b9299d25d79335f57230`. Dự kiến 140–260 dòng.
+
+- Phát lại ca 06 đã lưu từ bf83ade4. Khớp khóa trước khi dùng phản hồi, đánh giá độc lập cả hai bản và dừng khi yêu cầu tiếp theo đổi. Giữ nguyên dữ liệu gốc, không chỉnh prompt hoặc dùng đáp án kín để sửa luật.
+- Chỉ phân biệt bối cảnh ban đầu khi có bằng chứng sau thao tác về đúng nguồn cản, ánh sáng và tác động lên vật vừa dịch. Kiểm cả câu bị động, phủ định, giả định, sai người, đổi vật, tác động sớm, thứ tự và điểm dừng. Không tự viết lại hành động. Đổi phiên bản quy tắc để tránh nối nháp theo hai cách kiểm khác nhau.
+- Chạy `python -m pytest -q tests/test_obstacle_timing.py tests/test_author_action_sequence.py` trước và sau sửa, hồi quy dàn cảnh, frontend và mobile cách ly. Dừng nếu lọt tác động sớm hoặc mất dữ liệu. Nếu cần, hoàn tác riêng PR và phát lại. Giữ billing tắt, không gọi model, báo trước khi chạy staging.
