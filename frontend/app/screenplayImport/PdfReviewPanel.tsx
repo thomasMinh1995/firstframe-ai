@@ -5,7 +5,7 @@ import {useRef,useMemo,useState} from "react";
 import {useUiLanguage} from "../UiLanguage";
 import {inlineParts} from "./pdfDialogue";
 import type {LayoutPage} from "./pdfLayout";
-import {changePdfRole,pdfRows,previewPdf,selectSourceGroup,type Row} from "./pdfReview";
+import {changePdfRole,editPdfRow,pdfRows,previewPdf,selectSourceGroup,type Row} from "./pdfReview";
 
 export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{approve:(pdf:PdfImport|null)=>void;encodingChanged:boolean;pages:LayoutPage[];title:string;back:()=>void}){
   const lang=useUiLanguage();
@@ -22,7 +22,7 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
   const [mode,setMode]=useState<"edit"|"draft"|"ready">("edit");
   const editing=mode==="edit";
   const data=useMemo(()=>previewPdf(rows,title,language,"00000000-0000-4000-8000-000000000000"),[rows,title,language]);
-  const {issues,links,scenes,starts,request,groups,exceptions,unassigned,blockers}=data;
+  const {issues,links,scenes,starts,request,groups,automatic,exceptions,unassigned,blockers}=data;
   function show(value:typeof mode){
     setMode(value);
     approve(value==="ready"?request:null);
@@ -37,10 +37,7 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
     remember([...history.slice(-19),rows]);set(next);show("edit");
   }
   function patch(fields:Partial<Row>){
-    const next=rows.slice();
-    next[active]={...row,grouped:false,blankPage:false,...fields};
-    if(fields.review && row.orderChecked) next[active].orderChecked=false;
-    change(next);
+    change(editPdfRow(rows,active,fields));
   }
   const repeated=useMemo(()=>rows.flatMap((r,i)=>row.role==="source" && r.role==="source" &&
     r.review && !r.manualRole && !r.warning && r.raw===row.raw && r.text===r.raw &&
@@ -54,6 +51,7 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
   const mismatch=rows.findIndex(r=>r.numbered && r.role!=="heading" && r.review);
   const sourceCount=rows.filter(r=>r.role==="source" && r.text.trim()).length;
   const groupCount=Number(!!groups.pageNumber.length)+Number(!!groups.sceneCode.length);
+  const automaticCount=automatic.pageNumber.length+automatic.sceneCode.length;
   const lineCount=(n:number)=>n+" "+t("dòng",n===1?"line":"lines");
   const warnings={
     missing:t("Trang này thiếu lớp chữ. Đối chiếu với PDF gốc.","Missing text layer. Check the original page."),
@@ -86,6 +84,32 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
     const line=view==="draft"?resume.current??active:active;
     jump(Math.max(line,starts[0]));
   }
+  function reviewAgain(indices:number[]){
+    change(selectSourceGroup(rows,indices,false));
+    jump(indices[0],true);
+  }
+  function sourceGroup(key:keyof typeof groups,auto:boolean){
+    const indices=(auto?automatic:groups)[key];
+    if(!indices.length) return null;
+    const pages=[...new Set(indices.map(i=>rows[i].page))];
+    const range=pages.length>2 && pages.at(-1)===pages[0]+pages.length-1?
+      pages[0]+"–"+pages.at(-1):pages.join(", ");
+    const label=key==="pageNumber"?t("Số trang đã khớp","Matched page numbers"):t("Mã cảnh đã khớp","Matched scene codes");
+    return <div>
+      {auto?<strong>{label} · {lineCount(indices.length)}</strong>:
+        <label><input type="checkbox" disabled={!editing} checked={indices.every(i=>rows[i].grouped)}
+          onChange={e=>change(selectSourceGroup(rows,indices,e.target.checked))}/>
+          {label} · {lineCount(indices.length)}</label>}
+      <p>{t("Mẫu","Sample")} · {[...new Set(indices.slice(0,6).map(i=>rows[i].raw))].slice(0,3).join(", ")}<br/>
+        {t("Trang","Pages")} · {range}</p>
+      {auto && <div className="import-fields">
+        <button className="secondary" type="button" onClick={()=>check(indices)}>
+          {key==="pageNumber"?t("Xem số trang","Inspect page numbers"):t("Xem mã cảnh","Inspect scene codes")}</button>
+        <button className="secondary" type="button" onClick={()=>reviewAgain(indices)}>
+          {key==="pageNumber"?t("Duyệt lại nhóm số trang","Review page numbers"):t("Duyệt lại nhóm mã cảnh","Review scene codes")}</button>
+      </div>}
+    </div>;
+  }
   return <section ref={panel} data-pdf-review="" data-pdf-dirty={dirty || encodingChanged || undefined}>
     <div className="import-fields">
       <label>{t("Tên phim","Film title")}<input value={title} onChange={e=>{setTitle(e.target.value);show("edit");}}/></label>
@@ -106,22 +130,17 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
     </div>
     {!scenes.length && <p>{t("Chọn một dòng làm tiêu đề cảnh để bắt đầu đọc.","Mark a line as a scene heading to start reading.")}</p>}
     {!!sourceCount && <details className="pdf-source">
-      <summary>{t("Chỉ lưu nguồn","Source only")} · {lineCount(sourceCount)}
+      <summary>{t("Chỉ lưu nguồn","Source only")}
+        {sourceCount!==automaticCount && " · "+lineCount(sourceCount)}
+        {!!automaticCount && " · "+t("Tự nhận diện ","Auto-detected ")+lineCount(automaticCount)}
         {!!groupCount && " · "+groupCount+t(" nhóm",groupCount===1?" group":" groups")}</summary>
-      <p>{t("Các dòng này vẫn có trong bản gốc.","These lines stay in the original.")}</p>
-      {(["pageNumber","sceneCode"] as const).map(key=>{
-        const indices=groups[key];
-        if(!indices.length) return null;
-        const pages=[...new Set(indices.map(i=>rows[i].page))];
-        return <div key={key}>
-          <label><input type="checkbox" disabled={!editing} checked={indices.every(i=>rows[i].grouped)}
-            onChange={e=>change(selectSourceGroup(rows,indices,e.target.checked))}/>
-            {key==="pageNumber"?t("Số trang đã khớp","Matched page numbers"):t("Mã cảnh đã khớp","Matched scene codes")}
-            {" · "}{lineCount(indices.length)}</label>
-          <p>{t("Mẫu","Sample")} · {[...new Set(indices.slice(0,6).map(i=>rows[i].raw))].slice(0,3).join(", ")}<br/>
-            {t("Trang","Pages")} · {pages.join(", ")}</p>
-        </div>;
-      })}
+      <p>{t("Các dòng này chỉ có trong bản gốc, không xuất hiện trong cảnh.","These lines stay in the original and are omitted from scenes.")}</p>
+      {!!automaticCount && <p>{t("Bạn xác nhận các dòng tự nhận diện khi tạo dự án.",
+        "You confirm the auto-detected lines when you create the project.")}</p>}
+      {sourceGroup("pageNumber",true)}
+      {sourceGroup("sceneCode",true)}
+      {sourceGroup("pageNumber",false)}
+      {sourceGroup("sceneCode",false)}
       {!!exceptions.length && <button className="secondary" type="button" onClick={()=>check(exceptions)}>
         {t("Duyệt riêng số hoặc mã chưa khớp","Check unmatched numbers or codes individually")} ({exceptions.length})</button>}
     </details>}
@@ -136,6 +155,9 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
     <h3 tabIndex={-1}>{t("Trang","Page")} {row.page} · {t("Dòng","Line")} {active+1} / {rows.length}</h3>
     {row.orderChecked!==false && issues.includes(active) && <p>{reason}</p>}
     <pre>{row.raw || t("Không trích được chữ","No text extracted")}</pre>
+      {(automatic.pageNumber.includes(active) || automatic.sceneCode.includes(active)) &&
+        <button type="button" className="secondary" onClick={()=>reviewAgain([active])}>
+          {t("Duyệt lại dòng này","Review this line")}</button>}
       <label>{t("Sửa dòng","Edit line")}<input value={row.text} onChange={e=>patch({text:e.target.value,review:true})}/></label>
       <div className="import-fields">
         <label>{t("Vai trò","Role")}<select value={row.role}

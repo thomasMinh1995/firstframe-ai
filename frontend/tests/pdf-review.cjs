@@ -267,3 +267,85 @@ twoWarnings[1].lines[0].issues.push("encoding");
 const bothChecks=pdfRows(twoWarnings);
 assert.equal(bothChecks[3].warning,"encoding");
 assert.deepEqual(accept(bothChecks).blockers,[3,4]);
+
+// Each margin has its own evidence. Reviewing one line is independent of reviewing the whole group.
+const numberedPages=[1,2,3].map(n=>({number:n,width:600,height:800,runs:[
+  run(String(n),32,22),run(String(n),32,120),run("INT. ROOM 12",100,120),run(String(n),540,120),
+  run("Room 12.",100,144),run(n+" of 3",32,762),
+]}));
+const asLayout=pages=>layoutPdf(pages,readRegions(pages));
+const repeatedLayout=asLayout(numberedPages),autoRows=pdfRows(repeatedLayout);
+const ready=preview(autoRows),pageNumbers=[0,5,6,11,12,17],codes=[1,3,7,9,13,15];
+assert.deepEqual(ready.issues,[]);
+assert.deepEqual(ready.automatic,{pageNumber:pageNumbers,sceneCode:codes});
+assert.deepEqual(ready.groups,{pageNumber:[],sceneCode:[]});
+assert.ok(autoRows.every(r=>r.grouped===undefined));
+assert.deepEqual(ready.request,accept(autoRows).request);
+assert.deepEqual(ready.request.page_ends,[6,12,18]);
+assert.deepEqual(ready.request.decisions.filter(d=>d.keep_source_only).map(d=>d.from),
+  [...pageNumbers,...codes].sort((a,b)=>a-b).map(i=>i+1));
+assert.equal(ready.scenes[0].action,"Room 12.");
+const returned=selectSourceGroup(autoRows,[1],false);
+assert.deepEqual(preview(returned).issues,[1]);
+assert.deepEqual(preview(returned).groups.sceneCode,[1]);
+assert.deepEqual(preview(selectSourceGroup(autoRows,pageNumbers,false)).issues,pageNumbers);
+assert.deepEqual(preview(autoRows),ready);
+
+const {editPdfRow}=require(process.argv[2]+"/screenplayImport/pdfReview.js");
+for(const prior of [autoRows,selectSourceGroup(autoRows,codes,true),autoRows.map(r=>({...r,review:false}))]){
+  for(const i of [1,2,3]){
+    const edited=editPdfRow(prior,i,{text:i===2?"INT. GATE":"4",review:true});
+    const v=preview(edited);
+    assert.deepEqual(v.issues,[1,2,3]);
+    assert.deepEqual(v.exceptions,[1,3]);
+    assert.equal(v.request,null);
+    assert.ok(accept(edited).request);
+    const switched=changePdfRole(repeatedLayout,prior,i,"action");
+    assert.ok([1,2,3].every(j=>preview(switched).issues.includes(j)));
+    assert.ok(preview(prior).request);
+  }
+}
+
+for(const skip of [1,3]){
+  const single=structuredClone(numberedPages);
+  for(const p of single) p.runs.splice(skip,1);
+  const result=preview(pdfRows(asLayout(single)));
+  assert.equal(result.automatic.sceneCode.length,3);
+  single[2].runs[skip===1?2:1].transform[4]+=skip===1?24:18;
+  assert.equal(preview(pdfRows(asLayout(single))).automatic.sceneCode.length,0);
+}
+const wrong=structuredClone(numberedPages);
+wrong[0].runs[3].text="7";
+wrong[1].runs.at(-1).text="2 of 4";
+const badNumbers=preview(pdfRows(asLayout(wrong)));
+assert.deepEqual(badNumbers.exceptions,[1,3,11]);
+assert.deepEqual(badNumbers.automatic.pageNumber,[0,6,12]);
+assert.equal(badNumbers.request,null);
+const inspect=structuredClone(repeatedLayout);
+inspect[0].needsInspection=true;
+assert.deepEqual(preview(pdfRows(inspect)).automatic,{pageNumber:[],sceneCode:[]});
+const crowded=structuredClone(numberedPages);
+for(const p of crowded) p.runs.splice(1,0,run("Seat",100,22));
+assert.deepEqual(preview(pdfRows(asLayout(crowded))).automatic.pageNumber,[6,13,20]);
+for(const issue of ["encoding","columns","orientation","overlap"]){
+  const copy=structuredClone(repeatedLayout);
+  copy[0].lines[0].issues.push(issue);
+  assert.ok(preview(pdfRows(copy)).issues.includes(0));
+}
+const covered=[{number:1,width:600,height:800,runs:[run("The ferry",250,340)]},
+  ...numberedPages.map(p=>({...p,number:p.number+1}))];
+assert.equal(preview(pdfRows(asLayout(covered))).automatic.pageNumber.length,6);
+const inconsistent=structuredClone(covered);
+inconsistent[3].runs[0].text="4";
+assert.deepEqual(preview(pdfRows(asLayout(inconsistent))).automatic.pageNumber,[]);
+
+// Three isolated matches do not form a sequence. Mid-page numerals stay in the dialogue.
+const scattered=[1,2,3,4,5].map(n=>({number:n,width:600,height:800,runs:[
+  ...(n%2?[run(String(n),32,22)]:[]),run("INT. BUS - DAY",100,120),
+  run("DRIVER",250,148),run(String(n),160,170),
+]}));
+const isolated=preview(pdfRows(asLayout(scattered)));
+assert.deepEqual(isolated.automatic.pageNumber,[]);
+assert.equal(isolated.groups.pageNumber.length,3);
+assert.deepEqual(isolated.scenes.map(s=>s.blocks[0].text),["1","2","3","4","5"]);
+assert.ok(isolated.scenes.every(s=>s.blocks[0].speaker==="DRIVER"));
