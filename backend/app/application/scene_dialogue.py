@@ -153,6 +153,12 @@ DIVIDED_LIFT = re.compile(
     r"(con|bố|ba|cha|mẹ) (?:nhấc|nâng|bưng) bên (này|kia)[.!]", re.I)
 
 
+# A spoken assignment of both sides and a shared lift time is itself a confirmation.
+TIMED_LIFT = re.compile(
+    r"(con|bố|ba|cha|mẹ) (?:cứ )?(?:từ từ )?giữ (?:mép|đầu|cạnh|vành) bên (này|kia) để "
+    r"(con|bố|ba|cha|mẹ) (?:nhấc|nâng|bưng) bên (này|kia) (?:lên )?cùng lúc[.!]", re.IGNORECASE)
+
+
 def agreement_words(words, offer, next_action, *, nod=False, address=None):
     if ASIDE.search(words) or re.search(r"\b(?:đi về|từ chối|thôi|đừng|một mình|để lúc khác)\b", words):
         return False
@@ -168,6 +174,8 @@ def agreement_words(words, offer, next_action, *, nod=False, address=None):
             left, _, right = words.partition(" để ")
             if not set(words.split()) & {"chưa", "không", "định", "đã", "vừa", "đang"}:
                 return bool(COORDINATION.search(left) and tasks(right) & {"nhấc", "nâng", "bưng"})
+        if timed := TIMED_LIFT.fullmatch(words):
+            return timed[1] == address and timed[1] != timed[3] and timed[2] != timed[4]
         if split := DIVIDED_LIFT.fullmatch(words):
             return nod and split[1] == address and split[1] != split[3] and split[2] != split[4]
         if directs_lift(words, next_action, nod, address):

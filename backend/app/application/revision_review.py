@@ -593,6 +593,57 @@ def _three_source_review(review: CardReview, check: GroundedDecisionCheck, conte
     })
 
 
+def _single_card_location(output, review, check, context, narrative, english):
+    """Render a literal single-card label only with corroborating draft evidence."""
+    main = review.card_id
+    text = review.observation
+    if (review.related_card_id or check.card_ids != [main] or check.draft_comparison != review.comparison
+            or _quotes_id(text) or _INTERNAL_ID.findall(text) != [main] or _CARD_LABEL.search(text)
+            or _INTERNAL_ID.search(review.suggestion)):
+        return None
+    label = _MAIN_CARD.search(text)
+    quotes = list(INLINE_QUOTE.finditer(text))
+    if not label or label["main"] != main or len(quotes) != 1 or quotes[0].start() < label.end():
+        return None
+    quote = next(g for g in quotes[0].groups() if g is not None)
+    scope = set(review_card_ids(context))
+    cards = {c["id"]: c["text"] for c in context["cards"] if c["id"] in scope}
+    if main not in cards:
+        return None
+    checks = output.decision_checks
+    if main not in narrative:
+        # A style/metadata reference cannot anchor a plot claim. Only recover an exact
+        # positive assessment with a unique complete sentence and independent support.
+        if (english or review.comparison != "aligned" or review.suggestion
+                or check.suggestion_comparison != "not_applicable" or context.get("focus_card_ids")
+                or not review.decision_id.startswith("constraint-") or len(quote.split()) < 4):
+            return None
+        choice = next((d["text"] for d in context["decisions"] if d["id"] == review.decision_id), "")
+        # A location, a single verbatim excerpt, and an affirmative comparison only.
+        prefix = text[:label.start()]
+        link = text[label.end():quotes[0].start()]
+        suffix = text[quotes[0].end():]
+        if (not re.fullmatch(r"(?:Bản thảo )?(?:tại|ở|trong) ", prefix, re.IGNORECASE)
+                or not re.fullmatch(r" (?:ghi|nêu|viết)(?: rằng)? ", link, re.IGNORECASE)
+                or not re.fullmatch(r", (?:điều này )?(?:phù hợp|khớp) với (?:quyết định|yêu cầu)\.", suffix, re.IGNORECASE)
+                or not re.fullmatch(re.escape(quote) + r"(?: đúng (?:yêu cầu|quyết định))?\.?", check.draft_reason)
+                or quote not in [part.removesuffix(".") for part in re.split(r"(?<=[.!?])\s+", choice)]):
+            return None
+        hits = [key for key, value in cards.items() if quote in value]
+        if len(hits) != 1 or hits[0] not in narrative or cards[hits[0]].removesuffix(".") != quote:
+            return None
+        main = hits[0]
+        ref = check.draft_quote.model_copy(update={"card_id": main})
+        fixed = check.model_copy(update={"card_ids": [main], "draft_quote": ref})
+        checks = [fixed if row is check else row for row in checks]
+    if quote not in cards[main]:
+        return None
+    location = "this passage" if english else "đoạn này"
+    observation = text[:label.start()] + location + text[label.end():]
+    note = review.model_copy(update={"card_id": main, "observation": observation})
+    return output.model_copy(update={"reviews": [note], "decision_checks": checks})
+
+
 def render_gemini_references(output, context: dict, *, english: bool):
     """Render only grounded locations in a copy. The provider receipt stays unchanged."""
     if len(output.reviews) != 1:
@@ -604,6 +655,8 @@ def render_gemini_references(output, context: dict, *, english: bool):
         return output
     check = selected[0]
     order = [key for passage in context.get("passages", []) for key in passage["card_ids"]]
+    if single := _single_card_location(output, review, check, context, order, english):
+        return single
     if main not in order or main not in check.card_ids:
         return output
     if repetition := _repetition_review(review, check, context, english):

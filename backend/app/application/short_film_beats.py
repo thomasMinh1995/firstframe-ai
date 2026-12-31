@@ -21,7 +21,7 @@ from app.application.scene_development import (
     performed_seconds, scene_pacing, timed_beats,
 )
 from app.application.scene_dialogue import (
-    DIVIDED_LIFT, FAMILY, LIFT_COUNT, WORK, evidence_slot, agreement_before_moving, agreement_words,
+    DIVIDED_LIFT, FAMILY, LIFT_COUNT, TIMED_LIFT, WORK, evidence_slot, agreement_before_moving, agreement_words,
     applies, in_sequence, observation_slot, pending_result, proposed_lift, quiet_scene,
     recording_windows, requires_agreement, spoken_offer, wrong_voice,
 )
@@ -303,23 +303,24 @@ def _leading_actor(text, cast):
 def _reported_permission(action, cast):
     """A named child addresses the one named parent in the present, before any reply."""
     report = re.fullmatch(
-        r"(.+?) (?:và|rồi) (?:khẽ )?nói (?:rằng )?(?:cô|anh|cậu) "
-        r"nhờ (ba|bố|cha|mẹ) cho (?:phép )?(?:con )?([^,:;.!?]+)\.", action, re.I)
+        r"(.+?) (?:(?:và|rồi) (?:khẽ )?nói (?:rằng )?(?:cô|anh|cậu) nhờ|nói xin) "
+        r"(ba|bố|cha|mẹ) cho (?:phép )?(?:con )?([^,:;.!?]+)\.", action, re.I)
     if not report or not (speaker := _leading_actor(report[1], cast)):
         return None
     lead, parent, task = report.groups()
     parent = normalized(parent)
     listener = next((name for name in cast if name != speaker), "")
     title = "bà" if parent == "mẹ" else "ông"
-    if not normalized(listener).startswith(title + " ") or not _faces(lead, speaker, listener):
+    direct = normalized(lead) == normalized(speaker) and normalized(action).startswith(normalized(speaker) + " nói xin ")
+    if not normalized(listener).startswith(title + " ") or not (direct or _faces(lead, speaker, listener)):
         return None
     if re.search(r"\b(?:đã|sẽ|chưa|không|muốn|định|và|rồi|xong|sau đó|hôm qua|đồng ý|gật đầu|"
                  r"nhưng|nếu|nhé|nha|ạ|từ chối)\b", task, re.I):
         return None
     # The same listener is now being addressed directly.
     task = re.sub(rf"\b(hồi|lúc|khi|thuở) {title}\b", rf"\1 {parent}", task, flags=re.I)
-    return lead + ".", WrittenDialogue(kind="dialogue", speaker=speaker,
-                                       text=f"{parent.capitalize()} cho con {task} được không?")
+    return ("" if direct else lead + "."), WrittenDialogue(
+        kind="dialogue", speaker=speaker, text=f"{parent.capitalize()} cho con {task} được không?")
 
 
 def _faces(lead, speaker, listener):
@@ -405,7 +406,7 @@ def _reported_lines(actions, cast):
         # A named listener is part of the speech cue. Parse the request once, before the lift.
         addressed = re.fullmatch(
             r"(\w+(?: \w+){0,3}) (?:nói với|đáp lại lời) (\w+(?: \w+){0,3}) rằng "
-            r"((?:bố|ba|cha|mẹ|con) (?:(?:giúp|phụ) (?:con|mẹ|ba|cha|bố) )?"
+            rf"({TIMED_LIFT.pattern}|(?:bố|ba|cha|mẹ|con) (?:(?:giúp|phụ) (?:con|mẹ|ba|cha|bố) )?"
             r"(?:nhấc|nâng|bưng|giữ|đỡ) [^,:;.!?]+ (?:nhé|nào|đi|với (?:mẹ|bố|ba|cha|con))[.!?])",
             unicodedata.normalize("NFC", action), re.I)
         if (addressed and len(cast) == 2 and normalized(addressed[1]) != normalized(addressed[2])
