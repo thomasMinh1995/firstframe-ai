@@ -94,6 +94,36 @@ async function checkColumns(page,box){
  await page.keyboard.press("Escape");
  await box.waitFor({state:"hidden"});
 }
+async function checkPrintedPairs(box){
+ // Same extracted text and positions. Only the number of printed glyphs differs.
+ for(const legacy of [true,false]){
+  const buffer=require("node:child_process").execFileSync(process.env.PYTHON||"python3",["-c",`
+import sys
+from scripts.pdf_bilingual_cases import _case
+from scripts.pdf_import_corpus import render
+legacy = sys.argv[1] == "true"
+lines = ["Hồ ra sân.", "An calls Hố.", "Hỗn on the sign."] if legacy else [
+    "Hoà ra sân.", "An calls Hoá.", "Hoãn on the sign."]
+lines += [f"Bus {i} leaves." for i in range(1, 13)]
+cells = [(90, 740 - i * 20, "action", s) for i, s in enumerate(lines)]
+sys.stdout.buffer.write(render(_case("pairs", [cells], encoding="vni" if legacy else "unicode")))
+`,String(legacy)],{cwd:"../backend"});
+  await box.locator('input[accept=".pdf"]').setInputFiles({name:"pairs.pdf",mimeType:"application/pdf",buffer});
+  const prefix=legacy?"Cần kiểm tra":"So sánh";
+  const summaries=box.locator("[data-pdf-preview] details summary");
+  await summaries.first().waitFor();
+  const raw=["Hoà ra sân.","An calls Hoá.","Hoãn on the sign."];
+  assert.deepEqual(await summaries.allTextContents(),raw.map(s=>prefix+" · "+s));
+  if(!legacy) await summaries.first().press("Enter");
+  await box.getByRole("button",{name:"Đọc theo VNI · Hồ ra sân."}).click();
+  assert.match(await box.locator("pre").innerText(),/^Hồ ra sân\./);
+  await box.getByRole("button",{name:"Hoàn tác"}).click();
+  assert.match(await box.locator("pre").innerText(),/^Hoà ra sân\./);
+  assert.equal(await summaries.first().innerText(),prefix+" · "+raw[0]);
+  await box.getByRole("button",{name:"Quay lại chọn tệp"}).click();
+ }
+}
+
 async function checkLayout(page,box){
  const buffer=require("node:child_process").execFileSync(process.env.PYTHON||"python3",["-c",`
 import sys
@@ -392,6 +422,7 @@ sys.stdout.buffer.write(render(_case("languages", [[
    await trigger.press("Enter");
    await checkColumns(page,box);
    await trigger.press("Enter");
+   await checkPrintedPairs(box);
    await checkLayout(page,box);
    await trigger.press("Enter");
    await languages(page,box,width);

@@ -95,6 +95,7 @@ def render(case: Case) -> bytes:
     # Simulate legacy extraction, not a licensed VNI font or a production decoder.
     mapping = {"Ẹ": "EÏ"}
     if case.encoding == "vni":
+        mapping.update({"ồ": "oà", "ố": "oá", "ỗ": "oã"})
         mapping.update({"Đ": "Ñ", "È": "EØ", "ơ": "ô", "đ": "ñ", "ỏ": "oû"})
     writer = PdfWriter(clone_from=PdfReader(stream))
     for ref in writer.pages[0]["/Resources"]["/Font"].get_object().values():

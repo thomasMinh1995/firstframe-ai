@@ -349,3 +349,37 @@ assert.deepEqual(isolated.automatic.pageNumber,[]);
 assert.equal(isolated.groups.pageNumber.length,3);
 assert.deepEqual(isolated.scenes.map(s=>s.blocks[0].text),["1","2","3","4","5"]);
 assert.ok(isolated.scenes.every(s=>s.blocks[0].speaker==="DRIVER"));
+
+// Encoding is only one of several reasons to check a line or its speaker.
+function printedReply(extra,gap=18){
+  const cells=[
+    ["INT. BUS - DAY",100,100],["LAN",250,120],["Hoà",160,120+gap],
+    [extra,184,120+gap],...Array.from({length:12},(_,i)=>["A bus leaves gate "+i+".",100,220+i*18])
+  ];
+  const sheets=[{number:1,width:600,height:800,runs:cells.map(args=>run(...args))}];
+  const parsed=readRegions(sheets);
+  assert.ok(!parsed[2].review);
+  const result=pdfRows(layoutPdf(sheets,parsed));
+  assert.equal(result[2].raw,"Hoà "+extra);
+  assert.deepEqual(result.slice(1,3).map(r=>r.role),["speaker","dialogue"]);
+  return result.slice(1,3);
+}
+assert.ok(printedReply("ơi!").every(r=>!r.review));
+const unresolved=printedReply("Muõ");
+assert.equal(unresolved[1].warning,"encoding");
+assert.ok(unresolved.every(r=>r.review));
+const distant=printedReply("ơi!",48);
+assert.equal(distant[1].warning,undefined);
+assert.ok(distant.every(r=>r.review));
+
+// An unresolved heading also keeps its two margin codes out of the automatic set.
+const namedScene=structuredClone(numberedPages);
+namedScene[2].runs.splice(-1,0,run("Lights out.",100,180),run("She waits.",100,200));
+namedScene[0].runs[2]=run("INT. NHÀ HOÀ",100,120);
+const withCodes=()=>preview(pdfRows(asLayout(namedScene)));
+assert.deepEqual(withCodes().automatic.sceneCode,codes);
+assert.deepEqual(withCodes().issues,[]);
+namedScene[0].runs[2].width-=6;
+const uncertainScene=withCodes();
+assert.ok([1,2,3].every(i=>uncertainScene.issues.includes(i)));
+assert.equal(uncertainScene.request,null);

@@ -63,4 +63,5 @@ git diff --numstat origin/dev...HEAD
 
 | Mã ca và môi trường | Trang đọc/chuẩn | Lỗi chữ VNI/Unicode | Cảnh và thoại đúng/dự đoán/chuẩn | Đúng người/tổng, sai không báo | Mục duyệt và phút sửa | Lưu, mở lại, v1, xuất | Kết luận |
 |---|---|---|---|---|---|---|---|
-| Chưa chạy | — | — | — | — | — | — | Chờ đo |
+| [P33 · A–E](p32-p34.md#kết-quả-p33-trước-thao-tác), Chrome 159 ngoại tuyến, P32 `cdb03310`, nền PR `d108643b` | 554/554 | 542/542 vùng khớp bản in, giữ 10 vùng biên | Giữ 708 cảnh và 4.169 lượt đề xuất | Đối chiếu 703/703 dòng hết cờ, không phát hiện sai lệch mới. Chưa có nhãn độc lập. | Trước thao tác 1.493 → 790 dòng, 30 chặn, 297 → 127 lượt có cờ. Chưa đo phút. | Hủy trước khi lưu | Đạt 80% ở A–C. D và E còn thiếu 163 và 9 dòng. G1 còn mở. |
+| P33 · PDF tổng hợp, Chrome 159, SQLite cách ly | VI 115, EN 115, trộn 65 | 134/134 phép đổi VNI đúng. Cặp cùng chữ trích xuất giữ đúng cảnh báo theo số ô in. | 48/48 lượt P01, 7/7 lượt P19 | Khớp tên và ranh giới theo mẫu | Chưa đo phút | Mở lại, xuất v1 và bản sửa của cả ba mẫu | Đạt trên mẫu tổng hợp |
