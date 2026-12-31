@@ -786,6 +786,44 @@ def solo_to_joint(idea, actor, first, second):
         return obstacle, lines[index]
 
 
+def _shadow_after_move(lines, candidates, moved, noun, source, light):
+    """Only a causal effect on the moved prop can disambiguate earlier lighting."""
+    index, offset, _ = candidates[-1]
+    if len(candidates) > 2 or index != moved[0] + 1 or not source:
+        return None
+    if not re.fullmatch(r"(?:ánh (?:đèn|nắng|sáng)|vệt (?:nắng|sáng))", light):
+        return None
+
+    block = r"(?:che(?: khuất)?|chắn|chặn(?: lại)?)(?: hoàn toàn)?"
+    agent = re.escape(source)
+    prior = [normalized(line) for line in lines[:index]]
+    if len(candidates) == 2:
+        early = candidates[0][0]
+        if early >= moved[0] or contains(" ".join(prior[:early + 1]), noun):
+            return None
+        if not re.fullmatch(rf"{agent} {block} {light}\.", prior[early]):
+            return None
+        # The short form can only refer back to an unambiguous owner.
+        short = source.partition(" của ")[0]
+        name = re.sub("^" + OBJECT, "", short) or short
+        if any(contains(line, name) for i, line in enumerate(prior) if i != early):
+            return None
+        agent = rf"(?:{agent}|{re.escape(short)})"
+
+    shadow = r"(?:bóng râm|bóng tối|vùng tối)"
+    if any(contains(line, noun) and re.search(rf"\b(?:{shadow}|{re.escape(noun)} khác)\b", line)
+           for line in prior):
+        return None
+    prop = OBJECT + re.escape(noun)
+    if noun in {"sách", "vở", "sổ", "báo"}:
+        prop = rf"(?:{prop}|trang {re.escape(noun)})"
+    obstruction = rf"(?:{agent} {block} {light}|{light} bị {agent} {block})"
+    effect = rf"{prop} (?:nằm|chìm|rơi) trong {shadow}"
+    if re.fullmatch(rf"{obstruction} (?:khiến|làm cho) {effect}\.", normalized(lines[index])):
+        return index, offset
+    return None
+
+
 def first_obstacle(setup, trial, noun, moved):
     """A shaded destination is a location, not the subsequent obstacle experienced by the actor."""
     where = (r"\b(?:đặt|hạ) (?:\w+ ){1,4}(?:xuống|lên) (?:góc|mép|đầu) \w+ bị $")
@@ -812,6 +850,9 @@ def first_obstacle(setup, trial, noun, moved):
             candidates.append((i, start, observed))
     if not candidates:
         return None
+    if (relation[0] in {"chắn", "chặn", "che"}
+            and (impact := _shadow_after_move(lines, candidates, moved, noun, before, after))):
+        return impact
     # A clearly authored obstacle after the attempt can disambiguate
     # unrelated scenery. Never discard an earlier effect on the same prop.
     for index, offset, line in candidates:
