@@ -345,6 +345,8 @@ def continuation_block(run, config):
     failure = run.get("repair_failure")
     if failure and failure["revision"] == run["candidate_revision"] and run["step"] == "write":
         return "repair_unchanged" if failure["reason"] == "unchanged" else "repair_rejected"
+    if run.get("outline_review_block") in ("outline_uncertain", "outline_review_invalid"):
+        return run["outline_review_block"]
     if outline_message(run):
         return "outline_rejected"
     if run["original"] is not None:
@@ -364,6 +366,8 @@ CONTINUE_MESSAGES = {
     CONFLICT: "Phần mới viết trái với lựa chọn của tác giả. Hãy kết thúc lượt này rồi bắt đầu lượt mới.",
     MISMATCH: "Để thử lại, hãy kết thúc lượt này, kiểm tra ngôn ngữ sáng tác rồi bắt đầu lượt mới.",
     "pending_turn": "Hãy đọc và duyệt phần thân của bản đã lưu trước khi lập dàn cảnh.",
+    "outline_uncertain": "Chưa đủ căn cứ xác nhận dàn cảnh. Đã giữ Story plan và chưa tự sửa.",
+    "outline_review_invalid": "Không xác minh được kết quả rà dàn cảnh. Đã giữ Story plan.",
     "outline_rejected": "Bạn có thể đọc Story plan đã lưu. Để thử lại, hãy kết thúc lượt này rồi tạo lượt mới.",
     "call_limit": "Đã dùng hết số lần gọi AI của lượt này. Phần đã lưu vẫn được giữ.",
     "adopted": "Bản nháp đã được nhận vào không gian viết.",

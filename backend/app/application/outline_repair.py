@@ -33,7 +33,7 @@ def facts(context, scenes, links, rules, cuts, number):
 
 
 def targets(context, scenes, links, rules, locks, checks, message, *, reviewer=None, speaker=False, references=(),
-            missing_cast=False):
+            missing_cast=False, failures=()):
     cuts = action_cuts(locks, include_hands=True)
     total = len(scenes)
     result = []
@@ -107,6 +107,10 @@ def targets(context, scenes, links, rules, locks, checks, message, *, reviewer=N
                 add(ref.reason, ref.requirement, ref.evidence)
                 if ref.message not in message:
                     message += " " + ref.message
+        for requirement, item in failures:
+            if item.scene == n:
+                add("missing_action" if item.reason == "missing" else "review",
+                    requirement, item.quote, field=item.field)
         if reviewer and reviewer.scene == n:
             quote = normalized(reviewer.evidence.strip().strip("\"'“”‘’«»")).rstrip(".!? ")
             linked = any(normalized(s).rstrip(".!? ") == quote for s in sentences(links[scene.id]))
