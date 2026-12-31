@@ -1,7 +1,7 @@
 "use client";
 import { guideCopy } from "./guideCopy";
 import { useLabels, useUiLanguage } from "./UiLanguage";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { pdfHelp, suggestNext, type GuideContext, type GuideFacts, type GuideTarget } from "./guideRules";
 import { useWorkspaceStage } from "./WorkspaceTools";
 import { revealWorkspaceTarget } from "./WorkspaceStage";
@@ -110,6 +110,9 @@ export function ContextualGuide({ facts, projectId, busy, failed, close, replay,
   const guideText = useLabels(guideCopy);
   const language = useUiLanguage();
   const stage = useWorkspaceStage(projectId);
+  const guideRef = useRef<HTMLElement>(null);
+  // The initial idea hint can be shorter than the actual stage hint on a landscape phone.
+  useLayoutEffect(() => trackGuideViewport(guideRef.current), [stage]);
   const pdf = useSyncExternalStore(observeReader, pdfState, () => "blocked" as const);
   const context = { ...facts, busy, failed, stage, pdf };
   const { title, message, label, target, question, answer, retryRuns } = suggestNext(context, language);
@@ -125,7 +128,7 @@ export function ContextualGuide({ facts, projectId, busy, failed, close, replay,
     return () => document.removeEventListener("keydown", escape);
   }, [close]);
 
-  return <section ref={trackGuideViewport} id="workspace-guide" aria-label={guideText("Trợ lý FirstFrame")}>
+  return <section ref={guideRef} id="workspace-guide" aria-label={guideText("Trợ lý FirstFrame")}>
     <div className="guide-heading">
       <svg viewBox="0 0 28 28" aria-hidden="true"><path fill="currentColor" d="M2 3h24v18H12l-7 5v-5H2z"/>
         <path stroke="var(--indigo)" strokeWidth="3" d="M9 9v5m10-5v5"/></svg>

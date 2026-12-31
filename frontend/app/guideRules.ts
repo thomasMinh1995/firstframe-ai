@@ -3,7 +3,7 @@ import { labelsFor } from "./labels";
 import type { TourContext } from "./onboardingState";
 import type { Project } from "./projectsApi";
 import type {UiLanguage} from "./language";
-import { storyPlanActionLabel, stepsFor } from "./workspaceToolState";
+import { storyPlanActionLabel, stepsFor, writingStep } from "./workspaceToolState";
 
 // Only structural facts cross the provider boundary. Keep IDs and authored text in the workspace.
 export function guideFacts(project: Project | null, tour: TourContext) {
@@ -79,6 +79,15 @@ export const suggestNext: GuideProvider = (c, language = "vi") => {
     target: "create", label: guideText("Chỉ chỗ tạo dự án") };
   if (c.failed) return { title: guideText("Kiểm tra thao tác vừa rồi"), message: guideText("Đọc thông báo và kiểm tra phần đã lưu trước khi thử lại."),
     target: "error", label: guideText("Xem thông báo") };
+  if (c.stage === "workspace-idea") {
+    const target = writingStep(c.draft, c.outline, c.script);
+    if (target) return {
+      title: workspaceStepLabels[target], target,
+      message: guideText("Tiếp tục bản đang viết. Làm rõ là tùy chọn."),
+      label: target === "script" ? guideText("Sang Viết & sửa")
+        : target === "outline" ? guideText("Xem Dàn cảnh") : guideText("Mở Story plan"),
+    };
+  }
   if (c.stage === "workspace-idea" || c.stage === "draft-run") {
     const lookup = runLookupHelp(c.runStatus, language);
     if (lookup) return lookup;
@@ -98,16 +107,15 @@ export const suggestNext: GuideProvider = (c, language = "vi") => {
     message: guideText("Bạn đã có dàn cảnh. Kiểm tra nguồn đang dùng trước khi sửa các cảnh."), target: "outline", label: guideText("Xem Dàn cảnh") };
   if (c.stage === "workspace-draft" && c.draft) return { title: workspaceStepLabels.draft,
     message: guideText("Đọc tóm tắt và các mốc truyện. Khi đã ưng ý, chọn Story plan nguồn ở Dàn cảnh."), target: "source", label: guideText("Sang Dàn cảnh") };
-  if (c.stage === "workspace-idea" && !c.changed && c.draft) return { title: guideText("Bạn đã có Story plan"),
-    message: guideText("Đọc lại khung truyện để viết tiếp. Nếu muốn đổi ý tưởng, bạn có thể sửa Chất liệu rồi làm rõ lại."),
-    target: "draft", label: guideText("Mở Story plan") };
+  if (c.stage === "workspace-draft" && !c.proposal) return { title: workspaceStepLabels.draft,
+    message: guideText("Viết một phần của câu chuyện để bắt đầu."), target: "draft", label: guideText("Mở Story plan") };
   if (!c.draft && c.proposal && !c.changed) return { title: guideText("Đọc đề xuất Story plan"),
     message: c.dirty ? guideText("Đợi lưu xong rồi kiểm tra lại nguồn đề xuất.") : guideText("Đọc đề xuất rồi chọn Dùng khung này nếu muốn lấy làm bản đang viết."),
     target: "draft", label: guideText("Xem đề xuất") };
   if (!c.hasIdea) return { title: workspaceStepLabels.idea, message: guideText("Viết một cử chỉ hoặc câu nói bạn nhớ. Chưa cần nghĩ ra kết thúc."),
     target: "idea", label: guideText("Chỉ ô nhập ý tưởng"), question: guideText("Xem ví dụ từ Vải đầu mùa"), answer: guideText("Mẹ nhắc muốn ăn vải đầu mùa. Huy đạp xe đi mua, nhưng mua nhiều quá.") };
   if (!c.analyzed || c.changed) return { title: c.changed ? guideText("Chất liệu vừa thay đổi") : workspaceStepLabels.idea,
-    message: guideText("Chọn Cùng làm rõ ý tưởng khi bạn muốn FirstFrame đọc chất liệu và gợi mở câu hỏi."), target: "analyze", label: guideText("Chỉ chỗ làm rõ") };
+    message: guideText("Bạn có thể bỏ qua Làm rõ. Chỉ chọn Cùng làm rõ ý tưởng nếu muốn FirstFrame gợi ý câu hỏi."), target: "analyze", label: guideText("Chỉ chỗ làm rõ") };
   if (c.stage !== "workspace-choices") return { title: workspaceStepLabels.choices, message: guideText("Xem điều FirstFrame đã hiểu và các lựa chọn trước khi tạo khung truyện."),
     target: "choices", label: guideText("Sang Làm rõ") };
   const action = storyPlanActionLabel(c.draft, language);

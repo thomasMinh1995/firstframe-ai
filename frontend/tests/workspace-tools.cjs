@@ -35,7 +35,7 @@ assert.equal(workspaceJourney(planned,true)[1].available,false,'changed source h
 const next=(stage,p=planned,changed=false,blocking=false)=>workspaceNextStep('workspace-'+stage,p,changed,blocking).target;
 assert.equal(next('idea',saved),'analyze');
 assert.equal(next('idea',clarified),'workspace-choices');
-assert.equal(next('idea',planned,true),'analyze','old draft does not bypass reclarification');
+assert.equal(next('idea',planned,true),'workspace-draft','changed material keeps the working draft reachable');
 assert.equal(next('idea',saved,false,true),'draft-run','open existing run, do not request another');
 assert.equal(next('choices',clarified),'clarification-complete','navigation does not create a plan');
 const clear={...saved,analysis:{artifact_id:'a2',missing_information:[]}};
@@ -68,9 +68,10 @@ console.log('PASS author-led journey: artifact availability, changed source, exp
 require.extensions['.css']=()=>{};
 const React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
 const {WorkspaceNavigation,WorkspaceTools}=require(process.argv[2]+'/WorkspaceTools.js');
-for(const [project,briefChanged,label] of [[saved,true,'Chưa có nội dung'],[clarified,false,'Xem lại'],[clarified,true,'Nguồn đã thay đổi · cần làm rõ lại']]){
+for(const [project,briefChanged,label] of [[saved,true,'Chưa có nội dung'],[clarified,false,'Xem lại'],[clarified,true,'Nguồn đã thay đổi']]){
   const navigation=renderToStaticMarkup(React.createElement(WorkspaceNavigation,{project,briefChanged}));
   const button=navigation.match(/<button[^>]*aria-controls="workspace-choices"[^>]*>.*?<\/button>/)[0];
+  assert.ok(button.includes('Làm rõ · Tùy chọn'));
   assert.ok(button.includes(`<small>${label}</small>`),'clarification navigation distinguishes missing, existing and changed source');
   assert.equal(button.includes('disabled=""'),!project.analysis||briefChanged);
   const tools=renderToStaticMarkup(React.createElement(WorkspaceTools,{project,saved:project,dirty:briefChanged,busy:false,run:null,steps:[],timing:null,briefChanged,onAnalyze(){throw Error('Rendering must not call AI')}}));

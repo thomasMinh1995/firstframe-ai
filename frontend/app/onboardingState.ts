@@ -1,3 +1,5 @@
+import { writingStep } from "./workspaceToolState";
+
 export const tourSteps = ["new-project", "idea", "choices", "draft", "outline", "script", "save"] as const;
 export type TourStep = typeof tourSteps[number];
 export type TourStatus = "active" | "waiting" | "paused" | "dismissed" | "completed";
@@ -32,23 +34,29 @@ export function parseTour(raw: string | null | undefined): TourRecord | null {
 export function validAnalysis(c: TourContext) { return c.hasAnalysis && !c.briefChanged; }
 export function entryStep(c: TourContext): TourStep {
   if (!c.projectId) return "new-project";
+  const writing = writingStep(c.hasDraft, !!c.hasOutline, !!c.hasScreenplay);
+  if (writing) return writing;
   if (!validAnalysis(c)) return "idea";
-  return available("draft", c) ? "draft" : "choices";
+  return c.hasPlanProposal ? "draft" : "choices";
 }
 export function available(step: TourStep, c: TourContext): boolean {
   if (step === "new-project") return true;
   if (!c.projectId) return false;
   if (step === "choices") return validAnalysis(c);
-  if (step === "draft") return c.hasDraft || !!c.hasPlanProposal;
-  if (step === "save") return c.hasDraft;
+  if (step === "draft") return c.hasDraft || (validAnalysis(c) && !!c.hasPlanProposal);
+  if (step === "outline") return c.hasDraft || !!c.hasOutline;
+  if (step === "script" || step === "save") return c.hasDraft || !!c.hasOutline || !!c.hasScreenplay;
   return true;
 }
 function safeStep(step: TourStep, c: TourContext): TourStep {
-  if (tourSteps.indexOf(step) >= tourSteps.indexOf("choices") && !validAnalysis(c)) return entryStep(c);
   return available(step, c) ? step : entryStep(c);
 }
 export function nextStep(step: TourStep, c: TourContext): TourStep | null {
-  if (tourSteps.indexOf(step) >= tourSteps.indexOf("choices") && !validAnalysis(c)) return entryStep(c);
+  if (!available(step, c)) return entryStep(c);
+  if (step === "idea" && !validAnalysis(c)) {
+    // Replay follows the tour order even when the latest work is a screenplay.
+    return c.hasDraft ? "draft" : c.hasOutline ? "outline" : c.hasScreenplay ? "script" : null;
+  }
   if (step === "draft" && !c.hasDraft) return null;
   const next = tourSteps[tourSteps.indexOf(step) + 1];
   return next && available(next, c) ? next : null;
@@ -59,7 +67,9 @@ export function previousStep(step: TourStep, c: TourContext): TourStep | null {
 export function continuation(s: TourState, c: TourContext): TourStep | null {
   const r = s.record;
   if (!r || r.projectId !== c.projectId) return entryStep(c);
-  if (tourSteps.indexOf(r.stepId) >= tourSteps.indexOf("choices") && !validAnalysis(c)) return entryStep(c);
+  if (!available(r.stepId, c)) return entryStep(c);
+  // An author can create the first draft during practice without an AI ticket.
+  if (r.status === "waiting" && !s.request && !s.waitingReady && r.stepId === "idea" && c.hasDraft) return "draft";
   if (r.status === "waiting") return s.waitingReady ? nextStep(r.stepId, c) : null;
   return safeStep(r.stepId, c);
 }
@@ -120,7 +130,7 @@ export function reduceTour(s: TourState, a: Action): TourState {
         record: { version: 4, status: "dismissed", stepId: s.record?.stepId ?? "new-project", projectId: a.context.projectId } };
     case "complete":
       if (s.record?.status !== "active" || s.record.stepId !== "save") return s;
-      if (!validAnalysis(a.context) || !a.context.hasDraft) return reduceTour(s, { type: "navigate", step: "save", context: a.context });
+      if (!available("save", a.context)) return reduceTour(s, { type: "navigate", step: "save", context: a.context });
       return { ...s, session: s.session + 1, request: null, waitingReady: false,
         record: { ...s.record, status: "completed" } };
     case "begin": {

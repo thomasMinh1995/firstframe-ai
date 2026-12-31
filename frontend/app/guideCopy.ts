@@ -1,4 +1,7 @@
 export const guideCopy = {
+  "Tiếp tục bản đang viết. Làm rõ là tùy chọn.": "Continue your work. Clarification is optional.",
+  "Bạn có thể bỏ qua Làm rõ. Chỉ chọn Cùng làm rõ ý tưởng nếu muốn FirstFrame gợi ý câu hỏi.": "You can skip clarification. Choose Clarify my idea only if you want FirstFrame to suggest questions.",
+  "Viết một phần của câu chuyện để bắt đầu.": "Start by writing one part of your story.",
   "Đang kiểm tra lượt tạo nháp…": "Checking draft runs…",
   "Trợ lý sẽ gợi ý bước tiếp theo khi tải xong.": "The guide will suggest your next step when the list is ready.",
   "Chưa tải được danh sách lượt nháp.": "Couldn’t load draft runs.",

@@ -9,11 +9,8 @@ import type {TourStep} from './onboardingState';
 import {useUiLanguage} from './UiLanguage';
 import {progressCopy,type OperationKind,type OperationStep} from './progressState';
 import {openWorkspaceTarget,revealWorkspaceTarget} from './WorkspaceStage';
-import {workspaceGroup,workspaceJourney,workspaceNextStep,workspaceToolSteps,stepsFor,toolOperations,type WorkspaceTool,type WorkspaceToolSelection} from './workspaceToolState';
+import {clarificationLabel,workspaceGroup,workspaceJourney,workspaceNextStep,workspaceToolSteps,stepsFor,toolOperations,type WorkspaceTool,type WorkspaceToolSelection} from './workspaceToolState';
 import './workspaceTools.css';
-
-const changedClarificationLabel = (language: string) => language === "en"
-  ? "Source changed · clarify again" : "Nguồn đã thay đổi · cần làm rõ lại";
 
 export function useWorkspaceStage(projectId?:string) {
   const [stage,setStage]=useState('workspace-idea');
@@ -104,7 +101,7 @@ export function WorkspaceNavigation({project,tourStep,draftRun,briefChanged,mobi
           <button key={item.id} type="button" disabled={!item.available} aria-controls={item.id}
             aria-current={shown===item.id&&(item.available||tourStep==='script')?'step':undefined} onClick={event=>navigate(item.id,event.currentTarget)}>
             <span className="workspace-stage-number" aria-hidden="true">{String(i+1).padStart(2,'0')}</span>
-            <span>{item.label}<small>{item.id==='workspace-choices'&&project?.analysis&&briefChanged?changedClarificationLabel(language):item.id==='workspace-export'&&finishHint?finishHint:!item.available?(item.id==='workspace-export'?tr("Chưa có kịch bản"):tr("Chưa có nội dung")):shown===item.id?tr("Đang làm việc"):tr("Xem lại")}</small></span>
+            <span>{item.label}{item.id==='workspace-choices' && " · " + tr("Tùy chọn")}<small>{item.id==='workspace-choices'&&project?.analysis&&briefChanged?tr("Nguồn đã thay đổi"):item.id==='workspace-export'&&finishHint?finishHint:!item.available?(item.id==='workspace-export'?tr("Chưa có kịch bản"):tr("Chưa có nội dung")):shown===item.id?tr("Đang làm việc"):tr("Xem lại")}</small></span>
           </button>
         )}
       </nav>
@@ -171,6 +168,8 @@ export function WorkspaceTools({project,saved,dirty,busy,hasSaveError,run,steps,
     document.dispatchEvent(new CustomEvent<WorkspaceToolSelection>('workspace-tool-change',{detail:{tool:tool.id,opener}}));
   }
   const next=workspaceNextStep(stage,project,briefChanged,!!run,language);
+  const canRevisitChoices = stage === "workspace-idea" && project.analysis && !briefChanged
+    && next.target !== "workspace-choices" && next.target !== "draft-run";
   const exportNeedsRetry=next.target==='workspace-export-choice'&&hasSaveError;
   const nextCopy=next.hint??(
     stage==='workspace-idea'?tr("Bắt đầu từ một quan sát, hành động hoặc chi tiết đời sống."):
@@ -196,7 +195,7 @@ export function WorkspaceTools({project,saved,dirty,busy,hasSaveError,run,steps,
   const picker=<div className="workspace-tool-picker">
       <label htmlFor={selectId}>{group==='finish'?tr("Phần cần xem"):tr("Phần cần sửa")}</label>
       <select id={selectId} value={current} disabled={busy} onChange={event=>{const tool=tools.find(item=>item.id===event.target.value);if(tool?.available)choose(tool,event.currentTarget)}}>
-        {tools.map(tool=><option key={tool.id} value={tool.id} disabled={!tool.available}>{tool.label}{tool.id==='clarify'&&project.analysis&&briefChanged?` · ${changedClarificationLabel(language)}`:!tool.available?(" " + tr("· Chưa có nội dung")):''}</option>)}
+        {tools.map(tool=><option key={tool.id} value={tool.id} disabled={!tool.available}>{tool.label}{tool.id==='clarify'&&project.analysis&&briefChanged?` · ${tr("Nguồn đã thay đổi")}`:!tool.available?(" " + tr("· Chưa có nội dung")):''}</option>)}
       </select>
       <div className="workspace-tool-actions">
         <button type="button" className="workspace-open-tool" disabled={busy||!tools.find(tool=>tool.id===current)?.available} onClick={event=>{const tool=tools.find(item=>item.id===current);if(tool)choose(tool,event.currentTarget)}}>{tr("Mở")} {tools.find(tool=>tool.id===current)?.label}</button>
@@ -213,6 +212,8 @@ export function WorkspaceTools({project,saved,dirty,busy,hasSaveError,run,steps,
       <button type="button" disabled={busy} onClick={()=>openToolTarget(next.target)}>
         {exportNeedsRetry?tr("Xem lỗi lưu"):next.label} <span aria-hidden="true">→</span>
       </button>
+      {canRevisitChoices && <button type="button" className="secondary" disabled={busy}
+        onClick={()=>openToolTarget("workspace-choices")}>{clarificationLabel(project,language)}</button>}
     </div>}
     {!pickerHost&&picker}
     {planProgressTarget ? createPortal(processDetails,planProgressTarget) : !progressBelow&&processDetails}

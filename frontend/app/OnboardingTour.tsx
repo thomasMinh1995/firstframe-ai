@@ -13,7 +13,7 @@ import { runLookupHelp, type GuideFacts } from "./guideRules";
 import { guideCopy } from "./guideCopy";
 import type {UiLanguage} from "./language";
 import {useUiLanguage} from "./UiLanguage";
-import { storyPlanActionLabel, stepsFor, workspaceStepLabels } from "./workspaceToolState";
+import { storyPlanActionLabel, stepsFor, workspaceStepLabels, writingStep } from "./workspaceToolState";
 import { createPortal, flushSync } from "react-dom";
 import {
   available, continuation, initialTour, nextStep, previousStep, reduceTour, tourSteps, tourStorageKey, validAnalysis,
@@ -99,7 +99,7 @@ function copy(step: TourStep, p: Props, language: UiLanguage) {
   switch (step) {
     case "new-project": return p.context.projectId ? tourText("Tạo câu chuyện mới; thay đổi hiện tại sẽ được lưu trước.") : tourText("Tạo nơi viết cho câu chuyện của bạn.");
     case "idea": return tourText("Ghi lại khoảnh khắc, điều muốn giữ và giới hạn nếu có.");
-    case "choices": return p.questionCount ? tourText("Chọn điều bạn muốn quyết định cho câu chuyện.") : tourText("Đã đủ thông tin để tiếp tục.");
+    case "choices": return tourText("Làm rõ là tùy chọn.") + " " + (p.questionCount ? tourText("Chọn điều bạn muốn quyết định cho câu chuyện.") : tourText("Đã đủ thông tin để tiếp tục."));
     case "draft": return p.context.hasDraft ? tourText("Đọc và sửa trực tiếp trên từng card.") : tourText("Đọc Story plan do Firstframe đề xuất.");
     case "outline": return tourText("Chia Story plan thành các cảnh. Tự viết trước. Bạn có thể nhờ Firstframe hỗ trợ.");
     case "script": return canWrite(p.guide) ? tourText("Chọn một cảnh để viết và lưu kịch bản.") : tourText("Hoàn thiện dàn cảnh trước khi viết.");
@@ -109,12 +109,16 @@ function copy(step: TourStep, p: Props, language: UiLanguage) {
 
 function ideaInstruction({ context, guide, ideaAction }: Props, language: UiLanguage) {
   const text = labelsFor(tourCopy, language);
+  const step = writingStep(context.hasDraft, !!context.hasOutline, !!context.hasScreenplay);
+  if (step) {
+    return text("Bạn có thể viết tiếp ở {0} mà không cần làm rõ lại.", stepsFor(language)[step]);
+  }
   const lookup = runLookupHelp(guide.runStatus, language);
   if (lookup) return lookup.title;
   if (guide.blocked) return text("Chọn “{0}” để xử lý lượt tạo nháp đang dở.", ideaAction);
   if (validAnalysis(context)) return text("Chọn “{0}” nếu muốn kiểm tra thông tin đã có.", ideaAction);
-  if (!guide.hasIdea) return text("Nhập một khoảnh khắc rồi chọn “{0}”.", ideaAction);
-  return text("Chọn “{0}” rồi chờ kết quả để tiếp tục.", ideaAction);
+  if (!guide.hasIdea) return text("Nhập ý tưởng. Nếu muốn có câu hỏi gợi ý, chọn “{0}”.", ideaAction);
+  return text("Bạn có thể tự viết hoặc chọn “{0}” để nhận câu hỏi gợi ý.", ideaAction);
 }
 
 function practiceMessage(p: Props, resumeLabel: string | null, language: UiLanguage) {
@@ -224,7 +228,7 @@ export function OnboardingTour(props: Props) {
       return;
     }
     let selector = `[data-tour="${step}"]`;
-    if (step === "idea") selector = props.guide.blocked && !validAnalysis(context) ? '[data-tour-action="analyze"]' : "#idea";
+    if (step === "idea") selector = props.guide.blocked && !validAnalysis(context) && !next ? '[data-tour-action="analyze"]' : "#idea";
     if (step === "choices") {
       const index = Array.from({ length: props.questionCount }, (_, i) => i).find(i => !props.answers[i]?.trim());
       selector = index === undefined ? "#clarification-complete" : `#answer-${index}`;
@@ -315,10 +319,10 @@ export function OnboardingTour(props: Props) {
     <div className="tour-footer">
       {record.stepId !== "save" && counter}
       <button className="secondary" disabled={!previous} onClick={() => previous && tour.navigate(previous)}>{tourText("Trước")}</button>
-      {record.stepId === "idea" && props.guide.runStatus === "error"
+      {record.stepId === "idea" && !next && props.guide.runStatus === "error"
         ? <button onClick={props.retryRuns}>{guideText("Thử tải lại lượt nháp")}</button>
         : record.stepId !== "save" && <button className={next ? "secondary" : ""} onClick={practice}
-          disabled={record.stepId === "idea" && props.guide.runStatus === "loading"}>{tourText("Thực hành")}</button>}
+          disabled={record.stepId === "idea" && !next && props.guide.runStatus === "loading"}>{tourText("Thực hành")}</button>}
       {next && <button onClick={() => tour.navigate(next)}>{tourText("Tiếp")}</button>}
       {record.stepId === "save" && <button onClick={() => {
         tour.complete(); focusAfter(document.querySelector('[data-tour-action="save"]:enabled') ? '[data-tour-action="save"]' : "#save-status");

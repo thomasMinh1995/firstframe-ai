@@ -1,4 +1,8 @@
 export const tourCopy = {
+  "Làm rõ là tùy chọn.": "Clarification is optional.",
+  "Bạn có thể viết tiếp ở {0} mà không cần làm rõ lại.": "You can continue in {0} without clarifying again.",
+  "Nhập ý tưởng. Nếu muốn có câu hỏi gợi ý, chọn “{0}”.": "Enter your idea. Choose “{0}” if you want guiding questions.",
+  "Bạn có thể tự viết hoặc chọn “{0}” để nhận câu hỏi gợi ý.": "Write on your own or choose “{0}” for guiding questions.",
   "Tạo câu chuyện mới; thay đổi hiện tại sẽ được lưu trước.": "Start a new story. We’ll save your current edits first.",
   "Tạo nơi viết cho câu chuyện của bạn.": "Create a space to write your story.",
   "Ghi lại khoảnh khắc, điều muốn giữ và giới hạn nếu có.": "Capture the moment, what to keep and any constraints.",

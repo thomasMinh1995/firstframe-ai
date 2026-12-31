@@ -45,15 +45,32 @@ export function workspaceJourney(project:Project|null, briefChanged:boolean, lan
     {id:'workspace-export',label:workspaceStepLabels.export,available:!!project?.screenplay},
   ];
 }
+export function writingStep(hasDraft: boolean, hasOutline: boolean, hasScript: boolean) {
+  if (hasScript) return "script";
+  if (hasOutline) return "outline";
+  if (hasDraft) return "draft";
+  return null;
+}
+
+export function clarificationLabel(project: Project, language: UiLanguage) {
+  const tr = labelsFor(navigationCopy, language);
+  return project.analysis?.missing_information?.length === 0
+    ? tr("Xem lại phần Làm rõ") : tr("Xem các lựa chọn ở {0}", stepsFor(language).choices);
+}
+
 export function workspaceNextStep(stage:string, project:Project, briefChanged:boolean, blockingRun:boolean, language: UiLanguage = "vi") {
   const workspaceStepLabels = stepsFor(language);
   const tr = labelsFor(navigationCopy, language);
   const noQuestions=project.analysis?.missing_information?.length===0;
   if(stage==='workspace-idea') {
+    const resume = writingStep(!!project.draft, !!project.scene_outline, !!project.screenplay);
+    if (resume) return {
+      label: tr("Tiếp tục ở {0}", workspaceStepLabels[resume]), target: `workspace-${resume}`,
+      hint: briefChanged ? tr("Ý tưởng đã thay đổi. Kiểm tra nguồn khi viết tiếp.") : tr("Bạn có thể viết tiếp. Làm rõ là tùy chọn."),
+    };
     if(blockingRun)return {label:tr("Mở lượt tự động đang có"),target:'draft-run'};
     if(!project.analysis||briefChanged)return {label:tr("Cùng làm rõ chất liệu"),target:'analyze'};
-    const label=noQuestions?tr("Xem lại phần Làm rõ"):tr("Xem các lựa chọn ở {0}", workspaceStepLabels.choices);
-    return {label,target:'workspace-choices'};
+    return {label:clarificationLabel(project,language),target:'workspace-choices'};
   }
   if(stage==='workspace-choices') {
     if(!project.analysis||briefChanged) return {label:tr("Về Chất liệu"),target:'workspace-idea',
