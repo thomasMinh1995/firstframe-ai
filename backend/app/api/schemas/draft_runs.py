@@ -66,6 +66,7 @@ class OutlineSpeakerIssue(BaseModel):
 
 
 class DraftRunResponse(BaseModel):
+    auto_continue_at: str | None = Field(default=None, exclude_if=lambda v: v is None)
     # Whitelist public fields so future private run metadata cannot leak through GET.
     model_config = ConfigDict(extra="ignore")
     id: str

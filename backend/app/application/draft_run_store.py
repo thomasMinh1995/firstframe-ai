@@ -149,7 +149,7 @@ class DraftRunStore(ProjectStore):
             c.execute("INSERT INTO draft_runs VALUES (?,?,?)", (run_id, project_id, json.dumps(run, ensure_ascii=False)))
             return run, True
 
-    def change(self, project_id, run_id, fn, *, repair_claim=None, review_source=False):
+    def change(self, project_id, run_id, fn, *, repair_claim=None, review_source=False, expected_uid=None):
         with self.connect() as c:
             self.setup(c)
             c.execute("BEGIN IMMEDIATE")
@@ -167,7 +167,9 @@ class DraftRunStore(ProjectStore):
             def verify_source():
                 from app.api.schemas.projects import ProjectResponse
                 raw = c.execute("SELECT data,owner_uid FROM projects WHERE id=?", (project_id,)).fetchone()
-                if raw is None or (run.get("review_scenes") and raw[1] != run.get("review_uid")):
+                if raw is None or (expected_uid is not None and raw[1] != expected_uid):
+                    raise ProjectNotFound
+                if run.get("review_scenes") and raw[1] != run.get("review_uid"):
                     raise ProjectNotFound
                 project = ProjectResponse.model_validate_json(raw[0])
                 if project.revision != run["source_revision"] or source_key(project) != run["source_content"]:
