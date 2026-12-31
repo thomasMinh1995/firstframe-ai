@@ -150,6 +150,7 @@ def test_http_rejection(wire, code, status, error):
     with pytest.raises(error) as caught:
         invoke(wire)
     assert type(caught.value) is error and wire.closed == len(wire.calls) == 1
+    assert getattr(caught.value, "retry_not_before", None) is None
 
 
 def test_deadline(wire):

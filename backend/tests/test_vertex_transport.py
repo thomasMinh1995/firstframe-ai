@@ -190,6 +190,7 @@ def test_failures_never_redirect_retry_or_fallback(wire, code, status, error, ca
     with pytest.raises(error) as exc:
         provider.request_structured(REVIEW)
     assert TOKEN not in str(exc.value) + caplog.text
+    assert getattr(exc.value, "retry_not_before", None) is None
     with pytest.raises(ProviderRequestError, match="stopped"):
         provider.request_structured(REVIEW)
     assert len(wire.calls) == 1 and not wire.developer
