@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 from uuid import uuid4
 
@@ -10,7 +11,7 @@ from pydantic import TypeAdapter, ValidationError
 from app.runtime import profile, release, required
 from app.core.artifacts import EvaluationArtifact
 from app.application import draft_progress as progress
-from app.application import writing_profile
+from app.application import semantic_review, writing_profile
 from app.application.workflow_tracing import action, draft_trace_id, milestone, TracedStoryProvider, workflow_enabled
 
 from app.api.schemas.projects import (ProjectResponse, StoryDraft, ScenePlanSource, SceneOutline,
@@ -66,6 +67,9 @@ def configuration(providers):
         "writer_prompt_version": WRITING_PROMPT_VERSION, "max_scenes": MAX_AUTO_SCENES}
     config["outline_cast_policy"] = 2
     config["outline_repair_policy"] = 2
+    if (os.getenv("FIRSTFRAME_OUTLINE_SEMANTIC_REVIEW") == "true" and len(providers) > 1
+            and providers[4 if len(providers) > 4 else 1].metadata.provider == "gemini"):
+        config["outline_semantic_review"] = semantic_review.policy()
     # These instructions live outside the prompt files. Only the first provider reviews the plan.
     if config["providers"] and config["providers"][0]["provider"] == "gemini":
         guidance = [card_review_guidance(english=en, trial=config["bilingual_ai"], gemini=True)
@@ -611,6 +615,12 @@ def _execute(store, project_id, run_id, providers, trace):
                         "scene": scene.id, "revision": r["candidate_revision"],
                         "reason": error.reason if isinstance(error, RejectedRepair) else "invalid",
                     }
+            if (r["step"] == "outline" and r["config"].get("outline_semantic_review")
+                    and r["calls"] and r["calls"][-1]["stage"] == "outline_cut_review"):
+                if isinstance(error, semantic_review.UncertainReview):
+                    r["outline_review_block"] = "outline_uncertain"
+                elif isinstance(error, MalformedProviderResponseError):
+                    r["outline_review_block"] = "outline_review_invalid"
             if isinstance(error, RunCallLimitReached):
                 r["call_limit_reached"] = True
             r["outline_rejected"] = r["step"] == "outline" and isinstance(error, (SceneCountConflict, SceneSourceConflict))
