@@ -94,6 +94,57 @@ async function checkColumns(page,box){
  await page.keyboard.press("Escape");
  await box.waitFor({state:"hidden"});
 }
+async function checkLayout(page,box){
+ const buffer=require("node:child_process").execFileSync(process.env.PYTHON||"python3",["-c",`
+import sys
+from scripts.pdf_bilingual_cases import _case
+from scripts.pdf_import_corpus import render
+sys.stdout.buffer.write(render(_case("layout", [[
+    (32, 820, "source", str(n)),
+    (32, 740, "source", str(n+10)), (100, 740, "heading", "INT. BUS - DAY"),
+    (540, 740, "source", str(n+10)), (100, 710, "action", "Xe dừng."),
+    (32, 24, "source", f"{n} of 3")
+] for n in range(1,4)])))
+`],{cwd:"../backend"});
+ await box.locator('input[accept=".pdf"]').setInputFiles({name:"layout.pdf",mimeType:"application/pdf",buffer});
+ await box.getByRole("checkbox").press("Space");
+ await box.getByRole("button",{name:"Phân tích cấu trúc"}).press("Enter");
+ const panel=box.locator("[data-pdf-review]"),source=panel.locator(".pdf-source");
+ for(const en of [true,false]){
+  await page.locator("#ui-language").selectOption(en?"en":"vi",{force:true});
+  const button=(vi,english)=>box.getByRole("button",{name:en?english:vi,exact:true});
+  const undo=button("Hoàn tác","Undo"),save=button("Xác nhận & tạo dự án","Confirm and create project");
+  const final=button("Xem bản sẽ nhập","Preview import");
+  const pending=n=>button("Cần kiểm tra ("+n+")","Check lines ("+n+")");
+  await final.press("Enter");
+  assert.equal(await save.count(),1);
+  const summary=source.locator("summary");
+  assert.match(await summary.innerText(),en?/Auto-detected 12/:/Tự nhận diện 12/);
+  await summary.press("Enter");
+  assert.equal(await source.getByRole("checkbox").count(),0);
+  await button("Duyệt lại nhóm số trang","Review page numbers").press("Enter");
+  assert.equal(await save.count(),0);
+  assert.equal(await pending(6).count(),1);
+  assert.ok(await final.isDisabled());
+  assert.equal(await panel.locator("h3:focus").count(),1);
+  assert.ok(!await source.getByRole("checkbox").isChecked());
+  await undo.press("Enter");
+  await button("Xem mã cảnh","Inspect scene codes").press("Enter");
+  await button("Duyệt lại dòng này","Review this line").press("Enter");
+  assert.equal(await pending(1).count(),1);
+  await button("Chỉ giữ dòng này ở nguồn","Keep only in source").press("Enter");
+  assert.ok(await final.isEnabled());
+  await panel.getByLabel(en?"Edit line":"Sửa dòng").fill("99");
+  assert.equal(await pending(3).count(),1);
+  assert.ok(await final.isDisabled());
+  for(let i=0;i<3;i++) await undo.press("Enter");
+  assert.ok(await final.isEnabled());
+  assert.ok(await box.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+  await summary.press("Enter");
+ }
+ await page.keyboard.press("Escape");
+ await box.waitFor({state:"hidden"});
+}
 async function languages(page,box,width){
  const buffer=require("node:child_process").execFileSync(process.env.PYTHON||"python3",["-c",`
 import sys
@@ -340,6 +391,8 @@ sys.stdout.buffer.write(render(_case("languages", [[
    assert.ok(await trigger.evaluate(n=>document.activeElement===n));
    await trigger.press("Enter");
    await checkColumns(page,box);
+   await trigger.press("Enter");
+   await checkLayout(page,box);
    await trigger.press("Enter");
    await languages(page,box,width);
    assert.deepEqual(writes,[]);

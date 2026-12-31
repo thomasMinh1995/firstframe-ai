@@ -1,5 +1,7 @@
 # Nhập trực tiếp kịch bản phim điện ảnh từ PDF
 
+**[P32–P34](p32-p34.md) · P32 đã kiểm tại máy** · Trước thao tác, 3.128 → 1.493 dòng. Giảm 63,4% so với P19. Chưa phim nào đạt 80%. P33 kiểm bảng mã, P34 kiểm vai và các nhóm còn cần duyệt. G1 xét riêng.
+
 **Trạng thái** · Đề xuất kỹ thuật và nghiệm thu tại checkout `9eaeb0b72f8e009b3056bd621e5cae3f83701349`. P01–P18 đã tích hợp trên dev. Xem [P19–P28 · VI/EN](p19-p28.md). Xem [kết quả kỹ thuật](acceptance.md). Chưa đủ đánh giá độc lập để phát hành. Kế thừa [luồng nhập hiện có](../import-screenplay/plan.md) và [nghiệm thu A1–A9](../import-screenplay/acceptance.md). Các hạn mức, lịch, cờ mới và ngưỡng bên dưới là đề xuất cần chốt trước khi chạy thử. [Checklist và phiếu đo](checklist.md).
 
 ## 1. Kết quả tác giả cần
