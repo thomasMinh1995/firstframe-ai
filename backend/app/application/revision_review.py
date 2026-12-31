@@ -472,6 +472,68 @@ def _quoted_pair(review: CardReview, check, context: dict, narrative: set[str]) 
 
 
 _SOURCE_ID = r"section-\d+(?:-part-\d+)?(?![\w-])"
+
+# A single-source receipt needs independent evidence for both positions.
+_ACTION = r"(?P<action>[^\W\d_]+(?:\s+[^\W\d_]+){1,7}?)"
+_REPETITION = {
+    False: re.compile(
+        rf"(?:Trong|Ở|Tại) (?P<location>đoạn (?P<main>{_SOURCE_ID})), "
+        rf"(?:chi tiết|thao tác|hành động) {_ACTION} (?:bị )?lặp lại(?: thừa thãi)? "
+        rf"sau khi đã (?:thực hiện|xuất hiện) (?:ở|tại|trong) (?P<prior>(?:đoạn )?(?P<earlier>{_SOURCE_ID}))\.?",
+        re.IGNORECASE,
+    ),
+    True: re.compile(
+        rf"In (?P<location>passage (?P<main>{_SOURCE_ID})), {_ACTION} is repeated "
+        rf"after it (?:already )?(?:occurred|appeared) in (?P<prior>(?:passage )?(?P<earlier>{_SOURCE_ID}))\.?",
+        re.IGNORECASE,
+    ),
+}
+_NON_ASSERTION = re.compile(r"\b(?:không|chưa|định|muốn|sẽ|đừng|not|never|will|might|would|without)\b")
+
+
+def _repetition_review(review: CardReview, check: GroundedDecisionCheck, context: dict,
+                       english: bool) -> CardReview | None:
+    """Recover a missing secondary link from two occurrences in the same draft passage."""
+    main = review.card_id
+    if (review.comparison != "mismatch" or check.draft_comparison != "mismatch"
+            or review.related_card_id is not None or check.card_ids != [main]
+            or not review.decision_id.startswith("constraint-") or context.get("focus_card_ids")
+            or any(_INTERNAL_ID.search(s) or _CARD_LABEL.search(s) for s in (review.suggestion, check.draft_reason))):
+        return None
+    match = _REPETITION[english].fullmatch(review.observation)
+    if not match or match["main"] != main:
+        return None
+    earlier = match["earlier"]
+    if earlier == main or not {earlier, main}.issubset(review_card_ids(context)):
+        return None
+
+    action = normalized(match["action"])
+    choice = next((d["text"] for d in context["decisions"] if d["id"] == review.decision_id), "")
+    reason = normalized(INLINE_QUOTE.sub(" … ", check.draft_reason))
+    repeated = ("is repeated",) if english else ("bị lặp lại", "lặp lại")
+    if ("?" in choice or "?" in reason or _NON_ASSERTION.search(reason.partition(action)[0])
+            or not contains(INLINE_QUOTE.sub(" … ", choice), action)
+            or not any(contains(reason, f"{action} {verb}") for verb in repeated)):
+        return None
+
+    passage = next((p["card_ids"] for p in context.get("passages", []) if main in p["card_ids"]), [])
+    cards = {c["id"]: c["text"] for c in context["cards"]}
+    hits = [key for key in passage if contains(cards[key], action)]
+    if hits != [earlier, main]:
+        return None
+    # Neither dialogue nor an unrealized intention proves a performed action.
+    for key in hits:
+        text = normalized(INLINE_QUOTE.sub(" … ", cards[key]))
+        if "?" in text or not contains(text, action) or _NON_ASSERTION.search(text):
+            return None
+
+    here, there = ("this passage", "the earlier passage") if english else ("đoạn này", "đoạn trước đó")
+    text = review.observation
+    start, end = match.span("location")
+    rendered = text[:start] + here + text[end:match.start("prior")] + there + text[match.end("prior"):]
+    return review.model_copy(update={"related_card_id": earlier, "observation": rendered})
+
+
 _MAIN_CARD = re.compile(rf"\b(?:thẻ|card)\s+(?P<main>{_SOURCE_ID})", re.IGNORECASE)
 _CONTEXT_CARDS = re.compile(
     rf"\b(?:các thẻ|cards)\s+(?P<left>{_SOURCE_ID})\s+(?:và|and)\s+(?P<right>{_SOURCE_ID})", re.IGNORECASE,
@@ -544,6 +606,8 @@ def render_gemini_references(output, context: dict, *, english: bool):
     order = [key for passage in context.get("passages", []) for key in passage["card_ids"]]
     if main not in order or main not in check.card_ids:
         return output
+    if repetition := _repetition_review(review, check, context, english):
+        return output.model_copy(update={"reviews": [repetition]})
     if len(check.card_ids) == 3 and _CONTEXT_CARDS.search(review.observation):
         triple = _three_source_review(review, check, context, english)
         if triple is not None:
