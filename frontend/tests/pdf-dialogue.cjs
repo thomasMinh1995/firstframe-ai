@@ -69,6 +69,40 @@ for(const [cue,reply,options] of [
 const uncertain=analyze([start,speaker("AN"),say("Con về")],[say("rồi.")]);
 assert.equal(uncertain.turns[0].review,true);
 assert.deepEqual(uncertain.turns[0].lines,[2,3]);
+
+// The cue is the final body line. No words have been spoken before the break.
+function opening(cue,reply,{bottom=720,top=90,width=600,height=800,between=[],rest=[],missing=false}={}) {
+  const sheet=(number,items)=>({number,width:number===1?600:width,height:number===1?800:height,
+    needsInspection:number===2 && missing,lines:items.map(l=>({...l,page:number}))});
+  return analyzePdf([sheet(1,[{...start,y:90},{...cue,y:bottom}]),
+    sheet(2,[...between,{...reply,y:top},...rest])]);
+}
+const header=line(260,"Revision 2",[],"running");
+for (const [name,text] of [["HẠ (LỚN)","Mình đi đâu?"],["DRIVER","Last stop."]]) {
+  const parsed=opening(speaker(name),say(text),{between:[header]});
+  assert.deepEqual(parsed.turns,[{speaker:name,cue:1,lines:[3],review:false}]);
+  assert.deepEqual(parsed.lines.slice(1).map(l=>[l.role,l.review]),
+    [["speaker",false],["source",false],["dialogue",false]]);
+}
+for (const [cue,reply,options] of [
+  [speaker("AN"),say("Ngoại. Đợi con với!")],[speaker("AN"),say("MAI: Hello.")],
+  [speaker("AN"),say("OTHER")],[speaker("An"),say("Hello.")],
+  [speaker("AN (TIẾP)"),say("Hello.")],[line(235,"AN",["encoding"]),say("Hello.")],
+  [speaker("AN"),line(154,"Hello.",["encoding"])],[speaker("AN"),line(212,"Hello.")],
+  [line(512,"FINAL"),say("Smoke rises.")],
+  ...[{bottom:410},{top:300},{width:660},{height:820},{missing:true},
+     {between:[line(210,"(khẽ)")]},{between:[line(42,"11",[],"sceneCode")]},
+     {rest:[line(154,"Goodbye.",["encoding"])]}].map(o=>[speaker("AN"),say("Hello."),o]),
+]) {
+  const parsed=opening(cue,reply,options);
+  assert.equal(parsed.turns[0].review,true);
+  assert.ok(parsed.lines[1].review && parsed.lines.find(l=>l.source.page===2 && l.source.hint==="body").review);
+}
+const splitName=opening(speaker("AN"),say("Hello."),{rest:[action("Rain."),action("AN: Wait.")]});
+assert.equal(splitName.lines.at(-1).role,"action","A split cue is not new evidence for an inline speaker");
+const later=opening(speaker("AN"),say("Hello."),{rest:[action("Rain."),speaker("AN (CONT'D)"),say("Wait.")]});
+assert.deepEqual(later.turns.map(t=>t.review),[false,true]);
+
 const change=analyze([start,speaker("AN"),say("Này."),speaker("(MORE)")],
   [speaker("BÌNH (CONT'D)"),say("Gì?")]);
 assert.equal(change.turns.length,2);

@@ -265,3 +265,30 @@ Ghi nhận kiểm thử cấu hình local. 119 ca đạt, 1 bỏ qua. Chrome tr�
 - Dùng nhãn và thao tác của `PdfPicker`, `ImportDialog` và mẫu VI/EN hiện có. Giữ nguyên bước chọn, đang đọc, dừng và báo lỗi lớp chữ. Dựa vào hướng dòng sau khi PDF.js tính chiều hiển thị. Báo ngay trang đầu có chữ xoay, đánh dấu đủ các trang trong danh sách và khóa phân tích. Cho đối chiếu, chọn lại tệp hoặc hủy bằng bàn phím. Giữ bản đã dán khi quay lại và hỏi trước khi bỏ. Tệp mới cần đồng ý lại.
 - Trên `EN-2`, `VI-2-together` và hai trang đầu của `MIX`, chỉ xoay trang 2. Chặn đúng 9/9 bản 90°, 180°, 270° và cho qua 3 bản 0° cùng 3 bản EN có bù góc. So chữ, thứ tự, cảnh và người nói. Kiểm thêm hai trang cùng xoay, bản ngang P29, chữ nghiêng, khoảng trắng và số trang xoay, hai quyết định riêng của `MIX-2`. Dùng giao diện VI/EN ở 320, 390 và 1440 px.
 - Dừng và hoàn tác PR nếu chặn nhầm đối chứng, cho qua chữ đảo, làm mất bản nháp hoặc ghi sớm. Giữ nguyên hợp đồng PDF v2, cờ hiện có và điều kiện G1. Sau khi tích hợp, kiểm lại trên staging trước khi tạo dự án. Đo cảnh báo dư riêng ở P31.
+
+[PR #928](https://github.com/thomasMinh1995/firstframe-ai/pull/928) đã vào `dev` tại `f67ebf25`. [Staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52901226641) triển khai thành công, HTTPS trả 200. Mở được hộp chọn PDF trong phiên đăng nhập. Tiện ích Chrome chặn chọn tệp. Mã nhập PDF và worker trên staging khớp từng byte với bản thử tại máy. Trên Chrome tại máy, 27 tệp × 6 cấu hình đều đúng, mỗi cấu hình chặn 12 tệp lỗi và cho qua 15 đối chứng. Bốn tệp đổi khổ P29 vẫn đúng. Còn kiểm các tệp trực tiếp trên staging, dừng trước khi tạo dự án.
+
+### P31 · Giảm cảnh báo dư khi đọc thoại
+
+`fix/pdf-dialogue-review-flags` → `dev` tại `f67ebf25283139fc1cee6516381ed00dab1c7164`, Refs #894. Sau P29 và P30. Dự toán 100–200 dòng gồm kiểm thử và tài liệu. [Cách kiểm](pr-31-body.md).
+
+1. Chốt đáp án trên P01, P19 và hai cặp VI/EN cùng chữ, khác chỗ ngắt trang. Đối chiếu riêng 66 lượt A–E có tên và lời đầu khác trang với bản gốc tại máy. Chỉ ghi số tổng hợp.
+2. Kiểm vùng VNI rõ dùng chung phông với Unicode. Giữ lựa chọn từng vùng và hoàn tác. Đo lại trước khi xét tên cuối trang có lời đầu ngay trang kế. Giữ cảnh báo khi câu đã bắt đầu, cột hoặc khổ trang thay đổi, có chỉ dẫn xen giữa, lời giống đầu cảnh hay còn lỗi khác.
+3. Chỉ giữ từng sửa đổi khi cùng đầu vào giảm số lượt cần xem trước mọi thao tác, tất cả vị trí bỏ cờ khớp đáp án, không đổi chữ, vai hay khoảng thoại. Giữ 30 chỗ chặn A–E và kiểm lại P29, P30, bộ 26 PDF, hai phiên bản trên SQLite riêng. Nếu sai vai không báo, mất chữ, ghi sớm hoặc trùng, dừng và hoàn tác sửa đổi gây lỗi rồi kiểm lại nguồn và cả hai phiên bản. G1 vẫn mở.
+
+#### Kết quả tại máy so với `f67ebf25`
+
+- **Bảng mã** · Trong vùng một từ in hoa, dùng độ rộng chữ của hai cụm bên cạnh cùng phông để kiểm xem cặp VNI có chiếm một ô chữ. Tám vùng P01 hỗn hợp khớp bản in. Số lượt có cờ giảm từ 16 xuống 12 trên 48. Cả ba nhóm Unicode, VNI và hỗn hợp đều còn 4/16 do ngắt giữa câu. Đúng 134/134 phép đổi và 48/48 lượt chuẩn. Bước này không giảm cờ trên A–E hoặc P19.
+- **Tên cuối trang** · Chỉ xét 15% cuối và đầu hai trang liền kề cùng khổ. Trên P19, đúng 7/7 lượt, số lượt có cờ giảm từ 3 xuống 1. VI-2 từ 2 lượt, 4 dòng xuống 1 lượt, 2 dòng. Lời gọi “Ngoại.” vẫn cần duyệt. EN-1 từ 1 lượt, 6 dòng xuống 0 lượt, 4 dòng. Hai đối chứng cùng trang giữ nguyên, lần lượt 1 lượt, 2 dòng và 0 lượt, 4 dòng. MIX-2 vẫn cần hai quyết định thứ tự.
+- **A–E** · So với hình trang gốc tại máy, 52/52 lượt bỏ cờ khớp chữ, tên và khoảng lời. Trong 66 lượt có lời đầu khác trang với tên, giữ 13 lượt có chỉ dẫn xen giữa và một lượt còn nghi vấn bảng mã. Giữ cả 46 lượt đã bắt đầu nói ở trang trước. Không đổi 25.143 dòng nguồn, 708 mốc cảnh, tên và khoảng lời của 4.169 lượt đề xuất trên 554 trang.
+
+| Phim | Lượt có cờ trước → sau | Dòng P19 → P30 → P31 trước thao tác | Chặn | Lựa chọn nhóm | Dòng còn lại sau chọn P30 → P31 | Mở / chọn nhóm tự động P31 (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| A | 78 → 56 | 951 → 1.007 → 963 | 1 | 2 | 345 → 301 | 1.225 / 35 |
+| B | 98 → 88 | 895 → 606 → 586 | 4 | 1 | 339 → 319 | 1.935 / 14 |
+| C | 64 → 56 | 948 → 676 → 660 | 4 | 1 | 356 → 340 | 1.073 / 20 |
+| D | 47 → 47 | 414 → 452 → 452 | 20 | 2 | 245 → 245 | 905 / 29 |
+| E | 62 → 50 | 867 → 491 → 467 | 1 | 2 | 312 → 288 | 920 / 28 |
+| Tổng | 349 → 297 | 4.075 → 3.232 → 3.128 | 30 | 8 | 1.597 → 1.493 | |
+
+Chrome 159, một lượt mỗi phim ngoại tuyến, kiểm cả hoàn tác, không lưu. Chưa đo thời gian đọc hay số quyết định thực tế của tác giả. So với P19, tổng số dòng trước thao tác giảm 23,2%. Chưa phim nào đạt mục tiêu giảm 80%, A và D vẫn cao hơn P19. Đây là hồi quy trên các bản đã biết. [G1](p19-p28.md) vẫn cần phim dài VI và EN giữ riêng có hai người chấm độc lập, thiết bị thật và kiểm tra toàn trình trên staging.
