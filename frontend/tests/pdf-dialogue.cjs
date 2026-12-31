@@ -231,3 +231,33 @@ for(const text of ["CẮT SANG BÊN TRÁI ĐI!","CUT TO THE CHASE!","CUT TO WHAT
   assert.equal(shout.lines[5].role,"transition");
   assert.equal(analyze([start,speaker(text),say("Rain.")]).turns.length,0);
 }
+
+// Only a standalone uppercase label immediately followed by a clear reply.
+for(const text of ["AN (cười)","ALEX (laughs)","AN (TRẺ","ALEX ()","AN (TRẺ) extra",
+  "1 (YOUNG)","(laughs)","AN (TRẺ): Đi nhé.","ALEX (YOUNG): Wait.","MONTAGE (NIGHT)"]){
+  const result=analyze([start,speaker(text),say("Wait.")]);
+  assert.equal(result.turns.length,0,text);
+}
+const young=speaker("AN (TRẺ)");
+for(const group of [
+  [start,action("AN (TRẺ)"),say("Đi thôi.")],
+  [start,young,start,say("Đi thôi.")],
+  [start,young,action("An mở cửa.")],
+  [start,young,line(205,"Đi thôi.")],
+  [start,young,{...say("Wait."),gap:40}],
+  [start,young,say("(cười)"),say("Đi thôi.")],
+  [start,young,line(154,"Wait.",["columns"])],
+  [start,{...young,issues:["encoding"]},say("Wait.")],
+  [start,young,say("CẮT SANG: SÂN")],
+  [start,young,say("MAI: Chờ nhé.")],
+  [start,young,say("DOOR OPENS")],
+  [young,say("Wait.")],
+]){
+  assert.equal(analyze(group).turns.length,0);
+}
+assert.equal(analyze([start,young],[say("Wait.")]).turns.length,0);
+for(const text of ["(cười)","(laughs)"]){
+  const separate=analyze([start,speaker("AN"),line(190,text),say("Right.")]);
+  assert.equal(separate.lines[2].role,"aside");
+  assert.equal(separate.turns[0].speaker,"AN");
+}

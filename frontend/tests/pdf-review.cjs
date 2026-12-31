@@ -503,3 +503,19 @@ assert.deepEqual(preview(chain).issues,[11]);
 const originalChain=parse([...priorTalk,run("MAI (V.O.) (CONT'D)",250,172),run("Wait.",175,188),
   run("Door closes.",100,212),run("MAI (V.O.) (CONT'D)",250,240),run("Stop.",175,256)]);
 assert.deepEqual(preview(originalChain).issues,[]);
+
+// Parenthesized labels on a cue are suggestions until the writer confirms them.
+for(const label of ["AN (TRẺ)","ALEX (YOUNG)","BÀ (NGƯỜI LÁI XE)","JUNE (BUS DRIVER)"]){
+  const rows=parse([run("INT. TRAIN",100,80),run(label,250,100),
+    run("Đợi một chút.",175,116),run("Just a second.",175,132),
+    run("MAI (O.S.)",250,160),run("(khẽ)",205,176),run("Ready?",175,192)]);
+  const draft=preview(rows);
+  assert.deepEqual(rows.map(r=>r.role),["heading","speaker","dialogue","dialogue","speaker","action","dialogue"],label);
+  assert.deepEqual(draft.issues,[1]);
+  assert.equal(draft.request,null);
+  const saved=preview(editPdfRow(rows,1,{review:false})).request;
+  assert.equal(saved.raw_text,rows.map(r=>r.raw).join("\n"));
+  assert.deepEqual(saved.edits,[]);
+  assert.deepEqual(saved.reviewed.scenes[0].blocks.map(b=>[b.speaker,b.text]),
+    [[label,"Đợi một chút.\nJust a second."],["","(khẽ)"],["MAI (O.S.)","Ready?"]]);
+}

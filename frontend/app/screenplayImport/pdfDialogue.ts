@@ -254,9 +254,17 @@ export function analyzePdf(pages:LayoutPage[]) {
     }
 
     const speaker=text.replace(continued,"").trim();
-    const special=!spoken && speaker.length<=200 && compound.test(speaker) && next?.page===line.page &&
+    const ordinary=validName(speaker);
+    const cueColumn=!line.heading && dx>=0.16;
+    const clearPair=cueColumn && !ordinary && !spoken && speaker.length<=200 && next?.page===line.page &&
       !next.issues.length && next.gap<=1.8*line.height && clearColumns(line,next);
-    const isName=!line.heading && dx>=0.16 && (validName(speaker) || special);
+    const compoundName=clearPair && compound.test(speaker);
+    // A printed qualifier can also be a direction. Keep the whole cue for review.
+    const labelMatch=clearPair && !compoundName && row.scene!==undefined &&
+      !row.review && next===reply && speaker===text && speaker===speaker.toUpperCase() &&
+      speaker.match(/^([^()]+) \(\p{Lu}[\p{Lu}\p{M} -]*\)$/u);
+    const qualified=!!labelMatch && name.test(labelMatch[1]);
+    const isName=(cueColumn && ordinary) || compoundName || qualified;
     const hasReply=next && reply && !uncertain(next) && !uncertain(reply)
       && reply.page-line.page<=1 && inSpeech(reply,line)
       && !aside.test(reply.text) && !direction(reply.text,true);
@@ -300,7 +308,7 @@ export function analyzePdf(pages:LayoutPage[]) {
       // without renaming the character or conflating distinct aliases.
       const upper=speaker.toUpperCase();
       const uncertainCase=speaker!==upper && (evidence.get(cueKey(upper,line))??0)<2;
-      row.review ||= (continuation && !resumed && !supported) || uncertainCase;
+      row.review ||= qualified || (continuation && !resumed && !supported) || uncertainCase;
       if (reply.page!==line.page) {
         if (!row.review && !continuation && speaker===upper && next===reply && clearOpening(index,content[pos+1]))
           opening=replyRow;
