@@ -423,13 +423,45 @@ def _corroborated_pair(review: CardReview, check: GroundedDecisionCheck) -> bool
     return sorted(mentions) == sorted(ids) == sorted(reason)
 
 
+_CARD_LABEL = re.compile(r"(?<![\w-])Card [1-9][0-9]*(?![\w-])")
+
+
+def _quoted_pair(review: CardReview, check, context: dict, narrative: set[str]) -> dict[str, str]:
+    """Bind each numbered label to its own excerpt, never to a support-list index."""
+    if review.comparison != "mismatch" or check.draft_comparison != "mismatch":
+        return {}
+    text = review.observation
+    labels = list(_CARD_LABEL.finditer(text))
+    quotes = list(INLINE_QUOTE.finditer(text))
+    if len(labels) != 2 or len(quotes) != 2 or _CARD_LABEL.search(review.suggestion):
+        return {}
+    # The rationale must name the same two cards outside any quoted author text.
+    reason = INLINE_QUOTE.sub(" ", check.draft_reason)
+    if _INTERNAL_ID.search(reason) or sorted(_CARD_LABEL.findall(reason)) != sorted(m[0] for m in labels):
+        return {}
+    # Only the narrative passages carry numbered labels. A logline can repeat their wording.
+    pair = {}
+    for label, quote in zip(labels, quotes):
+        link = text[label.end():quote.start()].strip().removesuffix(":").rstrip().casefold()
+        if label.end() > quote.start() or link not in {"", "có", "lặp lại", "has", "repeats"}:
+            return {}
+        excerpt = next(group for group in quote.groups() if group is not None)
+        hits = [card for card in context["cards"] if card["id"] in narrative and excerpt in card["text"]]
+        if len(hits) != 1 or hits[0].get("label", "").partition(" · ")[0] != label[0]:
+            return {}
+        pair[label[0]] = hits[0]["id"]
+    ids = set(pair.values())
+    if (len(ids) != 2 or review.card_id not in ids or not ids.issubset(check.card_ids)
+            or not ids.issubset(review_card_ids(context))):
+        return {}
+    return pair
+
+
 def render_gemini_references(output, context: dict, *, english: bool):
     """Render only grounded locations in a copy. The provider receipt stays unchanged."""
     if len(output.reviews) != 1:
         return output
     review = output.reviews[0]
-    if not any(_CARD_LOCATION.search(text) for text in (review.observation, review.suggestion)):
-        return output
     selected = [row for row in output.decision_checks if row.decision_id == review.decision_id]
     main, other = review.card_id, review.related_card_id
     if len(selected) != 1 or getattr(selected[0].draft_quote, "card_id", None) != main:
@@ -438,8 +470,17 @@ def render_gemini_references(output, context: dict, *, english: bool):
     order = [key for passage in context.get("passages", []) for key in passage["card_ids"]]
     if main not in order or main not in check.card_ids:
         return output
-    if other is None and _corroborated_pair(review, check):
-        other = check.card_ids[1]
+    pair = {}
+    if any(_CARD_LOCATION.search(text) for text in (review.observation, review.suggestion)):
+        if other is None and _corroborated_pair(review, check):
+            other = check.card_ids[1]
+    elif other is None and _CARD_LABEL.search(INLINE_QUOTE.sub(" ", review.observation)):
+        pair = _quoted_pair(review, check, context, set(order))
+        if not pair:
+            return output
+        other, = set(pair.values()) - {main}
+    else:
+        return output
 
     names = {main: "this passage" if english else "đoạn này"}
     if other is not None:
@@ -452,6 +493,8 @@ def render_gemini_references(output, context: dict, *, english: bool):
             names[other] = "đoạn trước đó" if earlier else "đoạn sau đó"
 
     def render(text: str) -> str:
+        if pair:
+            return _CARD_LABEL.sub(lambda m: names[pair[m[0]]], text)
         # Leave quoted author text and unresolved IDs to the existing publication guard.
         if _quotes_id(text):
             return text

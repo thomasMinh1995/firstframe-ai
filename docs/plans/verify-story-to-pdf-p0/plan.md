@@ -53,3 +53,11 @@ Refs #356 và #353. [PR 8](pr-8-body.md) từ `fix/critic-feedback-references` v
 - Phát lại riêng ca 02, so khớp khóa yêu cầu và phản hồi đã lưu. Xác nhận lỗi trước sửa rồi đòi hỏi cùng phản hồi tạo được góp ý với hai trích dẫn chính xác. Không đổi brief, nguồn, câu trích, điểm chấm hoặc bản ghi của provider.
 - Chỉ diễn đạt lại vị trí có căn cứ trong bản hiển thị của Gemini. Nếu thiếu liên kết thứ hai, yêu cầu nhận xét và lý do của cùng quyết định cùng chỉ ra đúng hai nguồn có cấu trúc. Giữ bộ kiểm mã nội bộ, nguồn đang hiển thị, điểm cắt và đề xuất an toàn. Dừng nếu lộ mã, đoán thẻ hoặc đổi ý tác giả.
 - Chạy `python -m pytest -q tests/test_gemini_feedback_references.py` trước và sau sửa, bộ liên quan, toàn backend, frontend và mobile. SQLite tạm, tắt mạng khi phát lại, không gọi model. Nếu hồi quy, giữ bản đang phục vụ và hoàn tác bằng PR riêng sau khi được phép. Không chạy lại staging.
+
+## 10 · Hai câu trích gắn nhãn thẻ trong một nhận xét
+
+Refs #356 và #353. [PR 9](pr-9-body.md) từ `fix/critic-quoted-sources` vào dev, nền `cb77229ff624d411cc32b0316650a6020bf9ba59`. Dự kiến 150–260 dòng.
+
+- Phát lại ngoại tuyến ca 02 với cùng khóa yêu cầu, phản hồi gốc và bản ghi chuẩn hóa. Trước sửa nhận `invalid_quote`. Sau sửa yêu cầu đúng hai đích, đúng thứ tự, nguyên văn, không đổi đề xuất, dữ liệu gốc hoặc số lượt. Đối chứng ca cũ của 0029bc3e.
+- Đối chiếu nhãn trong bản thảo với câu trích và lý do của cùng quyết định. Giữ mọi kiểm tra khi xuất bản. Không suy ra nguồn từ thứ tự mảng hỗ trợ. Dừng nếu lộ mã, sửa nhầm đoạn, nhận nguồn mơ hồ hay nới giới hạn của tác giả. Khi cần hoàn tác, gỡ riêng thay đổi này và kiểm lại cả hai bản lưu.
+- Chạy `python -m pytest -q tests/test_critic_quoted_sources.py` trước và sau sửa, kiểm thử Critic, backend, frontend và mobile trong môi trường cách ly. Không gọi model, không chạy staging. Chờ yêu cầu riêng để nghiệm thu.
