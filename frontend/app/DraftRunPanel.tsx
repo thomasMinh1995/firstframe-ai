@@ -559,3 +559,23 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
    </div>
  </div>;
 }
+
+export function DraftRetryNotice({run,seconds,skip,stop}:{
+  run:DraftRun; seconds:number; skip:()=>void; stop:()=>void;
+}) {
+  const english = useUiLanguage() === "en";
+  const text = useLabels(runCopy);
+  const step = run.step === "write"
+    ? (english ? "Write scene " : "Viết cảnh ") + (run.completed_scenes + 1)
+    : text(stepLabels[run.step as keyof typeof stepLabels]);
+  return <div className="storage-note">
+    <p role="status">{english ? "AI is busy. FirstFrame will retry once." : "AI đang bận. FirstFrame sẽ thử lại một lần."}</p>
+    <p role="timer">{step} · {english
+      ? `Retrying in ${seconds} second${seconds === 1 ? "" : "s"}`
+      : `Thử lại sau ${seconds} giây`}</p>
+    <div className="draft-run-actions">
+      <button type="button" className="secondary" onClick={skip}>{english ? "Skip retry" : "Bỏ qua lần thử lại"}</button>
+      <button type="button" className="secondary" onClick={stop}>{english ? "Stop drafting" : "Dừng tạo kịch bản"}</button>
+    </div>
+  </div>;
+}

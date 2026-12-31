@@ -146,3 +146,12 @@ function failureText(run: DraftRun, language: UiLanguage, review: boolean) {
     default: return "Drafting stopped. Check progress before continuing. Your saved work is still here.";
   }
 }
+
+// The server owns eligibility. A timestamp alone never enables a manual-only rejection.
+export function retryTime(run: DraftRun): number | null {
+  if (!run.can_continue || run.cancel_requested || run.sending || run.provider_rejection !== "unavailable"
+      || !["partial", "failed", "interrupted"].includes(run.status)
+      || typeof run.auto_continue_at !== "string") return null;
+  const due = Date.parse(run.auto_continue_at);
+  return Number.isFinite(due) ? due : null;
+}
