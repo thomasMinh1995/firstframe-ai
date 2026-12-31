@@ -270,7 +270,7 @@ Ghi nhận kiểm thử cấu hình local. 119 ca đạt, 1 bỏ qua. Chrome tr�
 
 ### P31 · Giảm cảnh báo dư khi đọc thoại
 
-`fix/pdf-dialogue-review-flags` → `dev` tại `f67ebf25283139fc1cee6516381ed00dab1c7164`, Refs #894. Sau P29 và P30. Dự toán 100–200 dòng gồm kiểm thử và tài liệu. [Cách kiểm](pr-31-body.md).
+`fix/pdf-dialogue-review-flags` → `dev` tại `07c3cb24af6c42dcaadbf79a900f9a82fc5192cc`, Refs #894. Đo trước sửa trên `f67ebf25`. #929 chỉ sửa Critic ở backend và tài liệu kèm theo, giữ nguyên frontend. Dự toán 100–200 dòng gồm kiểm thử và tài liệu. [Cách kiểm](pr-31-body.md).
 
 1. Chốt đáp án trên P01, P19 và hai cặp VI/EN cùng chữ, khác chỗ ngắt trang. Đối chiếu riêng 66 lượt A–E có tên và lời đầu khác trang với bản gốc tại máy. Chỉ ghi số tổng hợp.
 2. Kiểm vùng VNI rõ dùng chung phông với Unicode. Giữ lựa chọn từng vùng và hoàn tác. Đo lại trước khi xét tên cuối trang có lời đầu ngay trang kế. Giữ cảnh báo khi câu đã bắt đầu, cột hoặc khổ trang thay đổi, có chỉ dẫn xen giữa, lời giống đầu cảnh hay còn lỗi khác.
