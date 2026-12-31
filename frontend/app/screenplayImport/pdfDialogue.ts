@@ -79,22 +79,40 @@ export function analyzePdf(pages:LayoutPage[]) {
   }
   const inSpeech=(line:PdfLine,cue:PdfLine)=>
     !line.numbered && inset(line)>0.035 && inset(line)<inset(cue)-0.025;
+  function clearOpening(index:number,nextIndex:number) {
+    const cue=lines[index].source, reply=lines[nextIndex].source;
+    const a=pages[cue.page-1], b=pages[reply.page-1];
+    const speech=inset(reply), gap=inset(cue)-speech;
+    // Only a direct first reply in the speech column, across matching sheets.
+    return !a.needsInspection && !b.needsInspection && a.width===b.width && a.height===b.height &&
+      cue.y>=0.85*a.height && cue.y<=a.height && reply.y>=reply.height && reply.y<=0.15*b.height &&
+      cue.height===reply.height && speech>=0.08 && speech<0.16 && gap>=0.08 && gap<=0.18 &&
+      !reply.heading && !inlineParts(reply.text) && /\p{Ll}/u.test(reply.text) &&
+      lines.slice(index+1,nextIndex).every(l=>!l.review &&
+        (l.source.hint==="blank" || l.source.hint==="running" || l.source.hint==="pageNumber"));
+  }
   let active:Turn|undefined, previous:PdfLine|undefined;
+  let opening:Reading|undefined;
   const evidence=new Map<string,number>();
   const known=new Set<string>();
   const cueKey=(speaker:string,line:PdfLine)=>Math.round(100*inset(line))+":"+speaker;
+  // Only a same-page opening can corroborate a later cue.
+  const supportsName=(t:Turn)=>!t.review && lines[t.cue].source.page===lines[t.lines[0]]?.source.page;
   let pendingMore=false;
   function close() {
     if (active && (!active.lines.length || pendingMore)) {
       active.review=true;
       lines[active.cue].review=true;
     }
-    if (active && !active.review && active.speaker===active.speaker.toUpperCase()) {
+    // Restore both warnings if another issue surfaces later in this turn.
+    if (active?.review && opening) lines[active.cue].review=opening.review=true;
+    if (active && supportsName(active) && active.speaker===active.speaker.toUpperCase()) {
       known.add(active.speaker);
       const key=cueKey(active.speaker,lines[active.cue].source);
       evidence.set(key,(evidence.get(key)??0)+1);
     }
     pendingMore=false;
+    opening=undefined;
     active=undefined;
   }
 
@@ -217,14 +235,19 @@ export function analyzePdf(pages:LayoutPage[]) {
       // A continuation on another scene or with a different name stays uncertain.
       const lastTurn=row.scene===undefined?undefined:scenes[row.scene].turns.at(-1);
       const resumed=!active && lastTurn!==undefined && turns[lastTurn].speaker===speaker
-        && !turns[lastTurn].review && prior?.page===line.page;
+        && supportsName(turns[lastTurn]) && prior?.page===line.page;
       close();
       row.role="speaker";
       // Repeated, unambiguous uppercase cues in this column support the role,
       // without renaming the character or conflating distinct aliases.
       const upper=speaker.toUpperCase();
       const uncertainCase=speaker!==upper && (evidence.get(cueKey(upper,line))??0)<2;
-      row.review ||= (continuation && !resumed) || uncertainCase || reply.page!==line.page;
+      row.review ||= (continuation && !resumed) || uncertainCase;
+      if (reply.page!==line.page) {
+        if (!row.review && !continuation && speaker===upper && next===reply && clearOpening(index,content[pos+1]))
+          opening=replyRow;
+        else row.review=true;
+      }
       row.turn=turns.length;
       if (row.scene!==undefined) scenes[row.scene].turns.push(row.turn);
       active={speaker,cue:index,lines:[],review:row.review};
@@ -235,7 +258,7 @@ export function analyzePdf(pages:LayoutPage[]) {
     if (active && spoken) {
       const first=lines[active.lines[0]]?.source;
       if (first && Math.abs(inset(first)-dx)>0.035) row.review=true;
-      if (newPage && !pendingMore) row.review=true;
+      if (newPage && !pendingMore && row!==opening) row.review=true;
       if (!newPage && (pendingMore || line.gap>2.2*line.height)) row.review=true;
       pendingMore=false;
       row.role="dialogue";

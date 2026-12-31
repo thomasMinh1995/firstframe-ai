@@ -74,6 +74,16 @@ function strong(word:string) {
   return !vietnamese.test(word) && paired.test(word) && decodeVni(word)!==word;
 }
 
+// A single painted letter can extract as a VNI pair. Require both neighbours
+// to agree on the cell width before trusting a shorter uppercase word.
+function fitsDecodedWord(page:PdfPage,{first,last,raw}:Region,decoded:string) {
+  if (first!==last || !/^[A-Z]+\p{Lu}$/u.test(raw) || !vietnamese.test(decoded)) return false;
+  const run=page.runs[first];
+  return run.width>0 && [page.runs[first-1],page.runs[first+1]].every(r=>
+    r && r.font===run.font && r.height===run.height && r.text.trim().length>=2 &&
+    Math.abs(r.width/r.text.length*decoded.length-run.width)<0.5);
+}
+
 export function readRegions(pages:PdfPage[], choices:Readonly<Record<string,Choice>>={}):DecodedRegion[] {
   const regions=group(pages);
   const fonts=new Map<string,{hits:number;unicode:boolean}>();
@@ -100,7 +110,7 @@ export function readRegions(pages:PdfPage[], choices:Readonly<Record<string,Choi
       const decoded=decodeVni(word);
       if (decoded===word) return word;
       if (strong(word)) {
-        if (mixed) ambiguous=true;
+        if (mixed && !fitsDecodedWord(pages[region.page-1],region,decoded)) ambiguous=true;
         return decoded;
       }
       if (trusted || (/^ñ/iu.test(word) && evidence.hits>=2)) {

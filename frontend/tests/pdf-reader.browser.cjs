@@ -57,7 +57,8 @@ const origin="http://127.0.0.1:3034";
         const turns=parsed.turns.map(t=>[t.speaker,at(t.lines[0]),at(t.lines.at(-1))]);
         const lines=layout.flatMap(p=>p.lines.filter(l=>l.text).map(l=>l.text));
         const decoded=lines.join("");
-        return {code,roles,turns,lines,decoded,count:pages.length,text:pages.flatMap(p=>p.runs.map(r=>r.text)).join("")};
+        const flags=parsed.turns.map(t=>t.review);
+        return {code,roles,turns,flags,lines,decoded,count:pages.length,text:pages.flatMap(p=>p.runs.map(r=>r.text)).join("")};
       },bilingual);
     }
     for(const f of files){
@@ -65,6 +66,7 @@ const origin="http://127.0.0.1:3034";
       const gold=JSON.parse(fs.readFileSync(path.join(root,f.replace(/\.pdf$/,".json")),"utf8"));
       assert.deepEqual(result.roles,gold.lines.map(l=>l.role),f);
       assert.deepEqual(result.turns,gold.turns.map(t=>[t.speaker,t.start,t.end]),f);
+      assert.deepEqual(result.flags,gold.turns.map(t=>t.start[0]!==t.end[0]),f);
       assert.deepEqual(result.lines,gold.lines.map(l=>l.text),f);
       assert.equal(result.decoded,gold.lines.map(l=>l.text).join(""),f);
       assert.equal(result.code,"AbortError");
@@ -140,6 +142,8 @@ sys.stdout.buffer.write(out.getvalue())
         observed[path.basename(file,".pdf")]=await read(path.join(extra,file),true);
       }
     }
+    assert.deepEqual(observed["VI-2"].turns.map(t=>t[3]),[true,false],"Keep the ambiguous address");
+    assert.deepEqual(observed["EN-1"].turns.map(t=>t[3]),[false]);
     // Only observations leave the page. The scorer keeps the reference labels outside Chrome.
     require("node:child_process").execFileSync(process.env.PYTHON||"python",
       ["-m","scripts.pdf_bilingual_cases"],{

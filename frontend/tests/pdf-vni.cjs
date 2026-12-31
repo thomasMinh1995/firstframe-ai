@@ -61,3 +61,22 @@ assert.equal(one("München").text,"München");
 assert.equal(one("Tôi").text,"Tôi");
 assert.equal(one("Ï").review,true);
 assert.equal(one("Tôi có một ý tưởng.").text,"Tôi có một ý tưởng.");
+
+// A two-cell word can extract as three characters. Unicode in other rows shares the font.
+const mixed=page(run("ĐÈN"),{...run("MEÏ",0,50),width:12},run("An ơi,",0,70));
+const [lamp,mother,reply]=readRegions([mixed]);
+assert.deepEqual([mother.text,mother.review],["MẸ",false]);
+for (const [choice,text] of [["unicode","MEÏ"],["vni","MẸ"]]) {
+  const chosen=readRegions([mixed],{[mother.id]:choice});
+  assert.deepEqual(chosen,[lamp,{...mother,choice,text},reply]);
+}
+assert.deepEqual(readRegions([mixed])[1],mother);
+const [prev,word,next]=mixed.runs;
+assert.ok(read(prev,word)[1].review);
+assert.ok(read(prev,word,{...next,font:"f2"})[1].review);
+assert.ok(read(prev,word,{...next,width:next.width*2})[1].review);
+for (const text of ["MEÏ","NAÏVE","MEÏ và ĐÈN","MEÏÏ","Muõ","München"]) {
+  const middle=read(run("ĐÈN"),run(text,0,50),run("An ơi,",0,70))[1];
+  assert.ok(middle.review,text);
+  if (text==="München") assert.equal(middle.text,text);
+}
