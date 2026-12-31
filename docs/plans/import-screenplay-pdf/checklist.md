@@ -18,7 +18,7 @@ Theo [kế hoạch triển khai](plan.md). Đối chiếu [bằng chứng local]
 | Ranh giới cảnh | Ghép một–một theo vị trí tiêu đề chuẩn trên trang. Tính precision, recall và F1 | F1 ≥ 98% mỗi phim |
 | Lượt thoại | Ghép một–một theo khoảng nguồn đầu và cuối đã gắn nhãn, bỏ ngắt dòng trình bày. Tách/gộp sai tính lỗi. | F1 ≥ 95% mỗi phim |
 | Gán người nói | Số lượt đúng cả ranh giới và người nói chia tổng lượt chuẩn. Thiếu hoặc bỏ qua vẫn tính sai. Đo thêm số gán sai trong các lượt không cảnh báo. | ≥ 95% trước sửa, 0 gán sai không cảnh báo trong tập nghiệm thu |
-| Công duyệt | Đếm riêng lỗi chặn, vùng mơ hồ, số quyết định tay và số lượt cần xem trên tổng lượt chuẩn. Không dùng duyệt hàng loạt để che lỗi. | ≤ 10% lượt cần xem. Báo cả thời gian duyệt và sửa ngoài cảnh báo. |
+| Công duyệt · PDF3 | Trước thao tác, đếm mỗi lượt thoại chuẩn cần xem một lần dù có nhiều cờ, kể cả cờ bắt buộc. Chia cho tổng lượt thoại chuẩn của cùng phim. Ghi riêng lỗi chặn, vùng mơ hồ, số quyết định tay, thời gian duyệt và lỗi sửa ngoài cảnh báo. | ≤ 10% trên từng phim dài độc lập, ít nhất một phim VI và một EN. Không gộp phim hoặc lấy số sau duyệt nhóm. Mẫu ngắn, phim tổng hợp và A–E chỉ dùng hồi quy. Thiếu phim hoặc nhãn đã phân xử thì chưa đủ bằng chứng. |
 | Toàn vẹn | Đối chiếu trang, thứ tự, dòng chỉ giữ nguồn, cảnh, tên và thoại sau duyệt với bản chuẩn đã chốt | 100% trang được kiểm kê, 0 mất/lặp ngoài quyết định và 0 sai người nói sau duyệt |
 | Lưu và riêng tư | Kiểm network, DB, API, bản mở lại và xuất | 0 nội dung rời máy trước xác nhận, 0 gọi AI, một dự án mới, v1 và nguồn không đổi |
 
