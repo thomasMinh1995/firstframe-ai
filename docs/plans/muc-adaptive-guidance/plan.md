@@ -1,0 +1,106 @@
+# Mực · G8 · Hướng dẫn theo thao tác
+
+**Đề xuất ngày 30/12/2026** · Master Plan · [Tour nền](../tour-vai-dau-mua/plan.md) · Ma trận U1–U6. Chưa triển khai G8. Có thể làm G8a song song với G3 sau khi phần đọc G2 và tour nền đạt. Không phụ thuộc hồ sơ G7.
+
+## 1. Một điểm vào, ít chữ
+
+Bấm Mực để mở **Hướng dẫn**, **Đến chỗ cần xem** khi có đích, hoặc **Cài đặt**. Mỗi bước chỉ có tên thao tác, một câu mô tả mục đích và một đích được làm nổi bật. Ví dụ **Chọn cảnh** — “Mở cảnh có câu bạn muốn sửa.” Giữ lối Hướng dẫn sử dụng khi ẩn Mực.
+
+| Chế độ | Hành vi |
+|---|---|
+| Đồng hành | Trong tour, tự di chuyển, chỉ dẫn và nhắc. Ngoài tour chỉ chủ động nếu đã bật riêng G8c. |
+| Yên lặng | Chỉ dẫn khi được gọi, không tự ngắt lúc viết. Đề xuất làm mặc định trong pilot. |
+| Tắt | Ẩn pet, dừng theo dõi trợ giúp và bộ đếm. Giữ tour gốc, checklist, phân tích và duyệt của FirstFrame. |
+
+Cho kéo bằng chuột hoặc chạm, di chuyển bằng bàn phím và đặt lại vị trí. Phân biệt kéo với bấm. Nhớ vị trí nghỉ trong vùng nhìn thấy theo kích thước màn hình. Khi đang hướng dẫn, Mực né ô nhập, vùng chọn, bàn phím ảo và nút đích. Nếu tác giả kéo đi, tôn trọng vị trí mới, chỉ giữ viền đích đến bước sau. Khi hết hướng dẫn, về vị trí nghỉ. Không đủ chỗ thì thu gọn ở mép.
+
+## 2. G8a · Tour tự chuyển bước
+
+Dùng chung danh sách bước của tour hiện có. Mỗi bước khai báo mã kỹ năng, phiên bản hướng dẫn, mô tả VI/EN, điều kiện bắt đầu, đích theo trạng thái, tín hiệu thành công, cách nhắc, mẫu và cách quay lại. Kiểm cả tình huống tính năng không khả dụng.
+
+<a id="tour-events"></a>
+
+### Tín hiệu hoàn thành từng bước
+
+[Trạng thái tour hiện có](../../../frontend/app/onboardingState.ts) đã theo dõi `create`, `analyze` và `plan`. Bảng sau là hợp đồng đề xuất cho chế độ **Thực hành**. FirstFrame xác nhận kết quả, Mực hiển thị bước tiếp theo. Mỗi dòng cần cả kết quả đúng và đích kế tiếp đã sẵn sàng.
+
+| Bước và mô tả ngắn | Tín hiệu cho phép chuyển | Giữ nguyên bước khi |
+|---|---|---|
+| 1 · Dự án mới — Tạo nơi viết | `create` thành công, ID dự án trả về được mở đúng theo lần tạo → Chất liệu | Mới mở bộ chọn, hủy tạo hoặc chuyển sang dự án có sẵn |
+| 2 · Chất liệu — Đưa ý tưởng vào | `analyze` hoàn tất với bản chất liệu còn hiệu lực, có thể mở Làm rõ → Làm rõ | Chỉ mới nhập chữ, đổi chất liệu khi đang phân tích hoặc nhận lỗi |
+| 3 · Làm rõ — Chọn điều muốn giữ | `plan` trả về khung có thể xem cho đúng lựa chọn vừa gửi → Story plan | Chỉ chọn câu trả lời hoặc nhận kết quả từ lựa chọn cũ |
+| 4 · Story plan — Chốt khung truyện | Tác giả nhận khung hoặc hoàn tất sửa khung hiện có, lưu đúng phiên bản và đủ điều kiện dàn cảnh → Dàn cảnh | Chỉ xem đề xuất, đóng ô sửa khi chưa lưu hoặc còn lỗi |
+| 5 · Dàn cảnh — Giữ nguồn để viết | Bản dàn cảnh hợp lệ được lưu làm nguồn, hoặc tác giả chọn lại đúng nguồn đã lưu → Viết & sửa | Còn thiếu cảnh, thiếu diễn tiến hoặc chỉ mở hộp đối chiếu |
+| 6 · Viết & sửa — Sửa một câu | Tác giả chọn đúng cảnh và thực sự sửa nội dung. FirstFrame ghi nhận bản sửa cục bộ hợp lệ, ghi nhớ mã lần sửa → Lưu | Mới khởi tạo, chỉ chọn cảnh, còn nhập IME hoặc xem mẫu |
+| 7 · Lưu — Kiểm tra bản vừa sửa | Máy chủ xác nhận đúng lần sửa ở bước 6 hoặc bản mới hơn có chứa thay đổi đó, không còn nháp chờ → hoàn tất | Nhãn Đã lưu từ bản trước, đang lưu, lỗi, xung đột hoặc còn sửa mới |
+
+**Chống chuyển nhầm** — Đối chiếu phiên tour, bước, mã thao tác, dự án, đích và phiên bản nguồn. Riêng bước 1 cho phép đổi sang ID mới do chính lần tạo trả về. Chỉ tiêu thụ một lần. Khi đích chưa sẵn sàng, chờ hoặc chỉ cách khắc phục. Bước 6 kiểm thao tác sửa tại máy, bước 7 kiểm ghi thành công. Nếu tự lưu trả về sớm, đối chiếu biên nhận khi vào bước 7. Không cần gõ lại. Không đếm việc chỉ xem, làm mẫu hoặc bỏ qua là thành thạo.
+
+Đổi dự án ngoài bước 1, đổi bản nguồn, thoát hoặc tải lại sẽ hủy lượt chờ cũ. Khi tiếp tục, kiểm trạng thái thật để chọn bước phù hợp. Không tự gọi `analyze` hoặc `plan`. Nếu tác vụ không khả dụng, giữ lối chỉ xem và thoát. Kiểm U2 cho từng dòng.
+
+| Trạng thái | Phản ứng của Mực |
+|---|---|
+| Bắt đầu | Chụp vị trí trở về. Chờ đích thật sẵn sàng rồi cuộn vừa đủ, tô viền và đậu cạnh đích. Không chiếm tiêu điểm khi tác giả đang nhập. |
+| Thực hành | FirstFrame xác nhận đúng tác vụ, dự án, đích và lần thực hiện. Chỉ bước xác nhận ghi mới yêu cầu biên nhận lưu theo bảng trên. Tự sang đúng một bước, không yêu cầu bấm Tiếp. Bỏ sự kiện trùng, cũ, xem mẫu và thao tác ngoài phạm vi. |
+| Gặp khó | Trong chế độ Đồng hành, thử nhắc một lần sau 2 lần sai cùng thao tác hoặc 30 giây không tiến triển. Không đếm lúc gõ, dùng IME, ẩn tab, chờ máy chủ hoặc có hộp thoại khác. Lỗi hệ thống chỉ đưa lối thử lại. |
+| Vẫn chưa làm được | Sau một chu kỳ nữa, tự minh họa một lần nếu đã cho phép làm mẫu. Có thể dừng ngay. Dùng dữ liệu mẫu cách ly, không bấm điều khiển thật, không gửi yêu cầu hoặc thay tiến độ. |
+| Thử lại | Trả nguyên vị trí, nháp và bước cũ. Chờ tác giả tự làm. Không lặp nhắc vô hạn. Cho xem lại, bỏ qua hoặc thoát. |
+| Đóng | Hủy hẹn giờ, chuyển động và viền. Nếu chỉ xem, trả tiêu điểm, cuộn và con trỏ. Nếu đã thực hành, giữ nơi đang làm. Escape đóng đúng lớp trên cùng. |
+
+**Thành thạo** — Thử coi hai lần thành công độc lập, không cần nhắc hoặc mẫu, là đủ để rút gọn lần hướng dẫn sau. Lưu theo người, kỹ năng và phiên bản hướng dẫn. Chỉ giữ mức và bộ đếm tối thiểu. Nếu bước đổi hoặc người dùng gặp khó trở lại, đưa riêng bước đó vào lần sau. Giữ **Xem đầy đủ** và **Đặt lại**. Bỏ qua hướng dẫn không bỏ qua thao tác bắt buộc của sản phẩm. Tách hoàn toàn tiến độ trong thẻ mẫu.
+
+## 3. G8b · Chỉ đến đúng nguồn
+
+FirstFrame xác định thẻ kế hoạch, cảnh, khối và phiên bản từ [checklist và kết quả phân tích](../story-memory-continuity/plan.md). Mực chỉ nhận mã tác vụ, mã đích được phép, trạng thái và nhãn ngắn. Không đọc toàn bộ kịch bản, tự gọi model, chấm chất lượng, duyệt hoặc ghi vào dự án.
+
+- Khi người dùng chọn **Đến chỗ cần xem**, kiểm quyền, phiên bản và đích trước khi cuộn. Mở đúng thẻ hoặc cảnh, làm nổi bật đoạn gốc. Tác giả chọn xem đề xuất hay quay lại.
+- Khi đích cũ, bị xóa hoặc đổi dự án, dừng và cho trở lại danh sách. Không tìm gần đúng theo tiêu đề. Nếu tắt AI, giữ điều hướng đến nguồn trực tiếp còn hợp lệ.
+- Theo hai quyết định G4, nếu G4b chưa đạt K3 hoặc vừa tắt, hủy đích ngữ nghĩa và mọi lời nhắc liên quan. Giữ đích trực tiếp G2 và đề xuất G5 được phép. Mực không tự khởi động lại phân tích.
+- Khi tắt Mực, FirstFrame vẫn hiển thị lý do, nguyên văn, sửa, duyệt, bỏ qua và hoàn tác. Nếu chưa có kết quả, không ngụ ý đã rà toàn bộ.
+
+<a id="u5-critic"></a>
+
+### U5 · Điều hướng một góp ý qua ba nguồn
+
+**Ca kiểm G8b, chưa nghiệm thu.** Dùng ba thẻ cùng phần trong Story Plan. Thẻ 3 là đích sửa, thẻ 1 và 2 là ngữ cảnh theo thứ tự đọc. FirstFrame kiểm tra quyền và phiên bản, phân vai từng nguồn. Mực chỉ dẫn theo lựa chọn của tác giả. Không dùng thứ tự xuất hiện trong bản thảo để đoán đích sửa.
+
+| Thao tác kiểm | Kết quả cần thấy |
+|---|---|
+| **U5a · Nháp ngoài nguồn.** Để một câu chưa lưu ở trình viết kịch bản, chọn một cụm từ. Giữ nguyên đầu vào của góp ý Story Plan. Mở cùng góp ý lần lượt từ thẻ 3, 1 và 2. | Cùng một góp ý. Danh sách luôn hiện **Sửa · 3** trước **Đối chiếu · 1** và **Đối chiếu · 2**. Không lộ mã thẻ nội bộ. |
+| **U5a** · Dùng bàn phím hoặc chạm để chuyển 3 → 1 → 2 rồi quay lại. | Mỗi lần chỉ làm nổi bật nguồn vừa chọn. Xem ngữ cảnh không đổi đích sửa. Khi trở về, giữ nguyên nháp, vùng chọn, con trỏ, tiêu điểm và vị trí cuộn. |
+| **U5b · Nháp thay đổi nguồn.** Sửa một thẻ Story Plan hoặc câu trả lời làm căn cứ, chưa lưu. Lặp với trường khác của cùng bản nguồn dù ba đoạn trích vẫn khớp. Thử trước khi mở, khi đang xem và khi đang chờ chuyển thẻ. | Ngay khi đầu vào thay đổi, FirstFrame báo **Cần xem lại**. Chặn cả ba đích và mọi lệnh sửa từ góp ý cũ. Mực hủy chỉ dẫn, viền và lượt chờ. Giữ chữ, vùng chọn và tiêu điểm. Mực không yêu cầu lưu, bỏ nháp hay gọi lại Critic. FirstFrame giữ nguyên cơ chế tự lưu. |
+| **U5b** · Hoàn tác về đúng bản cũ hoặc lưu thành bản mới. Cho phản hồi cũ đến muộn. | Phản hồi muộn không khôi phục đích. FirstFrame kiểm lại dự án, quyền, phiên bản, căn cứ và đủ ba trích dẫn. Chỉ khi có góp ý hợp lệ cho bản hiện tại và tác giả chọn lại mới mở. Lưu bản mới không tự làm góp ý cũ có hiệu lực. |
+| **Cả hai ca** · Lần lượt xóa từng thẻ, thu hồi quyền hoặc đổi phiên bản khi đang xem và khi đang chờ mở. | Hủy điều hướng, bỏ viền và chặn sửa từ góp ý cũ. Không tự chọn thẻ gần nhất hoặc đổi vai nguồn đối chiếu. Không hiện lại nội dung đã mất quyền. |
+| Tắt Mực và lặp lại hai ca bằng điều hướng của FirstFrame. Tắt AI với góp ý đã lưu. | U5a vẫn mở được nguồn hợp lệ. U5b vẫn bị chặn. Điều hướng không phát sinh lượt ghi, duyệt, đánh dấu xong hay gọi model. |
+
+Đối chiếu [điều kiện góp ý hiện hành](../../../frontend/app/Workspace.tsx) và [ca nháp chưa lưu](../../../frontend/tests/feedback-target-reading.browser.cjs). Phân biệt hai ca theo dữ liệu đầu vào mà FirstFrame kiểm tra. Mực chỉ nhận trạng thái và đích đã xác minh.
+
+**Đối chứng [#931](https://github.com/thomasMinh1995/firstframe-ai/pull/931)** — Khi mã thẻ đúng định dạng nhưng sai nội dung, FirstFrame chỉ cho xem nguồn đã xác minh duy nhất của nhận xét tích cực. Mực không chuyển nguồn hiển thị thành đích sửa. Nếu có nhiều nguồn có thể khớp, không chỉ dẫn. Kiểm cả khi tắt Mực và khi nháp đổi trong lúc chờ.
+
+**U5b · Kiểm tự lưu** — Trên cùng dữ liệu thử, dùng đồng hồ giả và cùng lịch gõ. So với lượt tắt Mực. [FirstFrame](../../../frontend/app/projectAutosave.ts) quản lý tự lưu. Mực không gọi `flush`, không đặt lại bộ đếm, trì hoãn hay ép lưu sớm.
+
+- Chỉ mở, đóng hoặc đổi đích trên bản sạch phải phát sinh 0 lệnh ghi. Khi có sửa, thử mở hướng dẫn trước hạn lưu, trong lúc chờ phản hồi và sau khi lưu. Số lần gửi, thời điểm và nội dung chỉnh sửa phải khớp đối chứng. Dùng độ trễ của cấu hình thử, mặc định 1 giây khi đủ điều kiện.
+- Thử gõ bằng IME, lưu lỗi, xung đột và phản hồi cũ đến muộn. Giữ nháp mới nhất và đường phục hồi của FirstFrame. Không gửi lại từ Mực. Lưu thành công không tự mở lại đích cũ.
+
+Kiểm riêng U5a và U5b trên VI/EN ở 320, 390 và 1440 px. Ghi SHA, thứ tự nguồn đã chọn, kết quả quay lại và trường hợp bị chặn. Chỉ ghi dữ liệu kiểm thử đã lọc. Kết quả #927 về mở góp ý từ ba thẻ chưa xác nhận hành vi của Mực.
+
+**Khi tác giả quay lại** — FirstFrame cung cấp số cảnh còn mở và danh sách đích còn hợp lệ theo [quy tắc duyệt](../story-memory-continuity/plan.md#intentional-finding). Mực chỉ hiện **Còn 3** và **Xem** trong ví dụ K4h khi người dùng mở trợ giúp. Việc cá nhân có bộ đếm riêng. Không tự đánh dấu xong hay tự duyệt.
+
+- Hủy hẹn giờ và viền ngay khi mục được duyệt, đánh dấu xong hoặc xác nhận **Có chủ ý**. Không nhắc lại chỉ vì FirstFrame diễn đạt khác. Nếu nguồn thay đổi, chờ FirstFrame xác nhận trạng thái và đích mới.
+- **Để sau** trong danh sách giữ việc mở qua các phiên. Không tự nhắc trong phiên đó. Khi được gọi vẫn cho quay lại. **Bỏ qua** chỉ ẩn trong phiên. Không chuyển hướng lúc tác giả gõ hoặc khi đang xử lý xung đột. Với **Cần xem lại**, chỉ đến phần đối chiếu, không chỉ nút duyệt cũ.
+
+## 4. G8c · Nhắc ngoài tour, chỉ thử khi có nhu cầu
+
+Ưu tiên thấp hơn G8a–b. Chỉ thử sau khi quan sát người dùng bị kẹt và đồng ý bật. Dùng tín hiệu thao tác thất bại lặp lại hoặc quay lại cùng bước chưa xong. Chờ lâu khi viết không đủ để suy ra khó khăn. Không ghi phím, con trỏ, nội dung hay lịch sử văn phong. Không phát sinh lượt AI riêng.
+
+Thử giới hạn một lời mời cho cùng khó khăn trong phiên, cách ít nhất 10 phút giữa hai lời mời khác nhau. **Để sau** dừng nhắc bước đó trong phiên. Chỉ đưa đến đích sau khi người dùng nhận lời. Hủy ngay khi đổi dự án, tắt Mực hoặc tự xử lý xong. Các mốc thời gian và số lần là giả thuyết cần kiểm, chưa phải cấu hình phát hành.
+
+## 5. Bàn giao
+
+| Phần | Chủ trì và phạm vi | Điều kiện |
+|---|---|---|
+| G8a | Frontend và QA · vị trí, tiếp cận, trạng thái bước, nhắc, làm mẫu và ghi nhớ | U1–U4, không ảnh hưởng hai tour. Kiểm 320/390 px và desktop, bàn phím, đọc màn hình, giảm chuyển động, IME và đổi ngôn ngữ. |
+| G8b | Workspace và QA · nối từng đích đã được phép | [U5a và U5b](#u5-critic), K2 và K1a–K1b nếu có việc riêng. Thêm K4e–K4h khi duyệt nhiều cảnh, K3 chỉ cho đích G4b. Thử tắt G4b khi đang chỉ dẫn, thu hồi nguồn và tắt toàn bộ AI. |
+| G8c | Sản phẩm và QA · thử có đối chứng ngoài tour | U6. Đếm số lần nhắc, nhắc sai, tắt, thời gian gián đoạn và tỷ lệ tự hoàn tất. Chỉ đề nghị mở rộng khi giảm số lần bị kẹt và không tăng gián đoạn so với nhóm đối chứng. |
+
+**Khôi phục** — Tách cờ cho pet, hướng dẫn thích ứng và nhắc ngoài tour. Khi che đích, nhảy nhầm hoặc tự thao tác, tắt phần gây lỗi và kiểm lại tour gốc cùng bản viết. Cho xóa tiến độ trợ giúp độc lập. Dự toán 5–9 ngày công cho G8a–b, 2–4 ngày cho thử G8c. Chia từng thay đổi và kiểm thử thành PR độc lập tối đa 499 dòng theo Master Plan.

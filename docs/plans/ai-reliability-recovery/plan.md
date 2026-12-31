@@ -72,6 +72,8 @@ git diff --numstat origin/dev...HEAD
 | 2 | [#935](https://github.com/thomasMinh1995/firstframe-ai/pull/935) | 8df6d15a | Hai bên tranh quyền chỉ khởi động một worker |
 | 3 | [#936](https://github.com/thomasMinh1995/firstframe-ai/pull/936) | ec15ec66 | Thông báo tiếng Việt và tiếng Anh |
 | 4 | [#937](https://github.com/thomasMinh1995/firstframe-ai/pull/937) | 430fb4b7 | Thử lại một lần trong tab tạo bản nháp |
-| 5 | [Kiểm chứng và khôi phục](../../testing/draft-503-recovery.md) | Theo lịch sử Git | 8 ca PDF và 7 ca Chrome mô phỏng đạt. Chưa nghiệm thu dịch vụ thật |
+| 5 | [Kiểm chứng và khôi phục](../../testing/draft-503-recovery.md) | [#938](https://github.com/thomasMinh1995/firstframe-ai/pull/938) · `84464e99` | 8 ca PDF và 7 ca Chrome mô phỏng đạt. Chưa nghiệm thu dịch vụ thật |
 
 Giữ cờ mặc định tắt. Các tệp pr-N-body.md là mẫu trước triển khai. Kết quả kiểm theo SHA nằm trong từng PR.
+
+**G0 · 31/12/2026** — [staging #938](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52932861506) thành công. Bản [dev a28ed08c](https://github.com/thomasMinh1995/firstframe-ai/commit/a28ed08c4f4a4ab9110e8fcb08dfc9e52bd24241) đã có đủ các thay đổi 503. Đã đạt 8 ca PDF và 7 ca Chrome trong [kiểm thử cách ly](https://github.com/thomasMinh1995/firstframe-ai/blob/a28ed08c4f4a4ab9110e8fcb08dfc9e52bd24241/docs/testing/draft-503-recovery.md#L19-L40) với provider giả. Chưa có bằng chứng nghiệm thu Gemini thật. Giữ lô thử phục hồi riêng với sáu dự án G0 của #353, không cộng điểm hoặc dùng chung dự phòng 96 lượt. Khi được duyệt thử riêng, xác minh cả hai image, cờ, phiên bản và quota. Khi dừng, tắt cờ và nạp lại backend. Kiểm GET không còn `auto_continue_at`, từ chối POST tự động cũ, không có lần gửi mới sau 95 giây. Xác minh tiếp tục tay và xuất bản đã lưu.

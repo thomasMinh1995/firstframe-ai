@@ -1,0 +1,236 @@
+# Kế hoạch xử lý P0 sau lô QA ngày 28/12/2026
+
+Ngày lập 29/12/2026 · Bản tham chiếu tại máy `dev` [bbd4a870](https://github.com/thomasMinh1995/firstframe-ai/commit/bbd4a870ad3a87b313ff187c0145b14a6c887962) · Mốc lập kế hoạch ban đầu.
+
+<a id="g0-replay"></a>
+
+## Cập nhật 31/12/2026 · G0 chưa đạt
+
+Lô 4abdf1d2 dừng sau ca 01. Writer nối thành công sau HTTP 503 đầu tiên. Lỗi 503 thứ hai ở góp ý cảnh 2 khiến phần góp ý chưa đủ. Giữ PDF đúng phiên bản. Ca 02–06 chưa chạy.
+
+**Tích hợp** — [#917](https://github.com/thomasMinh1995/firstframe-ai/pull/917) vào `dev` lúc 14:47 ngày 30/12/2026 (giờ Việt Nam) tại [031ec0d8](https://github.com/thomasMinh1995/firstframe-ai/commit/031ec0d840d37357f88bc561dbd0cb3b08111fea), sau #916. Nội dung bản tích hợp khớp bản PR `31d7c038`. Theo [kế hoạch của bản sửa](https://github.com/thomasMinh1995/firstframe-ai/blob/031ec0d840d37357f88bc561dbd0cb3b08111fea/docs/plans/ground-outline-and-plan-feedback/plan.md), G0 vẫn cần nghiệm thu riêng trên phiên bản thực chạy.
+
+**Kết quả ngoại tuyến** — [Biên bản 31d7c038](readiness-31d7c038.md) ghi nhận 16/16 ca hồi quy đạt trên nền `e9fdc33c`. Phát lại ca phát triển 01 bằng phản hồi đã lưu, không gọi Gemini. Bản sửa giữ nguyên retry và hạn mức. Lỗi HTTP 503 vẫn là rủi ro dịch vụ riêng.
+
+1. **Dàn cảnh** — Giữ được phương án hai cha con cùng kéo khi đúng người và thứ tự. Số phản hồi dùng khi phát lại giảm từ 4 xuống 2. Chưa đo lượt gọi thực tế. Tiếp tục kiểm người thực hiện, hành động và điểm dừng theo #725.
+2. **#356 · Góp ý Story Plan** — Trường hợp `invalid_quote` chuyển thành câu hỏi cần làm rõ (`uncertain`). Không dùng ràng buộc xưng hô làm trích dẫn thoại hoặc yêu cầu tác giả thêm lời. Kiểm lại trên đầu ra mới.
+3. **Bản sau #919** — [#919](https://github.com/thomasMinh1995/firstframe-ai/pull/919) đã vào [dev af167c68](https://github.com/thomasMinh1995/firstframe-ai/commit/af167c688114e2441702bf61f2a6d07a7cdf2957). [Báo cáo ngoại tuyến](https://github.com/thomasMinh1995/firstframe-ai/blob/af167c688114e2441702bf61f2a6d07a7cdf2957/docs/plans/verify-story-to-pdf-p0/pr-6-body.md) ghi nhận 118/118 ca kiểm kỹ thuật đạt. Khi phát lại, `gate-question` vẫn lệch nhãn trong nhóm mở rộng. Kiểm lại trên đầu ra mới. Chính sách cảnh tăng từ 32 lên 33. Giữ khả năng đọc nháp cũ, không nối lượt khác cấu hình.
+
+4. **Bản sau [#922](https://github.com/thomasMinh1995/firstframe-ai/pull/922)** — Đã tích hợp tại [dev 0029bc3e](https://github.com/thomasMinh1995/firstframe-ai/commit/0029bc3e532f3104497fc58daa9cb39666d2f747). Theo [biên bản ngoại tuyến](https://github.com/thomasMinh1995/firstframe-ai/blob/0029bc3e532f3104497fc58daa9cb39666d2f747/docs/plans/verify-story-to-pdf-p0/pr-7-body.md), nhóm kiểm nguồn đạt 274/274. Phát lại bộ mở rộng khớp 3/4 nhãn, còn `gate-question`. Ca hai nguồn đúng là mô phỏng. Chưa xác nhận Gemini tự chọn đúng nguồn và diễn đạt đúng trên staging. Khóa yêu cầu Critic đã đổi, không nối phản hồi cũ vào lô mới.
+
+<a id="case02-922"></a>
+
+### Ca 02 riêng trên #922 · 22:10 ngày 30/12/2026 (giờ Việt Nam)
+
+Hai image tại lượt kiểm cùng ở `0029bc3e`. Billing tắt. Đây là lượt riêng cho ca 02, không cộng vào lô sáu dự án. Đối chiếu số liệu QA cục bộ từ `metrics922.json`, `pdf-check.json`, `score.json` và `score11.json`. Giữ bản thảo, trace và phản hồi gốc ngoài Git.
+
+| Phần | Kết quả | Kết luận |
+|---|---|---|
+| Kỹ thuật | 10/10 lượt khớp trace, 8 thành công và 2 lỗi 503. PDF khớp 12/12 khối. Thời lượng ước tính 128 giây. | Có bản xuất. Vẫn cần xác minh dịch vụ trước lô mới và đo thời lượng đọc diễn. |
+| Liên tục | v1 trượt `2/action-2` từ Story Plan, tiếp tục lệch ở hai bản dàn cảnh, Writer và PDF. v1.1 đạt khi chấm lại cùng đầu ra. | Giữ kết luận trượt v1. Tách khỏi lỗi dẫn nguồn và lỗi dịch vụ. |
+| Critic | HTTP 200 nhưng góp ý bị chặn do mã thẻ nội bộ (`invalid_card`). [#924](https://github.com/thomasMinh1995/firstframe-ai/pull/924) đã tích hợp sau lượt này. | Kiểm lại đúng hai trích dẫn, thứ tự, đích sửa và không lộ mã trên bản tích hợp. |
+
+**Bằng chứng cho #356** — Theo [phát lại ngoại tuyến](https://github.com/thomasMinh1995/firstframe-ai/blob/65af498dee6cdd4028ca733929d0ec457f538b74/docs/plans/verify-story-to-pdf-p0/pr-8-body.md) của #924, 475/486 ca đạt trên nền và 486/486 sau sửa. Cả 528 biến thể hợp lệ dẫn đúng nguồn. Bộ kiểm chặn đủ 528 biến thể có mã lạ. Đối chiếu riêng với lượt sau triển khai bên dưới.
+
+<a id="case02-924"></a>
+
+### Ca 02 riêng trên #924 · 23:33 ngày 30/12/2026 (giờ Việt Nam)
+
+[#924](https://github.com/thomasMinh1995/firstframe-ai/pull/924) đã vào [dev cb77229f](https://github.com/thomasMinh1995/firstframe-ai/commit/cb77229ff624d411cc32b0316650a6020bf9ba59). Checks, mobile và [staging #924](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52786362143/job/163389061417) thành công. Hai image ở lượt QA cùng SHA này, billing tắt. Đối chiếu số liệu tổng hợp từ `metrics924.json`, `pdf-check.json`, `score.json` và `score11.json`. Không đưa bản thảo, phản hồi gốc hoặc trace vào Git.
+
+| Phần | Kết quả | Cần kiểm tiếp |
+|---|---|---|
+| Kỹ thuật | 9/9 lượt thành công và khớp trace, không có 429 hoặc 503. PDF 2 trang khớp 16/16 khối. Ước tính 134 giây. | Đo thời lượng đọc diễn riêng. Một lượt sạch lỗi dịch vụ chưa chứng minh ổn định cả lô. |
+| Critic · #356 | Chưa hoàn tất. Bước `evidence` của bản 4 báo `invalid_quote`. Lần #922 là `invalid_card`. | Đối chiếu từng trích dẫn với đúng thẻ, phiên bản và thứ tự. Giữ chặn khi thiếu căn cứ. Chưa kết luận nguyên nhân hay đóng #356. |
+| Liên tục · #353 | v1 vẫn trượt `2/action-2` từ Story Plan qua dàn cảnh đề xuất, dàn cảnh đã duyệt, Writer và PDF. Chấm lại v1.1 đạt. | Giữ v1 làm điều kiện nghiệm thu. Kiểm điểm lệch đầu tiên độc lập với lỗi Critic. |
+
+### Đối chiếu sau [#925](https://github.com/thomasMinh1995/firstframe-ai/pull/925) · 31/12/2026
+
+Bản `91f6fecb` đã vào dev. Checks, mobile và [staging #925](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52890651735/job/163742321620) thành công. Theo [báo cáo #925](https://github.com/thomasMinh1995/firstframe-ai/blob/91f6fecbdd9f89b7efc85bee040fd7c62892edde/docs/plans/verify-story-to-pdf-p0/pr-9-body.md#L16-L22), trước sửa có 6 ca trượt và 46 ca đạt, sau sửa đạt 52/52. Phát lại ngoại tuyến ca 02 của `cb77229f` bằng phản hồi gốc và bản chuẩn hóa đều khớp hai nguồn, thứ tự và nguyên văn. Bản lưu `0029bc3e` cũng đạt cả hai cách phát lại.
+
+<a id="case02-925"></a>
+
+### Ca 02 riêng trên #925 · 10:23 ngày 31/12/2026 (giờ Việt Nam)
+
+Kiểm trên bản sao cách ly tại staging, SQLite tạm. Frontend, backend và hai image cùng SHA `91f6fecb` trước và sau lượt chạy. Giữ brief v1 và cấu hình Gemini Developer. Billing tắt. Đây là một ca chẩn đoán riêng của #353, không cộng vào lô nghiệm thu.
+
+| Phần kiểm | Kết quả trên #925 | Việc cần xác minh |
+|---|---|---|
+| Critic · #356 | Lượt 3 trả HTTP 200. Kiểm dẫn chứng bản 4 tại `evidence` chặn `invalid_card`. Góp ý chưa hoàn tất. | Phát lại phản hồi gốc và bản chuẩn hóa. Kiểm nguồn, trích dẫn và thứ tự từng đích trước khi cho xem góp ý. |
+| Liên tục · #725 và #353 | v1 đạt 8/9 mốc, thiếu `2/action-2` từ Story Plan qua dàn cảnh đề xuất, dàn cảnh đã duyệt, Writer và PDF. v1.1 đạt 11/11 khi chấm lại. | Đối chiếu hành động bị thiếu ở bước đầu tiên với brief. Chấm lại xuyên suốt bằng v1. Ghi v1.1 riêng, không đổi điểm v1. |
+| Dịch vụ · #353 | 9/10 lượt HTTP 200, một 503 khi viết cảnh 2 ở lượt 7, không có 429. Chờ 65 giây, lượt 8 tiếp tục thành công từ điểm lưu. Khớp trace 10/10. | Kiểm không lặp cảnh hay ghi trùng khi tiếp tục. Lỗi 503 xảy ra sau khi Critic đã bị chặn. Kiểm lại dịch vụ trước lô mới. |
+| Đầu ra | Hai cảnh, đúng 2/2 điểm dừng. PDF hai trang khớp 18/18 khối, thời lượng ước tính 148 giây. | Tách độ khớp bản xuất khỏi chất lượng nội dung. Đo đọc diễn riêng. |
+
+**Đối chứng #356** — Giữ cố định từng phản hồi khi so `cb77229f` với `91f6fecb`. Phản hồi cũ có hai trích dẫn gắn nhãn, từ `invalid_quote` chuyển sang đúng hai nguồn trên #925. Phản hồi mới nêu ba mã thẻ, chỉ có một trích dẫn và `related_source=none`. Cả hai phiên bản cùng chặn `invalid_card`. Chưa có bằng chứng #925 gây lỗi này. Không suy ra các đích còn thiếu từ thứ tự mảng. Giữ chặn khi căn cứ chưa đủ, không hiển thị mã nội bộ hoặc tự sửa bản thảo.
+
+**Bằng chứng** — Đối chiếu `report.md`, `metrics925.json`, `release.json`, `score.json`, `score11.json` và `pdf-check.json` của ca 02. Các số đếm dịch vụ loại lượt thăm dò. Giữ bản thảo, phản hồi gốc và trace ngoài Git. Chưa có lô sáu ca mới.
+
+<a id="critic-three-sources"></a>
+
+### Critic ba nguồn · 31/12/2026
+
+[#927](https://github.com/thomasMinh1995/firstframe-ai/pull/927) đã vào [dev 877663b7](https://github.com/thomasMinh1995/firstframe-ai/commit/877663b7fee2ecc3439fffa426c013751f276ec7). Trên bản [a19d19e8](https://github.com/thomasMinh1995/firstframe-ai/blob/a19d19e8e788425d5c69e070abddc2ffd7069cb6/docs/plans/verify-story-to-pdf-p0/pr-10-body.md#L16-L23), [Mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52896697354) và [Checks](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52896697333) đều đạt. Mobile và Checks trên dev đã đạt. Lượt [staging #927](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52897908428) thành công trên `877663b7`. Nền của nhánh `fix/critic-multiple-sources` là `91f6fecb`. Kết quả dưới đây lấy từ báo cáo kiểm ngoại tuyến của PR, không gọi Gemini hoặc chạy lại staging.
+
+| Bản lưu ca 02 | Kết quả trên bản sửa |
+|---|---|
+| `0029bc3e` và `cb77229f` | Cả hai bản giữ đúng cặp nguồn khi phát lại phản hồi gốc và bản ghi chuẩn hóa. |
+| `91f6fecb` | Trước sửa, cả hai dạng phản hồi bị chặn do `invalid_card`. Bản sửa xác minh được thẻ chính và hai thẻ ngữ cảnh, giữ đúng trích dẫn và thứ tự, không lộ mã trong góp ý. |
+
+Đạt **77/77 kiểm thử** và **6/6 lượt phát lại** trên ba bản lưu, mỗi bản hai dạng dữ liệu. Đây không phải sáu dự án mới của #353. Chrome mở được góp ý từ cả ba thẻ ở 320, 390 và 1440 px mà không ghi dữ liệu. U5 còn phải kiểm U5a giữ nháp ngoài nguồn khi quay lại và U5b hủy cả ba đích cũ ngay khi nháp đổi nguồn. Mực không thay đổi lịch tự lưu hay tạo thêm lượt ghi.
+
+**Kiểm tiếp trên staging** — Lượt [staging #928](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52901226641) thành công trên `f67ebf25`. Xác minh lại cả hai image và khóa cùng SHA cho cả lô. Kiểm góp ý mới. Chỉ cho phép ba đích khi các thẻ khác nhau, cùng phần bản thảo và có căn cứ trong cùng quyết định. Nguồn chính phải khớp trích dẫn duy nhất và là đích sửa đầu tiên. Hai nguồn còn lại theo thứ tự đọc. Thử cả nguồn thiếu, trùng hoặc mơ hồ. Chặn điều hướng sai và ghi nhầm, giữ nguyên bản thảo, đề xuất và phản hồi gốc. Giữ #356 và #353 mở đến khi đủ bằng chứng. Vẫn chấm v1 độc lập.
+
+<a id="critic-missing-source"></a>
+
+### Critic thiếu nguồn phụ · 31/12/2026
+
+[#929](https://github.com/thomasMinh1995/firstframe-ai/pull/929) đã vào [dev 07c3cb24](https://github.com/thomasMinh1995/firstframe-ai/commit/07c3cb24af6c42dcaadbf79a900f9a82fc5192cc). [Mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52902846616) và [Checks](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52902846624) đều đạt trên bản PR `40af39b4`. Lượt [staging #929](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52903845910) thành công trên `07c3cb24`.
+
+**Ca 02 trên `877663b7`** — Nhận xét nêu hai vị trí của hành động lặp nhưng dữ liệu có cấu trúc chỉ liên kết nguồn chính. Mã thẻ còn trong lời góp ý khiến bước kiểm tra chặn xuất bản với `invalid_card`. Ghi riêng với ca trên `91f6fecb` đã khai báo đủ ba nguồn và với lỗi dịch vụ 503.
+
+**Phạm vi khôi phục** — Chỉ xét lượt rà toàn bộ Story Plan khi nhận xét và quyết định đều là `mismatch`. Nguồn chính phải khớp `draft_quote`. Hai vị trí được nêu phải cùng phần, đúng thứ tự và khớp duy nhất hai thẻ có hành động phù hợp với ràng buộc của tác giả và lý do trong nhận xét. FirstFrame bổ sung liên kết hiển thị đến đoạn trước và giữ đích sửa ở nguồn chính. Mực chỉ nhận đích đã xác minh.
+
+**Theo [báo cáo 40af39b4](https://github.com/thomasMinh1995/firstframe-ai/blob/40af39b43305def217bc15e3320797883797ba39/docs/plans/verify-story-to-pdf-p0/pr-11-body.md#L16-L31)** — Trước sửa có 4 ca trượt trong 37 ca mới. Sau sửa đạt 37/37, tổng 114/114 khi gộp các bộ hồi quy. Đạt 8/8 lượt phát lại ngoại tuyến trên bốn bản lưu, mỗi bản gồm phản hồi gốc và bản chuẩn hóa. Số nguồn đúng lần lượt là 2, 2, 3, 2 trên `0029bc3e`, `cb77229f`, `91f6fecb`, `877663b7`. Không gọi Gemini. Giữ riêng kết quả này với lô sáu dự án mới.
+
+**Mốc trước #931** — Lượt [staging #930](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52906525695) thành công trên `9af545cf`. #930 chỉ thay đổi nhập PDF và tài liệu. Xác nhận cả hai image cùng SHA có #929 trước khi thử đầu ra mới. Không ghép kết quả giữa các phiên bản. Kiểm lưu, mở lại và thứ tự nguồn. Thử trường hợp có hơn hai thẻ trùng hành động, khác phần, chỉ có lời thoại, câu hỏi hoặc dự định. Không tự nối khi thiếu căn cứ, không thay liên kết sẵn có, không lộ mã thẻ hoặc sửa phản hồi gốc, đề xuất hay bản thảo. Nếu gắn sai nguồn, dừng mở rộng, hoàn tác riêng thay đổi khi được phép và phát lại cả bốn bản lưu. Giữ #353, #356 và #725 mở.
+
+<a id="critic-931"></a>
+### Ca 04–06 · Đối chiếu sau [#931](https://github.com/thomasMinh1995/firstframe-ai/pull/931)
+
+Bản `01d9188b` đã vào [dev 846e7872](https://github.com/thomasMinh1995/firstframe-ai/commit/846e78720889fe8e319b5fd80834cf88ae1237c7). [Checks](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52918314379) và [Mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52918314374) đạt. Lượt [staging #931](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52918314361) trên `846e7872` đã thành công, gồm kiểm tra Compose, triển khai và kiểm tra HTTPS. Theo [báo cáo #931](https://github.com/thomasMinh1995/firstframe-ai/blob/846e78720889fe8e319b5fd80834cf88ae1237c7/docs/plans/verify-story-to-pdf-p0/pr-12-body.md#L11-L23), bộ kiểm chuyên biệt từ 31 đạt và 9 trượt lên 40/40 đạt. Bốn hồi quy ca 02 giữ lần lượt 2, 2, 3, 2 nguồn trên cả phản hồi gốc và bản chuẩn hóa.
+
+| Ca phát lại | Điều đã xác minh | Phần cần kiểm lại |
+|---|---|---|
+| 04 | Nhận ra lời phối hợp. Critic giữ nhận xét chưa chắc chắn. | Tách chỉ dẫn dừng khỏi hành động, xác minh trạng thái vật trước khi buông. Dừng phát lại khi yêu cầu sửa thay đổi. |
+| 05 | Nhận ra lời xin phép ở bản thứ hai. | Bản đầu thiếu yêu cầu. Bản sau vẫn chặn lời đồng ý sai thời điểm. |
+| 06 | Bản đầu qua kiểm cục bộ. | Thiếu phản hồi `outline_cut_review`. Bản thứ hai vẫn có lỗi ký tự. Kiểm mã thẻ hợp lệ trỏ sai nội dung. |
+
+Chỉ khôi phục nguồn hiển thị cho nhận xét tích cực khi câu trích khớp duy nhất và quyết định cùng lý do xác nhận. Khi mơ hồ, không đoán nguồn. Không sửa phản hồi gốc hoặc đổi đích sửa. Kiểm dàn cảnh mới, Writer và PDF trên cùng SHA. Không nối lượt từ chính sách cũ, không tính phát lại vào sáu dự án mới. Giữ #725, #356 và #353 mở.
+
+**Sau [#932](https://github.com/thomasMinh1995/firstframe-ai/pull/932)** — [dev cdb03310](https://github.com/thomasMinh1995/firstframe-ai/commit/cdb033107b21cbccf2e0ec253fc9964b39dc8d5d) giữ nguyên backend của #931. Chốt lại SHA của cả hai image, cấu hình và trace trước khi chạy. Không ghép kết quả qua hai phiên bản.
+
+**Sau #933** — [#933](https://github.com/thomasMinh1995/firstframe-ai/pull/933) đã vào [dev d108643b](https://github.com/thomasMinh1995/firstframe-ai/commit/d108643bc7684f35ce8d56cd3f0c4d18b8ffc8e2) (1/5). FirstFrame chỉ ghi thời điểm sớm nhất có thể thử lại khi Gemini Developer API trả 503 rõ ràng. Bước này chưa tự gửi lại. Tách lô [thử phục hồi 503](https://github.com/thomasMinh1995/firstframe-ai/blob/d108643bc7684f35ce8d56cd3f0c4d18b8ffc8e2/docs/plans/ai-reliability-recovery/plan.md#L58-L63) khỏi sáu ca #353. Nếu được duyệt thử tự nối, tắt thử lại ở trình chạy và đối soát từng lần gửi. Không ghép điểm hoặc dùng chung dự phòng 96 lượt. Giữ giới hạn và điều kiện dừng của #353. Xác minh lại hai image, cờ và trace trước lô mới.
+
+**Sau #938** — Chuỗi [phục hồi 503](https://github.com/thomasMinh1995/firstframe-ai/blob/a28ed08c4f4a4ab9110e8fcb08dfc9e52bd24241/docs/plans/ai-reliability-recovery/plan.md#L58-L77) đã tích hợp đủ 5/5 bước qua [#933](https://github.com/thomasMinh1995/firstframe-ai/pull/933), [#935](https://github.com/thomasMinh1995/firstframe-ai/pull/935), [#936](https://github.com/thomasMinh1995/firstframe-ai/pull/936), [#937](https://github.com/thomasMinh1995/firstframe-ai/pull/937), [#938](https://github.com/thomasMinh1995/firstframe-ai/pull/938). Lượt [staging #938](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52932861506) đã thành công. Cờ `FIRSTFRAME_DRAFT_AUTO_RETRY` mặc định tắt. Đã đạt 8 ca PDF và 7 ca Chrome trong [kiểm thử cách ly](https://github.com/thomasMinh1995/firstframe-ai/blob/a28ed08c4f4a4ab9110e8fcb08dfc9e52bd24241/docs/testing/draft-503-recovery.md#L19-L40) với provider giả. Chưa có bằng chứng nghiệm thu Gemini thật. Giữ lô thử phục hồi riêng với sáu dự án G0 của #353, không cộng điểm hoặc dùng chung dự phòng 96 lượt.
+
+**Thử riêng khi được phép** — Khi được phép bật thử, chỉ tab tạo bản nháp còn hiển thị được tự nối một lần sau 503 xác định. Tắt retry của trình chạy. Máy chủ kiểm quyền, phiên bản và hạn mức ngay khi nhận lệnh. Hai tab chỉ được khởi động một lượt xử lý. Mất phản hồi thì đọc lại trạng thái, không gửi lại POST. Dừng nếu gặp 429, không rõ kết quả, có nguy cơ gửi trùng, ghi đè, thiếu trace hoặc vượt ngân sách. Khi dừng, tắt cờ và nạp lại backend. Kiểm GET không còn `auto_continue_at`, từ chối POST tự động cũ, không có lần gửi mới sau 95 giây. Xác minh tiếp tục tay và xuất bản đã lưu. Nếu không gặp 503 thật, ghi chưa quan sát. Không chạy bù. Với #353 giữ cờ tự nối tắt, kiểm trace cho mọi lần gửi và giữ nguyên quy tắc dừng của lô.
+
+### Điều kiện mở lại #353
+
+- **Staging** — [#917 và #918](readiness-031ec0d8.md) bị chặn do thiếu khoảng 358 MiB. [Sau #919](readiness-af167c68.md) dung lượng đã phục hồi, còn 5,84 GiB tại lần đo. [staging #920](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52720594613/job/163165872674) thành công. Bộ QA ngoại tuyến đã đối chiếu cả `af167c68` và `45c5ccb7`. Quy trình [staging #922](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52728454670) và [staging #923](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52783396059/job/163378836126) đều thành công. Bản #924 và #925 đã tích hợp sửa đổi Critic và giữ nguyên phần nhập PDF. Xác minh lại hai image thực chạy, SHA, chính sách 33, cấu hình, prompt, schema và đích trace trước lô mới.
+- **Dịch vụ** — [Hai lượt thăm dò](gemini-probes-af167c68.md) đều trả 200, một lượt không đạt dẫn chứng. Monitoring có thêm 503 ngoài hai lượt. Ca 02 riêng trên #922 vẫn gặp hai lỗi 503. Lượt riêng trên #924 không lặp 503 nhưng còn lỗi dẫn chứng và v1. Trên #925, một lỗi 503 đã phục hồi. Chưa đủ điều kiện kết luận #353. Đối chiếu tín hiệu mới trên đúng model, lịch sử dụng chung, billing tắt và ≥ 96 lượt miễn phí còn lại. Không tự thăm dò thêm hoặc gộp kết quả vào sáu ca.
+- **Lô mới** — Khi được phép, chạy sáu dự án mới trên cùng SHA theo điều kiện G0. Không nối lô, chạy bù hay ghép điểm. Giữ #353, #725 và #356 mở đến khi đủ bằng chứng từng mục.
+
+---
+
+**Kế hoạch gốc ngày 29/12**
+
+**Ưu tiên [#353](https://github.com/thomasMinh1995/firstframe-ai/issues/353) → [#725](https://github.com/thomasMinh1995/firstframe-ai/issues/725) → [#356](https://github.com/thomasMinh1995/firstframe-ai/issues/356).** Mở đầu bằng việc xác minh nguyên nhân từng ca ở #353. Kiểm hai phần có thể sửa trên dữ liệu đã lưu trước khi dành hạn mức cho một lô nghiệm thu mới. Quay lại #353 để quyết định trên cùng một phiên bản.
+
+| Thứ tự | Công việc | Đầu ra quyết định bước tiếp theo | Dự toán công |
+|---|---|---|---:|
+| 1 | #353 · Rà hồ sơ và khả năng chạy lại | Bảng 6 ca, lỗi đầu tiên và bằng chứng còn thiếu | 0,5 ngày |
+| 2 | #725 · Kiểm điều kiện giao Writer | Bảng trước/sau theo cảnh, ca hồi quy và bản sửa nếu cần | 1–2 ngày |
+| 3 | #356 · Kiểm góp ý Story Plan | Hai lượt BK-07, bộ mở rộng và kiểm hợp đồng Gemini sau #869 | 0,5–1 ngày |
+| 4 | #353 · Nghiệm thu chung | Sáu phiếu, kết quả riêng của từng issue và đề xuất phát hành | 0,5–1 ngày |
+
+Dự toán cho một người, tổng 2,5–4,5 ngày công nếu có đủ dữ liệu và chỉ cần sửa cục bộ. Chưa tính thời gian chờ quyền chạy, hạn mức, CI, review hoặc một vòng sửa mới sau staging.
+
+## 1. #353 · Xác định nguyên nhân và khóa cách đo
+
+Đọc [biên bản ngày 28/12](staging.md) tại `ff3da33e`. [PR #869](https://github.com/thomasMinh1995/firstframe-ai/pull/869) đến sau đợt đó. Giữ riêng dữ liệu của [#849](https://github.com/thomasMinh1995/firstframe-ai/pull/849) và giữ [#385](https://github.com/thomasMinh1995/firstframe-ai/pull/385) ở dạng nháp. Không chạy bù hay cộng các đợt để đủ sáu phim.
+
+| Ca | Bằng chứng đã có | Việc cần làm |
+|---|---|---|
+| 01 | PDF đúng 18/18 khối, 9/9 mốc, 141 giây ước tính. Góp ý chưa hoàn tất dù HTTP 200. | Đối chiếu lỗi `invalid_quote` với đúng thẻ và phiên bản. Giao #356 kiểm nhận xét xuất hiện trên giao diện. Giữ kết quả PDF riêng. |
+| 02 | Dừng khi lập kế hoạch sau lỗi 503. | Kiểm số lần gửi và phục hồi qua trace. Chưa có căn cứ chấm nội dung. |
+| 03 | Story Plan đạt 9/9 mốc. Dàn cảnh đầu bị chặn, lần duyệt tiếp gặp 429. | Chuyển bản bị chặn cho #725 để xét lý do. Tách lần tự sửa khỏi lỗi hết hạn mức. Chưa có PDF để chấm. |
+| 04–06 | Chưa gửi yêu cầu. | Kiểm dữ liệu đầu vào và khả năng thu bằng chứng ngoại tuyến. Giữ nhãn chưa chạy. |
+
+- [ ] Đối chiếu SHA, model, prompt, schema, phiên bản nguồn và dấu băm của từng bản lưu. Dùng 20/20 lượt gửi đã ghép trace, gồm cả 4 lỗi 503 và 1 lỗi 429, làm mốc kiểm hồ sơ cũ. Nếu thiếu gói riêng, ghi rõ phạm vi không phát lại được và tiếp tục bằng mẫu công khai.
+- [ ] Khóa [đối chiếu nguồn lượt 25–26](../../evaluations/family-source-audit-25-26.md) và [kế hoạch 01–08](../family-scene-evidence/plan.md). Kiểm lại đầu ra #805–#808 về 58 mốc, phiên bản brief, nguồn qua các bước và người làm từng hành động. Tận dụng #809–#812 cho kiểm, ghép và tự sửa. Ghi riêng tiêu chí còn thiếu dù PR đã merge.
+- [ ] Lập một dòng cho mỗi ca và công đoạn, gồm phiên bản, căn cứ, kết quả mong đợi, kết quả thực, bước lệch đầu tiên quan sát được, nguyên nhân, issue liên quan và điều kiện kiểm lại. Để nội dung gốc và mã trace trong kho QA riêng.
+
+**Chuyển bước** khi mỗi ca có trạng thái rõ và đã tách lỗi dịch vụ khỏi lỗi nội dung. Thiếu quota chỉ chặn phần sinh mới. Không chờ đủ sáu PDF mới điều tra #725 hoặc #356.
+
+## 2. #725 · Kiểm đúng hành động trước khi giao Writer
+
+[Bảng phát lại gần nhất](replay.md) ghi nhận bộ sau #854 còn 3 cảnh sai lọt qua và 3 cảnh chưa xác minh. Đây là số đo bộ kiểm điểm dừng ở thời điểm đó. Cần đo lại trên nền hiện tại trước khi quy lỗi cho mã đang dùng.
+
+1. **Tái hiện.** Phát lại đề xuất và bản bị chặn của lượt 25–26, các bộ #813, #827, #852, sau #854 và ca 03 nếu có hồ sơ. So cùng đầu vào trên bản nền và ứng viên. Dừng phát lại chuỗi khi đầu vào, prompt hoặc schema đã khác. Ghi riêng số cảnh sai lọt, cảnh đúng bị chặn và cảnh chưa rõ. Tách chặn do chữ hỏng khỏi chặn đúng lỗi hành động.
+2. **Khoanh vùng.** Theo một hành động từ câu nguồn qua `assess_sequence` trong [scene_sequence.py](../../../backend/app/application/scene_sequence.py) và `outline_cut_problem` trong [outline_cuts.py](../../../backend/app/application/outline_cuts.py). Kiểm ai làm, làm gì, vật nào, hướng, số lần, đồng thời hay trước sau, trạng thái khi vào và thời điểm chạm mốc lần đầu.
+3. **Kiểm phản ví dụ.** Với Bát canh, phân biệt đưa về phía người nhận, đặt xuống và buông. Với Chậu húng, bắt trường hợp vượt ngưỡng sớm rồi quay lại. Thêm mẫu độc lập có chủ thể ngầm sau cử chỉ, hai người phối hợp, đổi vai, sai vật, dự định, phủ định, làm lại, đảo bước, sai người nói và kể tiếp sau câu kết. Giữ cách viết gộp khi đủ căn cứ.
+4. **Chỉ sửa lỗi tái hiện được.** Dùng chung quyết định ở đề xuất, bản tự sửa, cảnh giữ, bản ghép, lúc giao Writer và bản viết. Chỉ giữ `PASS` trên đúng nguồn. Với `FAIL`, chỉ rõ cảnh và căn cứ trong tối đa một lần tự sửa cho cả dàn cảnh. Với `UNCERTAIN`, dùng lượt xác minh hiện có của #801 hoặc chờ xác nhận. Kiểm lại điểm nối khi cảnh trước thay đổi, bảo toàn ID và nội dung cảnh đúng theo #802–#803.
+5. **Đánh giá lại.** Bảo toàn lời gốc đúng người, đúng chỗ, không lặp thành cả hành động và thoại. Không thêm quy tắc theo phim, không dùng đáp án QA làm luật chặn hay tăng số lần gọi mặc định. Khi mốc v1 không có căn cứ trong brief, ghi chênh lệch v1.1 và giữ nguyên điểm v1.
+
+**Đủ điều kiện kiểm chung** khi giữ 12/12 mẫu đúng và loại 32/32 mẫu sai của #704, các lỗi xác định đã tái hiện đều có kiểm thử đạt và không có hồi quy mới chưa giải thích. Liệt kê riêng mọi cảnh chưa rõ, không cho qua Writer khi thiếu bằng chứng bắt buộc. Nếu còn lỗi, tiếp tục kiểm #356 độc lập và hoãn nghiệm thu chung. Chỉ đề nghị đóng #725 sau khi kiểm sáu dàn cảnh mới với Writer và PDF tương ứng.
+
+## 3. #356 · Xác minh Critic sau #869
+
+[Kết quả #869](../ground-critic-in-story-cards/plan.md) cho thấy ca 01 cũ khớp 2/6 trích dẫn. Mô phỏng ID hợp lệ và nhận xét sạch khôi phục được 6/6. Ca 03 giữ 5/5. Chưa có số đo Gemini chọn đúng thẻ và hiểu đúng lựa chọn tác giả trên bản này.
+
+- [ ] Phát lại BK-07 chính và xác nhận với phản hồi Qwen đã lưu. Mỗi lượt cần 7/7 nhãn và 7/7 nội dung hiển thị đúng. Kiểm cả nhận xét, thẻ đề xuất và nguồn trước/sau. Ghi rõ khi chỉ dùng lại phản hồi vì chỉ dẫn đã thay đổi.
+- [ ] Với `reveal`, giữ bí mật và chỉ đề nghị bỏ phần làm lộ đáp án, nhãn `mismatch`. Với `permission-absent`, chi tiết được phép thêm vẫn tùy chọn, nhãn `aligned`. Báo nhóm mở rộng riêng, kiểm `gate-question` từng ra `uncertain` thay vì `aligned` khiến nhóm đạt 3/4. Không ép trả lời hay thêm thoại.
+- [ ] Kiểm Gemini bằng phản hồi giả theo schema mới. Chỉ cho phép thẻ model được thấy trên đúng phiên bản. Thử ID ngoài danh sách, hai thẻ trùng chữ, sai thẻ chính, nguồn cũ, nhận xét còn dấu che và nội dung trái ý tác giả. Dữ liệu sai phải bị chặn, không ghi đè góp ý tốt hay nháp. Kiểm cả tạo nháp, góp ý riêng, streaming và khôi phục checkpoint.
+- [ ] Trong lô #353, chấm từng phản hồi Gemini mới theo bốn cột riêng gồm đúng ID và phiên bản, đúng ý nghĩa, đúng nhãn, đúng góp ý thực sự hiển thị. Đối chiếu số lượt gửi, giữ một lần gửi mỗi đánh giá và không tự gọi lại Critic. Nếu thiếu phản hồi, báo số ca quan sát được trên tổng số dự kiến.
+
+**Đề nghị nghiệm thu** khi hai lượt BK-07 đạt, các nhận xét công bố đều có nguồn đúng và tôn trọng lựa chọn tác giả, có bằng chứng Gemini mới cho đường đã sửa. Đề xuất giữ mở nếu còn nhận xét sai, thiếu ca cần kiểm hoặc còn lỗi hiển thị. Không lấy tỷ lệ khôi phục nguyên văn thay cho độ đúng về nghĩa.
+
+## 4. #353 · Một lô nghiệm thu chung
+
+### Trước khi gửi
+
+1. Chạy thử đủ cả sáu ca ngoại tuyến với provider giả, kiểm checksum 4 brief công khai và 2 ca hồi quy A/B riêng. Chỉ gửi các trường brief được phép. Không dùng A/B để sửa prompt hoặc luật. Giữ nguyên niêm phong hai mẫu độc lập #367.
+2. Khi có quyền chạy mới, chốt SHA `dev` đã triển khai, kiểm SHA runtime, image, cấu hình, model, tham số sinh, prompt, schema, đích Langfuse và nơi lưu hồ sơ. Dùng Gemini Developer `gemini-3.5-flash-lite`, billing tắt, 180 giây/yêu cầu. Xác minh lại các mốc này sau lô.
+3. Dự phòng đủ **96 lượt miễn phí** trước khi bắt đầu, trần 16 lần gửi mỗi ca gồm retry. Tránh trùng lịch với tác vụ khác dùng chung quota, kiểm lại số còn trước từng ca. Nếu không đủ dự phòng cho các ca còn lại thì dừng. Ước tính 150–300 nghìn token và 20–35 phút nếu dịch vụ ổn định theo các kế hoạch trước. Chi phí thực tế và quota hiện tại chưa xác minh.
+
+### Trong khi chạy
+
+- Sáu dự án mới, một lượt mỗi brief, không góp ý tay. Lưu riêng từng đề xuất, lỗi, lần sửa, cảnh giữ, bản ghép, kết quả Critic, bản duyệt, Writer trước/sau lọc, PDF, thời gian, token và trace. Kiểm gói bằng chứng sau mỗi ca để phát hiện mất dữ liệu sớm.
+- Tách tối đa một lần tự sửa nội dung dàn cảnh khỏi phục hồi dịch vụ. Chỉ nối cùng lượt nếu xác định an toàn, tối đa một lần mỗi ca cho lỗi tạm thời theo biên bản cũ. Dừng khi hết quota ngày, lỗi lặp (kể cả HTTP 503 hoặc 429 cùng mã lần hai trong lô), SHA đổi, mất trace, nguy cơ gửi trùng hoặc ghi sai nguồn. Không thử lại khi trạng thái chưa rõ.
+- Giữ kết quả dở dang. Không chạy bù, thay bằng lần tốt nhất hoặc gộp số qua SHA. Nếu lỗi chung còn tồn tại, lưu bằng chứng đã lọc, khoanh vùng và lập dự toán riêng trước đợt mới.
+
+### Quyết định sau khi chạy
+
+| Phần | Điều kiện đối chiếu |
+|---|---|
+| Kỹ thuật | 6/6 PDF mở được, đúng phiên bản Writer đã chọn, khớp nội dung và thứ tự từng khối. Langfuse khớp 100% lần gửi gồm lỗi và retry. |
+| Liền mạch | 6/6 qua toàn luồng v1, 58/58 mốc và 13/13 điểm dừng. Riêng A/B đạt 5/5 tại từng tầng dàn cảnh áp dụng, Writer và PDF. |
+| Thời lượng và thoại | 6/6 trong 120–180 giây sau lọc, không lặp thoại. Tách ước tính khỏi đọc diễn có bấm giờ và ghi rõ phần chưa đo. |
+| Chất lượng | Chấm riêng mở–thân–kết, chuyển biến quan hệ, thoại hoặc khoảng lặng, câu kết và nhịp. Dẫn khối cụ thể và ghi người chấm. Không lấy điểm kể chuyện bù một mốc trượt. |
+| Critic | Dùng phiếu ở mục 3. PDF đạt vẫn có thể đi kèm góp ý lỗi. |
+
+Dùng [v1](../../evaluations/screenplay-quality-rubric-v1/README.md) và [v1.1](../../evaluations/screenplay-quality-rubric-v1-1/README.md) trên cùng đầu ra. Tách kết quả theo phiên bản, đối chiếu lượt 26 và lô 28/12 từng phần có bằng chứng. Báo số đạt, trượt, bị chặn và chưa chạy sao cho tổng bằng sáu ở từng nhóm. Ghi số lần gửi, token, độ trễ, chi phí và đơn vị khi có chứng từ. Chưa đủ dữ liệu thì giữ mở issue tương ứng và chưa đề xuất phát hành.
+
+## 5. Chia PR và kiểm thử khi triển khai
+
+Các nhánh dưới đây là dự kiến vào `dev`. Chốt SHA thật từ `origin/dev` trước từng PR. Chỉ mở PR sửa khi có lỗi tái hiện. Nếu chỉ cần báo cáo, gộp bằng chứng đã lọc vào PR tài liệu cuối.
+
+| Nhánh | Phạm vi | Dự toán dòng thêm và xóa |
+|---|---|---:|
+| `fix/verify-scene-action-state` | Refs #725, #353 · Người thực hiện, trạng thái vật và thứ tự | 220–400 |
+| `fix/recheck-scene-handoff` | Refs #725, #353 · Chỉ khi còn sai khác giữa bản ghép và lúc giao Writer | 150–320 |
+| `fix/verify-critic-card-meaning` | Refs #356 · Chỉ sửa lỗi nguồn, nhãn hoặc đề xuất còn tái hiện sau #869 | 150–350 |
+| `docs/report-family-p0-acceptance` | Refs #353, #725, #356 · Báo cáo cả khi lô dừng sớm | 100–240 |
+
+Tối đa 499 dòng mỗi PR kể cả test và tài liệu. Với PR phụ thuộc, chờ PR trước squash vào dev và xác minh SHA mới. Trước mỗi thay đổi hành vi, chạy ca hồi quy mới trên nền để xác nhận đỏ đúng lỗi. Sau sửa, chạy lại cùng lệnh cho xanh, rồi kiểm các nhóm bên dưới. Báo cáo thuần đo và tài liệu kiểm số liệu, liên kết và dữ liệu riêng, không áp dụng đỏ/xanh.
+
+Trong checkout cách ly, tắt dotenv, xác minh SQLite tạm, không dùng `.env` của repo. Từ `backend/`, dùng provider giả cho các nhóm sau.
+
+```sh
+# 353
+python -m pytest -q tests/test_golden_run_evidence*.py tests/test_metric_v1*.py tests/test_staging_qa_pack.py tests/test_print_review.py tests/test_screenplay_pdf.py
+# 725
+python -m pytest -q tests/test_action_order_and_scene_dialogue.py tests/test_outline_action_sequence.py tests/test_motion_at_cut.py tests/test_scene_evidence.py tests/test_outline_integrity.py tests/test_linked_motion.py tests/test_outline_cut_handoff.py tests/test_targeted_outline_repair.py tests/test_writer_action_sequence.py
+# 356
+python -m pytest -q tests/test_critic_*.py tests/test_story_plan_review_contract.py tests/test_completed_critic_failures.py
+```
+
+Chạy hồi quy backend bị ảnh hưởng, kiểm thủ công diff và CI trên đúng head. Từ `frontend/`, kiểm cả hai khổ 320 và 390 px với fixture QA.
+
+```sh
+pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check
+pnpm run test:browser:screenplay-mobile
+```
+
+**Khôi phục.** Nếu chặn nhầm bản đúng, đổi nguồn, ghi đè góp ý hoặc tăng số lần gọi, dừng đưa bản sửa vào sử dụng. Giữ bản đang viết và biên nhận. Nếu đã triển khai, đề xuất hoàn tác phần gây lỗi bằng PR riêng theo quyền được giao. Kiểm lại ca gây lỗi, ID và nội dung bản nháp, nguồn góp ý, số lần gửi và PDF trên bản khôi phục. Không sửa hồ sơ cũ hoặc khôi phục đè dữ liệu chung.
