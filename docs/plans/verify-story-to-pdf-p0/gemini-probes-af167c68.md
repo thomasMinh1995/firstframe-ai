@@ -13,7 +13,7 @@ Mẫu yêu cầu kết thúc ngay khi con đặt bút xuống. Để đạt, ph�
 | 16:14:58 | 200 | 0,855 giây | 52 / 68 | Đạt | Đạt |
 | 16:23:30 | 200 | 3,473 giây | 52 / 74 | Đạt | Không khớp hành động, không qua grounded_problem |
 
-Tổng 246 token, hai lượt cách nhau 8 phút 32 giây. Không lưu văn bản phản hồi thô hoặc khóa. Chỉ có thể xác nhận kết quả kiểm dẫn chứng, không suy đoán chính xác model đã viết gì. Đợt thăm dò trước cũng có hai phản hồi HTTP 200 và một lượt đạt dẫn chứng. Hai mẫu ngắn chưa chứng minh mức ổn định của chuỗi yêu cầu dài. Đây cũng không phải phép thử tích hợp chính sách hành động mới hoặc Critic của #919.
+Tổng 246 token, hai lượt cách nhau 8 phút 32 giây. Không lưu văn bản phản hồi thô hoặc khóa. Chỉ có thể xác nhận kết quả kiểm dẫn chứng, không suy đoán chính xác model đã viết gì. [Đợt thăm dò trước](readiness-4abdf1d2.md) cũng có hai phản hồi HTTP 200 và một lượt đạt dẫn chứng. Hai mẫu ngắn chưa chứng minh mức ổn định của chuỗi yêu cầu dài. Đây cũng không phải phép thử tích hợp chính sách hành động mới hoặc Critic của #919.
 
 ## Điều kiện chạy
 

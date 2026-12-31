@@ -27,7 +27,7 @@ Tác vụ bảo trì định kỳ kết thúc với mã 1 lúc 15:00:12. Lần k
 | Khoảng quan sát | Lượt | HTTP 200 | HTTP 503 | HTTP 429 |
 |---|---:|---:|---:|---:|
 | Cửa sổ quota tính đến 14:50:26 | 108 | 94 | 14 | 0 |
-| Lô đầu 14:02–14:04 | 12 | 10 | 2 | 0 |
+| [Lô đầu 14:02–14:04](staging-4abdf1d2.md) | 12 | 10 | 2 | 0 |
 | Lô khác đã lưu 14:23–14:41 | 41 | 33 | 8 | 0 |
 | 10 lượt cuối thuộc lô thứ hai | 10 | 6 | 4 | 0 |
 

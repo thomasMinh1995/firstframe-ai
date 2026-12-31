@@ -1,6 +1,6 @@
 # FirstFrame · G7 · Hồ sơ văn phong và ý đồ sáng tác
 
-**Đề xuất ngày 30/12/2026** · Master Plan · R1, R4 và H1–H5. Chưa triển khai. Chờ G5 có sửa và duyệt từng câu. Chỉ thử model thật theo cấu hình, quyền và ngân sách đã duyệt ở G6.
+**Đề xuất ngày 30/12/2026** · [Master Plan](../feature-film-screenwriting/plan.md) · [R1, R4 và H1–H5](../feature-film-screenwriting/acceptance.md#r1-r4). Chưa triển khai. Chờ G5 có sửa và duyệt từng câu. Chỉ thử model thật theo cấu hình, quyền và ngân sách đã duyệt ở G6.
 
 ## 1. Trải nghiệm tối thiểu
 
@@ -18,7 +18,7 @@ Ví dụ, tác giả thay lời giải thích dài bằng một câu ngắn khi 
 
 1. **Chọn mẫu** — Kiểm chủ, dự án, ID lần duyệt, phiên bản, cảnh, khối và phạm vi. Lưu tham chiếu có phiên bản cùng phần khác biệt tối thiểu được phép. Mỗi lần duyệt chỉ tạo một mẫu cho cùng người. Duyệt lỗi hoặc mất quyền thì không thu mẫu. Lỗi thu mẫu không làm mất câu đã duyệt.
 
-   Khi duyệt liên tiếp, kiểm điều kiện học từng câu độc lập. Khôi phục phiên, xác nhận việc, **Có chủ ý**, **Để sau**, bỏ qua và lưu nháp không tạo mẫu, không tự sửa hồ sơ. Trong K4g, lệnh duyệt từ tab cũ bị từ chối sau **Có chủ ý** không được tạo mẫu, kể cả khi gửi lại. Trong K4h chỉ hai câu đã sửa và duyệt có thể được chọn học. Cần đồng ý riêng cho từng câu và không tạo thêm mẫu khi tra cứu lại sau mất phản hồi.
+   Khi [duyệt liên tiếp](../feature-film-screenwriting/plan.md#multi-scene-review), kiểm điều kiện học từng câu độc lập. Khôi phục phiên, xác nhận việc, **Có chủ ý**, **Để sau**, bỏ qua và lưu nháp không tạo mẫu, không tự sửa hồ sơ. Trong [K4g](../feature-film-screenwriting/acceptance.md#k4g-tabs), lệnh duyệt từ tab cũ bị từ chối sau **Có chủ ý** không được tạo mẫu, kể cả khi gửi lại. Trong K4h chỉ hai câu đã sửa và duyệt có thể được chọn học. Cần đồng ý riêng cho từng câu và không tạo thêm mẫu khi tra cứu lại sau mất phản hồi.
 2. **Tổng hợp** — Đầu vào chỉ gồm mẫu được phép. Xem văn bản là dữ liệu, bỏ qua chỉ dẫn chứa trong câu. FirstFrame đề xuất nhận định kèm nguồn và phạm vi, gắn nhãn **Suy ra**. Thiếu căn cứ hoặc các mẫu mâu thuẫn thì để chờ xem. Tác giả xác nhận hoặc sửa mới thành **Đã xác nhận**. Không huấn luyện lại model.
 3. **Nhận diện** — Mỗi nhận định có ID ổn định, phiên bản, loại, phạm vi, nguồn hỗ trợ và trạng thái riêng. Quan hệ mẫu–nhận định là nhiều–nhiều. Khi tổng hợp lại, chỉ cập nhật ID hợp lệ thuộc đúng người và dự án. Không dùng loại, văn bản hoặc nguồn chung làm khóa. Không tự ghi đè mục tác giả đã sửa.
 4. **Sử dụng** — [Context Manager G4a](../story-memory-continuity/plan.md#context-manager) lọc các mục còn quyền, đúng nhân vật, quan hệ và cảnh. Ưu tiên quyết định đã khóa và yêu cầu hiện tại. Tách hồ sơ khỏi phát hiện mâu thuẫn, chấm lỗi và suy luận dữ kiện. Không gửi hồ sơ cho Mực. Gợi ý trên câu do tác giả chọn chỉ cần G4a ở tác vụ tương ứng cùng các điều kiện G5–G7. Tắt G4b không làm mất hồ sơ hay tự bật phân tích ngữ nghĩa.
@@ -50,7 +50,7 @@ Các mốc dưới đây là phương án để sản phẩm và người phụ 
 
 **Khôi phục** — Giữ nhật ký thu hồi tách khỏi bản sao cần phục hồi. Đối soát ID, phiên bản, hạn dùng và quyền hiện tại trước khi mở đọc hoặc cho phép gọi AI. Thiếu nhật ký thì giữ tắt G7. Nếu dữ liệu học được phép gửi ra ngoài, kiểm riêng điều kiện lưu và xóa tại nhà cung cấp. Thời hạn trên áp dụng cho dữ liệu học của FirstFrame, không xóa câu đã duyệt trong kịch bản.
 
-**Bằng chứng H4** — Backend kiểm bằng đồng hồ giả và bản sao cách ly. QA ghi thời điểm yêu cầu, thời điểm chặn sử dụng, thời điểm dọn xong và kết quả phục hồi. Quá hạn hoặc có dữ liệu xuất hiện lại thì dừng pilot, giữ quyền xóa và kiểm lại H4.
+**Bằng chứng H4** — Backend kiểm bằng đồng hồ giả và bản sao cách ly. QA ghi thời điểm yêu cầu, thời điểm chặn sử dụng, thời điểm dọn xong và kết quả phục hồi. Quá hạn hoặc có dữ liệu xuất hiện lại thì dừng pilot, giữ quyền xóa và kiểm lại [H4](../feature-film-screenwriting/acceptance.md#profile-tests).
 
 ## 4. Chia việc và nghiệm thu
 
