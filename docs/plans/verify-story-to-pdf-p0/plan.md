@@ -70,3 +70,11 @@ Refs #356 và #353. [PR 10](pr-10-body.md) từ `fix/critic-multiple-sources` v�
 - Giữ nguồn chính được quyết định chọn. Đòi hỏi các mã thẻ hiển thị thuộc cùng quyết định, cùng đoạn, trùng đúng các vị trí được dẫn và có trích dẫn kiểm chứng được. Không đoán theo thứ tự mảng. Giữ kiểm tra ý định, điểm dừng, mã nội bộ và trường hợp thiếu nguồn.
 - Nới giới hạn đích từ hai lên ba tại API và trình đọc của giao diện, giữ giới hạn cũ cho dữ liệu gửi tới model. Tác giả được xem từng nguồn, chọn một đoạn để sửa. Nếu nguồn sai, không cho điều hướng hay ghi đè. Nếu lộ mã hoặc gắn sai nguồn, dừng mở rộng và hoàn tác đồng bộ hai phía khi được phép.
 - Đỏ rồi xanh với `python -m pytest -q tests/test_critic_multiple_sources.py` và kiểm thử liên kết giao diện. Chạy hồi quy backend, frontend, trình duyệt và mobile cách ly. Không gọi Gemini hay staging. Giữ billing tắt.
+
+## 12 · Đối chiếu nguồn thiếu khi nhận xét một hành động lặp
+
+Refs #356 và #353. [PR 11](pr-11-body.md) từ `fix/critic-missing-source` vào dev, nền `877663b7fee2ecc3439fffa426c013751f276ec7`. Dự kiến 180–320 dòng.
+
+- Phát lại ngoại tuyến ca 02 trên cả phản hồi gốc và bản ghi chuẩn hóa của 0029bc3e, cb77229f, 91f6fecb và 877663b7. Bản cuối phải tái hiện `invalid_card` trước sửa. Sau sửa cần lần lượt 2, 2, 3, 2 nguồn chính xác.
+- Chỉ bổ sung liên kết hiển thị khi nhận xét chỉ rõ hai vị trí, cùng một phần bản thảo, đúng thứ tự. Đối chiếu nội dung lặp với cả hai thẻ, ràng buộc đang xét và lý do. Không tự chọn nguồn khác khi thiếu căn cứ. Giữ nguyên bản thảo, đề xuất, quyết định tác giả, phạm vi sửa, prompt và phản hồi đã lưu.
+- Chạy `python -m pytest -q tests/test_critic_missing_source.py` trước và sau khi sửa, sau đó hồi quy Critic, backend và frontend trong môi trường cách ly. Dừng nếu lộ mã hoặc gắn sai nguồn. Khi cần khôi phục, hoàn tác riêng phần hiển thị của PR rồi phát lại các ca cũ. Không gọi model, không bật billing. Báo trước khi chạy staging.
