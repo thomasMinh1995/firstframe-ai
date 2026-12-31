@@ -45,8 +45,6 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
   const block=link?scenes[link.scene].blocks[link.block]:null;
   const dialogue=row.role==="dialogue" || row.role==="inline_dialogue";
   const invalidInline=row.role==="inline_dialogue" && !inlineParts(row.text);
-  const orderOnly=row.warning==="columns" && row.role==="action" && row.text===row.raw &&
-    !row.manualRole && !row.join && !row.numbered;
   const heading=starts.indexOf(active);
   const mismatch=rows.findIndex(r=>r.numbered && r.role!=="heading" && r.review);
   const sourceCount=rows.filter(r=>r.role==="source" && r.text.trim()).length;
@@ -67,12 +65,17 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
     exceptions.includes(active)?t("Số hoặc mã chưa khớp. Duyệt riêng dòng này.","Unmatched number or code. Review this line separately."):
     row.role==="speaker" || dialogue?t("Đối chiếu tên và lời thoại.","Check the speaker and dialogue."):
     row.role==="source"?t("Dòng này sẽ chỉ có ở bản gốc.","This line will appear only in the original."):
+    row.orderChecked?t("Đã xác nhận thứ tự. Kiểm tra nội dung và vai trò trước khi duyệt dòng.",
+      "Position confirmed. Check the text and role before approving this line."):
     t("Kiểm tra nội dung và vai trò của dòng.","Check the text and role of this line.");
+  function focusHeading(){
+    panel.current?.querySelector<HTMLElement>("h3[tabindex]")?.focus();
+  }
   function jump(i:number,edit=false){
     if(!rows[i]) return;
     resume.current=null;
     flushSync(()=>{if(edit || i<starts[0]) show("edit");select(i);});
-    panel.current?.querySelector<HTMLElement>("h3[tabindex]")?.focus();
+    focusHeading();
   }
   function check(indices:number[]){
     const from=mode==="draft"?active:resume.current;
@@ -185,7 +188,10 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
         row.orderChecked===false?<div>
           <p role="alert">{t("Trang "+row.page+" có nhiều cột. Nếu thứ tự dòng khác bản gốc, hãy nhập bản một cột.",
             "Page "+row.page+" has multiple columns. If the line order differs from the original, import a single-column copy.")}</p>
-          <button type="button" onClick={()=>patch({orderChecked:true,review:!orderOnly})}>
+          <button type="button" onClick={()=>{
+            patch({orderChecked:true,review:true});
+            focusHeading();
+          }}>
             {t("Xác nhận thứ tự dòng này","Confirm this line’s position")}</button>
         </div>:
         blockers.includes(active)?<p role="alert">{t("Cần sửa dòng này trước khi lưu.","Fix this line before saving.")}</p>:
