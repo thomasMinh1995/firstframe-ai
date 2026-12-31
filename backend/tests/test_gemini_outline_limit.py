@@ -82,14 +82,21 @@ def test_truncated_then_missing_cast_keeps_diagnostics_without_an_extra_retry(pr
     assert len(engine.requests) == 2
 
 
-def test_checkpoint_without_outline_repair_policy_is_not_resumed(drafting):  # noqa: F811
+@pytest.mark.parametrize("old_policy", [None, 1])
+def test_checkpoint_without_outline_repair_policy_is_not_resumed(drafting, old_policy):  # noqa: F811
     from app.api.routes import draft_runs
 
     client, providers, project, _, url, body = begin(drafting)
     saved = client.get(url + "/candidate").json()
     before = [len(p.requests) for p in providers]
-    draft_runs.store().change(project["id"], body["request_id"],
-                              lambda r: r["config"].pop("outline_repair_policy"))
+
+    def previous_config(run):
+        if old_policy is None:
+            run["config"].pop("outline_repair_policy")
+        else:
+            run["config"]["outline_repair_policy"] = old_policy
+
+    draft_runs.store().change(project["id"], body["request_id"], previous_config)
     assert client.get(url).json()["continue_block_reason"] == "configuration_changed"
     assert client.get(url + "/candidate").json() == saved
     assert [len(p.requests) for p in providers] == before

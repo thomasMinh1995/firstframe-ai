@@ -108,7 +108,7 @@ def preparation_problem(scene, idea, ask, rules, request, finding):
     opened.extend(events(scene.action, rf"{HAND_SUBJECT} (?:của )?{re.escape(ask[1])} {tap}"))
     if not request or len(opened) != 1 or opened[0] <= request:
         return finding(f"Để {ask[1]} nhờ {ask[2]} trước, rồi mở ứng dụng ghi âm một lần trước khi đặt thiết bị.",
-                       position=opened[-1][0] if opened else -1)
+                       position=opened[-1][0] if opened else -1, code="preparation")
 
 
 def performed_by(scene, actor, pattern, *, text=None):
@@ -183,7 +183,7 @@ def recording_problem(scene, actor, body, start, finding):
                         scene, actor, deliberate + r"(?=\.$)", text=tail[-2]):
                     return None
         if not signals or signals[0] <= acts[-1]:
-            return finding(f"Thể hiện dấu tay của {actor} sau âm thanh, trước khi dừng.")
+            return finding(f"Thể hiện dấu tay của {actor} sau âm thanh, trước khi dừng.", code="signal")
     return None
 
 
@@ -1116,7 +1116,8 @@ def listening_problem(match, scenes, index, finding, target, transitions, requir
     if sound and normalized(scene.action).count(sound) > 1:
         return finding("Chỉ phát âm thanh đã chốt một lần.")
     if len(transfers) != 1 or not played or played[0] <= transfers[0] or played[0][0] >= len(lines) - 1:
-        return finding(f"Cần trao thiết bị rồi để {actor} tự phát trước âm thanh, không chỉ chuẩn bị.")
+        return finding(f"Cần trao thiết bị rồi để {actor} tự phát trước âm thanh, không chỉ chuẩn bị.",
+                       code="handoff")
     if next(events(scene.action, playback_tap), None) and played[0][0] != len(lines) - 2:
         return finding("Cần nghe ngay kết quả sau khi chạm để phát lại.")
     line = normalized(lines[played[0][0]])[played[0][1]:]
@@ -1152,19 +1153,24 @@ def repeated_entry(link, following):
     return None
 
 
-def dependency_problem(scenes, requirements, target=None, transitions=None, *, idea="", references=None):
+def dependency_problem(scenes, requirements, target=None, transitions=None, *, idea="", references=None, hints=None):
     for number, scene in enumerate(scenes, 1):
         lines = sentences(scene.action)
         for requirement in requirements.get(str(number), []):
             rule = normalized(requirement)
             body = SCENE_PREFIX.sub("", rule)
 
-            def finding(reason, at=None, position=-1, transition=None):
+            def finding(reason, at=None, position=-1, transition=None, *, code=None,
+                        number=number, requirement=requirement):
                 at = at or number
-                evidence = sentences(scenes[at - 1].action)
-                quote = transition or (evidence[position] if evidence else "")
-                field = "nhịp nối" if transition else f"câu {position + 1 if position >= 0 else len(evidence)}"
-                return f"Cảnh {at}, {field} ‘{quote}’. {reason} Yêu cầu cảnh {number} ‘{requirement}’."
+                # An absent prerequisite has no offending sentence. Never blame the last beat.
+                quote = transition or (sentences(scenes[at - 1].action)[position] if position >= 0 else "")
+                field = "nhịp nối" if transition else f"câu {position + 1}"
+                where = f", {field} ‘{quote}’" if quote else ""
+                message = f"Cảnh {at}{where}. {reason} Yêu cầu cảnh {number} ‘{requirement}’."
+                if hints is not None and code and at == target:
+                    hints.append((code, requirement, quote, message))
+                return message
 
             if target in (None, number) and (position := unprepared_stitch(body, lines)) is not None:
                 return finding("Chưa thấy thao tác xỏ chỉ trước khi khâu cúc.", number, position)
@@ -1219,18 +1225,25 @@ def dependency_problem(scenes, requirements, target=None, transitions=None, *, i
                             requirement, lines[line], "action", message=message, actor=actor, noun=referent, verb=verb))
                         # Test order, origin and cut even under the most favorable reading.
                         (a if unresolved else b).append((line, offset))
+                    # A missed first match can mask a direction error in the second.
+                    # Report it for repair without changing the gate or resolving a pronoun.
+                    bad_direction = b and direction_problem(steps[1][3], lines[b[0][0]], b[0][1])
+                    direction_note = "Kiểm tra hướng chuyển động của " + other + "."
+                    if hints is not None and bad_direction and len(b) == 1 and not (pending or unresolved):
+                        finding(direction_note, number, b[0][0], code="movement_direction")
                     if not a or not b:
-                        return finding(f"Thiếu hành động của {actor}: {first + ' ' + obj if not a else second + ' ' + other}.")
+                        missing = first + " " + obj if not a else second + " " + other
+                        return finding(f"Thiếu hành động của {actor}: {missing}.", code="action_sequence")
                     for lead in requirements[str(number)]:
                         if ((notice := NOTICE.fullmatch(normalized(lead))) and notice[1] == actor
                                 and not noticed_before(lines, notice, a[0], requirements.get(str(number - 1), []), scene)):
                             return finding(f"Thiếu nhịp nhận ra trước hành động. Yêu cầu ‘{lead}’.", number, a[0][0])
                     if a[0] >= b[0]:
-                        return finding("Sai thứ tự hành động.", number, b[0][0])
+                        return finding("Sai thứ tự hành động.", number, b[0][0], code="order")
                     if wrong_origin(pair[0], lines[a[0][0]], a[0][1]):
                         return finding("Kiểm tra nơi xuất phát của " + obj + ".", number, a[0][0])
-                    if direction_problem(body[pair.start(4):].split(".")[0], lines[b[0][0]], b[0][1]):
-                        return finding("Kiểm tra hướng chuyển động của " + other + ".", number, b[0][0])
+                    if bad_direction:
+                        return finding(direction_note, number, b[0][0])
                     if len(a) > 1 or len(b) > 1:
                         return finding("Hành động lặp.", number, (a[1:] or b[1:])[0][0])
 
@@ -1300,7 +1313,7 @@ def dependency_problem(scenes, requirements, target=None, transitions=None, *, i
                     if next(events(scene.action, TOUCH_START), None) and not recording_cue(body, actor):
                         return finding("Cần thấy thao tác bắt đầu thu hoặc kết quả cụ thể sau khi chạm.", number, start[0])
                 if consent_scene is None and (not ready or ready >= start):
-                    return finding("Chưa có tiền đề trước hành động.", number, start[0])
+                    return finding("Chưa có tiền đề trước hành động.", number, start[0], code="order")
                 if actor and pattern == RECORD:
                     if issue := recording_problem(scene, actor, body, start, finding):
                         return issue
