@@ -1,5 +1,7 @@
 # Nghiệm thu kỹ thuật nhập PDF
 
+**[Đợt kiểm tiếp theo trên #948](../feature-film-screenwriting/g0-g1-96d16c6f.md#g1)** · 24 PDF đến SQLite v1. VI/EN/MIX dài đã lưu, mở lại và xuất đúng hai bản trong lần chạy thứ ba. Ba lần đo điều hướng gián đoạn, chưa có p95 mới. Giữ kết quả P16–P17 bên dưới theo đúng bản đo. Chưa đủ PDF1–PDF6 và hai lượt staging.
+
 Nền P16 `a9429c9338c806f1583385b74866c6cfa09a44ee` và sửa lỗi P17. SHA đầy đủ trong PR. Chrome 159.0.8154.113 trên Apple M5, RAM 16 GiB, PDF.js 6.5.438, vni-win-1 và cấu trúc 2.0. Chưa đủ bằng chứng bật cho tác giả.
 
 ## Kết quả

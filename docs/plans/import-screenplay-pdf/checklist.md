@@ -1,6 +1,8 @@
 # Checklist nghiệm thu nhập PDF phim điện ảnh
 
-Theo [kế hoạch triển khai](plan.md). Đối chiếu [bằng chứng local](acceptance.md). Ô còn trống có thể đã kiểm một phần. Ghi SHA, cấu hình, phiên bản bộ đọc, bảng mã, trình duyệt, máy, hạn mức và mã ca ẩn danh trước mỗi lần đo. Các ngưỡng là đề xuất cần chốt trước khi mở tập đánh giá.
+Theo [kế hoạch triển khai](plan.md). Đối chiếu [bằng chứng local](acceptance.md). Ô còn trống có thể đã kiểm một phần. Ghi SHA, cấu hình, phiên bản bộ đọc, bảng mã, trình duyệt, máy, hạn mức và mã ca ẩn danh trước mỗi lần đo. F1 cảnh đã chốt. Chốt các ngưỡng còn lại trước khi mở tập đánh giá.
+
+**[Đợt kiểm 31/12/2026](../feature-film-screenwriting/g0-g1-96d16c6f.md#g1)** · Ở #948, P32 giữ đủ 12 quyết định trên từng giao diện. Mỗi mẫu P34 giữ 25 dòng, 9 quyết định và 3 cảnh. MIX-2 staging mới đến bước xem cuối. PDF3 chưa đủ bằng chứng. PDF5 chưa có p95 sau ba lần gián đoạn. PDF6 còn thiếu 413 khi đăng nhập staging. Các mục cần kiểm trên cùng SHA vẫn để mở.
 
 ## A. Chuẩn bị và đo độc lập
 
@@ -15,7 +17,7 @@ Theo [kế hoạch triển khai](plan.md). Đối chiếu [bằng chứng local]
 | Chỉ số | Cách chấm | Điều kiện |
 |---|---|---|
 | Độ đúng chữ | Khoảng cách chỉnh sửa ký tự chia số ký tự chuẩn sau NFC, thống nhất xuống dòng và khoảng trắng trình bày, giữ dấu, chữ hoa và dấu câu | Đúng toàn bộ bảng chuyển tổng hợp. Tỷ lệ lỗi ≤ 0,5% trên mỗi phim thật hỗ trợ, báo riêng vùng VNI và Unicode. |
-| Ranh giới cảnh | Ghép một–một theo vị trí tiêu đề chuẩn trên trang. Tính precision, recall và F1 | F1 ≥ 98% mỗi phim |
+| Ranh giới cảnh | Ghép một–một theo vị trí tiêu đề chuẩn trên trang. Tính precision, recall và F1 | Đã chốt F1 ≥ 98% mỗi phim. Ghi riêng precision và recall, không thêm ngưỡng chặn |
 | Lượt thoại | Ghép một–một theo khoảng nguồn đầu và cuối đã gắn nhãn, bỏ ngắt dòng trình bày. Tách/gộp sai tính lỗi. | F1 ≥ 95% mỗi phim |
 | Gán người nói | Số lượt đúng cả ranh giới và người nói chia tổng lượt chuẩn. Thiếu hoặc bỏ qua vẫn tính sai. Đo thêm số gán sai trong các lượt không cảnh báo. | ≥ 95% trước sửa, 0 gán sai không cảnh báo trong tập nghiệm thu |
 | Công duyệt · PDF3 | Trước thao tác, đếm mỗi lượt thoại chuẩn cần xem một lần dù có nhiều cờ, kể cả cờ bắt buộc. Chia cho tổng lượt thoại chuẩn của cùng phim. Ghi riêng lỗi chặn, vùng mơ hồ, số quyết định tay, thời gian duyệt và lỗi sửa ngoài cảnh báo. | ≤ 10% trên từng phim dài độc lập, ít nhất một phim VI và một EN. Không gộp phim hoặc lấy số sau duyệt nhóm. Mẫu ngắn, phim tổng hợp và A–E chỉ dùng hồi quy. Thiếu phim hoặc nhãn đã phân xử thì chưa đủ bằng chứng. |
@@ -73,6 +75,8 @@ git diff --numstat origin/dev...HEAD
 
 | Mã ca và môi trường | Trang đọc/chuẩn | Lỗi chữ VNI/Unicode | Cảnh và thoại đúng/dự đoán/chuẩn | Đúng người/tổng, sai không báo | Mục duyệt và phút sửa | Lưu, mở lại, v1, xuất | Kết luận |
 |---|---|---|---|---|---|---|---|
+| [P36 · A–E](p35-p37.md), so với `393bb018` tại máy | Bộ 554 trang | Chỉ 37 dòng ở E đổi phân loại | E khớp 15/15 nhãn, 22/22 dòng lời và 7/7 chỗ nối | Cả 15 nhãn vẫn phải duyệt | 511 → 489 dòng, 30 chặn. Chưa đo phút | Kiểm riêng bằng mẫu tổng hợp | Chưa đủ PDF3 |
+| [P35 · A–E](../feature-film-screenwriting/g0-g1-96d16c6f.md#g1) · `96d16c6f` | 554/554 | Chưa chấm độc lập | D giữ cảnh báo dòng 313 | D còn 77 dòng cần duyệt sau 20 xác nhận thứ tự | 511 dòng, 30 chặn trước thao tác. Chưa đo phút | Không ghi dự án từ A–E | Hồi quy khớp |
 | [P34 · A–E](p32-p34.md#kết-quả-p34-trước-thao-tác), Chrome 159 ngoại tuyến, nền `84464e99` | 554/554 | Giữ toàn bộ 25.143 dòng nguồn | 708 cảnh, 4.176 lượt đề xuất, thêm 7 lượt | Đã đối chiếu 279/279 dòng hết cờ, không thấy lỗi mới. Chưa có nhãn độc lập. | Trước thao tác 790 → 511, 30 chặn, 127 → 97 lượt có cờ. Chưa đo phút. | Không ghi dữ liệu, hủy và trở về bản cũ | 5/5 đạt 80%. G1 còn mở. |
 | P34 · Mẫu VI, EN và trộn, Chrome 159, SQLite cách ly | 3 × 3 trang, bộ dài 115/115/65 | Tên và dấu khớp cả hai bản | 3/3 cảnh mỗi mẫu ngắn. Đủ người, chỉ dẫn và lời nối trang | Giữ cả 9 dòng chỉ lưu nguồn mỗi mẫu | 26/26 PDF trên cả hai giao diện. 3 mẫu giảm từ 2 xuống 0, duyệt lại và hoàn tác được. Chưa đo phút. | Lưu, mở lại và xuất v1 cùng bản sửa khớp. Thử lại sau mất phản hồi không tạo trùng | Đạt tại máy. Chờ staging. |
 | [P33 · Staging](p32-p34.md#tích-hợp-và-kiểm-tra-p33), Chrome, `430fb4b7` | 2/2 | Unicode 0 cờ, VNI 3 cờ trước chọn, 0 sau chọn | 2/2 cảnh, 2/2 lượt | Đúng người và câu cuối | Đổi cách đọc, hoàn tác, xác nhận lại. Chưa đo phút. | Hủy trước tạo dự án | Đạt đến bản xem cuối |
