@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 from contextlib import aclosing, asynccontextmanager, suppress
+from datetime import datetime
 from functools import partial
 from hashlib import sha256
 from uuid import uuid4
@@ -50,9 +51,28 @@ def providers():
     return selected
 
 
+def auto_continue_at(run, block_reason):
+    # Only a confirmed, non-streaming Gemini Developer rejection carries this timestamp.
+    if (block_reason or run.get("auto_503_used") or os.getenv("FIRSTFRAME_DRAFT_AUTO_RETRY") != "true"
+            or run["status"] not in ("partial", "failed", "interrupted")
+            or run["sending"] or run.get("source_conflict") or not run["calls"]):
+        return None
+    last = run["calls"][-1]
+    step = {
+        "reasoning": "clarify", "planning": "plan", "evaluation": "plan_review",
+        "scene_generation": "outline", "outline_cut_review": "outline",
+        "screenplay_generation": "write",
+    }.get(last["stage"])
+    if (step != run["step"] or last.get("repair_of")
+            or progress.confirmed_rejection(last) != "unavailable"
+            or any(progress.confirmed_rejection(c) == "unavailable" for c in run["calls"][:-1])):
+        return None
+    return last.get("retry_not_before")
+
+
 def brief(run):
     result = {k: v for k, v in run.items() if k not in (
-        "candidate", "original", "source_content", "writing_source_key", "calls", "config", "owner",
+        "auto_503_used", "candidate", "original", "source_content", "writing_source_key", "calls", "config", "owner",
         "plan_review_result", "plan_review_failure", "repair_failure", "pending_scene", "review_scenes", "review_uid",
         "review_receipt", "pending_discarded", "outline_speaker_issue", "pending_turn_reason",
     )}
@@ -73,6 +93,7 @@ def brief(run):
     if reason != "pending_turn" and run["status"] in ("partial", "failed", "interrupted") and run["calls"]:
         rejection = progress.confirmed_rejection(run["calls"][-1])
     result["provider_rejection"] = rejection
+    result["auto_continue_at"] = auto_continue_at(run, reason)
     # Provider errors can contain prompts or raw model output. Keep them private.
     result["error_code"] = result["review_error_code"] = None
     if message := progress.outline_message(run):
@@ -119,6 +140,7 @@ class Start(BaseModel):
 
 
 class Continue(BaseModel):
+    auto_503: bool = Field(default=False, strict=True)
     model_config = ConfigDict(extra="forbid")
     candidate_revision: int = Field(ge=0)
     answers: list[str] | None = Field(default=None, max_length=20)
@@ -364,7 +386,7 @@ def edit_candidate(project_id: str, run_id: SceneId, request: CandidateEdit):
 
 
 @router.post("/{run_id}/continue", response_model=DraftRunResponse, dependencies=AI_REQUEST_DEPENDENCIES)
-def resume(project_id: str, run_id: SceneId, request: Continue):
+def resume(project_id: str, run_id: SceneId, request: Continue, http_request: Request):
     with projects.project_errors():
         selected = providers()
         current = projects.load_project(project_id)
@@ -373,6 +395,10 @@ def resume(project_id: str, run_id: SceneId, request: Continue):
                 raise ProjectConflict
             config = workflow.configuration(selected)
             reason = progress.continuation_block(r, config)
+            if request.auto_503:
+                due = auto_continue_at(r, reason)
+                if request.answers is not None or not due or datetime.fromisoformat(progress.timestamp()) < datetime.fromisoformat(due):
+                    raise ProjectConflict
             if reason:
                 raise HTTPException(409, progress.CONTINUE_MESSAGES[reason])
             p = ProjectResponse.model_validate(r["candidate"])
@@ -383,6 +409,9 @@ def resume(project_id: str, run_id: SceneId, request: Continue):
                     raise HTTPException(422, "Câu trả lời không khớp câu hỏi của lượt này.")
                 p.answers = request.answers
                 r["candidate"] = p.model_dump(mode="json", exclude={"writing_targets"})
+            if request.auto_503:
+                # A restart before the next physical send must not offer another automatic claim.
+                r["auto_503_used"] = True
             starting_plan = r["status"] == "needs_input" and r["step"] == "plan" and p.draft is None
             r.update(status="running", owner=workflow.OWNER, sending=False, error=None,
                      target_language=progress.run_target(r, config))
@@ -393,7 +422,8 @@ def resume(project_id: str, run_id: SceneId, request: Continue):
                 progress.complete_item(r, "intent", p.analysis.artifact_id)
                 progress.update_item(r, "plan", "running")
         s = store()
-        run = s.change(project_id, run_id, claim)
+        guards = {"review_source": True, "expected_uid": http_request.state.owner_uid} if request.auto_503 else {}
+        run = s.change(project_id, run_id, claim, **guards)
         workflow.launch(s, project_id, run_id, selected)
         return brief(run)
 
