@@ -63,3 +63,15 @@ git diff --numstat origin/dev...HEAD
 4. Nếu gửi trùng, ghi đè, vượt trần hoặc chất lượng giảm, tắt cờ, kiểm lại GET không còn mốc, chờ quá 95 giây và đối chiếu không có POST tự động mới. Thử tiếp tục tay và xuất bản đã lưu. Không rollback dữ liệu. Lần đã gửi vẫn tính chi phí.
 
 **Dừng ở đây nếu một lần nối đã đủ.** Chỉ xem xét tăng retry nếu nhiều run vẫn dừng do 503 thứ hai. Chỉ cân nhắc Circuit Breaker khi có số liệu nhiều run đồng thời làm dịch vụ quá tải. Đổi model, billing và tối ưu prompt nằm ngoài chuỗi này.
+
+## Tiến độ trên dev · 31/12/2026
+
+| Phần | PR | Squash | Kết quả |
+|---|---|---|---|
+| 1 | [#933](https://github.com/thomasMinh1995/firstframe-ai/pull/933) | d108643b | Đã ghi mốc, chưa tự gọi |
+| 2 | [#935](https://github.com/thomasMinh1995/firstframe-ai/pull/935) | 8df6d15a | Hai bên tranh quyền chỉ khởi động một worker |
+| 3 | [#936](https://github.com/thomasMinh1995/firstframe-ai/pull/936) | ec15ec66 | Thông báo tiếng Việt và tiếng Anh |
+| 4 | [#937](https://github.com/thomasMinh1995/firstframe-ai/pull/937) | 430fb4b7 | Thử lại một lần trong tab tạo bản nháp |
+| 5 | [Kiểm chứng và khôi phục](../../testing/draft-503-recovery.md) | Theo lịch sử Git | 8 ca PDF và 7 ca Chrome mô phỏng đạt. Chưa nghiệm thu dịch vụ thật |
+
+Giữ cờ mặc định tắt. Các tệp pr-N-body.md là mẫu trước triển khai. Kết quả kiểm theo SHA nằm trong từng PR.

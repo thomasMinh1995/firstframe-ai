@@ -101,3 +101,32 @@ def test_owner_rechecked_inside_claim(paused):
         draft_runs.store().change(project["id"], url.split("/")[-1], lambda _: pytest.fail("claimed"),
                                   review_source=True, expected_uid="other-user")
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize("second", ["503", "429", "timeout"])
+def test_resume_does_not_chain_retries(paused, drafting, monkeypatch, second):  # noqa: F811
+    from app.application.ai_provider import ProviderRateLimitError, ProviderTimeoutError
+
+    client, url, body, due, calls, _ = paused
+    monkeypatch.setattr(draft_runs.progress, "timestamp", due.isoformat)
+
+    def fail_again(req):
+        calls.append(req.input_text)
+        if second == "429":
+            raise ProviderRateLimitError("429")
+        if second == "timeout":
+            raise ProviderTimeoutError("timeout")
+        error = ProviderUnavailableError("503")
+        error.retry_not_before = due.isoformat()
+        raise error
+
+    monkeypatch.setattr(drafting[1][2], "request_structured", fail_again)
+    assert client.post(url + "/continue", json=body).is_success
+    run = client.get(url).json()
+    assert "auto_continue_at" not in run and "auto_503_used" not in run
+    assert run["completed_scenes"] == 1
+    if second == "timeout":
+        assert run["continue_block_reason"] == "unknown_result"
+    body["candidate_revision"] = run["candidate_revision"]
+    assert client.post(url + "/continue", json=body).status_code == 409
+    assert len(calls) == 3 and calls[1] == calls[2]
