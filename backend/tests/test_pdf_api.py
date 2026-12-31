@@ -90,3 +90,43 @@ def test_no_private_errors(client, caplog):
         assert response.status_code in (409, 422)
         assert "secret" not in response.text and "secret" not in caplog.text
     assert client.get("/api/projects").json() == []
+
+
+def opening():
+    data = sample()
+    scene = data["reviewed"]["scenes"][0]
+    scene["action"] = "FADE IN"
+    scene["blocks"].insert(0, {"kind": "action", "text": "FADE IN", "speaker": ""})
+    data.update(raw_text="FADE IN\n1\nNỘI. NHÀ\n1\nMẸ\nLên rồi!", page_ends=[6], edits=[],
+                segments=[{"from": 1, "to": 1, "scene": 0, "block": 0, "role": "action"},
+                          *[{"from": n, "to": n, "role": "source"} for n in (2, 3, 4)],
+                          {"from": 5, "to": 5, "scene": 0, "block": 1, "role": "speaker"},
+                          {"from": 6, "to": 6, "scene": 0, "block": 1, "role": "dialogue"}],
+                decisions=[{"scene": 0, "heading": scene["heading"]},
+                           *[{"from": n, "keep_source_only": True} for n in (2, 3, 4)]])
+    return data
+
+
+@pytest.mark.parametrize("kind", ["copied", "new", "edited", "before_action"])
+def test_opening_heading_origin(client, kind):
+    data = opening()
+    if kind == "new":
+        data["decisions"][0]["heading"] = "INT. TRAIN"
+        data["reviewed"]["scenes"][0].update(heading="INT. TRAIN", outline_title="INT. TRAIN")
+    elif kind == "edited":
+        data["edits"] = [{"line": 3, "text": "INT. TRAIN"}]
+    elif kind == "before_action":
+        data["raw_text"] = "NỘI. NHÀ\n1\nFADE IN\n1\nMẸ\nLên rồi!"
+        data["segments"][0] = {"from": 1, "to": 1, "role": "source"}
+        data["segments"][2] = {"from": 3, "to": 3, "scene": 0, "block": 0, "role": "action"}
+        data["decisions"][2]["from"] = 1
+    response = client.post(URL, json=data)
+    assert response.status_code == 201
+    project = response.json()
+    script = project["screenplay"]
+    expected = "legacy_unknown" if kind == "copied" else "author_input"
+    for part, field in [(script, "heading"), (project["scene_outline"], "title"),
+                        (script["source_outline"], "title")]:
+        origins = [v["origin"] for k, v in part["provenance"].items() if k.endswith(":" + field)]
+        assert origins == [expected]
+    assert client.post(URL, json=data).json()["id"] == project["id"]
