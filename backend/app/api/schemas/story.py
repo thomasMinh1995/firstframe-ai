@@ -86,7 +86,7 @@ class RevisionNoteResponse(BaseModel):
     decision_id: str
     decision_quote: str
     decision_question: str | None
-    targets: list[RevisionTargetResponse] = Field(min_length=1, max_length=2)
+    targets: list[RevisionTargetResponse] = Field(min_length=1, max_length=3)
 
     @model_validator(mode="after")
     def mismatch_needs_next_step(self):

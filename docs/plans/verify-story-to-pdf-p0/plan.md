@@ -61,3 +61,12 @@ Refs #356 và #353. [PR 9](pr-9-body.md) từ `fix/critic-quoted-sources` vào d
 - Phát lại ngoại tuyến ca 02 với cùng khóa yêu cầu, phản hồi gốc và bản ghi chuẩn hóa. Trước sửa nhận `invalid_quote`. Sau sửa yêu cầu đúng hai đích, đúng thứ tự, nguyên văn, không đổi đề xuất, dữ liệu gốc hoặc số lượt. Đối chứng ca cũ của 0029bc3e.
 - Đối chiếu nhãn trong bản thảo với câu trích và lý do của cùng quyết định. Giữ mọi kiểm tra khi xuất bản. Không suy ra nguồn từ thứ tự mảng hỗ trợ. Dừng nếu lộ mã, sửa nhầm đoạn, nhận nguồn mơ hồ hay nới giới hạn của tác giả. Khi cần hoàn tác, gỡ riêng thay đổi này và kiểm lại cả hai bản lưu.
 - Chạy `python -m pytest -q tests/test_critic_quoted_sources.py` trước và sau sửa, kiểm thử Critic, backend, frontend và mobile trong môi trường cách ly. Không gọi model, không chạy staging. Chờ yêu cầu riêng để nghiệm thu.
+
+## 11 · Kiểm chứng nhận xét có ba nguồn
+
+Refs #356 và #353. [PR 10](pr-10-body.md) từ `fix/critic-multiple-sources` vào dev, nền `91f6fecbdd9f89b7efc85bee040fd7c62892edde`. Dự kiến 230–380 dòng.
+
+- Phát lại ngoại tuyến ca 02 trên ba bản lưu 0029bc3e, cb77229f, 91f6fecb. Hai bản đầu phải giữ nguyên cặp nguồn. Bản cuối tái hiện `invalid_card`, sau sửa cần nhận được đủ ba nguồn, đúng trích dẫn và thứ tự, giữ nguyên đề xuất. Bảo toàn cả phản hồi gốc và bản ghi chuẩn hóa. Không gửi lại yêu cầu.
+- Giữ nguồn chính được quyết định chọn. Đòi hỏi các mã thẻ hiển thị thuộc cùng quyết định, cùng đoạn, trùng đúng các vị trí được dẫn và có trích dẫn kiểm chứng được. Không đoán theo thứ tự mảng. Giữ kiểm tra ý định, điểm dừng, mã nội bộ và trường hợp thiếu nguồn.
+- Nới giới hạn đích từ hai lên ba tại API và trình đọc của giao diện, giữ giới hạn cũ cho dữ liệu gửi tới model. Tác giả được xem từng nguồn, chọn một đoạn để sửa. Nếu nguồn sai, không cho điều hướng hay ghi đè. Nếu lộ mã hoặc gắn sai nguồn, dừng mở rộng và hoàn tác đồng bộ hai phía khi được phép.
+- Đỏ rồi xanh với `python -m pytest -q tests/test_critic_multiple_sources.py` và kiểm thử liên kết giao diện. Chạy hồi quy backend, frontend, trình duyệt và mobile cách ly. Không gọi Gemini hay staging. Giữ billing tắt.

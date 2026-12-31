@@ -30,9 +30,9 @@ export function anchoredReview(finding: EvaluationFinding, source: FeedbackSourc
   if (!primary) return null;
   let remaining = finding.message.slice(primary.quote.length);
   const ids = [primary.id];
-  if (remaining.startsWith(" ↔ ")) {
+  while (remaining.startsWith(" ↔ ") && ids.length < 3) {
     const related = cards.find(card => remaining.startsWith(` ↔ ${card.quote}`));
-    if (!related || related.id === primary.id) return null;
+    if (!related || ids.includes(related.id)) return null;
     ids.push(related.id); remaining = remaining.slice(3 + related.quote.length);
   }
   const decisions = [
