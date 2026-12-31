@@ -146,16 +146,27 @@ def test_quoted_author_text_is_preserved_even_when_it_contains_a_location():
 
 
 @pytest.mark.parametrize("backend", ["developer", "vertex"])
-def test_resume_renders_two_targets_from_one_unchanged_gemini_receipt(drafting, monkeypatch, backend):  # noqa: F811
+@pytest.mark.parametrize("numbered", [False, True])
+def test_resume_renders_two_targets_from_one_unchanged_gemini_receipt(
+    drafting, monkeypatch, backend, numbered,  # noqa: F811
+):
     def reply(body, case, english):
         data = by_role(body, case, english).json()
         part = data["candidates"][0]["content"]["parts"][0]
         raw = json.loads(part["text"])
         context = json.loads(body["contents"][0]["parts"][0]["text"].split("Card review context (JSON data):\n")[1])
-        a, b = (card["id"] for card in context["cards"][:2])
+        first, second = context["cards"][:2]
+        a, b = first["id"], second["id"]
         row = raw["decision_checks"][1]
-        row.update(supporting_card_ids=[b, a], draft_reason=f"Đối chiếu {a} với {b}.")
-        raw["reviews"][0]["observation"] = f"Bối cảnh ở {a} không khớp với địa điểm trong {b}."
+        row["supporting_card_ids"] = [b, a]
+        if numbered:
+            row["draft_reason"] = "Đối chiếu Card 1 và Card 2."
+            raw["reviews"][0]["observation"] = (
+                f'Card 1 có «{first["text"]}», Card 2 có «{second["text"]}». Cần làm rõ bối cảnh.'
+            )
+        else:
+            row["draft_reason"] = f"Đối chiếu {a} với {b}."
+            raw["reviews"][0]["observation"] = f"Bối cảnh ở {a} không khớp với địa điểm trong {b}."
         part["text"] = json.dumps(raw)
         return httpx.Response(200, json=data)
 
@@ -167,7 +178,8 @@ def test_resume_renders_two_targets_from_one_unchanged_gemini_receipt(drafting, 
     call, = [row for row in recovery.read(run)["calls"] if row["stage"] == "evaluation"]
     assert call == run.before["calls"][-1]
     original, = call["output"]["reviews"]
-    assert original["related_card_id"] is None and "section-" in original["observation"]
+    marker = "Card " if numbered else "section-"
+    assert original["related_card_id"] is None and marker in original["observation"]
     note, = saved["plan_review"]["revision_notes"]
-    assert "section-" not in note["observation"]
+    assert marker not in note["observation"]
     assert [t["target_id"] for t in note["targets"]] == call["output"]["decision_checks"][1]["card_ids"]
