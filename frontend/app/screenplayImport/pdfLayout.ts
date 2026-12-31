@@ -64,7 +64,8 @@ function margins(row:Cell[],width:number) {
   const gap=right && body.length ? right.x-body[body.length-1].right : 0;
   const outerLeft=left && body.length && left.x<width*0.14 && body[0].x-left.right>=left.height ? left : undefined;
   const outerRight=right && right.right>width*0.86 && gap>=right.height*2.5 ? right : undefined;
-  return {row,left,right,heading,pair,gap,outerLeft,outerRight};
+  const omitted=!!outerLeft && !right && body.length===1 && body[0].region.text.trim()==="OMITTED";
+  return {row,left,right,heading,pair,gap,outerLeft,outerRight,omitted};
 }
 function column(page:PdfPage,x:number) { return Math.round(x/page.width*100); }
 
@@ -73,6 +74,9 @@ const counter=/^(?:(?:page|trang)\s+)?\d{1,4}\s+of\s+\d{1,4}\.?$/iu;
 const pageLabel=/^(?:page|trang)\s+\d{1,4}(?:\s*\/\s*\d{1,4})?\.?$/iu;
 function centered(line:PdfLine,width:number) {
   return Math.abs((line.x+line.right)/(2*width)-0.5)<0.04;
+}
+export function masthead(line:PdfLine,page:LayoutPage) {
+  return line.y<page.height*0.04 && centered(line,page.width);
 }
 function nearSide(x:number) { return x<0.14 || x>0.7; }
 function atEdge(y:number,height:number) {
@@ -97,7 +101,7 @@ function rowLines(page:PdfPage,info:ReturnType<typeof margins>,gap:number,rails:
       continue;
     }
     if (!text) hint="blank";
-    else if (heading && (cell===left || cell===info.right)) {
+    else if ((heading || (info.omitted && repeated)) && (cell===left || cell===info.right)) {
       const outer=right>page.width*0.86;
       const separated=info.gap>=height && (pair || outer || repeated);
       if (cell===left || separated || (pair && outer && repeated)) hint="sceneCode";
@@ -170,8 +174,8 @@ function arrange(page:PdfPage,groups:ReturnType<typeof margins>[],rails:Map<numb
     const target=batch.find(l=>l.heading) ?? batch.find(l=>l.hint==="body");
     if (target) {
       if (numbered) target.numbered=true;
-      // Preserve the link to this exact heading. Mismatched rails stay individual.
-      if (numbered && target.heading && (!info.left || info.outerLeft) && (!info.right || info.outerRight)
+      // Link only to the printed heading or omission on this row.
+      if (numbered && (target.heading || info.omitted) && (!info.left || info.outerLeft) && (!info.right || info.outerRight)
           && (!info.left || !info.right || info.pair)
           && batch.every(l=>!l.issues.length && (l===target || l.hint!=="body"))) {
         const title=batch.indexOf(target);
@@ -217,8 +221,7 @@ export function layoutPdf(pages:PdfPage[],regions:DecodedRegion[]):LayoutPage[] 
       const text=line.text.replace(/\s+/gu," ");
       const revision=/^(?:revision|rev\.|draft|bản sửa|bản thảo)(?: |$)/iu.test(text);
       // In script columns, repetition alone is weak evidence, especially for page-end cues.
-      const masthead=y<0.04 && centered(line,page.width);
-      if (!revision && !masthead && !nearSide(x)) continue;
+      if (!revision && !masthead(line,page) && !nearSide(x)) continue;
       const label=text.replace(/ (\d{1,4})\.?$/u,(suffix,n)=>revision || Number(n)===page.number?"":suffix);
       const key=[Math.round(y*50),Math.round(x*30),label].join("|");
       if (!repeated.has(key)) repeated.set(key,new Set());
