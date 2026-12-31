@@ -265,3 +265,92 @@ def test_review_links_the_actual_transition_on_a_retry(proposal, monkeypatch, sa
         assert suggest_scenes(proposal, Review(), draft_config={}).status == "ready"
     violation, = sent[1]["repair_targets"][0]["violations"]
     assert violation["field"] == "transition" and violation["evidence"] == "An chạy ra sân."
+
+
+PAIR_RULE = "Cảnh một, An chuyển hộp rồi kéo xe về phía trái."
+
+
+def test_movement_hint_survives_unrecognized_first_step(proposal):  # noqa: F811
+    wrong = "An kéo xe sang phải."
+    engine = Model([f"An bê hộp ra sân. {wrong} An nhìn quanh."],
+                   ["An chuyển hộp. An kéo xe sang trái."])
+    ready = send(proposal, engine, PAIR_RULE)
+    assert ready.status == "ready" and len(engine.sent) == 2
+    retry = engine.sent[1]
+    target, = retry["repair_targets"]
+    by_code = {item["code"]: item for item in target["violations"]}
+    assert by_code["movement_direction"]["evidence"] == wrong
+    assert by_code["movement_direction"]["requirement"] == PAIR_RULE
+    assert by_code["action_sequence"]["evidence"] == ""
+    assert "hướng" in retry["handoff_feedback"] and "An nhìn quanh" not in retry["handoff_feedback"]
+
+
+@pytest.mark.parametrize("line", ["An kéo xe sang trái.", "An định kéo xe sang phải.",
+                                  "Bà Nhàn kéo xe sang phải.", "An nói “An kéo xe sang phải.”"])
+def test_movement_hint_needs_performed_step(proposal, line):  # noqa: F811
+    engine = Model([line])
+    with pytest.raises(SceneCountConflict):
+        send(proposal, engine, PAIR_RULE)
+    target, = engine.sent[1]["repair_targets"]
+    assert all(v["code"] != "movement_direction" for v in target["violations"])
+
+
+def test_public_destination_and_movement_hint():
+    message = draft_progress.outline_message({
+        "step": "outline", "error": "PRIVATE", "outline_rejected": True,
+        "outline_hints": {"1": ["movement_direction", "destination", "PRIVATE"]},
+    })
+    assert "hướng di chuyển" in message and "vị trí đặt" in message
+    assert "PRIVATE" not in message and "bỏ chỉ dẫn" not in message
+
+
+def test_movement_hint_alongside_order_error(proposal):  # noqa: F811
+    engine = Model(["An kéo xe sang phải. An chuyển hộp."])
+    with pytest.raises(SceneCountConflict):
+        send(proposal, engine, PAIR_RULE)
+    target, = engine.sent[1]["repair_targets"]
+    assert {"movement_direction", "order"} <= {v["code"] for v in target["violations"]}
+
+
+def test_recording_hints_do_not_blame_an_unrelated_end():
+    from test_action_order_and_scene_dialogue import LAST_CUE, SET
+    from test_dialogue_before_action import ORDER, QUESTION
+    from test_staging_scene_evidence import ASK, RULE, scene, source
+
+    from app.application.outline_cuts import scene_requirements
+    from app.application.scene_evidence import dependency_problem
+
+    context = source(ASK + " Cô chuẩn bị máy, đợi bố đồng ý.", "Cảnh một kết khi " + SET,
+                     RULE + " Ông đánh đàn một lần. Cảnh kết khi Lan bấm dừng theo dấu tay của ông.", LAST_CUE)
+    scenes = [scene(QUESTION + " " + SET), scene(ORDER), scene("Lan đợi. Nốt đàn đầu tiên vang lên.")]
+    rules = scene_requirements(context)
+    for i, expected in enumerate(["preparation", "signal", "handoff"], 1):
+        findings = []
+        dependency_problem(scenes, rules, i, idea=context.idea, hints=findings)
+        (code, requirement, evidence, message), = findings
+        assert requirement in rules[str(i)] and requirement in message
+        assert code == expected and evidence == ""
+
+
+def test_opening_target_and_unknown_failure_never_borrow_last_line():
+    from types import SimpleNamespace
+
+    from test_opening_activity import CUT, END, START, context
+
+    from app.api.schemas.scenes import Scene
+    from app.application.outline_cuts import cut_instructions, scene_requirements
+    from app.application.outline_repair import targets
+
+    ctx = context()
+    first = "Lan bước vào."
+    rows = [Scene(id=str(uuid4()), action=text, characters="Lan, Ông Hải")
+            for text in [first + " " + CUT, END]]
+    checks = [SimpleNamespace(verdict="FAIL"), SimpleNamespace(verdict="PASS")]
+    selected, _ = targets(ctx, rows, {}, scene_requirements(ctx), cut_instructions(ctx), checks, "")
+    target, = selected
+    assert target["scene"] == 1
+    assert {"code": "opening", "field": "action", "requirement": START,
+            "evidence": first} in target["violations"]
+    selected, _ = targets(ctx, rows, {}, {}, {}, checks, "")
+    fallback, = selected[0]["violations"]
+    assert fallback["code"] == "check" and fallback["evidence"] == ""
