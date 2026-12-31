@@ -101,6 +101,7 @@ class DraftRunResponse(BaseModel):
     can_continue: bool
     provider_rejection: Literal["unavailable", "rate_limited"] | None = None
     continue_block_reason: Literal[
+        "outline_uncertain", "outline_review_invalid",
         "adopted", "cancelled", "not_resumable", "provider_unavailable", "generated_language_mismatch",
         "configuration_changed", "unknown_result", "candidate_edited", "call_limit", "outline_rejected", "pending_turn",
         "author_intent_conflict", "repair_unchanged", "repair_rejected", "repair_refused", "pending_scene", "pending_discarded",

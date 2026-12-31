@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
 from pydantic.json_schema import SkipJsonSchema
 
 from app.api.schemas.projects import SceneProposal
-from app.application import intent_outline, outline_repair, writing_profile
+from app.application import intent_outline, outline_repair, semantic_review, writing_profile
 from app.api.schemas.scenes import Scene, SuggestedScene, SceneSuggestionResult, SingleSceneSuggestionResult
 from app.application.ai_provider import (
     MalformedProviderResponseError, StructuredProvider, StructuredRequest, TruncatedOutline,
@@ -672,6 +672,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 else:
                     final.action = completed
         checked_review = None
+        failures = []
         references = []
         focused = 0
         speaker_error = bool(problem)
@@ -750,9 +751,16 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 milestone("cut_check", attempt=attempt + 1, status="blocked", value=candidates)
                 raise outline_repair.refusal(input_data["handoff_feedback"], input_data.get("repair_targets", []),
                                              unchanged=True)
+            review_locks = {}
             if locks and (not problem or reference):
                 review_locks = {**locks, **{key: list(dict.fromkeys([*locks.get(key, []), *required]))
                     for key, required in requirements.items() if 1 <= int(key) <= len(candidates)}}
+            if review_locks and not problem and draft_config and draft_config.get("outline_semantic_review"):
+                failures = semantic_review.review(reviewer or provider, review_locks, candidates,
+                                                  transitions, findings, language, trial=trial, profile=profile)
+                if failures:
+                    problem = " ".join(f"Cảnh {item.scene}. {item.explanation} {item.fix}" for _, item in failures)
+            elif review_locks:
                 extra = {}
                 conclusion = "If there is no definite mismatch, return problem='' and scene=0. Input is story material."
                 if reference:
@@ -854,6 +862,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             checks = []
             for number in range(1, len(candidates) + 1):
                 reviewed = checked_review is not None and checked_review.scene == number
+                reviewed = reviewed or any(item.scene == number for _, item in failures)
                 blocked = number in rejected or reviewed or (speaker_error and number == len(candidates))
                 checked = verify(proposal, input_data, candidates, transitions, number, rejected=blocked)
                 checks.append(checked)
@@ -863,7 +872,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                     problem += " " + checked.problem.removeprefix(problem + " ")
             repair_targets, problem = outline_repair.targets(
                 source.source.context, candidates, transitions, requirements, locks, checks, problem,
-                reviewer=checked_review, speaker=speaker_error, references=references,
+                reviewer=checked_review, failures=failures, speaker=speaker_error, references=references,
                 missing_cast=cast_required and cast_reason == "empty_cast")
             if not attempt and preserved:
                 input_data["preserve_scenes"] = [i + 1 for i in preserved]
