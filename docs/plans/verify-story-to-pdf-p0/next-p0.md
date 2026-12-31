@@ -10,16 +10,13 @@ Ngày lập 29/12/2026 · Bản tham chiếu tại máy `dev` [bbd4a870](https:/
 
 <a id="g0-candidate"></a>
 
-**Chọn bản nghiệm thu G0 sau #953**
+**Chọn bản nghiệm thu G0 sau #953 và #955**
 
-[Phát lại #953](pr-14-body.md) dừng ở khóa yêu cầu sửa của ca 06. Tại mốc `c36eb3da`, [#955](https://github.com/thomasMinh1995/firstframe-ai/pull/955) còn mở. [#803](https://github.com/thomasMinh1995/firstframe-ai/issues/803) theo dõi cách chỉ rõ hướng di chuyển và bằng chứng khi tự sửa dàn cảnh. Cả 4 kiểm tra CI trên [7cc5c4dc](https://github.com/thomasMinh1995/firstframe-ai/commit/7cc5c4dceb6a79fa4288b7bc847957cb7c0eff5c) đã đạt. Đây là kết quả của nhánh PR. Nếu commit thay đổi, kiểm lại CI. Chốt một trong hai trường hợp trước khi mở lô #353.
+[Phát lại #953](pr-14-body.md) dừng vì khóa của yêu cầu sửa ở ca 06 thay đổi. [#955](https://github.com/thomasMinh1995/firstframe-ai/pull/955) đã vào [dev c79c96c5](https://github.com/thomasMinh1995/firstframe-ai/commit/c79c96c5d947787a2057b9299d25d79335f57230) sau P37. Cả 4 kiểm tra CI trên [7cc5c4dc](https://github.com/thomasMinh1995/firstframe-ai/commit/7cc5c4dceb6a79fa4288b7bc847957cb7c0eff5c) đạt. [Phép đo #803](../outline-repair-diagnostics/plan.md) kiểm bằng chứng và hướng di chuyển khi tự sửa dàn cảnh.
 
-| Quyết định về #955 | Bản dùng cho 4+2 |
-|---|---|
-| Tích hợp trước nghiệm thu | Xác nhận SHA squash nằm trong dev và cả hai image staging khớp SHA được chọn. Kiểm chính sách sửa dàn cảnh v2, khớp bằng chứng theo hành động và hướng. Kiểm nháp cũ vẫn đọc được và trả `configuration_changed` khi cấu hình khác. |
-| Hoãn hoặc không tích hợp | Ghi rõ quyết định. Chọn một SHA dev đã triển khai có #953, ghi chính sách thực chạy. Không tính kết quả trên nhánh #955 vào lô. |
-
-Ghi quyết định, SHA, phiên bản chính sách và cấu hình vào phiếu trước khi chạy. Kiểm sáu ca với provider giả và kiểm lại ca 06 từ điểm lệch đầu tiên. Không nối nháp khác cấu hình. Nếu đổi SHA hoặc chính sách trong lô, dừng và giữ riêng kết quả. Lô thay thế phải bắt đầu lại cả sáu ca sau khi đủ điều kiện.
+1. Chọn một SHA dev đã triển khai có cả #953 và #955. Lấy `c79c96c5` làm mốc tích hợp. Chỉ dùng làm bản đo sau khi xác nhận frontend, backend, hai image và `outline_repair_policy` phiên bản 2. Nếu dùng bản mới hơn, kiểm lại điều kiện trên chính bản đó.
+2. Kiểm lượt đang dở. Lượt khác cấu hình phải giữ bản lưu đọc được và trả `configuration_changed` khi tiếp tục. Không nối với khóa mới. Kiểm sáu ca bằng provider giả và đối chiếu ca 06 từ điểm lệch đầu tiên trước khi chạy thật.
+3. Ghi SHA, chính sách, cấu hình và bằng chứng vào phiếu. Nếu đổi SHA hoặc chính sách trong lô, dừng và giữ riêng kết quả. Khi đủ điều kiện, bắt đầu lô mới đủ sáu ca. Không ghép kết quả hai phiên bản.
 
 **Lô tiếp theo** · Khi có lịch riêng, kiểm lại SHA, chính sách, dịch vụ, trace và dự phòng 96 lượt miễn phí. Sáu dự án mới cùng SHA, tối đa 16 lần gửi mỗi ca. Theo dấu `2/action-2` (#725), kiểm góp ý mới (#356) và chấm v1 (#353) từ Writer đến PDF. Giữ các ca phát lại ngoài lô.
 

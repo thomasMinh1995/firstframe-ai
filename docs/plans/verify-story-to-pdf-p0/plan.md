@@ -2,7 +2,9 @@
 
 **Sau [#953](https://github.com/thomasMinh1995/firstframe-ai/pull/953) · Mục 15 đã vào [dev bf83ade4](https://github.com/thomasMinh1995/firstframe-ai/commit/bf83ade4ca072f6015dd57baf2e736adf1417471)** · [Kết quả ngoại tuyến](pr-14-body.md) gồm 4.124 kiểm thử trên 69 tệp. Bộ 96 kiểm thử có phần giao, không cộng dồn. Khi phát lại 9 phản hồi gốc và đã chuẩn hóa của các ca 02, 04, 06, cả 18 lượt khớp khóa Planning và Critic. Ca 06 không lộ mã nội bộ. Góp ý vẫn có vấn đề về nội dung và chưa được áp dụng.
 
-**Giới hạn #725** · Đã nhận diện thao tác gõ phím tại vị trí mở đầu. Vẫn phải thử trước khi gặp trở ngại ở cảnh 1 và chuyển cả thiết bị ở cảnh 2. Dừng phát lại khi khóa của yêu cầu sửa đã thay đổi. Chưa xác minh Writer và PDF. Xem [quyết định chọn bản G0](next-p0.md#g0-candidate) trước khi chạy lô mới.
+**Giới hạn #725** · Đã nhận diện thao tác gõ phím tại vị trí mở đầu. Vẫn phải thử trước khi gặp trở ngại ở cảnh 1 và chuyển cả thiết bị ở cảnh 2. Dừng phát lại khi khóa của yêu cầu sửa đã thay đổi. Chưa xác minh Writer và PDF. Xem [bản G0 sau #955](next-p0.md#g0-candidate) trước khi chạy lô mới.
+
+**[Sau #955](https://github.com/thomasMinh1995/firstframe-ai/pull/955)** · Tích hợp tại `c79c96c5`. [Kết quả #803](../outline-repair-diagnostics/plan.md) giữ 30/30 quyết định của hàm kiểm cục bộ. Trên 10 bản phát lại, số bản bị chặn vẫn là 7. Cả hai bản sai hướng đều được nhắc kiểm hướng, trước đó 0/2. Chưa đo tỷ lệ sửa thành công. Chọn bản nghiệm thu có chính sách sửa dàn cảnh v2 và kiểm các lượt đang dở trước lô mới.
 
 **[Nghiệm thu G0 · 31/12/2026](../feature-film-screenwriting/g0-g1-96d16c6f.md#g0)** · Chưa đạt. Chỉ kiểm ngoại tuyến vì chưa có lịch dùng riêng hạn mức Gemini. Bộ 4+2 khớp trên #948 và #949. 1.672 bài backend trên #948 và 631 bài Critic, chỉnh sửa trên #949 đạt. BK-07 mở rộng còn lệch nhãn. Chưa kiểm trực tiếp tự nối 503, góp ý mới hoặc lô sáu phim. Xem [điều kiện chạy lại](next-p0.md#g0-replay).
 

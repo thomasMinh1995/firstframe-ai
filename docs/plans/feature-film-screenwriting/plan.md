@@ -1,8 +1,8 @@
 # Master Plan FirstFrame × Mực · G0–G8
 
-**31/12/2026 · G0 và G1 chưa đạt. G2 và pilot chưa mở.** [Biên bản #948–#949](g0-g1-96d16c6f.md) đã vào dev qua [#952](https://github.com/thomasMinh1995/firstframe-ai/pull/952). Mốc đối chiếu hiện tại là [dev c36eb3da](https://github.com/thomasMinh1995/firstframe-ai/commit/c36eb3daa34f175888f88f4252a147b5322f0d82) sau P37. Chưa có kết quả nghiệm thu toàn trình trên bản này.
+**31/12/2026 · G0 và G1 chưa đạt. G2 và pilot chưa mở.** [Biên bản #948–#949](g0-g1-96d16c6f.md) đã vào dev qua [#952](https://github.com/thomasMinh1995/firstframe-ai/pull/952). Mốc đối chiếu hiện tại là [dev c79c96c5](https://github.com/thomasMinh1995/firstframe-ai/commit/c79c96c5d947787a2057b9299d25d79335f57230) sau P37 và #955. Chưa có kết quả nghiệm thu toàn trình trên bản này.
 
-- **G0** · 6/6 đầu vào khớp ngoại tuyến trên #948 và #949. BK-07 mở rộng đúng 3/4 nhãn. [#953](https://github.com/thomasMinh1995/firstframe-ai/pull/953) đã vào dev, 4.124 kiểm thử ngoại tuyến đạt. Ca 06 dừng phát lại vì khóa của yêu cầu sửa đã thay đổi. Chưa chạy lô Gemini. [Chốt bản theo quyết định #955](../verify-story-to-pdf-p0/next-p0.md#g0-candidate), sau đó kiểm #725 và #356 trên đầu ra mới của #353 khi đủ điều kiện.
+- **G0** · 6/6 đầu vào khớp ngoại tuyến trên #948 và #949. BK-07 mở rộng đúng 3/4 nhãn. [#953](https://github.com/thomasMinh1995/firstframe-ai/pull/953) đã vào dev, 4.124 kiểm thử ngoại tuyến đạt. Ca 06 dừng phát lại vì khóa của yêu cầu sửa đã thay đổi. Chưa chạy lô Gemini. [Xác minh bản có chính sách v2 của #955](../verify-story-to-pdf-p0/next-p0.md#g0-candidate), sau đó kiểm #725 và #356 trên đầu ra mới của #353 khi đủ điều kiện.
 - **G1** · PDF2 chốt F1 cảnh ≥ 98% từng phim, báo riêng precision và recall. Mẫu tổng hợp đạt 100% cả ba chỉ số. PDF3 thiếu phim độc lập VI/EN đã phân xử. PDF5 chưa có p95 hợp lệ sau ba lượt gián đoạn. Còn thiếu kiểm 413 có đăng nhập, A1–A9 và hai lượt trên cùng SHA staging. [P35–P37](../import-screenplay-pdf/p35-p37.md#g1-p37) có lần lượt 511, 489, 489 dòng cần duyệt trên A–E, đều 30 chặn trước thao tác. Sau 10 lựa chọn mô phỏng ở P37 còn 20 chặn trên D. Chỉ dùng để kiểm hồi quy.
 - **Chuyển bước** · G2 trên TXT/Fountain chờ G0 và A1–A9 của #874. PDF dài cần thêm G1 và hồi quy G2. Pilot cần quyết định riêng.
 
@@ -96,7 +96,7 @@ P0 bảo vệ bản thảo và tính đúng đắn, P1 giúp biên tập câu ch
 
 ### Bàn giao tài liệu theo từng PR
 
-**[PR 2 · Đồng bộ G0 và G1](pr-2-body.md)** · `docs/muc-gates-p37` → `dev` tại `c36eb3daa34f175888f88f4252a147b5322f0d82`. Refs #353, #725, #356, #803, #894. Dự kiến dưới 250 dòng. RED/GREEN không áp dụng. Đối chiếu kết quả từng phiên bản, hai lượt G1, bảng P31 và liên kết bộ sáu ca. Giữ riêng thay đổi local.
+**[PR 2 · Đồng bộ G0 và G1](pr-2-body.md)** · `docs/muc-gates-p37` → `dev` tại `c79c96c5d947787a2057b9299d25d79335f57230`. Refs #353, #725, #356, #803, #894. Dự kiến dưới 250 dòng. RED/GREEN không áp dụng. Đối chiếu kết quả từng phiên bản, hai lượt G1, bảng P31 và liên kết bộ sáu ca. Giữ riêng thay đổi local.
 
 **Bàn giao đã hoàn tất** · #940–#945, #946 và #947 đã vào dev đến `bbdad63a`. Các bước ghép bên dưới ghi lại lịch sử. Không áp dụng lại bản vá cũ.
 
@@ -131,7 +131,7 @@ Giữ bản gốc `docs/firstframe-muc-p27` tại `f073ed99` để đối chiế
 - [x] **[G0 ngoại tuyến #948 và #949](g0-g1-96d16c6f.md#g0)** · Đối chiếu bộ 4+2, thử lưu và đọc lại từng đầu vào. Giữ riêng kết quả phát lại BK-07.
 - [x] **[G1 tại máy #948](g0-g1-96d16c6f.md#g1)** · Đã kiểm mẫu tổng hợp, lưu và xuất hai bản, hồi quy A–E. MIX-2 trên staging dừng trước tạo dự án.
 - [x] **G0 · Mục 15** · [#953 tại bf83ade4](../verify-story-to-pdf-p0/pr-14-body.md) kiểm nguồn trong đề xuất Critic và hành động mở cảnh. Phát lại có giới hạn.
-- [ ] **G0 · Chọn SHA** · Ghi quyết định #955 và phiên bản chính sách trước lô 4+2. Không ghép kết quả từ hai cấu hình.
+- [ ] **G0 · Chọn SHA** · Kiểm tra hai image, cấu hình v2 của #955 và lượt đang dở trước lô 4+2. Không ghép kết quả từ hai cấu hình.
 - [x] **G1 · Tích hợp P35–P37** · [#948](https://github.com/thomasMinh1995/firstframe-ai/pull/948), [#950](https://github.com/thomasMinh1995/firstframe-ai/pull/950) và [#956](https://github.com/thomasMinh1995/firstframe-ai/pull/956) đã vào dev. Trên staging P36, kiểm E và mẫu song ngữ đến trước tạo dự án.
 
 - [ ] **G1 còn thiếu** · Chấm bộ độc lập, đo PDF5 trên máy chuẩn và điện thoại thật, kiểm PDF6 cùng hai lượt staging. Kiểm lại vai sau xác nhận thứ tự, tên có chú thích, chín dòng đầu phim và cụm OMITTED trống theo [phiếu P35–P37](../import-screenplay-pdf/p35-p37.md#g1-p37).
@@ -196,7 +196,7 @@ Các liên kết tương đối trỏ tới bộ tài liệu trong workspace, g�
 
 ## 3. G0 · Chứng minh luồng ngắn trước khi đổi hành vi AI
 
-**[Sau #953](../verify-story-to-pdf-p0/plan.md)** · 18 lượt phát lại trên 9 phản hồi của ca 02, 04, 06 khớp khóa Planning và Critic. Ca 06 giữ cảnh báo chất lượng. Chưa có bằng chứng Writer hoặc PDF sau điểm dừng phát lại. [#955](https://github.com/thomasMinh1995/firstframe-ai/pull/955) còn mở tại mốc P37, CI 4/4 trên `7cc5c4dc`. Nếu nhận chính sách sửa v2, kiểm lượt đang dở và khóa lại cấu hình trước khi đo. Nếu hoãn, ghi rõ SHA và chính sách hiện hành.
+**[Sau #953](../verify-story-to-pdf-p0/plan.md)** · 18 lượt phát lại trên 9 phản hồi của ca 02, 04, 06 khớp khóa Planning và Critic. Ca 06 giữ cảnh báo chất lượng. Chưa có bằng chứng Writer hoặc PDF sau điểm dừng phát lại. [#955](https://github.com/thomasMinh1995/firstframe-ai/pull/955) đã vào `c79c96c5` sau P37. [Chính sách sửa dàn cảnh v2](../outline-repair-diagnostics/plan.md) làm thay đổi khóa phát lại. Không nối lượt khác cấu hình. Chọn SHA đã triển khai có cả #953 và #955 rồi chốt cấu hình trước khi đo.
 
 **[Kết quả G0](g0-g1-96d16c6f.md#g0)** · 1.672 bài backend đạt trên #948. 631 bài Critic và chỉnh sửa đạt trên #949, gồm 15 bài liên kết. Không cộng chéo hoặc dùng các bài này để chấm 58 mốc và 13 điểm dừng.
 
@@ -218,7 +218,7 @@ Các liên kết tương đối trỏ tới bộ tài liệu trong workspace, g�
 
 ## 4. G1 · Nhập PDF tiếng Việt, tiếng Anh và kịch bản trộn
 
-**[Mốc P37 · #956](../import-screenplay-pdf/p35-p37.md#g1-p37)** · P36 đã kiểm trên staging `0388888e` đến trước tạo dự án. P37 tại máy giữ 489 dòng cần xem và 30 chặn trước thao tác. Chín lựa chọn đầu phim và một cụm trống đưa số chặn còn 20 trên D. B từ 144 còn 143 cảnh, hoàn tác về 144. Kiểm lại cả hai lượt nếu SHA đổi. Không dùng số chặn để chấm PDF3.
+**[Mốc P37 · #956](../import-screenplay-pdf/p35-p37.md#g1-p37)** · P36 đã kiểm trên staging `0388888e` đến trước tạo dự án. [Staging P37](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52994215182) triển khai thành công trên `c36eb3da`, còn kiểm trực tiếp. P37 tại máy giữ 489 dòng cần xem và 30 chặn trước thao tác. Chín lựa chọn đầu phim và một cụm trống đưa số chặn còn 20 trên D. B từ 144 còn 143 cảnh, hoàn tác về 144. Kiểm lại cả hai lượt nếu SHA đổi. Không dùng số chặn để chấm PDF3.
 
 **[Kết quả G1](g0-g1-96d16c6f.md#g1)** · Ba mẫu dài VI, EN, MIX đã mở lại và xuất đúng hai bản ở lượt thứ ba. Hai lượt trước bị gián đoạn. Tách kiểm trước xác nhận MIX-2 khỏi luồng lưu trên SQLite và kiểm riêng [P35–P37](../import-screenplay-pdf/p35-p37.md) trên bản nghiệm thu.
 
