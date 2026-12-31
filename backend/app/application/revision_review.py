@@ -644,6 +644,42 @@ def _single_card_location(output, review, check, context, narrative, english):
     return output.model_copy(update={"reviews": [note], "decision_checks": checks})
 
 
+def _linked_card_location(review, check, context, english):
+    """Resolve a numbered card with a parenthesized ID and its selected constraint."""
+    main, decision = review.card_id, review.decision_id
+    text, advice = review.observation, review.suggestion
+    if (review.related_card_id or check.card_ids != [main] or main not in review_card_ids(context)
+            or review.comparison != "mismatch" or check.draft_comparison != "mismatch"
+            or not decision.startswith("constraint-") or _INTERNAL_ID.findall(text) != [main, decision]
+            or _INTERNAL_ID.search(advice) or _quotes_id(text)):
+        return None
+
+    card = next(c for c in context["cards"] if c["id"] == main)
+    label = card["label"].partition(" · ")[0]
+    reason = INLINE_QUOTE.sub(" ", check.draft_reason)
+    if (not _CARD_LABEL.fullmatch(label) or _CARD_LABEL.findall(text) != [label]
+            or _CARD_LABEL.findall(reason) != [label] or _INTERNAL_ID.search(reason)):
+        return None
+    choice = next((d for d in context["decisions"] if d["id"] == decision), None)
+    prefix = "In" if english else "Ở"
+    anchor = f"{prefix} {label} ({main}), "
+    suffix = (" in " if english else " trong ") + decision
+    if not choice or not text.startswith(anchor) or not text.removesuffix(".").endswith(suffix):
+        return None
+
+    # Never rewrite quoted wording or redirect an edit to another card.
+    location = "this passage" if english else "đoạn này"
+    if _CARD_LABEL.search(advice):
+        target = ("Edit " if english else "Sửa lại ") + label
+        if _CARD_LABEL.findall(advice) != [label] or not advice.startswith(target + " "):
+            return None
+        advice = advice.replace(label, location, 1)
+    return review.model_copy(update={
+        "observation": text.replace(anchor, f"{prefix} {location}, ", 1).replace(decision, choice["label"], 1),
+        "suggestion": advice,
+    })
+
+
 def render_gemini_references(output, context: dict, *, english: bool):
     """Render only grounded locations in a copy. The provider receipt stays unchanged."""
     if len(output.reviews) != 1:
@@ -659,6 +695,8 @@ def render_gemini_references(output, context: dict, *, english: bool):
         return single
     if main not in order or main not in check.card_ids:
         return output
+    if linked := _linked_card_location(review, check, context, english):
+        return output.model_copy(update={"reviews": [linked]})
     if repetition := _repetition_review(review, check, context, english):
         return output.model_copy(update={"reviews": [repetition]})
     if len(check.card_ids) == 3 and _CONTEXT_CARDS.search(review.observation):
