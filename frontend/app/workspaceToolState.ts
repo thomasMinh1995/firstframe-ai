@@ -34,12 +34,12 @@ export const toolOperations: Partial<Record<WorkspaceTool, OperationKind[]>> = {
 export function workspaceGroup(stage:string) {
   return ['workspace-idea','workspace-choices'].includes(stage)?'idea':stage==='workspace-export'?'finish':'draft';
 }
-export function workspaceJourney(project:Project|null, briefChanged:boolean, language: UiLanguage = "vi") {
+export function workspaceJourney(project:Project|null, briefChanged:boolean, language: UiLanguage = "vi", templateOpen = false) {
   const workspaceStepLabels = stepsFor(language);
   return [
     {id:'workspace-idea',label:workspaceStepLabels.idea,available:!!project},
     {id:'workspace-choices',label:workspaceStepLabels.choices,available:!!project?.analysis&&!briefChanged},
-    {id:'workspace-draft',label:workspaceStepLabels.draft,available:!!project?.draft||!!project?.plan_generations?.length},
+    {id:'workspace-draft',label:workspaceStepLabels.draft,available:templateOpen||!!project?.draft||!!project?.plan_generations?.length},
     {id:'workspace-outline',label:workspaceStepLabels.outline,available:!!project?.draft||!!project?.scene_outline},
     {id:'workspace-script',label:workspaceStepLabels.script,available:!!project?.scene_outline||!!project?.screenplay},
     {id:'workspace-export',label:workspaceStepLabels.export,available:!!project?.screenplay},
