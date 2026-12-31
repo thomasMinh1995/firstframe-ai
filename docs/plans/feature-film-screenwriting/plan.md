@@ -1,8 +1,14 @@
 # Master Plan FirstFrame × Mực · G0–G8
 
-**Chốt Master Plan G0–G8 ngày 31/12/2026** · Mốc đối chiếu ngày 31/12/2026 tại [dev a28ed08c](https://github.com/thomasMinh1995/firstframe-ai/commit/a28ed08c4f4a4ab9110e8fcb08dfc9e52bd24241). Giữ phạm vi đã duyệt ngày 30/12, cách đo P31 và ngưỡng PDF3. #929 và #930 đã qua staging. Checks và Mobile của #931 đã đạt. Lượt [staging #931](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52918314361) trên `846e7872` đã thành công, gồm kiểm tra Compose, triển khai và kiểm tra HTTPS. Trên `cdb03310`, [Checks](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52920067311), [Mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52920067343) và [staging #932](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52920067273) đều đạt, gồm [Compose](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52920067273/job/163837766931), [triển khai và kiểm HTTPS](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52920067273/job/163838475903). Đã tích hợp 5/5 bước phục hồi 503 và P34. Giữ cờ tự nối và nhập PDF mặc định tắt. G0 và G1 còn chờ nghiệm thu. Tách ca thiếu nguồn phụ của #929 khỏi góp ý ba nguồn của #927. U5a và U5b dùng cơ chế tự lưu hiện hành của FirstFrame. Giữ nguyên phân quyền tác giả, FirstFrame và Mực cùng thứ tự phụ thuộc. Trạng thái từng giai đoạn cập nhật theo bằng chứng mới. Việc chốt kế hoạch không cấp quyền phát hành hoặc gọi model.
+**Nghiệm thu ngày 31/12/2026 · G0 và G1 chưa đạt. G2 và pilot chưa mở.** [Biên bản](g0-g1-96d16c6f.md) ghi kết quả trên #948 và lượt kiểm riêng #949. [P36 #950](../import-screenplay-pdf/p35-p37.md) tích hợp sau đó tại [dev 0388888e](https://github.com/thomasMinh1995/firstframe-ai/commit/0388888e11ebce664620b9f888a9d96e42a98fa0). Chưa nghiệm thu lại cả hai luồng trên SHA này.
 
-| Luồng | Đã xác minh | Việc tiếp theo |
+- **G0** · 6/6 đầu vào khớp ngoại tuyến trên từng SHA. BK-07 mở rộng đúng 3/4 nhãn. Chưa gọi Gemini. Cần chạy lô #353 khi có lịch riêng, kiểm #725 và #356 trên đầu ra mới.
+- **G1** · PDF2 chốt F1 cảnh ≥ 98% từng phim, báo riêng precision và recall. Mẫu tổng hợp đạt 100% cả ba chỉ số. PDF3 thiếu phim độc lập VI/EN đã phân xử. PDF5 chưa có p95 hợp lệ sau ba lượt gián đoạn. Còn thiếu kiểm 413 có đăng nhập, A1–A9 và hai lượt trên cùng SHA staging. A–E có 511 dòng cần duyệt ở P35 và 489 ở P36, cùng 30 vị trí chặn. Chỉ dùng để kiểm hồi quy.
+- **Chuyển bước** · G2 trên TXT/Fountain chờ G0 và A1–A9 của #874. PDF dài cần thêm G1 và hồi quy G2. Pilot cần quyết định riêng.
+
+**Mốc lịch sử · Chốt Master Plan G0–G8 ngày 31/12/2026** · Mốc đối chiếu ngày 31/12/2026 tại [dev a28ed08c](https://github.com/thomasMinh1995/firstframe-ai/commit/a28ed08c4f4a4ab9110e8fcb08dfc9e52bd24241). Giữ phạm vi đã duyệt ngày 30/12, cách đo P31 và ngưỡng PDF3. #929 và #930 đã qua staging. Checks và Mobile của #931 đã đạt. Lượt [staging #931](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52918314361) trên `846e7872` đã thành công, gồm kiểm tra Compose, triển khai và kiểm tra HTTPS. Trên `cdb03310`, [Checks](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52920067311), [Mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52920067343) và [staging #932](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52920067273) đều đạt, gồm [Compose](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52920067273/job/163837766931), [triển khai và kiểm HTTPS](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52920067273/job/163838475903). Đã tích hợp 5/5 bước phục hồi 503 và P34. Giữ cờ tự nối và nhập PDF mặc định tắt. G0 và G1 còn chờ nghiệm thu. Tách ca thiếu nguồn phụ của #929 khỏi góp ý ba nguồn của #927. U5a và U5b dùng cơ chế tự lưu hiện hành của FirstFrame. Giữ nguyên phân quyền tác giả, FirstFrame và Mực cùng thứ tự phụ thuộc. Trạng thái từng giai đoạn cập nhật theo bằng chứng mới. Việc chốt kế hoạch không cấp quyền phát hành hoặc gọi model.
+
+| Luồng tại mốc chốt | Đã xác minh | Việc tiếp theo tại mốc đó |
 |---|---|---|
 | G0 · Chưa đạt | [#925](https://github.com/thomasMinh1995/firstframe-ai/pull/925) đã qua staging. [Ca 02 riêng trên #925](../verify-story-to-pdf-p0/next-p0.md#case02-925) khớp 18/18 khối PDF nhưng Critic báo `invalid_card`, v1 chỉ đạt 8/9 mốc. | Critic ba nguồn [#927](https://github.com/thomasMinh1995/firstframe-ai/pull/927) đã qua kiểm ngoại tuyến và triển khai lên staging. [#929](https://github.com/thomasMinh1995/firstframe-ai/pull/929) đã qua staging với bản sửa thiếu nguồn phụ. [#931](https://github.com/thomasMinh1995/firstframe-ai/pull/931) đã qua staging. Ca 04–06 mới có kết quả phát lại ngoại tuyến. Còn kiểm góp ý mới, `2/action-2` và phục hồi sau 503. Đã tích hợp đến #938. Cờ tự nối mặc định tắt, kiểm bằng provider giả. G0 vẫn cần 6/6 ca mới đạt v1 trên cùng SHA. |
 | G1 · Chặn mở thử | P27 đã tích hợp. P29 xử lý sai vai khi đổi khổ. [#926](https://github.com/thomasMinh1995/firstframe-ai/pull/926) đã vào [dev e13d91c3](https://github.com/thomasMinh1995/firstframe-ai/commit/e13d91c3fd4547146e8d90837d1908917beb68dd). [Staging #926](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52894399446/job/163754596786) thành công. P29 đạt 4/4 mẫu tại máy. P30 [#928](https://github.com/thomasMinh1995/firstframe-ai/pull/928) đã vào [dev f67ebf25](https://github.com/thomasMinh1995/firstframe-ai/commit/f67ebf25283139fc1cee6516381ed00dab1c7164). P31 [#930](https://github.com/thomasMinh1995/firstframe-ai/pull/930) đã vào [dev 9af545cf](https://github.com/thomasMinh1995/firstframe-ai/commit/9af545cf3f6c0ceed5268a978b057b1083545f5b). P30 và P31 đều đã lên staging. P32 ([#932](https://github.com/thomasMinh1995/firstframe-ai/pull/932)) đã vào [dev cdb03310](https://github.com/thomasMinh1995/firstframe-ai/commit/cdb033107b21cbccf2e0ec253fc9964b39dc8d5d). | Theo [P29–P31](../import-screenplay-pdf/p29-p31.md), kiểm lại đổi khổ, chữ xoay, ngắt trang và an toàn P32 cùng hồi quy P33–P34 trên cùng SHA staging có #939. P34 tại máy còn 511 dòng, giảm 87,5% so với P19. Đạt 5/5 phim. Đây là kết quả hồi quy. Còn thiếu tập phim độc lập. Giữ #894 mở. |
@@ -14,7 +20,7 @@
 
 **Ca tiếp tục công việc** — Mở lại danh sách 10 cảnh. Ba cảnh đã duyệt nguyên đề xuất, hai cảnh đã sửa rồi duyệt, hai cảnh được xác nhận **Có chủ ý** và ba cảnh để sau. Nếu nguồn vẫn hợp lệ, FirstFrame hiện **Còn 3**, giữ riêng các quyết định trước đó. Mực chỉ dẫn tới phần còn mở khi được gọi. Sửa nháp chưa duyệt vẫn tính là việc còn mở.
 
-**Quyết định cần giữ** — G0 chưa đạt. G1 cần kiểm lại P29–P31, an toàn P32, hồi quy P33–P34, toàn trình trên cùng SHA staging và đủ PDF1–PDF6. Kết quả P31–P34 trên A–E chỉ dùng hồi quy. Chỉ mở G2 sau G0 và xác nhận A1–A9 của TXT/Fountain (#874). Bản thử FirstFrame × Mực chứng minh được cách tương tác trên bốn cảnh. Bốn rủi ro R1–R4 trong [ma trận nghiệm thu](acceptance.md#r1-r4) cần được kiểm lại ở ứng dụng chính. Không chuyển nguyên cơ chế lưu hay giới hạn bốn cảnh từ demo vào sản phẩm.
+**Quyết định cần giữ** — G0 chưa đạt. G1 cần kiểm lại P29–P31, an toàn P32, hồi quy P33–P34, toàn trình trên cùng SHA staging và đủ PDF1–PDF6. Kết quả P31–P36 trên A–E chỉ dùng hồi quy. Chỉ mở G2 sau G0 và xác nhận A1–A9 của TXT/Fountain (#874). Bản thử FirstFrame × Mực chứng minh được cách tương tác trên bốn cảnh. Bốn rủi ro R1–R4 trong [ma trận nghiệm thu](acceptance.md#r1-r4) cần được kiểm lại ở ứng dụng chính. Không chuyển nguyên cơ chế lưu hay giới hạn bốn cảnh từ demo vào sản phẩm.
 
 ### Ai quyết định điều gì?
 
@@ -46,7 +52,7 @@ P0 bảo vệ bản thảo và tính đúng đắn, P1 giúp biên tập câu ch
 
 **Nếu chỉ có một kỹ sư** — Xác minh phiên bản và điều kiện dịch vụ cho G0 trước. Trong khi chờ, kiểm lại P29–P31, an toàn P32 và hồi quy P33–P34 trên cùng bản staging có #939. Chuẩn bị hai phim độc lập VI và EN cùng hai người chấm. Giữ hồi quy P01–P27. Khi G0 và A1–A9 của #874 đạt, bắt đầu G2 trên TXT/Fountain. Chỉ mở rộng G2 sang PDF dài sau khi G1 đạt. G8a có thể chạy song song với G3 sau G2 phần đọc và tour nền nếu có người phụ trách riêng.
 
-**Tài liệu đi cùng** — [Ma trận nghiệm thu và phiếu quyết định](acceptance.md) giữ T1–T12 và bổ sung điều kiện riêng cho AI trên PDF v2, M5–M9, R1–R4, K1–K4, H1–H5, [U1–U6](acceptance.md#tour-tests). Mã G biểu thị phụ thuộc sản phẩm, P01–P34 là mã công việc của riêng #894. Thứ tự thực hiện theo phụ thuộc ở mục 4. Các ngưỡng bổ sung phải chốt trước khi đo.
+**Tài liệu đi cùng** — [Ma trận nghiệm thu và phiếu quyết định](acceptance.md) giữ T1–T12 và bổ sung điều kiện riêng cho AI trên PDF v2, M5–M9, R1–R4, K1–K4, H1–H5, [U1–U6](acceptance.md#tour-tests). Mã G biểu thị phụ thuộc sản phẩm, P01–P37 là mã công việc của riêng #894. Thứ tự thực hiện theo phụ thuộc ở mục 4. Các ngưỡng bổ sung phải chốt trước khi đo.
 
 <a id="preserve-local"></a>
 
@@ -90,6 +96,10 @@ P0 bảo vệ bản thảo và tính đúng đắn, P1 giúp biên tập câu ch
 
 ### Bàn giao tài liệu theo từng PR
 
+**Bàn giao đã hoàn tất** · #940–#945, #946 và #947 đã vào dev đến `bbdad63a`. Các bước ghép bên dưới ghi lại lịch sử. Không áp dụng lại bản vá cũ.
+
+**[PR 1 · Biên bản G0/G1](pr-1-body.md)** · `docs/muc-g0-g1-acceptance` → `dev`, nền `0388888e11ebce664620b9f888a9d96e42a98fa0`. Refs #353, #725, #356, #894. Dự kiến dưới 200 dòng thay đổi. Chỉ cập nhật tài liệu. RED/GREEN không áp dụng. Kiểm diff, liên kết, bảng và số liệu theo từng SHA. Giữ riêng bản sao 107 tệp local trước đồng bộ, không đưa vào PR.
+
 Giữ bản gốc `docs/firstframe-muc-p27` tại `f073ed99` để đối chiếu. Bản này có 1.783 dòng thêm và 14 dòng xóa. Bốn commit đầu còn liên kết sang tệp bổ sung về sau. Bàn giao năm nhánh nền trong bảng, tiếp theo là phần bổ sung P31 rồi mới nối liên kết. Năm nhánh nền xuất phát từ `dev 0029bc3e`, mỗi nhánh sở hữu một nhóm tệp riêng và có thể kiểm độc lập. Tại thời điểm chốt bản local, chưa mở PR tài liệu. Khi ghép với dev hiện tại, giữ nguyên P27, P29–P31, bảng kết quả theo phim và các mục G0 đã tích hợp, kể cả mục 13.
 
 | Nhánh local | Phạm vi | Dòng thêm + xóa | Kiểm riêng |
@@ -115,6 +125,10 @@ Giữ bản gốc `docs/firstframe-muc-p27` tại `f073ed99` để đối chiế
 **Trước mỗi PR** — Kiểm lại SHA, phạm vi và issue phù hợp. Chạy `git diff --check origin/dev...HEAD`, `git diff --numstat origin/dev...HEAD` và kiểm đường dẫn, tiêu đề đích, bảng trên checkout sạch. Yêu cầu không có liên kết hỏng, chỉ có Markdown đúng phạm vi, tổng dòng thêm và xóa ≤ 499 kể cả khi nền thay đổi. Đối chiếu 26 tệp kế hoạch và 2 tệp mô tả PR sau khi nối liên kết. Kiểm cả checklist nhập PDF và đường dẫn tương đối tới `p19-p28.md` trong `pr-23-body.md` và `pr-26-body.md`. Sau khi bỏ định dạng liên kết, so nội dung PDF với `docs/ff-p31-comparison`. Hai bảng trong `acceptance.md` và `p19-p28.md` phải giống nhau, giữ số liệu P27 và cùng yêu cầu kiểm lại P29–P31, an toàn P32 và hồi quy P33–P34 trên cùng SHA staging có #939. Không đưa code, dữ liệu thử hoặc thay đổi local khác vào PR.
 
 ### Danh sách bắt đầu khi được giao triển khai
+
+- [x] **[G0 ngoại tuyến #948 và #949](g0-g1-96d16c6f.md#g0)** · Đối chiếu bộ 4+2, thử lưu và đọc lại từng đầu vào. Giữ riêng kết quả phát lại BK-07.
+- [x] **[G1 tại máy #948](g0-g1-96d16c6f.md#g1)** · Đã kiểm mẫu tổng hợp, lưu và xuất hai bản, hồi quy A–E. MIX-2 trên staging dừng trước tạo dự án.
+- [ ] **G1 còn thiếu** · Chấm bộ độc lập, đo PDF5 trên máy chuẩn và điện thoại thật, kiểm PDF6 cùng hai lượt staging. Kiểm lại P35 và tên có chú thích của P36 theo [P35–P37](../import-screenplay-pdf/p35-p37.md).
 
 - [x] **QA · G0 ngoại tuyến #917** — [Bản 31d7c038](../verify-story-to-pdf-p0/readiness-31d7c038.md) đã phát lại hai tình huống của ca 01. Đạt 16/16 ca hồi quy. Lỗi HTTP 503 vẫn cần theo dõi riêng.
 - [x] **Vận hành · G0/G1** — [Sau #919](../verify-story-to-pdf-p0/readiness-af167c68.md) còn 5,84 GiB tại lần đo. [staging #920](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52720594613/job/163165872674) đã thành công. Đo lại theo [gói thực tế](../staging-capacity-recovery/plan.md#capacity-g0-g1) trước mỗi lần triển khai.
@@ -176,6 +190,8 @@ Các liên kết tương đối trỏ tới bộ tài liệu trong workspace, g�
 
 ## 3. G0 · Chứng minh luồng ngắn trước khi đổi hành vi AI
 
+**[Kết quả G0](g0-g1-96d16c6f.md#g0)** · 1.672 bài backend đạt trên #948. 631 bài Critic và chỉnh sửa đạt trên #949, gồm 15 bài liên kết. Không cộng chéo hoặc dùng các bài này để chấm 58 mốc và 13 điểm dừng.
+
 **Chịu trách nhiệm** — QA khóa hồ sơ, backend điều tra bước sai đầu tiên, biên tập viên chấm lời thoại và nhịp kết. Người phụ trách sản phẩm quyết định thử giới hạn.
 
 1. **G0 chưa đạt.** [Lô cũ](../verify-story-to-pdf-p0/staging-4abdf1d2.md) dừng do 503. #917, #919 và [#922](https://github.com/thomasMinh1995/firstframe-ai/pull/922) đã tích hợp. Theo [biên bản ngoại tuyến](https://github.com/thomasMinh1995/firstframe-ai/blob/0029bc3e532f3104497fc58daa9cb39666d2f747/docs/plans/verify-story-to-pdf-p0/pr-7-body.md) của #922, 274/274 ca đạt nhưng nhóm phát lại mở rộng còn lệch nhãn `gate-question`. Sự cố dung lượng sau #917 và #918 đã được [xử lý](../verify-story-to-pdf-p0/readiness-af167c68.md). Hai lượt [thăm dò](../verify-story-to-pdf-p0/gemini-probes-af167c68.md) đều HTTP 200, chỉ một lượt đạt dẫn chứng. Monitoring ghi nhận thêm 503 ngoài hai lượt này. Tạm hoãn [lô mới](../verify-story-to-pdf-p0/next-p0.md#g0-replay). Giữ riêng kết quả chất lượng, lỗi dịch vụ và tình trạng triển khai.
@@ -193,6 +209,8 @@ Các liên kết tương đối trỏ tới bộ tài liệu trong workspace, g�
 6. **Ra G0.** Đạt 6/6 theo [v1](../../evaluations/screenplay-quality-rubric-v1/README.md), 58/58 mốc, 13/13 điểm dừng, A/B 5/5 tại dàn cảnh áp dụng, Writer và PDF. Sáu PDF khớp bản chọn, 0 thoại lặp, 120–180 giây/phim, 100% lượt gửi khớp trace. Chấm [v1.1](../../evaluations/screenplay-quality-rubric-v1-1/README.md) riêng. Ghi thời lượng ước tính và đọc diễn riêng, đánh giá mở–diễn tiến–kết, quan hệ và khoảng lặng. Kiểm lại #725, #356 trên đầu ra mới. Một tiêu chí còn thiếu giữ kết luận tương ứng mở.
 
 ## 4. G1 · Nhập PDF tiếng Việt, tiếng Anh và kịch bản trộn
+
+**[Kết quả G1](g0-g1-96d16c6f.md#g1)** · Ba mẫu dài VI, EN, MIX đã mở lại và xuất đúng hai bản ở lượt thứ ba. Hai lượt trước bị gián đoạn. Tách kiểm trước xác nhận MIX-2 khỏi luồng lưu trên SQLite và kiểm riêng [P35–P37](../import-screenplay-pdf/p35-p37.md) trên bản nghiệm thu.
 
 G1 chỉ đạt kỹ thuật khi đủ PDF1–PDF6 và qua hai lượt trên cùng SHA staging có #932, #934 và #939. Trong phiên đăng nhập, kiểm lại P29–P31, an toàn P32 và hồi quy P33–P34 rồi dừng trước khi tạo dự án. Khi được phép, kiểm toàn trình từ chọn tệp đến xác nhận, lưu, mở lại và xuất v1/v2.
 
@@ -233,6 +251,7 @@ Dùng [kế hoạch P19–P28](../import-screenplay-pdf/p19-p28.md) để chia v
 | [P30 · P1](../import-screenplay-pdf/p29-p31.md) | Đã tích hợp [#928](https://github.com/thomasMinh1995/firstframe-ai/pull/928). Đã kiểm cảnh báo xoay và khóa phân tích tại máy trên VI/EN, 320, 390 và 1440 px. Đã triển khai lên staging. Còn kiểm trong phiên đăng nhập trước khi mở thử. |
 | P31 · P1 | [#930](https://github.com/thomasMinh1995/firstframe-ai/pull/930) đã qua staging. Tại máy, lượt có cờ giảm 16 → 12 ở P01 và 3 → 1 ở P19. Đo riêng cảnh báo bảng mã và vắt trang. Chỉ giữ quy tắc giảm được lượt duyệt dư mà vẫn đúng và an toàn. |
 | P32 · P0 · Bắt buộc | Kiểm quyền trả dòng về duyệt, hoàn tác, xác nhận lại khi sửa và bảo toàn nguồn qua hai lượt. Ghi kết quả riêng cho từng lượt. |
+| [P35–P37](../import-screenplay-pdf/p35-p37.md) | P35 giữ duyệt vai sau xác nhận thứ tự. P36 nhận tên có chú thích đứng riêng. P37 còn kiểm phần mở đầu và cảnh lược bỏ trống. |
 | PDF3 · Chưa đủ bằng chứng | ≤ 10% lượt thoại chuẩn cần xem trên từng phim dài độc lập, trước thao tác. Mỗi phim phải tự đạt. Mẫu ngắn, phim tổng hợp và A–E chỉ dùng hồi quy. G1 vẫn cần PDF1–PDF6 và staging. |
 
 ### P32–P34 · Giảm số dòng cần duyệt

@@ -6,6 +6,12 @@ Ngày lập 29/12/2026 · Bản tham chiếu tại máy `dev` [bbd4a870](https:/
 
 ## Cập nhật 31/12/2026 · G0 chưa đạt
 
+**[Ngoại tuyến #948 và #949](../feature-film-screenwriting/g0-g1-96d16c6f.md#g0)** · Từng SHA khớp checksum bộ 4+2, thử lưu và đọc lại 6/6 đầu vào trong SQLite tạm. #704 giữ 12/12 và loại 32/32 trên #948. Phát lại BK-07 trên hai SHA đạt 7/7 ở hai nhóm chính. Nhóm mở rộng khớp 4/4 nội dung và 3/4 nhãn. `gate-question` trả `uncertain` thay vì `aligned`. Chưa chạy Gemini.
+
+**Lô tiếp theo** · Khi có lịch riêng, kiểm lại SHA, chính sách, dịch vụ, trace và dự phòng 96 lượt miễn phí. Sáu dự án mới cùng SHA, tối đa 16 lần gửi mỗi ca. Theo dấu `2/action-2` (#725), kiểm góp ý mới (#356) và chấm v1 (#353) từ Writer đến PDF. Giữ các ca phát lại ngoài lô.
+
+**Bằng chứng trước đợt kiểm này**
+
 [Lô 4abdf1d2](staging-4abdf1d2.md) dừng sau ca 01. Writer nối thành công sau HTTP 503 đầu tiên. Lỗi 503 thứ hai ở góp ý cảnh 2 khiến phần góp ý chưa đủ. Giữ PDF đúng phiên bản. Ca 02–06 chưa chạy.
 
 **Tích hợp** — [#917](https://github.com/thomasMinh1995/firstframe-ai/pull/917) vào `dev` lúc 14:47 ngày 30/12/2026 (giờ Việt Nam) tại [031ec0d8](https://github.com/thomasMinh1995/firstframe-ai/commit/031ec0d840d37357f88bc561dbd0cb3b08111fea), sau #916. Nội dung bản tích hợp khớp bản PR `31d7c038`. Theo [kế hoạch của bản sửa](https://github.com/thomasMinh1995/firstframe-ai/blob/031ec0d840d37357f88bc561dbd0cb3b08111fea/docs/plans/ground-outline-and-plan-feedback/plan.md), G0 vẫn cần nghiệm thu riêng trên phiên bản thực chạy.
