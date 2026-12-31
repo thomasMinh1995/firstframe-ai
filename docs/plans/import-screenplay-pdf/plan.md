@@ -255,3 +255,13 @@ Ghi nhận kiểm thử cấu hình local. 119 ca đạt, 1 bỏ qua. Chrome tr�
 ### P29 · Thoại qua trang khi đổi khổ
 
 `fix/pdf-continuation-page-width` → dev tại `cb77229ff624d411cc32b0316650a6020bf9ba59`, Refs #894. Sau [P27](p27.md) và quyết định P28. Dự toán 120–270 dòng. [Cách kiểm](pr-29-body.md). Kiểm hai cặp VI/EN, cùng chữ và lề, chỉ đổi trang 2 từ dọc sang ngang. Giữ đúng 9 dòng nguồn, hai cảnh và hai lượt có phần lời ở dòng 3, 6 và dòng 9. Chỉ dẫn và tên lặp ở dòng 4–5 cần duyệt riêng. Hai phần lời cùng lượt có thể ở hai khối PDF v2. Trên 10 biến thể, kiểm cả trường hợp thay đổi lề. Nếu chưa rõ, đánh dấu các dòng liên quan, chặn xác nhận tới khi duyệt. Dừng và hoàn tác thay đổi nếu sai vai không báo, mất chữ hoặc ghi sớm. Kiểm lại nguồn và bản đầu trên SQLite. P30 xử lý chiều chữ riêng. Chỉ giảm cảnh báo ở P31 sau khi kiểm cả hai lỗi.
+
+[PR #926](https://github.com/thomasMinh1995/firstframe-ai/pull/926) đã vào `dev` tại `e13d91c3`. [Staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52894399446) triển khai thành công, HTTPS trả 200. Đoạn mã nhập và PDF worker khớp bản chạy thử tại máy. Trên Chrome tại máy, cả 4 mẫu VI/EN dọc và ngang giữ đúng người nói, duyệt riêng dòng 4 vẫn chặn lưu. Còn kiểm bốn tệp trong phiên đăng nhập staging, dừng trước khi tạo dự án.
+
+### P30 · Báo chữ xoay khi đối chiếu PDF
+
+`fix/pdf-rotated-page-preview` → `dev` tại `e13d91c3fd4547146e8d90837d1908917beb68dd`, Refs #894. Dự toán 80–170 dòng, gồm kiểm thử và tài liệu. [Cách kiểm](pr-30-body.md).
+
+- Dùng nhãn và thao tác của `PdfPicker`, `ImportDialog` và mẫu VI/EN hiện có. Giữ nguyên bước chọn, đang đọc, dừng và báo lỗi lớp chữ. Dựa vào hướng dòng sau khi PDF.js tính chiều hiển thị. Báo ngay trang đầu có chữ xoay, đánh dấu đủ các trang trong danh sách và khóa phân tích. Cho đối chiếu, chọn lại tệp hoặc hủy bằng bàn phím. Giữ bản đã dán khi quay lại và hỏi trước khi bỏ. Tệp mới cần đồng ý lại.
+- Trên `EN-2`, `VI-2-together` và hai trang đầu của `MIX`, chỉ xoay trang 2. Chặn đúng 9/9 bản 90°, 180°, 270° và cho qua 3 bản 0° cùng 3 bản EN có bù góc. So chữ, thứ tự, cảnh và người nói. Kiểm thêm hai trang cùng xoay, bản ngang P29, chữ nghiêng, khoảng trắng và số trang xoay, hai quyết định riêng của `MIX-2`. Dùng giao diện VI/EN ở 320, 390 và 1440 px.
+- Dừng và hoàn tác PR nếu chặn nhầm đối chứng, cho qua chữ đảo, làm mất bản nháp hoặc ghi sớm. Giữ nguyên hợp đồng PDF v2, cờ hiện có và điều kiện G1. Sau khi tích hợp, kiểm lại trên staging trước khi tạo dự án. Đo cảnh báo dư riêng ở P31.

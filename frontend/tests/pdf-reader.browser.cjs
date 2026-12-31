@@ -34,9 +34,10 @@ const origin="http://127.0.0.1:3034";
         controller.abort();
         const code=await readPdf(file,controller.signal).catch(e=>e.name);
         const {readRegions}=await import("/vni.js");
-        const {layoutPdf}=await import("/layout.js");
+        const {layoutPdf,hasRotatedText}=await import("/layout.js");
         const {analyzePdf}=await import("/dialogue.js");
         const layout=layoutPdf(pages,readRegions(pages));
+        if(layout.some(hasRotatedText))throw Error("Upright PDF blocked as rotated: "+file.name);
         const parsed=analyzePdf(layout);
         const roles=parsed.lines.filter(l=>l.source.text).map(l=>l.role);
         const at=i=>{
@@ -110,10 +111,10 @@ sys.stdout.buffer.write(out.getvalue())
           if(pages.length>1)return String(pages.length);
           const [p]=pages;
           if(p.needsInspection)return "blank";
-          const {readRegions}=await import("/vni.js"),{layoutPdf}=await import("/layout.js");
+          const {readRegions}=await import("/vni.js"),{layoutPdf,hasRotatedText}=await import("/layout.js");
           const [layout]=layoutPdf(pages,readRegions(pages));
           const tilted=layout.lines.some(l=>l.issues.includes("orientation"));
-          return p.width>p.height && p.runs[0].transform[1]!==0 && tilted?"rotated":"unexpected";
+          return p.width>p.height && p.runs[0].transform[1]!==0 && tilted && hasRotatedText(layout)?"rotated":"unexpected";
         }catch(e){return e.message;}
       });
       assert.equal(result,({251:"pdf_pages",locked:"pdf_locked"})[mode]||mode);

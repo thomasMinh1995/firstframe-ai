@@ -1,5 +1,5 @@
 const assert=require("node:assert/strict");
-const {layoutPdf}=require("../app/screenplayImport/pdfLayout.ts");
+const {layoutPdf,hasRotatedText}=require("../app/screenplayImport/pdfLayout.ts");
 const {readRegions}=require("../app/screenplayImport/pdfVni.ts");
 
 function run(text,x,y,w=text.length*6){
@@ -53,6 +53,15 @@ assert.equal(layout(run("Ï",72,90))[0].issues.includes("encoding"),true);
 const rotated=run("A",72,90);
 rotated.transform=[0,12,12,0,72,90];
 assert.ok(layout(rotated)[0].issues.includes("orientation"));
+const oblique={...run("Nghiêng",72,90),transform:[12,0,3,-12,72,90]};
+assert.ok(!layout(oblique)[0].issues.includes("orientation"),"Italic glyphs still read left to right");
+function blocked(...runs){return hasRotatedText({lines:layout(...runs)});}
+for(const matrix of [[0,12,12,0],[-12,0,0,12],[0,-12,-12,0]]){
+  const turn=(text,x,y)=>({...run(text,x,y),transform:[...matrix,x,y]});
+  assert.ok(blocked(oblique,turn("Wait!",150,120)));
+  assert.ok(!blocked(oblique,turn(" ",150,120),turn("2.",545,25)));
+  assert.ok(blocked(turn("2.",150,120)),"A number inside the script is content");
+}
 console.log("PASS PDF visual line order, margin IDs, columns, coverage and repeated furniture");
 const rail=layout(...[1,2,3,4].flatMap(n=>[
   run(String(n),40,100*n),run(n===4?"CẮT":"INT. ROOM",100,100*n),

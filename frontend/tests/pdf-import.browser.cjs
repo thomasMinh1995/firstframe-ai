@@ -1,6 +1,50 @@
 const {chromium}=require("playwright");
 const assert=require("node:assert/strict");
 const {setup,project}=require("./onboarding.browser.cjs");
+async function checkRotation(page,box){
+ const file=box.locator('input[accept=".pdf"]');
+ const draft=box.locator("#import-raw");
+ await draft.fill("INT. HOME - DAY\nThe ferry docks.");
+ for(const both of [false,true]){
+  const buffer=require("node:child_process").execFileSync(process.env.PYTHON||"python3",["-c",`
+import sys
+from io import BytesIO
+from pypdf import PdfReader, PdfWriter
+first, second = PdfReader(sys.argv[1]).pages
+writer = PdfWriter()
+writer.add_page(first.rotate(int(sys.argv[2])))
+writer.add_page(second.rotate(int(sys.argv[3])))
+out = BytesIO()
+writer.write(out)
+sys.stdout.buffer.write(out.getvalue())
+`,process.env.PDF_CASES+"/bilingual/EN-2.pdf",...(both?["180","270"]:["0","90"])]);
+  await file.setInputFiles({name:"pages.pdf",mimeType:"application/pdf",buffer});
+  const preview=box.locator("[data-pdf-preview]");
+  await preview.waitFor();
+  const select=preview.getByLabel("Compare page");
+  assert.equal(await select.inputValue(),"1");
+  assert.deepEqual(await select.locator("option").allTextContents(),
+    [both?"1 · Rotated text":"1","2 · Rotated text"]);
+  assert.match(await preview.getByRole("alert").innerText(),both?/page 1.*rotated.*2 marked pages/:/page 2.*rotated/);
+  await select.selectOption("2");
+  assert.equal(await select.inputValue(),"2");
+  assert.ok(await preview.getByRole("checkbox").isDisabled());
+  assert.ok(await preview.getByRole("button",{name:"Analyze structure"}).isDisabled());
+  assert.equal(await box.locator("[data-pdf-review]").count(),0);
+  assert.ok(await box.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+  let warning;
+  page.once("dialog",async d=>{warning=d.type();await d.dismiss();});
+  await page.keyboard.press("Escape");
+  assert.equal(warning,"confirm","Keep the existing text draft when declining to cancel");
+  await select.press("Tab");
+  assert.ok(await preview.getByRole("button",{name:"Back to files"}).evaluate(n=>document.activeElement===n));
+  await page.keyboard.press("Enter");
+  await file.waitFor();
+  assert.ok(await file.evaluate(n=>document.activeElement===n));
+  assert.equal(await draft.inputValue(),"INT. HOME - DAY\nThe ferry docks.");
+ }
+ await draft.fill("");
+}
 async function checkColumns(page,box){
  const button=name=>box.getByRole("button",{name,exact:true});
  await box.locator('input[accept=".pdf"]').setInputFiles(process.env.PDF_CASES+"/bilingual/MIX-2.pdf");
@@ -192,8 +236,11 @@ sys.stdout.buffer.write(render(_case("languages", [[
    await page.locator("#ui-language").selectOption("en",{force:true});
    await file.setInputFiles(layers+"hidden.pdf");
    await box.getByRole("alert").filter({hasText:/Page 2.*invisible/}).waitFor();
+   await checkRotation(page,box);
    await file.setInputFiles(layers+"mixed.pdf");
    await box.getByRole("checkbox",{name:/images.*2/i}).waitFor();
+   assert.equal(await box.getByRole("alert").count(),0);
+   assert.ok(!await box.getByRole("checkbox").isChecked());
    assert.ok(await box.getByRole("button",{name:"Analyze structure"}).isDisabled());
    await box.getByLabel("Compare page").selectOption("2");
    assert.match(await box.locator("pre").innerText(),/The ferry docks/);
