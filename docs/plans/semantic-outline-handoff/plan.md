@@ -2,6 +2,7 @@
 
 Refs #801. fix/semantic-outline-handoff → dev tại 391579d2d47ac7668b90c5ec1121116b6bdabfd2 sau #961.
 Nền PR cập nhật 3ffe0ec230fb27df6983d188ba40dd3277b86cc6 sau #960 chỉ đổi tài liệu.
+Nền cuối e756f9008e3506a361fae1b1ee76077aadbdca9c sau #962 cập nhật policy 36. Diff mã PR 3 giữ nguyên, đối chiếu lại cả hai bộ ca.
 Dự toán 320–480 dòng. Chỉ thử offline. Không đổi mặc định, provider, ngân sách, retry hay số lần sửa.
 
 1. Khóa lại 30 ca phát triển và 10 bản phát lại của PR 1. So sánh nguyên kết quả trước và sau.
