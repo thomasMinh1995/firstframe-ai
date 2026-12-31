@@ -1,4 +1,8 @@
-# Từ chuyển biến tác giả đến PDF · P0 01–14
+# Từ chuyển biến tác giả đến PDF · P0 01–15
+
+**Sau [#953](https://github.com/thomasMinh1995/firstframe-ai/pull/953) · Mục 15 đã vào [dev bf83ade4](https://github.com/thomasMinh1995/firstframe-ai/commit/bf83ade4ca072f6015dd57baf2e736adf1417471)** · [Kết quả ngoại tuyến](pr-14-body.md) gồm 4.124 kiểm thử trên 69 tệp. Bộ 96 kiểm thử có phần giao, không cộng dồn. Khi phát lại 9 phản hồi gốc và đã chuẩn hóa của các ca 02, 04, 06, cả 18 lượt khớp khóa Planning và Critic. Ca 06 không lộ mã nội bộ. Góp ý vẫn có vấn đề về nội dung và chưa được áp dụng.
+
+**Giới hạn #725** · Đã nhận diện thao tác gõ phím tại vị trí mở đầu. Vẫn phải thử trước khi gặp trở ngại ở cảnh 1 và chuyển cả thiết bị ở cảnh 2. Dừng phát lại khi khóa của yêu cầu sửa đã thay đổi. Chưa xác minh Writer và PDF. Xem [quyết định chọn bản G0](next-p0.md#g0-candidate) trước khi chạy lô mới.
 
 **[Nghiệm thu G0 · 31/12/2026](../feature-film-screenwriting/g0-g1-96d16c6f.md#g0)** · Chưa đạt. Chỉ kiểm ngoại tuyến vì chưa có lịch dùng riêng hạn mức Gemini. Bộ 4+2 khớp trên #948 và #949. 1.672 bài backend trên #948 và 631 bài Critic, chỉnh sửa trên #949 đạt. BK-07 mở rộng còn lệch nhãn. Chưa kiểm trực tiếp tự nối 503, góp ý mới hoặc lô sáu phim. Xem [điều kiện chạy lại](next-p0.md#g0-replay).
 

@@ -8,6 +8,19 @@ Ngày lập 29/12/2026 · Bản tham chiếu tại máy `dev` [bbd4a870](https:/
 
 **[Ngoại tuyến #948 và #949](../feature-film-screenwriting/g0-g1-96d16c6f.md#g0)** · Từng SHA khớp checksum bộ 4+2, thử lưu và đọc lại 6/6 đầu vào trong SQLite tạm. #704 giữ 12/12 và loại 32/32 trên #948. Phát lại BK-07 trên hai SHA đạt 7/7 ở hai nhóm chính. Nhóm mở rộng khớp 4/4 nội dung và 3/4 nhãn. `gate-question` trả `uncertain` thay vì `aligned`. Chưa chạy Gemini.
 
+<a id="g0-candidate"></a>
+
+**Chọn bản nghiệm thu G0 sau #953**
+
+[Phát lại #953](pr-14-body.md) dừng ở khóa yêu cầu sửa của ca 06. Tại mốc `c36eb3da`, [#955](https://github.com/thomasMinh1995/firstframe-ai/pull/955) còn mở. [#803](https://github.com/thomasMinh1995/firstframe-ai/issues/803) theo dõi cách chỉ rõ hướng di chuyển và bằng chứng khi tự sửa dàn cảnh. Cả 4 kiểm tra CI trên [7cc5c4dc](https://github.com/thomasMinh1995/firstframe-ai/commit/7cc5c4dceb6a79fa4288b7bc847957cb7c0eff5c) đã đạt. Đây là kết quả của nhánh PR. Nếu commit thay đổi, kiểm lại CI. Chốt một trong hai trường hợp trước khi mở lô #353.
+
+| Quyết định về #955 | Bản dùng cho 4+2 |
+|---|---|
+| Tích hợp trước nghiệm thu | Xác nhận SHA squash nằm trong dev và cả hai image staging khớp SHA được chọn. Kiểm chính sách sửa dàn cảnh v2, khớp bằng chứng theo hành động và hướng. Kiểm nháp cũ vẫn đọc được và trả `configuration_changed` khi cấu hình khác. |
+| Hoãn hoặc không tích hợp | Ghi rõ quyết định. Chọn một SHA dev đã triển khai có #953, ghi chính sách thực chạy. Không tính kết quả trên nhánh #955 vào lô. |
+
+Ghi quyết định, SHA, phiên bản chính sách và cấu hình vào phiếu trước khi chạy. Kiểm sáu ca với provider giả và kiểm lại ca 06 từ điểm lệch đầu tiên. Không nối nháp khác cấu hình. Nếu đổi SHA hoặc chính sách trong lô, dừng và giữ riêng kết quả. Lô thay thế phải bắt đầu lại cả sáu ca sau khi đủ điều kiện.
+
 **Lô tiếp theo** · Khi có lịch riêng, kiểm lại SHA, chính sách, dịch vụ, trace và dự phòng 96 lượt miễn phí. Sáu dự án mới cùng SHA, tối đa 16 lần gửi mỗi ca. Theo dấu `2/action-2` (#725), kiểm góp ý mới (#356) và chấm v1 (#353) từ Writer đến PDF. Giữ các ca phát lại ngoài lô.
 
 **Bằng chứng trước đợt kiểm này**

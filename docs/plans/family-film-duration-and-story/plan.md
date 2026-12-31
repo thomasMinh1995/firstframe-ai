@@ -9,7 +9,7 @@
 
 Bản kế hoạch ngày 14/12/2026 chia công việc thành 28 bước. Bảng giữ thứ tự, mức ưu tiên và tiêu chí đối chiếu. Trạng thái thực hiện của #405 ở phần trên. Các thay đổi về thời lượng, lựa chọn nhân vật và điểm cắt đã vào dev qua #451–#454. Việc đánh giá chất lượng trên phim hoàn chỉnh cần bằng chứng riêng.
 
-Dùng [sáu ca gốc](../golden-dataset/README.md) dài 2–3 phút cho hồi quy. Tách bốn ca phát triển 5–7 phút khỏi hai ca kiểm cuối. Ghi lượt đầu, lần thử lại, bản chọn, checksum PDF, model, độ trễ và chi phí theo từng ca. So từng yếu tố riêng để phân biệt tác động của cách chấm, thời lượng và model.
+Dùng [sáu ca gốc](../../../demo/evaluations/family-short-film-golden-v1/README.md) dài 2–3 phút cho hồi quy. Tách bốn ca phát triển 5–7 phút khỏi hai ca kiểm cuối. Ghi lượt đầu, lần thử lại, bản chọn, checksum PDF, model, độ trễ và chi phí theo từng ca. So từng yếu tố riêng để phân biệt tác động của cách chấm, thời lượng và model.
 
 ### Giai đoạn 1 · Chuẩn hóa dữ liệu và metric · 01–04
 

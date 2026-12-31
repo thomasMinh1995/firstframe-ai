@@ -1,5 +1,7 @@
 # Nghiệm thu kỹ thuật nhập PDF
 
+**[Bổ sung sau P37](p35-p37.md#g1-p37)** · Trên staging P36, E và mẫu song ngữ dừng trước tạo dự án. P37 đã vào dev qua #956. A–E tại máy giữ 489 dòng phải duyệt và 30 chặn trước thao tác. Sau 10 lựa chọn mô phỏng còn 479 dòng trên cả bộ và 20 chặn đều ở D. Chưa đủ hai lượt theo [checklist P35–P37](checklist.md#g1-regression) trên cùng SHA staging. Giữ kết luận riêng cho PDF3, PDF5 và PDF6.
+
 **[Đợt kiểm tiếp theo trên #948](../feature-film-screenwriting/g0-g1-96d16c6f.md#g1)** · 24 PDF đến SQLite v1. VI/EN/MIX dài đã lưu, mở lại và xuất đúng hai bản trong lần chạy thứ ba. Ba lần đo điều hướng gián đoạn, chưa có p95 mới. Giữ kết quả P16–P17 bên dưới theo đúng bản đo. Chưa đủ PDF1–PDF6 và hai lượt staging.
 
 Nền P16 `a9429c9338c806f1583385b74866c6cfa09a44ee` và sửa lỗi P17. SHA đầy đủ trong PR. Chrome 159.0.8154.113 trên Apple M5, RAM 16 GiB, PDF.js 6.5.438, vni-win-1 và cấu trúc 2.0. Chưa đủ bằng chứng bật cho tác giả.
