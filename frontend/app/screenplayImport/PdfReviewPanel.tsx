@@ -5,7 +5,7 @@ import {useRef,useMemo,useState} from "react";
 import {useUiLanguage} from "../UiLanguage";
 import {inlineParts} from "./pdfDialogue";
 import type {LayoutPage} from "./pdfLayout";
-import {changePdfRole,editPdfRow,pdfRows,previewPdf,selectSourceGroup,type Row} from "./pdfReview";
+import {changePdfRole,editPdfRow,keepOmitted,omittedGroup,openingTarget,pdfRows,previewPdf,selectSourceGroup,type Row} from "./pdfReview";
 
 export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{approve:(pdf:PdfImport|null)=>void;encodingChanged:boolean;pages:LayoutPage[];title:string;back:()=>void}){
   const lang=useUiLanguage();
@@ -45,7 +45,9 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
   const block=link?scenes[link.scene].blocks[link.block]:null;
   const dialogue=row.role==="dialogue" || row.role==="inline_dialogue";
   const invalidInline=row.role==="inline_dialogue" && !inlineParts(row.text);
-  const heading=starts.indexOf(active);
+  const heading=row.role==="heading"?Math.max(0,starts.indexOf(active)):-1;
+  const opening=unassigned.includes(active)?openingTarget(rows,active):undefined;
+  const omitted=omittedGroup(rows,active,data);
   const mismatch=rows.findIndex(r=>r.numbered && r.role!=="heading" && r.review);
   const sourceCount=rows.filter(r=>r.role==="source" && r.text.trim()).length;
   const groupCount=Number(!!groups.pageNumber.length)+Number(!!groups.sceneCode.length);
@@ -59,6 +61,8 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
     orientation:t("Đối chiếu chiều đọc với trang gốc.","Check the text orientation against the page."),
   };
   const reason=row.warning && row.warning!=="columns"?warnings[row.warning]:
+    opening!==undefined?t("Gắn chỉ dẫn vào cảnh đầu. Với thông tin đầu phim, chọn vai trò Chỉ lưu nguồn.",
+      "Attach a direction to the first scene. For title page information, choose the Source only role."):
     unassigned.includes(active)?t("Chọn tiêu đề cảnh trước dòng này hoặc chỉ giữ dòng ở nguồn.",
       "Set a preceding scene heading or keep this line only in the source."):
     heading>=0 && !scenes[heading].blocks.length?t("Cảnh này chưa có nội dung.","This scene has no content yet."):
@@ -193,6 +197,16 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
             focusHeading();
           }}>
             {t("Xác nhận thứ tự dòng này","Confirm this line’s position")}</button>
+        </div>:
+        opening!==undefined?<div>
+          <p>{t("Cảnh 1","Scene 1")} · {rows[opening].text}</p>
+          <button type="button" onClick={()=>patch({opening,review:false})}>
+            {t("Gắn vào đầu cảnh 1","Attach to start of scene 1")}</button>
+        </div>:
+        omitted.length?<div>
+          <pre>{omitted.map(i=>rows[i].raw).join(" · ")}</pre>
+          <button type="button" onClick={()=>change(keepOmitted(rows,omitted))}>
+            {t("Chỉ giữ tiêu đề trống và hai mã ở nguồn","Keep empty heading and both codes only in source")}</button>
         </div>:
         blockers.includes(active)?<p role="alert">{t("Cần sửa dòng này trước khi lưu.","Fix this line before saving.")}</p>:
         issues.includes(active) && <p><button type="button" onClick={()=>patch({review:false})}>

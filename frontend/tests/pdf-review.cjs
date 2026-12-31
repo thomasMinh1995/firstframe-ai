@@ -519,3 +519,57 @@ for(const label of ["AN (TRẺ)","ALEX (YOUNG)","BÀ (NGƯỜI LÁI XE)","JUNE (
   assert.deepEqual(saved.reviewed.scenes[0].blocks.map(b=>[b.speaker,b.text]),
     [[label,"Đợi một chút.\nJust a second."],["","(khẽ)"],["MAI (O.S.)","Ready?"]]);
 }
+
+// Explicit opening choices preserve source order, even when chosen out of order.
+const {openingTarget,omittedGroup,keepOmitted}=require(process.argv[2]+"/screenplayImport/pdfReview.js");
+const lead=["FADE IN","Draft 2","INTERCUT"].map(text=>({text,raw:text,page:1,role:"action",review:true}));
+const intro=[...lead,...autoRows.map(r=>({...r,anchor:r.anchor===undefined?undefined:r.anchor+3}))];
+const attach=(list,i)=>editPdfRow(list,i,{opening:openingTarget(list,i),review:false});
+assert.deepEqual(preview(intro).unassigned,[0,1,2]);
+assert.deepEqual(preview(editPdfRow(intro,2,{opening:5,review:false})).unassigned,[0,1]);
+const partial=attach(attach(intro,2),0);
+assert.deepEqual(preview(partial).unassigned,[1]);
+assert.equal(preview(partial).request,null);
+const linked=editPdfRow(changePdfRole([],partial,1,"source"),1,{review:false});
+const firstDraft=preview(linked);
+assert.deepEqual(firstDraft.starts,[0,11,17]);
+assert.deepEqual(firstDraft.automatic.sceneCode,codes.map(i=>i+3));
+assert.deepEqual(firstDraft.links.get(2),{scene:0,block:1});
+assert.deepEqual(firstDraft.scenes[0].blocks.map(b=>b.text),["FADE IN","INTERCUT","Room 12."]);
+assert.deepEqual(firstDraft.request.decisions.filter(d=>d.heading),[{scene:0,heading:"INT. ROOM 12"}]);
+assert.equal(firstDraft.request.segments[5].role,"source");
+assert.equal(firstDraft.request.raw_text,intro.map(r=>r.raw).join("\n"));
+assert.deepEqual(firstDraft.scenes.slice(1),ready.scenes.slice(1));
+assert.deepEqual(preview(editPdfRow(linked,5,{text:"INT. OTHER",review:true})).unassigned,[0,2]);
+assert.deepEqual(preview(changePdfRole([],linked,1,"heading")).unassigned,[0]);
+assert.deepEqual(preview(editPdfRow(linked,0,{text:"Start",review:true})).unassigned,[0]);
+assert.equal(openingTarget(lead,0),undefined);
+assert.equal(openingTarget([{...lead[0],role:"dialogue"},...rows],0),undefined);
+assert.equal(openingTarget([lead[0],{...rows[0],text:""}],0),undefined);
+
+// Only an untouched, empty OMITTED heading with a matching pair can be kept together.
+const emptySheets=structuredClone(numberedPages);
+emptySheets[1].runs[2]=run("INT. ROOM (OMITTED)",100,120);
+emptySheets[1].runs.splice(4,1);
+const omittedRows=pdfRows(asLayout(emptySheets));
+const cluster=list=>omittedGroup(list,8,preview(list));
+assert.deepEqual(preview(omittedRows).blockers,[8]);
+assert.deepEqual(cluster(omittedRows),[7,8,9]);
+const keptGroup=keepOmitted(omittedRows,cluster(omittedRows));
+const removed=preview(keptGroup);
+assert.deepEqual(removed.scenes,[ready.scenes[0],ready.scenes[2]]);
+assert.deepEqual(removed.issues,[]);
+assert.deepEqual(removed.request.segments.slice(7,10).map(s=>s.role),["source","source","source"]);
+assert.equal(removed.request.raw_text,omittedRows.map(r=>r.raw).join("\n"));
+assert.equal(preview(omittedRows).scenes.length,3);
+for(const i of [7,8,9]){
+  assert.deepEqual(cluster(editPdfRow(omittedRows,i,{text:"changed",review:true})),[]);
+  assert.equal(preview(editPdfRow(keptGroup,i,{text:"changed",review:true})).request,null);
+}
+assert.deepEqual(cluster(selectSourceGroup(omittedRows,[9],false)),[]);
+assert.deepEqual(cluster(omittedRows.map((r,i)=>i===9?{...r,raw:"8",text:"8"}:r)),[]);
+for(const role of ["action","source","speaker"]){
+  const content=omittedRows.slice();
+  content.splice(10,0,{...lead[0],page:2,role,hint:"body"});
+  assert.deepEqual(cluster(content),[]);
+}

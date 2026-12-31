@@ -36,6 +36,22 @@ def _unknown(fields):
     return {key: TextProvenance() for key, value in fields.items() if value}
 
 
+def _opening_heading(request: PdfImport, heading: str) -> bool:
+    """A printed heading reused after an opening action is still imported text."""
+    lines = request.raw_text.split("\n")
+    edited = {edit.line for edit in request.edits}
+    started = False
+    for row in request.segments:
+        if row.scene is not None:
+            if row.scene != 0 or row.role != "action":
+                break
+            started = True
+        elif started and row.role == "source" and row.first == row.to:
+            if row.first not in edited and lines[row.first - 1] == heading:
+                return True
+    return False
+
+
 def build_project(request: ScreenplayImport | PdfImport) -> ProjectResponse:
     reviewed = validate_import(request)
     version = str(uuid4())
@@ -104,8 +120,12 @@ def build_project(request: ScreenplayImport | PdfImport) -> ProjectResponse:
         author = TextProvenance(origin="author_input")
         if decision.scene is not None:
             scene = outline_scenes[decision.scene]
+            heading = decision.heading
+            if heading and decision.scene == 0 and isinstance(request, PdfImport):
+                if _opening_heading(request, heading):
+                    heading = None
             for name, value in (
-                ("title", decision.outline_title or decision.heading),
+                ("title", decision.outline_title or heading),
                 ("action", decision.action),
                 ("characters", decision.characters),
             ):
@@ -113,7 +133,7 @@ def build_project(request: ScreenplayImport | PdfImport) -> ProjectResponse:
                     key = f"m2:{scene.id}:{name}"
                     project.scene_outline.provenance[key] = author
                     project.screenplay.source_outline.provenance[key] = author
-            if decision.heading:
+            if heading:
                 key = f"script:{scenes[decision.scene].id}:heading"
                 project.screenplay.provenance[key] = author
         elif decision.speaker:
