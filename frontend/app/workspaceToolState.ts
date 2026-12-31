@@ -66,7 +66,7 @@ export function workspaceNextStep(stage:string, project:Project, briefChanged:bo
     const resume = writingStep(!!project.draft, !!project.scene_outline, !!project.screenplay);
     if (resume) return {
       label: tr("Tiếp tục ở {0}", workspaceStepLabels[resume]), target: `workspace-${resume}`,
-      hint: briefChanged ? tr("Ý tưởng đã thay đổi. Kiểm tra nguồn khi viết tiếp.") : tr("Bạn có thể viết tiếp. Làm rõ là tùy chọn."),
+      hint: briefChanged ? tr("Ý tưởng đã thay đổi. Kiểm tra nguồn khi viết tiếp.") : tr("Làm rõ là tùy chọn."),
     };
     if(blockingRun)return {label:tr("Mở lượt tự động đang có"),target:'draft-run'};
     if(!project.analysis||briefChanged)return {label:tr("Cùng làm rõ chất liệu"),target:'analyze'};

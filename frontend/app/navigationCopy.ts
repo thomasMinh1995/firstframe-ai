@@ -2,7 +2,7 @@ export const navigationCopy = {
   "Tùy chọn": "Optional",
   "Nguồn đã thay đổi": "Source changed",
   "Tiếp tục ở {0}": "Continue in {0}",
-  "Bạn có thể viết tiếp. Làm rõ là tùy chọn.": "Keep writing. Clarification is optional.",
+  "Làm rõ là tùy chọn.": "Clarification is optional.",
   "Ý tưởng đã thay đổi. Kiểm tra nguồn khi viết tiếp.": "Your idea changed. Check the source as you continue.",
   "Bản đang lưu · Nháp mới chưa nhận": "Saved version · Draft not yet accepted",
   "Chưa nhận nháp vào workspace": "Draft not yet accepted into the workspace",
