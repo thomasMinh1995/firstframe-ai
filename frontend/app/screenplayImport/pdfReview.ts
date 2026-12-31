@@ -8,6 +8,7 @@ export type Row={raw:string;text:string;page:number;role:Role;review:boolean;
   warning?:PdfLine["issues"][number] | "missing";anchor?:number;grouped?:boolean;blankPage?:boolean;
   match?:"verified"|"changed";partner?:number;
   orderChecked?:boolean; // Only set on a line with competing columns.
+  opening?:number; // Original heading index chosen for this direction.
   manualRole?:boolean;numbered?:boolean;join?:boolean;speaker?:string;turn?:number;aside?:boolean;hint?:string};
 
 function pageOffset(line:PdfLine,total:number,cover:boolean) {
@@ -94,6 +95,10 @@ export function editPdfRow(rows:Row[],i:number,fields:Partial<Row>){
   next[i]={...row,grouped:false,blankPage:false,...fields};
   if(fields.review && row.orderChecked) next[i].orderChecked=false;
   if(fields.text===undefined && !fields.role && fields.speaker===undefined) return next;
+  next[i].opening=undefined;
+  if(row.role==="heading" || fields.role==="heading") rows.forEach((r,j)=>{
+    if(r.opening!==undefined && i<=r.opening) next[j]={...next[j],opening:undefined,review:true};
+  });
   if(row.turn!==undefined) rows.forEach((r,j)=>{
     if(r.partner!==undefined && r.turn===row.turn) next[j]={...next[j],review:true,grouped:false};
   });
@@ -136,6 +141,36 @@ export function changePdfRole(pages:LayoutPage[],rows:Row[],i:number,role:Role) 
   return next;
 }
 
+export function openingTarget(rows:Row[],i:number,first=rows.findIndex(r=>r.role==="heading")){
+  const row=rows[i],heading=rows[first];
+  if(i<first && row.role==="action" && !row.aside && !row.warning && row.text.trim() &&
+     !heading.warning && !heading.review && heading.text===heading.raw && heading.text.trim() &&
+     Array.from(heading.text).length<=200 && !/\(OMITTED\)$/iu.test(heading.text)) return first;
+}
+
+export function omittedGroup(rows:Row[],i:number,data:ReturnType<typeof previewPdf>):number[]{
+  const row=rows[i];
+  if(row.role!=="heading" || !row.numbered || row.manualRole || row.review || row.warning ||
+     row.text!==row.raw || !/\(OMITTED\)$/iu.test(row.text)) return [];
+  const scene=data.starts.indexOf(i);
+  if(scene<0 || data.scenes[scene].blocks.length) return [];
+  const codes=data.automatic.sceneCode.filter(j=>rows[j].anchor===i);
+  if(codes.length!==2 || codes[0]!==i-1 || codes[1]!==i+1 || rows[i-1].raw!==rows[i+1].raw) return [];
+  // A cue without speech or body text kept only in source still counts as content.
+  for(let j=i+2;j<(data.starts[scene+1]??rows.length);j++){
+    const r=rows[j];
+    if(r.role!=="source" || r.manualRole || r.text!==r.raw || r.warning ||
+       !["pageNumber","running","blank","sceneCode"].includes(r.hint??"")) return [];
+  }
+  return [i-1,i,i+1];
+}
+
+export function keepOmitted(rows:Row[],indices:number[]){
+  const next=editPdfRow(rows,indices[1],{role:"source",manualRole:true});
+  for(const i of indices) next[i]={...next[i],review:false};
+  return next;
+}
+
 export function previewPdf(rows:Row[],title:string,language:PdfImport["language"],request_id:string) {
   const segments:PdfImport["segments"]=[], decisions:PdfImport["decisions"]=[];
   const scenes:ReviewedScene[]=[], edits:PdfImport["edits"]=[], page_ends:number[]=[];
@@ -144,6 +179,7 @@ export function previewPdf(rows:Row[],title:string,language:PdfImport["language"
   const automatic:typeof groups & {continuation?:number[];running?:number[]}={pageNumber:[],sceneCode:[]};
   const pending:number[]=[],unassigned:number[]=[],exceptions:number[]=[];
   const starts:number[]=[];
+  const first=rows.findIndex(r=>r.role==="heading");
   const links=new Map<number,{scene:number;block:number}>();
   let editedSize=rows.length-1; // newline separators also count towards the PDF v2 limit
   let blockSize=0;
@@ -198,7 +234,7 @@ export function previewPdf(rows:Row[],title:string,language:PdfImport["language"
     if(row.orderChecked===false || (row.warning==="missing" && !text.trim() && !row.blankPage) ||
        /[\p{Cc}\ufffd]/u.test(text.replaceAll("\t","")) || length>10000 ||
        (!text.trim() && (role!=="source" || text!==row.raw))) issues.add(i);
-    if(role==="source"){
+    if(role==="source" || (i===first && scenes.length)){
       const blank=!text.trim();
       segments.push({from,to:from,role:blank?"blank":"source"});
       if(!blank) decisions.push({from,keep_source_only:true});
@@ -212,6 +248,17 @@ export function previewPdf(rows:Row[],title:string,language:PdfImport["language"
       starts.push(i);
       scenes.push({heading:text,outline_title:text,characters:"",action:"",blocks:[]});
       continue;
+    }
+    if(i<first && row.opening===first && openingTarget(rows,i,first)!==undefined){
+      if(!scenes.length){
+        // PDF v2 starts scene 0 on its first action. Its printed heading stays in source.
+        const heading=rows[first].text;
+        decisions.push({scene:0,heading});
+        starts.push(i);
+        scenes.push({heading,outline_title:heading,characters:"",action:"",blocks:[]});
+      }
+    } else if(i<first){
+      unassigned.push(i);issues.add(i);continue;
     }
     const scene=scenes.length-1;
     if(scene<0){unassigned.push(i);issues.add(i);continue;}
