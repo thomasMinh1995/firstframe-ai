@@ -428,8 +428,13 @@ async function projectNavigation(page, width) {
   await idea.focus();
   await page.keyboard.insertText('Mẹ nhắc muốn ăn vải đầu mùa.\nHuy đạp xe đi mua.');
   await page.keyboard.press('Tab');
+  const manual = page.getByRole('button', {name: 'Tự viết khung truyện', exact: true});
+  assert.ok(await manual.evaluate(n => n.matches(':focus-visible') && getComputedStyle(n).outlineStyle !== 'none'));
+  await page.keyboard.press('Tab');
   assert.ok(await analyze.evaluate(n => n === document.activeElement && n.matches(':focus-visible')
     && getComputedStyle(n).outlineStyle !== 'none'), 'Tab reaches the enabled action with a visible focus ring');
+  await page.keyboard.press('Shift+Tab');
+  assert.ok(await manual.evaluate(n => n.matches(':focus-visible')));
   await page.keyboard.press('Shift+Tab');
   assert.ok(await idea.evaluate(n => n === document.activeElement && n.value.includes('\nHuy')));
   console.log('PASS projectNavigation', width, JSON.stringify(layout));
