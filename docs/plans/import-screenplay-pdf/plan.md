@@ -1,6 +1,6 @@
 # Nhập trực tiếp kịch bản phim điện ảnh từ PDF
 
-**[P32–P34](p32-p34.md) · P33 đã kiểm tại máy** · [#932](https://github.com/thomasMinh1995/firstframe-ai/pull/932) đã vào [dev cdb03310](https://github.com/thomasMinh1995/firstframe-ai/commit/cdb033107b21cbccf2e0ec253fc9964b39dc8d5d). Trước thao tác, P32 còn 1.493 dòng, P33 còn 790. So với P19, giảm 80,6% tổng, đạt 3/5 phim. P34 còn thiếu 163 dòng ở D và 9 ở E. G1 xét riêng.
+**[P32–P34](p32-p34.md) · P33 đã kiểm trên staging, P34 đã đo tại máy** · [#934](https://github.com/thomasMinh1995/firstframe-ai/pull/934) đã vào [dev bdcc1421](https://github.com/thomasMinh1995/firstframe-ai/commit/bdcc1421137d30b5fd9a5140b935a41dc0525302). Trước thao tác, P32 còn 1.493 dòng, P33 còn 790, P34 còn 511. So với P19, cả năm phim giảm ít nhất 80%. D sát ngưỡng nhất với 77/82 dòng. [G1](p19-p28.md) vẫn chờ bộ phim dài VI/EN được chấm độc lập.
 
 **Trạng thái** · Đề xuất kỹ thuật và nghiệm thu tại checkout `9eaeb0b72f8e009b3056bd621e5cae3f83701349`. P01–P18 đã tích hợp trên dev. Xem [P19–P28 · VI/EN](p19-p28.md). Xem [kết quả kỹ thuật](acceptance.md). Chưa đủ đánh giá độc lập để phát hành. Kế thừa [luồng nhập hiện có](../import-screenplay/plan.md) và [nghiệm thu A1–A9](../import-screenplay/acceptance.md). Các hạn mức, lịch, cờ mới và ngưỡng bên dưới là đề xuất cần chốt trước khi chạy thử. [Checklist và phiếu đo](checklist.md).
 

@@ -1,12 +1,12 @@
 import {pdfFits,type PdfImport,type ReviewedScene} from "./contract";
 import {analyzePdf,continued,inlineParts} from "./pdfDialogue";
-import type {LayoutPage,PdfLine} from "./pdfLayout";
+import {masthead,type LayoutPage,type PdfLine} from "./pdfLayout";
 import {vniVersion} from "./pdfVni";
 
 type Role="heading"|"action"|"speaker"|"dialogue"|"inline_dialogue"|"source";
 export type Row={raw:string;text:string;page:number;role:Role;review:boolean;
   warning?:PdfLine["issues"][number] | "missing";anchor?:number;grouped?:boolean;blankPage?:boolean;
-  match?:"verified"|"changed";
+  match?:"verified"|"changed";partner?:number;
   orderChecked?:boolean; // Only set on a line with competing columns.
   manualRole?:boolean;numbered?:boolean;join?:boolean;speaker?:string;turn?:number;aside?:boolean;hint?:string};
 
@@ -23,6 +23,8 @@ export function pdfRows(pages:LayoutPage[]):Row[] {
   const cover=pages[0]?.lines.some(l=>l.hint==="cover") && !pages[0].lines.some(l=>l.heading);
   let index=0;
   for(const page of pages) {
+    const start=rows.length;
+    const top=page.lines.find(l=>l.hint!=="blank" && l.hint!=="pageNumber");
     const body=page.lines.filter(l=>l.hint==="body" || l.hint==="sceneCode" || l.hint==="cover");
     if(!page.lines.length) rows.push({page:page.number,raw:"",text:"",role:"source",review:true,warning:"missing"});
     for(const source of page.lines) {
@@ -30,12 +32,16 @@ export function pdfRows(pages:LayoutPage[]):Row[] {
       const turn=line.turn===undefined?null:turns[line.turn];
       const role=line.role==="aside" || line.role==="transition"?"action":
         line.role==="continuation"?"source":line.role;
-      const join=role==="dialogue" && lines[index-1]?.role==="dialogue" && lines[index-1]?.turn===line.turn;
+      const prev=lines[index-1];
+      const join=prev?.role===line.role && prev.turn===line.turn &&
+        (role==="dialogue" || (line.role==="aside" && !prev.source.text.endsWith(")")));
       const warning=page.needsInspection?"missing":source.issues.find(w=>w!=="columns")??source.issues[0];
       const offset=source.hint==="pageNumber"?pageOffset(source,pages.length,cover):undefined;
-      const anchor=offset!==undefined?rows.length:
+      const header=source===top && source.hint==="running" && masthead(source,page);
+      const anchor=offset!==undefined || header?rows.length:
         source.headingOffset!==undefined?rows.length+source.headingOffset:undefined;
       rows.push({raw:source.text,text:source.headingText??source.text,page:page.number,role,join,warning,anchor,
+        partner:line.partner===undefined?undefined:rows.length+line.partner-index,
         orderChecked:source.issues.includes("columns")?false:undefined,
         turn:turn?.cue,aside:line.role==="aside",hint:source.hint,numbered:source.numbered,
         review:line.review || page.needsInspection || (role==="source" && source.hint!=="blank") ||
@@ -47,13 +53,16 @@ export function pdfRows(pages:LayoutPage[]):Row[] {
       const edge=x>page.width*0.7?right:x;
       const column=Math.round(100*edge/page.width);
       let key="code:"+column;
-      if(offset!==undefined){
+      if(header){
+        if(!body.length || body[0].y-y<2*source.height) continue;
+        key=["header",page.width,page.height,x,y,right,source.height,text].join(":");
+      } else if(offset!==undefined){
         if(!body.length) continue;
         const gap=y<page.height/2?body[0].y-y:y-body[body.length-1].y;
         if(gap<source.height) continue;
         offsets.add(offset);
         key=[column,Math.round(100*y/page.height),text.replace(/\d+/g,"#")].join(":");
-      }
+      } else key+=":"+Math.round(100*page.lines[anchor-start].x/page.width);
       if(!tracks.has(key)) tracks.set(key,[]);
       tracks.get(key)!.push(rows.length-1);
     }
@@ -63,9 +72,11 @@ export function pdfRows(pages:LayoutPage[]):Row[] {
     if(track.length<3) continue;
     if(rows[track[0]].hint==="pageNumber"){
       if(offsets.size!==1 || track.some((i,j)=>j>0 && rows[i].page!==rows[track[j-1]].page+1)) continue;
-    } else {
+    } else if(rows[track[0]].hint==="sceneCode"){
       const headings=new Set(track.map(i=>rows[rows[i].anchor!]));
       if([...headings].filter(r=>r.role==="heading" && !r.review && !r.warning).length<3) continue;
+      // Only a clean code and matching heading margin corroborate this action.
+      for(const r of headings) if(r.role==="action" && r.text==="OMITTED" && !r.warning) r.review=false;
     }
     for(const i of track) rows[i].match="verified";
   }
@@ -82,7 +93,10 @@ export function editPdfRow(rows:Row[],i:number,fields:Partial<Row>){
   const next=rows.slice(),row=rows[i];
   next[i]={...row,grouped:false,blankPage:false,...fields};
   if(fields.review && row.orderChecked) next[i].orderChecked=false;
-  if(fields.text===undefined && !fields.role) return next;
+  if(fields.text===undefined && !fields.role && fields.speaker===undefined) return next;
+  if(row.turn!==undefined) rows.forEach((r,j)=>{
+    if(r.partner!==undefined && r.turn===row.turn) next[j]={...next[j],review:true,grouped:false};
+  });
   // Editing any member breaks the original match, including prior manual decisions.
   const heading=row.hint==="sceneCode"?row.anchor:i;
   if(heading!==undefined && rows[heading].numbered){
@@ -127,7 +141,7 @@ export function previewPdf(rows:Row[],title:string,language:PdfImport["language"
   const scenes:ReviewedScene[]=[], edits:PdfImport["edits"]=[], page_ends:number[]=[];
   const issues=new Set<number>();
   const groups={pageNumber:[] as number[],sceneCode:[] as number[]};
-  const automatic:typeof groups={pageNumber:[],sceneCode:[]};
+  const automatic:typeof groups & {continuation?:number[];running?:number[]}={pageNumber:[],sceneCode:[]};
   const pending:number[]=[],unassigned:number[]=[],exceptions:number[]=[];
   const starts:number[]=[];
   const links=new Map<number,{scene:number;block:number}>();
@@ -158,13 +172,25 @@ export function previewPdf(rows:Row[],title:string,language:PdfImport["language"
     let covered=false;
     if(role==="source" && row.review && (hint==="pageNumber" || hint==="sceneCode")){
       const anchor=row.anchor===undefined?null:rows[row.anchor];
+      const label=anchor?.role==="heading" ||
+        (anchor?.role==="action" && anchor.text==="OMITTED" && row.match==="verified");
       if(anchor && row.match!=="changed" && !row.warning && !row.manualRole && text===row.raw &&
-        (hint==="pageNumber" || (anchor.role==="heading" && !anchor.manualRole && anchor.text===anchor.raw))){
+        (hint==="pageNumber" || (label && !anchor.manualRole && anchor.text===anchor.raw))){
         const verified=row.match==="verified" && row.grouped===undefined &&
           (hint==="pageNumber" || (!anchor.warning && !anchor.review));
         (verified?automatic:groups)[hint].push(i);
         covered=!!verified || !!row.grouped;
       } else exceptions.push(i);
+    }
+    if(hint==="running" && role==="source" && row.review && row.match==="verified" &&
+      row.grouped===undefined && !row.manualRole && text===row.raw){
+      (automatic.running??=[]).push(i);
+      covered=true;
+    }
+    if(row.partner!==undefined && [row,rows[row.partner]].every(r=>
+      r.role==="source" && r.review && !r.warning && r.text===r.raw && r.grouped===undefined)){
+      (automatic.continuation??=[]).push(i);
+      covered=true;
     }
     if(row.review && !covered) pending.push(i);
     const length=size(text);
@@ -203,8 +229,8 @@ export function previewPdf(rows:Row[],title:string,language:PdfImport["language"
       }
       continue;
     }
-    const direction=/^\(.+\)$/u.test(text) &&
-      (!spoken || (row.aside && row.turn!==undefined && rows[cue]?.turn===row.turn));
+    const inTurn=row.aside && row.turn!==undefined && rows[cue]?.turn===row.turn;
+    const direction=(inTurn && text===row.raw) || (/^\(.+\)$/u.test(text) && (!spoken || inTurn));
     const otherTurn=row.turn!==undefined && rows[cue]?.turn!==undefined && row.turn!==rows[cue].turn;
     if(role==="inline_dialogue" || (role==="action" && !direction) || otherTurn){
       if(cue>=0 && !spoken) issues.add(cue);

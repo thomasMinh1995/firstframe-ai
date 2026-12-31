@@ -124,6 +124,50 @@ sys.stdout.buffer.write(render(_case("pairs", [cells], encoding="vni" if legacy 
  }
 }
 
+async function checkPrintedRoles(page,box){
+ const buffer=require("node:child_process").execFileSync(process.env.PYTHON||"python3",["-c",`
+import sys
+from scripts.pdf_bilingual_cases import _case
+from scripts.pdf_import_corpus import render
+top = (272, 824, "source", "LAST TRAIN")
+pages = [
+    [top, (32, 744, "source", "1"), (100, 744, "heading", "INT. TRAIN - DAY"),
+     (250, 714, "speaker", "MAI (V.O.)"), (175, 698, "dialogue", "Đợi chút."),
+     (205, 682, "aside", "(nhìn ra"), (212, 666, "aside", "cửa sổ)"),
+     (175, 650, "dialogue", "Ready?"), (100, 620, "action", "A train passes."),
+     (250, 150, "speaker", "AN & KIM"), (175, 134, "dialogue", "Chúng tôi"),
+     (250, 118, "source", "(MORE)")],
+    [top, (250, 775, "source", "AN & KIM (CONT'D)"), (175, 759, "dialogue", "are ready."),
+     (32, 723, "source", "2"), (100, 723, "heading", "EXT. PLATFORM - DAY"),
+     (100, 700, "action", "Cửa mở.")],
+    [top, (32, 744, "source", "3"), (100, 744, "heading", "INT. TRAIN - NIGHT"),
+     (32, 712, "source", "4"), (100, 712, "action", "OMITTED"),
+     (250, 680, "speaker", "MIA (ON SCREEN)"), (175, 664, "dialogue", "Welcome back.")],
+]
+sys.stdout.buffer.write(render(_case("roles", pages)))
+`],{cwd:"../backend"});
+ await box.locator('input[accept=".pdf"]').setInputFiles({name:"roles.pdf",mimeType:"application/pdf",buffer});
+ await box.getByRole("checkbox").check();
+ await box.getByRole("button",{name:"Phân tích cấu trúc"}).click();
+ const summary=box.locator(".pdf-source > summary");
+ await summary.press("Enter");
+ for(const en of [true,false]){
+  await page.locator("#ui-language").selectOption(en?"en":"vi",{force:true});
+  const button=name=>box.getByRole("button",{name,exact:true});
+  const final=button(en?"Preview import":"Xem bản sẽ nhập");
+  assert.match(await summary.innerText(),en?/Auto-detected 9/:/Tự nhận diện 9/);
+  for(const [name,n] of [[en?"Review headers":"Duyệt lại đầu trang",3],[en?"Review continuation markers":"Duyệt lại dấu nối trang",2]]){
+   await button(name).press("Enter");
+   assert.equal(await button((en?"Check lines":"Cần kiểm tra")+" ("+n+")").count(),1);
+   assert.ok(await final.isDisabled());
+   await button(en?"Undo":"Hoàn tác").press("Enter");
+   assert.ok(await final.isEnabled());
+  }
+  assert.ok(await box.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+ }
+ await page.keyboard.press("Escape");
+ await box.waitFor({state:"hidden"});
+}
 async function checkLayout(page,box){
  const buffer=require("node:child_process").execFileSync(process.env.PYTHON||"python3",["-c",`
 import sys
@@ -424,6 +468,8 @@ sys.stdout.buffer.write(render(_case("languages", [[
    await trigger.press("Enter");
    await checkPrintedPairs(box);
    await checkLayout(page,box);
+   await trigger.press("Enter");
+   await checkPrintedRoles(page,box);
    await trigger.press("Enter");
    await languages(page,box,width);
    assert.deepEqual(writes,[]);

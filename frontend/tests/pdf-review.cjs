@@ -383,3 +383,119 @@ namedScene[0].runs[2].width-=6;
 const uncertainScene=withCodes();
 assert.ok([1,2,3].every(i=>uncertainScene.issues.includes(i)));
 assert.equal(uncertainScene.request,null);
+
+// A wrapped direction is narrower than speech and returns to the same speaker.
+const sheetsOf=(...pages)=>pages.map((runs,i)=>({number:i+1,width:600,height:800,runs}));
+const parse=(...pages)=>pdfRows(asLayout(sheetsOf(...pages)));
+const talk=[run("INT. TRAIN",100,80),run("MAI (V.O.)",250,100),run("Đi thôi.",175,120)];
+for(const words of [["(nhìn ra","cửa sổ)"],["(turns","to the","window)"]]){
+  const parts=words.map((s,i)=>run(s,i?212:205,136+16*i));
+  const script=parse([...talk,...parts,run("Ready?",175,136+16*words.length)]);
+  const result=preview(script);
+  assert.deepEqual(result.issues,[]);
+  assert.deepEqual(result.request.reviewed.scenes[0].blocks.map(b=>[b.speaker,b.text]),
+    [["MAI (V.O.)","Đi thôi."],["",words.join("\n")],["MAI (V.O.)","Ready?"]]);
+  assert.equal(preview(editPdfRow(script,3,{text:"She leaves.",review:true})).request,null);
+}
+// PDF.js can emit an empty run on the same baseline as a font change.
+const spacer=preview(parse([...talk,run("(nhìn ra",205,136),run("",212,152),
+  run("cửa sổ)",212,152),run("Ready?",175,168)]));
+assert.equal(spacer.request.segments[4].role,"blank");
+assert.deepEqual(spacer.scenes[0].blocks.map(b=>b.speaker),["MAI (V.O.)","","","MAI (V.O.)"]);
+const interrupted=(end,x=212,y=152)=>parse([...talk,run("(nhìn ra",205,136),run(end,x,y),run("Ready?",175,y+16)]);
+for(const bad of [interrupted("cửa sổ"),interrupted("BÌNH",250),interrupted("EXT. SÂN",100),
+  interrupted("cửa sổ)",212,172),interrupted("cửa sổ)",175)])assert.ok(preview(bad).issues.includes(3));
+const literal=parse([...talk,run("(say",175,136),run("what?)",175,152),run("Ready?",175,168)]);
+assert.equal(preview(literal).scenes[0].blocks[0].text,"Đi thôi.\n(say\nwhat?)\nReady?");
+
+// Keep composite cues verbatim and only propose them in a clear cue/reply layout.
+for(const name of ["KIM (ON SCREEN)","AN/MAI","VÂN & AN","TEACHER 1/2"]){
+  const script=parse([talk[0],run(name,250,100),run("Hello.",175,116)]);
+  assert.equal(preview(script).scenes[0].blocks[0].speaker,name);
+  assert.deepEqual(preview(script).issues,[]);
+  for(const [x,reply] of [[100,175],[250,100],[250,230]]){
+    const prose=parse([talk[0],run(name,x,100),run("The doors close.",reply,116)]);
+    assert.equal(prose[1].role,"action");
+  }
+}
+assert.equal(parse([talk[0],run("Black & White",250,100),talk[2]])[1].role,"action");
+
+// A numbered OMITTED stays in the scene, with just the code in the source.
+function omission(label,x=100,count=3){
+  const list=numberedPages.slice(0,count).map(p=>({...p,runs:p.runs.slice(1,5)}));
+  list.at(-1).runs.push(run("15",32,168),run(label,x,168));
+  return pdfRows(asLayout(list));
+}
+const skipped=omission("OMITTED"),kept=preview(skipped);
+assert.deepEqual(kept.issues,[]);
+assert.equal(kept.scenes.length,3);
+assert.deepEqual(kept.scenes[2].blocks.at(-1),{kind:"action",text:"OMITTED",speaker:""});
+assert.ok(kept.automatic.sceneCode.includes(12));
+assert.ok(kept.request.decisions.some(d=>d.from===13 && d.keep_source_only));
+for(const i of [12,13])assert.deepEqual(preview(editPdfRow(skipped,i,{text:"Changed"})).issues,[12,13]);
+for(const other of [omission("MONTAGE"),omission("OMITTED?"),omission("OMITTED",175),omission("OMITTED",100,2)])
+  assert.ok(preview(other).issues.includes(other.length-1));
+
+// Both ends of a page break share one verification, including after edits.
+for(const [mark,suffix] of [["(MORE)","(CONT’D)"],["(TIẾP)","(TIẾP)"]]){
+  const first=[talk[0],run("AN (O.S.)",250,660),run("Stay",175,676),run(mark,250,692)];
+  const next=[run("AN (O.S.) "+suffix,250,65),run("here.",175,81)];
+  assert.ok(preview(parse(first)).issues.includes(3),"an unmatched marker at EOF requires review");
+  const script=parse(first,next),v=preview(script);
+  assert.deepEqual(v.issues,[]);
+  assert.deepEqual(v.automatic.continuation,[3,4]);
+  assert.deepEqual(preview(selectSourceGroup(script,[3],false)).issues,[3,4]);
+  assert.deepEqual(v.request.decisions.filter(d=>d.keep_source_only).map(d=>d.from),[4,5]);
+  assert.deepEqual(v.scenes[0].blocks.map(b=>b.speaker),["AN (O.S.)","AN (O.S.)"]);
+  for(const i of [1,3,4,5]){
+    const changed=preview(editPdfRow(script,i,{text:"Changed",review:true}));
+    assert.ok(changed.issues.includes(3) && changed.issues.includes(4));
+  }
+  const bigger=sheetsOf(first,next);
+  bigger[1].width=760;
+  const other=mark==="(MORE)"?"(TIẾP)":"(CONT'D)";
+  for(const bad of [pdfRows(asLayout(bigger)),parse(first,[run("BO "+suffix,250,65),next[1]]),
+    parse(first,[run("AN (O.S.) "+other,250,65),next[1]]),
+    parse(first,[next[0],run("here.",196,81)]),parse(first,[next[0]]),parse(first.slice(0,3),next)])
+    assert.ok(preview(bad).issues.length && !preview(bad).automatic.continuation);
+}
+
+// Only matching printed headers, never the identical words in the body.
+const masthead=(n,label="SUMMER",x=282)=>[run(label,x,15),run("EXT. ROAD",100,85),run("SUMMER",100,105),
+  ...(n===3?[run("MINH",250,746)]:[])];
+const tops=parse(masthead(1),masthead(2),masthead(3),[run("SUMMER",282,15),run("Đợi đã.",175,80)]);
+const headers=preview(tops);
+assert.deepEqual(headers.automatic.running,[0,3,6,10]);
+assert.deepEqual(headers.issues,[]);
+assert.deepEqual(headers.scenes.map(s=>s.action),["SUMMER","SUMMER","SUMMER"]);
+assert.equal(headers.scenes.at(-1).blocks.at(-1).speaker,"MINH");
+assert.deepEqual(preview(selectSourceGroup(tops,[3],false)).issues,[3]);
+assert.deepEqual(preview(editPdfRow(tops,3,{text:"Other",review:true})).issues,[3]);
+const variant=preview(parse(masthead(1),masthead(1),masthead(1),masthead(1,"SUMMER",286),masthead(1,"WINTER")));
+assert.deepEqual(variant.automatic.running,[0,3,6]);
+assert.ok(variant.issues.includes(9));
+assert.ok(variant.issues.includes(12));
+assert.equal(variant.scenes[3].blocks.at(-1).text,"WINTER");
+
+// Independent printed openings on two earlier pages support a resumption after action.
+const priorTalk=[...talk,run("Mai walks.",100,144)];
+const resume=(name="MAI (V.O.)",x=175)=>[run(name+" (CONT'D)",250,70),run("Wait.",x,86)];
+for(const suffix of [resume(),[run("MAI (V.O.) (TIẾP)",250,70),run("Khoan.",175,86)]]){
+  const script=parse(priorTalk,priorTalk,suffix);
+  assert.deepEqual(preview(script).issues,[]);
+  assert.equal(script.at(-1).turn,8);
+  assert.equal(preview(script).scenes[1].blocks.at(-1).speaker,"MAI (V.O.)");
+}
+for(const bad of [parse(priorTalk,resume()),parse([...priorTalk,...priorTalk],resume()),
+  parse(priorTalk,priorTalk,resume("AN")),parse(priorTalk,priorTalk,resume("MAI (V.O.)",198)),
+  parse(priorTalk,priorTalk,[run("EXT. PARK",100,45),...resume()]),
+  parse(priorTalk,[...priorTalk.slice(0,2),run("Chờ.",198,120),priorTalk[3]],resume())])
+  assert.ok(preview(bad).issues.includes(bad.length-2));
+
+// A resumption inferred from other pages cannot justify a later off-column reply.
+const chain=parse(priorTalk,priorTalk,[...resume(),run("Door closes.",100,120),
+  run("MAI (V.O.) (CONT'D)",250,146),run("Stop.",198,162)]);
+assert.deepEqual(preview(chain).issues,[11]);
+const originalChain=parse([...priorTalk,run("MAI (V.O.) (CONT'D)",250,172),run("Wait.",175,188),
+  run("Door closes.",100,212),run("MAI (V.O.) (CONT'D)",250,240),run("Stop.",175,256)]);
+assert.deepEqual(preview(originalChain).issues,[]);
