@@ -81,6 +81,7 @@ async function checkManual(browser, width) {
     const dialog = page.getByRole('dialog');
     for (const step of [4,5,6,7]) {
       await dialog.getByText('Bước ' + step + '/7',{exact:true}).waitFor();
+      await dialog.locator('#tour-title:focus').waitFor();
       await dialog.getByRole('button',{name:step === 7 ? 'Hoàn tất hướng dẫn' : 'Tiếp',exact:true}).press('Enter');
     }
     await page.locator('#save-status:focus').waitFor();

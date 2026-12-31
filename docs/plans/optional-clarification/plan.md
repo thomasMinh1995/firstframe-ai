@@ -9,3 +9,9 @@ Dự toán 230–390 dòng. [Thân PR](pr-3-body.md) dùng Refs để giữ bư�
 4. Trước sửa, chạy `node tests/optional-clarification.cjs "$compiled"` với mã đã biên dịch từ `c36eb3da`. Tour trả về Chất liệu thay vì Story plan. Phần frontend không đổi khi cập nhật nền lên `c79c96c5`. Chạy lại cùng ca sau sửa, chuỗi frontend, tour và hồi quy trình duyệt.
 
 Dừng nếu mất nội dung, đi sai dự án hoặc có yêu cầu AI ngoài lựa chọn. Có thể hoàn tác PR và kiểm tra lại bản đã lưu cùng tiến độ hướng dẫn. Không đổi API hay định dạng lưu.
+
+## Hồi quy khi kiểm tra PR
+
+- `dev` cập nhật lên `391579d2` qua #961, chỉ đổi backend và tài liệu. Giữ điểm tách nhánh ban đầu. Đối chiếu diff ba chấm và chạy lại CI trên PR.
+- Chrome Linux 320×740 tại `059f25a6` đặt dòng đầu ô nhập dưới đáy 6 px. Rút gọn lời nhắc, ẩn tiêu đề phụ ở chiều rộng tối đa 360 px khi đã có cả hai nút. Kiểm lại bằng `node tests/authentication.browser.cjs`.
+- Tại `786af93b`, ca tour cũ có thể nhấn Enter trước khi tiêu đề nhận focus. Chờ đúng tiêu điểm ở từng bước rồi kiểm lại bằng `node tests/contextual-guide.browser.cjs`. Giữ kiểm tra chỉ GET, không đổi thời gian chờ.
