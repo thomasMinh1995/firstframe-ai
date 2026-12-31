@@ -26,6 +26,46 @@ assert.equal(cross.turns.length,1);
 assert.equal(cross.turns[0].speaker,"AN");
 assert.deepEqual(cross.turns[0].lines,[2,6]);
 assert.equal(cross.lines[5].role,"continuation");
+
+// Keep the same dialogue when the second sheet is wider, centred or scaled.
+function resizeTurn(cue,reply,{shift=0,scale=1,who="AN",mark="(TIẾP)",cut="EXT. PARK",gap=false}={}) {
+  const page=(number,width,items)=>({number,width,lines:items.map(l=>({...l,page:number}))});
+  const at=(x,s)=>line(x*scale+shift,s);
+  return analyzePdf([
+    page(1,595,[line(100,"INT. HOME"),line(250,who),line(160,"Wait"),line(250,mark)]),
+    ...(gap?[page(2,595,[])]:[]),
+    page(gap?3:2,842,[at(250,cue),{...reply,x:reply.x*scale+shift},at(100,cut),
+      at(250,"BÌNH"),at(160,"OK."),at(100,"A bell rings.")]),
+  ]);
+}
+for(const [name,more,suffix] of [["AN","(TIẾP)","(TIẾP)"],["O'NEIL (V.O.)","(MORE)","(CONT’D)"]]){
+  for(const [shift,scale] of [[0,1],[123,1],[0,842/595]]){
+    const parsed=resizeTurn(name+" "+suffix,line(160,"here."),{shift,scale,who:name,mark:more});
+    assert.deepEqual(parsed.turns.map(t=>[t.speaker,t.lines]),[[name,[2,5]],["BÌNH",[8]]]);
+    assert.deepEqual(parsed.scenes.map(s=>s.heading),[0,6]);
+    assert.equal(parsed.lines[4].role,"continuation");
+    assert.equal(parsed.lines[9].role,"action");
+    assert.equal(parsed.turns[0].review,false);
+  }
+}
+const uncut=resizeTurn("AN (TIẾP)",line(160,"here."),{cut:"Rain falls."});
+assert.deepEqual(uncut.turns.map(t=>[t.speaker,t.lines]),[["AN",[2,5]],["BÌNH",[8]]]);
+assert.equal(uncut.lines[6].role,"action");
+// A gutter exactly at 14.5% still rounds to column 15 on an unchanged sheet.
+const gutter=analyze([line(87,"INT. HOME"),line(183,"A NOTE"),line(150,"Rain falls.")]);
+assert.deepEqual(gutter.lines.map(l=>l.role),["heading","action","action"]);
+for(const [cue,reply,options] of [
+  ["BÌNH (TIẾP)",line(160,"No.")],["AN (O.S.) (TIẾP)",line(160,"No.")],
+  ["AN (LỚN) (TIẾP)",line(160,"No.")],["AN (TIẾP)",line(100,"A door opens.")],
+  ["AN (TIẾP)",line(100,"EXT. STREET")],["AN (TIẾP)",line(160,"No.",["columns"])],
+  ["AN (TIẾP)",line(160,"CUT TO:")],
+  ["AN (TIẾP)",line(160,"No."),{gap:true}],
+  ["AN (TIẾP)",{...line(160,"No."),numbered:true}],
+]){
+  const parsed=resizeTurn(cue,reply,options);
+  assert.deepEqual(parsed.turns[0].lines,[2]);
+  assert.ok(parsed.lines[4].review && parsed.lines[5].review);
+}
 const uncertain=analyze([start,speaker("AN"),say("Con về")],[say("rồi.")]);
 assert.equal(uncertain.turns[0].review,true);
 assert.deepEqual(uncertain.turns[0].lines,[2,3]);
