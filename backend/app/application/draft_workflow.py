@@ -235,9 +235,12 @@ class RecordedProvider:
             raise
         except ProviderUnavailableError as error:
             reason = error.rejection
+            retry_at = error.retry_not_before
             # Keep this attempt in the run budget. Only an explicit continue starts a new worker.
             def rejected(r):
                 r["calls"][-1]["rejection"] = reason
+                if retry_at:
+                    r["calls"][-1]["retry_not_before"] = retry_at
                 r["sending"] = False
             self.store.change(self.project_id, self.run_id, rejected, **(options if review_call else {}))
             raise

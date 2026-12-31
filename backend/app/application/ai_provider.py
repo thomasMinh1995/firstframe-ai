@@ -26,6 +26,7 @@ class ProviderUnavailableError(ProviderRequestError):
     """The provider explicitly declined the request without producing a result."""
     rejection = "unavailable"
     http_status = 503
+    retry_not_before: str | None = None
 
 
 class ProviderRateLimitError(ProviderUnavailableError):

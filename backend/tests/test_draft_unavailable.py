@@ -175,3 +175,33 @@ def test_critic_outage_keeps_one_plan_and_no_invented_review(drafting, monkeypat
     calls = draft_runs.store().get_run(project["id"], url.split("/")[-1])["calls"]
     assert stages == [c["stage"] for c in calls] == expected
     assert [c["stage"] for c in calls if "output" in c] == ["reasoning", "planning"]
+
+
+@pytest.mark.parametrize("header,delay", [
+    (None, 65), ("0", 65), ("80", 80), ("90", 90), ("91", None),
+    ("Thu, 31 Dec 2026 00:01:15 GMT", 75), ("-1", None), ("oops", None),
+    ("9999999999999999999", None),
+])
+def test_developer_retry_window(configured, monkeypatch, header, delay):  # noqa: F811
+    from datetime import UTC, datetime, timedelta
+
+    from app.infrastructure import gemini_provider
+
+    start = datetime(2026, 12, 31, tzinfo=UTC)
+    monkeypatch.setattr(gemini_provider, "datetime", SimpleNamespace(now=lambda tz: start), raising=False)
+    run = {"cancel_requested": False, "calls": []}
+    store = SimpleNamespace(get_run=lambda *_: run, change=lambda _p, _r, apply: apply(run))
+    wire = []
+
+    def send(*args, **kwargs):
+        wire.append(1)
+        headers = {} if header is None else {"Retry-After": header}
+        return httpx.Response(503, json=UNAVAILABLE, headers=headers)
+
+    monkeypatch.setattr(httpx, "post", send)
+    with pytest.raises(ProviderRequestError, match="503"):
+        RecordedProvider(GeminiProvider.from_env(), store, "p", "r").request_structured(REVIEW)
+    assert wire == [1]
+    call, = run["calls"]
+    assert call.get("retry_not_before") == ((start + timedelta(seconds=delay)).isoformat() if delay else None)
+    assert KEY not in str(call) and "Retry-After" not in str(call)

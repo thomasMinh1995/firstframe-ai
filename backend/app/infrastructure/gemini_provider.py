@@ -7,6 +7,8 @@ import re
 from collections.abc import Generator
 from contextlib import closing
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
 
 import httpx
 
@@ -109,6 +111,23 @@ def _usage(data) -> dict[str, int] | None:
         label: data[key] for key, label in TOKEN_FIELDS.items()
         if type(data.get(key)) is int and data[key] >= 0
     } or None
+
+
+def _retry_not_before(header: str | None) -> str | None:
+    now = datetime.now(UTC)
+    delay = 65
+    if header is not None:
+        try:
+            if re.fullmatch(r"[0-9]+", header):
+                delay = max(delay, int(header))
+            else:
+                when = parsedate_to_datetime(header)
+                if when.tzinfo is None:
+                    return None
+                delay = max(delay, (when - now).total_seconds())
+        except (ValueError, TypeError, OverflowError):
+            return None
+    return (now + timedelta(seconds=delay)).isoformat() if delay <= 90 else None
 
 
 def _confirmed_rejection(response: httpx.Response) -> bool:
@@ -248,11 +267,14 @@ class GeminiProvider:
             self._budget.stopped = True
         return body, timeout
 
-    def _check_status(self, response: httpx.Response) -> None:
+    def _check_status(self, response: httpx.Response, *, stream: bool = False) -> None:
         if _confirmed_rejection(response):
             if response.status_code == 429:
                 raise ProviderRateLimitError("Gemini HTTP 429.")
-            raise ProviderUnavailableError("Gemini HTTP 503.")
+            error = ProviderUnavailableError("Gemini HTTP 503.")
+            if self._vertex is None and not stream:
+                error.retry_not_before = _retry_not_before(response.headers.get("Retry-After"))
+            raise error
         if response.status_code != 200:
             raise ProviderRequestError(f"Gemini HTTP {response.status_code}.")
 
@@ -322,7 +344,7 @@ class GeminiProvider:
             json_object(answer)
             result = self._result(request, {**meta, "usageMetadata": usage}, answer, [])
         except httpx.HTTPStatusError as error:
-            self._check_status(error.response)
+            self._check_status(error.response, stream=True)
             raise ProviderRequestError("Gemini stream refused") from None
         except httpx.RequestError:
             raise ProviderRequestError("Gemini could not be reached.") from None
