@@ -104,3 +104,11 @@ Refs #356, #353. [PR 13](pr-13-body.md) từ `fix/critic-linked-references` vào
 - Phát lại ngoại tuyến ca 06, so khóa Planning và Critic. Chỉ đổi cách hiển thị khi nhãn, mã thẻ, trích dẫn có cấu trúc và quyết định tác giả khớp nhau. Giữ nguyên đánh giá, đích sửa, trích dẫn và bản ghi gốc. Từ chối nhận xét mơ hồ. Dùng ví dụ hư cấu để hồi quy, không chỉnh prompt từ ca kín.
 - Chạy đỏ rồi xanh với `python -m pytest -q tests/test_critic_linked_references.py`. Kiểm các phản hồi ca 02, 04 và 06 đã lưu, backend, frontend và mobile cách ly. Nếu mất nguồn hoặc lộ mã thì dừng và hoàn tác riêng thay đổi hiển thị.
 - Tách kiểm Gemini Developer khỏi nghiệm thu. Tối đa ba mẫu hư cấu, mỗi mẫu cách nhau trên 60 giây, dự trù khoảng 120 token/mẫu theo lần trước. Kiểm hạn mức và billing tắt. Dừng khi 503 lặp lại, gặp 429 hoặc không rõ trạng thái. Chờ xác nhận trước khi chạy lại staging.
+
+## 15 · Kiểm tham chiếu trong đề xuất sửa và hành động tại bàn
+
+Refs #356, #725, #353. [PR 14](pr-14-body.md) từ `fix/critic-edit-and-opening` vào dev, nền `393bb0188b62ceb945ab8bca6b913a9082889365`. Dự kiến 140–250 dòng.
+
+- Phát lại ngoại tuyến ca 06, so khóa Planning, Critic, tạo cảnh và yêu cầu sửa tới chỗ khác đầu tiên. Kiểm cả phản hồi gốc và bản chuẩn hóa. Giữ nguyên bản thảo, phản hồi, quyết định và đích sửa. Chỉ hiển thị nhãn đọc được khi cùng nguồn được chứng minh trong nhận xét và đề xuất. Không đoán khi có xung đột.
+- Dùng ví dụ hư cấu để kiểm thao tác gõ phím gắn đúng người, công cụ và vị trí mở cảnh. Không suy diễn chuyển cả thiết bị từ việc nhấc một bộ phận. Kiểm thứ tự và điểm cắt riêng. Đổi phiên bản quy tắc cảnh, giữ nháp cũ đọc được và chặn nối tự động.
+- Chạy đỏ rồi xanh với `python -m pytest -q tests/test_edit_and_opening.py tests/test_author_action_sequence.py`. Kiểm hồi quy backend, frontend và mobile cách ly. Dừng khi gắn sai nguồn, lộ mã, bỏ qua hành động thiếu hoặc nối nháp cũ. Có thể hoàn tác riêng PR và kiểm lại các phản hồi. Không gọi model, không bật billing. Chờ xác nhận trước khi nghiệm thu staging.

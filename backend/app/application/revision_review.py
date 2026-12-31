@@ -644,6 +644,42 @@ def _single_card_location(output, review, check, context, narrative, english):
     return output.model_copy(update={"reviews": [note], "decision_checks": checks})
 
 
+def _explicit_card_edit(review, check, context):
+    """Render the same anchored excerpt and edit without changing the scope of the edit."""
+    main = review.card_id
+    if (review.related_card_id or review.comparison != "mismatch" or check.draft_comparison != "mismatch"
+            or check.suggestion_comparison != "aligned" or main not in review_card_ids(context)):
+        return None
+
+    text, advice, reason = review.observation, review.suggestion, check.draft_reason
+    for field in (text, advice, reason):
+        if _INTERNAL_ID.findall(field) != [main] or _CARD_LABEL.search(field):
+            return None
+    anchor = f"Bản thảo ở thẻ {main} ghi "
+    rationale = f"Thẻ {main} ghi "
+    edit = f"Sửa thẻ {main} thành: "
+    if not (text.startswith(anchor) and reason.startswith(rationale)
+            and advice.startswith(edit) and advice[len(edit):].strip()):
+        return None
+
+    # Supporting cards can give context, but cannot supply the quote or become edit targets.
+    def excerpt(field, prefix):
+        quotes = list(INLINE_QUOTE.finditer(field))
+        if len(quotes) == 1 and quotes[0].start() == len(prefix):
+            return next(part for part in quotes[0].groups() if part is not None)
+
+    quote = excerpt(text, anchor)
+    if not quote or not quote.strip() or quote != excerpt(reason, rationale):
+        return None
+    card = next(c for c in context["cards"] if c["id"] == main)
+    if quote not in card["text"]:
+        return None
+    return review.model_copy(update={
+        "observation": "Bản thảo ở đoạn này ghi " + text[len(anchor):],
+        "suggestion": "Sửa đoạn này thành: " + advice[len(edit):],
+    })
+
+
 def _linked_card_location(review, check, context, english):
     """Resolve a numbered card with a parenthesized ID and its selected constraint."""
     main, decision = review.card_id, review.decision_id
@@ -695,6 +731,8 @@ def render_gemini_references(output, context: dict, *, english: bool):
         return single
     if main not in order or main not in check.card_ids:
         return output
+    if not english and (edit := _explicit_card_edit(review, check, context)):
+        return output.model_copy(update={"reviews": [edit]})
     if linked := _linked_card_location(review, check, context, english):
         return output.model_copy(update={"reviews": [linked]})
     if repetition := _repetition_review(review, check, context, english):

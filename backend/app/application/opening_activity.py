@@ -21,10 +21,10 @@ UNCLEAR = re.compile(
 
 def _work_at(text, landmark):
     """Bind the location and task to one opening subject, in either order."""
-    desk = rf"(?:ở|tại|bên|trên) (?:(?:mặt|đầu) )?bàn (?:làm việc )?{re.escape(landmark)}"
+    desk = rf"(?:ở|tại|bên|trên) (?:(?:mặt|đầu) )?bàn (?:làm việc )?(?:sát|cạnh) {re.escape(landmark)}"
     device = r"(?:bàn phím(?: (?:của )?máy tính)?|máy tính(?: xách tay)?|laptop)"
     tool = rf"(?:trên|lên|vào) (?:chiếc |cái )?{device}(?: cũ| mới)?"
-    work = rf"(?:gõ (?:phím|{tool}|{device})|làm việc trên {device})"
+    work = rf"(?:gõ (?:phím|các phím {tool}|{tool}|{device})|làm việc trên {device})"
     place = re.search(rf"\b{desk}\b", text)
     task = re.search(rf"\b{work}\b", text)
     if not place or not task:
@@ -60,7 +60,7 @@ class Opening:
     def matches(self, text):
         lead = rf"^{re.escape(normalized(self.actor))} (?:đang )?(?:(?:ngồi|đứng) )?(?:đang )?"
         match = re.match(lead + re.escape(self.work) + r"\b", normalized(text))
-        workstation = re.fullmatch(r"(?:ở|tại) (?:đầu )?bàn (sát [\w ]+)", normalized(self.place))
+        workstation = re.fullmatch(r"(?:ở|tại) (?:đầu )?bàn sát ([\w ]+)", normalized(self.place))
         if self.work == "làm việc" and workstation:
             first = normalized(text).split(".", 1)[0]
             if "?" in first or re.search(r"\b(?:ký ức|kỷ niệm|hồi tưởng|hôm qua|trong mơ|giấc mơ|tưởng tượng)\b", first):
