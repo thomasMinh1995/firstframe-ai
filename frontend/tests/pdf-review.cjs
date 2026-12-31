@@ -96,7 +96,7 @@ const cut=preview([...rows.slice(0,2),{...aside,raw:"Rain.",text:"Rain."},rows[2
 assert.deepEqual(cut.issues,[1,3]);
 assert.equal(cut.scenes[0].blocks[1].speaker,"");
 
-const {changePdfRole}=require(process.argv[2]+"/screenplayImport/pdfReview.js");
+const {changePdfRole,selectSourceGroup}=require(process.argv[2]+"/screenplayImport/pdfReview.js");
 const run=(text,x,y)=>({text,font:"A",transform:[12,0,0,-12,x,y],width:text.length*6,height:12,endOfLine:true});
 const pair=(first,second)=>[first,second].map((runs,i)=>({number:i+1,width:600,height:800,runs}));
 // A continuation is a single turn even when source-only markers split its blocks.
@@ -121,6 +121,21 @@ for(const [name,more,suffix,first,last] of [
     assert.deepEqual(saved.reviewed.scenes.map(s=>s.blocks.map(b=>[b.speaker,b.text])),
       [[[name,first],[name,last]],[["GUARD #1 (O.S.)","OK."]]]);
   }
+  // Without either marker the same printed column can look like action.
+  // Approving the page counter must not silently accept that interpretation.
+  const bare=pair(sheets[0].runs.slice(0,3),[run("2.",804,24),...sheets[1].runs.slice(1)]);
+  bare[1].width=840;
+  const unmarked=pdfRows(layoutPdf(bare,readRegions(bare)));
+  const counters=preview(unmarked).groups.pageNumber;
+  assert.deepEqual(counters,[3]);
+  const grouped=preview(selectSourceGroup(unmarked,counters,true));
+  assert.ok(grouped.issues.includes(4));
+  assert.equal(grouped.request,null);
+  // A parenthetical between a repeated cue and its reply leaves both uncertain.
+  sheets[1].runs.splice(1,0,run("(softly)",180,90));
+  const interrupted=pdfRows(layoutPdf(sheets,readRegions(sheets)));
+  assert.ok(interrupted.slice(4,7).every(row=>row.review));
+  assert.equal(interrupted[6].raw,last);
 }
 const before=pair([run("INT. HOME",90,100),run("AN (LỚN)",245,744)],
   [run("One-off header",270,25),run("Đợi nhé.",155,80),run("BÌNH",245,110),run("Ừ.",155,134)]);
@@ -179,7 +194,6 @@ assert.equal(accept([...rows,{...blank(false),page:2}]).request.page_ends[1],4);
 assert.equal(accept([...rows,{...extra,raw:"Hi",text:"A\x01B"}]).request,null);
 assert.equal(accept([rows[0],{...rows[1],text:"X".repeat(199)+" (TIẾP)"},rows[2]]).request,null);
 
-const {selectSourceGroup}=require(process.argv[2]+"/screenplayImport/pdfReview.js");
 const numberedRows=preview(flagged);
 assert.deepEqual(numberedRows.groups.sceneCode,[6,8]);
 assert.deepEqual(numberedRows.exceptions,[2,4]);

@@ -101,14 +101,15 @@ export function analyzePdf(pages:LayoutPage[]) {
   for (let pos=0;pos<content.length;pos++) {
     const index=content[pos], row=lines[index], line=row.source;
     const nextRow=lines[content[pos+1]], next=nextRow?.source;
+    const replyRow=next && aside.test(next.text)?lines[content[pos+2]]:nextRow, reply=replyRow?.source;
     const prior=previous;
     previous=line;
     const newPage=prior && line.page!==prior.page;
     if (prior && line.page>prior.page+1) close();
     // A wider sheet can put the repeated cue inside the previous speech column.
     // Use the two printed columns as anchors only on the new sheet.
-    if (newPage && sheets[line.page-1].width!==sheets[prior.page-1].width &&
-        (pendingMore || continued.test(line.text))) {
+    const resized=newPage && sheets[line.page-1].width!==sheets[prior.page-1].width;
+    if (resized && (pendingMore || continued.test(line.text) || line.text===active?.speaker)) {
       const cue=active && lines[active.cue].source, first=active && lines[active.lines[0]]?.source;
       const matches=pendingMore && cue && first && !line.numbered && !line.heading && continued.test(line.text) &&
         line.text.replace(continued,"").trim()===active?.speaker && !uncertain(line) &&
@@ -125,7 +126,11 @@ export function analyzePdf(pages:LayoutPage[]) {
         close();
         row.review=true;
         if (next?.page===line.page) nextRow.review=true;
+        if (reply?.page===line.page) replyRow.review=true;
       }
+    } else if (resized && active && !line.heading && !line.numbered && Math.abs(line.x-prior.x)<=1) {
+      // Without markers, the previous speech column is only grounds for review.
+      row.review=true;
     }
     // Apply the same test to the first reply and later lines of the turn.
     const spoken=active && inSpeech(line,lines[active.cue].source);
@@ -196,7 +201,6 @@ export function analyzePdf(pages:LayoutPage[]) {
 
     const speaker=text.replace(continued,"").trim();
     const isName=!line.heading && dx>=0.16 && validName(speaker);
-    const reply=next && aside.test(next.text)?lines[content[pos+2]]?.source:next;
     const hasReply=next && reply && !uncertain(next) && !uncertain(reply)
       && reply.page-line.page<=1 && inSpeech(reply,line)
       && !aside.test(reply.text) && !direction(reply.text,true);
