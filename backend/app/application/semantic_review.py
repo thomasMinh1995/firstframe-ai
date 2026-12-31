@@ -51,7 +51,7 @@ class UncertainReview(Exception):
 
 def policy():
     schema = json.dumps(ChecklistReview.model_json_schema(), sort_keys=True)
-    return sha256(("v1:" + PROMPT + schema).encode()).hexdigest()
+    return sha256(("v2:" + PROMPT + schema).encode()).hexdigest()
 
 
 def requirements(locks, size):
@@ -98,6 +98,12 @@ def bind(output, rules, scenes, links, decisions):
                    for d in decisions):
                 unresolved = True
             failures.append((rule["text"], item))
+    for d in decisions:
+        if reviewable(d):
+            matches = [item for item in review.results if covered(d, by_id[item.id])]
+            if len(matches) != 1 or (matches[0].verdict == "PASS"
+                                     and not supports(d, matches[0], scenes[d.scene - 1])):
+                unresolved = True
     if unresolved:
         raise UncertainReview("Unresolved outline evidence")
     return failures
@@ -118,3 +124,59 @@ def review(provider, locks, scenes, links, decisions, language, *, trial=False, 
         intent_outline.bounded(request, provider)
     result = request_with_cancellation(provider, request)
     return bind(result.output, rules, scenes, links, decisions)
+
+
+def reviewable(d):
+    # An unrecognized numbered action is not positive evidence of a contradiction.
+    return bool(d.verdict != "PASS" and d.field == "action" and d.requirement and (
+        (d.verdict == "UNCERTAIN" and d.reason != "object_reference" and d.evidence)
+        or (d.verdict == "FAIL" and d.reason == "missing_action" and not d.evidence)))
+
+
+def supports(decision, item, scene):
+    from app.application.author_evidence import passages
+    from app.application.review_opposition import contains
+    from app.application.scene_observations import INTENT, REPORT, collect
+    from app.application.screenplay_composition import cast_names
+
+    if item.field != "action" or (decision.evidence and item.quote != decision.evidence):
+        return False
+    if not decision.evidence:
+        # With no local match, require an affirmative observation of the same actor and object.
+        rule = next(passages("brief", decision.requirement), None)
+        if not rule or not any(
+            not line.uncertain and line.polarity == "affirmative" and not line.quotes
+            and not (INTENT | REPORT).intersection(line.key.split())
+            and rule.actor and line.key.startswith(rule.actor + " ") and contains(line.key, rule.prop)
+            for line in passages("action", item.quote)
+        ):
+            return False
+    cast = tuple(map(normalized, cast_names([scene], joined=True)))
+    events = list(collect(item.quote, decision.scene, cast, "action", None))
+    return not events or any(e.mode in {"performed", "uncertain"} for e in events)
+
+
+def covered(decision, rule):
+    return (decision.scene == rule["scene"] and normalized(decision.requirement)
+            in [normalized(line) for line in sentences(rule["text"])])
+
+
+def digest(value):
+    return sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def seal(outline, links, decisions, config):
+    # Stored only in the private run, never accepted from a proposal or project payload.
+    keys = [digest(vars(d)) for d in decisions]
+    return {"keys": keys, "links": links, "binding": digest([outline.model_dump(mode="json"), links, keys, config])}
+
+
+def restore(record, outline, current, config):
+    if record is None:
+        return None
+    if (not config.get("outline_semantic_review") or not isinstance(record, dict)
+            or not isinstance(record.get("keys"), list) or not isinstance(record.get("links"), dict)
+            or outline != current or record.get("binding") != digest([
+                outline.model_dump(mode="json"), record["links"], record["keys"], config])):
+        raise UncertainReview("Changed outline review source")
+    return lambda d: reviewable(d) and digest(vars(d)) in record["keys"]

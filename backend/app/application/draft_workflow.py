@@ -474,6 +474,8 @@ def _execute(store, project_id, run_id, providers, trace):
                 response_language=p.response_language))
             checkpoint("outline")
         outline_warning = None
+        record = run.get("outline_review_source")
+        approved = []
         if not p.scene_outline.scenes:
             # Allocate slots before the first send. An interrupted replay must
             # recover the same scene IDs without putting IDs in the AI prompt.
@@ -485,7 +487,7 @@ def _execute(store, project_id, run_id, providers, trace):
                 mode="list", instructions=scene_request(p.scene_outline.source.context)),
                 TracedStoryProvider(wrapped[1]), max_scenes=MAX_AUTO_SCENES,
                 reviewer=TracedStoryProvider(wrapped[4]) if len(wrapped) > 4 else None,
-                draft_config={**config, "outline_slots": slots}, **review_options)
+                draft_config={**config, "outline_slots": slots}, approved=approved, **review_options)
             if len(proposal.scenes) > MAX_AUTO_SCENES:
                 raise ValueError("Tạo tự động hỗ trợ tối đa 6 cảnh; không cắt bỏ cảnh. Hãy giữ story plan và tạo lượt mới ngắn hơn; bạn cũng có thể tiếp tục tự viết.")
             from app.application.scene_timing import approved_seconds
@@ -495,10 +497,16 @@ def _execute(store, project_id, run_id, providers, trace):
             p.scene_outline.scenes = proposal.scenes
             p.scene_outline.scene_budgets = approved_seconds(p.scene_outline)
             p.scene_outline.provenance = {k: TextProvenance(origin="ai_proposal") for k in scene_fields(proposal.scenes)}
+            if approved:
+                record = semantic_review.seal(p.scene_outline, proposal.transitions, approved, config)
         if config.get("qwen_writing"):
             intent_outline.verify_source(p.screenplay.source_outline if p.screenplay else p.scene_outline)
+        source = p.screenplay.source_outline if p.screenplay else p.scene_outline
+        resolved = semantic_review.restore(record, source, p.scene_outline, config)
+        if resolved:
+            review_options["resolved"] = resolved
         if p.screenplay is None:
-            problem = outline_cut_problem(p.scene_outline.source.context, p.scene_outline.scenes)
+            problem = outline_cut_problem(p.scene_outline.source.context, p.scene_outline.scenes, resolved=resolved)
             milestone("cut_check", timing=p, value=p.scene_outline.scenes, status="blocked" if problem else "completed")
             if problem:
                 raise SceneSourceConflict(problem)
@@ -506,12 +514,12 @@ def _execute(store, project_id, run_id, providers, trace):
                 source_outline=p.scene_outline.model_copy(deep=True),
                 scenes=[ScriptScene(id=str(uuid4()), source_scene_id=s.id, heading=s.title) for s in p.scene_outline.scenes])
             checkpoint("write", completed={"outline": p.scene_outline.id}, evidence_warning=outline_warning,
-                       total_scenes=len(p.scene_outline.scenes))
+                       total_scenes=len(p.scene_outline.scenes), **({"outline_review_source": record} if record else {}))
             milestone("outline_applied", timing=p, value=p.scene_outline.scenes, status="applied")
         else:
             # A resumed Writer may already have an empty screenplay shell.
             source = p.screenplay.source_outline
-            if problem := outline_cut_problem(source.source.context, source.scenes):
+            if problem := outline_cut_problem(source.source.context, source.scenes, resolved=resolved):
                 raise SceneSourceConflict(problem)
         for index, scene in enumerate(p.screenplay.scenes):
             if scene.blocks:
@@ -615,11 +623,11 @@ def _execute(store, project_id, run_id, providers, trace):
                         "scene": scene.id, "revision": r["candidate_revision"],
                         "reason": error.reason if isinstance(error, RejectedRepair) else "invalid",
                     }
-            if (r["step"] == "outline" and r["config"].get("outline_semantic_review")
+            if isinstance(error, semantic_review.UncertainReview):
+                r["outline_review_block"] = "outline_uncertain"
+            elif (r["step"] == "outline" and r["config"].get("outline_semantic_review")
                     and r["calls"] and r["calls"][-1]["stage"] == "outline_cut_review"):
-                if isinstance(error, semantic_review.UncertainReview):
-                    r["outline_review_block"] = "outline_uncertain"
-                elif isinstance(error, MalformedProviderResponseError):
+                if isinstance(error, MalformedProviderResponseError):
                     r["outline_review_block"] = "outline_review_invalid"
             if isinstance(error, RunCallLimitReached):
                 r["call_limit_reached"] = True
