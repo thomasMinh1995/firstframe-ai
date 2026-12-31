@@ -1,6 +1,6 @@
 # Mực · G8 · Hướng dẫn theo thao tác
 
-**Đề xuất ngày 30/12/2026** · Master Plan · [Tour nền](../tour-vai-dau-mua/plan.md) · Ma trận U1–U6. Chưa triển khai G8. Có thể làm G8a song song với G3 sau khi phần đọc G2 và tour nền đạt. Không phụ thuộc hồ sơ G7.
+**Đề xuất ngày 30/12/2026** · [Master Plan](../feature-film-screenwriting/plan.md) · [Tour nền](../tour-vai-dau-mua/plan.md) · [Ma trận U1–U6](../feature-film-screenwriting/acceptance.md#tour-tests). Chưa triển khai G8. Có thể làm G8a song song với G3 sau khi phần đọc G2 và tour nền đạt. Không phụ thuộc hồ sơ G7.
 
 ## 1. Một điểm vào, ít chữ
 
@@ -36,7 +36,7 @@ Dùng chung danh sách bước của tour hiện có. Mỗi bước khai báo m�
 
 **Chống chuyển nhầm** — Đối chiếu phiên tour, bước, mã thao tác, dự án, đích và phiên bản nguồn. Riêng bước 1 cho phép đổi sang ID mới do chính lần tạo trả về. Chỉ tiêu thụ một lần. Khi đích chưa sẵn sàng, chờ hoặc chỉ cách khắc phục. Bước 6 kiểm thao tác sửa tại máy, bước 7 kiểm ghi thành công. Nếu tự lưu trả về sớm, đối chiếu biên nhận khi vào bước 7. Không cần gõ lại. Không đếm việc chỉ xem, làm mẫu hoặc bỏ qua là thành thạo.
 
-Đổi dự án ngoài bước 1, đổi bản nguồn, thoát hoặc tải lại sẽ hủy lượt chờ cũ. Khi tiếp tục, kiểm trạng thái thật để chọn bước phù hợp. Không tự gọi `analyze` hoặc `plan`. Nếu tác vụ không khả dụng, giữ lối chỉ xem và thoát. Kiểm U2 cho từng dòng.
+Đổi dự án ngoài bước 1, đổi bản nguồn, thoát hoặc tải lại sẽ hủy lượt chờ cũ. Khi tiếp tục, kiểm trạng thái thật để chọn bước phù hợp. Không tự gọi `analyze` hoặc `plan`. Nếu tác vụ không khả dụng, giữ lối chỉ xem và thoát. Kiểm [U2](../feature-film-screenwriting/acceptance.md#tour-tests) cho từng dòng.
 
 | Trạng thái | Phản ứng của Mực |
 |---|---|
@@ -55,7 +55,7 @@ FirstFrame xác định thẻ kế hoạch, cảnh, khối và phiên bản từ
 
 - Khi người dùng chọn **Đến chỗ cần xem**, kiểm quyền, phiên bản và đích trước khi cuộn. Mở đúng thẻ hoặc cảnh, làm nổi bật đoạn gốc. Tác giả chọn xem đề xuất hay quay lại.
 - Khi đích cũ, bị xóa hoặc đổi dự án, dừng và cho trở lại danh sách. Không tìm gần đúng theo tiêu đề. Nếu tắt AI, giữ điều hướng đến nguồn trực tiếp còn hợp lệ.
-- Theo hai quyết định G4, nếu G4b chưa đạt K3 hoặc vừa tắt, hủy đích ngữ nghĩa và mọi lời nhắc liên quan. Giữ đích trực tiếp G2 và đề xuất G5 được phép. Mực không tự khởi động lại phân tích.
+- Theo [hai quyết định G4](../feature-film-screenwriting/acceptance.md#g4-decisions), nếu G4b chưa đạt K3 hoặc vừa tắt, hủy đích ngữ nghĩa và mọi lời nhắc liên quan. Giữ đích trực tiếp G2 và đề xuất G5 được phép. Mực không tự khởi động lại phân tích.
 - Khi tắt Mực, FirstFrame vẫn hiển thị lý do, nguyên văn, sửa, duyệt, bỏ qua và hoàn tác. Nếu chưa có kết quả, không ngụ ý đã rà toàn bộ.
 
 <a id="u5-critic"></a>

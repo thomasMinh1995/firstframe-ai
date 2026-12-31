@@ -4,7 +4,7 @@
 
 ## Kết quả ngoại tuyến
 
-So sánh riêng Story Plan và dàn cảnh giữa dev sau #916 và bản PR. Mỗi phản hồi dùng lại đều khớp mã kiểm của bước, chỉ dẫn, đầu vào và schema. Dừng khi dàn cảnh giữ được bản đầu, không phát lại Writer trên nguồn đã đổi. Dùng ca phát triển 01 của lô đã dừng và provider giả đọc phản hồi đã lưu. Không thay đổi bản ghi gốc, không dùng hai ca giữ kín để điều chỉnh. Không gọi Gemini, không bật billing.
+So sánh riêng Story Plan và dàn cảnh giữa dev sau #916 và bản PR. Mỗi phản hồi dùng lại đều khớp mã kiểm của bước, chỉ dẫn, đầu vào và schema. Dừng khi dàn cảnh giữ được bản đầu, không phát lại Writer trên nguồn đã đổi. Dùng ca phát triển 01 của [lô đã dừng](staging-4abdf1d2.md) và provider giả đọc phản hồi đã lưu. Không thay đổi bản ghi gốc, không dùng hai ca giữ kín để điều chỉnh. Không gọi Gemini, không bật billing.
 
 | Điểm kiểm | Trước sửa | Sau sửa |
 |---|---|---|

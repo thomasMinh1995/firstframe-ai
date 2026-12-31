@@ -6,7 +6,7 @@ Ngày lập 29/12/2026 · Bản tham chiếu tại máy `dev` [bbd4a870](https:/
 
 ## Cập nhật 31/12/2026 · G0 chưa đạt
 
-Lô 4abdf1d2 dừng sau ca 01. Writer nối thành công sau HTTP 503 đầu tiên. Lỗi 503 thứ hai ở góp ý cảnh 2 khiến phần góp ý chưa đủ. Giữ PDF đúng phiên bản. Ca 02–06 chưa chạy.
+[Lô 4abdf1d2](staging-4abdf1d2.md) dừng sau ca 01. Writer nối thành công sau HTTP 503 đầu tiên. Lỗi 503 thứ hai ở góp ý cảnh 2 khiến phần góp ý chưa đủ. Giữ PDF đúng phiên bản. Ca 02–06 chưa chạy.
 
 **Tích hợp** — [#917](https://github.com/thomasMinh1995/firstframe-ai/pull/917) vào `dev` lúc 14:47 ngày 30/12/2026 (giờ Việt Nam) tại [031ec0d8](https://github.com/thomasMinh1995/firstframe-ai/commit/031ec0d840d37357f88bc561dbd0cb3b08111fea), sau #916. Nội dung bản tích hợp khớp bản PR `31d7c038`. Theo [kế hoạch của bản sửa](https://github.com/thomasMinh1995/firstframe-ai/blob/031ec0d840d37357f88bc561dbd0cb3b08111fea/docs/plans/ground-outline-and-plan-feedback/plan.md), G0 vẫn cần nghiệm thu riêng trên phiên bản thực chạy.
 
@@ -76,7 +76,7 @@ Kiểm trên bản sao cách ly tại staging, SQLite tạm. Frontend, backend v
 | `0029bc3e` và `cb77229f` | Cả hai bản giữ đúng cặp nguồn khi phát lại phản hồi gốc và bản ghi chuẩn hóa. |
 | `91f6fecb` | Trước sửa, cả hai dạng phản hồi bị chặn do `invalid_card`. Bản sửa xác minh được thẻ chính và hai thẻ ngữ cảnh, giữ đúng trích dẫn và thứ tự, không lộ mã trong góp ý. |
 
-Đạt **77/77 kiểm thử** và **6/6 lượt phát lại** trên ba bản lưu, mỗi bản hai dạng dữ liệu. Đây không phải sáu dự án mới của #353. Chrome mở được góp ý từ cả ba thẻ ở 320, 390 và 1440 px mà không ghi dữ liệu. U5 còn phải kiểm U5a giữ nháp ngoài nguồn khi quay lại và U5b hủy cả ba đích cũ ngay khi nháp đổi nguồn. Mực không thay đổi lịch tự lưu hay tạo thêm lượt ghi.
+Đạt **77/77 kiểm thử** và **6/6 lượt phát lại** trên ba bản lưu, mỗi bản hai dạng dữ liệu. Đây không phải sáu dự án mới của #353. Chrome mở được góp ý từ cả ba thẻ ở 320, 390 và 1440 px mà không ghi dữ liệu. [U5](../muc-adaptive-guidance/plan.md#u5-critic) còn phải kiểm U5a giữ nháp ngoài nguồn khi quay lại và U5b hủy cả ba đích cũ ngay khi nháp đổi nguồn. Mực không thay đổi lịch tự lưu hay tạo thêm lượt ghi.
 
 **Kiểm tiếp trên staging** — Lượt [staging #928](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52901226641) thành công trên `f67ebf25`. Xác minh lại cả hai image và khóa cùng SHA cho cả lô. Kiểm góp ý mới. Chỉ cho phép ba đích khi các thẻ khác nhau, cùng phần bản thảo và có căn cứ trong cùng quyết định. Nguồn chính phải khớp trích dẫn duy nhất và là đích sửa đầu tiên. Hai nguồn còn lại theo thứ tự đọc. Thử cả nguồn thiếu, trùng hoặc mơ hồ. Chặn điều hướng sai và ghi nhầm, giữ nguyên bản thảo, đề xuất và phản hồi gốc. Giữ #356 và #353 mở đến khi đủ bằng chứng. Vẫn chấm v1 độc lập.
 
@@ -119,7 +119,7 @@ Chỉ khôi phục nguồn hiển thị cho nhận xét tích cực khi câu tr�
 
 - **Staging** — [#917 và #918](readiness-031ec0d8.md) bị chặn do thiếu khoảng 358 MiB. [Sau #919](readiness-af167c68.md) dung lượng đã phục hồi, còn 5,84 GiB tại lần đo. [staging #920](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52720594613/job/163165872674) thành công. Bộ QA ngoại tuyến đã đối chiếu cả `af167c68` và `45c5ccb7`. Quy trình [staging #922](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52728454670) và [staging #923](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52783396059/job/163378836126) đều thành công. Bản #924 và #925 đã tích hợp sửa đổi Critic và giữ nguyên phần nhập PDF. Xác minh lại hai image thực chạy, SHA, chính sách 33, cấu hình, prompt, schema và đích trace trước lô mới.
 - **Dịch vụ** — [Hai lượt thăm dò](gemini-probes-af167c68.md) đều trả 200, một lượt không đạt dẫn chứng. Monitoring có thêm 503 ngoài hai lượt. Ca 02 riêng trên #922 vẫn gặp hai lỗi 503. Lượt riêng trên #924 không lặp 503 nhưng còn lỗi dẫn chứng và v1. Trên #925, một lỗi 503 đã phục hồi. Chưa đủ điều kiện kết luận #353. Đối chiếu tín hiệu mới trên đúng model, lịch sử dụng chung, billing tắt và ≥ 96 lượt miễn phí còn lại. Không tự thăm dò thêm hoặc gộp kết quả vào sáu ca.
-- **Lô mới** — Khi được phép, chạy sáu dự án mới trên cùng SHA theo điều kiện G0. Không nối lô, chạy bù hay ghép điểm. Giữ #353, #725 và #356 mở đến khi đủ bằng chứng từng mục.
+- **Lô mới** — Khi được phép, chạy sáu dự án mới trên cùng SHA theo [điều kiện G0](../feature-film-screenwriting/plan.md#g0). Không nối lô, chạy bù hay ghép điểm. Giữ #353, #725 và #356 mở đến khi đủ bằng chứng từng mục.
 
 ---
 
