@@ -99,6 +99,29 @@ assert.equal(cut.scenes[0].blocks[1].speaker,"");
 const {changePdfRole}=require(process.argv[2]+"/screenplayImport/pdfReview.js");
 const run=(text,x,y)=>({text,font:"A",transform:[12,0,0,-12,x,y],width:text.length*6,height:12,endOfLine:true});
 const pair=(first,second)=>[first,second].map((runs,i)=>({number:i+1,width:600,height:800,runs}));
+// A continuation is a single turn even when source-only markers split its blocks.
+for(const [name,more,suffix,first,last] of [
+  ["AN","(TIẾP)","(TIẾP)","Chờ đến khi","nước rút nhé."],
+  ["O'NEIL (V.O.)","(MORE)","(CONT'D)","By the time","the tide turned."],
+]){
+  const sheets=pair([run("INT. HOME",100,80),run(name,250,680),run(first,160,700),run(more,250,720)],
+    [run(name+" "+suffix,250,80),run(last,160,100),run("EXT. PARK",100,180),
+     run("GUARD #1 (O.S.)",250,200),run("OK.",160,220)]);
+  for(const width of [600,840]){
+    sheets[1].width=width;
+    const review=pdfRows(layoutPdf(sheets,readRegions(sheets)));
+    review[3].review=false;
+    assert.equal(preview(review).request,null,"the repeated cue still needs review");
+    assert.deepEqual(preview(review).issues,[4]);
+    assert.equal(review[4].role,"source");
+    review[4].review=false;
+    const saved=preview(review).request;
+    assert.deepEqual(saved.page_ends,[4,9]);
+    assert.deepEqual(saved.raw_text.split("\n"),sheets.flatMap(p=>p.runs.map(r=>r.text)));
+    assert.deepEqual(saved.reviewed.scenes.map(s=>s.blocks.map(b=>[b.speaker,b.text])),
+      [[[name,first],[name,last]],[["GUARD #1 (O.S.)","OK."]]]);
+  }
+}
 const before=pair([run("INT. HOME",90,100),run("AN (LỚN)",245,744)],
   [run("One-off header",270,25),run("Đợi nhé.",155,80),run("BÌNH",245,110),run("Ừ.",155,134)]);
 const sheet=layoutPdf(before,readRegions(before)),bad=pdfRows(sheet);
