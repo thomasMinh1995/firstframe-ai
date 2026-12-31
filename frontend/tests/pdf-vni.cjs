@@ -80,3 +80,40 @@ for (const text of ["MEÏ","NAÏVE","MEÏ và ĐÈN","MEÏÏ","Muõ","München"]
   assert.ok(middle.review,text);
   if (text==="München") assert.equal(middle.text,text);
 }
+
+// A painted Unicode pair spans two cells. A legacy glyph can extract as the same pair.
+const samples=Array.from({length:12},(_,i)=>run("Bus "+(i+1)+" leaves.",0,80+i*18));
+const check=(r,...rest)=>read(r,...rest,...samples)[0];
+for(const text of ["Hoà","HOÁ","Hoãn","Hoà calls.","Hoà tắt the light.","Hoà, Hoá","Hoà yêu quá.","Xuân Hoà"]){
+  const r=run(text), kept=check(r);
+  assert.deepEqual([kept.text,kept.review],[text,false]);
+  assert.notEqual(kept.candidate,text);
+  const sheet=[page(r,...samples)];
+  for(const choice of ["vni","unicode"]){
+    assert.equal(readRegions(sheet,{[kept.id]:choice})[0].text,choice==="vni"?kept.candidate:text);
+  }
+  assert.deepEqual(readRegions(sheet)[0],kept);
+  assert.ok(check({...r,width:r.width-6}).review);
+}
+const hoa=run("Hoà");
+assert.ok(!check(hoa,{...run(" ",18),height:0}).review);
+const shorter=read({...hoa,width:12},run("MEÏ"),run("ÑEØN"),...samples)[0];
+assert.deepEqual([shorter.text,shorter.review],["Hồ",false]);
+assert.ok(check(hoa,run("MEÏ")).review);
+assert.ok(check(hoa,run("Đèn"),run("MEÏ")).review);
+for(const r of [
+  {...hoa,transform:[10,0,0,-12,0,30]},{...hoa,transform:[12,1,0,-12,0,30]},
+  {...hoa,height:10},{...hoa,font:"f2"},{...hoa,width:17.4},{...hoa,width:0},
+  run("Muõ"),run("Hoà Muõ"),run("Hoàuõ"),run("Hoà ñi"),run("Hoà \uFFFD"),run("Hoà \u0300")
+]) assert.ok(check(r).review,r.text);
+assert.ok(check(run("Ho"),run("à",12)).review);
+const space={...run(" ",18),height:0};
+assert.ok(!check(hoa,space,run("goes.",24)).review);
+assert.ok(check(hoa,space,{...run("Hoá",24),width:12}).review);
+assert.ok(read(hoa,...samples.slice(0,3))[0].review);
+assert.ok(read(hoa,...samples.map(()=>run("SAME")))[0].review);
+// Tabular numbers alone don't prove the surrounding words use fixed-width letters.
+assert.ok(read(hoa,...samples.map((_,i)=>run(String(995+i))))[0].review);
+const tiny=r=>({...r,width:r.text.length*0.4});
+assert.ok(read(tiny(hoa),...samples.map(tiny))[0].review);
+assert.ok(read(hoa,...samples.map((r,i)=>({...r,width:r.width+i})))[0].review);
