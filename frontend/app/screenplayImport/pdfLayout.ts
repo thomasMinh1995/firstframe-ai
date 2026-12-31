@@ -14,6 +14,10 @@ export type PdfLine=Box & {
 };
 export type LayoutPage=Pick<PdfPage,"width"|"height"|"number"|"needsInspection"> & {lines:PdfLine[]};
 
+export function hasRotatedText(page:LayoutPage) {
+  return page.lines.some(line=>line.hint!=="blank" && line.hint!=="pageNumber" && line.issues.includes("orientation"));
+}
+
 function cells(page:PdfPage,regions:DecodedRegion[]) {
   let next=0;
   const result:Cell[]=[];
@@ -23,9 +27,10 @@ function cells(page:PdfPage,regions:DecodedRegion[]) {
         region.id!==page.number+":"+first) throw Error("pdf_coverage");
     next=last+1;
     const run=page.runs[first], end=page.runs[last];
-    const [a,b,c,d,x,y]=run.transform;
+    // PDF.js has applied the page rotation. The baseline follows (a,b), even for slanted glyphs.
+    const [a,b,,d,x,y]=run.transform;
     result.push({x,y,region,right:end.transform[4]+end.width,
-      height:run.height || Math.abs(d) || 1,tilted:a<=0 || Math.abs(b)+Math.abs(c)>0.01});
+      height:run.height || Math.abs(d) || 1,tilted:a<=0 || Math.abs(b)>0.01});
   }
   if (next!==page.runs.length) throw Error("pdf_coverage");
   return result.sort((a,b)=>a.y-b.y || a.x-b.x);

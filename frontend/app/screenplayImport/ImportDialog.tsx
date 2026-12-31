@@ -38,7 +38,7 @@ export function ImportDialog({onClose,...props}:{onClose:()=>void} & SaveProps) 
   },[raw,pdf]);
   function close(){
     if(save.busy) return;
-    const dirty=review?.history.length || dialog.current?.querySelector("[data-pdf-dirty]");
+    const dirty=review?.history.length || (pdf && raw.trim()) || dialog.current?.querySelector("[data-pdf-dirty]");
     if(!save.pending && dirty && !window.confirm(t("Bỏ những chỉnh sửa trong bản nhập?","Discard your import edits?"))) return;
     read.current++;
     dialog.current?.close();

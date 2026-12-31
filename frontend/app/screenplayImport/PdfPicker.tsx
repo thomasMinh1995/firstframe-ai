@@ -5,7 +5,7 @@ import {currentAccount} from "../authRequest";
 import {useUiLanguage} from "../UiLanguage";
 import {readPdf,PdfReadError,type PdfPage} from "./pdfReader";
 import {readRegions} from "./pdfVni";
-import {layoutPdf} from "./pdfLayout";
+import {hasRotatedText,layoutPdf} from "./pdfLayout";
 
 export type PdfFile={pages:PdfPage[];title:string};
 type Choices=Record<string,"vni"|"unicode">;
@@ -22,11 +22,14 @@ export function PdfPicker({file,change,approve}:Props) {
   const [history,remember]=useState<Choices[]>([]);
   const [review,analyze]=useState(false);
   const [consent,agree]=useState(false);
+  const picker=useRef<HTMLInputElement>(null);
   const preview=useRef<HTMLHeadingElement>(null);
   useEffect(()=>()=>job.current?.abort(),[]);
-  useEffect(()=>{if(file) preview.current?.focus();},[file]);
+  useEffect(()=>{(file?preview.current:picker.current)?.focus();},[file]);
   const regions=useMemo(()=>file?readRegions(file.pages,choices):[],[file,choices]);
   const pages=useMemo(()=>file?layoutPdf(file.pages,regions):[],[file,regions]);
+  const rotated=useMemo(()=>pages.filter(hasRotatedText).map(p=>p.number),[pages]);
+  const firstRotated=rotated[0];
   const issues=regions.filter(r=>r.review);
   const current=pages[page-1];
   function stop(){
@@ -67,7 +70,7 @@ export function PdfPicker({file,change,approve}:Props) {
   }
   if(!file) return <div className="import-fields">
     <label>{t("Chọn PDF · tối đa 25 MiB, 250 trang","Choose PDF · up to 25 MiB, 250 pages")}
-      <input type="file" accept=".pdf" onChange={e=>{
+      <input ref={picker} type="file" accept=".pdf" onChange={e=>{
         const input=e.currentTarget.files?.[0];
         e.currentTarget.value="";
         if(input) void load(input);
@@ -79,7 +82,7 @@ export function PdfPicker({file,change,approve}:Props) {
   </div>;
 
   const dirty=Object.keys(choices).length>0;
-  if(review) return <PdfReview approve={approve} encodingChanged={dirty} pages={pages} title={t("Phim chưa đặt tên","Untitled film")} back={()=>analyze(false)}/>;
+  if(review && !firstRotated) return <PdfReview approve={approve} encodingChanged={dirty} pages={pages} title={t("Phim chưa đặt tên","Untitled film")} back={()=>analyze(false)}/>;
   const imagePages=file.pages.filter(p=>p.hasImage).map(p=>p.number).join(", ");
   const candidates=regions.filter(r=>r.page===page && (r.review || r.raw!==r.candidate || r.choice));
   function apply(id:string,value:"unicode"|"vni"){
@@ -87,16 +90,26 @@ export function PdfPicker({file,change,approve}:Props) {
     choose({...choices,[id]:value});
     agree(false);
   }
+  const back=<button type="button" className="secondary" onClick={()=>{
+    if(!dirty || window.confirm(t("Bỏ các lựa chọn bảng mã?","Discard encoding choices?"))) change(null);
+  }}>{t("Quay lại chọn tệp","Back to files")}</button>;
   return <section data-pdf-preview="" data-pdf-dirty={dirty || undefined}>
     <h3 ref={preview} tabIndex={-1}>{file.title} · {pages.length} {t("trang","pages")}</h3>
     <p>{t("PDF ở trên máy. Khi xác nhận, FirstFrame lưu chữ trích xuất, số trang, các chỉnh sửa và kịch bản. Không dùng AI.",
       "The PDF stays on this device. Confirmation saves extracted text, page numbers, edits and the screenplay. No AI is used.")}</p>
+    {firstRotated && <p role="alert" className="error">{rotated.length===1 ? t(
+      `Trang ${firstRotated} có chữ xoay. Hãy xuất lại trang này với chữ đúng chiều rồi chọn lại PDF.`,
+      `Text on page ${firstRotated} is rotated. Export the page upright and select the PDF again.`) : t(
+      `Trang ${firstRotated} có chữ xoay. Hãy xuất lại ${rotated.length} trang đã đánh dấu cho đúng chiều rồi chọn lại PDF.`,
+      `Text on page ${firstRotated} is rotated. Export the ${rotated.length} marked pages upright and select the PDF again.`)}</p>}
     <div className="import-fields">
       <label>{t("Đối chiếu trang","Compare page")}
         <select value={page} onChange={e=>go(Number(e.target.value))}>
-          {file.pages.map(p=><option key={p.number} value={p.number}>{p.number}{p.needsInspection || p.hasImage?" ⚠":""}</option>)}
+          {file.pages.map(p=><option key={p.number} value={p.number}>{p.number}{p.needsInspection || p.hasImage?" ⚠":""}
+            {rotated.includes(p.number) && t(" · Chữ xoay"," · Rotated text")}</option>)}
         </select>
       </label>
+      {firstRotated && back}
       {!!issues.length && <button type="button" className="secondary" onClick={()=>go(issues[0].page)}>
         {t("Kiểm tra bảng mã","Check encoding")} ({issues.length})</button>}
     </div>
@@ -114,13 +127,11 @@ export function PdfPicker({file,change,approve}:Props) {
     {!!history.length && <button className="secondary" type="button" onClick={()=>{
       choose(history[history.length-1]);remember(history.slice(0,-1));agree(false);
     }}>{t("Hoàn tác","Undo")}</button>}
-    <p><label><input type="checkbox" checked={consent} onChange={e=>agree(e.target.checked)}/>
+    <p><label><input type="checkbox" checked={consent} disabled={!!firstRotated} onChange={e=>agree(e.target.checked)}/>
       {imagePages ? t(`FirstFrame bỏ qua chữ trong ảnh. Tôi đã kiểm tra đủ chữ ở trang ${imagePages} và hiểu dữ liệu sẽ lưu.`,
         `FirstFrame skips text in images. I checked that no text is missing (pages ${imagePages}) and understand what will be saved.`) :
         t("Tôi đã đối chiếu chữ và hiểu dữ liệu sẽ lưu.","I checked the text and understand what will be saved.")}</label></p>
-    <button type="button" className="secondary" onClick={()=>{
-      if(!dirty || window.confirm(t("Bỏ các lựa chọn bảng mã?","Discard encoding choices?"))) change(null);
-    }}>{t("Quay lại chọn tệp","Back to files")}</button>
-    <button type="button" disabled={!consent} onClick={()=>analyze(true)}>{t("Phân tích cấu trúc","Analyze structure")}</button>
+    {!firstRotated && back}
+    <button type="button" disabled={!consent || !!firstRotated} onClick={()=>analyze(true)}>{t("Phân tích cấu trúc","Analyze structure")}</button>
   </section>;
 }
