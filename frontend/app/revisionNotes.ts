@@ -14,7 +14,7 @@ export function readRevisionNotes(feedback: Feedback): RevisionNote[] | null {
     && !!n.note_id && !!n.observation && ["mismatch", "uncertain"].includes(String(n.comparison))
     && (n.comparison !== "mismatch" || !!String(n.suggestion).trim())
     && (n.decision_question === null || typeof n.decision_question === "string")
-    && Array.isArray(n.targets) && n.targets.length > 0 && n.targets.length <= 2
+    && Array.isArray(n.targets) && n.targets.length > 0 && n.targets.length <= 3
     && n.targets.every(t => record(t) && typeof t.target_id === "string" && typeof t.quote === "string"))) return null;
   return new Set(notes.map(n => n.note_id)).size === notes.length ? notes as RevisionNote[] : null;
 }

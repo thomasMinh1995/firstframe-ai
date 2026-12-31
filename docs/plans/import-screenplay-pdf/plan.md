@@ -260,7 +260,7 @@ Ghi nhận kiểm thử cấu hình local. 119 ca đạt, 1 bỏ qua. Chrome tr�
 
 ### P30 · Báo chữ xoay khi đối chiếu PDF
 
-`fix/pdf-rotated-page-preview` → `dev` tại `e13d91c3fd4547146e8d90837d1908917beb68dd`, Refs #894. Dự toán 80–170 dòng, gồm kiểm thử và tài liệu. [Cách kiểm](pr-30-body.md).
+`fix/pdf-rotated-page-preview` → `dev` tại `877663b7fee2ecc3439fffa426c013751f276ec7`, Refs #894. Tái hiện trên `e13d91c3` trước khi cập nhật từ #927. Dự toán 80–170 dòng, gồm kiểm thử và tài liệu. [Cách kiểm](pr-30-body.md).
 
 - Dùng nhãn và thao tác của `PdfPicker`, `ImportDialog` và mẫu VI/EN hiện có. Giữ nguyên bước chọn, đang đọc, dừng và báo lỗi lớp chữ. Dựa vào hướng dòng sau khi PDF.js tính chiều hiển thị. Báo ngay trang đầu có chữ xoay, đánh dấu đủ các trang trong danh sách và khóa phân tích. Cho đối chiếu, chọn lại tệp hoặc hủy bằng bàn phím. Giữ bản đã dán khi quay lại và hỏi trước khi bỏ. Tệp mới cần đồng ý lại.
 - Trên `EN-2`, `VI-2-together` và hai trang đầu của `MIX`, chỉ xoay trang 2. Chặn đúng 9/9 bản 90°, 180°, 270° và cho qua 3 bản 0° cùng 3 bản EN có bù góc. So chữ, thứ tự, cảnh và người nói. Kiểm thêm hai trang cùng xoay, bản ngang P29, chữ nghiêng, khoảng trắng và số trang xoay, hai quyết định riêng của `MIX-2`. Dùng giao diện VI/EN ở 320, 390 và 1440 px.

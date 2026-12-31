@@ -34,6 +34,19 @@ class CardReview(BaseModel):
     comparison: Literal["aligned", "uncertain", "mismatch"]
     suggestion: str
 
+    @property
+    def source_ids(self) -> tuple[str, ...]:
+        return (self.card_id,) if self.related_card_id is None else (self.card_id, self.related_card_id)
+
+
+class _ThreeSourceReview(CardReview):
+    """Presentation only. Never add derived context to the provider schema or receipt."""
+    context_ids: tuple[str, str]
+
+    @property
+    def source_ids(self) -> tuple[str, ...]:
+        return (self.card_id, *self.context_ids)
+
 
 class DecisionCheck(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -223,7 +236,7 @@ def resolve_secondary_quotes(output, context: dict):
         return output
     review = output.reviews[0]
     target = review.decision_id
-    cited = {review.card_id, review.related_card_id} - {None}
+    cited = set(review.source_ids)
     for field in (review.observation, review.suggestion):
         for mask in re.finditer(r"(?<!\w)\w*[‐‑‒–—―−-]{3,}\w*", field):
             if not _quote_matches_cards(mask[0], cited, context):
@@ -303,7 +316,7 @@ def validate_decision_checks(reviews: list[CardReview], checks: list[DecisionChe
             and not _quote_matches_cards(selected.draft_quote, set(selected.card_ids), context, review.card_id)):
         raise ReviewEvidenceError("invalid_quote", "Card review quote does not touch its main target.")
     mismatches = {c.decision_id for c in checks if c.draft_comparison == "mismatch"}
-    cited_evidence = set(selected.card_ids).intersection((review.card_id, review.related_card_id))
+    cited_evidence = set(selected.card_ids).intersection(review.source_ids)
     if mismatches and (review.comparison != "mismatch" or review.decision_id not in mismatches or not cited_evidence):
         raise ReviewEvidenceError("invalid_decision", "Card review skipped a decision violation.")
     if review.comparison == "aligned" and (not cited_evidence or selected.draft_comparison != "aligned"
@@ -403,6 +416,7 @@ _INTERNAL_ID = re.compile(r"\b(?:section-\d+(?:-part-\d+)?|(?:constraint|answer|
 
 
 # Match whole location references, never a prefix of a longer identifier.
+_SECTION_REFERENCE = re.compile(r"(?<![\w-])section-[\w-]+", re.IGNORECASE)
 _CARD_LOCATION = re.compile(r"\b(?:ở|tại|trong|in|at|from)\s+(?P<card>section-[\w-]+)", re.I)
 
 
@@ -419,7 +433,7 @@ def _corroborated_pair(review: CardReview, check: GroundedDecisionCheck) -> bool
         return False
     mentions = _CARD_LOCATION.findall(review.observation)
     # A quoted line or a partial ID in the rationale cannot establish a second source.
-    reason = re.findall(r"(?<![\w-])section-[\w-]+", check.draft_reason, re.I)
+    reason = _SECTION_REFERENCE.findall(check.draft_reason)
     return sorted(mentions) == sorted(ids) == sorted(reason)
 
 
@@ -457,6 +471,66 @@ def _quoted_pair(review: CardReview, check, context: dict, narrative: set[str]) 
     return pair
 
 
+_SOURCE_ID = r"section-\d+(?:-part-\d+)?(?![\w-])"
+_MAIN_CARD = re.compile(rf"\b(?:thẻ|card)\s+(?P<main>{_SOURCE_ID})", re.IGNORECASE)
+_CONTEXT_CARDS = re.compile(
+    rf"\b(?:các thẻ|cards)\s+(?P<left>{_SOURCE_ID})\s+(?:và|and)\s+(?P<right>{_SOURCE_ID})", re.IGNORECASE,
+)
+
+
+def _three_source_review(review: CardReview, check: GroundedDecisionCheck, context: dict,
+                         english: bool) -> _ThreeSourceReview | None:
+    """Verify all three explicit references before rendering their positions within one passage."""
+    text = review.observation
+    if (review.comparison != "mismatch" or check.draft_comparison != "mismatch"
+            or review.related_card_id is not None or context.get("focus_card_ids")
+            or _quotes_id(text) or _INTERNAL_ID.search(review.suggestion)):
+        return None
+    primary = _MAIN_CARD.search(text)
+    group = _CONTEXT_CARDS.search(text)
+    quotes = list(INLINE_QUOTE.finditer(text))
+    if not primary or not group or len(quotes) != 1:
+        return None
+    main = review.card_id
+    ids = {main, group["left"], group["right"]}
+    if (primary["main"] != main or len(ids) != 3 or len(check.card_ids) != 3 or set(check.card_ids) != ids
+            or not ids.issubset(review_card_ids(context)) or len(_INTERNAL_ID.findall(text)) != 3):
+        return None
+    reason = set(_SECTION_REFERENCE.findall(check.draft_reason))
+    if _quotes_id(check.draft_reason) or main not in reason or not reason.issubset(ids):
+        return None
+
+    # The only verbatim excerpt must be attached to the primary reference.
+    quote, = quotes
+    if (not primary.end() <= quote.start() < quote.end() <= group.start()
+            or text[primary.end():quote.start()].strip() not in {"", "(", ":"}):
+        return None
+    excerpt = next(part for part in quote.groups() if part is not None)
+    passages = [p["card_ids"] for p in context.get("passages", []) if ids.issubset(p["card_ids"])]
+    if len(passages) != 1:
+        return None
+    passage, = passages
+    hits = [c["id"] for c in context["cards"] if c["id"] in passage and excerpt in c["text"]]
+    if not excerpt.strip() or hits != [main]:
+        return None
+
+    positions = {key: n for n, key in enumerate(passage, 1)}
+
+    def phrase(match, words):
+        return words.capitalize() if match[0][0].isupper() else words
+
+    one = "passage" if english else "đoạn"
+    many = "passages" if english else "các đoạn"
+    conjunction = "and" if english else "và"
+    lead = f"{phrase(primary, one)} {positions[main]}"
+    pair = f'{phrase(group, many)} {positions[group["left"]]} {conjunction} {positions[group["right"]]}'
+    rendered = text[:primary.start()] + lead + text[primary.end():group.start()] + pair + text[group.end():]
+    return _ThreeSourceReview.model_validate({
+        **review.model_dump(), "observation": rendered,
+        "context_ids": [key for key in passage if key in ids and key != main],
+    })
+
+
 def render_gemini_references(output, context: dict, *, english: bool):
     """Render only grounded locations in a copy. The provider receipt stays unchanged."""
     if len(output.reviews) != 1:
@@ -470,6 +544,10 @@ def render_gemini_references(output, context: dict, *, english: bool):
     order = [key for passage in context.get("passages", []) for key in passage["card_ids"]]
     if main not in order or main not in check.card_ids:
         return output
+    if len(check.card_ids) == 3 and _CONTEXT_CARDS.search(review.observation):
+        triple = _three_source_review(review, check, context, english)
+        if triple is not None:
+            return output.model_copy(update={"reviews": [triple]})
     pair = {}
     if any(_CARD_LOCATION.search(text) for text in (review.observation, review.suggestion)):
         if other is None and _corroborated_pair(review, check):
@@ -539,7 +617,7 @@ def _unsupported_cut_claim(review, check, context):
 
 
 def validate_feedback_for_publication(review: CardReview, checks: list[GroundedDecisionCheck], context: dict) -> None:
-    cited = {review.card_id, review.related_card_id} - {None}
+    cited = set(review.source_ids)
     for field in (review.observation, review.suggestion):
         if not _INTERNAL_ID.search(field):
             continue
@@ -622,7 +700,7 @@ def clarify_partial_address(review: CardReview, selected: GroundedDecisionCheck,
     terms = {m[1] for m in _REPORTED_ADDRESS.finditer(choice)}
     terms &= {next(g for g in m.groups() if g) for m in INLINE_QUOTE.finditer(choice)}
     quoted = {next(g for g in m.groups() if g) for m in INLINE_QUOTE.finditer(review.observation)}
-    cited = {review.card_id, review.related_card_id} - {None}
+    cited = set(review.source_ids)
     if len(quoted) < 2 or not quoted <= terms or all(_quote_matches_cards(t, cited, context) for t in quoted):
         return review
     text = selected.draft_quote
@@ -771,8 +849,7 @@ def feedback_messages(reviews: list[CardReview], context: dict) -> tuple[list[st
     decisions = {decision["id"]: decision for decision in context["decisions"]}
     strengths, weaknesses, suggestions, clarifications = [], [], [], []
     for review in reviews:
-        if (review.card_id not in cards or review.related_card_id == review.card_id
-                or review.related_card_id is not None and review.related_card_id not in cards):
+        if len(set(review.source_ids)) != len(review.source_ids) or not set(review.source_ids).issubset(cards):
             raise ReviewEvidenceError("invalid_card", "Card review contains an invalid anchor or missing next step.")
         if review.decision_id not in decisions:
             raise ReviewEvidenceError("invalid_decision", "Card review contains an invalid anchor or missing next step.")
@@ -781,8 +858,8 @@ def feedback_messages(reviews: list[CardReview], context: dict) -> tuple[list[st
             raise ReviewEvidenceError("unsafe_suggestion", "Card review contains an invalid anchor or missing next step.")
         card, decision = cards[review.card_id], decisions[review.decision_id]
         anchor = f'{card["label"]}: “{card["text"]}”'
-        if review.related_card_id:
-            related = cards[review.related_card_id]
+        for key in review.source_ids[1:]:
+            related = cards[key]
             anchor += f' ↔ {related["label"]}: “{related["text"]}”'
         message = f'{anchor}\n{decision["label"]}: “{decision["text"]}”\n{review.observation}'
         if review.comparison == "aligned":
@@ -816,5 +893,5 @@ def revision_notes(reviews: list[CardReview], context: dict, artifact_id: str) -
         decision_id=review.decision_id, decision_quote=decisions[review.decision_id]["text"],
         decision_question=decisions[review.decision_id].get("question"),
         targets=tuple(RevisionTarget(target_id=key, quote=cards[key]["text"])
-                      for key in (review.card_id, review.related_card_id) if key is not None),
+                      for key in review.source_ids),
     ) for i, review in enumerate(reviews) if review.comparison != "aligned")

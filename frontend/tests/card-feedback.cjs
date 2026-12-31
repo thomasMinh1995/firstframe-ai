@@ -134,3 +134,17 @@ const englishTargets = validatedTargets(note, source, 'f1', 'en');
 assert.equal(englishTargets[0].label, 'Ending · 2');
 assert.deepEqual(englishTargets.map(({target_id, quote}) => ({target_id, quote})), note.targets);
 assert.equal(validatedTargets(note, { ...source, artifact_id: 'f2' }, 'f1', 'en'), null);
+
+const triple = { ...note, comparison: 'mismatch', targets: [...note.targets,
+  { target_id: 'section-1-part-1', quote: 'Anh bấm gọi.' }] };
+assert.deepEqual(readRevisionNotes({ revision_notes: [triple] }), [triple]);
+assert.deepEqual(validatedTargets(triple, source, 'f1').map(t => t.target_id), triple.targets.map(t => t.target_id));
+for (const bad of [triple.targets[0], { ...triple.targets[2], quote: 'Khác bản thảo.' }]) {
+  assert.equal(validatedTargets({ ...triple, targets: [...note.targets, bad] }, source, 'f1'), null);
+}
+assert.equal(readRevisionNotes({ revision_notes: [{ ...triple, targets: [...triple.targets, note.targets[0]] }] }), null);
+
+const threeAnchors = vi.replace('\n', ' ↔ Card 2 · Mở đầu · 2: “Anh bấm gọi.”\n');
+assert.deepEqual(find(threeAnchors).cardIds, triple.targets.map(t => t.target_id));
+assert.equal(find(threeAnchors.replace('Anh bấm gọi.', 'Anh cúp máy.')), null);
+assert.equal(find(threeAnchors.replace('Card 2 · Mở đầu · 2: “Anh bấm gọi.”', 'Card 3 · Kết thúc · 1: “Cha bắt máy.”')), null);

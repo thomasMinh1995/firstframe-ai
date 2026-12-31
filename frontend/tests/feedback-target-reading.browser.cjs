@@ -17,6 +17,7 @@ function fixture(){
  const output=process.env.TOUR_SCREENSHOTS||'/tmp/firstframe-bk07-reading';await fs.mkdir(output,{recursive:true});
  try{
   for(const width of [1440,390,320]){
+   await checkThreeSources(browser, width);
    const t=await setup(browser,{projects:[fixture()],viewport:{width,height:900},storage:JSON.stringify({version:2,status:'dismissed',stepId:'save',projectId:'p1'})});
    try{
     const {page,mock}=t,original=structuredClone(mock.projects);
@@ -62,3 +63,30 @@ function fixture(){
   }
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+async function checkThreeSources(browser, width) {
+ const p = fixture();
+ const lines = ['Mẹ đặt bát cơm.', 'Con kéo ghế.', 'Mẹ lại đặt bát cơm.'];
+ p.draft.sections[0].content = lines.join(' ');
+ p.feedback_source.draft = structuredClone(p.draft);
+ const targets = [2, 0, 1].map(i => ({ target_id: i ? 'section-0-part-' + i : 'section-0', quote: lines[i] }));
+ p.feedback.revision_notes[0].targets = targets;
+ const t = await setup(browser, { projects: [p], viewport: { width, height: 900 },
+   storage: JSON.stringify({version:2,status:'dismissed',stepId:'save',projectId:'p1'}) });
+ try {
+  const {page, mock} = t, original = structuredClone(mock.projects);
+  await (await openWorkspaceNavigation(page)).getByRole('button', {name:/Story plan/}).click();
+  assert.equal(await page.locator('.story-card-feedback-summary').count(), 1);
+  const panel = page.locator('.card-feedback');
+  for (const index of [3, 1, 2]) {
+   await page.getByRole('button', {name:'Xem góp ý cho card ' + index, exact:true}).click();
+   await panel.locator('[data-review-target="section-0-part-2"]').waitFor();
+   for (const target of targets) await panel.getByText(target.quote, {exact:true}).waitFor();
+   await panel.getByRole('button', {name:'Đóng góp ý cạnh card', exact:true}).click();
+  }
+  assert.deepEqual(mock.projects, original);
+  assert.equal(mock.calls.filter(c => c.method !== 'GET').length, 0);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+  console.log('PASS three sources', width);
+ } finally { await t.close(); }
+}
