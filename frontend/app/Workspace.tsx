@@ -136,6 +136,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const candidateFlush = useRef<()=>Promise<void>>(async()=>{});
   const registerCandidateFlush=useCallback((fn:()=>Promise<void>)=>{candidateFlush.current=fn;return()=>{if(candidateFlush.current===fn)candidateFlush.current=async()=>{}}},[]);
   const draftStart = useRef<{projectId:string;revision:number;request_id:string}|null>(null);
+  const [startedRunId,setStartedRunId] = useState<string|null>(null);
   const [openedRun,setOpenedRun] = useState<DraftRun|null>(null);
   const [runLookup,setRunLookup] = useState<DraftRunLookup|null>(null);
   const [viewedDraftRun,setViewedDraftRun] = useState<DraftRun|null>(null);
@@ -390,6 +391,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       started = true;
       if (opened.id === draftStart.current?.request_id) metric?.event("progress");
       else metric?.end("left");
+      setStartedRunId(!existing && opened.id === draftStart.current?.request_id ? opened.id : null);
       setOpenedRun(opened);
       if (existing || opened.id !== draftStart.current?.request_id) setNotice("Đã mở lượt đang có theo nguồn đã giữ. Ý tưởng, tiến độ và bản đang viết vẫn được giữ; chưa gửi yêu cầu mới đến Firstframe.");
       draftStart.current=null;
@@ -1157,7 +1159,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               })} />
             </div>
           </WorkspaceStage>}
-          <DraftRunPanel stopHost={draftStopHost} targetHint={targetHint("project")} key={`draft-run:${project.id}`} project={project} opened={openedRun?.project_id===project.id?openedRun:null} onStart={startDraftRun} onLookup={setRunLookup} onViewedRun={setViewedDraftRun}
+          <DraftRunPanel startedRunId={startedRunId} stopHost={draftStopHost} targetHint={targetHint("project")} key={`draft-run:${project.id}`} project={project} opened={openedRun?.project_id===project.id?openedRun:null} onStart={startDraftRun} onLookup={setRunLookup} onViewedRun={setViewedDraftRun}
             visible={currentStage==='draft-run'}
             registerFlush={registerCandidateFlush}
             onAdopt={async(selected,revision,sceneId)=>{await run("Đang giữ bản hiện tại và nhận bản nháp…",async()=>{
@@ -1356,6 +1358,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               const next=await persist();if(!next)return;
               const requestId=crypto.randomUUID();
               const opened=await startOrOpenDraftRun(next.id,{revision:next.revision,request_id:requestId,revision_instructions:instructions});
+              setStartedRunId(opened.id===requestId ? requestId : null);
               setOpenedRun(opened);
               if(opened.id!==requestId)setNotice("Đã mở lượt chưa kết thúc. Yêu cầu thay đổi cấu trúc mới chưa gửi đến Firstframe. Bản đang viết vẫn được giữ.");
               setPendingStage("draft-run");

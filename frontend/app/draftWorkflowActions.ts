@@ -1,3 +1,4 @@
+import {retryTime} from "./runMessages";
 import {UiError} from "./uiProblems";
 import type {Candidate,DraftRun} from './draftRunsApi';
 import type {Project} from './projectsApi';
@@ -41,4 +42,19 @@ export async function confirmedAdoption(write:()=>Promise<Project>,readRun:()=>P
   if(!checked||checked.adopted_revision===null||checked.candidate_revision!==revision)throw error;
   return readProject();
  }
+}
+
+export function retryDeadline(previous:DraftRun|null, next:DraftRun, now:number, jitter:number) {
+ const due=retryTime(next);
+ if(previous?.status!=='running'||previous.id!==next.id||previous.candidate_revision>next.candidate_revision
+    ||due===null||due<=now||due-now>90000)return null;
+ return due+Math.floor(5000*jitter);
+}
+
+export function automaticBody(offer:DraftRun,fresh:DraftRun,saved:Candidate|null) {
+ if(fresh.id!==offer.id||fresh.project_id!==offer.project_id||fresh.step!==offer.step
+    ||fresh.candidate_revision!==offer.candidate_revision||saved?.revision!==offer.candidate_revision
+    ||fresh.auto_continue_at!==offer.auto_continue_at||retryTime(fresh)===null
+    ||!runCapabilities(fresh,saved).canContinue)return null;
+ return {...continuationBody(fresh,saved,offer),auto_503:true};
 }

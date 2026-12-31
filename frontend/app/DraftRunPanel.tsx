@@ -6,7 +6,7 @@ import { candidateCopy } from "./candidateCopy";
 import { UiError, problemOf, problemText, type Problem } from "./uiProblems";
 import { sourceCopy } from "./sourceCopy";
 import {automaticRecovery} from "./recoveryTickets";
-import {Component,useCallback,useEffect,useRef,useState,useSyncExternalStore,useId} from 'react';
+import {Component,useCallback,useEffect,useEffectEvent,useRef,useState,useSyncExternalStore,useId} from 'react';
 import type {Project} from './projectsApi';
 import {PendingScene} from './PendingScene';
 import {DraftWorkflow,WorkflowSkeleton} from './DraftWorkflow';
@@ -14,7 +14,7 @@ import { useLabels, useUiLanguage } from "./UiLanguage";
 import { runEvidence, runFailure, continueMessage, repairStopped } from "./runMessages";
 import { runCopy } from "./runCopy";
 import {newerRun,draftRunSummary,nextDraftFollow,draftReaderHeading,currentWorkflowItem,workflowItemLabel,type WorkflowItem} from './draftWorkflowState';
-import {runCapabilities,continuationBody,sceneAfterAdoption} from './draftWorkflowActions';
+import {automaticBody,retryDeadline,runCapabilities,continuationBody,sceneAfterAdoption} from './draftWorkflowActions';
 import {DraftRunPoller} from './draftRunPolling';
 import {WorkflowReveals} from './draftWorkflowReveal';
 import {CandidateAutosave} from './candidateAutosave';
@@ -28,7 +28,7 @@ import {ScreenplaySceneText} from './ScreenplayText';
 import {guideCopy} from './guideCopy';
 
 export type DraftRunLookup = {projectId:string;status:'loading'|'ready'|'error';blocking:DraftRun|null;retry:()=>void};
-type Props={visible:boolean;stopHost?:HTMLElement|null;targetHint?:React.ReactNode;project:Project;opened:DraftRun|null;onStart:(existing?:DraftRun|null)=>Promise<void>;onLookup:(lookup:DraftRunLookup)=>void;onViewedRun?:(run:DraftRun)=>void;onAdopt:(run:DraftRun,revision:number,sceneId?:string|null)=>Promise<void>;registerFlush:(flush:()=>Promise<void>)=>()=>void};
+type Props={startedRunId?:string|null;visible:boolean;stopHost?:HTMLElement|null;targetHint?:React.ReactNode;project:Project;opened:DraftRun|null;onStart:(existing?:DraftRun|null)=>Promise<void>;onLookup:(lookup:DraftRunLookup)=>void;onViewedRun?:(run:DraftRun)=>void;onAdopt:(run:DraftRun,revision:number,sceneId?:string|null)=>Promise<void>;registerFlush:(flush:()=>Promise<void>)=>()=>void};
 export function DraftRunPanel(props:Props){
   const candidateText = useLabels(candidateCopy);
  const language = useUiLanguage(), runText = useLabels(runCopy);
@@ -141,7 +141,7 @@ export function DraftRunPanel(props:Props){
        :candidateText("Chưa có ngày giờ tạo lượt này.")}
    </p>}
    {error&&<p role="alert" className="error">{problemText(error,language)}</p>}
-   {active&&<RunCandidate key={active} {...props} id={active} onStatus={onStatus} registerFlush={register}/>}
+   {active&&<RunCandidate key={active} {...props} initialRun={activeRun} id={active} onStatus={onStatus} registerFlush={register}/>}
  </section>;
 }
 type AnchorProps={id?:string;live?:boolean;following?:boolean;pendingTurn?:boolean;outlineRejected?:boolean};
@@ -239,7 +239,7 @@ class ReaderAnchor extends Component<AnchorProps> {
  render(){return null}
 }
 
-function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id:string;onStatus:(run:DraftRun)=>void}){
+function RunCandidate({id,initialRun,onStatus,onViewedRun,registerFlush,...props}:Props&{id:string;initialRun?:DraftRun;onStatus:(run:DraftRun)=>void}){
   const candidateText = useLabels(candidateCopy);
  const path=runPath(props.project.id,id);
  const [readCandidate]=useState(()=>candidateReader(path));
@@ -262,7 +262,7 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
  const cards=cardsPreference&&!!run?.workflow_items?.length;
  const [reveals,setReveals]=useState<string[]>([]),[revealHistory]=useState(()=>new WorkflowReveals());
  const [syncError,setSyncError]=useState<string|null>(null);
- const latest=useRef<DraftRun|null>(null);
+ const latest=useRef<DraftRun|null>(initialRun?.status==="running"?initialRun:null);
  const lastRead=useRef<string|null>(null),pendingRead=useRef<string|null>(null),restoreRead=useRef<string|null>(null);
  const readTrigger=useRef<HTMLButtonElement|null>(null),readOpener=useRef<string|null>(null);
  const workingNow=useRef(false),lastScene=useRef<string|null>(null);
@@ -278,11 +278,20 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
    lastScene.current=sessionStorage.getItem(`firstframe-draft-scene:${id}`);
   }catch{}
  },[id,readerKey,openerKey]);
+ const [wait,setWait]=useState<{offer:DraftRun;deadline:number}|null>(null);
+ const [seconds,setSeconds]=useState(0);
  const receive=useCallback((next:DraftRun)=>{
    const before=latest.current,accepted=newerRun(before,next);
    if(before&&before.status!=='running'&&accepted.status==='running')restart(n=>n+1);
+   if(props.startedRunId===accepted.id && before?.status==='running' && accepted.status!=='running'){
+     const deadline=retryDeadline(before,accepted,Date.now(),Math.random());
+     if(deadline && !document.hidden && navigator.onLine){
+       setSeconds(Math.ceil((deadline-Date.now())/1000));
+       setWait({offer:accepted,deadline});
+     }
+   }
    latest.current=accepted;setRun(accepted);
- },[]);
+ },[props.startedRunId]);
  // The workspace and its completion metric must also wait for the saved final revision.
  useEffect(()=>{
    if(!run||run.status==='ready'&&(state.saved?.revision??-1)<run.candidate_revision)return;
@@ -355,7 +364,7 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
   await queue.flush();
  }),[queue,registerFlush]);
  useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(sceneGuard.current||dirty||state.saving||state.error){e.preventDefault();e.returnValue=''}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[dirty,state.saving,state.error]);
- async function action(fn:()=>Promise<void>){if(workingNow.current)return;workingNow.current=true;setWorking(true);setError(null);try{await queue.flush();await fn()}catch(e){setError(problemOf(e))}finally{workingNow.current=false;setWorking(false)}}
+ async function action(fn:()=>Promise<void>,flush=true){if(workingNow.current)return;workingNow.current=true;setWorking(true);setError(null);try{if(flush)await queue.flush();await fn()}catch(e){setError(problemOf(e))}finally{workingNow.current=false;setWorking(false)}}
  const capabilities=run?runCapabilities(run,state.saved):null;
  const savedDraft=state.saved?.project;
  const currentStep=run&&currentWorkflowItem(run.workflow_items??[]);
@@ -379,7 +388,52 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
  const editable=!!capabilities?.canEdit&&(!cards||editing);
  const show=(target:string)=>!cards||selectedTarget===target;
  const showScript=!cards||selectedTarget==='script'||!!selectedTarget?.startsWith('scene:');
- async function continueRun(){await action(async()=>{const fresh=await inspect();const body=continuationBody(fresh,queue.getSnapshot().saved,run);const next=await runRequest(path+'/continue','POST',body);receive(next);if(fresh.status==='needs_input'&&next.status==='running'&&!followRef.current.manual)changeFollowing(true,false)})}
+ async function continueRun(auto?:{offer:DraftRun;signal:AbortSignal}){
+   await action(async()=>{
+     const fresh=await inspect();
+     const saved=queue.getSnapshot().saved;
+     const body=auto?automaticBody(auto.offer,fresh,saved):continuationBody(fresh,saved,run);
+     if(!body || (auto && (auto.signal.aborted||document.hidden||!navigator.onLine||queue.dirty
+       ||queue.getSnapshot().saving||queue.getSnapshot().error||sceneGuard.current)))return;
+     try{
+       const next=await runRequest(path+'/continue','POST',body);
+       receive(next);
+       if(fresh.status==='needs_input'&&next.status==='running'&&!followRef.current.manual)changeFollowing(true,false);
+     }catch(e){
+       // A lost acknowledgement might already have launched the worker. Reconcile by GET only.
+       if(auto && !auto.signal.aborted)await inspect().catch(()=>{});
+       throw e;
+     }
+   },!auto);
+ }
+ const retryNow=useEffectEvent(async(offer:DraftRun,signal:AbortSignal)=>{
+   if(!workingNow.current&&!queue.dirty&&!state.saving&&!sceneGuard.current&&!signal.aborted)
+     await continueRun({offer,signal});
+ });
+ const waiting=wait && run && props.visible && props.startedRunId===id && !editing && !dirty
+   && !state.saving && !state.error && !error && !syncError && !sceneLocked && !paused
+   && run.auto_continue_at===wait.offer.auto_continue_at && run.can_continue && !run.cancel_requested
+   && run.candidate_revision===wait.offer.candidate_revision && run.status===wait.offer.status;
+ useEffect(()=>{
+   if(!wait)return;
+   if(!waiting||document.hidden||!navigator.onLine){setWait(null);return}
+   const scope=new AbortController();
+   const skip=()=>{scope.abort();setWait(null)};
+   const timer=window.setInterval(()=>{
+     const left=Math.ceil((wait.deadline-Date.now())/1000);
+     if(left>0 && left<=95){setSeconds(left);return}
+     clearInterval(timer);
+     if(left!==0||document.hidden||!navigator.onLine){skip();return}
+     void retryNow(wait.offer,scope.signal).finally(skip);
+   },500);
+   document.addEventListener('visibilitychange',skip);
+   window.addEventListener('offline',skip);
+   return ()=>{
+     clearInterval(timer);scope.abort();
+     document.removeEventListener('visibilitychange',skip);
+     window.removeEventListener('offline',skip);
+   };
+ },[wait,waiting]);
  const [stop,setStop]=useState<"sent"|"lost"|null>(null);
  const cancelRun=()=>action(async()=>{
    if(pending&&!window.confirm(language==='en'?'End this run and discard the pending scene?':'Kết thúc lượt này và bỏ cảnh chờ?'))return;
@@ -435,7 +489,7 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
  const saveStatus=state.saving?candidateText("Đang lưu bản nháp riêng…"):state.error?candidateText("Chưa xác nhận lưu bản nháp riêng")
    :dirty?candidateText("Chờ tự lưu bản nháp riêng"):candidateText("Bản nháp riêng đã lưu");
  const shared=enabledFor("draft") && run?.adopted_revision===null && (run.status==="running" || stop) && props.stopHost;
- const cancelButton=canStopHere&&!shared&&run&&capabilities?.canCancel&&<button type="button" className="secondary" disabled={working||sceneLocked} onClick={()=>void cancelRun()}>{run.status==='running'?candidateText("Hủy các bước tiếp theo"):candidateText("Kết thúc lượt này")}</button>;
+ const cancelButton=(!waiting||working)&&canStopHere&&!shared&&run&&capabilities?.canCancel&&<button type="button" className="secondary" disabled={working||sceneLocked} onClick={()=>void cancelRun()}>{run.status==='running'?candidateText("Hủy các bước tiếp theo"):candidateText("Kết thúc lượt này")}</button>;
  const controls=run&&<div className="draft-run-actions">
   {run.status!=='running'&&run.status!=='needs_input'&&cancelButton}
   {adoptionChoice()}
@@ -484,13 +538,15 @@ function RunCandidate({id,onStatus,onViewedRun,registerFlush,...props}:Props&{id
          </div>
          {needsDecision&&<button type="button" aria-controls={decisionId} disabled={!edited?.analysis||working}
            onClick={openDecisions}>{candidateText("Tiếp tục làm rõ")}</button>}
-         {canResume&&!repairStopped(run)&&!['outline_rejected','pending_turn','call_limit','unknown_result','generated_language_mismatch','author_intent_conflict'].includes(run.continue_block_reason??'')&&<button type="button" disabled={working||!capabilities?.canContinue||!!state.error}
+         {!waiting&&canResume&&!repairStopped(run)&&!['outline_rejected','pending_turn','call_limit','unknown_result','generated_language_mismatch','author_intent_conflict'].includes(run.continue_block_reason??'')&&<button type="button" disabled={working||!capabilities?.canContinue||!!state.error}
            onClick={()=>void continueRun()}>{run.provider_rejection?candidateText("Thử lại bước bị từ chối")
              :run.continue_block_reason?candidateText("Tiếp tục"):candidateText("Tiếp tục bước chưa gửi")}</button>}
        </div>
        {warning&&<p className="form-message" data-writing-warning="" role="status">{warning}</p>}
-       {run.error&&!repairStopped(run)&&<p role="alert" className="error">{runFailure(run,language)}</p>}
-       {run.provider_rejection&&capabilities?.canContinue&&<p className="storage-note">
+       {waiting&&!working&&<DraftRetryNotice run={run} seconds={seconds} skip={()=>setWait(null)}
+         stop={()=>{setWait(null);void cancelRun()}}/>}
+       {!waiting&&run.error&&!repairStopped(run)&&<p role="alert" className="error">{runFailure(run,language)}</p>}
+       {!waiting&&run.provider_rejection&&capabilities?.canContinue&&<p className="storage-note">
          {run.provider_rejection==='rate_limited'?candidateText("Chờ hạn mức được cấp lại."):candidateText("Chờ dịch vụ sẵn sàng.")} {candidateText("FirstFrame chỉ thử lại khi bạn chọn, mỗi lần đều tính vào giới hạn của lượt này.")}
        </p>}
        {canResume&&capabilities?.continueReason&&<p className="storage-note">{continueMessage(run,language,capabilities.continueReason)}</p>}
