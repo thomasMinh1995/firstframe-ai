@@ -51,6 +51,7 @@ async function check(browser,width) {
   assert.equal(await dialog.locator("[data-source]").count(),4);
   await button("Hoàn tác").click();
   await button("Xem chỗ cần xác nhận").click();
+  await dialog.locator("#import-row-4:focus").waitFor();
   await dialog.getByLabel("Người nói",{exact:true}).fill("HUY");
   await button("Giữ cách đọc này").focus();
   await page.keyboard.press("Enter");
