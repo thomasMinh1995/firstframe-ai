@@ -250,6 +250,10 @@ def outline_message(run):
     if isinstance(hints, dict):
         descriptions = {"direction": "bỏ chỉ dẫn", "missing_action": "bổ sung thao tác còn thiếu",
                         "text_damage": "kiểm ký tự bất thường",
+                        "movement_direction": "kiểm hướng di chuyển", "destination": "kiểm vị trí đặt",
+                        "opening": "kiểm hoạt động mở đầu", "action_sequence": "kiểm các bước hành động",
+                        "preparation": "kiểm bước chuẩn bị", "signal": "kiểm tín hiệu trước khi dừng",
+                        "handoff": "kiểm người nhận và thao tác tiếp theo",
                         "actor": "kiểm người thực hiện", "speaker": "kiểm người nói", **SPEAKER_LABELS,
                         "recipient": "kiểm hướng chuyển vật và người nhận", "location": "kiểm địa điểm",
                         "order": "sắp lại thao tác", "closing_cue": "giữ đúng mốc cuối",

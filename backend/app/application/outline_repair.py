@@ -2,10 +2,11 @@
 from app.application.outline_cuts import (
     action_cut_problems, action_cuts, author_texts, has_cut_direction, lift_feedback, placement_actor, scene_action_cuts, solo_cast,
 )
+from app.application.opening_activity import opening_activity
 from app.application.prop_location import repair_conflict
 from app.application.review_opposition import normalized
 from app.application.scene_count import SceneCountConflict
-from app.application.scene_evidence import extra_container, placement_issue, repeated_lift
+from app.application.scene_evidence import dependency_problem, extra_container, placement_issue, repeated_lift
 from app.application.scene_motion import motion_decisions
 from app.application.scene_review import assigned_decisions
 from app.application.scene_sequence import assess_outline
@@ -50,6 +51,15 @@ def targets(context, scenes, links, rules, locks, checks, message, *, reviewer=N
             if item not in items:
                 items.append(item)
 
+        entry = opening_activity(context, rules) if n == 1 else None
+        if entry and (not entry.in_cast(scene) or not entry.matches(scene.action)):
+            add("opening", entry.line, actions[0] if actions else "")
+        hints = []
+        dependency_problem(scenes, rules, n, links, idea=context.idea, references=[], hints=hints)
+        for code, requirement, quote, detail in hints:
+            add(code, requirement, quote)
+            if detail not in message:
+                message = f"{detail} {message}" if code == "movement_direction" else f"{message} {detail}"
         if damage := damaged_field(scene, links.get(scene.id, ""), author_texts(context)):
             field, evidence = damage
             add("text_damage", "Kiểm tra ký tự bất thường, giữ nguyên ý và lời tác giả.", evidence, field=field)
@@ -116,7 +126,7 @@ def targets(context, scenes, links, rules, locks, checks, message, *, reviewer=N
             if issue not in message:
                 message += " " + issue
         if not items:
-            add("check", keep or " ".join(rules.get(str(n), [])), actions[-1])
+            add("check", keep or " ".join(rules.get(str(n), [])), "")
         result.append(dict(scene=n, keep_end=keep[:200], violations=items))
     if any(v["code"] == "closing_cue" for target in result for v in target["violations"]):
         message += " Với cảnh cần sửa mốc kết, viết riêng câu cuối, nêu người và hành động đã thực hiện."
