@@ -78,3 +78,11 @@ Refs #356 và #353. [PR 11](pr-11-body.md) từ `fix/critic-missing-source` vào
 - Phát lại ngoại tuyến ca 02 trên cả phản hồi gốc và bản ghi chuẩn hóa của 0029bc3e, cb77229f, 91f6fecb và 877663b7. Bản cuối phải tái hiện `invalid_card` trước sửa. Sau sửa cần lần lượt 2, 2, 3, 2 nguồn chính xác.
 - Chỉ bổ sung liên kết hiển thị khi nhận xét chỉ rõ hai vị trí, cùng một phần bản thảo, đúng thứ tự. Đối chiếu nội dung lặp với cả hai thẻ, ràng buộc đang xét và lý do. Không tự chọn nguồn khác khi thiếu căn cứ. Giữ nguyên bản thảo, đề xuất, quyết định tác giả, phạm vi sửa, prompt và phản hồi đã lưu.
 - Chạy `python -m pytest -q tests/test_critic_missing_source.py` trước và sau khi sửa, sau đó hồi quy Critic, backend và frontend trong môi trường cách ly. Dừng nếu lộ mã hoặc gắn sai nguồn. Khi cần khôi phục, hoàn tác riêng phần hiển thị của PR rồi phát lại các ca cũ. Không gọi model, không bật billing. Báo trước khi chạy staging.
+
+## 13 · Kiểm lời phối hợp, thao tác có hướng và nguồn nhận xét
+
+Refs #725, #356, #353. [PR 12](pr-12-body.md) từ `fix/outline-and-critic-evidence` vào dev, nền `9af545cf3f6c0ceed5268a978b057b1083545f5b`. Dự kiến 250–420 dòng.
+
+- Phát lại ngoại tuyến ca 04–06, so khóa từng yêu cầu tới điểm rẽ đầu tiên. Kiểm riêng các đề xuất đã lưu. Phân biệt lỗi dịch vụ, lỗi nhận diện và bản thực sự thiếu hành động. Giữ kiểm người, thứ tự, đích chuyển, trạng thái trước điểm cắt và lỗi ký tự.
+- Chỉ diễn đạt lại nhãn của một nguồn khi trích dẫn có căn cứ. Nếu nhãn ngoài mạch truyện dẫn sai, chỉ khôi phục nhận xét tích cực có một đích duy nhất, xác nhận được bằng cả quyết định và lý do. Không sửa phản hồi gốc, không đoán khi mơ hồ.
+- Chạy đỏ rồi xanh với `python -m pytest -q tests/test_outline_and_critic_evidence.py`. Kiểm toàn bộ backend, frontend, mobile cách ly và đối chứng ca 02. Không dùng dữ liệu kín để chỉnh prompt, không gọi model, không bật billing. Dừng nếu lọt nguồn sai hoặc nối nháp cũ. Hoàn tác bằng revert và phát lại ngoại tuyến nếu cần.

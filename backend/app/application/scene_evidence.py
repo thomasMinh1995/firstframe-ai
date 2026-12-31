@@ -658,7 +658,7 @@ def movement(verb, noun):
                  r"(?:đầu|phía) bàn (?:khuất nắng|trong bóng râm)")
         direct = rf"(?:{direct}|{moved})"
     if verb in ("kéo", "đẩy") and noun == "ghế":
-        leg = rf"{verb} chân {OBJECT}ghế(?: gỗ| nhựa| kim loại)? dịch (?:về|sang|tới)"
+        leg = rf"{verb} chân {OBJECT}ghế(?: gỗ| nhựa| kim loại)? (?:dịch )?(?:về|sang|tới)"
         direct = rf"(?:{direct}|{leg})"
     if verb not in ("chuyển", "di chuyển", "dời", "dịch", "kéo", "đẩy"):
         return direct
