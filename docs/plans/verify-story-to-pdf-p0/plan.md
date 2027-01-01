@@ -1,4 +1,4 @@
-# Từ chuyển biến tác giả đến PDF · P0 01–16
+# Từ chuyển biến tác giả đến PDF · P0 01–17
 
 **01/01/2027 · G0 chưa đạt** · [Mục 16 · #962](pr-15-body.md) nâng `author_scene_policy` lên 36. Ca 06 qua kiểm cảnh 1 và 2 ở đầu vào thực tế của bộ kiểm trên cả hai phản hồi đã lưu. Sau lần tạo đầu tiên, luồng dừng trước khi gửi `outline_cut_review` vì thiếu bản ghi. Chưa kiểm Writer hoặc PDF. [Chọn cấu hình mặc định sau #961 và #964](next-p0.md#g0-candidate) trước khi chạy lô mới.
 
@@ -132,3 +132,11 @@ Refs #725, #353. [PR 15](pr-15-body.md) từ `fix/outline-obstacle-timing` vào 
 - Phát lại ca 06 đã lưu từ bf83ade4. Khớp khóa trước khi dùng phản hồi, đánh giá độc lập cả hai bản và dừng khi yêu cầu tiếp theo đổi. Giữ nguyên dữ liệu gốc, không chỉnh prompt hoặc dùng đáp án kín để sửa luật.
 - Chỉ phân biệt bối cảnh ban đầu khi có bằng chứng sau thao tác về đúng nguồn cản, ánh sáng và tác động lên vật vừa dịch. Kiểm cả câu bị động, phủ định, giả định, sai người, đổi vật, tác động sớm, thứ tự và điểm dừng. Không tự viết lại hành động. Đổi phiên bản quy tắc để tránh nối nháp theo hai cách kiểm khác nhau.
 - Chạy `python -m pytest -q tests/test_obstacle_timing.py tests/test_author_action_sequence.py` trước và sau sửa, hồi quy dàn cảnh, frontend và mobile cách ly. Dừng nếu lọt tác động sớm hoặc mất dữ liệu. Nếu cần, hoàn tác riêng PR và phát lại. Giữ billing tắt, không gọi model, báo trước khi chạy staging.
+
+## 17 · Mã thẻ trong nhận xét không có dấu trích dẫn
+
+Refs #356, #353. [PR 16](pr-16-body.md) từ `fix/critic-card-label` vào dev, nền `31b5cb0ec16e1ffe01a7a1ecbe96b4a2a41ced75`. Dự kiến 100–200 dòng.
+
+- Phát lại ngoại tuyến phản hồi ca 06 từ e756f900. Kiểm khóa yêu cầu, cả phản hồi gốc và dữ liệu đã xác thực. Chỉ dùng ví dụ hư cấu trong kiểm thử. Không đưa phản hồi hoặc dữ liệu giữ riêng vào Git.
+- Chỉ đổi nhãn vị trí trong bản hiển thị khi nhận xét và lý do đối chiếu cùng dẫn đúng thẻ chính, nêu đủ nội dung của thẻ đó. Giữ đánh giá, ràng buộc, đề xuất, nguồn và đích sửa. Tiếp tục từ chối mã sai, mã nằm trong lời trích, nội dung mơ hồ hoặc chỉ có ở thẻ bổ trợ.
+- Trước và sau sửa, chạy `python -m pytest -q tests/test_critic_card_label.py tests/test_edit_and_opening.py tests/test_critic_linked_references.py`. Kiểm hồi quy các dạng dẫn nguồn cũ, luồng bản nháp, frontend và mobile cách ly. Dừng nếu lộ mã, đổi đích sửa hoặc sửa bản ghi gốc. Có thể hoàn tác riêng PR và phát lại. Không gọi Gemini, giữ billing tắt, báo trước khi chạy lại staging.
