@@ -2,10 +2,11 @@
 
 **[Kết quả 31/12/2026](g0-g1-96d16c6f.md)** · G0 và G1 chưa đạt. Đo chính trên `96d16c6f` (#948), kiểm lại riêng G0 trên `393bb018` (#949). [#953](../verify-story-to-pdf-p0/pr-14-body.md) và [P36–P37](../import-screenplay-pdf/p35-p37.md#g1-p37) đã vào dev sau lần đo. Giữ riêng số liệu từng mốc.
 
-**G0 · 01/01/2027** · [Ca 06 sau #962](../verify-story-to-pdf-p0/pr-15-body.md) dừng trước khi gửi `outline_cut_review`. Chưa chấm Writer hoặc PDF. [Phiếu chọn bản sau #964](../verify-story-to-pdf-p0/next-p0.md#g0-candidate) áp dụng cho cả sáu ca. Ghi SHA thực chạy, hai image, ba phiên bản chính sách và trạng thái hai cờ trước khi bắt đầu.
+**G0 · 01/01/2027** · [Ca 06 sau #962](../verify-story-to-pdf-p0/pr-15-body.md) dừng trước khi gửi `outline_cut_review`. Chưa chấm Writer hoặc PDF. [Phiếu chọn bản sau #967](../verify-story-to-pdf-p0/next-p0.md#g0-candidate) áp dụng cho cả sáu ca. Ghi SHA thực chạy, hai image và ba phiên bản chính sách. [Phiếu kiểm hai cờ backend](../verify-story-to-pdf-p0/next-p0.md#g0-backend-flags) sau #967 còn thiếu bằng chứng trước và sau lô.
 
 | Phạm vi | Bằng chứng | Phần còn mở |
 |---|---|---|
+| [G0 · Cờ backend](../verify-story-to-pdf-p0/next-p0.md#g0-backend-flags) | Chưa xác minh trên staging. Ghi riêng trạng thái rà yêu cầu và tự nối 503 theo từng backend | Cả hai phải tắt. Nếu chỉ có GET, thiếu quyền hoặc kết quả lệch thì dừng. Kiểm lại khi thay bản và sau lô |
 | [G0](g0-g1-96d16c6f.md#g0) | Khớp 6/6 đầu vào mỗi SHA. #704 giữ 12/12 đúng và loại 32/32 sai. BK-07 chính 7/7 mỗi lượt, mở rộng 4/4 nội dung và 3/4 nhãn | `gate-question` vẫn lệch nhãn. Chưa chạy Gemini, chưa chấm #353, #725 và góp ý mới #356 |
 | [PDF1–PDF2](g0-g1-96d16c6f.md#g1) | 24 PDF P01, 52 lượt giao diện. Mẫu dài VI, EN và MIX khớp 115/115, 115/115 và 65/65 cảnh. Precision, recall, F1 cảnh đều 100% từng mẫu | Chưa có kết quả độc lập theo từng phim |
 | PDF3 | Chưa đủ bằng chứng | Cần một phim dài VI và một EN độc lập, hai người chấm và phân xử. Từng phim ≤ 10% lượt thoại chuẩn cần xem trước thao tác |
