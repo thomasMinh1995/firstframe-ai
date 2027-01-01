@@ -17,7 +17,7 @@
       {
         "name": "Story Clarity",
         "description": "How clearly the story communicates its premise, central situation, and progression.",
-        "evaluation_guidance": "Look for a focused premise, understandable setup, clear beginning-middle-ending movement, and a story question the audience can follow. Check whether simultaneous actions are compatible and causal order stays clear. Distinguish purposeful atmosphere from decorative detail that obscures the beat. Respect deliberate pacing.",
+        "evaluation_guidance": "Look for a focused premise, understandable setup, clear beginning-middle-ending movement, and a story question the audience can follow.",
         "score_range": {
           "min": 1,
           "max": 5
@@ -32,7 +32,7 @@
       {
         "name": "Character",
         "description": "How well the protagonist is defined through motivation, behavior, and choice.",
-        "evaluation_guidance": "Assess whether the protagonist has a visible want, an emotional need, a reason to act now, and a meaningful choice that reveals character. Where dialogue exists, consider the speaker's aim in relation to the action. Does a line invite, resist or otherwise affect the exchange, or merely repeat it? Do not require speech or a gesture per line.",
+        "evaluation_guidance": "Assess whether the protagonist has a visible want, an emotional need, a reason to act now, and a meaningful choice that reveals character.",
         "score_range": {
           "min": 1,
           "max": 5
@@ -62,7 +62,7 @@
       {
         "name": "Emotional Impact",
         "description": "How strongly the story creates a specific emotional journey for the audience.",
-        "evaluation_guidance": "Look for emotional stakes, a clear emotional turn, specificity in relationships or situations, and moments that allow the audience to feel rather than simply understand. Consider how observable behavior, sound or silence lets the viewer infer a feeling. Credit a quiet beat. Do not penalize an outline for missing performance or audio cues.",
+        "evaluation_guidance": "Look for emotional stakes, a clear emotional turn, specificity in relationships or situations, and moments that allow the audience to feel rather than simply understand.",
         "score_range": {
           "min": 1,
           "max": 5

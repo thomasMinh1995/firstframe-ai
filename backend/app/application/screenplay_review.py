@@ -248,7 +248,10 @@ def review_scene(review: ScreenplayReview, provider: StructuredProvider) -> Scre
         groups = scene_batches(targets, number, data, provider)
     else:
         # Preserve the original preflight and wire format for single-passage models.
-        instructions = review_prompt(language, PROMPT.read_text(encoding="utf-8"))
+        from app.application.scene_craft import extend_prompt
+
+        text = extend_prompt(PROMPT.read_text(encoding="utf-8"), PROMPT, PROMPT.parents[1])
+        instructions = review_prompt(language, text)
 
         def individual(payload):
             return StructuredRequest(instructions, json.dumps(payload, ensure_ascii=False, separators=(",", ":")),

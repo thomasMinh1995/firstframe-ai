@@ -11,13 +11,20 @@ from test_screenplay_review import review, reviewing  # noqa: F401
 from test_screenplay_writing import adopt, generate, writing  # noqa: F401
 
 
-@pytest.fixture(scope="module")
-def craft_context():
+@pytest.fixture
+def craft_trial(monkeypatch):
+    monkeypatch.setenv("FIRSTFRAME_SCENE_CRAFT_TRIAL", "true")
+
+
+@pytest.fixture
+def craft_context(craft_trial):
     provider = FakeProvider()
     create_story_generation_service(provider=provider).generate(
         "A father waits in silence while his daughter packs. She leaves before he speaks."
     )
     _, plan, critique = provider.requests
+    assert "Ground emotional turns" in plan.instructions
+    assert "Apply craft guidance" in critique.instructions or "Chỉ xét chi tiết" in critique.instructions
     knowledge = plan.input_text.split("Short-film domain knowledge:\n")[1]
     rubric = critique.input_text.split("Short-film story rubric:\n")[1]
     rules = json.JSONDecoder().raw_decode(knowledge)[0]["film_rules"]
@@ -70,7 +77,7 @@ def test_staging_keeps_craft_optional_and_within_existing_fields(staging):  # no
     assert response.json()["scene_outline"] == project["scene_outline"]
 
 
-def test_quiet_action_needs_no_extra_gesture_or_dialogue(reviewing):  # noqa: F811
+def test_quiet_action_needs_no_extra_gesture_or_dialogue(reviewing, craft_trial):  # noqa: F811
     client, provider, project, _ = reviewing
     provider.mode = "empty"
     response, _ = review(client, project)

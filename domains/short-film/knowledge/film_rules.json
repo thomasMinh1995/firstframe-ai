@@ -27,13 +27,8 @@
     },
     {
       "rule": "Show, don't tell.",
-      "guidance": "Ground emotion in observable behavior or a sound the audience can hear. Leave room to infer the feeling.",
-      "beginner_example": "Instead of naming her concern, show the mother looking at the marks left by the bag handles on her son's wrist."
-    },
-    {
-      "rule": "Let compatible actions overlap.",
-      "guidance": "Combine gestures that can happen together naturally. Preserve causal order, explicit sequencing and deliberate pauses.",
-      "beginner_example": "She answers while folding the towel. If she must finish folding before answering, keep the two beats separate."
+      "guidance": "Use behavior, images, silence, and objects before relying on explanation.",
+      "beginner_example": "Show the father folding his daughter's childhood drawing instead of saying he misses her childhood."
     },
     {
       "rule": "Start as late as possible.",
@@ -77,13 +72,13 @@
     },
     {
       "rule": "Let objects carry meaning.",
-      "guidance": "Choose details that reveal a relationship, place, mood or change. Avoid decorative detail that distracts from the beat. Keep the author's choices.",
-      "beginner_example": "A second bowl set out by habit can suggest an absent diner. The bowl needs no extra explanation."
+      "guidance": "Props can express emotion in a compact, cinematic way.",
+      "beginner_example": "A repaired watch, ticket stub, or packed suitcase can say more than a speech."
     },
     {
       "rule": "Use silence deliberately.",
-      "guidance": "Let sound or silence carry a change in attention or tension. A cue can come from an existing action. Do not require speech, music or effects.",
-      "beginner_example": "The chair scrapes across the tiles. Neither of them speaks."
+      "guidance": "Silence can reveal tension, avoidance, grief, or love when paired with clear behavior.",
+      "beginner_example": "The father and daughter sit together without speaking before he finally hands her a note."
     },
     {
       "rule": "Avoid explaining the theme directly.",
@@ -97,8 +92,8 @@
     },
     {
       "rule": "Keep dialogue under pressure.",
-      "guidance": "Connect a line to the speaker's aim and the surrounding action. Let the words do more than narrate a gesture. A line can stand alone.",
-      "beginner_example": "As she pulls out a chair, 'Stay for dinner?' asks him to stay. 'I am pulling out a chair' repeats the action."
+      "guidance": "Dialogue is stronger when characters want something from each other.",
+      "beginner_example": "A goodbye conversation becomes dramatic if one person wants honesty and the other wants escape."
     },
     {
       "rule": "Avoid convenient coincidence.",

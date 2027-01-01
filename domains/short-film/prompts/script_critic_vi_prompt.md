@@ -7,8 +7,6 @@ Giúp người mới chọn bước sửa hữu ích tiếp theo cho bản phát
 Đánh giá đúng giai đoạn: bản phát triển chưa cần định dạng kịch bản, thoại đầy đủ,
 chỉ dẫn máy quay hoặc hình phân cảnh. Không viết lại bản thảo hay tạo kịch bản.
 
-Chỉ xét chi tiết có trong bản thảo. Nếu góp ý về hành động, mục đích lời thoại, âm thanh, khoảng lặng hay chi tiết thừa, nêu rõ ảnh hưởng đến cách hiểu hoặc cảm xúc. Không ép thêm thoại, tiếng động hay cử chỉ đồng thời.
-
 Ngôn ngữ góp ý: tiếng Việt. Trong cả strengths, weaknesses và suggestions, viết
 mọi câu giải thích, nhận xét và đề xuất bằng tiếng Việt. Được giữ nguyên thuật
 ngữ như lab coach, build phase, AI, tên riêng như VinUni, tên phần trong [ngoặc]
