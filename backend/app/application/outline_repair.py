@@ -6,7 +6,7 @@ from app.application.opening_activity import opening_activity
 from app.application.prop_location import repair_conflict
 from app.application.review_opposition import normalized
 from app.application.scene_count import SceneCountConflict
-from app.application.scene_evidence import dependency_problem, extra_container, placement_issue, repeated_lift
+from app.application.scene_evidence import dependency_problem, extra_container, placement_issue, pull_count, repeated_lift
 from app.application.scene_motion import motion_decisions
 from app.application.scene_review import assigned_decisions
 from app.application.scene_sequence import assess_outline
@@ -138,6 +138,30 @@ def targets(context, scenes, links, rules, locks, checks, message, *, reviewer=N
             v["code"] in {"closing_cue", "direction"} for v in target["violations"]) for target in result):
         message += " Tả trạng thái thực tế khi vật đã đứng vững trước lúc buông tay, tránh viết thành mục đích."
     return result, message
+
+
+def retry_input(data, scenes):
+    """Enrich only the outbound retry. Keep the original problem for repeat detection."""
+    order = data.get("attempt_order")
+    targets = data.get("repair_targets", [])
+    if not order or not any(t["scene"] == 1 for t in targets):
+        return data
+    # attempt_order is built only from matching author intent and approved opening.
+    opening = order[0]
+    actor = opening["actor"]
+    attempts = opening["attempts"]
+    count = pull_count(sentences(scenes[0].action), normalized(actor))
+    if count is None or count == len(attempts):
+        return data
+    counts = dict(actor=actor, recognized=count, required=len(attempts))
+    feedback = (
+        f" Cảnh 1. Nhận diện được {count} lần kéo của {actor}. Viết lại đủ {len(attempts)} lần"
+        " trên cùng con trượt, mỗi lần thành câu riêng có tên người kéo và động từ kéo."
+        " Chỉ nắm tay kéo chưa tính là kéo. Giữ đúng thứ tự và trạng thái sau mỗi lần. "
+        + " ".join([*attempts, opening["last"]])
+    )
+    return {**data, "handoff_feedback": data["handoff_feedback"] + feedback,
+            "repair_targets": [{**t, "pull_attempts": counts} if t["scene"] == 1 else t for t in targets]}
 
 
 def refusal(problem, selected, *, speaker_code=None, cast_reason=None, repeated=False, unchanged=False):
