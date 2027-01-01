@@ -117,7 +117,7 @@ export class ProjectAutosave {
     if (!baseline) return null;
     const next = await this.read(baseline.id);
     const current = this.state.project;
-    if (next.id !== baseline.id || current?.id !== baseline.id || this.state.saved !== baseline) {
+    if (next.id !== baseline.id || next.revision < baseline.revision || current?.id !== baseline.id || this.state.saved !== baseline) {
       throw new Error("Bản đang xem đã đổi trong lúc kiểm tra. Hãy kiểm tra lại.");
     }
     const compared = refreshSelections ? {...baseline, screenplay_selections: next.screenplay_selections} : baseline;

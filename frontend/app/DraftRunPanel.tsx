@@ -25,10 +25,11 @@ import {ClarificationConversation} from './ClarificationConversation';
 import {sameReviewScript} from './screenplayReviewTypes';
 import {provenanceLabel} from './provenance';
 import {ScreenplaySceneText} from './ScreenplayText';
+import {ContinueWriting, writingTarget} from "./ContinueWriting";
 import {guideCopy} from './guideCopy';
 
 export type DraftRunLookup = {projectId:string;status:'loading'|'ready'|'error';blocking:DraftRun|null;retry:()=>void};
-type Props={startedRunId?:string|null;visible:boolean;stopHost?:HTMLElement|null;targetHint?:React.ReactNode;project:Project;opened:DraftRun|null;onStart:(existing?:DraftRun|null)=>Promise<void>;onLookup:(lookup:DraftRunLookup)=>void;onViewedRun?:(run:DraftRun)=>void;onAdopt:(run:DraftRun,revision:number,sceneId?:string|null)=>Promise<void>;registerFlush:(flush:()=>Promise<void>)=>()=>void};
+type Props={onContinueWriting:()=>void;startedRunId?:string|null;visible:boolean;stopHost?:HTMLElement|null;targetHint?:React.ReactNode;project:Project;opened:DraftRun|null;onStart:(existing?:DraftRun|null)=>Promise<void>;onLookup:(lookup:DraftRunLookup)=>void;onViewedRun?:(run:DraftRun)=>void;onAdopt:(run:DraftRun,revision:number,sceneId?:string|null)=>Promise<void>;registerFlush:(flush:()=>Promise<void>)=>()=>void};
 export function DraftRunPanel(props:Props){
   const candidateText = useLabels(candidateCopy);
  const language = useUiLanguage(), runText = useLabels(runCopy);
@@ -552,6 +553,15 @@ function RunCandidate({id,initialRun,onStatus,onViewedRun,registerFlush,...props
        {canResume&&capabilities?.continueReason&&<p className="storage-note">{continueMessage(run,language,capabilities.continueReason)}</p>}
        {run.total_scenes>0&&<progress aria-label={candidateText("Số cảnh đã lưu")} max={run.total_scenes} value={run.completed_scenes}/>}
      </section>
+     {["cancelled","failed","partial","interrupted"].includes(run.status)&&run.adopted_revision===null&&
+       <ContinueWriting target={writingTarget(props.project,"draft",false)} separateDraft
+         unknown={run.continue_block_reason==="unknown_result"}
+         disabled={working||sceneLocked||state.saving||!!state.error||dirty}
+         onContinue={()=>{
+           if(workingNow.current||sceneGuard.current||queue.dirty)return;
+           setWait(null);
+           props.onContinueWriting();
+         }}/>}
      {pending&&<PendingScene run={run} disabled={working} lock={lockScene} readCandidate={()=>readCandidate(manual.current?.signal)} refresh={inspect} update={(next,saved)=>{queue.accept(saved);receive(next)}} finish={next=>{
        receive(next);setDecision(next);void action(async()=>{await inspect()});
      }}/>}

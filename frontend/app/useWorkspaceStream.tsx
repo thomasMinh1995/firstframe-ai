@@ -4,7 +4,7 @@ import {streamProjectOperation, type Project} from "./projectsApi";
 import {StreamCancelled} from "./streamReader";
 import {recoveryEnabled} from "./recoveryTickets";
 import {readOperation} from "./streamControl";
-import {UiError} from "./uiProblems";
+import {aiInterruption, UiError} from "./uiProblems";
 import type {beginMeasurement} from "./streamMetrics";
 
 const labels = {
@@ -13,6 +13,7 @@ const labels = {
   "screenplay-sketches": ["Phác hình kịch bản", "Screenplay sketch"],
 };
 type Kind = keyof typeof labels;
+export type WritingReturn = {projectId:string; kind:Kind|"draft"|"assistant"; phase:"failed"|"lost"|"cancelled"};
 type Phase = "running" | "stopping" | "checking" | "lost" | "cancelled" | "completed" | "failed";
 type Control = {kind:Kind|"draft"; phase:Phase; activate:()=>void};
 type Args = Parameters<typeof streamProjectOperation>;
@@ -62,7 +63,8 @@ export function StopControl({control}:{control:Control}) {
 
 // A screenplay sketch can outlive the save lock and overlap a foreground operation.
 export function useWorkspaceStream(projectId:string | undefined, inspect:()=>Promise<Project|null>,
-  settled:(phase:Phase, latest:Project|null, kind:Kind)=>void) {
+  settled:(phase:Phase, latest:Project|null, kind:Kind)=>void,
+  onInterruption:(item:WritingReturn)=>void) {
   const active = useRef<AbortController | null>(null);
   const [control, setControl] = useState<(Control & {projectId:string}) | null>(null);
   useEffect(() => {
@@ -100,7 +102,13 @@ export function useWorkspaceStream(projectId:string | undefined, inspect:()=>Pro
         controller.abort(receipt?"settled":undefined);
       }).catch(() => { if (!ended) show("lost"); });
     }
-    function lost() { show("lost"); if (ended) settled("lost", null, kind); }
+    function finish(state:Phase, latest:Project|null) {
+      if (!current()) return;
+      if (state === "cancelled" || state === "lost" || state === "failed")
+        onInterruption({projectId:source.id,kind,phase:state});
+      settled(state,latest,kind);
+    }
+    function lost() { show("lost"); if (ended) finish("lost", null); }
     async function check(confirmed = false) {
       show("checking");
       const streamEnded = ended;
@@ -121,14 +129,16 @@ export function useWorkspaceStream(projectId:string | undefined, inspect:()=>Pro
           : kind === "scene-sketches" ? latest.scene_sketches?.some(s => s.id === id && s.source_revision === source.revision)
           : latest.screenplay_sketches?.some(s => s.id === id && s.source.source_revision === source.revision))) throw new Error();
         show(state);
-        settled(state, latest, kind);
+        finish(state, latest);
         return state;
       } catch {
         if (current() && ended === streamEnded) lost();
       }
     }
     try {
-      const result = await streamProjectOperation(source,action,progress,language,input,checkpoint,action === "plan",
+      const result = await streamProjectOperation(source,action,
+        event=>{if(current()&&!ended)progress(event)},language,input,
+        checkpoint ? event=>{if(current()&&!ended)checkpoint(event)} : undefined,action === "plan",
         enabled ? {version:2, requestId:id, signal:controller.signal, onMeta:meta => {
           if (meta.capabilities.includes("cancel")) show("running");
         }} : {});
@@ -141,7 +151,7 @@ export function useWorkspaceStream(projectId:string | undefined, inspect:()=>Pro
       ended = true;
       if (!current()) return null;
       if (enabled && recoveryEnabled() && error instanceof UiError && error.problem.code==="connection") {
-        setControl(null);settled("lost",null,kind);metric?.end("error");
+        setControl(null);finish("lost",null);metric?.end("error");
         return null;
       }
       if (phase && (stopping || error instanceof StreamCancelled || error instanceof UiError && error.problem.code === "connection")) {
@@ -150,6 +160,8 @@ export function useWorkspaceStream(projectId:string | undefined, inspect:()=>Pro
         return null;
       }
       setControl(null);
+      const reason = aiInterruption(error);
+      if (reason) onInterruption({projectId:source.id,kind,phase:reason});
       throw error;
     }
   }

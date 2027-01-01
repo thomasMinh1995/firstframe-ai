@@ -136,6 +136,18 @@ export class UiError extends Error {
   constructor(message: string, readonly problem: Problem) { super(message); }
 }
 
+// Only show the writing shortcut after an AI request. Save and access errors have their own recovery.
+export function aiInterruption(error: unknown) {
+  if (!(error instanceof UiError)) return;
+  switch (error.problem.code) {
+    case "connection": return "lost";
+    case "provider_not_configured": case "provider_timeout": case "rate_limited":
+    case "temporarily_unavailable": case "invalid_provider_response": case "request_failed":
+    case "author_intent_conflict": case "generated_language_mismatch": case "unsafe_suggestion":
+    case "sketch_timeout": case "sketch_runtime_unavailable": case "sketch_generation_failed": return "failed";
+  }
+}
+
 export function problemText(problem: Problem, language: UiLanguage) {
   const {code, seconds} = problem;
   const message = issues[code][language === "en" ? 1 : 0];
