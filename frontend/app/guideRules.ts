@@ -1,3 +1,4 @@
+import { hasSavedScreenplay } from "./ScreenplayVersions";
 import { guideCopy } from "./guideCopy";
 import { labelsFor } from "./labels";
 import type { TourContext } from "./onboardingState";
@@ -14,7 +15,7 @@ export function guideFacts(project: Project | null, tour: TourContext) {
     questions: questions.length, unanswered: questions.findIndex((_, i) => !project?.answers[i]?.trim()),
     draft: tour.hasDraft, proposal: !!tour.hasPlanProposal, outline: !!tour.hasOutline, script: !!tour.hasScreenplay,
     scenes: scenes.length, incomplete: scenes.findIndex(s => !s.title.trim() || !s.action.trim()),
-    handoff: !!project?.scene_handoff, hasPdf: !!project?.screenplay_handoff,
+    readable: hasSavedScreenplay(project), handoff: !!project?.scene_handoff, hasPdf: !!project?.screenplay_handoff,
   };
 }
 
@@ -35,7 +36,7 @@ export type GuideProvider = (context: GuideContext, language?: UiLanguage) => Gu
 
 export function pdfHelp(c: GuideContext, language: UiLanguage = "vi") {
   const guideText = labelsFor(guideCopy, language);
-  if (!c.script) return guideText("Cần có kịch bản đã lưu. Hoàn thành Dàn cảnh, viết cảnh trong Viết & sửa rồi mở Đọc & xuất.");
+  if (!c.script && !c.readable) return guideText("Cần có kịch bản đã lưu. Hoàn thành Dàn cảnh, viết cảnh trong Viết & sửa rồi mở Đọc & xuất.");
   if (c.saveError || c.dirty || c.saving) return guideText("Chờ Đã lưu trước khi chọn bản xuất mới. Các PDF đã giữ vẫn tải lại được.");
   if (c.pdf === "incomplete") return guideText("Bản đang đọc còn thiếu tên cảnh, nội dung hoặc người nói. Xem danh sách cảnh cần sửa trước khi xuất.");
   if (c.pdf === "blocked") return guideText("Kiểm tra thông báo cạnh nút chọn bản xuất và đối chiếu nguồn đã lưu trước khi thử lại.");
@@ -86,7 +87,7 @@ export const suggestNext: GuideProvider = (c, language = "vi") => {
   if (c.stage === "draft-run" || (c.blocked && c.stage === "workspace-idea"))
     return { title: guideText("Tạo nháp tự động"), message: guideText("Xem tiến độ và phần cần bạn quyết định trước khi tiếp tục."), target: "run", label: guideText("Xem lượt tạo nháp") };
   if (c.stage === "workspace-history") return { title: guideText("Các phiên bản đã giữ"), message: guideText("Đọc lại bản cũ trước khi quyết định khôi phục."), target: "history", label: guideText("Xem phiên bản") };
-  if (c.stage === "workspace-export" && c.script) {
+  if (c.stage === "workspace-export" && (c.script || c.readable)) {
     if (c.saving || c.dirty) return { title: guideText("Chờ lưu bản sửa"), message: pdfHelp(c, language), target: "status", label: guideText("Xem trạng thái lưu") };
     return { title: workspaceStepLabels.export, message: pdfHelp(c, language), target: c.pdf === "incomplete" ? "incomplete" : "reader",
       label: c.pdf === "incomplete" ? guideText("Chỉ cảnh cần sửa") : guideText("Mở bản đọc") };

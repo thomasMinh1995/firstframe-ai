@@ -13,6 +13,8 @@ import { useLabels } from "./UiLanguage";
 import {UiError, problemText} from "./uiProblems";
 import { LanguagePicker, useUiLanguage } from "./UiLanguage";
 import { BriefDuration } from "./BriefDuration";
+import {restoreScreenplay} from "./restoreScreenplay";
+import type {Screenplay, ScreenplaySelectionInput} from "./screenplayTypes";
 import {selectReadScreenplay,downloadScreenplayPdf} from "./screenplayExport";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -273,6 +275,33 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     url.searchParams.delete("screenplayVersion");
     setInitialLibraryVersion(null);
     window.history.replaceState(null, "", url);
+  }
+  function selectAndDownload(input:ScreenplaySelectionInput,read:Screenplay,previewRevision?:number) {
+    return run("Đang chọn đúng bản đã đọc và tải PDF…",async()=>{
+      await persist();
+      const source=autosave.getSnapshot().saved;
+      if(!source || source.id!==project?.id)return;
+      const next=await selectReadScreenplay(source,input,read,previewRevision);
+      setSaved(next);
+      setProject(current=>current?{...current,revision:next.revision,
+        screenplay_selections:next.screenplay_selections,screenplay_handoff:next.screenplay_handoff}:current);
+      await downloadScreenplayPdf(source.id,input.request_id);
+      setNotice("Đã giữ bản đã đọc và tải PDF. Sửa tiếp không đổi PDF của bản chọn này.");
+    });
+  }
+  function downloadPdf(id:string,includeImages?:boolean) {
+    return run("Đang tải PDF bản đã chọn…",async()=>{
+      if(!project)return;
+      await downloadScreenplayPdf(project.id,id,includeImages);
+      setNotice("Đã tải PDF đúng bản kịch bản đã chọn.");
+    },false,{readOnly:true});
+  }
+  async function inspectSelections() {
+    let checked=false;
+    await run("Đang kiểm tra nguồn xuất kịch bản đã lưu…",async()=>{
+      await inspectProject(true);checked=true;
+    });
+    return checked;
   }
   function openWorkspacePage(href: string) {
     if (busy) return;
@@ -1328,21 +1357,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                 screenplay_sketches: next.screenplay_sketches, selected_screenplay_sketches: next.selected_screenplay_sketches,
                 applicable_screenplay_sketch_ids: next.applicable_screenplay_sketch_ids} : current);
             })}
-            onDownloadPdf={(id,includeImages)=>run("Đang tải PDF bản đã chọn…",async()=>{
-              await downloadScreenplayPdf(project.id,id,includeImages);
-              setNotice("Đã tải PDF đúng bản kịch bản đã chọn.");
-            },false,{readOnly:true})}
-            onSelectSource={(input,read,previewRevision)=>run("Đang chọn đúng bản đã đọc và tải PDF…",async()=>{
-              await persist();
-              const source=autosave.getSnapshot().saved;if(source?.id!==project.id)return;
-              const next=await selectReadScreenplay(source,input,read,previewRevision);
-              setSaved(next);setProject(current=>current?{...current,revision:next.revision,screenplay_selections:next.screenplay_selections,screenplay_handoff:next.screenplay_handoff}:current);
-              await downloadScreenplayPdf(source.id,input.request_id);
-              setNotice("Đã giữ bản đã đọc và tải PDF. Sửa tiếp không đổi PDF của bản chọn này.");
-            })}
-            onSourceInspect={async()=>{let checked=false;await run("Đang kiểm tra nguồn xuất kịch bản đã lưu…",async()=>{
-              await inspectProject(true);checked=true;
-            });return checked;}}
+            onDownloadPdf={downloadPdf} onSelectSource={selectAndDownload} onSourceInspect={inspectSelections}
             sourceDirty={feedbackChanged || JSON.stringify(project.scene_outline)!==JSON.stringify(saved.scene_outline)}
             onApply={(id,scene)=>void run("Đang kiểm tra phạm vi và nhận phương án…",async()=>{
               const next=await persist();if(!next)return;
@@ -1399,7 +1414,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             <h2 id="workspace-history" tabIndex={-1}>{libraryText("Các phiên bản đã giữ")}</h2>
             <ScreenplayHistory project={saved??project} onRestore={id=>void run("Đang giữ bản hiện tại và khôi phục…",async()=>{
               const next=await persist();if(!next)return;
-              accept(await projectRequest(`/${next.id}/screenplay-versions/${id}/restore`,"POST",{revision:next.revision}));
+              accept(await restoreScreenplay(next,id));
             })}/>
             <details className="workspace-library"><summary>{libraryText("Story plan và dàn cảnh đã giữ")}</summary>
               <SceneHistory project={saved??project} onRestore={id=>void run("Đang khôi phục dàn cảnh…",async()=>{
@@ -1412,11 +1427,12 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         </fieldset>}
         {!library && <div className="secondary-tools-slot" ref={setSecondaryToolsHost} />}
         {library && <SavedLibrary key={project.id} project={saved ?? project} busy={!!busy} initialScreenplayVersion={initialLibraryVersion}
+          onSelect={selectAndDownload} onDownload={downloadPdf} onInspect={inspectSelections}
           onRestoreScreenplay={async id => {
             let version: number | null = null;
             await run("Đang khôi phục kịch bản…", async () => {
               const next = await persist(); if (!next) return;
-              const restored = await projectRequest(`/${next.id}/screenplay-versions/${id}/restore`, "POST", {revision: next.revision});
+              const restored = await restoreScreenplay(next,id);
               openProject(restored);
               version = restored.screenplay?.version ?? null;
             });

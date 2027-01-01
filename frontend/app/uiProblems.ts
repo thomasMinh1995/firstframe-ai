@@ -53,6 +53,8 @@ const issues = {
   not_found: ["Không tìm thấy nội dung đã chọn.", "The selected item could not be found."],
   invalid_request: ["Kiểm tra nội dung và giới hạn trước khi thử lại.", "Check the required fields and limits, then try again."],
   request_too_large: ["Nội dung yêu cầu vượt giới hạn kích thước.", "The request exceeds the size limit."],
+  restore_unconfirmed: ["Chưa xác nhận được bản khôi phục. Hãy mở lại dự án để đối chiếu trước khi thử lại.",
+    "Could not confirm the restored version. Reopen the project and compare before trying again."],
   restore_conflict: ["Bản đã thay đổi; chưa khôi phục.", "The version has changed. Nothing was restored."],
   conflict: ["Bản lưu đã thay đổi ở cửa sổ khác. Hãy tải bản sao trước khi mở lại dự án.",
     "The saved version has changed. Download a backup before reopening the project."],

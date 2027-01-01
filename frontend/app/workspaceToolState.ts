@@ -1,3 +1,4 @@
+import { hasSavedScreenplay } from "./ScreenplayVersions";
 import { navigationCopy } from "./navigationCopy";
 import { labelsFor } from "./labels";
 import type {UiLanguage} from "./language";
@@ -42,7 +43,7 @@ export function workspaceJourney(project:Project|null, briefChanged:boolean, lan
     {id:'workspace-draft',label:workspaceStepLabels.draft,available:!!project?.draft||!!project?.plan_generations?.length},
     {id:'workspace-outline',label:workspaceStepLabels.outline,available:!!project?.draft||!!project?.scene_outline},
     {id:'workspace-script',label:workspaceStepLabels.script,available:!!project?.scene_outline||!!project?.screenplay},
-    {id:'workspace-export',label:workspaceStepLabels.export,available:!!project?.screenplay},
+    {id:'workspace-export',label:workspaceStepLabels.export,available:hasSavedScreenplay(project)},
   ];
 }
 export function workspaceNextStep(stage:string, project:Project, briefChanged:boolean, blockingRun:boolean, language: UiLanguage = "vi") {

@@ -20,6 +20,10 @@ export const screenplayVersionKind = (version:ScreenplayVersion) => version.id =
   : imported(version) ? "Bản đã nhập" : "Bản lịch sử";
 export const formatScreenplayVersionTime = formatUiTime;
 
+export function hasSavedScreenplay(project: Project | null) {
+  return !!project && screenplayVersions(project).length > 0;
+}
+
 export function ScreenplayVersionSelect({ versions, selectedId, onChange, infoId }: {
   versions: ScreenplayVersion[]; selectedId: string; onChange: (id: string) => void; infoId: string;
 }) {

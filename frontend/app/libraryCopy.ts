@@ -1,4 +1,5 @@
 export const libraryCopy = {
+  "Chưa có bản đang viết. Khôi phục bản này sẽ giữ nguyên khung truyện, dàn cảnh và PDF đã chọn.": "There is no current screenplay. Restoring this version keeps the story plan, outline and selected PDFs.",
   "Bản gốc": "Original text",
   "Xem bản gốc": "View original",
   "Đóng bản gốc": "Close original",
