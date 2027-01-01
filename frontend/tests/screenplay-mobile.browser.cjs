@@ -46,6 +46,7 @@ function scriptEdit(project, scenes) {
 async function seedProject(seed, width, label) {
   let project = await apiRequest('/api/projects', 'POST', undefined, 201);
   const projectPath = '/api/projects/' + project.id;
+  if (label === 'viet-canh-dau') return {project,projectPath};
   project = await apiRequest(projectPath, 'PUT', {
     ...edit(project),
     title: `QA ${width} ${label}`,
@@ -244,6 +245,111 @@ async function downloadPdf(page, button) {
   return bytes;
 }
 const cases = [
+  ['viet-canh-dau', async ({page, width, project, projectPath}) => {
+    const posts = [];
+    page.on('request', req => {
+      if (req.method() === 'POST') posts.push(new URL(req.url()).pathname);
+    });
+    const reopen = async () => {
+      await page.goto(APP_ORIGIN + '/workspace?project=' + project.id);
+      await wait(page.locator('#idea'));
+    };
+    await reopen();
+    const idea = page.locator('#idea');
+    const entry = page.locator('#first-scene-entry');
+    const action = page.locator('#first-scene-action');
+    const title = page.locator('#first-scene-title');
+    const film = page.locator('#first-scene-film');
+    const enter = async locator => {
+      await locator.focus();
+      await locator.press('Enter');
+    };
+    await idea.fill('Lan mang ô về tiệm.');
+    await wait(button(page, 'Viết cảnh đầu'));
+    await enter(entry);
+    await page.waitForFunction(() => document.activeElement?.id === 'first-scene-action');
+    await action.press('Escape');
+    assert.ok(await entry.evaluate(el => el === document.activeElement));
+    assert.equal((await apiRequest(projectPath)).draft, null);
+    await enter(entry);
+    await action.dispatchEvent('compositionstart');
+    await action.fill('Lan mở ô.');
+    await delay(1150);
+    assert.equal((await apiRequest(projectPath)).draft, null);
+    const text = 'Lan mở ô.\n' + 'a'.repeat(9990);
+    await action.fill(text);
+    await action.dispatchEvent('compositionend');
+    assert.equal(await action.inputValue(), text);
+    await action.press('Tab');
+    assert.ok(await film.evaluate(el => el === document.activeElement && el.matches(':focus-visible')));
+    assert.equal(await film.inputValue(), '');
+    await film.fill('Chiếc ô cũ');
+    await film.press('Tab');
+    const confirm = button(page, 'Đặt tên cảnh');
+    assert.ok(await confirm.evaluate(el => el === document.activeElement));
+    await page.keyboard.press('Enter');
+    const create = button(page,'Lưu cảnh đầu');
+    await wait(create);
+    const saved = await apiRequest(projectPath);
+    assert.equal(saved.title, project.title);
+    assert.equal(saved.draft.title, 'Chiếc ô cũ');
+    assert.deepEqual(saved.draft.sections.map(s => s.content), [text,'','']);
+    assert.equal(saved.scene_outline, null);
+    if (width !== 390) {
+      await reopen();
+      await enter(entry);
+      await enter(confirm);
+      await wait(create);
+      assert.ok(await film.evaluate(el => el.readOnly));
+    }
+    await page.waitForFunction(() => document.activeElement?.id === 'first-scene-film');
+    const expected = structuredClone(saved.draft);
+    if (width === 390) {
+      await film.fill('');
+      expected.title = '';
+    }
+    await apiRequest('/__test/control','POST',{lose_response_suffix:projectPath + '/scene-outline'});
+    if (width === 320) await create.evaluate(el => { el.click(); el.click(); });
+    else {
+      await page.keyboard.press('Tab');
+      assert.ok(await create.evaluate(el => el === document.activeElement && el.matches(':focus-visible')));
+      await page.keyboard.press('Enter');
+    }
+    await page.waitForFunction(() => document.activeElement?.id === 'first-scene-title');
+    assert.ok(await title.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return box.top >= 0 && box.bottom <= innerHeight &&
+        document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === el;
+    }));
+    const current = await apiRequest(projectPath);
+    const [scene] = current.scene_outline.scenes;
+    assert.equal(current.scene_outline.scenes.length, 1);
+    assert.equal(scene.action, text);
+    assert.equal(scene.title, '');
+    assert.deepEqual(current.scene_outline.source.draft, expected);
+    assert.deepEqual(posts,[projectPath+'/scene-outline']);
+    await reopen();
+    await enter(entry);
+    await wait(title);
+    const put = page.waitForResponse(r=>r.request().method()==='PUT' && r.url().endsWith(projectPath));
+    await title.fill(KITCHEN_HEADING);
+    assert.equal((await put).status(),200);
+    const final = await apiRequest(projectPath);
+    assert.deepEqual(final.scene_outline.scenes,[{...scene,title:KITCHEN_HEADING}]);
+    assert.deepEqual(final.draft,expected);
+    assert.equal(final.screenplay,null);
+    const update = page.waitForResponse(r=>r.request().method()==='PUT' && r.url().endsWith(projectPath));
+    await action.fill('Lan gấp ô.');
+    assert.equal((await update).status(),200);
+    const revised = await apiRequest(projectPath);
+    assert.equal(revised.scene_outline.scenes[0].action,'Lan gấp ô.');
+    assert.equal(revised.scene_outline.scenes[0].id,scene.id);
+    assert.deepEqual(revised.draft,expected);
+    assert.deepEqual(posts,[projectPath+'/scene-outline']);
+    await enter(button(page,'Mở dàn cảnh'));
+    await wait(page.locator('#workspace-outline:focus'));
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth > innerWidth),false);
+  }],
   ...['write','outline'].map(step=>['canh-cho-'+step, args=>require('./pending-scene.browser.cjs')({...args,step})]),
   ['canh-cho-xung-dot',args=>require('./pending-scene.browser.cjs')({...args,step:'write',discard:true})],
   ...['feedback', 'writing'].map(tool => ['tro-ly-' + tool, async ({ page, project, projectPath, width }) => {
