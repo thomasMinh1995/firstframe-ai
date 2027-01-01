@@ -107,12 +107,14 @@ def source_digest(proposal, data, size):
                            data.get("target_scene_seconds"), size])).hexdigest()
 
 
-def verify(proposal, data, scenes, transitions, number, *, rejected=False):
+def verify(proposal, data, scenes, transitions, number, *, rejected=False, resolved=None):
     from app.application.outline_cuts import outline_cut_problem
 
     scene, findings = scenes[number - 1], []
     issue = outline_cut_problem(proposal.source_outline.source.context, scenes, target=number,
-                                transitions=transitions, decisions=findings)
+                                transitions=transitions, decisions=findings, resolved=resolved)
+    if resolved:
+        findings = [d for d in findings if not resolved(d)]
     subject = [normalized(n) for n in cast_names([scene], joined=True)]
     lines = [normalized(unquoted(s)).strip(".!? ") for s in sentences(scene.action)]
     visible = any(line.startswith(name + " ") for name in subject for line in lines)

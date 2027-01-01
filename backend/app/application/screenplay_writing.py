@@ -59,7 +59,7 @@ def _with_scene_requirements(request, passages, active=()):
         input_text=json.dumps(data, ensure_ascii=False, separators=(",", ":")))
 
 
-def _scene_order_error(script, target, replacement=None, *, decisions=None):
+def _scene_order_error(script, target, replacement=None, *, decisions=None, resolved=None):
     """Use the frozen outline, never a newer draft or the text of an AI suggestion."""
     outline = script.source_outline
     context = outline.source.context
@@ -76,6 +76,7 @@ def _scene_order_error(script, target, replacement=None, *, decisions=None):
             "action": action, "location": replacement.heading or sources[position].location,
         })
     if issue := motion_problem(context, sources, target=position+1, requirements=requirements, decisions=decisions,
+                               resolved=resolved if replacement is None else None,
                                cuts=action_cuts(cut_instructions(context), include_hands=True),
                                blocks=replacement.blocks if replacement is not None else (),
                                approved=outline.scenes[position] if replacement is not None else None):
@@ -99,6 +100,7 @@ def _scene_order_error(script, target, replacement=None, *, decisions=None):
         return
     return outline_sequence_problem(requirements, author_texts(context), sources, target=position + 1,
                                     diagnose=replacement is not None, decisions=decisions,
+                                    resolved=resolved if replacement is None else None,
                                     blocks=replacement.blocks if replacement else ())
 
 
@@ -309,7 +311,7 @@ class WriterSequenceError(MalformedProviderResponseError):
 
 def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
                 offer_preview: Offer | None = None,
-                repair: WriterSequenceError | None = None, review_uncertain=False,
+                repair: WriterSequenceError | None = None, review_uncertain=False, resolved=None,
                 review_evidence: list[dict[str, str]] | None = None,
                 draft_config: dict | None = None, author_instructions: str | None = None) -> ScreenplayProposal:
     script = proposal.source_screenplay
@@ -319,7 +321,7 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
     scoped = proposal.scope == "blocks"
     language = resolve_response_language(context.context.idea, proposal.target_language or context.response_language)
     position = next(i for i, s in enumerate(script.scenes) if s.id == target.id)
-    if problem := _scene_order_error(script, target):
+    if problem := _scene_order_error(script, target, resolved=resolved):
         raise SceneSourceConflict(problem)
     requirements = scene_requirements(context.context).get(str(position + 1))
     duration = film_duration(context.context.idea, context.context.constraints)
@@ -358,7 +360,7 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
             hand_cuts = action_cuts(story_locks, include_hands=True)
             endings = scene_action_cuts(hand_cuts, position + 1, len(script.scenes))
             if len(endings) == 1:
-                issue = outline_cut_problem(context.context, script.source_outline.scenes, target=position + 1)
+                issue = outline_cut_problem(context.context, script.source_outline.scenes, target=position + 1, resolved=resolved)
                 # A rejected hand release must not fall through to the free-form Writer.
                 if issue and any(cue.search(endings[0]) for cue in HAND_STOPS):
                     raise SceneSourceConflict(issue)

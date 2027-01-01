@@ -365,8 +365,10 @@ def assess_outline(requirements, sources, scenes, *, target=None, transitions=No
 
 
 def outline_sequence_problem(requirements, sources, scenes, *, target=None, transitions=None, diagnose=False,
-                             blocks=(), decisions=None):
+                             blocks=(), decisions=None, resolved=None):
     result = assess_outline(requirements, sources, scenes, target=target, transitions=transitions, blocks=blocks)
     if result and decisions is not None:
         decisions.append(result)
+    if result and resolved and resolved(result):
+        return None
     return _problem(result, diagnose)

@@ -227,7 +227,7 @@ def motion_decisions(context, scenes, *, target=None, transitions=None, blocks=(
                 yield decision
 
 
-def motion_problem(context, scenes, *, decisions=None, defer_uncertain=False, **scope):
+def motion_problem(context, scenes, *, decisions=None, defer_uncertain=False, resolved=None, **scope):
     results = list(motion_decisions(context, scenes, **scope))
     # Check assignments on the complete candidate, after any focused cut repair.
     if "requirements" in scope:
@@ -239,7 +239,7 @@ def motion_problem(context, scenes, *, decisions=None, defer_uncertain=False, **
     for status in ("FAIL", "UNCERTAIN"):
         if status == "UNCERTAIN" and defer_uncertain:
             continue
-        if error := next((r for r in results if r.verdict == status), None):
+        if error := next((r for r in results if r.verdict == status and not (resolved and resolved(r))), None):
             if scope.get("blocks"):
                 raise SequenceViolation(error)
             return error.message

@@ -432,7 +432,7 @@ class _DirectCastScene(_DirectCutScene):
 
 
 def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max_scenes: int = 60,
-                   draft_config=None, review_uncertain=False, reviewer: StructuredProvider | None = None) -> SceneProposal:
+                   draft_config=None, review_uncertain=False, reviewer: StructuredProvider | None = None, approved=None) -> SceneProposal:
     source = proposal.source_outline
     language = resolve_response_language(source.source.context.idea, proposal.target_language or source.source.response_language)
     trial = bilingual_ai_enabled()
@@ -475,6 +475,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
     if requirements:
         input_data["author_scene_requirements"] = requirements
     locks = cut_instructions(source.source.context)
+    semantic = proposal.mode == "list" and locks and (draft_config or {}).get("outline_semantic_review")
     if locks:
         input_data["author_cut_instructions"] = locks
     if cuts := action_cuts(locks):
@@ -640,6 +641,9 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             from app.application.scene_motion import motion_problem
 
             order_issue = motion_problem(source.source.context, raw, transitions=transitions)
+        if order_issue and semantic and not outline_cut_problem(
+                source.source.context, raw, transitions=transitions, resolved=semantic_review.reviewable):
+            order_issue = None
         if order_issue and proposal.mode == "list" and not attempt:
             from app.application.scene_motion import motion_problem
 
@@ -673,6 +677,7 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                     final.action = completed
         checked_review = None
         failures = []
+        confirmed = []
         references = []
         focused = 0
         speaker_error = bool(problem)
@@ -736,8 +741,17 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 if language == "Vietnamese" and (entry := opening_activity(source.source.context, requirements)):
                     entry.establish(candidates[0])
             findings = []
-            problem = problem or outline_cut_problem(source.source.context, candidates, transitions=transitions,
-                                                     decisions=findings)
+            pending_checks = []
+            if not problem:
+                problem = outline_cut_problem(source.source.context, candidates, transitions=transitions,
+                                              decisions=findings)
+                if problem and semantic and any(map(semantic_review.reviewable, findings)):
+                    checks = []
+                    if not outline_cut_problem(source.source.context, candidates, transitions=transitions,
+                                               decisions=checks, resolved=semantic_review.reviewable):
+                        pending_checks = [d for d in checks if semantic_review.reviewable(d)]
+                        if pending_checks and not any(d.reason == "object_reference" for d in checks):
+                            findings, problem = checks, None
             _record_repair(before, candidates, attempt, problem)
             warning = check_candidates(candidates, transitions)
             references = [d for d in findings if d.reason == "object_reference"]
@@ -755,9 +769,12 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             if locks and (not problem or reference):
                 review_locks = {**locks, **{key: list(dict.fromkeys([*locks.get(key, []), *required]))
                     for key, required in requirements.items() if 1 <= int(key) <= len(candidates)}}
-            if review_locks and not problem and draft_config and draft_config.get("outline_semantic_review"):
+            if review_locks and not problem and semantic:
                 failures = semantic_review.review(reviewer or provider, review_locks, candidates,
                                                   transitions, findings, language, trial=trial, profile=profile)
+                confirmed = [d for d in pending_checks if not any(f.scene == d.scene for _, f in failures)]
+                if not failures and approved is not None:
+                    approved.extend(pending_checks)
                 if failures:
                     problem = " ".join(f"Cảnh {item.scene}. {item.explanation} {item.fix}" for _, item in failures)
             elif review_locks:
@@ -864,7 +881,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                 reviewed = checked_review is not None and checked_review.scene == number
                 reviewed = reviewed or any(item.scene == number for _, item in failures)
                 blocked = number in rejected or reviewed or (speaker_error and number == len(candidates))
-                checked = verify(proposal, input_data, candidates, transitions, number, rejected=blocked)
+                checked = verify(proposal, input_data, candidates, transitions, number, rejected=blocked,
+                                 resolved=confirmed.__contains__ if confirmed else None)
                 checks.append(checked)
                 if not attempt and checked.verdict == "PASS":
                     preserved[number - 1] = checked

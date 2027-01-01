@@ -618,7 +618,7 @@ def numbered_conflict(requirements, index, text, *, blocks=None, changed=None):
         return f"Cảnh {index}. Kiểm tra lại người, vật và hành động đã chốt trong brief."
 
 
-def outline_cut_problem(context, scenes, *, target=None, transitions=None, decisions=None, defer_uncertain=False):
+def outline_cut_problem(context, scenes, *, target=None, transitions=None, decisions=None, defer_uncertain=False, resolved=None):
     low, high = scene_count_bounds(context)
     from app.application.scene_timing import last_timed_scene
     requirements = scene_requirements(context)
@@ -632,7 +632,7 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
     if defer_uncertain and decisions is None:
         raise ValueError("Deferral requires a decision sink")
     if issue := outline_sequence_problem(requirements, author_texts(context), scenes,
-                                         target=target, transitions=transitions, decisions=decisions):
+                                         target=target, transitions=transitions, decisions=decisions, resolved=resolved):
         if not defer_uncertain or decisions[-1].verdict != "UNCERTAIN":
             return issue
     texts = [unicodedata.normalize("NFC", text) for text in author_texts(context)]
@@ -642,7 +642,7 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
     hand_cuts = action_cuts(locks, include_hands=True)
     from app.application.scene_motion import motion_problem
     if issue := motion_problem(context, scenes, target=target, transitions=transitions, requirements=requirements,
-                               cuts=hand_cuts, decisions=decisions, defer_uncertain=defer_uncertain):
+                               cuts=hand_cuts, decisions=decisions, defer_uncertain=defer_uncertain, resolved=resolved):
         return issue
     if len(quotes) > 1:
         return "Brief có nhiều câu kết được khóa. Hãy chốt một câu kết trước khi sang Writer."
