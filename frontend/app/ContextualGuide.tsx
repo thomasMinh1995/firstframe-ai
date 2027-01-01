@@ -26,10 +26,14 @@ function scriptFallback() {
     ?? document.querySelector<HTMLElement>(".screenplay .scene-picker");
 }
 
-function point(target: GuideTarget, context: GuideContext) {
+export function guideElement(target: GuideTarget, context: Pick<GuideContext,"unanswered"|"incomplete">) {
   const index = target === "answer" ? context.unanswered : target === "scene" ? context.incomplete : 0;
-  const node = document.querySelectorAll<HTMLElement>(selectors[target])[index]
+  return document.querySelectorAll<HTMLElement>(selectors[target])[index]
     ?? (target === "script" ? scriptFallback() : null);
+}
+
+function point(target: GuideTarget, context: GuideContext) {
+  const node = guideElement(target, context);
   if (!node || node.closest("[inert]") || node.matches(":disabled")) return false;
   revealWorkspaceTarget(node);
   if (target === "script") {
