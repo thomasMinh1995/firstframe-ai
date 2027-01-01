@@ -30,8 +30,8 @@ Ngày lập 29/12/2026 · Bản tham chiếu tại máy `dev` [bbd4a870](https:/
 
 | Phiếu trước lô #353 | Điều kiện để bắt đầu | Bằng chứng trên bản đang chạy |
 |---|---|---|
-| Phiên bản | [`67ae4417`](https://github.com/thomasMinh1995/firstframe-ai/commit/67ae4417cbb9c5d1ca09bd0d4e4d29f5c71522e4) sau #998 hoặc bản mới hơn đã kiểm lại, có #999, #1003 và #1004. Ghi SHA phục vụ, định danh cả hai image và phiên bản prompt theo từng công đoạn. | Chưa đối chiếu trên phiên chạy G0 |
-| Chính sách | [Bản có #1003](#g0-repair-1003) cần `author_scene_policy=36`, `outline_cast_policy=2`, `outline_repair_policy=5` và Writer v55. Đối chiếu [v2 → v3](#g0-repair-975), [v3 → v4](#g0-repair-995) và [bộ prompt](#g0-scene-craft). | Chưa đối chiếu cấu hình lượt mới |
+| Phiên bản | Chọn một SHA có đủ thay đổi cần đo trong [bảng phiên bản](#g0-versions). Ghi SHA frontend, backend, hai image và thời điểm xác minh trước khi gửi. | Chưa khóa SHA cho sáu ca |
+| Chính sách | Với bản có #1015 tại mốc này, yêu cầu `author_scene_policy=36`, `outline_cast_policy=2`, `outline_repair_policy=7`, `writer_prompt_version=screenplay-scene-v57-performance-range`. Kiểm [nháp hai chiều](#g0-versions) và [prompt từng công đoạn](#g0-scene-craft). | Chưa đối chiếu cấu hình lượt mới trên bản phục vụ |
 | Rà yêu cầu | `FIRSTFRAME_OUTLINE_SEMANTIC_REVIEW` tắt, không có `outline_semantic_review` trong cấu hình | Chưa xác nhận |
 | Tự nối 503 | `FIRSTFRAME_DRAFT_AUTO_RETRY` tắt, không có `auto_continue_at` | Chưa xác nhận |
 
@@ -63,7 +63,7 @@ Ngày lập 29/12/2026 · Bản tham chiếu tại máy `dev` [bbd4a870](https:/
 
 ### Chọn phiên bản sửa dàn cảnh · #803
 
-Bảng dưới ghi mốc v2 và v3. Xem [v4 của #995](#g0-repair-995) và [v5 của #1003](#g0-repair-1003) trước khi chọn bản.
+Bảng dưới ghi mốc v2 và v3. Xem [v4 của #995](#g0-repair-995), [v5 của #1003](#g0-repair-1003) và [bảng chọn bản v5–v7](#g0-versions).
 
 [#975](https://github.com/thomasMinh1995/firstframe-ai/pull/975) đã vào `9741b083`. [Kiểm ngoại tuyến](../outline-pull-retry/plan.md) đạt 63/63 với bộ mở rộng. Hai bản sửa mơ hồ vẫn bị chặn. [Checks](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53105224753) và [Mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53105224774) đạt. [Staging #975](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53105224752) đã triển khai thành công. Còn đối chiếu hai image, hai cờ và cấu hình lượt mới trên từng backend trước khi chọn bản.
 
@@ -78,9 +78,53 @@ Bảng dưới ghi mốc v2 và v3. Xem [v4 của #995](#g0-repair-995) và [v5 
 - [ ] Trước khi chuyển, phát lại ngoại tuyến ca lệch số lần kéo. Kiểm số lần và thứ tự trên cùng con trượt, giữ cảnh đúng và giới hạn một lần tự sửa. Phản hồi còn mơ hồ phải bị chặn. Không dùng lại phản hồi khi khóa yêu cầu sửa đã đổi.
 - [ ] Nháp v2 vẫn đọc được trên bản v3. Thử tiếp tục phải trả `configuration_changed` trước khi gọi provider. Tạo lượt mới, không nối nháp v2 bằng v3. Nếu quay lại v2, kiểm lại cấu hình và nháp theo chiều ngược lại. Không ghép điểm giữa hai phiên bản.
 
+<a id="g0-versions"></a>
+
+### Chọn và giữ một bản cho lô 4+2
+
+Đối chiếu [cấu hình nháp](../../../backend/app/application/draft_workflow.py) và [Writer](../../../backend/app/application/screenplay_writing.py) trên đúng SHA. Bảng ghi các bản đã tích hợp. Một workflow thành công chỉ xác nhận lần triển khai đó. Luôn đối chiếu phiên bản đang phục vụ.
+
+| Mốc trên dev | Chính sách · Writer | Thay đổi cần phân biệt |
+|---|---|---|
+| #1003 `4323b273` và #998 `67ae4417` | `36/2/5` · `screenplay-scene-v55-solo-preparation` | [Phiếu v4 ↔ v5](#g0-repair-1003) |
+| [#1012](../scene-evidence-and-rhythm/plan.md) · [`3c1f4759`](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53132266836) | `36/2/6` · `screenplay-scene-v56-reaction-limit` | Thứ tự, căn cứ thẻ và nhịp diễn |
+| [#1010](https://github.com/thomasMinh1995/firstframe-ai/pull/1010) · [`e59dc39d`](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53146049956) | `36/2/6` · v56 | PR chỉ tài liệu. Phiếu v5 trong PR mô tả mốc #998 |
+| [#1015](../scene-continuity-and-duration/plan.md) · [`6e60e478`](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53148190386) | `36/2/7` · `screenplay-scene-v57-performance-range` | Đặt trước khi buông, chữ tiếng Việt, câu hỏi và thời lượng |
+| [#1014](../shared-task-parent/plan.md) · [`e7649486`](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53149267967) | `36/2/7` · v57 | Đổi chỉ dẫn Story Plan và cách xác minh người cùng thực hiện |
+| [#1017](../partial-address-clarification/plan.md) · [`57e4ead3`](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53151319841) | `36/2/7` · v57 | Hỏi lại khi chỉ xác minh được một phần cách xưng hô |
+
+- [ ] **Khóa trước lượt đầu** · Mốc đối chiếu sau #1017 là `57e4ead3`. Ghi SHA thực chạy, hai image, [hai cờ tắt](#g0-backend-flags), provider, model, tham số, prompt và schema từng bước. Nếu chọn SHA mới hơn, rà phần thay đổi rồi xác minh lại. Giữ nguyên bản đã chọn suốt lô. Nếu bản phục vụ hoặc cấu hình đổi, dừng, giữ riêng dữ liệu và bắt đầu lại đủ sáu ca khi đủ điều kiện. Không trộn kết quả dù cùng v7.
+- [ ] **Nháp** · Trên bản sao, dùng provider giả. Kiểm riêng v5 → v6, v6 → v5, v6 → v7 và v7 → v6. Khi nâng thẳng từ v5, kiểm thêm v5 ↔ v7. Mỗi chiều phải đọc đúng bản đã lưu, giữ nguyên ứng viên và trả `configuration_changed` khi nối khác cấu hình, trước mọi lượt gửi. Không ghi đè. Đối chứng bằng nháp đủ điều kiện cùng cấu hình, tiếp tục đúng bước và không lặp lượt.
+- [ ] **Tách bằng chứng** · [Kiểm thử policy cũ](../../../backend/tests/test_gemini_outline_limit.py) thay một trường trong bản ghi. Chưa chứng minh chiều quay lui hoặc thay đồng thời Writer và policy. Ghi riêng SHA tạo, SHA đọc, hai cấu hình, kết quả đọc, lý do chặn và chênh lệch lượt gọi cho mỗi cặp.
+
+**Phiếu kiểm nháp trên bản sao** · Với mỗi chiều, ghi hai SHA và phiên bản Writer tương ứng. Dùng mã bằng chứng đã lọc. Đo số lượt gửi tăng thêm từ lúc thử nối.
+
+| Chiều thử | SHA tạo → SHA đọc | Đọc và giữ nguyên ứng viên | Kết quả nối mong đợi | Bằng chứng |
+|---|---|---|---|---|
+| v5 → v6 | Chưa ghi | Chưa kiểm | `configuration_changed`, 0 lượt | Chưa có |
+| v6 → v5 | Chưa ghi | Chưa kiểm | `configuration_changed`, 0 lượt | Chưa có |
+| v6 → v7 | Chưa ghi | Chưa kiểm | `configuration_changed`, 0 lượt | Chưa có |
+| v7 → v6 | Chưa ghi | Chưa kiểm | `configuration_changed`, 0 lượt | Chưa có |
+| Cùng cấu hình, nháp đủ điều kiện | Chưa ghi | Chưa kiểm | Nối đúng bước, không lặp yêu cầu đã hoàn tất | Chưa có |
+
+<a id="g0-behavior-v7"></a>
+
+### Đối chứng trước khi chấm #353, #725 và #356
+
+| Công đoạn | Đối chiếu trên bản đã chọn | Dừng hoặc ghi chưa đạt khi |
+|---|---|---|
+| Story Plan · #1014 | Chỉ nhận đại từ thay người cha khi có cặp nhân vật rõ ràng, lời giới thiệu và hành động liền trước khớp. Đối chứng bằng đổi người, bộ phận hoặc số lần thử | Tự suy ra người hoặc bộ phận, lặp hành động, tự duyệt trường hợp mơ hồ |
+| Dàn cảnh · #1012, #1015 | Kiểm đồng thuận trước khi nâng, đúng hai chủ thể, đặt trước khi buông, vật đứng vững, hướng và thứ tự. So chữ Việt trước khi giữ cảnh. Thay đoạn sai trong tối đa một lần sửa | Lặp lần chạm cuối, giữ chữ hỏng, đổi hành động hoặc thêm lượt sửa |
+| Critic · #1012, #1015, #1017 | So đúng ID, nội dung thẻ và quyết định. Với mẫu VI có một câu khóa và một thẻ đủ chứng cứ một phần, chỉ hỏi trung lập khi cả hai đánh giá đều `uncertain` và yêu cầu xưng hô chung. Giữ phản hồi gốc, `passed=None`, đề xuất trống | Tính câu hỏi là PASS, cho sửa câu khóa, tự thêm lời đáp, chấp nhận sai nguồn hoặc công bố mã nội bộ. Chặn riêng các đối chứng này |
+| Writer · #1012, #1015 | Giảm cử chỉ và lượt nhìn lặp, giữ phản ứng có chủ đích. Ghi riêng số giây thiếu và khoảng số câu gợi ý. Tính thời lượng trên nội dung thực giữ sau lọc, đối chiếu PDF | Cộng thời lượng đề xuất, câu bị loại hoặc cử chỉ đệm để đạt ngưỡng. Ghi riêng ước tính và đọc diễn có bấm giờ |
+
+Ghi mã ca, mã tham chiếu đến bản gốc, nhãn, nội dung hiển thị đã lọc và điểm lệch đầu tiên. Giữ [ca 06](#g0-critic-995) và kiểm riêng cả trường hợp Critic đủ căn cứ. Chấm v1 và v1.1 trên cùng đầu ra. Áp dụng nguyên ngưỡng mục 4.
+
 <a id="g0-repair-1003"></a>
 
 ### G0 · Phiếu chuyển v4 → v5 trước lô 4+2
+
+Mốc lịch sử #1003–#998. Dùng [bảng phiên bản](#g0-versions) cho bản có #1012 trở đi.
 
 Đọc [cấu hình nháp](../../../backend/app/application/draft_workflow.py) cùng [phiên bản Writer](../../../backend/app/application/screenplay_writing.py). Chính sách sửa và Writer có số phiên bản riêng. Ghi `outline_repair_policy` và `writer_prompt_version` từ cấu hình lượt mới kể cả khi các tệp prompt không đổi.
 
@@ -101,7 +145,7 @@ Giữ [ca 06](#g0-critic-995), kiểm thứ tự của #725, chấm riêng v1 v�
 
 ### Chuyển chính sách sửa dàn cảnh 3 → 4
 
-Mốc lịch sử trước #1003. Với lượt mới xem [v5](#g0-repair-1003).
+Mốc lịch sử trước #1003. Với lượt mới xem [bảng chọn bản](#g0-versions).
 
 [#995](https://github.com/thomasMinh1995/firstframe-ai/pull/995) đã vào dev tại `bb5d6293` sau `880021eb`. Mã nguồn dùng v4. Đối chiếu [staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53113198011) với các backend đang phục vụ. Ghi SHA thực triển khai và kiểm `outline_repair_policy` trên lượt mới. Không xác định phiên bản bằng số PR hoặc kết quả CI.
 
@@ -368,9 +412,13 @@ Dự toán cho một người, tổng 2,5–4,5 ngày công nếu có đủ dữ
 
 **Đề nghị nghiệm thu** khi hai lượt BK-07 đạt, các nhận xét công bố đều có nguồn đúng và tôn trọng lựa chọn tác giả, có bằng chứng Gemini mới cho đường đã sửa. Đề xuất giữ mở nếu còn nhận xét sai, thiếu ca cần kiểm hoặc còn lỗi hiển thị. Không lấy tỷ lệ khôi phục nguyên văn thay cho độ đúng về nghĩa.
 
+<a id="g0-batch"></a>
+
 ## 4. #353 · Một lô nghiệm thu chung
 
 ### Trước khi gửi
+
+Hoàn tất [phiếu chọn SHA](#g0-candidate), [kiểm nháp](#g0-versions) và [đối chứng hành vi](#g0-behavior-v7) trên bản đã chọn. Giữ bước này ở ngoại tuyến khi chưa có lịch riêng và đủ quyền.
 
 1. Chạy thử đủ cả sáu ca ngoại tuyến với provider giả, kiểm checksum 4 brief công khai và 2 ca hồi quy A/B riêng. Chỉ gửi các trường brief được phép. Không dùng A/B để sửa prompt hoặc luật. Giữ nguyên niêm phong hai mẫu độc lập #367.
 2. Khi có quyền chạy mới, chốt SHA `dev` đã triển khai, kiểm SHA runtime, image, cấu hình, model, tham số sinh, prompt, schema, đích Langfuse và nơi lưu hồ sơ. Dùng Gemini Developer `gemini-3.5-flash-lite`, billing tắt, 180 giây/yêu cầu. Lưu [phiếu hai cờ backend](#g0-backend-flags) trước khi gửi. Xác minh lại các mốc này sau lô.
@@ -390,7 +438,7 @@ Dự toán cho một người, tổng 2,5–4,5 ngày công nếu có đủ dữ
 | Liền mạch | 6/6 qua toàn luồng v1, 58/58 mốc và 13/13 điểm dừng. Riêng A/B đạt 5/5 tại từng tầng dàn cảnh áp dụng, Writer và PDF. |
 | Thời lượng và thoại | 6/6 trong 120–180 giây sau lọc, không lặp thoại. Tách ước tính khỏi đọc diễn có bấm giờ và ghi rõ phần chưa đo. |
 | Chất lượng | Chấm riêng mở–thân–kết, chuyển biến quan hệ, thoại hoặc khoảng lặng, câu kết và nhịp. Dẫn khối cụ thể và ghi người chấm. Không lấy điểm kể chuyện bù một mốc trượt. |
-| Critic | Dùng phiếu ở mục 3, gồm [xưng hô và hành động ở đoạn liền kề](#g0-critic-971-972). PDF đạt vẫn có thể đi kèm góp ý lỗi. |
+| Critic | Dùng phiếu ở mục 3, gồm [xưng hô và hành động ở đoạn liền kề](#g0-critic-971-972). Kiểm [câu hỏi chưa đủ căn cứ](#g0-behavior-v7) riêng. PDF đạt vẫn có thể đi kèm góp ý lỗi. |
 
 Dùng [v1](../../evaluations/screenplay-quality-rubric-v1/README.md) và [v1.1](../../evaluations/screenplay-quality-rubric-v1-1/README.md) trên cùng đầu ra. Tách kết quả theo phiên bản, đối chiếu lượt 26 và lô 28/12 từng phần có bằng chứng. Báo số đạt, trượt, bị chặn và chưa chạy sao cho tổng bằng sáu ở từng nhóm. Ghi số lần gửi, token, độ trễ, chi phí và đơn vị khi có chứng từ. Chưa đủ dữ liệu thì giữ mở issue tương ứng và chưa đề xuất phát hành.
 

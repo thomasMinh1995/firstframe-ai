@@ -1,8 +1,26 @@
 # Nghiệm thu FirstFrame × Mực · G0–G8
 
+<a id="g0-after-1010"></a>
+
+## Bằng chứng sau #1010
+
+| Bản | Triển khai | Phạm vi bằng chứng |
+|---|---|---|
+| #1012 · `3c1f4759` | [Staging đạt](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53132266836) | [17/17 ca](https://github.com/thomasMinh1995/firstframe-ai/pull/1012) về thứ tự, thẻ và nhịp diễn |
+| #1010 · `e59dc39d` | [Staging đạt](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53146049956) | [Checks](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53146049967) và [Mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53146049969) đạt. Giữ cấu hình #1012 |
+| #1015 · `6e60e478` | [Staging đạt](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53148190386) | [17/17 ca](https://github.com/thomasMinh1995/firstframe-ai/pull/1015) về hành động, chữ Việt, lời khóa và thời lượng. Ghi riêng [T3](../muc-adaptive-guidance/plan.md#g8-t3-scroll) |
+| #1014 · `e7649486` | [Staging đạt](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53149267967) | [18/18 ca](../shared-task-parent/plan.md) nhận diện nhân vật trong hành động chung |
+| #1017 · `57e4ead3` | [Checks](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53151319911) và [Mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53151319791) đạt. [Đối chiếu staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53151319841) trước lô | [24/24 ca](../partial-address-clarification/plan.md) về chứng cứ một phần và giữ câu kết |
+
+**Kiểm lại tại máy** · Trên `57e4ead3`, [bốn bộ trên và bảy ca cấu hình cũ](pr-9-body.md) đạt 83/83 trong 38,92 giây với Python 3.13, SQLite tạm và provider giả. Đây là một lượt chạy lại. Không cộng các kết quả theo PR vào 83 ca.
+
+- [ ] **Trước lô** · Xác minh [cấu hình và nháp hai chiều](../verify-story-to-pdf-p0/next-p0.md#g0-versions). Ghi v5/v55, v6/v56 hoặc v7/v57 theo bản. Kiểm riêng cả thay đổi prompt khi policy giữ nguyên.
+- [ ] **Trên từng phim** · Áp dụng [đối chứng hành vi](../verify-story-to-pdf-p0/next-p0.md#g0-behavior-v7). Tách câu hỏi `uncertain` khỏi PASS và lỗi chặn. Đo trên nội dung được giữ lại. Báo riêng thời lượng ước tính và kết quả đọc diễn có bấm giờ.
+- [ ] **Quyết định** · 6/6 phim v1, 58/58 mốc, 13/13 điểm dừng, 6/6 trong 120–180 giây sau lọc. Giữ các điều kiện A/B, Critic, PDF, trace và chất lượng theo [mục 4](../verify-story-to-pdf-p0/next-p0.md#g0-batch). Tối đa 16 lượt mỗi ca gồm retry và 96 lượt miễn phí cả lô. Chưa có lô mới.
+
 **[Kết quả 31/12/2026](g0-g1-96d16c6f.md)** · G0 và G1 chưa đạt. Đo chính trên `96d16c6f` (#948), kiểm lại riêng G0 trên `393bb018` (#949). [#953](../verify-story-to-pdf-p0/pr-14-body.md) và [P36–P37](../import-screenplay-pdf/p35-p37.md#g1-p37) đã vào dev sau lần đo. Giữ riêng số liệu từng mốc.
 
-**Sau #998** · [Staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53128922554) đã đạt tại `67ae4417`. Còn thiếu bằng chứng vận hành trên phiên nghiệm thu G0, hai lượt G1 cùng SHA và ba hành trình trước G8a.
+**Lịch sử sau #998** · [Staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53128922554) đã đạt tại `67ae4417`. Còn thiếu bằng chứng vận hành trên phiên nghiệm thu G0, hai lượt G1 cùng SHA và ba hành trình trước G8a.
 
 **G0 · 01/01/2027** · [Ca 06 sau #962](../verify-story-to-pdf-p0/pr-15-body.md) dừng trước khi gửi `outline_cut_review`. Chưa chấm Writer hoặc PDF. [Phiếu chọn bản G0](../verify-story-to-pdf-p0/next-p0.md#g0-candidate) áp dụng cho cả sáu ca. Ghi SHA thực chạy, hai image, ba phiên bản chính sách và phiên bản Writer. [Phiếu kiểm hai cờ backend](../verify-story-to-pdf-p0/next-p0.md#g0-backend-flags) của #970 còn thiếu bằng chứng trước và sau lô.
 
@@ -10,7 +28,7 @@
 |---|---|---|
 | [G0 · Critic #356](../verify-story-to-pdf-p0/next-p0.md#g0-critic-971-972) | #971 chặn suy diễn xưng hô. #972 sửa cách hiển thị mã thẻ ca 06. | Phân xử đúng người nói và kiểm hành động đã có ở đoạn liền kề. Ghi riêng ID và phiên bản, nghĩa, nhãn và nội dung hiển thị. Giữ #969 mở tới khi đánh giá độc lập. |
 | [G0 · #999 và #1004](../verify-story-to-pdf-p0/next-p0.md#g0-repair-1003) | #999 kiểm lời cuối và căn cứ xưng hô. #1004 kiểm nguồn từng PASS. | Chấm góp ý mới. Giữ Semantic Review tắt trong G0. Đo chặn nhầm, bỏ lọt và chi phí riêng. |
-| [G0 · Chính sách sửa #803](../verify-story-to-pdf-p0/next-p0.md#g0-repair-975) | `36/2/2` tại #972. `36/2/3` sau #975. #995 dùng `36/2/4` tại `bb5d6293`. #1003 dùng `36/2/5` và Writer v55. | [Nháp v3/v4](../verify-story-to-pdf-p0/next-p0.md#g0-repair-995) và [v4/v5](../verify-story-to-pdf-p0/next-p0.md#g0-repair-1003). Xác minh hai image, hai cờ và chính sách lượt mới. Kiểm đọc và chặn nối hai chiều. |
+| [G0 · Chính sách sửa #803](../verify-story-to-pdf-p0/next-p0.md#g0-repair-975) | `36/2/2` tại #972. `36/2/3` sau #975. #995 dùng `36/2/4` tại `bb5d6293`. #1003 dùng `36/2/5` và Writer v55. [#1012 dùng `36/2/6`, #1015 dùng `36/2/7`](../verify-story-to-pdf-p0/next-p0.md#g0-versions). | [Nháp v3/v4](../verify-story-to-pdf-p0/next-p0.md#g0-repair-995) và [v4/v5](../verify-story-to-pdf-p0/next-p0.md#g0-repair-1003). Xác minh hai image, hai cờ và chính sách lượt mới. Kiểm đọc và chặn nối hai chiều. |
 | [G0 · Scene Craft #979](../verify-story-to-pdf-p0/next-p0.md#g0-scene-craft) | Bảy tệp prompt thay đổi từ #972 đến #988. #991 đạt 60/60 ca giả lập. | Tách ca cùng chính sách nhưng khác prompt khỏi đổi v2 → v3, v3 → v4 và v4 → v5. Kiểm chủ thể, hành động, thoại, khoảng lặng và điểm dừng trên từng cấu hình. |
 | [G0 · Ca 06 #356 và #725](../verify-story-to-pdf-p0/next-p0.md#g0-critic-995) | [Mục 18](../verify-story-to-pdf-p0/pr-17-body.md) đã vào dev. Phát lại và chấm đầu ra mới là hai phép kiểm riêng. | Chấm riêng câu hỏi của Critic, thứ tự thao tác, Writer và PDF. Chưa có đầu ra mới. |
 | [G0 · Cờ backend](../verify-story-to-pdf-p0/next-p0.md#g0-backend-flags) | Chưa xác minh trên staging. Ghi riêng trạng thái rà yêu cầu và tự nối 503 theo từng backend | Cả hai phải tắt. Nếu chỉ có GET, thiếu quyền hoặc kết quả lệch thì dừng. Kiểm lại khi thay bản và sau lô |
@@ -290,7 +308,7 @@ Lập hai phiếu theo mục 6, tách theo tác vụ, loại dự án, SHA, mode
 <a id="tour-tests"></a>
 ### U1–U6 · [Mực](../muc-adaptive-guidance/plan.md)
 
-**Trước G8a** · #980 đã đóng. Xác minh [ba hành trình](../muc-adaptive-guidance/plan.md#g8-entry-993) trên cùng SHA và [T3](../muc-adaptive-guidance/plan.md#g8-t3-scroll) ở 390 px. Khi bỏ qua phải giữ cảnh, nháp, tiêu điểm, vùng chọn và độ lệch cuộn tuyệt đối dưới 3 px. Cần G2 phần đọc đạt.
+**Hồi quy T3** · #980 đã đóng. Ghi cả lần đầu trượt và lần thử lại của #1015. Xác minh [ba hành trình](../muc-adaptive-guidance/plan.md#g8-entry-993) trên cùng SHA và [T3](../muc-adaptive-guidance/plan.md#g8-t3-scroll) ở 390 px. Khi bỏ qua phải giữ cảnh, nháp, tiêu điểm, vùng chọn và độ lệch cuộn tuyệt đối dưới 3 px. Cần G2 phần đọc đạt.
 
 **Trước G8a** · G2 phần đọc phải đạt. Ghi [phiếu #993](../muc-adaptive-guidance/plan.md#g8-entry-993) riêng theo từng đường vào. [Kiểm chuyển tiếp](../muc-adaptive-guidance/plan.md#g8-handoff) trên cùng SHA cho đường trực tiếp, mở từ Hướng dẫn rồi trở về và thoát tour khi đang viết. Ghi riêng kết quả từng đường. Mẫu không được làm thay đổi tiến độ Workspace. Giữ U1–U6 để nghiệm thu Mực sau này.
 

@@ -1,6 +1,8 @@
 # Từ chuyển biến tác giả đến PDF · P0 01–18
 
-**Sau #998 · `67ae4417`** · [Phiếu v4 → v5](next-p0.md#g0-repair-1003) áp dụng cho #1003, Writer v55. Đối chiếu #999 khi chấm Critic. Giữ #1004 trong phép thử riêng, cờ tắt. Chờ cấu hình thực chạy và sáu ca mới.
+**G0 sau #1010** · [Chọn bản theo SHA](next-p0.md#g0-versions). #1012 dùng v6 và Writer v56. #1015 chuyển sang v7 và Writer v57. #1014 và #1017 giữ các số phiên bản này nhưng đổi [hành vi Story Plan và Critic](next-p0.md#g0-behavior-v7). Chưa chạy lô sáu phim trên mốc mới.
+
+**Lịch sử sau #998 · `67ae4417`** · [Phiếu v4 → v5](next-p0.md#g0-repair-1003) áp dụng cho #1003, Writer v55. Đối chiếu #999 khi chấm Critic. Giữ #1004 trong phép thử riêng, cờ tắt. Chờ cấu hình thực chạy và sáu ca mới.
 
 **Lịch sử sau #995 · `bb5d6293`** · [Mục 18](pr-17-body.md) đã vào dev với `36/2/4`. Trước lô mới, kiểm [chuyển v3 → v4](next-p0.md#g0-repair-995) và [ca 06](next-p0.md#g0-critic-995). Chưa xác nhận cấu hình thực chạy hoặc chấm phản hồi mới của Gemini.
 

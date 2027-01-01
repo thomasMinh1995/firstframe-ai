@@ -1,5 +1,7 @@
 # PR 9 · Làm rõ bằng chứng xưng hô một phần
 
+**#1017 · `57e4ead3`** · [Bằng chứng theo SHA](../feature-film-screenwriting/acceptance.md#g0-after-1010). Chấm riêng [câu hỏi và các ca phải chặn](../verify-story-to-pdf-p0/next-p0.md#g0-behavior-v7). Việc phát lại chưa xác nhận chất lượng nhận xét mới.
+
 Refs #969
 
 Nhánh fix/partial-address-clarification từ dev tại e76494869c8591ab517d1be720eb619b28720d91.
