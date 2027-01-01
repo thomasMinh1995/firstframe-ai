@@ -1365,15 +1365,27 @@ def dependency_problem(scenes, requirements, target=None, transitions=None, *, i
                 trials = (attempted_movement(s, stop) for s in requirements[str(number)])
                 trial = next(filter(None, trials), None)
                 moved = initial_movement(scene, before, actor, noun, trial)
+
+                evidence = ""
                 if moved is None:
-                    return finding(f"Thiếu chuyển động của {noun} trước khi dừng.")
-                if trial:
-                    blocked = first_obstacle(setup, trial, noun, moved)
-                    if not blocked:
-                        return finding("Thể hiện lần thử trước khi cho thấy trở ngại làm nhân vật dừng.")
-                    if blocked <= moved:
-                        return finding(f"Cho thấy lần thử ở câu {moved[0] + 1} trước trở ngại này. "
-                                       "Giữ nguyên điểm dừng ở cuối.", position=blocked[0])
+                    message = finding(f"Thiếu chuyển động của {noun} trước khi dừng.")
+                elif not trial:
+                    continue
+                elif not (blocked := first_obstacle(setup, trial, noun, moved)):
+                    message = finding("Thể hiện lần thử trước khi cho thấy trở ngại làm nhân vật dừng.")
+                elif blocked <= moved:
+                    evidence = lines[blocked[0]]
+                    message = finding(f"Cho thấy lần thử ở câu {moved[0] + 1} trước trở ngại này. "
+                                      "Giữ nguyên điểm dừng ở cuối.", position=blocked[0])
+                else:
+                    continue
+                if trial and hints is not None and target == number:
+                    # A stop alone does not tell the repair pass which earlier beats to restore.
+                    detail = (f"Cảnh {number}. {trial} Viết rõ ai thử di chuyển {noun}. "
+                              f"Ngay sau lần thử, cho thấy tác động của trở ngại lên chính {noun} "
+                              "trước khi nhân vật dừng. Giữ nguyên điểm dừng của tác giả.")
+                    hints.append(("order", trial, evidence, detail))
+                return message
     return None
 
 
