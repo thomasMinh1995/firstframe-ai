@@ -71,6 +71,15 @@ const selected={...base,screenplay_selections:[selection],screenplay_handoff:sel
  }));
  assert.match(historical,/Đang đọc · Bản lịch sử/);
  assert.ok(historical.includes(new Date(history.created_at).toLocaleString('vi-VN')));
+ const warned={...history,screenplay:{...history.screenplay,id:uuid(),scenes:history.screenplay.scenes.slice(0,1)}};
+ const marked={...base,manual_warning_screenplay_ids:[warned.screenplay.id],screenplay_versions:[warned]};
+ const reader=saved=>renderToStaticMarkup(React.createElement(ScreenplayReading,{...props,saved}));
+ assert.doesNotMatch(reader(marked),/PDF chỉ gồm/);
+ assert.match(reader({...marked,screenplay:undefined}),/PDF chỉ gồm 1 cảnh/);
+ assert.ok(!('manual_warning_screenplay_ids' in editableProject(marked)));
+ const dialogue=structuredClone(base);
+ dialogue.screenplay.scenes[1].blocks[1].speaker=' ';
+ assert.match(reader(dialogue),/thiếu người nói ở đoạn 2/);
  const draft=structuredClone(base);draft.screenplay.scenes[0].blocks=[];draft.screenplay.scenes[1].blocks[0].text='<script>alert(1)</script>';
  const preview=renderToStaticMarkup(React.createElement(ScreenplayReading,{...props,saved:draft}));
  assert.match(preview,/Cảnh chưa viết/);assert.match(preview,/Quay lại sửa cảnh 1/);assert.ok(!preview.includes('<script>'));assert.match(preview,/&lt;script&gt;/);

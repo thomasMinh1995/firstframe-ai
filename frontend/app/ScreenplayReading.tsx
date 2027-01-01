@@ -46,6 +46,7 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
   const previewResult=preview?.key===previewKey?preview:null;
   const imageIds=previewResult?.ids;
   const script=selected.screenplay,incomplete=unfinishedScriptScenes(script),handoff=saved.screenplay_handoff;
+  const warned=saved.manual_warning_screenplay_ids?.includes(script.id);
   const libraryHref=`/library?${new URLSearchParams({project:projectId,screenplayVersion:selected.id})}`;
   const uncertain=sent!==null&&!(saved.screenplay_selections??[]).some(s=>s.id===sent);
   const selections=saved.screenplay_selections??[];
@@ -70,6 +71,8 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
     <SavedScript script={script} illustrations={imageIds?{project:saved,ids:imageIds}:undefined}/>
     {incomplete.length>0&&<div role="status"><p id="workspace-export-incomplete" tabIndex={-1}>{readingText("Chưa chọn được nguồn: cần tên cảnh, nội dung mỗi khối và người nói cho lời thoại. Bạn vẫn lưu nháp được.")}</p>
       <ul>{incomplete.map(s=><li key={s.id}>{readingText("Cảnh")} {script.scenes.indexOf(s)+1}: {s.heading||readingText("Chưa có tiêu đề")}
+        {s.blocks.some(b=>b.kind==="dialogue"&&!b.speaker.trim()) &&
+          <p>{readingText("Bản này còn thiếu người nói ở đoạn {0}.",s.blocks.findIndex(b=>b.kind==="dialogue"&&!b.speaker.trim())+1)}</p>}
         {selected.id==='current'&&<button type="button" className="secondary" onClick={()=>onEdit(s.id)}>{readingText("Quay lại sửa cảnh")} {script.scenes.indexOf(s)+1}</button>}</li>)}</ul>
       {selected.id!=='current'&&<>
         <p>{readingText("Để sửa cảnh, hãy xem lại bản lịch sử rồi chọn Khôi phục kịch bản này.")}</p>
@@ -80,8 +83,12 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
       </>}
     </div>}
     <p className="screenplay-export-note">{readingText("PDF dùng đúng bản bạn đã chọn. Khi tải tệp, bạn chưa xuất bản tác phẩm và FirstFrame không đánh giá chất lượng kịch bản.")}</p>
+    {warned && <p id={id+"-warning"} role="status">
+      {readingText("Bạn đã bắt đầu bản này sau cảnh báo về dàn cảnh. PDF chỉ gồm {0} cảnh của bản đang đọc.",script.scenes.length)}
+    </p>}
     <div className="screenplay-export-actions">
-      <button id="workspace-export-choice" type="button" disabled={dirty||!!incomplete.length||uncertain||(showImages&&!imageIds)||(!matching&&(saved.screenplay_selections?.length??0)>=100)}
+      <button id="workspace-export-choice" type="button"
+        aria-describedby={warned?id+"-warning":undefined} disabled={dirty||!!incomplete.length||uncertain||(showImages&&!imageIds)||(!matching&&(saved.screenplay_selections?.length??0)>=100)}
       onClick={()=>{if(matching&&onDownload){void onDownload(matching.id);return;}const request_id=crypto.randomUUID();setSent(request_id);void onSelect({request_id,source_version_id:selected.id},script,showImages?revision:undefined);}}>{readingText("Chọn bản đã đọc & tải PDF")}</button>
     <button type="button" className="secondary" onClick={async()=>{if(await onInspect()){setSent(null);setInspection(n=>n+1);}}}>{readingText("Kiểm tra nguồn xuất kịch bản đã lưu")}</button>
     </div>

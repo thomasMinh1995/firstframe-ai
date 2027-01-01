@@ -15,7 +15,8 @@ import {ScreenplaySceneText} from "./ScreenplayText";
 import {reviewNoteSupported, sameReviewScript} from "./screenplayReviewTypes";
 import {stepsFor,type WorkspaceToolSelection} from "./workspaceToolState";
 import {useEffect,useId,useMemo,useRef,useState} from "react";
-import type {Project} from "./projectsApi";
+import {matchesOutline, type Project, type WritingWarning} from "./projectsApi";
+import {MissingSceneFields} from "./MissingSceneFields";
 import type {Screenplay, ScriptScene, SceneWritingInput, ScreenplaySelectionInput} from "./screenplayTypes";
 import {ScreenplayReading, SavedScript} from "./ScreenplayReading";
 import {stagingLabels, type StagingKey} from "./sceneTypes";
@@ -28,7 +29,7 @@ import {ScreenplayProposals} from "./ScreenplayProposals";
 import {ScreenplayFeedback} from "./ScreenplayFeedback";
 import type {ReviewAssessment,ReviewSource} from "./screenplayReviewTypes";
 import {screenplaySourceTarget, type ScreenplaySourceTarget} from "./screenplaySourceNavigation";
-import {screenplaySourceChanges} from "./sourceChanges";
+import {screenplaySourceChanges, storySourceChanges} from "./sourceChanges";
 import {SourceComparison} from "./SourceComparison";
 import {SceneHint} from "./SceneHint";
 import "./screenplay.css";
@@ -51,7 +52,8 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
   project: Project; dirty: boolean; sourceDirty: boolean;
   onChange: (script: Screenplay, proposalId?: string) => void;
   onWrite:(input:SceneWritingInput)=>Promise<void>;onProposalInspect:()=>Promise<boolean>;
-  onPreview:(id:string,scene:ScriptScene)=>void;onDiscard:(id:string)=>void;canUse:boolean; onStart: (requestId: string) => Promise<void>;
+  onPreview:(id:string,scene:ScriptScene)=>void;onDiscard:(id:string)=>void;canUse:boolean; onStart: (requestId: string,
+    confirmation?: WritingWarning["confirmation"]) => Promise<WritingWarning | "unknown" | null>;
   onSave: () => void; onInspect: () => Promise<boolean>;
   sketchProgress: ScreenplaySketchProgress | null;
   onSketchGenerate: (input: SketchInput) => void; onSketchInspect: () => void;
@@ -97,7 +99,30 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
   const [replace, setReplace] = useState(false);
   const [undo, setUndo] = useState<{before: Screenplay; after: string; label:"Hoàn tác xóa khối" | "Hoàn tác dùng phương án"} | null>(null);
   const [sent, setSent] = useState<string | null>(null);
+  const [pending,setPending]=useState<{id:string; warning:WritingWarning}|null>(null);
+  const cancelWarning=useRef<HTMLButtonElement>(null);
+  const outline=project.scene_outline;
   const script = project.screenplay;
+  const compareOutline=outline && (!script || replace);
+  const changes=compareOutline ? storySourceChanges(project,outline.source,language) : [];
+  const warning=pending && !dirty && (!script || replace) && matchesOutline(project,pending.warning)
+    ? pending.warning : null;
+  if(pending && !warning) { setPending(null); setReplace(false); }
+  useEffect(()=>{
+    if(warning && !busy) cancelWarning.current?.focus();
+  },[warning,busy]);
+
+  async function begin() {
+    const id=pending?.id ?? crypto.randomUUID();
+    setPending(null);
+    const result=await onStart(id,warning?.confirmation);
+    if(result && result!=="unknown") {
+      setPending({id,warning:result});
+    } else {
+      setReplace(false);
+      setSent(result==="unknown" ? id : null);
+    }
+  }
   const feature=script?.source_outline.source.import_schema_version===2;
   const scriptId = script?.id;
   const sceneStorageKey = `firstframe-screenplay-scene:${project.id}:${scriptId}`;
@@ -184,7 +209,9 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
     });
     return()=>cancelAnimationFrame(frame);
   },[busy,script?.id,scene?.id,initialScriptId,initialSceneId,editorId,onInitialSceneOpened]);
-  function chooseScene(id:string, focus=true) {
+  const repairOnOpen=useRef(false);
+  function chooseScene(id:string, focus=true, repair=false) {
+    repairOnOpen.current=repair;
     if(!script?.scenes.some(s=>s.id===id))return;
     setSelected({scriptId:script.id,sceneId:id});
     if(focus){editOrigin.current=document.activeElement;setPendingEdit(id);}
@@ -194,11 +221,17 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
     const frame=requestAnimationFrame(()=>{
       const host=document.getElementById(editorId)?.querySelector('.screenplay-author-fields');
       // Focus only while the author has not moved elsewhere since requesting navigation.
-      if(host&&document.activeElement===editOrigin.current&&!host.contains(document.activeElement)){const node=host.querySelector<HTMLInputElement>('input');node?.scrollIntoView({block:'center'});node?.focus({preventScroll:true});}
+      if(host&&document.activeElement===editOrigin.current&&!host.contains(document.activeElement)){
+        const fields=host.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>(".script-heading-input,.script-speaker-input,.script-copy-input");
+        const missing=repairOnOpen.current && scene.blocks.length ? Array.from(fields).find(field=>!field.value.trim()) : null;
+        const node=missing ?? fields[0];
+        node?.scrollIntoView({block:'center'});
+        node?.focus({preventScroll:true});
+      }
       setPendingEdit(null);
     });
     return()=>cancelAnimationFrame(frame);
-  },[pendingEdit,scene?.id,editorId]);
+  },[pendingEdit,scene,editorId]);
   useEffect(()=>{document.querySelectorAll(".review-highlight").forEach(node=>node.classList.remove("review-highlight"));},[script,canNavigateReview]);
   useEffect(()=>{
     if(!pendingReference||!canNavigateReview)return;
@@ -486,18 +519,41 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
     <SceneHint title={writerText("Bắt đầu viết từ đâu?")}>{writerText("Chọn cảnh → viết và sửa → đợi tự lưu; mở bản đã lưu để đối chiếu khi cần. Không bắt buộc có lời thoại hoặc hình phác. Mở nguồn, ảnh và góp ý khi cần; bạn có thể tự viết hoặc nhờ Firstframe viết thử một cảnh. Quyết định vẫn thuộc về bạn.")}</SceneHint>
     <details className="screenplay-start" inert={busy}><summary>{writerText("Bắt đầu từ dàn cảnh nào?")}</summary>
       <p>{writerText("Lưu mọi sửa đang chờ trước khi bắt đầu. Nguồn dàn cảnh được giữ riêng; sửa dàn cảnh sau đó không tự thay kịch bản. Muốn đổi cấu trúc cảnh, sửa dàn cảnh rồi chủ động bắt đầu bản khác.")}</p>
-      {project.scene_handoff ? <p>{writerText("Dàn cảnh phiên bản")} {project.scene_handoff.version} · {project.scene_handoff.scenes.length} {writerText("cảnh ·")} {project.scene_outline?.source.draft.title}</p>
+      {compareOutline && (changes.length>0 || project.scene_source_is_current===false) &&
+        <SourceComparison summary={outlineText("Cần đối chiếu · Cả bản dàn cảnh")} changes={changes}
+          onOpen={target=>onOpenSource(null,target)} />}
+      {savedProject.scene_target_changed && <button type="button" className="secondary"
+        onClick={()=>openWorkspaceTarget("workspace-outline")}>{outlineText("Kiểm tra lại thời lượng trong Dàn cảnh")}</button>}
+      {dirty && outline && sourceDirty ? <p>{outlineText("Đang sửa dàn cảnh. Khi bắt đầu viết, các thay đổi sẽ được lưu trước.")}</p>
+        : project.scene_handoff ? <p>{writerText("Dàn cảnh phiên bản")} {project.scene_handoff.version} · {project.scene_handoff.scenes.length} {writerText("cảnh ·")} {project.scene_outline?.source.draft.title}</p>
         : <p>{writerText("Cần lưu tên và diễn tiến cho mọi cảnh trong dàn cảnh trước khi bắt đầu. Bạn vẫn lưu nháp dàn cảnh được.")}</p>}
       {project.scene_outline?.scenes.map((s,i)=><p key={s.id} className="preserve-lines">{i+1}. {s.title}: {s.action}</p>)}
+      {outline && <MissingSceneFields scenes={outline.scenes} onFix={(sceneId,field,label)=>
+        onOpenSource(null,{kind:"outline",target:{sceneId,field},label})}/>}
     {script && <label><input type="checkbox" checked={replace} onChange={e=>setReplace(e.target.checked)} />{writerText("Tôi muốn bắt đầu bản khác từ dàn cảnh đã lưu; bản kịch bản hiện tại sẽ giữ trong lịch sử.")}</label>}
-    <button id="workspace-script-start" type="button" disabled={uncertain || (!!script&&!replace) || !project.scene_outline?.scenes.length || project.scene_outline.scenes.some(s=>!s.title.trim()||!s.action.trim())}
-      onClick={()=>{const id=crypto.randomUUID();setSent(id);setReplace(false);void onStart(id);}}>{script?writerText("Bắt đầu bản kịch bản khác"):writerText("Bắt đầu viết từ bản dàn cảnh này")}</button>
-    <button type="button" className="secondary" onClick={async()=>{if(await onInspect())setSent(null);}}>{writerText("Kiểm tra kịch bản đã lưu")}</button>
+    {warning ? <div className="manual-warning">
+      <div role="status" id={editorId+"-warning"}>
+        {warning.confirmation.codes.includes("scene_count_below_minimum") &&
+          <p>{outlineText("Số cảnh đã lưu là {0}. Ý tưởng yêu cầu ít nhất {1}.",warning.scene_count,warning.minimum_scenes)}</p>}
+        {warning.confirmation.codes.includes("cut_point") && <p>{outlineText("Điểm cắt cảnh có thể khác ý định ban đầu.")}</p>}
+        <p>{outlineText("Bản mới chỉ gồm các cảnh đã lưu. Bạn có thể tự viết ngay.")}</p>
+      </div>
+      <button type="button" className="secondary" ref={cancelWarning} aria-describedby={editorId+"-warning"}
+        onClick={()=>{setPending(null);setReplace(false);requestAnimationFrame(()=>{
+          document.querySelector<HTMLElement>('.screenplay-start input[type="checkbox"], #workspace-script-start')?.focus();
+        });}}>
+        {outlineText("Quay lại kiểm tra")}</button>
+      <button type="button" aria-describedby={editorId+"-warning"} onClick={begin}>
+        {outlineText("Vẫn mở bản để tự viết")}</button>
+    </div> : <button id="workspace-script-start" type="button" disabled={uncertain || (!!script&&!replace) || savedProject.scene_target_changed ||
+      !outline?.scenes.length || outline.scenes.some(s=>!s.title.trim()||!s.action.trim())}
+      onClick={begin}>{script?writerText("Bắt đầu bản kịch bản khác"):writerText("Bắt đầu viết từ bản dàn cảnh này")}</button>}
+    <button type="button" className="secondary" onClick={async()=>{setPending(null);if(await onInspect())setSent(null);}}>{writerText("Kiểm tra kịch bản đã lưu")}</button>
     {uncertain && <p role="status">{writerText("Chưa rõ kết quả bắt đầu bản mới. Kiểm tra bản đã lưu trước; không tự gửi lại.")}</p>}
     </details>
   </section><section className="panel screenplay-export" data-workspace-stage="workspace-export" aria-labelledby="workspace-export">
     <h2 id="workspace-export" data-tour="export" tabIndex={-1}>{workspaceStepLabels.export}</h2><ScreenplayReading saved={savedProject} dirty={dirty} onSelect={onSelectSource} onDownload={onDownloadPdf} onInspect={onSourceInspect} onOpenSavedVersion={onOpenSavedVersion}
-      onEdit={id=>{revealWorkspaceTarget(document.getElementById("workspace-script"));chooseScene(id)}}/>
+      onEdit={id=>{revealWorkspaceTarget(document.getElementById("workspace-script"));chooseScene(id,true,true)}}/>
 
   </section></>;
 }

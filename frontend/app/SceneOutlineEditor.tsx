@@ -1,5 +1,6 @@
 "use client";
 import { formatUiTime } from "./language";
+import { MissingSceneFields } from "./MissingSceneFields";
 import { outlineCopy } from "./outlineCopy";
 import { useLabels, useUiLanguage } from "./UiLanguage";
 import {isComposingKey} from './inputEvents';
@@ -311,7 +312,12 @@ export function SceneOutlineEditor({targetHint, project, saved, dirty, sourceDir
         <div className="scene-heading">{dirty && <p className="storage-note">{outlineText("Có thay đổi chưa lưu trong dự án.")}</p>}
           <button type="button" onClick={onSave}>{outlineText("Lưu thay đổi dàn cảnh")}</button></div>
       </div>}
-      <div className="scene-next"><button type="button" disabled={!outline.scenes.length || outline.scenes.some(s => !s.title.trim() || !s.action.trim())}
+      <div className="scene-next">
+        <MissingSceneFields scenes={outline.scenes} onFix={(sceneId,field)=>{
+          sourceFocus.current = {sceneId,field};
+          choose(sceneId);
+        }}/>
+        <button type="button" disabled={saved.scene_target_changed || !outline.scenes.length || outline.scenes.some(s => !s.title.trim() || !s.action.trim())}
         onClick={onPrepare}>{outlineText("Lưu bản dàn cảnh để viết tiếp")}</button>
         <SceneHint title={outlineText("Viết tiếp từ bản đã lưu")}>{outlineText("Thao tác này lưu bản nguồn để đối chiếu. Sang")} {workspaceStepLabels.script} {outlineText("để viết từng cảnh, rồi sang")} {workspaceStepLabels.export} {outlineText("để đọc và chọn bản PDF. Bạn có thể đi hết đường viết tay, không cần gợi ý của Firstframe hay ảnh. Chọn nguồn chưa phải xuất bản.")}</SceneHint>
         {saved.scene_handoff && <details className="scene-handoff">
