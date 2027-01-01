@@ -7,6 +7,7 @@ type Role="heading"|"action"|"speaker"|"dialogue"|"inline_dialogue"|"source";
 export type Row={raw:string;text:string;page:number;role:Role;review:boolean;
   warning?:PdfLine["issues"][number] | "missing";anchor?:number;grouped?:boolean;blankPage?:boolean;
   match?:"verified"|"changed";partner?:number;
+  pairReviewed?:boolean;
   orderChecked?:boolean; // Only set on a line with competing columns.
   opening?:number; // Original heading index chosen for this direction.
   manualRole?:boolean;numbered?:boolean;join?:boolean;speaker?:string;turn?:number;aside?:boolean;hint?:string};
@@ -94,12 +95,13 @@ export function editPdfRow(rows:Row[],i:number,fields:Partial<Row>){
   const next=rows.slice(),row=rows[i];
   next[i]={...row,grouped:false,blankPage:false,...fields};
   if(fields.review && row.orderChecked) next[i].orderChecked=false;
-  if(fields.text===undefined && !fields.role && fields.speaker===undefined) return next;
+  if(fields.text===undefined && !fields.role && fields.speaker===undefined && fields.join===undefined) return next;
   next[i].opening=undefined;
   if(row.role==="heading" || fields.role==="heading") rows.forEach((r,j)=>{
     if(r.opening!==undefined && i<=r.opening) next[j]={...next[j],opening:undefined,review:true};
   });
   if(row.turn!==undefined) rows.forEach((r,j)=>{
+    if(r.pairReviewed && r.turn===row.turn) next[j]={...next[j],review:true,pairReviewed:undefined};
     if(r.partner!==undefined && r.turn===row.turn) next[j]={...next[j],review:true,grouped:false};
   });
   // Editing any member breaks the original match, including prior manual decisions.
@@ -183,6 +185,38 @@ export function omittedGroup(rows:Row[],i:number,data:ReturnType<typeof previewP
 export function keepOmitted(rows:Row[],indices:number[]){
   const next=editPdfRow(rows,indices[1],{role:"source",manualRole:true});
   for(const i of indices) next[i]={...next[i],review:false};
+  return next;
+}
+
+// The cue links to the first block only. Check the entire original turn,
+// including rows that may have lost their turn after a manual role change.
+export function reviewablePair(rows:Row[],original:Row[],i:number,data:ReturnType<typeof previewPdf>){
+  const cue=rows[i].turn;
+  if(cue===undefined || data.blockers.length || !data.issues.includes(i)) return;
+  const end=original.findLastIndex(r=>r.turn===cue);
+  const link=data.links.get(cue);
+  if(!link || end<=cue || (i!==cue && i!==end) || rows[end].page!==rows[cue].page+1 ||
+     !data.issues.includes(cue) || !data.issues.includes(end) || rows.findLastIndex(r=>r.turn===cue)!==end) return;
+  const block=data.scenes[link.scene].blocks[link.block];
+  if(block.kind!=="dialogue" || block.speaker!==rows[cue].text) return;
+  const reply:string[]=[];
+  for(let j=cue;j<=end;j++){
+    const r=rows[j];
+    if(r!==original[j] || r.manualRole || r.text!==r.raw || r.warning || r.orderChecked!==undefined || r.aside) return;
+    if(j!==cue && j!==end && data.automatic.pageNumber.includes(j)) continue;
+    const at=data.links.get(j);
+    if(r.turn!==cue || r.role!==(j===cue?"speaker":"dialogue") ||
+       at?.scene!==link.scene || at.block!==link.block || (j!==cue && j!==end && data.issues.includes(j))) return;
+    if(j!==cue) reply.push(r.text);
+  }
+  if(reply.join("\n")===block.text) return [cue,end] as const;
+}
+
+export function approvePair(rows:Row[],original:Row[],i:number,data:ReturnType<typeof previewPdf>){
+  const pair=reviewablePair(rows,original,i,data);
+  if(!pair) return;
+  const next=rows.slice();
+  for(const j of pair) next[j]={...rows[j],review:false,pairReviewed:true};
   return next;
 }
 

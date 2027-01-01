@@ -587,3 +587,49 @@ for(const role of ["action","source","speaker"]){
   content.splice(10,0,{...lead[0],page:2,role,hint:"body"});
   assert.deepEqual(cluster(content),[]);
 }
+
+// Cross-page review only covers the two flagged ends of an untouched turn.
+{
+  const {reviewablePair,approvePair}=require(process.argv[2]+"/screenplayImport/pdfReview.js");
+  const line=(text,role,page,review=false)=>({text,raw:text,role,page,review,turn:1});
+  for(const [cue,first,last] of [["MAI","Chờ tôi","ở nhà ga."],["JANE","Wait for me","at the station."]]){
+    const script=[rows[0],line(cue,"speaker",1,true),line(first,"dialogue",1),
+      {...line(last,"dialogue",2,true),join:true}];
+    const eligible=(list,original=script,i=1)=>reviewablePair(list,original,i,preview(list));
+    assert.deepEqual(eligible(script),[1,3]);
+    assert.deepEqual(eligible(script,script,3),[1,3]);
+    assert.equal(eligible(script,script,2),undefined);
+    const accepted=approvePair(script,script,3,preview(script));
+    const manual=editPdfRow(editPdfRow(script,1,{review:false}),3,{review:false});
+    assert.ok(preview(accepted).request);
+    assert.deepEqual(preview(accepted).request,preview(manual).request);
+    assert.equal(accepted[0],script[0]);
+    assert.equal(accepted[2],script[2]);
+    assert.deepEqual(preview(script).issues,[1,3]);
+    assert.equal(eligible(accepted),undefined);
+    for(const [i,fields] of [[1,{text:"ANN"}],[2,{text:"Stop"}],[3,{speaker:"ANN"}],[3,{join:false}]]){
+      const edited=editPdfRow(accepted,i,{...fields,review:true});
+      assert.deepEqual(preview(edited).issues,i===2?[1,2,3]:[1,3]);
+      assert.equal(preview(edited).request,null);
+      assert.equal(eligible(edited),undefined);
+    }
+    for(const changed of [editPdfRow(script,1,{review:false}),editPdfRow(script,3,{review:false}),
+      editPdfRow(script,2,{text:first}),editPdfRow(script,2,{role:"action",turn:undefined})]){
+      assert.equal(approvePair(changed,script,1,preview(changed)),undefined);
+    }
+    for(const [i,fields] of [[3,{join:false}],[3,{turn:2}],[3,{speaker:"ANN"}],[3,{page:1}],
+      [3,{page:3}],[2,{review:true}],[2,{aside:true}],[2,{warning:"encoding"}],[1,{orderChecked:true}],
+      [2,{role:"source",hint:"running"}],[1,{manualRole:true}],[0,{text:"\ufffd"}]]){
+      const bad=script.map((r,j)=>i===j?{...r,...fields}:r);
+      assert.equal(eligible(bad,bad),undefined,JSON.stringify(fields));
+    }
+    const longer=[...script,{...script[3],review:false}];
+    assert.equal(eligible(longer,longer),undefined);
+    // A verified counter between the cue and its first reply can stay in source.
+    const counter={raw:"2",text:"2",page:2,role:"source",hint:"pageNumber",review:true,anchor:2};
+    const numbered=[rows[0],script[1],{...counter,match:"verified"},{...script[3],join:false}];
+    assert.deepEqual(eligible(numbered,numbered),[1,3]);
+    const uncertain=[rows[0],script[1],counter,numbered[3]];
+    assert.equal(eligible(uncertain,uncertain),undefined);
+  }
+}

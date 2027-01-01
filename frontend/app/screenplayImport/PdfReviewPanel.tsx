@@ -5,7 +5,7 @@ import {useRef,useMemo,useState} from "react";
 import {useUiLanguage} from "../UiLanguage";
 import {inlineParts} from "./pdfDialogue";
 import type {LayoutPage} from "./pdfLayout";
-import {canKeepOpeningSource,changePdfRole,editPdfRow,keepOmitted,omittedGroup,openingTarget,pdfRows,previewPdf,selectSourceGroup,type Row} from "./pdfReview";
+import {approvePair,canKeepOpeningSource,changePdfRole,editPdfRow,keepOmitted,omittedGroup,openingTarget,pdfRows,previewPdf,reviewablePair,selectSourceGroup,type Row} from "./pdfReview";
 
 export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{approve:(pdf:PdfImport|null)=>void;encodingChanged:boolean;pages:LayoutPage[];title:string;back:()=>void}){
   const lang=useUiLanguage();
@@ -49,6 +49,7 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
   const opening=unassigned.includes(active)?openingTarget(rows,active):undefined;
   const keepSource=opening!==undefined && canKeepOpeningSource(rows,active,original.rows);
   const omitted=omittedGroup(rows,active,data);
+  const pair=editing && reviewablePair(rows,original.rows,active,data);
   const mismatch=rows.findIndex(r=>r.numbered && r.role!=="heading" && r.review);
   const sourceCount=rows.filter(r=>r.role==="source" && r.text.trim()).length;
   const groupCount=Number(!!groups.pageNumber.length)+Number(!!groups.sceneCode.length);
@@ -217,8 +218,17 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
             {t("Chỉ giữ tiêu đề trống và hai mã ở nguồn","Keep empty heading and both codes only in source")}</button>
         </div>:
         blockers.includes(active)?<p role="alert">{t("Cần sửa dòng này trước khi lưu.","Fix this line before saving.")}</p>:
-        issues.includes(active) && <p><button type="button" onClick={()=>patch({review:false})}>
-        {row.role==="source"?t("Chỉ giữ dòng này ở nguồn","Keep only in source"):t("Duyệt dòng","Approve line")}</button></p>}
+        issues.includes(active) && <>
+          {pair && <p>{pair.map(j=>t("Trang","Page")+" "+rows[j].page+" · "+t("Dòng","Line")+" "+(j+1)).join(" / ")}</p>}
+          <p className={pair?"import-fields":undefined}>
+            {pair && <button type="button" onClick={()=>{
+              const next=approvePair(rows,original.rows,active,data);
+              if(next){change(next);focusHeading();}
+            }}>{t("Duyệt tên và lời","Approve cue and dialogue")}</button>}
+            <button type="button" onClick={()=>patch({review:false})}>
+              {row.role==="source"?t("Chỉ giữ dòng này ở nguồn","Keep only in source"):t("Duyệt dòng","Approve line")}</button>
+          </p>
+        </>}
       {repeated.length>1 && <details><summary>{t("Dòng lặp trên các trang","Repeated on pages")} {repeated.map(i=>rows[i].page).join(", ")}</summary>
         <button type="button" onClick={()=>{
           const next=rows.slice();

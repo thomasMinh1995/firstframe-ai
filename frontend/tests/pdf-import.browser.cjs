@@ -145,6 +145,50 @@ async function checkColumns(page,box){
  await page.keyboard.press("Escape");
  await box.waitFor({state:"hidden"});
 }
+async function checkTurnPair(page,box){
+ const buffer=require("node:child_process").execFileSync(process.env.PYTHON||"python3",["-c",`
+import sys
+from scripts.pdf_bilingual_cases import _case
+from scripts.pdf_import_corpus import render
+sys.stdout.buffer.write(render(_case("turn", [[
+    (100,740,"heading","INT. BUS - DAY"), (100,710,"action","Rain."),
+    (250,90,"speaker","MAI"), (160,70,"dialogue","Wait for me"),
+],[
+    (160,740,"dialogue","at the station."), (100,680,"action","The bus stops."),
+]])))
+`],{cwd:"../backend"});
+ const button=name=>box.getByRole("button",{name,exact:true});
+ await box.locator('input[accept=".pdf"]').setInputFiles({name:"turn.pdf",mimeType:"application/pdf",buffer});
+ await box.getByRole("checkbox").check();
+ await button("Phân tích cấu trúc").press("Enter");
+ await box.locator("[data-pdf-review]").waitFor();
+ for(const en of [true,false]){
+  await page.locator("#ui-language").selectOption(en?"en":"vi",{force:true});
+  await box.locator(en?'[data-pdf-line="3"]':'[data-pdf-line="5"]').press("Enter");
+  const both=button(en?"Approve cue and dialogue":"Duyệt tên và lời");
+  const single=button(en?"Approve line":"Duyệt dòng");
+  const ready=button(en?"Preview import":"Xem bản sẽ nhập");
+  const undo=button(en?"Undo":"Hoàn tác");
+  assert.equal(await both.count(),1);
+  assert.ok((await box.innerText()).includes(en?"Page 1 · Line 3 / Page 2 · Line 5":"Trang 1 · Dòng 3 / Trang 2 · Dòng 5"));
+  assert.ok((await box.locator("pre").allTextContents()).includes("MAI\nWait for me\nat the station."));
+  assert.ok(await box.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+  await both.press("Tab");
+  assert.ok(await single.evaluate(n=>document.activeElement===n));
+  await single.press("Shift+Tab");
+  await page.keyboard.press(en?"Enter":"Space");
+  assert.ok(await ready.isEnabled());
+  assert.ok(await box.locator("h3[tabindex]").evaluate(n=>document.activeElement===n));
+  await undo.press("Enter");
+  assert.equal(await button(en?"Check lines (2)":"Cần kiểm tra (2)").count(),1);
+  await single.press("Enter");
+  assert.ok(await ready.isDisabled());
+  assert.equal(await both.count(),0);
+  await undo.press("Enter");
+ }
+ await page.keyboard.press("Escape");
+ await box.waitFor({state:"hidden"});
+}
 async function checkOpening(page,box){
  const buffer=require("node:child_process").execFileSync(process.env.PYTHON||"python3",["-c",`
 import sys
@@ -559,6 +603,8 @@ sys.stdout.buffer.write(render(_case("languages", [[
    await checkColumns(page,box);
    await trigger.press("Enter");
    await checkOpening(page,box);
+   await trigger.press("Enter");
+   await checkTurnPair(page,box);
    await trigger.press("Enter");
    await checkPrintedPairs(box);
    await checkLayout(page,box);
