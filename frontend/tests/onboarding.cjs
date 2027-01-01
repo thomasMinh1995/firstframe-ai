@@ -35,8 +35,8 @@ for (const status of ['active', 'waiting']) {
 for (const status of ['dismissed', 'completed']) assert.equal(load(record(status)).record.status, status);
 assert.equal(reduce(load(record('dismissed')), { type: 'load', raw: null }).record.status, 'dismissed');
 assert.deepEqual([entryStep(empty), entryStep(idea), entryStep(analyzed), entryStep(draft), entryStep(changed)],
-  ['new-project', 'idea', 'choices', 'draft', 'idea']);
-assert.equal(entryStep({ ...draft, hasAnalysis: false }), 'idea');
+  ['new-project', 'idea', 'choices', 'draft', 'draft']);
+assert.equal(entryStep({ ...draft, hasAnalysis: false }), 'draft');
 // Help always restarts at creation, regardless of data or saved tour progress.
 for (const context of [empty, idea, analyzed, draft, changed]) {
   for (const status of ['active', 'waiting', 'paused', 'dismissed', 'completed']) {
@@ -79,8 +79,10 @@ for (const [from, to] of [['draft', 'outline'], ['outline', 'script'], ['script'
   assert.equal(reduce(waiting, { type: 'open', resume: true, context: draft }).record.stepId, to);
 }
 for (const step of ['choices', 'draft', 'outline', 'script', 'save']) {
-  assert.equal(continuation(load(record('paused', step)), changed), 'idea');
-  assert.equal(nextStep(step, changed), 'idea');
+  const stale = {...changed, hasDraft: false};
+  assert.equal(continuation(load(record('paused', step)), stale), 'idea');
+  assert.equal(nextStep(step, stale), 'idea');
+  assert.equal(continuation(load(record('paused', step)), changed), step === 'choices' ? 'draft' : step);
 }
 assert.equal(nextStep('save', draft), null);
 
@@ -129,7 +131,7 @@ assert.equal(reduce(s, { type: 'external', raw: null }).offerAllowed, false);
 
 const finish = reduce(open(draft, 'save'), { type: 'complete', context: draft });
 assert.equal(finish.record.status, 'completed');
-assert.equal(reduce(open(draft, 'save'), { type: 'complete', context: changed }).record.stepId, 'idea');
+assert.equal(reduce(open(draft, 'save'), { type: 'complete', context: {...changed,hasDraft:false} }).record.stepId, 'idea');
 assert.equal(reduce(open(draft, 'draft'), { type: 'complete', context: draft }).record.status, 'active');
 assert.deepEqual(empty, { projectId: null, hasAnalysis: false, hasDraft: false, briefChanged: false });
 console.log('Tour checks passed: storage, seven-step navigation, local practice, old drafts, operation failures, request/session isolation, first creation, cross-tab dismissal and completion.');

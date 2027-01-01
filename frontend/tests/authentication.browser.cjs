@@ -243,6 +243,7 @@ async function checkSavedMaterialMobile(browser, width) {
     const idea = page.getByRole('textbox', { name: 'Khoảnh khắc, kỷ niệm hoặc tình huống của bạn', exact: true });
     const next = page.getByRole('button', { name: 'Xem lại phần Làm rõ', exact: true });
     await next.waitFor();
+    assert.match(await page.locator('.workspace-next button').first().innerText(), /Tiếp tục ở Viết & sửa/);
     const bounds = await idea.evaluate(async field => {
       await document.fonts.ready;
       const box = field.getBoundingClientRect();
@@ -266,7 +267,7 @@ async function checkSavedMaterialMobile(browser, width) {
     } else {
       const lines = await page.locator('.workspace-next p').evaluate(copy => {
         const text = copy.firstChild;
-        const phrase = 'đời sống.';
+        const phrase = 'tùy chọn.';
         const start = text.textContent.indexOf(phrase);
         if (start < 0) return 0;
         const range = document.createRange();
@@ -274,7 +275,7 @@ async function checkSavedMaterialMobile(browser, width) {
         range.setEnd(text, start + phrase.length);
         return range.getClientRects().length;
       });
-      assert.equal(lines, 1, 'Keep “đời sống.” together in Bước tiếp theo');
+      assert.equal(lines, 1, 'Keep “tùy chọn.” together in Bước tiếp theo');
     }
 
     async function tabTo(target, key = 'Tab') {
