@@ -1,6 +1,8 @@
 # Từ chuyển biến tác giả đến PDF · P0 01–18
 
-**Sau #995 · `bb5d6293`** · [Mục 18](pr-17-body.md) đã vào dev với `36/2/4`. Trước lô mới, kiểm [chuyển v3 → v4](next-p0.md#g0-repair-995) và [ca 06](next-p0.md#g0-critic-995). Chưa xác nhận cấu hình thực chạy hoặc chấm phản hồi mới của Gemini.
+**Sau #998 · `67ae4417`** · [Phiếu v4 → v5](next-p0.md#g0-repair-1003) áp dụng cho #1003, Writer v55. Đối chiếu #999 khi chấm Critic. Giữ #1004 trong phép thử riêng, cờ tắt. Chờ cấu hình thực chạy và sáu ca mới.
+
+**Lịch sử sau #995 · `bb5d6293`** · [Mục 18](pr-17-body.md) đã vào dev với `36/2/4`. Trước lô mới, kiểm [chuyển v3 → v4](next-p0.md#g0-repair-995) và [ca 06](next-p0.md#g0-critic-995). Chưa xác nhận cấu hình thực chạy hoặc chấm phản hồi mới của Gemini.
 
 **Mốc #991 · `a534bd0d`** · [S3](../scene-voice-regression/plan.md) đạt 60/60 ca giả lập. Giữ kết quả riêng theo từng model.
 
