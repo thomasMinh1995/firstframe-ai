@@ -43,7 +43,7 @@ from app.application.screenplay_composition import (
     sentences, speaker_voices, speech_mode, translation_numbers, validate_required_request,
 )
 
-PROMPT_VERSION = "screenplay-scene-v56-reaction-limit"
+PROMPT_VERSION = "screenplay-scene-v57-performance-range"
 
 
 def _with_scene_requirements(request, passages, active=()):

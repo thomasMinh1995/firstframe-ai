@@ -360,11 +360,35 @@ def _complete_cue(action, speaker, quote, cast=(), texts=(), *, english=False):
     return f"{action}: “{quote}”."
 
 
+def _placed_before_release(lines, stop, author):
+    """Keep the actual crossing and placement before an exact shared release."""
+    if not lines or not (cue := re.fullmatch(
+            r"(\w+) đã đứng vững ([\w -]+) và hai người buông tay", normalized(stop))):
+        return None
+    head, location = map(re.escape, cue.groups())
+    names = {m[1] for text in author for m in re.finditer(
+        rf"\bgiữ cùng ({head} [\w-]+) trong (?:hai|2) cảnh\b", normalized(text))}
+    if len(names) != 1:
+        return None
+    item = re.escape(next(iter(names)))
+    move = re.fullmatch(
+        rf"(Hai người (?:bước qua [\w -]+ và )?đặt ({item}(?: [\w-]+)?)) đứng vững "
+        rf"({location}) và hai người buông tay[.!]?", lines[-1], re.IGNORECASE)
+    if not move or not any(re.search(
+            rf"^.+ (?:nhấc|nâng|bưng) {re.escape(move[2])}\b", line, re.IGNORECASE) for line in lines[:-1]):
+        return None
+    if re.search(r"\b(?:không|chưa|sắp|định|khác|rồi|nhưng|sẽ)\b", normalized(move[1])):
+        return None
+    return " ".join([*lines[:-1], f"{move[1]} {move[3]}.", stop[0].upper() + stop[1:] + "."])
+
+
 def align_generated_hand_stop(scene, stops, author, *, retry=False):
     """End on the locked stop instead of depicting a subsequent release or rest."""
     if len(stops) == 1 and "đứng vững" in normalized(stops[0]):
         lines = sentences(scene.action)
-        if lines and same_object_cut(lines[-1], stops[0], author):
+        if placed := _placed_before_release(lines, stops[0], author):
+            scene.action = placed
+        elif lines and same_object_cut(lines[-1], stops[0], author):
             scene.action = " ".join([*lines[:-1], stops[0][0].upper() + stops[0][1:] + "."])
         return
     names = cast_names([scene])
@@ -519,6 +543,10 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             " Show an attempted action before its obstacle takes effect. If the cut is first contact, approach"
             " without touching until the final sentence. Never perform the same ending twice."
             " Keep each line once. End on action without cut directions."
+            " For a timed scene, expand the middle with visible preparation and consequences of the required"
+            " work. Separate the attempt, its physical effect and the response. Do not repeat the task."
+            " Keep each object's name and each movement direction exactly as given in the author requirements."
+            " In a shared release, write the crossing and placement before the final sentence about stability."
         )
         if any(re.search(r"\b(?:thu|ghi)(?: âm)? sau khi .+ đồng ý\b", rule, re.I)
                for group in requirements.values() for rule in group):

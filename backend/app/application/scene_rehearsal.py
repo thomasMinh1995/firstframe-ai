@@ -157,7 +157,13 @@ def direct_performance(request, plan, bounds, provider):
         return request
     low, high = bounds
     span = str(low) if low == high else f"{low}–{high}"
-    hint = (f"\nCảnh này khoảng {span} giây. Có thể thêm tối đa {target} câu NGẮN, "
+    remaining = max(0, low - fixed)
+    minimum = min(target, (remaining + 3) // 4)
+    hint = (f"\nCảnh này khoảng {span} giây. Phần đã duyệt khoảng {fixed} giây, còn thiếu {remaining} giây diễn. "
+            f"Nhắm {minimum}–{target} câu NGẮN có tác dụng, chia đều ở phần thân. "
+            "Ưu tiên nhịp chuẩn bị, đổi cách làm và đáp lại người kia. Trừ thời gian thoại mới. "
+            "Không kéo dài mốc kết hay lặp động tác để đủ số câu. "
+            "Nếu thiếu căn cứ thì bỏ qua, "
             "không cần dùng hết reaction_slots. Ưu tiên phần thân, chỉ giữ cử chỉ làm rõ hành động. Giữ điểm dừng.")
     # Keep dialogue and the author's context ahead of optional rehearsal guidance.
     if not allows_extra_motion(data):
