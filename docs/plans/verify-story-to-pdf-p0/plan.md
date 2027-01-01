@@ -1,6 +1,6 @@
 # Từ chuyển biến tác giả đến PDF · P0 01–16
 
-**01/01/2027 · G0 chưa đạt** · [Mục 16 · #962](pr-15-body.md) nâng `author_scene_policy` lên 36. Ca 06 qua kiểm cảnh 1 và 2 ở đầu vào thực tế của bộ kiểm trên cả hai phản hồi đã lưu. Sau lần tạo đầu tiên, luồng dừng trước khi gửi `outline_cut_review` vì thiếu bản ghi. Chưa kiểm Writer hoặc PDF. [Chọn cấu hình mặc định sau #961 và #964](next-p0.md#g0-candidate) trước khi chạy lô mới.
+**01/01/2027 · G0 chưa đạt** · [Mục 16 · #962](pr-15-body.md) nâng `author_scene_policy` lên 36. Ca 06 qua kiểm cảnh 1 và 2 ở đầu vào thực tế của bộ kiểm trên cả hai phản hồi đã lưu. Sau lần tạo đầu tiên, luồng dừng trước khi gửi `outline_cut_review` vì thiếu bản ghi. Chưa kiểm Writer hoặc PDF. [Chọn cấu hình mặc định sau #961 và #964](next-p0.md#g0-candidate) trước khi chạy lô mới. Dùng [phiếu xác minh hai cờ](next-p0.md#g0-backend-flags) cho từng backend. Thiếu trường trong API chưa chứng minh cờ tắt.
 
 **Sau [#953](https://github.com/thomasMinh1995/firstframe-ai/pull/953) · Mục 15 đã vào [dev bf83ade4](https://github.com/thomasMinh1995/firstframe-ai/commit/bf83ade4ca072f6015dd57baf2e736adf1417471)** · [Kết quả ngoại tuyến](pr-14-body.md) gồm 4.124 kiểm thử trên 69 tệp. Bộ 96 kiểm thử có phần giao, không cộng dồn. Khi phát lại 9 phản hồi gốc và đã chuẩn hóa của các ca 02, 04, 06, cả 18 lượt khớp khóa Planning và Critic. Ca 06 không lộ mã nội bộ. Góp ý vẫn có vấn đề về nội dung và chưa được áp dụng.
 

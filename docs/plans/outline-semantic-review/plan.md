@@ -15,6 +15,8 @@ Dự toán 340–480 dòng. Dừng sau PR 2. Không triển khai thay đổi quy
 
 ## Phạm vi thử và nghiệm thu
 
+Với lô chuẩn #353, [xác minh trực tiếp hai cờ backend](../verify-story-to-pdf-p0/next-p0.md#g0-backend-flags). Thiếu trường `outline_semantic_review` khi bộ rà soát không dùng Gemini chưa chứng minh cờ tắt.
+
 Chỉ khi FIRSTFRAME_OUTLINE_SEMANTIC_REVIEW=true và reviewer mang metadata Gemini mới ghi
 policy vào cấu hình lượt mới. Không đặt cờ trong môi trường dùng chung. Tắt bằng cách bỏ biến.
 Giữ đường chuyên biệt cho tham chiếu vật và các chốt cục bộ. Mã R áp dụng cho từng cặp
