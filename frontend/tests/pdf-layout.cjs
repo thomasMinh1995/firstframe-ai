@@ -1,5 +1,5 @@
 const assert=require("node:assert/strict");
-const {layoutPdf,hasRotatedText}=require("../app/screenplayImport/pdfLayout.ts");
+const {layoutPdf,hasRotatedText,columnContext}=require("../app/screenplayImport/pdfLayout.ts");
 const {readRegions}=require("../app/screenplayImport/pdfVni.ts");
 
 function run(text,x,y,w=text.length*6){
@@ -44,6 +44,30 @@ function layout(...items){
   const input=[page(1,...items)];
   return layoutPdf(input,readRegions(input))[0].lines;
 }
+// Source order stays interleaved. The context includes the whole exchange even from its last line.
+const exchange=layout(run("INT. BUS",90,90),
+  run("LAN",190,120),run("AN",390,120),
+  run("Đi!",100,136),run("Wait.",330,136),
+  run("(khẽ)",120,152),run("(beat)",350,152),
+  run("Nhanh!",100,168),run("Stay",330,168),
+  run("here.",330,184),run("Rain.",100,216));
+const context=(lines,i)=>columnContext({...page(1),lines,needsInspection:false},i);
+const unchanged=JSON.stringify(exchange);
+for(let i=1;i<=9;i++)assert.deepEqual(context(exchange,i),[[1,3,5,7],[2,4,6,8,9]]);
+assert.equal(JSON.stringify(exchange),unchanged);
+for(const i of [0,10])assert.equal(context(exchange,i),undefined);
+const pair=layout(run("Left",100,120),run("Right",330,120));
+assert.deepEqual(context(pair,1),[[0],[1]]);
+assert.equal(context(layout(run("A",90,120),run("B",250,120),run("C",410,120)),1),undefined);
+assert.equal(context(layout(run("A",100,120),run("B",100,120)),0),undefined);
+assert.equal(context([...pair,{...exchange[9],x:220,y:136}],2),undefined);
+assert.equal(context([...pair,{...exchange[9],heading:true,y:136}],2),undefined);
+assert.equal(context([...pair,{...pair[0],right:360,y:136},{...pair[1],x:410,right:455,y:136}],0),undefined);
+const table=Array.from({length:21},(_,i)=>pair.map(l=>({...l,y:120+i*16}))).flat();
+assert.equal(context(table,3),undefined,"Keep large tables in the bounded line navigator");
+assert.equal(context([{...pair[0],issues:["encoding","columns"]},pair[1]],1),undefined);
+assert.deepEqual(context([...pair,...exchange.slice(7,9)],0),[[0],[1]]);
+assert.equal(columnContext({...page(1),lines:pair},0),undefined);
 assert.equal(layout(run("EXT. HILL",72,90))[0].hint,"body");
 assert.equal(layout(run("Cảnh",72,90),run("một",96,90))[0].text,"Cảnhmột");
 assert.equal(layout(run("X",72,90),run("X",72,90))[0].issues.includes("overlap"),true);
