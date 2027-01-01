@@ -5,7 +5,7 @@ import {useRef,useMemo,useState} from "react";
 import {useUiLanguage} from "../UiLanguage";
 import {inlineParts} from "./pdfDialogue";
 import type {LayoutPage} from "./pdfLayout";
-import {changePdfRole,editPdfRow,keepOmitted,omittedGroup,openingTarget,pdfRows,previewPdf,selectSourceGroup,type Row} from "./pdfReview";
+import {canKeepOpeningSource,changePdfRole,editPdfRow,keepOmitted,omittedGroup,openingTarget,pdfRows,previewPdf,selectSourceGroup,type Row} from "./pdfReview";
 
 export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{approve:(pdf:PdfImport|null)=>void;encodingChanged:boolean;pages:LayoutPage[];title:string;back:()=>void}){
   const lang=useUiLanguage();
@@ -47,6 +47,7 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
   const invalidInline=row.role==="inline_dialogue" && !inlineParts(row.text);
   const heading=row.role==="heading"?Math.max(0,starts.indexOf(active)):-1;
   const opening=unassigned.includes(active)?openingTarget(rows,active):undefined;
+  const keepSource=opening!==undefined && canKeepOpeningSource(rows,active,original.rows);
   const omitted=omittedGroup(rows,active,data);
   const mismatch=rows.findIndex(r=>r.numbered && r.role!=="heading" && r.review);
   const sourceCount=rows.filter(r=>r.role==="source" && r.text.trim()).length;
@@ -61,6 +62,7 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
     orientation:t("Đối chiếu chiều đọc với trang gốc.","Check the text orientation against the page."),
   };
   const reason=row.warning && row.warning!=="columns"?warnings[row.warning]:
+    keepSource?t("Dòng chỉ giữ ở nguồn sẽ không xuất hiện trong cảnh.","Lines kept only in the source won’t appear in the scene."):
     opening!==undefined?t("Gắn chỉ dẫn vào cảnh đầu. Với thông tin đầu phim, chọn vai trò Chỉ lưu nguồn.",
       "Attach a direction to the first scene. For title page information, choose the Source only role."):
     unassigned.includes(active)?t("Chọn tiêu đề cảnh trước dòng này hoặc chỉ giữ dòng ở nguồn.",
@@ -200,8 +202,14 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
         </div>:
         opening!==undefined?<div>
           <p>{t("Cảnh 1","Scene 1")} · {rows[opening].text}</p>
-          <button type="button" onClick={()=>patch({opening,review:false})}>
-            {t("Gắn vào đầu cảnh 1","Attach to start of scene 1")}</button>
+          <div className="import-fields">
+            <button type="button" onClick={()=>{patch({opening,review:false});focusHeading();}}>
+              {t("Gắn vào đầu cảnh 1","Attach to start of scene 1")}</button>
+            {keepSource && <button type="button" onClick={()=>{
+              change(editPdfRow(changePdfRole(pages,rows,active,"source"),active,{review:false}));
+              focusHeading();
+            }}>{t("Chỉ giữ ở nguồn","Keep only in source")}</button>}
+          </div>
         </div>:
         omitted.length?<div>
           <pre>{omitted.map(i=>rows[i].raw).join(" · ")}</pre>
