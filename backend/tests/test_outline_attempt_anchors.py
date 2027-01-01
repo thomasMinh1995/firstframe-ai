@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.application import scene_evidence
+from app.application import outline_repair, scene_evidence
 from app.application.ai_provider import StructuredResult
 from app.application.outline_cuts import outline_cut_problem
 from test_draft_runs import drafting  # noqa: F401
@@ -81,9 +81,7 @@ def test_no_new_shared_requirement_when_author_explicitly_wants_a_push():
     assert not outline_cut_problem(ctx, [scene(GOOD), scene(WORK + " " + PUSH)])
 
 
-@pytest.mark.parametrize("bad_second", [False, True])
-def test_new_draft_gives_ordered_attempts_to_both_requests_and_preserves_only_valid_scenes(
-        drafting, monkeypatch, bad_second):
+def run_outline(drafting, monkeypatch, initial, repaired, bad_second=False):
     client, (planner, outline, *_) = drafting
     original = planner.request_structured
     requests = []
@@ -102,7 +100,7 @@ def test_new_draft_gives_ordered_attempts_to_both_requests_and_preserves_only_va
         assert req.stage == "scene_generation"
         retry = bool(requests)
         requests.append(data)
-        left = GOOD if retry else GOOD.replace("đầu khóa lần thứ hai", "đầu khóa thứ hai")
+        left = repaired if retry else initial
         right = WORK + " " + (PUSH if not retry and bad_second else SHARED)
         return StructuredResult(req.response_model(closing_speaker="Ông Hải", scenes=[
             dict(title="Tự thử", characters="Lan", action=left),
@@ -125,6 +123,15 @@ def test_new_draft_gives_ordered_attempts_to_both_requests_and_preserves_only_va
         c = client.get(run + "/candidate").json()
         client.post(run + "/continue", json={"candidate_revision": c["revision"],
                                             "answers": [""] * len(c["project"]["answers"])})
+    return requests, client.get(run).json()
+
+
+@pytest.mark.parametrize("bad_second", [False, True])
+def test_new_draft_gives_ordered_attempts_to_both_requests_and_preserves_only_valid_scenes(
+        drafting, monkeypatch, bad_second):
+    initial = GOOD.replace("đầu khóa lần thứ hai", "đầu khóa thứ hai")
+    requests, _ = run_outline(drafting, monkeypatch, initial, GOOD, bad_second)
+    assert "pull_attempts" not in requests[1]["repair_targets"][0]
     assert len(requests) == 3
     data, retry, review = requests
     assert data["attempt_order"] == retry["attempt_order"]
@@ -135,3 +142,59 @@ def test_new_draft_gives_ordered_attempts_to_both_requests_and_preserves_only_va
     assert retry.get("preserve_scenes", []) == ([] if bad_second else [2])
     assert review["scenes"][0]["action"] == GOOD
     assert SHARED in review["scenes"][1]["action"] and PUSH not in review["scenes"][1]["action"]
+
+
+GRIP = "Lan nắm tay kéo khóa túi lên phía trên rồi khóa mắc vào mép vải."
+AGAIN = "Lan kéo lại tay kéo khóa túi dọc theo đường viền rồi khóa vẫn mắc vào mép vải."
+UNCLEAR = AGAIN.replace("Lan kéo lại tay kéo khóa túi", "Lan nắm tay kéo khóa túi kéo lại")
+
+
+@pytest.mark.parametrize("line,count", [
+    (AGAIN, 1), (UNCLEAR, 0),
+    ("Lan chưa kéo con trượt.", 0), ("Lan định kéo con trượt.", 0),
+    ("Ông Hải kéo con trượt.", 0), ("Lan kéo con trượt ba lần.", 3),
+])
+def test_retry_reports_recognized_motions_without_counting_the_grip(drafting, monkeypatch, line, count):
+    initial = f"{GRIP} {line} Lan dừng tay."
+    requests, _ = run_outline(drafting, monkeypatch, initial, GOOD)
+    first, retry, review = requests
+    assert "repair_targets" not in first
+    assert retry["attempt_order"] == first["attempt_order"]
+    assert retry["preserve_scenes"] == [2]
+    target, = retry["repair_targets"]
+    assert target["scene"] == 1
+    assert target["pull_attempts"] == {"actor": "Lan", "recognized": count, "required": 2}
+    opening = first["attempt_order"][0]
+    assert retry["handoff_feedback"].endswith(" ".join([*opening["attempts"], opening["last"]]))
+    assert "Lan kéo con trượt" in retry["handoff_feedback"]
+    assert "nắm" in retry["handoff_feedback"] and "vẫn mắc" in retry["handoff_feedback"]
+    assert review["scenes"][0]["action"] == GOOD
+    assert SHARED in review["scenes"][1]["action"]
+
+
+@pytest.mark.parametrize("repair", [
+    f"{GRIP} {UNCLEAR} Lan dừng tay.",
+    GOOD.replace("đầu khóa", "túi"),
+    GOOD.replace("Lan kéo đầu khóa lần thứ hai", "Ông Hải kéo đầu khóa lần thứ hai"),
+])
+def test_failed_retry_stops_before_review_or_writer(drafting, monkeypatch, repair):
+    requests, info = run_outline(drafting, monkeypatch, f"{GRIP} {AGAIN} Lan dừng tay.", repair)
+    assert len(requests) == 2
+    assert info["continue_block_reason"] == "outline_rejected"
+    assert info["completed_scenes"] == 0
+
+
+def test_retry_requires_both_a_confirmed_order_and_an_unresolved_first_scene():
+    scenes = [scene(GRIP), scene(SHARED)]
+    data = dict(handoff_feedback="Giữ đúng mốc.", repair_targets=[dict(scene=1)])
+    assert outline_repair.retry_input(data, scenes) == data
+    order = scene_evidence.attempt_order([IDEA], {"2": [SECOND]}, ["Lan dừng tay vì khóa mắc"],
+                                         [SimpleNamespace(title="Beginning", content=INTRO)])
+    assert order
+    other = dict(data, attempt_order=order, repair_targets=[dict(scene=2)])
+    assert outline_repair.retry_input(other, scenes) == other
+    original = dict(data, attempt_order=order)
+    retry = outline_repair.retry_input(original, scenes)
+    assert retry["repair_targets"][0]["pull_attempts"]["recognized"] == 0
+    assert original["handoff_feedback"] == "Giữ đúng mốc."
+    assert original["repair_targets"] == [dict(scene=1)]
