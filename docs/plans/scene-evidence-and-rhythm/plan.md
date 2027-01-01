@@ -1,5 +1,7 @@
 # Nguồn hành động, căn cứ góp ý và nhịp diễn
 
+**#1012 · `3c1f4759`** · Chính sách `36/2/6`, Writer v56. [Kết quả triển khai và kiểm thử](../feature-film-screenwriting/acceptance.md#g0-after-1010). Giữ mốc này khi [kiểm nháp hai chiều](../verify-story-to-pdf-p0/next-p0.md#g0-versions).
+
 Refs #979
 
 Một PR fix/scene-evidence-and-rhythm vào dev từ 67ae4417cbb9c5d1ca09bd0d4e4d29f5c71522e4. Dự kiến 340 dòng.

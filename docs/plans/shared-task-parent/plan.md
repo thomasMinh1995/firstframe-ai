@@ -1,5 +1,7 @@
 # PR 8 · Người cha trong lần thử chung
 
+**#1014 · `e7649486`** · [Staging đạt](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53149267967). Tách bằng chứng trước và sau đổi chỉ dẫn Story Plan dù cùng Writer v57. Kiểm [đối chứng người và vật](../verify-story-to-pdf-p0/next-p0.md#g0-behavior-v7) trên bản đã chọn.
+
 Refs #297
 
 Nhánh fix/shared-task-parent từ dev tại 3c1f4759dc5c1dacadb6872f10cbc404149aa2e5.

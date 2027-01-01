@@ -1,6 +1,6 @@
 # Hướng dẫn trong FirstFrame và tour Vải đầu mùa
 
-**Trạng thái #980** · [Tour mẫu](https://github.com/thomasMinh1995/firstframe-ai/issues/980) đã đóng. Trước G8a, xác nhận G2 phần đọc, [ba hành trình](../muc-adaptive-guidance/plan.md#g8-entry-993) và [T3 ở 390 px](../muc-adaptive-guidance/plan.md#g8-t3-scroll).
+**Trạng thái #980** · [Tour mẫu](https://github.com/thomasMinh1995/firstframe-ai/issues/980) đã đóng. Trước G8a, xác nhận G2 phần đọc, [ba hành trình](../muc-adaptive-guidance/plan.md#g8-entry-993) và [T3 ở 390 px](../muc-adaptive-guidance/plan.md#g8-t3-scroll). Lưu riêng lần trượt và lần chạy lại như báo cáo #1015.
 
 **Bàn giao #980 · 01/01/2027** · [#982](../sample-tour-material/plan.md) đưa dữ liệu, hai PDF và tiến độ phiên vào dev. [#987](../sample-tour-page/plan.md) cho mở trực tiếp `/sample/tour`. [#985](../tour-writing-return/plan.md) xử lý quay về trình viết trong Workspace. [#993](../sample-tour-entry/plan.md) đã tích hợp lối vào từ Hướng dẫn trên `880021eb`. [Phiếu #993](../muc-adaptive-guidance/plan.md#g8-entry-993) tách ba hành trình trước G8a. Sau tích hợp, kiểm mở trực tiếp, mở từ Hướng dẫn rồi quay về và thoát tour khi đang viết trên cùng SHA.
 

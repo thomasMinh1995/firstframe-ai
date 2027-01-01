@@ -37,6 +37,12 @@ Dùng chung danh sách bước của tour hiện có. Mỗi bước khai báo m�
 
 **T3 · Thoát tour khi đang viết** · [Báo cáo #1003](https://github.com/thomasMinh1995/firstframe-ai/pull/1003) ghi hai lần lệch vị trí cuộn khi bỏ qua ở 390 px trên dữ liệu giả. [Bộ kiểm trình duyệt #998](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53128922530/job/164520776857) đã qua `tour-writing`. Còn kiểm trực tiếp trên bản nghiệm thu, trước khi mở G8a.
 
+| Báo cáo ngoại tuyến | Kết quả ban đầu | Chạy lại | Kết luận |
+|---|---|---|---|
+| [#1012](https://github.com/thomasMinh1995/firstframe-ai/pull/1012) | Báo cáo tour 37/37 | Không có ghi nhận chạy lại | Bằng chứng trên fixture QA |
+| [#1015](https://github.com/thomasMinh1995/firstframe-ai/pull/1015) | T3 trượt vị trí cuộn | Chạy lại toàn bộ trên fixture mới, tour 37/37 | Giữ cả hai lượt. Chưa xác định nguyên nhân. Mobile 62/62 là bộ riêng |
+
+- [ ] **T3 bắt buộc trước G8a** · Ghi từng lượt, kể cả lượt trượt, theo SHA, fixture, ngôn ngữ, chiều rộng, cách thoát, trạng thái lưu, vị trí cuộn trước và sau, tiêu điểm và vùng chọn. Khi lệch, ghi chênh lệch rồi thử lại cùng điều kiện trước khi thay fixture. Báo cáo #1015 chưa nêu chiều rộng khi trượt.
 - [ ] Ở 390 px, chọn một đoạn trong cảnh đang viết, ghi vị trí cuộn, tiêu điểm và vùng chọn. Mở bước 3 rồi chọn **Bỏ qua hướng dẫn**. Sau khi giao diện ổn định, đối chiếu [T3](../../../frontend/tests/tour-writing.browser.cjs). Đúng cảnh, tiêu điểm, vùng chọn, bản nháp và độ lệch cuộn tuyệt đối dưới 3 px. Tải lại vẫn ở trình viết.
 - [ ] Lặp ở 320 px với **Đóng hướng dẫn** và 1.440 px với Escape. Ghi kết quả VI/EN, trạng thái lưu và số lần ghi so với đối chứng. Nếu lệch, giữ G8a đóng và ghi bước tái hiện. Kiểm riêng cả ba hành trình bên dưới.
 
