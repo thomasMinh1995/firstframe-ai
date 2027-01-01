@@ -3,7 +3,7 @@ Refs #803
 ## Phạm vi
 
 Nêu đúng hành động cần kiểm trong một lần sửa, giữ bằng chứng và mã lỗi cho các vi phạm độc lập.
-Giữ nguyên quyết định chặn và giới hạn gọi. Chi tiết trong [kế hoạch](docs/plans/outline-repair-diagnostics/plan.md).
+Giữ nguyên quyết định chặn và giới hạn gọi. Chi tiết trong [kế hoạch](plan.md).
 
 ## Bằng chứng
 

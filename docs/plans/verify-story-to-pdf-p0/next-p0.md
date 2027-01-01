@@ -4,19 +4,28 @@ Ngày lập 29/12/2026 · Bản tham chiếu tại máy `dev` [bbd4a870](https:/
 
 <a id="g0-replay"></a>
 
-## Cập nhật 31/12/2026 · G0 chưa đạt
+## Cập nhật 01/01/2027 · G0 chưa đạt
 
-**[Ngoại tuyến #948 và #949](../feature-film-screenwriting/g0-g1-96d16c6f.md#g0)** · Từng SHA khớp checksum bộ 4+2, thử lưu và đọc lại 6/6 đầu vào trong SQLite tạm. #704 giữ 12/12 và loại 32/32 trên #948. Phát lại BK-07 trên hai SHA đạt 7/7 ở hai nhóm chính. Nhóm mở rộng khớp 4/4 nội dung và 3/4 nhãn. `gate-question` trả `uncertain` thay vì `aligned`. Chưa chạy Gemini.
+**31/12/2026 · [Ngoại tuyến #948 và #949](../feature-film-screenwriting/g0-g1-96d16c6f.md#g0)** · Từng SHA khớp checksum bộ 4+2, thử lưu và đọc lại 6/6 đầu vào trong SQLite tạm. #704 giữ 12/12 và loại 32/32 trên #948. Phát lại BK-07 trên hai SHA đạt 7/7 ở hai nhóm chính. Nhóm mở rộng khớp 4/4 nội dung và 3/4 nhãn. `gate-question` trả `uncertain` thay vì `aligned`. Chưa chạy Gemini.
 
 <a id="g0-candidate"></a>
 
-**Chọn bản nghiệm thu G0 sau #953 và #955**
+**01/01/2027 · Chọn bản nghiệm thu G0 sau #961, #962 và #964**
 
 [Phát lại #953](pr-14-body.md) dừng vì khóa của yêu cầu sửa ở ca 06 thay đổi. [#955](https://github.com/thomasMinh1995/firstframe-ai/pull/955) đã vào [dev c79c96c5](https://github.com/thomasMinh1995/firstframe-ai/commit/c79c96c5d947787a2057b9299d25d79335f57230) sau P37. Cả 4 kiểm tra CI trên [7cc5c4dc](https://github.com/thomasMinh1995/firstframe-ai/commit/7cc5c4dceb6a79fa4288b7bc847957cb7c0eff5c) đạt. [Phép đo #803](../outline-repair-diagnostics/plan.md) kiểm bằng chứng và hướng di chuyển khi tự sửa dàn cảnh.
 
-1. Chọn một SHA dev đã triển khai có cả #953 và #955. Lấy `c79c96c5` làm mốc tích hợp. Chỉ dùng làm bản đo sau khi xác nhận frontend, backend, hai image và `outline_repair_policy` phiên bản 2. Nếu dùng bản mới hơn, kiểm lại điều kiện trên chính bản đó.
-2. Kiểm lượt đang dở. Lượt khác cấu hình phải giữ bản lưu đọc được và trả `configuration_changed` khi tiếp tục. Không nối với khóa mới. Kiểm sáu ca bằng provider giả và đối chiếu ca 06 từ điểm lệch đầu tiên trước khi chạy thật.
-3. Ghi SHA, chính sách, cấu hình và bằng chứng vào phiếu. Nếu đổi SHA hoặc chính sách trong lô, dừng và giữ riêng kết quả. Khi đủ điều kiện, bắt đầu lô mới đủ sáu ca. Không ghép kết quả hai phiên bản.
+[Ca 06 sau #962](pr-15-body.md) đi tới `outline_cut_review` sau lần tạo đầu. Không có bản ghi tương ứng nên dừng trước khi gửi. Không thay bằng phản hồi sửa cũ. [#961](https://github.com/thomasMinh1995/firstframe-ai/pull/961) và [#964](https://github.com/thomasMinh1995/firstframe-ai/pull/964) chỉ thử luồng rà yêu cầu và bàn giao bằng chứng khi bật riêng. Kết quả giả lập chưa xác nhận chất lượng kịch bản mới.
+
+| Phiếu trước lô #353 | Điều kiện để bắt đầu | Bằng chứng trên bản đang chạy |
+|---|---|---|
+| Phiên bản | [`599ff3cb`](https://github.com/thomasMinh1995/firstframe-ai/commit/599ff3cbc2a9bf249f3ff7f35b679e2cdf0f148a) hoặc bản mới hơn đã kiểm lại | Chưa ghi SHA frontend, backend và định danh hai image |
+| Chính sách | `author_scene_policy=36`, `outline_cast_policy=2`, `outline_repair_policy=2` | Chưa đối chiếu cấu hình lượt mới |
+| Rà yêu cầu | `FIRSTFRAME_OUTLINE_SEMANTIC_REVIEW` tắt, không có `outline_semantic_review` trong cấu hình | Chưa xác nhận |
+| Tự nối 503 | `FIRSTFRAME_DRAFT_AUTO_RETRY` tắt, không có `auto_continue_at` | Chưa xác nhận |
+
+1. Đối chiếu từng dòng trên cùng SHA đã triển khai. [Checks](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53072720429) và [Mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53072720472) đã đạt trên `599ff3cb`. Sau khi [triển khai staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53072720438) thành công, vẫn cần kiểm cấu hình thực chạy. Chưa đủ bằng chứng thì giữ G0 ở bước ngoại tuyến. Tách thử nghiệm ngữ nghĩa và phục hồi 503 khỏi lô chính thức.
+2. Kiểm lượt đang dở, gồm thao tác tiếp tục nháp 35 trên bản chạy quy tắc 36. Lượt khác cấu hình phải giữ bản lưu đọc được và trả `configuration_changed` khi tiếp tục. Không nối với khóa mới. Kiểm sáu ca bằng provider giả và đối chiếu ca 06 từ điểm lệch đầu tiên trước khi chạy thật.
+3. Ghi SHA, chính sách, cấu hình và bằng chứng vào phiếu. Nếu đổi SHA, chính sách hoặc một trong hai cờ trong lô, dừng và giữ riêng kết quả. Khi đủ điều kiện, bắt đầu lô mới đủ sáu ca. Không ghép kết quả hai phiên bản.
 
 **Lô tiếp theo** · Khi có lịch riêng, kiểm lại SHA, chính sách, dịch vụ, trace và dự phòng 96 lượt miễn phí. Sáu dự án mới cùng SHA, tối đa 16 lần gửi mỗi ca. Theo dấu `2/action-2` (#725), kiểm góp ý mới (#356) và chấm v1 (#353) từ Writer đến PDF. Giữ các ca phát lại ngoài lô.
 
