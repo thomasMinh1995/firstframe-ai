@@ -158,7 +158,7 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
       {!!exceptions.length && <button className="secondary" type="button" onClick={()=>check(exceptions)}>
         {t("Duyệt riêng số hoặc mã chưa khớp","Check unmatched numbers or codes individually")} ({exceptions.length})</button>}
     </details>}
-    <PdfNavigation rows={rows} data={data} active={active} jump={jump} mode={mode}/>
+    <PdfNavigation pages={pages} rows={rows} data={data} active={active} jump={jump} mode={mode}/>
     {editing && <>
     <div className="import-bar">
       <button type="button" className="secondary" disabled={!active} onClick={()=>jump(active-1)}>{t("Dòng trước","Previous line")}</button>

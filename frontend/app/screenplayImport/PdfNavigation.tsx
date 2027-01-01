@@ -1,12 +1,14 @@
 import {useUiLanguage} from "../UiLanguage";
+import {columnContext,type LayoutPage} from "./pdfLayout";
 import type {Row,previewPdf} from "./pdfReview";
 
 type Props={
+  pages:LayoutPage[];
   rows:Row[];active:number;data:ReturnType<typeof previewPdf>;mode:"edit"|"draft"|"ready";
   jump:(i:number,edit?:boolean)=>void;
 };
 
-export function PdfNavigation({rows,active,data,mode,jump}:Props){
+export function PdfNavigation({pages,rows,active,data,mode,jump}:Props){
   const english=useUiLanguage()==="en";
   const t=(vi:string,en:string)=>english?en:vi;
   const {starts,scenes,links,issues}=data;
@@ -26,6 +28,14 @@ export function PdfNavigation({rows,active,data,mode,jump}:Props){
   }
   const block=links.get(active)?.block??0;
   const start=Math.max(0,Math.min(rows.length-7,active-3));
+  const page=rows[active].page-1,first=pageStarts[page];
+  const columns=mode==="edit"?columnContext(pages[page],active-first):undefined;
+  function lineButton(i:number){
+    return <button type="button" className="secondary" key={i} data-pdf-line={i+1}
+      aria-current={i===active?"true":undefined} onClick={()=>jump(i,true)}>
+      {issues.includes(i)?"⚠ ":""}{i+1} · {rows[i].text || t("Trang trống","Empty page")}
+    </button>;
+  }
   const offset=Math.floor(block/12)*12;
   return <nav aria-label={t("Duyệt PDF","Browse PDF")}>
     <div className="import-fields">
@@ -61,12 +71,16 @@ export function PdfNavigation({rows,active,data,mode,jump}:Props){
           onClick={()=>jump(targets[index][offset+12]??starts[index+1])}>
           {offset+12<scene.blocks.length?t("Khối tiếp","More blocks"):t("Cảnh sau","Next scene")}</button>
       </div>
-    </section>:<div className="pdf-context">
-      {rows.slice(start,start+7).map((r,i)=>
-        <button type="button" className="secondary" key={start+i} data-pdf-line={start+i+1}
-          aria-current={start+i===active?"true":undefined} onClick={()=>jump(start+i,true)}>
-          {issues.includes(start+i)?"⚠ ":""}{start+i+1} · {r.text || t("Trang trống","Empty page")}
-        </button>)}
+    </section>:columns?<div className="import-columns">
+      {columns.map((indices,side)=>{
+        const label=side===0?t("Cột trái","Left column"):t("Cột phải","Right column");
+        return <div className="pdf-context" role="group" aria-label={label} key={side}>
+          <strong>{label}</strong>
+          {indices.map(i=>lineButton(first+i))}
+        </div>;
+      })}
+    </div>:<div className="pdf-context">
+      {rows.slice(start,start+7).map((_,i)=>lineButton(start+i))}
     </div>}
   </nav>;
 }
