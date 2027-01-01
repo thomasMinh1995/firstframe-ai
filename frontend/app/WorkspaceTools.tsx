@@ -22,7 +22,11 @@ export function useWorkspaceStage(projectId?:string) {
     setStage(workspace?.dataset.desktopStage??'workspace-idea');
     const change=(e:Event)=>setStage((e as CustomEvent<string>).detail);
     workspace?.addEventListener('workspace-stage-change',change);
-    return()=>workspace?.removeEventListener('workspace-stage-change',change);
+    workspace?.addEventListener('workspace-stage-preview',change);
+    return()=>{
+      workspace?.removeEventListener('workspace-stage-change',change);
+      workspace?.removeEventListener('workspace-stage-preview',change);
+    };
   },[projectId]);
   return stage;
 }

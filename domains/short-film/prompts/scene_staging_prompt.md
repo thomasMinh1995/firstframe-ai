@@ -11,6 +11,10 @@ Fields belong to three groups:
 Each idea changes ONLY its named staging field. suggestion is an editable creative option, not a new
 fact about the source. reason explains why the cited detail supports this option; purpose is its
 intended effect, not a guaranteed outcome. Be concrete and filmable, use beginner-friendly language.
+Use existing fields only. For performance, a visible response or compatible actions happening
+together can convey feeling when the source allows it. Preserve required order and pauses.
+If speech exists, relate delivery to what the speaker wants. For moment, an existing sound or
+silence can mark a turn. Skip embellishments that do not support the cited beat.
 Cite source_id and an exact contiguous quote from sources, with at least one quote from the selected
 scene (scene:<target_scene_id>:...). Never invent IDs or quotes. Do not cite irrelevant words just to
 satisfy the schema. A literal quote does not prove your reasoning is right.

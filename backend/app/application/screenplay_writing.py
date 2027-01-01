@@ -1,4 +1,5 @@
 import json
+import re
 import unicodedata
 from dataclasses import replace
 from pathlib import Path
@@ -105,6 +106,67 @@ def _scene_order_error(script, target, replacement=None, *, decisions=None, reso
 
 
 PROMPT = Path(__file__).resolve().parents[3] / "domains/short-film/prompts/screenplay_scene_prompt.md"
+
+
+_SPOKEN_CUE = re.compile(
+    r"\b(?:hỏi|mời|nói|thoại|đề nghị|nhờ|đáp|trả lời|dặn|rủ|hô|bảo|đếm thành tiếng|lên tiếng)\b"
+)
+_SILENCE = re.compile(
+    r"\b(?:không (?:có |thêm |được )?(?:lời )?thoại|không ai nói|không lời|cảnh câm|im lặng hoàn toàn)\b"
+)
+_TIMED_CUE = re.compile(r"\b(?:sau khi|trước khi|sau đó|sau câu trả lời|rồi mới|vừa .{1,80} vừa)\b")
+_SPEECH_TIMING = re.compile(
+    r"\b(?:trong lúc|trong khi|suốt (?:câu|lời)|dứt lời|(?:nói|đáp|hỏi) xong|"
+    r"(?:trước|sau) (?:phản ứng|câu trả lời|tiếng|lời|câu đáp)|"
+    r"(?:kết|dừng|cắt|ngừng)(?: cảnh)?(?: ngay)? (?:ở|bằng) (?:câu|lời))\b"
+)
+
+_AFTER_SPEECH = re.compile(
+    r"\b(?:dứt lời|(?:nói|đáp|hỏi|đếm|nghe) xong|nghe hết lời|"
+    r"sau (?:đó|câu trả lời|câu đáp|lời (?:dặn|đáp)|tiếng (?:hô|gọi)))\b"
+)
+_CUT = re.compile(
+    r"\b(?:(không|đừng) )?(?:dừng|kết|cắt|ngừng)(?: cảnh)?(?: ngay| đúng)? (khi|lúc|ở|bằng|trước|sau) ([^.,!?;]+)"
+)
+
+
+def _ends_on_action(text):
+    # Later edit instructions can move the cut back to the line itself.
+    cuts = list(_CUT.finditer(text))
+    if not cuts or not _AFTER_SPEECH.search(text):
+        return False
+    cut = cuts[-1]
+    return (
+        not cut.group(1)
+        and cut.group(2) in {"khi", "lúc", "ở", "bằng"}
+        and not re.search(r"\b(?:câu|lời|thoại|nói|hỏi|đáp|hô|dứt tiếng)\b", cut.group(3))
+    )
+
+
+def _scene_prompt(source, instructions, *, scoped, language):
+    default = PROMPT.read_text(encoding="utf-8")
+    if scoped or language != "Vietnamese":
+        return default, False
+    text = " ".join(f"{source.action} {source.keep_or_avoid} {instructions}".casefold().split())
+    timed = bool(_TIMED_CUE.search(text))
+    # A cut before someone else's answer does not by itself request speech.
+    beats = _SPEECH_TIMING.sub(" ", text)
+    after_speech = _ends_on_action(text)
+    timing = timed or after_speech or _SPEECH_TIMING.search(text)
+    if timing and _SPOKEN_CUE.search(beats) and not _SILENCE.search(text):
+        name = "screenplay_after_speech_prompt.md" if after_speech else "screenplay_dialogue_cut_prompt.md"
+        template = PROMPT.with_name(name).read_text(encoding="utf-8")
+        question = ""
+        if re.search(r"\bhỏi\b", beats) and re.search(r"\b(?:đáp|trả lời)\b", beats):
+            question = '{"kind":"dialogue","text":"<câu hỏi>","speaker":"<người hỏi>"}\n'
+        return template.replace("{question}", question), True
+    if timed:
+        return default + (
+            "Follow source_scene.action exactly: preserve actor, verb, object and before/after order. "
+            "Do not reverse a change. One dialogue block per turn, no narration. "
+            "Action: no quoted speech. Keep ongoing gestures through the line.\n"
+        ), True
+    return default, False
 
 
 def compact_scene_request(request, script, position):
@@ -368,7 +430,9 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
         paced = plan_short_film_scene(proposal, source, target, position, verified_cut=verified_cut,
                                       named_slots=provider.metadata.provider == "gemini")
     unanswered = context.context.unanswered_questions()
-    instructions = PROMPT.read_text(encoding="utf-8")
+    instructions, explicit_timing = _scene_prompt(
+        source, command.instructions, scoped=scoped, language=language
+    )
     if voices or addresses:
         instructions += (
             "\nIf a character speaks, write from that named speaker's point of view and goal. "
@@ -402,12 +466,15 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
             "\nRevise ONLY the selected block IDs. Return replacements with exact expected original kind/text/speaker and a replacement. "
             "Return every selected ID once; never add, remove, reorder blocks or change the heading. Preserve silence and open endings. "
             "Response contract: return only the JSON object with replacements required by the schema; no scene wrapper." if scoped else
-            "\nKeep required silence. Speech is optional unless required by author_intent or a compatible author_request. "
-            "Put required speech in a dialogue block for the named speaker before the action that depends on it; "
+            ("\nKeep required silence. Follow author_intent and compatible author_request. " if explicit_timing else
+             "\nKeep required silence. Speech is optional unless required by author_intent or a compatible author_request. ")
+            + "Put required speech in a dialogue block for the named speaker before the action that depends on it; "
             "for a request, ask the intended actor to perform that action. "
-            "Write the spoken words. Do not report the speech as action. "
-            "Show the author's cut-point state in the last action block, then stop. "
-            "The scene wrapper is required: scene.heading and scene.blocks. No IDs or commentary."),
+            + ("If the last beat is speech, end on dialogue. When cutting before a response, add no reaction or reply. "
+               "For a physical cut, end on action. Show the author's cut-point state in the last action block. Stop there. "
+               if explicit_timing else "Write the spoken words. Do not report the speech as action. "
+               "Show the author's cut-point state in the last action block, then stop. ")
+            + "The scene wrapper is required: scene.heading and scene.blocks. No IDs or commentary."),
         input_text=json.dumps({
             "response_language": language,
             "story_plan": context.draft.model_dump(mode="json"),

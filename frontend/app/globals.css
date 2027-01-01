@@ -75,6 +75,18 @@
   width: 100%; min-height: 44px; padding: 8px; font-size: .875rem;
 }
 .tour-body > button + button { margin-top: 6px; }
+@media (max-width: 600px) and (max-height: 700px) {
+  .tour-card:not([data-step="save"]) { padding: 12px; scroll-padding: 8px; }
+  .tour-card:not([data-step="save"]) .eyebrow { display: none; }
+  .tour-card:not([data-step="save"]) h2 { margin-bottom: 8px; margin-right: 34px; }
+  .tour-card:not([data-step="save"]) .tour-close { top: 4px; right: 4px; }
+  .tour-card:not([data-step="save"]) .tour-body > p,
+  .tour-card:not([data-step="save"]) .tour-instructions { font-size: .875rem; line-height: 1.4; margin-bottom: 8px; }
+  .tour-card:not([data-step="save"]) .tour-body > p strong { display: none; }
+  .tour-card:not([data-step="save"]) .tour-footer { margin-top: 8px; gap: 4px; }
+  .tour-card:not([data-step="save"]) .tour-footer button { padding-inline: 8px; min-height: 40px; }
+  .tour-card:not([data-step="save"]) .tour-skip { margin-top: 4px; font-size: .875rem; }
+}
 /* Keep the final actions in view. On short screens the whole card scrolls as one. */
 @media (min-height: 500px) {
   .tour-card[data-step="save"] { display: flex; flex-direction: column; }
