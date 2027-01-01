@@ -32,11 +32,15 @@ GUIDE = {
         "Write title, logline and three short beats of one moment. In beginning and middle, show who "
         "does what, to whom, with which object, in the author's order. In last_visible_beat stop at the "
         "last visible action. Leave open decisions unanswered. Keep the author's silence or exact speech."
+        " Let a gesture, sound or pause suggest feeling. Connect speech to a goal. Overlap gestures"
+        " only where order allows. Omit filler."
     ),
     "Vietnamese": (
         "Viết title, logline và ba mốc ngắn của cùng một khoảnh khắc. Ở beginning và middle, cho thấy "
         "ai làm gì, cho ai, với vật nào, đúng thứ tự tác giả chọn. Dừng last_visible_beat ngay tại "
         "hành động nhìn thấy cuối cùng. Để ngỏ lựa chọn chưa chốt. Giữ im lặng hoặc đúng lời đã khóa."
+        " Gợi cảm xúc bằng cử chỉ, âm thanh hoặc khoảng lặng. Gắn lời nói với mục đích."
+        " Chỉ kết hợp cử chỉ đồng thời khi đúng trình tự tác giả chọn. Lược chi tiết thừa."
     ),
 }
 EXCLUDE = {
