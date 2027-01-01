@@ -29,9 +29,10 @@ async function check() {
   await assert.rejects(saveFirstScene(queue,project,accept,true));
   assert.deepEqual(calls, []);
   for (const response of [
-    {...after, revision:7}, {...after, id:'other'},
+    before, {...after, revision:7}, {...after, id:'other'},
+    {...after, draft:firstDraft('Tên đổi ở cửa sổ khác')}, {...after, screenplay:{id:'script'}},
     {...after, scene_outline:{...outline, scenes:[{id:'already'}]}},
-    ...[{project_revision:4}, {version_id:'history'}, {context:{}}, {draft:firstDraft('Khác')}]
+    ...[{project_revision:4}, {version_id:'history'}, {response_language:'en'}, {context:{}}, {draft:firstDraft('Khác')}]
       .map(change => ({...after,scene_outline:{...outline,source:{...source,...change}}})),
   ]) {
     project = before;
@@ -44,6 +45,17 @@ async function check() {
     assert.equal(project, before);
     assert.deepEqual(calls.splice(0), ['POST','GET']);
   }
+  // A valid response for the old project must not replace a newly opened project.
+  const other = {...before, id:'other'};
+  api.projectRequest = async (_,method) => {
+    calls.push(method);
+    project = other;
+    return after;
+  };
+  await assert.rejects(saveFirstScene(queue,before,accept,true), {problem:{code:'conflict'}});
+  assert.equal(project,other);
+  assert.deepEqual(calls.splice(0),['POST']);
+  project = before;
   api.projectRequest = async (_,method) => {
     calls.push(method);
     throw new api.ProjectRequestError('conflict',409);
