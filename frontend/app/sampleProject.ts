@@ -1,4 +1,7 @@
-import type { ScriptBlock } from "./screenplayTypes";
+import type { ScriptBlock, ScriptScene } from "./screenplayTypes";
+
+export const sampleTitle = "Vải đầu mùa";
+export const sampleSummary = "Chỉ vì một lời nhắc của mẹ, Huy kiên nhẫn đưa hai túi vải đầu mùa về nhà.";
 
 export const sampleIdea = "Mẹ nhắc muốn ăn vải đầu mùa. Huy đạp xe đi mua, nhưng mua nhiều quá. Hai túi vải cứ nghiêng sang hai bên. Cậu dừng lại, buộc lại, rồi kiên nhẫn đưa món quà về nhà.";
 export const sampleOutline = [
@@ -29,3 +32,24 @@ export const landingExample = {
     { id: "demo-dialogue", kind: "dialogue", speaker: "MẸ", text: demoDialogue },
   ] satisfies ScriptBlock[],
 };
+
+// Both the sample reader and the offline PDF generator consume these same blocks.
+export type SampleLine = "before" | "after";
+export function sampleScreenplay(line: SampleLine): ScriptScene[] {
+  const scenes: {heading: string; blocks: ScriptBlock[]}[] = [
+    {heading: sampleSceneHeading.replace(/^1\. /, ""), blocks: sampleSceneBlocks},
+    {heading: "NGOẠI. SẠP HOA QUẢ — SÁNG", blocks: [
+      {id:"market-pick", kind:"action", speaker:"", text:"Huy nhấc một chùm vải lên, xoay trong tay. Người bán mở túi."},
+      {id:"market-ask", kind:"dialogue", speaker:"NGƯỜI BÁN", text:"Thế này nhé?"},
+      {id:"market-more", kind:"action", speaker:"", text:"Huy nhìn chiếc túi rồi chỉ thêm một chùm. Cậu móc hai túi vải nặng trĩu lên ghi đông."},
+    ]},
+    {heading: "NGOẠI. ĐƯỜNG VỀ NHÀ — TRƯA", blocks: [
+      {id:"road-stop", kind:"action", speaker:"", text:"Bánh trước lượn sang trái. Một túi vải đập nhẹ vào khung xe. Huy bóp phanh."},
+      {id:"road-walk", kind:"action", speaker:"", text:"Huy buộc lại quai túi. Đi được vài mét, xe lại nghiêng. Cậu xuống yên, chậm rãi dắt xe đi."},
+    ]},
+    {heading: landingExample.sceneHeading.replace(/^1\. /, ""), blocks: [
+      landingExample.sceneBlocks[0], {...landingExample.sceneBlocks[1], text:landingExample[line]},
+    ]},
+  ];
+  return scenes.map((scene,i) => ({...scene,id:"sample-script-"+(i+1),source_scene_id:sampleOutline[i].id}));
+}
