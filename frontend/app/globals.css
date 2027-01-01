@@ -22,6 +22,12 @@
 }
 
 .tour-help { margin-bottom: 16px; }
+.sample-tour-link {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
+  color: var(--accent); text-underline-offset: 4px; font: 600 14px/1.5 var(--font-interface);
+}
+#workspace-guide .sample-tour-link { grid-column: 1 / -1; justify-self: start; }
+.tour-notice .sample-tour-link { flex-basis: 100%; }
 .tour-notice {
   display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
   padding: 18px 20px; margin-bottom: 20px;

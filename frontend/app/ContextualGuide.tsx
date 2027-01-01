@@ -1,5 +1,6 @@
 "use client";
 import { guideCopy } from "./guideCopy";
+import { SampleTourLink } from "./SampleTourLink";
 import { useLabels, useUiLanguage } from "./UiLanguage";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { pdfHelp, suggestNext, type GuideContext, type GuideFacts, type GuideTarget } from "./guideRules";
@@ -150,6 +151,7 @@ export function ContextualGuide({ facts, projectId, busy, failed, close, replay,
       {stage !== "workspace-export" && <details><summary>{guideText("Làm sao để xuất PDF?")}</summary><p>{pdfHelp(context, language)}</p></details>}
       {facts.hasPdf && <details><summary>{guideText("Tải lại PDF ở đâu?")}</summary><p>{guideText("Trong Đọc & xuất, mở các bản PDF đã giữ, chọn đúng phiên bản rồi bấm Tải lại PDF bản đã chọn.")}</p></details>}
     </div>}
+    {!busy && <SampleTourLink/>}
     <button type="button" className="guide-close secondary" aria-label={guideText("Đóng trợ lý")} onClick={close}>×</button>
   </section>;
 }
