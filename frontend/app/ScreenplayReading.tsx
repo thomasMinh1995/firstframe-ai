@@ -68,13 +68,6 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
       :imageIds===null
         ?<p role="status">{readingText("Chưa đối chiếu được ảnh với bản đang xem. Hãy kiểm tra nguồn xuất kịch bản đã lưu.")}</p>
         :Object.keys(imageIds??{}).length===0&&<p>{readingText("Chưa có ảnh đã giữ khớp bản đọc này.")}</p>)}
-    {selected.id!=='current'&&selected.id!==saved.import_version_id&&<>
-      <p>{readingText("Để sửa cảnh, hãy xem lại bản lịch sử rồi chọn Khôi phục kịch bản này.")}</p>
-      <Link className="screenplay-library-link" href={libraryHref} onNavigate={event=>{
-        event.preventDefault();
-        onOpenSavedVersion(libraryHref);
-      }}>{readingText("Mở bản lịch sử trong Bản đã lưu")}</Link>
-    </>}
     <SavedScript script={script} illustrations={imageIds?{project:saved,ids:imageIds}:undefined}
       sceneAction={selected.id==='current'&&!dirty&&onFeedback&&script.source_outline.source.import_schema_version!==2
         ? (scene,index)=>scene.blocks.some(block=>block.text.trim())&&
@@ -85,6 +78,13 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
       <ul>{incomplete.map(s=><li key={s.id}>{readingText("Cảnh")} {script.scenes.indexOf(s)+1}: {s.heading||readingText("Chưa có tiêu đề")}
         {selected.id==='current'&&<button type="button" className="secondary" onClick={()=>onEdit(s.id)}>{readingText("Quay lại sửa cảnh")} {script.scenes.indexOf(s)+1}</button>}</li>)}</ul>
     </div>}
+    {selected.id!=='current'&&(incomplete.length>0||selected.id!==saved.import_version_id)&&<>
+      <p>{readingText("Để sửa cảnh, hãy xem lại bản lịch sử rồi chọn Khôi phục kịch bản này.")}</p>
+      <Link className="screenplay-library-link" href={libraryHref} onNavigate={event=>{
+        event.preventDefault();
+        onOpenSavedVersion(libraryHref);
+      }}>{readingText("Mở bản lịch sử trong Bản đã lưu")}</Link>
+    </>}
     <p className="screenplay-export-note">{readingText("PDF dùng đúng bản bạn đã chọn. Khi tải tệp, bạn chưa xuất bản tác phẩm và FirstFrame không đánh giá chất lượng kịch bản.")}</p>
     <div className="screenplay-export-actions">
       <button id="workspace-export-choice" type="button" disabled={dirty||!!incomplete.length||uncertain||(showImages&&!imageIds)||(!matching&&(saved.screenplay_selections?.length??0)>=100)}
