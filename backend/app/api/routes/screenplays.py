@@ -12,7 +12,9 @@ from app.application.stream_control import cancellation_point
 from app.application.stream_operations import CancellationRequested
 from app.api.routes import projects, scene_sketches
 from app.api.schemas.projects import ProjectResponse, RevisionRequest, Screenplay, ScreenplayProposal, ScreenplaySelection
-from app.api.schemas.screenplays import ScriptScene, StartScreenplay, SceneWritingRequest, SelectScreenplay
+from app.api.schemas.screenplays import (
+    ScriptScene, StartManualScreenplay, SceneWritingRequest, SelectScreenplay, WritingConfirmation,
+)
 from app.api.schemas.scenes import SceneId
 from app.api.schemas.provenance import TextProvenance
 
@@ -22,7 +24,8 @@ from app.application.dataset import capture_workflow, recording_provider
 from app.application.progress import progress_listener, progress_step
 from app.application.language import resolve_writing_target
 from app.application.screenplay_writing import PROMPT_VERSION, ScreenplayContextTooLarge, write_scene
-from app.application.outline_cuts import outline_cut_problem
+from app.application.outline_cuts import manual_outline_check, outline_cut_problem
+from app.application.scene_count import scene_count_bounds
 from app.application.screenplay_composition import SceneSourceConflict
 from app.api.error_codes import CodedError
 from app.application.screenplay_revisions import validate_request
@@ -158,8 +161,37 @@ def export_screenplay_pdf(project_id: str, selection_id: SceneId, include_images
         })
 
 
+def _check_manual_start(project: ProjectResponse, confirmation: WritingConfirmation | None) -> None:
+    outline = project.scene_outline
+    context = outline.source.context
+    if confirmation and (confirmation.revision, confirmation.outline_id, confirmation.outline_version) != (
+        project.revision, outline.id, outline.version
+    ):
+        raise projects.ProjectConflict
+    if project.import_version_id or outline.source.import_version_id:
+        if confirmation:
+            raise HTTPException(422, "Không áp dụng xác nhận viết tay cho bản nhập.")
+        problem, warnings = outline_cut_problem(context, outline.scenes), {}
+    else:
+        problem, warnings = manual_outline_check(context, outline.scenes)
+    if problem:
+        raise HTTPException(422, problem)
+    if confirmation:
+        if confirmation.codes != list(warnings):
+            raise projects.ProjectConflict
+        return
+    if not warnings:
+        return
+    expected = WritingConfirmation(revision=project.revision, outline_id=outline.id,
+                                   outline_version=outline.version, codes=list(warnings))
+    raise CodedError(422, "manual_writing_warning", " ".join(warnings.values()), params={
+        "confirmation": expected.model_dump(), "scene_count": len(outline.scenes),
+        "minimum_scenes": scene_count_bounds(context)[0],
+    })
+
+
 @router.post("/{project_id}/screenplay", response_model=ProjectResponse)
-def start_screenplay(project_id: str, request: StartScreenplay):
+def start_screenplay(project_id: str, request: StartManualScreenplay):
     with projects.project_errors():
         project = projects.load_project(project_id)
         # A lost response must never create a second blank draft, even after later edits.
@@ -174,11 +206,9 @@ def start_screenplay(project_id: str, request: StartScreenplay):
             raise HTTPException(422, "Cần lưu tên và diễn tiến của mọi cảnh trong dàn cảnh trước khi bắt đầu viết kịch bản.")
         outline = project.scene_outline
         projects.require_duration(project, outline.source)
-        problem = outline_cut_problem(outline.source.context, outline.scenes)
-        milestone("cut_check", outline.source.workflow_trace_id, timing=outline.source.context, value=outline.scenes,
-                  status="blocked" if problem else "completed")
-        if problem:
-            raise HTTPException(422, problem)
+        with action("cut_check", outline.source.workflow_trace_id, timing=outline.source.context,
+                    value=outline.scenes, status="unverified" if request.confirmation else "completed"):
+            _check_manual_start(project, request.confirmation)
         projects.archive_screenplay(project)
         project.screenplay = Screenplay(
             writing_language=project.writing_targets.outline,
@@ -239,6 +269,12 @@ def _prepare_writing(project_id, request, call=None):
             if len(project.screenplay_proposals) >= 100:
                 raise CodedError(422, "revision_limit", "Đã đủ 100 lượt viết thử; vẫn tự viết và lưu kịch bản được.")
             projects.require_duration(project, script.source_outline.source)
+            # Writer uses the frozen source, even after the live outline has been completed.
+            frozen = script.source_outline
+            if not frozen.source.import_version_id and (
+                problem := outline_cut_problem(frozen.source.context, frozen.scenes)
+            ):
+                raise HTTPException(422, problem)
             instructions, evidence = validate_request(project, request)
             proposal = ScreenplayProposal(id=request.request_id, created_at=datetime.now(UTC).isoformat(),
                 target_language=resolve_writing_target(script.source_outline.source.context.idea, project.response_language),

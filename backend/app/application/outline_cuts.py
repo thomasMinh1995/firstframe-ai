@@ -619,6 +619,19 @@ def numbered_conflict(requirements, index, text, *, blocks=None, changed=None):
 
 
 def outline_cut_problem(context, scenes, *, target=None, transitions=None, decisions=None, defer_uncertain=False, resolved=None):
+    return _check_outline(context, scenes, target=target, transitions=transitions, decisions=decisions,
+                          defer_uncertain=defer_uncertain, resolved=resolved)
+
+
+def manual_outline_check(context, scenes):
+    """Collect only explicitly classified warnings. Any remaining failure takes precedence."""
+    warnings: dict[str, str] = {}
+    problem = _check_outline(context, scenes, warnings=warnings)
+    return problem, warnings
+
+
+def _check_outline(context, scenes, *, target=None, transitions=None, decisions=None,
+                   defer_uncertain=False, resolved=None, warnings=None):
     low, high = scene_count_bounds(context)
     from app.application.scene_timing import last_timed_scene
     requirements = scene_requirements(context)
@@ -626,7 +639,10 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
     if target is None and required > len(scenes):
         return f"Thiếu cảnh {required} có thời lượng do tác giả chốt."
     if target is None and not low <= len(scenes) <= high:
-        return f"Dàn cảnh có {len(scenes)} cảnh. Brief yêu cầu {low}–{high} cảnh."
+        message = f"Dàn cảnh có {len(scenes)} cảnh. Brief yêu cầu {low}–{high} cảnh."
+        if warnings is None or not scenes or len(scenes) > high:
+            return message
+        warnings["scene_count_below_minimum"] = message
     if scenes and target in (None, 1) and (problem := opening_problem(context, requirements, scenes[0])):
         return problem
     if defer_uncertain and decisions is None:
@@ -711,12 +727,18 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
                     return f"Cảnh {index}. Viết rõ cả hai buông tay ở mốc ‘{stop}’."
                 if overrun := after_hand_stop(actions, cue):
                     line, tail = overrun
-                    return (f"Cảnh {index}, câu {line}. Kết cảnh ngay khi {stop}. "
-                            f"Bỏ phần sau mốc “{tail[:160]}”. {instruction}")
+                    message = (f"Cảnh {index}, câu {line}. Kết cảnh ngay khi {stop}. "
+                               f"Bỏ phần sau mốc “{tail[:160]}”. {instruction}")
+                    if warnings is None:
+                        return message
+                    warnings.setdefault("cut_point", message)
                 if pull_error:
                     return f"Cảnh {index}. {instruction}"
                 if hand_stop_problem(actions, stop, cue, scene, texts, cast_names(scenes, joined=True)):
-                    return f"Cảnh {index}. Hãy giữ đúng người, số lần thao tác và kết cảnh ngay khi {stop}."
+                    message = f"Cảnh {index}. Hãy giữ đúng người, số lần thao tác và kết cảnh ngay khi {stop}."
+                    if warnings is None:
+                        return message
+                    warnings.setdefault("cut_point", message)
                 if problem := placement_issue(scene, stop, texts):
                     return f"Cảnh {index}. {problem.message} Giữ mốc cuối ‘{stop}’."
     for index, (left, right) in enumerate(zip(scenes, scenes[1:]), 1):
@@ -748,7 +770,10 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
         return issue
     problems = action_cut_problems(scenes, cuts, target, locks=locks)
     if problems:
-        return " ".join(problems)
+        message = " ".join(problems)
+        if warnings is None:
+            return message
+        warnings.setdefault("cut_point", message)
     if references:
         if decisions is not None:
             decisions.extend(references)
