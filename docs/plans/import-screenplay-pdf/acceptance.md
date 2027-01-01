@@ -1,5 +1,7 @@
 # Nghiệm thu kỹ thuật nhập PDF
 
+**G1 hiện hành · P38** · [Hồi quy #977](checklist.md#g1-p38) bắt buộc trong lượt trước tạo. Đối chiếu đủ ba cụm của D, giữ riêng xác nhận thứ tự và duyệt vai. Lượt toàn trình dùng mẫu tổng hợp trên cùng SHA có P38. Đổi SHA thì kiểm lại cả hai lượt. P39–P40 không chặn G1.
+
 **[Bổ sung sau P37](p35-p37.md#g1-p37)** · Trên staging P36, E và mẫu song ngữ dừng trước tạo dự án. P37 đã vào dev qua #956. A–E tại máy giữ 489 dòng phải duyệt và 30 chặn trước thao tác. Sau 10 lựa chọn mô phỏng còn 479 dòng trên cả bộ và 20 chặn đều ở D. Chưa đủ hai lượt theo [checklist P35–P37](checklist.md#g1-regression) trên cùng SHA staging. Giữ kết luận riêng cho PDF3, PDF5 và PDF6.
 
 **[Đợt kiểm tiếp theo trên #948](../feature-film-screenwriting/g0-g1-96d16c6f.md#g1)** · 24 PDF đến SQLite v1. VI/EN/MIX dài đã lưu, mở lại và xuất đúng hai bản trong lần chạy thứ ba. Ba lần đo điều hướng gián đoạn, chưa có p95 mới. Giữ kết quả P16–P17 bên dưới theo đúng bản đo. Chưa đủ PDF1–PDF6 và hai lượt staging.
