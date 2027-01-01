@@ -1,6 +1,8 @@
 # Hướng dẫn trong FirstFrame và tour Vải đầu mùa
 
-**Trạng thái** — Đã triển khai cả hai giai đoạn trong cây làm việc local trên `dev` tại `ffd03d1e5514d4548fae4e7d6b9401e778a4fb82`. Chưa commit, push hoặc mở PR. Bảng chia PR ở phần C dành cho lần tích hợp sau. Nền rà soát ban đầu là `bbd4a870ad3a87b313ff187c0145b14a6c887962`.
+**Bàn giao #980 · 01/01/2027** · [#982](../sample-tour-material/plan.md) đưa dữ liệu, hai PDF và tiến độ phiên vào dev. [#987](../sample-tour-page/plan.md) cho mở trực tiếp `/sample/tour`. [#985](../tour-writing-return/plan.md) xử lý quay về trình viết trong Workspace. Đường dẫn trực tiếp chưa chứng minh lối vào từ Hướng dẫn đã hoạt động. Kiểm [hai hành trình trước G8a](../muc-adaptive-guidance/plan.md#g8-handoff).
+
+**Lịch sử trước tích hợp** — Đã triển khai cả hai giai đoạn trong cây làm việc local trên `dev` tại `ffd03d1e5514d4548fae4e7d6b9401e778a4fb82`. Chưa commit, push hoặc mở PR. Bảng chia PR ở phần C dành cho lần tích hợp sau. Nền rà soát ban đầu là `bbd4a870ad3a87b313ff187c0145b14a6c887962`.
 
 **Bổ sung 30/12/2026** — Kết quả bên dưới thuộc tour nền ở local. [G8 · Mực](../muc-adaptive-guidance/plan.md) là phần đề xuất tiếp theo trong [Master Plan](../feature-film-screenwriting/plan.md). Luồng nhập PDF đã tích hợp P01–P24, [P26](../import-screenplay-pdf/p19-p28.md#p26-results) và [P25](../import-screenplay-pdf/p19-p28.md#p25-results) trên dev. [P27 #923](https://github.com/thomasMinh1995/firstframe-ai/pull/923) đã tích hợp, [G1 còn mở](https://github.com/thomasMinh1995/firstframe-ai/blob/9feca6dc06e563d7e65327a0abdc911cc18b3c1a/docs/plans/import-screenplay-pdf/p27.md#L76). Đã giữ các thay đổi tour trong [bản ghép local](../feature-film-screenwriting/plan.md#preserve-local). Cần kiểm lại Escape, IME, tiêu điểm và đổi ngôn ngữ trên cùng SHA với luồng PDF. Tour không tự duyệt dòng sai vai ở P29 ([#926](https://github.com/thomasMinh1995/firstframe-ai/pull/926)) hoặc vượt chặn trang xoay ở P30 ([#928](https://github.com/thomasMinh1995/firstframe-ai/pull/928)). Sau P31 ([#930](https://github.com/thomasMinh1995/firstframe-ai/pull/930)), kiểm lại thao tác với cảnh báo còn hiệu lực. Với P32 ([#932](https://github.com/thomasMinh1995/firstframe-ai/pull/932), đã vào `cdb03310`), kiểm đưa dòng về duyệt, hoàn tác và yêu cầu xác nhận lại khi sửa theo điều kiện an toàn G1. Mực không coi số trang hay mã cảnh tự nhận diện là quyết định của tác giả. Tour không tự duyệt thay tác giả. Đối chiếu [phiếu P27](../feature-film-screenwriting/acceptance.md#g1-after-merge) riêng cho nhập PDF. Tour mẫu dùng dữ liệu dựng sẵn, không chờ P27 hoặc P28. Chưa có kết quả tích hợp G8.
 
@@ -74,7 +76,7 @@ Lượt rà trước trên Chrome local với API mô phỏng đạt 67/67 kiể
 
 **Ca nghiệm thu xuyên suốt.** Từ màn chưa có dự án, mở tour, giữ bản đầu có câu cảm ơn và đọc toàn văn. Quay lại cảnh 4, dùng câu mời, lưu và tải bản sửa. Mở lại bản đầu để tải lần nữa. Hai PDF phải có cùng ba cảnh đầu, cùng động tác kéo ghế ở cảnh 4 và mỗi tệp chỉ có đúng một câu kết đã chọn. Quay lại thẻ gốc vẫn chưa có dự án. Lặp lại từ một cảnh đang sửa dở để kiểm tra bảo toàn nội dung.
 
-## C. Thứ tự triển khai đề xuất
+## C. Thứ tự triển khai đề xuất ban đầu
 
 Tất cả nhắm vào `dev`. Dự toán gồm mã, kiểm thử, tài liệu và tệp sinh. Tối đa 499 dòng thêm + xóa mỗi PR. Ghi riêng dung lượng PDF nhị phân. Khi triển khai mới tra issue trùng, chốt Refs/Closes, SHA và thân PR. Mỗi phần phụ thuộc bắt đầu sau khi phần trước đã vào dev và được kiểm lại.
 
