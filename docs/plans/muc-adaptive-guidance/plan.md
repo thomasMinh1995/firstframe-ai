@@ -22,7 +22,7 @@ Dùng chung danh sách bước của tour hiện có. Mỗi bước khai báo m�
 
 ### Kiểm chuyển tiếp trước G8a
 
-[Tour mẫu #980](https://github.com/thomasMinh1995/firstframe-ai/issues/980) và tour bảy bước trong Workspace lưu tiến độ riêng. [#982](../sample-tour-material/plan.md) và [#987](../sample-tour-page/plan.md) đã hỗ trợ mở mẫu trực tiếp. [#985](../tour-writing-return/plan.md) hỗ trợ quay về đúng vị trí viết. Chưa xác nhận toàn bộ hành trình từ Hướng dẫn.
+[Tour mẫu #980](https://github.com/thomasMinh1995/firstframe-ai/issues/980) và tour bảy bước trong Workspace lưu tiến độ riêng. [#982](../sample-tour-material/plan.md) và [#987](../sample-tour-page/plan.md) đã hỗ trợ mở mẫu trực tiếp. [#985](../tour-writing-return/plan.md) hỗ trợ quay về đúng vị trí viết. [#993](#g8-entry-993) đã thêm lối vào từ Hướng dẫn. Còn nghiệm thu cả ba hành trình.
 
 | Hành trình trên cùng SHA | Điều kiện đạt |
 |---|---|
@@ -32,6 +32,22 @@ Dùng chung danh sách bước của tour hiện có. Mỗi bước khai báo m�
 
 - [ ] Ghi kết quả riêng từng hành trình, SHA, ngôn ngữ VI/EN, 320/390/1.440 px, bàn phím, trạng thái lưu và số yêu cầu ngoài dự kiến. Kiểm tour gốc khi tắt Mực. Nếu mất nháp, sai dự án hoặc chuyển bước giả thì dừng và giữ nguyên quyền viết tay.
 - [ ] Chỉ mở G8a khi các ca nền đạt và G2 phần đọc đã qua. Khi triển khai Mực, dùng lại [U1–U6](../feature-film-screenwriting/acceptance.md#tour-tests), gồm U5a/U5b tại G8b. Các ca nền chưa chứng minh Mực đã đạt.
+
+<a id="g8-entry-993"></a>
+
+### Phiếu #980 · Lối vào từ Workspace
+
+[#993](https://github.com/thomasMinh1995/firstframe-ai/pull/993) đã vào [dev `880021eb`](https://github.com/thomasMinh1995/firstframe-ai/commit/880021ebc0ccd78fe96a4542f1f8a42d539b0791). [Staging T2](../sample-tour-entry/plan.md) đã đạt. [Bài kiểm hai thẻ](../../../frontend/tests/sample-tour.browser.cjs) bao phủ lối vào, nháp khi lưu lỗi, vùng chọn và trạng thái tour tạm dừng. Báo cáo PR ghi 37/37 ca quay lại trình viết và 62/62 ca di động. Giữ riêng từng bộ thử. Chưa có kết luận cho cả ba hành trình trên cùng bản triển khai.
+
+Ghi SHA squash, SHA thực chạy, người kiểm, ngôn ngữ, kích thước và mã bằng chứng. Kiểm đủ ba hành trình [trên cùng bản](#g8-handoff). Nếu thiếu lối vào, đánh dấu bị chặn. Không dùng URL trực tiếp thay cho thao tác từ Hướng dẫn.
+
+| Ca | Bằng chứng cần lưu | Kết quả nghiệm thu trên cùng SHA |
+|---|---|---|
+| Mở trực tiếp | Đúng cả hai PDF theo lựa chọn. Thử tải lại, bộ nhớ phiên bị chặn và lỗi tải. Không ghi dự án. | Chưa xác minh |
+| Từ Hướng dẫn | Mở thẻ riêng bằng bàn phím hoặc chạm. Đóng thẻ rồi đối chiếu bản sửa dở, cảnh, con trỏ, trạng thái lưu và bước đang chờ. | Chưa xác minh |
+| Thoát và tiếp tục | Đối chiếu lúc đang lưu, lưu lỗi và đã lưu. Không phát sinh ghi thêm, chuyển bước giả hay tăng thành thạo do xem mẫu. | Chưa xác minh |
+
+Đăng nhập giả lập chỉ chứng minh luồng thử. Nếu mất nháp hoặc sai dự án, dừng, giữ lối viết tay và kiểm lại trường hợp lỗi. Giữ #980 mở đến khi đủ bằng chứng riêng. Mực vẫn chờ G2 phần đọc.
 
 <a id="tour-events"></a>
 

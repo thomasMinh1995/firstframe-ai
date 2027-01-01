@@ -2,13 +2,14 @@
 
 **[Kết quả 31/12/2026](g0-g1-96d16c6f.md)** · G0 và G1 chưa đạt. Đo chính trên `96d16c6f` (#948), kiểm lại riêng G0 trên `393bb018` (#949). [#953](../verify-story-to-pdf-p0/pr-14-body.md) và [P36–P37](../import-screenplay-pdf/p35-p37.md#g1-p37) đã vào dev sau lần đo. Giữ riêng số liệu từng mốc.
 
-**G0 · 01/01/2027** · [Ca 06 sau #962](../verify-story-to-pdf-p0/pr-15-body.md) dừng trước khi gửi `outline_cut_review`. Chưa chấm Writer hoặc PDF. [Phiếu chọn bản sau #975](../verify-story-to-pdf-p0/next-p0.md#g0-candidate) áp dụng cho cả sáu ca. Ghi SHA thực chạy, hai image và ba phiên bản chính sách. [Phiếu kiểm hai cờ backend](../verify-story-to-pdf-p0/next-p0.md#g0-backend-flags) của #970 còn thiếu bằng chứng trước và sau lô.
+**G0 · 01/01/2027** · [Ca 06 sau #962](../verify-story-to-pdf-p0/pr-15-body.md) dừng trước khi gửi `outline_cut_review`. Chưa chấm Writer hoặc PDF. [Phiếu chọn bản G0](../verify-story-to-pdf-p0/next-p0.md#g0-candidate) áp dụng cho cả sáu ca. Ghi SHA thực chạy, hai image và ba phiên bản chính sách. [Phiếu kiểm hai cờ backend](../verify-story-to-pdf-p0/next-p0.md#g0-backend-flags) của #970 còn thiếu bằng chứng trước và sau lô.
 
 | Phạm vi | Bằng chứng | Phần còn mở |
 |---|---|---|
 | [G0 · Critic #356](../verify-story-to-pdf-p0/next-p0.md#g0-critic-971-972) | #971 chặn suy diễn xưng hô. #972 sửa cách hiển thị mã thẻ ca 06. | Phân xử đúng người nói và kiểm hành động đã có ở đoạn liền kề. Ghi riêng ID và phiên bản, nghĩa, nhãn và nội dung hiển thị. Giữ #969 mở tới khi đánh giá độc lập. |
-| [G0 · Chính sách sửa #803](../verify-story-to-pdf-p0/next-p0.md#g0-repair-975) | `36/2/2` tại #972. #975 đã vào dev, mã nguồn `36/2/3`. | Xác minh trên bản chạy, kiểm đọc nháp cũ và chặn nối khác cấu hình trước khi đo lại đủ sáu ca. |
-| [G0 · Scene Craft #979](../verify-story-to-pdf-p0/next-p0.md#g0-scene-craft) | Bảy tệp prompt thay đổi từ #972 đến #988. | Tách ca cùng chính sách nhưng khác prompt khỏi đổi v2 → v3. Kiểm chủ thể, hành động, thoại, khoảng lặng và điểm dừng trên từng cấu hình. |
+| [G0 · Chính sách sửa #803](../verify-story-to-pdf-p0/next-p0.md#g0-repair-975) | `36/2/2` tại #972. `36/2/3` sau #975. #995 dùng `36/2/4` tại `bb5d6293`. | [#995 và nháp v3/v4](../verify-story-to-pdf-p0/next-p0.md#g0-repair-995). Xác minh hai image, hai cờ và chính sách lượt mới. Kiểm đọc và chặn nối hai chiều. |
+| [G0 · Scene Craft #979](../verify-story-to-pdf-p0/next-p0.md#g0-scene-craft) | Bảy tệp prompt thay đổi từ #972 đến #988. #991 đạt 60/60 ca giả lập. | Tách ca cùng chính sách nhưng khác prompt khỏi đổi v2 → v3 và v3 → v4. Kiểm chủ thể, hành động, thoại, khoảng lặng và điểm dừng trên từng cấu hình. |
+| [G0 · Ca 06 #356 và #725](../verify-story-to-pdf-p0/next-p0.md#g0-critic-995) | [Mục 18](../verify-story-to-pdf-p0/pr-17-body.md) đã vào dev. Phát lại và chấm đầu ra mới là hai phép kiểm riêng. | Chấm riêng câu hỏi của Critic, thứ tự thao tác, Writer và PDF. Chưa có đầu ra mới. |
 | [G0 · Cờ backend](../verify-story-to-pdf-p0/next-p0.md#g0-backend-flags) | Chưa xác minh trên staging. Ghi riêng trạng thái rà yêu cầu và tự nối 503 theo từng backend | Cả hai phải tắt. Nếu chỉ có GET, thiếu quyền hoặc kết quả lệch thì dừng. Kiểm lại khi thay bản và sau lô |
 | [G0](g0-g1-96d16c6f.md#g0) | Khớp 6/6 đầu vào mỗi SHA. #704 giữ 12/12 đúng và loại 32/32 sai. BK-07 chính 7/7 mỗi lượt, mở rộng 4/4 nội dung và 3/4 nhãn | `gate-question` vẫn lệch nhãn. Chưa chạy Gemini, chưa chấm #353, #725 và góp ý mới #356 |
 | [PDF1–PDF2](g0-g1-96d16c6f.md#g1) | 24 PDF P01, 52 lượt giao diện. Mẫu dài VI, EN và MIX khớp 115/115, 115/115 và 65/65 cảnh. Precision, recall, F1 cảnh đều 100% từng mẫu | Chưa có kết quả độc lập theo từng phim |
@@ -284,7 +285,7 @@ Lập hai phiếu theo mục 6, tách theo tác vụ, loại dự án, SHA, mode
 <a id="tour-tests"></a>
 ### U1–U6 · [Mực](../muc-adaptive-guidance/plan.md)
 
-**Trước G8a** · G2 phần đọc phải đạt. [Kiểm chuyển tiếp](../muc-adaptive-guidance/plan.md#g8-handoff) trên cùng SHA cho đường trực tiếp, mở từ Hướng dẫn rồi trở về và thoát tour khi đang viết. Ghi riêng kết quả từng đường. Mẫu không được làm thay đổi tiến độ Workspace. Giữ U1–U6 để nghiệm thu Mực sau này.
+**Trước G8a** · G2 phần đọc phải đạt. Ghi [phiếu #993](../muc-adaptive-guidance/plan.md#g8-entry-993) riêng theo từng đường vào. [Kiểm chuyển tiếp](../muc-adaptive-guidance/plan.md#g8-handoff) trên cùng SHA cho đường trực tiếp, mở từ Hướng dẫn rồi trở về và thoát tour khi đang viết. Ghi riêng kết quả từng đường. Mẫu không được làm thay đổi tiến độ Workspace. Giữ U1–U6 để nghiệm thu Mực sau này.
 
 | Mã | Thử và kiểm |
 |---|---|
@@ -423,6 +424,10 @@ Với Critic, dùng tập có lỗi và tập hợp lệ đã đánh dấu. Báo
 | [G8 · #980](../muc-adaptive-guidance/plan.md#g8-handoff) · #982, #985, #987 | Mẫu riêng và tour Workspace | Đã tích hợp từng phần | Chưa xác minh chuyển tiếp hai thẻ | Chưa đo | Chờ G2 phần đọc và kiểm nền |
 | [G1 · P38](../import-screenplay-pdf/p38-p40.md) · `7170f971` | Phim D tại máy | 3/3 cụm, 21 dòng hiển thị | 20 chặn về 0, vẫn 77 dòng cần duyệt. Hoàn tác về 20 chặn | Chưa đo thời gian | QA kiểm lại D trên staging |
 | [G0 · #975](../outline-pull-retry/plan.md) · `9741b083` | Hồi quy ngoại tuyến, chính sách sửa 3 | 63/63 bộ mở rộng | Hai bản sửa mơ hồ bị chặn đúng | Không gửi thật | Xác minh cấu hình, giữ G0 mở |
+| [G0 · #991](../scene-voice-regression/plan.md) · `a534bd0d` | Python 3.13, SQLite tạm, provider giả | 60/60 ca hồi quy | Lời khóa, cách diễn đạt và khoảng lặng. Chưa chấm model thật | Không gửi thật | Giữ #979 mở |
+| [G0 · #995](../verify-story-to-pdf-p0/next-p0.md#g0-critic-995) · `fe8bc8ab` | Phát lại trên nhánh thử trước merge, ca 02/04/06 | 16 bản ghi, 3 lệch khóa, 13 khớp | Ca 06 đổi kết quả, 11 giữ nguyên, 1 ca 04 vẫn bị chặn | Không gửi thật | Chờ QA xác minh trên bản tích hợp |
+| [G8 · #993](../muc-adaptive-guidance/plan.md#g8-entry-993) · `880021eb` | Tour mẫu từ Workspace | Đã tích hợp lối vào và kiểm thử song ngữ, staging đạt | Chưa có biên bản ba hành trình trên cùng bản triển khai | Chưa đo mức gián đoạn | Giữ #980 mở |
+| [G0 · #995](../verify-story-to-pdf-p0/pr-17-body.md) · `bb5d6293` | Hồi quy tại máy trên sáu tệp, Python 3.13, SQLite tạm | 115/115 ca tập trung | Chưa kiểm lại phản hồi mới của Gemini, Writer hay PDF | Không gọi model thật | Giữ G0 mở |
 | Mẫu cho mốc mới | — | — | — | Chưa đo | Chờ triển khai |
 
 Tổng bằng bốn nhóm trạng thái. Ghi riêng kết luận kỹ thuật, chất lượng, thử giới hạn và phát hành. Với mỗi phần chưa qua, ghi điều kiện kiểm lại và việc độc lập còn có thể làm. Không đưa tên tệp riêng, nội dung, đáp án kín hoặc khóa truy cập vào hồ sơ chia sẻ. Ghi riêng kết quả G1 theo mẫu hồi quy, từng phim VI/EN, ca trộn, staging và pilot. Ghi P28 trong báo cáo P27. Tách phiếu G4a theo tác vụ khỏi kết quả K3 của G4b.

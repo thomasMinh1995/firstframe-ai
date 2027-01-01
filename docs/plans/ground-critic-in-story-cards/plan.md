@@ -1,5 +1,7 @@
 # P0 10 · Dẫn chứng Critic theo thẻ Story Plan
 
+**Ca 06 · #995** · [Phiếu đối chứng](../verify-story-to-pdf-p0/next-p0.md#g0-critic-995) phân biệt hành động đã có ở thẻ kế tiếp với hành động thiếu thật hoặc sai thứ tự. Giữ nguyên một đích chính và quyền chọn của tác giả. Tách bằng chứng hỏi lại khỏi kết quả duyệt và điểm chất lượng của #356.
+
 **Bổ sung nghiệm thu #356 · 01/01/2027** · [Phiếu ca 01 và 06](../verify-story-to-pdf-p0/next-p0.md#g0-critic-971-972) đối chiếu đúng người nói, ngoại lệ tác giả bắt buộc nói và bằng chứng ở đoạn kế tiếp. Sau #971, từ chối nhận định thiếu căn cứ vẫn để lượt rà soát chưa hoàn tất. Sau #972, hiển thị đúng vị trí vẫn cần chấm nghĩa. Kiểm một đích sửa, không lộ mã thẻ và không tự áp dụng.
 
 Nâng task 10 từ P1 lên P0 sau [lô sáu phim](../verify-story-to-pdf-p0/staging.md). Refs #356 và #648. Một PR `fix/ground-critic-in-story-cards` vào dev từ `9ac1547aa0a3d7f13adbae0ed453a8b4af79b1cc`, dự kiến 200–360 dòng. Không thay API, dữ liệu tác giả hay model.

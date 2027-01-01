@@ -10,7 +10,7 @@ Ngày lập 29/12/2026 · Bản tham chiếu tại máy `dev` [bbd4a870](https:/
 
 <a id="g0-candidate"></a>
 
-**01/01/2027 · Chọn bản nghiệm thu G0 sau #975**
+**01/01/2027 · Chọn bản nghiệm thu G0 theo SHA và chính sách sửa**
 
 - [#971](https://github.com/thomasMinh1995/firstframe-ai/pull/971) · `0980d0ec` bổ sung kiểm bằng chứng xưng hô. [Kiểm trình duyệt](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53088060705/job/164392965943) hết thời gian chờ ở bước đọc PDF tổng hợp. [Staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53088060733) dừng khi chờ CI.
 - [#970](https://github.com/thomasMinh1995/firstframe-ai/pull/970) · `146e3293` chứa #971 và phiếu hai cờ. [Checks](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53089028053), [Mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53089028056) và [Staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53089028090) đạt trên bản này.
@@ -28,8 +28,8 @@ Ngày lập 29/12/2026 · Bản tham chiếu tại máy `dev` [bbd4a870](https:/
 
 | Phiếu trước lô #353 | Điều kiện để bắt đầu | Bằng chứng trên bản đang chạy |
 |---|---|---|
-| Phiên bản | [`9741b083`](https://github.com/thomasMinh1995/firstframe-ai/commit/9741b083b83d15d754a0d14c62f2067b38a541bd) hoặc bản mới hơn đã kiểm lại, gồm #971, #972, #988 và #975 | Chưa ghi SHA frontend, backend và định danh hai image |
-| Chính sách | Bản có #975 cần `author_scene_policy=36`, `outline_cast_policy=2`, `outline_repair_policy=3`. [Đối chiếu nháp cũ](#g0-repair-975) và [prompt](#g0-scene-craft). | Chưa đối chiếu cấu hình lượt mới |
+| Phiên bản | [`bb5d6293`](https://github.com/thomasMinh1995/firstframe-ai/commit/bb5d62935ae701f967caa4498bc0a30da183e35f) hoặc bản mới hơn đã kiểm lại, gồm #971, #972, #988, #975, [#991](../scene-voice-regression/plan.md) và [#995](pr-17-body.md) | Chưa ghi SHA frontend, backend và định danh hai image |
+| Chính sách | Với #995 cần `author_scene_policy=36`, `outline_cast_policy=2` và `outline_repair_policy=4`. Đối chiếu [v2 → v3](#g0-repair-975), [v3 → v4](#g0-repair-995) và [bộ prompt](#g0-scene-craft). | Chưa đối chiếu cấu hình lượt mới |
 | Rà yêu cầu | `FIRSTFRAME_OUTLINE_SEMANTIC_REVIEW` tắt, không có `outline_semantic_review` trong cấu hình | Chưa xác nhận |
 | Tự nối 503 | `FIRSTFRAME_DRAFT_AUTO_RETRY` tắt, không có `auto_continue_at` | Chưa xác nhận |
 
@@ -44,6 +44,8 @@ Ngày lập 29/12/2026 · Bản tham chiếu tại máy `dev` [bbd4a870](https:/
 ### Scene Craft · [#979](https://github.com/thomasMinh1995/firstframe-ai/issues/979)
 
 [Hợp đồng khối #981](../scene-block-contract/plan.md), [chỉ dẫn #983](../scene-craft-guidance/plan.md), [điểm dừng #984](../scene-speech-timing/plan.md), [hành động #986](../scene-action-slots/plan.md) và [Writer #988](../scene-ordered-preview/plan.md) đã vào dev. Từ `49aaf021` tới `a6742c16`, bốn prompt thay đổi và ba prompt được thêm. [Cấu hình nháp](../../../backend/app/application/draft_workflow.py) tính dấu băm toàn bộ tệp Markdown trong thư mục prompt.
+
+**[Hồi quy S3 · #991](../scene-voice-regression/plan.md)** · 60/60 ca với provider giả tại `a534bd0d`. Giữ nguyên hành vi Writer. Đối chiếu lời bắt buộc nguyên văn, khoảng lặng và điểm cắt với nhánh cho phép diễn đạt tương đương. Khi có dữ liệu thật, ghi riêng model, công đoạn, ngôn ngữ, luồng thường hoặc streaming và trường hợp tác giả đã sửa. Không cộng điểm giả lập vào #353.
 
 | Ca độc lập trên bản sao | Kỳ vọng trước khi nghiệm thu |
 |---|---|
@@ -67,10 +69,38 @@ Ngày lập 29/12/2026 · Bản tham chiếu tại máy `dev` [bbd4a870](https:/
 |---|---|---|
 | Mốc #972, [#975](https://github.com/thomasMinh1995/firstframe-ai/pull/975) còn mở | `36/2/2` | Mốc lịch sử. Không ghép với kết quả v3. |
 | #975 đã merge nhưng chưa xác nhận triển khai hoặc chưa kiểm bản đang chạy | Chưa xác nhận | Dừng trước khi gửi. Đối chiếu hai image, ba chính sách, hai cờ và nháp cũ. |
-| Bản có #975 đã xác minh đủ | `36/2/3` với `outline_repair_policy=3` | Giữ hai chính sách đầu ở 36 và 2. Khi các điều kiện còn lại đạt, bắt đầu lô mới đủ sáu ca. |
+| Bản dùng v3 của #975 đã xác minh, chưa có #995 | `36/2/3` với `outline_repair_policy=3` | Mốc trước #995. Giữ riêng bằng chứng cũ, không nối lô sang v4. |
 
 - [ ] Trước khi chuyển, phát lại ngoại tuyến ca lệch số lần kéo. Kiểm số lần và thứ tự trên cùng con trượt, giữ cảnh đúng và giới hạn một lần tự sửa. Phản hồi còn mơ hồ phải bị chặn. Không dùng lại phản hồi khi khóa yêu cầu sửa đã đổi.
 - [ ] Nháp v2 vẫn đọc được trên bản v3. Thử tiếp tục phải trả `configuration_changed` trước khi gọi provider. Tạo lượt mới, không nối nháp v2 bằng v3. Nếu quay lại v2, kiểm lại cấu hình và nháp theo chiều ngược lại. Không ghép điểm giữa hai phiên bản.
+
+<a id="g0-repair-995"></a>
+
+### Chuyển chính sách sửa dàn cảnh 3 → 4
+
+[#995](https://github.com/thomasMinh1995/firstframe-ai/pull/995) đã vào dev tại `bb5d6293` sau `880021eb`. Mã nguồn dùng v4. Đối chiếu [staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53113198011) với các backend đang phục vụ. Ghi SHA thực triển khai và kiểm `outline_repair_policy` trên lượt mới. Không xác định phiên bản bằng số PR hoặc kết quả CI.
+
+| Bản đang phục vụ | Quyết định trước khi gửi |
+|---|---|
+| #975, chưa có #995 | Mốc lịch sử `36/2/3` với `outline_repair_policy=3`. Nếu staging vẫn chạy v3, chưa bắt đầu lô v4. |
+| Đang chuyển bản, hai image lệch, chưa rõ cờ hoặc cấu hình | Dừng ở kiểm ngoại tuyến. Không nối lô đang chạy. |
+| #995 đã merge vào dev, triển khai và xác minh | Chỉ nhận `36/2/4` khi `outline_repair_policy=4`, hai chính sách đầu vẫn là 36 và 2, [hai cờ](#g0-backend-flags) đều tắt. Chạy lô mới khi mọi điều kiện #353 đều đạt. |
+
+- [ ] Trên bản sao, giữ cùng nguồn, model và prompt. Nháp đủ điều kiện cùng phiên bản được tiếp tục. Nháp v3 trên v4 và v4 trên v3 phải đọc được, trả `configuration_changed` trước khi gửi, không ghi đè hoặc phát lại yêu cầu cũ. Kiểm cả chiều quay lui bằng provider giả.
+- [ ] Khi đổi SHA hoặc cấu hình giữa lô, lưu riêng kết quả, không ghép lượt v3 và v4. Ghi phiên bản vào từng dòng chấm. Báo trước khi kiểm lại ca 06. Giữ trần 16 lượt mỗi ca, 96 lượt miễn phí cho cả lô và lịch riêng.
+
+<a id="g0-critic-995"></a>
+
+### Ca 06 · Bằng chứng và điều kiện chấm #995
+
+Kiểm lại sáu tệp theo [#995](pr-17-body.md) tại `bb5d6293` đạt 115/115 ca tập trung. Kết quả phát lại dưới đây thuộc báo cáo của PR. Phát lại 16 bản ghi của ca 02, 04 và 06, loại 3 bản lệch khóa. Trong 13 bản khớp, chỉ ca 06 đổi kết quả, 11 bản giữ nguyên, một bản ca 04 vẫn thiếu căn cứ xưng hô. Trên ca 06, ghi riêng lỗi `invalid_quote` ở bản nền và câu hỏi hiển thị trên bản thử. Tách tập này khỏi 15 bản ghi của #972. Chưa có kết luận cho phản hồi mới của Gemini.
+
+| Kiểm trên bản đã tích hợp | Điều kiện đạt |
+|---|---|
+| #356 · [Đoạn kế tiếp](#g0-critic-971-972) | Chỉ hỏi tác giả có giữ bước trung gian khi đề xuất lặp đúng hành động kế tiếp và hai thẻ khớp đủ yêu cầu gốc, đúng người, vị trí, thứ tự, trích dẫn và nhãn. Giữ một đích chính và phản hồi gốc. Không đề nghị lặp hành động, tự áp dụng hay tự chấm đạt. |
+| Đối chứng | Sai người, sai vị trí, thiếu chứng cứ hoặc tác giả yêu cầu chuyển ngay thì chặn cách diễn giải trên. Trường hợp thực sự thiếu vẫn phải phát hiện. Ghi riêng nhãn, nghĩa, nguồn và nội dung hiển thị. |
+| #725 · Thứ tự cảnh 1 | Kiểm lần thử → tác động của vật cản → điểm dừng. Chỉ sửa một lần, giữ cảnh 2 đã đạt. Thiếu hệ quả hoặc đảo thứ tự thì dừng trước Writer. Không dùng lại phản hồi nếu khóa yêu cầu đã đổi. |
+| #353 · Toàn trình | Ghi riêng kết quả dàn cảnh, Critic, Writer và PDF trên cùng SHA. Ghi bước dừng đầu tiên. Đầu ra chưa sinh để trạng thái chưa chạy. Ca 06 riêng không thay lô 6/6. |
 
 <a id="g0-backend-flags"></a>
 
@@ -300,7 +330,7 @@ Dự toán cho một người, tổng 2,5–4,5 ngày công nếu có đủ dữ
 | [Ca 06 · #972](pr-16-body.md) | So thẻ chính với đoạn kế tiếp cùng phiên bản. Một bản đã có đúng người, vật và hành động ở đoạn sau, một bản thực sự thiếu. Kiểm cả yêu cầu có chỉ định vị trí hoặc thứ tự bắt buộc. | Báo thiếu hoặc đề nghị lặp hành động đã đủ và đúng chỗ. Ngược lại, bỏ qua hành động thiếu, sai người hoặc sai thứ tự cũng trượt. |
 
 - [ ] **Ca 01** · Kiểm nguồn trước nhận định. Hai phản hồi gốc vẫn bị chặn vì `invalid_quote`. Hai biến thể bỏ ngoặc phải bị chặn vì `invalid_decision`. Ghi “chưa hoàn tất” nếu góp ý bị chặn. Giữ [#969](https://github.com/thomasMinh1995/firstframe-ai/issues/969) mở tới khi có đánh giá độc lập trên dữ liệu chưa dùng để sửa.
-- [ ] **Ca 06** · Đối chiếu nhận xét và lý do với đúng mã cùng toàn văn thẻ chính. Chỉ thay nhãn hiển thị khi đủ căn cứ. Giữ phản hồi gốc, trích dẫn, một đích sửa và quyền duyệt của tác giả. Không tự áp dụng. Sai mã, thiếu trích dẫn hoặc dùng thẻ phụ thay thẻ chính vẫn phải chặn.
+- [ ] **Ca 06** · Với #995, kiểm thêm [đối chứng và thứ tự cảnh 1](#g0-critic-995). Đối chiếu nhận xét và lý do với đúng mã cùng toàn văn thẻ chính. Chỉ thay nhãn hiển thị khi đủ căn cứ. Giữ phản hồi gốc, trích dẫn, một đích sửa và quyền duyệt của tác giả. Không tự áp dụng. Sai mã, thiếu trích dẫn hoặc dùng thẻ phụ thay thẻ chính vẫn phải chặn.
 - [ ] **Phân xử** · Ghi yêu cầu gốc, vị trí liên quan và lý do phân xử trong hồ sơ QA riêng. Nếu thiếu ngữ cảnh để kết luận, ghi chưa đủ bằng chứng. Hết `invalid_card` chỉ xác nhận phần hiển thị. Ca 06 còn chờ xác minh nhận định về hành động ở đoạn kế tiếp. Tách các biến thể đối chứng khỏi sáu phim thật.
 - [ ] Trong lô #353, chấm từng phản hồi Gemini mới theo bốn cột riêng gồm đúng ID và phiên bản, đúng ý nghĩa, đúng nhãn, đúng góp ý thực sự hiển thị. Đối chiếu số lượt gửi, giữ một lần gửi mỗi đánh giá và không tự gọi lại Critic. Nếu thiếu phản hồi, báo số ca quan sát được trên tổng số dự kiến.
 
