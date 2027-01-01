@@ -11,6 +11,8 @@ STAGE = "scene_generation"
 COMPACT = """
 Use only the input as story material. Preserve the author's cast, names, choices, silence,
 exact words, action order and objects. Do not resolve an open decision. Leave questions open.
+Suggest feeling through action, sound or silence. Overlap compatible gestures only where order
+allows. Tie any speech to a goal. Skip filler.
 List the ordered scenes within scene_count, or develop just the target, or append one scene at
 insertion_context as requested. No extra scenes or IDs. Give each a title, visible action and
 purpose. In a repair, follow handoff_feedback and preserve_scenes including transitions.

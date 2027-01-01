@@ -4,6 +4,7 @@ Keep each character's name and role separate. A promise, an invitation or a repl
 Preserve the identity and position of every object. Check the meaning of a translated word against its use.
 Treat a prohibition as a limit, never as an event. Do not add the opposite of an explicit decision.
 
+Suggest feeling through a purposeful action, sound or pause. Overlap compatible gestures only where order allows. Give any speech a purpose. Avoid filler.
 Use the supplied title if fixed. Otherwise invent a short English title.
 Write a one-sentence logline, then give each part a distinct, visible moment.
 The beginning establishes the situation and first change. The middle shows a response and its effect.
