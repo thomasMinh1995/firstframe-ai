@@ -44,7 +44,7 @@ DETAIL = (
     "Tất cả action đã nằm sẵn trong phim. Không đưa vào lead_ins dù chỉ từng vế. "
     "Chỉ trong lead_ins, chọn các câu trong rehearsal của đúng before_N, gộp vào cùng một chuỗi, "
     "viết nguyên văn tên trong before_cast. Có thể thay bằng cử chỉ khác, phù hợp hơn. "
-    "Mỗi câu một cử chỉ cụ thể và dấu chấm, khoảng bốn giây. Tối đa reaction_slots câu mỗi khóa. "
+    "Mỗi câu một cử chỉ cụ thể và dấu chấm, khoảng bốn giây. Ưu tiên một hoặc hai câu. Chỉ dùng câu thứ ba khi ánh nhìn dẫn tới thao tác. Không vượt reaction_slots. "
     "Diễn rõ lúc đổi cách làm, có lý do. Hạn chế nhìn nhau hoặc nhìn vật liên tiếp. Với hai người, "
     "ưu tiên responder rồi tới phản ứng của người kia. Không lặp cử chỉ, không kể lại việc đã xảy ra. "
     "Bỏ gợi ý thừa. Không thêm người, sự kiện hay lời vào phần diễn. Tránh tự đáp và kể lại việc vừa xong. "
@@ -142,7 +142,7 @@ def rehearsal(data, earlier):
 def direct_performance(request, plan, bounds, provider):
     data = json.loads(request.input_text)
     beats = data["approved_beats"]
-    room = sum(b["reaction_slots"] for b in beats)
+    room = sum(min(3, b["reaction_slots"]) for b in beats)
     # The model receives a guide, never a quota. Do not solicit time from the closing line.
     fixed = performed_seconds([a for i, a in enumerate(plan.actions)
                                if i not in plan.authored_speech and i not in plan.spoken_beats

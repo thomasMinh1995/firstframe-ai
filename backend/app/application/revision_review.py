@@ -669,15 +669,33 @@ _REPETITION = {
 _NON_ASSERTION = re.compile(r"\b(?:không|chưa|định|muốn|sẽ|đừng|not|never|will|might|would|without)\b")
 
 
+def _paired_repetition(review, check):
+    """Accept only a matching pair in the reason and observation, then verify both source texts."""
+    pair = re.fullmatch(
+        rf"Nội dung(?: ở phần giữa)? lặp lại chi tiết {_ACTION} qua các thẻ (?P<first>{_SOURCE_ID}) và (?P<last>{_SOURCE_ID})\.?",
+        review.observation, re.I)
+    if not pair or pair["last"] != review.card_id or check.card_ids != [pair["last"], pair["first"]]:
+        return None
+    first, last, action = pair["first"], pair["last"], pair["action"]
+    if (_INTERNAL_ID.findall(check.draft_reason) != [first, last]
+            or not check.draft_reason.startswith(f"Chi tiết {action} bị lặp lại ở cả thẻ {first} và {last}")
+            or _CARD_LABEL.search(check.draft_reason)):
+        return None
+    text = f"Trong đoạn {last}, chi tiết {action} bị lặp lại sau khi đã xuất hiện ở {first}."
+    return review.model_copy(update={"observation": text})
+
+
 def _repetition_review(review: CardReview, check: GroundedDecisionCheck, context: dict,
                        english: bool) -> CardReview | None:
     """Recover a missing secondary link from two occurrences in the same draft passage."""
     main = review.card_id
+    pair = None if english else _paired_repetition(review, check)
     if (review.comparison != "mismatch" or check.draft_comparison != "mismatch"
-            or review.related_card_id is not None or check.card_ids != [main]
+            or review.related_card_id is not None or (not pair and check.card_ids != [main])
             or not review.decision_id.startswith("constraint-") or context.get("focus_card_ids")
-            or any(_INTERNAL_ID.search(s) or _CARD_LABEL.search(s) for s in (review.suggestion, check.draft_reason))):
+            or any(_INTERNAL_ID.search(s) or _CARD_LABEL.search(s) for s in (review.suggestion, "" if pair else check.draft_reason))):
         return None
+    review = pair or review
     match = _REPETITION[english].fullmatch(review.observation)
     if not match or match["main"] != main:
         return None
@@ -980,6 +998,20 @@ def render_gemini_references(output, context: dict, *, english: bool):
         return single
     if main not in order or main not in check.card_ids:
         return output
+    if (not english and review.comparison == check.draft_comparison == "uncertain"
+            and not review.related_card_id and check.card_ids == [main]
+            and review.decision_id.startswith("constraint-") and main in review_card_ids(context)
+            and review.observation.startswith(f"Trong thẻ {main}, ")
+            and _INTERNAL_ID.findall(review.observation) == [main]
+            and "xưng hô" in review.observation and not _INTERNAL_ID.search(review.suggestion)):
+        rule = next((d["text"] for d in context["decisions"] if d["id"] == review.decision_id), "")
+        card = next((c["text"] for c in context["cards"] if c["id"] == main), "")
+        quotes = [next(g for g in m.groups() if g) for m in INLINE_QUOTE.finditer(review.observation)]
+        if (_address_choice(rule) and _voiced(card, 0, len(card)) and len(quotes) == 1
+                and quotes[0] in {"ba", "bố", "mẹ", "con"} and contains(normalized(rule), quotes[0])
+                and not contains(normalized(card), quotes[0])):
+            note = review.model_copy(update={"observation": "Chưa đủ căn cứ xác nhận toàn bộ cách xưng hô trong lời thoại này."})
+            return output.model_copy(update={"reviews": [note]})
     if not english and (question := _next_action_question(output, review, check, context, order)):
         return question
     if not english and (edit := _explicit_card_edit(review, check, context)):

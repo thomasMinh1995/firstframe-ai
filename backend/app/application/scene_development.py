@@ -383,6 +383,7 @@ def gesture_key(line, cast, addresses):
             rest = MODIFIER.sub("", rest)
             # Normalize only the comparison key. Keep the actor, target and original wording.
             rest = re.sub(r"^(?:liếc )?nhìn (?:lại )?(?:vào )?(?=\w)", "nhìn ", rest)
+            rest = re.sub(r"^(quan sát|nhìn|hạ tầm mắt xuống) chiếc (?=\w)", r"\1 ", rest)
             if len(cast) == 2 and addresses.get(name) and rest == "nhìn " + addresses[name]:
                 rest = "nhìn " + normalized(next(other for other in cast if other != name))
             rest = re.sub(r"^(xoay|nghiêng|gập) nhẹ (cổ tay|đầu)\b", r"\1 \2", rest)
@@ -439,7 +440,8 @@ def performance_details(data, supplied, reserved):
     details = []
     previous = prior[-1] if prior else ""
     for beat, text in zip(beats, supplied, strict=True):
-        limit = beat["reaction_slots"]
+        # A look or response can motivate a physical adjustment. Avoid strings of poses.
+        limit = min(3, beat["reaction_slots"])
         listener = beat.get("responder")
         targets = [n for n in beat["before_cast"] if n != listener]
         if address := addresses.get(listener):
@@ -461,6 +463,10 @@ def performance_details(data, supplied, reserved):
                 continue
             current = {part for group in kept for part in group}
             if not current.isdisjoint(parts) or any(repeats_tilt(part, seen | current) for part in parts):
+                continue
+            if len(kept) >= 2 and not reply and not any(
+                    re.search(r"\b(?:nhìn|quan sát|dõi mắt theo|hạ tầm mắt xuống|hướng mắt) ", part)
+                    for part in (*current, *parts)):
                 continue
             if any(contains(line, normalized(q).strip(".!?")) for q in reserved):
                 continue
