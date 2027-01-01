@@ -720,14 +720,42 @@ def _single_card_location(output, review, check, context, narrative, english):
     return output.model_copy(update={"reviews": [note], "decision_checks": checks})
 
 
+def _unquoted_card_location(review, check, card_text):
+    """An unquoted claim needs the full selected passage in both the observation and its rationale."""
+    text, reason = review.observation, check.draft_reason
+    main = review.card_id
+    label = _MAIN_CARD.search(text)
+    source = _MAIN_CARD.match(reason)
+    if (not label or not source or label["main"] != main or source["main"] != main
+            or text[:label.start()].casefold() not in {"ở ", "tại ", "trong "}):
+        return None
+    for field, ids in ((text, [main]), (reason, [main]), (review.suggestion, [])):
+        if (_INTERNAL_ID.findall(field) != ids or _SECTION_REFERENCE.findall(field) != ids
+                or re.search(r"\bcard\s+\d+", field, re.IGNORECASE)):
+            return None
+
+    # Do not accept a prefix of an action or borrow text from a supporting card.
+    passage = card_text.removesuffix(".")
+    if not passage or not review.suggestion.strip():
+        return None
+    comparison = rf"(?:ghi|viết) {re.escape(passage)} thay vì \w.*"
+    if (not re.fullmatch(r", bản thảo " + comparison, text[label.end():])
+            or not re.fullmatch(" " + comparison, reason[source.end():])):
+        return None
+    return review.model_copy(update={"observation": text[:label.start()] + "đoạn này" + text[label.end():]})
+
+
 def _explicit_card_edit(review, check, context):
-    """Render the same anchored excerpt and edit without changing the scope of the edit."""
+    """Keep the selected edit target when rendering a grounded location or edit."""
     main = review.card_id
     if (review.related_card_id or review.comparison != "mismatch" or check.draft_comparison != "mismatch"
             or check.suggestion_comparison != "aligned" or main not in review_card_ids(context)):
         return None
 
     text, advice, reason = review.observation, review.suggestion, check.draft_reason
+    card = next(c for c in context["cards"] if c["id"] == main)
+    if not _INTERNAL_ID.search(advice):
+        return _unquoted_card_location(review, check, card["text"])
     for field in (text, advice, reason):
         if _INTERNAL_ID.findall(field) != [main] or _CARD_LABEL.search(field):
             return None
@@ -747,7 +775,6 @@ def _explicit_card_edit(review, check, context):
     quote = excerpt(text, anchor)
     if not quote or not quote.strip() or quote != excerpt(reason, rationale):
         return None
-    card = next(c for c in context["cards"] if c["id"] == main)
     if quote not in card["text"]:
         return None
     return review.model_copy(update={
