@@ -1,4 +1,5 @@
 import { guideCopy } from "./guideCopy";
+import { outlineCopy } from "./outlineCopy";
 import { labelsFor } from "./labels";
 import type { TourContext } from "./onboardingState";
 import type { Project } from "./projectsApi";
@@ -9,11 +10,14 @@ import { storyPlanActionLabel, stepsFor } from "./workspaceToolState";
 export function guideFacts(project: Project | null, tour: TourContext) {
   const questions = project?.analysis?.missing_information ?? [];
   const scenes = project?.scene_outline?.scenes ?? [];
+  const incomplete = scenes.findIndex(s => !s.title.trim() || !s.action.trim());
   return {
     hasProject: !!project, hasIdea: !!project?.idea.trim(), analyzed: tour.hasAnalysis, changed: tour.briefChanged,
     questions: questions.length, unanswered: questions.findIndex((_, i) => !project?.answers[i]?.trim()),
     draft: tour.hasDraft, proposal: !!tour.hasPlanProposal, outline: !!tour.hasOutline, script: !!tour.hasScreenplay,
-    scenes: scenes.length, incomplete: scenes.findIndex(s => !s.title.trim() || !s.action.trim()),
+    scenes: scenes.length, incomplete,
+    needsTitle: incomplete >= 0 && !scenes[incomplete].title.trim(),
+    needsAction: incomplete >= 0 && !scenes[incomplete].action.trim(),
     handoff: !!project?.scene_handoff, hasPdf: !!project?.screenplay_handoff,
   };
 }
@@ -48,13 +52,20 @@ function outlineGuide(c: GuideContext, language: UiLanguage): GuideReply {
   if (c.script && c.scenes && c.incomplete < 0) return { title: guideText("Đã có kịch bản"),
     message: guideText("Dàn cảnh thay đổi không tự sửa kịch bản. Mở Viết & sửa để đối chiếu và tiếp tục viết."), target: "script", label: guideText("Sang Viết & sửa") };
   const why = { question: guideText("Vì sao chưa viết được?"), answer: guideText("Cần ít nhất một cảnh. Mỗi cảnh phải có tên và diễn tiến để bắt đầu viết.") };
-  if (!c.outline) return { title: guideText("Bắt đầu dàn cảnh"), message: guideText("Chọn Story plan nguồn rồi bắt đầu dàn cảnh từ bản bạn muốn dùng."),
+  if (!c.outline) return { title: guideText("Bắt đầu dàn cảnh"), message: guideText("Chọn Story plan nguồn rồi chọn “{0}”.",
+    labelsFor(outlineCopy,language)(c.dirty ? "Lưu thay đổi và bắt đầu dàn cảnh" : "Bắt đầu dàn cảnh từ bản đã chọn")),
     target: "source", label: guideText("Chỉ chỗ chọn nguồn"), ...why };
   if (!c.scenes) return { title: guideText("Thêm cảnh đầu tiên"), message: guideText("Chọn Tự thêm cảnh. Đặt tên và kể một hành động người xem có thể nhìn thấy."),
     target: "add", label: guideText("Chỉ chỗ thêm cảnh"), ...why };
-  if (c.incomplete >= 0) return { title: (guideText("Hoàn thiện cảnh") + " ") + (c.incomplete + 1), message: guideText("Mở cảnh, điền tên và diễn tiến trong phần Nội dung rồi lưu thay đổi."),
-    target: "scene", label: guideText("Chỉ cảnh còn thiếu"), ...why };
-  if (c.dirty || (!c.handoff && c.stage === "workspace-outline")) return { title: guideText("Giữ nguồn dàn cảnh"), message: guideText("Đọc lại các cảnh rồi chọn Lưu bản dàn cảnh để viết tiếp."),
+  if (c.incomplete >= 0) {
+    const message = c.needsTitle && c.needsAction
+      ? guideText("Điền Tên cảnh và diễn tiến trong phần Nội dung rồi lưu thay đổi.")
+      : c.needsTitle ? guideText("Điền Tên cảnh rồi lưu thay đổi.")
+      : guideText("Bổ sung diễn tiến trong phần Nội dung rồi lưu thay đổi.");
+    return { title: guideText("Hoàn thiện cảnh") + " " + (c.incomplete + 1), message,
+      target: "scene", label: guideText("Chỉ cảnh còn thiếu"), ...why };
+  }
+  if (c.stage === "workspace-outline" && (c.dirty || !c.handoff)) return { title: guideText("Giữ nguồn dàn cảnh"), message: guideText("Đọc lại các cảnh rồi chọn Lưu bản dàn cảnh để viết tiếp."),
     target: "prepare", label: guideText("Chỉ chỗ lưu dàn cảnh") };
   return { title: workspaceStepLabels.script, message: guideText("Mở “Bắt đầu từ dàn cảnh nào?” để đối chiếu nguồn. Khi sẵn sàng, chọn Bắt đầu viết từ bản dàn cảnh này."),
     target: "write", label: guideText("Chỉ chỗ bắt đầu viết") };
@@ -79,6 +90,10 @@ export const suggestNext: GuideProvider = (c, language = "vi") => {
     target: "create", label: guideText("Chỉ chỗ tạo dự án") };
   if (c.failed) return { title: guideText("Kiểm tra thao tác vừa rồi"), message: guideText("Đọc thông báo và kiểm tra phần đã lưu trước khi thử lại."),
     target: "error", label: guideText("Xem thông báo") };
+  if (c.saving && ["workspace-draft","workspace-outline","workspace-script"].includes(c.stage)) {
+    return { title: guideText("Chờ lưu bản sửa"), message: guideText("Chờ Đã lưu trước khi tiếp tục."),
+      target: "status", label: guideText("Xem trạng thái lưu") };
+  }
   if (c.stage === "workspace-idea" || c.stage === "draft-run") {
     const lookup = runLookupHelp(c.runStatus, language);
     if (lookup) return lookup;
@@ -92,7 +107,7 @@ export const suggestNext: GuideProvider = (c, language = "vi") => {
       label: c.pdf === "incomplete" ? guideText("Chỉ cảnh cần sửa") : guideText("Mở bản đọc") };
   }
   if (c.stage === "workspace-script" && c.script) return { title: workspaceStepLabels.script,
-    message: guideText("Chọn cảnh để viết. Chờ Đã lưu rồi sang Đọc & xuất để xem toàn văn."), target: "script", label: guideText("Chỉ chỗ viết") };
+    message: guideText("Chọn cảnh, viết và chọn Lưu kịch bản. Chờ Đã lưu, mở Đọc & xuất PDF rồi chọn “Chọn bản đã đọc & tải PDF”."), target: "script", label: guideText("Chỉ chỗ viết") };
   if (["workspace-outline", "workspace-script"].includes(c.stage) && (c.draft || c.outline)) return outlineGuide(c, language);
   if (c.stage === "workspace-draft" && c.outline) return { title: workspaceStepLabels.draft,
     message: guideText("Bạn đã có dàn cảnh. Kiểm tra nguồn đang dùng trước khi sửa các cảnh."), target: "outline", label: guideText("Xem Dàn cảnh") };

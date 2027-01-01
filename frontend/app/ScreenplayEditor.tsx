@@ -309,7 +309,10 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
   }
   return <><section className="panel screenplay" data-focus={focused && !!scene}
     onKeyDown={event=>{
-      if(focused && event.key==='Escape' && !event.defaultPrevented && !isComposingKey(event))toggleFocus();
+      if(focused && event.key==='Escape' && !event.defaultPrevented && !isComposingKey(event)){
+        event.preventDefault();
+        toggleFocus();
+      }
     }} data-workspace-stage="workspace-script" aria-label={writerText("Kịch bản")}
     onFocus={event => {
       const node = event.target;

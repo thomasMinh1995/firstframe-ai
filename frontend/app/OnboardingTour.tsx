@@ -8,8 +8,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { revealWorkspaceTarget } from "./WorkspaceStage";
 import { useWorkspaceStage } from "./WorkspaceTools";
 import { revealSceneInViewport } from "./sceneViewport";
-import { ContextualGuide } from "./ContextualGuide";
-import { runLookupHelp, type GuideFacts } from "./guideRules";
+import { ContextualGuide, guideElement } from "./ContextualGuide";
+import { rememberWritingPlace, trackWritingScroll, type WritingScroll } from "./tourReturn";
+import { runLookupHelp, suggestNext, type GuideFacts, type GuideTarget } from "./guideRules";
 import { guideCopy } from "./guideCopy";
 import type {UiLanguage} from "./language";
 import {useUiLanguage} from "./UiLanguage";
@@ -100,9 +101,11 @@ function copy(step: TourStep, p: Props, language: UiLanguage) {
     case "new-project": return p.context.projectId ? tourText("Tạo câu chuyện mới; thay đổi hiện tại sẽ được lưu trước.") : tourText("Tạo nơi viết cho câu chuyện của bạn.");
     case "idea": return tourText("Ghi lại khoảnh khắc, điều muốn giữ và giới hạn nếu có.");
     case "choices": return p.questionCount ? tourText("Chọn điều bạn muốn quyết định cho câu chuyện.") : tourText("Đã đủ thông tin để tiếp tục.");
-    case "draft": return p.context.hasDraft ? tourText("Đọc và sửa trực tiếp trên từng card.") : tourText("Đọc Story plan do Firstframe đề xuất.");
-    case "outline": return tourText("Chia Story plan thành các cảnh. Tự viết trước. Bạn có thể nhờ Firstframe hỗ trợ.");
-    case "script": return canWrite(p.guide) ? tourText("Chọn một cảnh để viết và lưu kịch bản.") : tourText("Hoàn thiện dàn cảnh trước khi viết.");
+    case "draft": return p.context.hasDraft ? tourText("Đọc lại tóm tắt và các mốc truyện.") : tourText("Đọc Story plan do Firstframe đề xuất.");
+    case "outline": return writingHelp(step,p,language).title;
+    case "script": return p.guide.saveError || p.guide.saving || p.error ? writingHelp(step,p,language).title
+      : p.guide.script ? tourText("Chọn một cảnh để viết và lưu kịch bản.")
+      : canWrite(p.guide) ? tourText("Đối chiếu dàn cảnh trước khi bắt đầu.") : tourText("Hoàn thiện dàn cảnh trước khi viết.");
     case "save": return tourText("Lưu thay đổi trước khi rời đi hoặc mở lại dự án.");
   }
 }
@@ -117,6 +120,10 @@ function ideaInstruction({ context, guide, ideaAction }: Props, language: UiLang
   return text("Chọn “{0}” rồi chờ kết quả để tiếp tục.", ideaAction);
 }
 
+function writingHelp(step: "outline" | "script" | "draft", p: Props, language: UiLanguage) {
+  return suggestNext({...p.guide,stage:"workspace-"+step,busy:p.busy,failed:!!p.error,pdf:"blocked"},language);
+}
+
 function practiceMessage(p: Props, resumeLabel: string | null, language: UiLanguage) {
   const text = labelsFor(tourCopy, language);
   const { state } = p.tour;
@@ -126,6 +133,13 @@ function practiceMessage(p: Props, resumeLabel: string | null, language: UiLangu
     ? text("Đang tạo khung truyện. Theo dõi tiến trình bên dưới và tiếp tục khi có kết quả.")
     : text("Đang xử lý. Bạn có thể tiếp tục hướng dẫn khi thao tác hoàn tất.");
   if (state.hint) return language === "vi" ? state.hint : text("Hướng dẫn tạm dừng. Kiểm tra bước hiện tại trước khi tiếp tục.");
+  if (state.record?.status === "waiting") {
+    const step = state.record.stepId;
+    if (step === "script" || step === "outline" || (step === "draft" && (p.guide.saveError || p.guide.saving))) {
+      if (step === "script" && p.guide.script && !p.guide.saveError && !p.guide.saving && !p.error) return text("Chọn cảnh để viết rồi chờ Đã lưu.");
+      return writingHelp(step,p,language).message;
+    }
+  }
   if (resumeLabel) return state.record?.status === "paused"
     ? text("Hướng dẫn đang tạm dừng. Chọn Tiếp tục hướng dẫn để xem lại bước {0}.", resumeLabel)
     : text("Khi sẵn sàng, chọn Tiếp tục hướng dẫn để sang bước {0}.", resumeLabel);
@@ -148,16 +162,20 @@ function instructions(step: TourStep, props: Props, language: UiLanguage): strin
       const action = tourText("Chọn {0} khi đã sẵn sàng.", storyPlanActionLabel(hasDraft, language));
       return questionCount ? [tourText("Trả lời phần bạn muốn quyết định. Bỏ trống để Firstframe đề xuất."), action] : [action];
     }
-    case "draft": return [hasDraft ? tourText("Sửa từng card; Xong để giữ, Lưu thay đổi để lưu.")
+    case "draft": return [props.guide.saveError || props.guide.saving ? writingHelp(step,props,language).message
+      : hasDraft ? tourText("Sửa từng mốc rồi chọn Xong để đóng ô sửa. FirstFrame tự lưu khi bạn dừng gõ. Chờ Đã lưu trước khi rời trang.")
       : tourText("Mở đề xuất. Chọn Dùng khung này nếu bạn muốn lấy đề xuất làm bản đang viết.")];
-    case "outline": return [tourText("Chọn nguồn, thêm cảnh, rồi lưu dàn cảnh.")];
-    case "script": return [tourText("Chọn cảnh, viết và lưu kịch bản. Sang Đọc & xuất để tải PDF của bản đã chọn.")];
+    case "outline": case "script": return [writingHelp(step,props,language).message];
     case "save": return [tourText("Chờ trạng thái Đã lưu trước khi đóng hoặc chuyển dự án. Mở Tùy chọn bản lưu để lưu ngay hoặc tải bản sao JSON.")];
   }
 }
 
 function canWrite(g: GuideFacts) {
   return g.script || (g.scenes > 0 && g.incomplete < 0);
+}
+
+function needsOutline(p: Props) {
+  return !canWrite(p.guide) && !p.guide.saveError && !p.guide.saving && !p.error;
 }
 
 const historyTarget = ".workspace-library > summary";
@@ -182,6 +200,14 @@ export function OnboardingTour(props: Props) {
   const record = state.record;
   const focusFrame = useRef(0);
   const opener = useRef<HTMLElement | null>(null);
+  const place = useRef<ReturnType<typeof rememberWritingPlace> | null>(null);
+  const lastScroll = useRef<WritingScroll | null>(null);
+  useEffect(() => trackWritingScroll(lastScroll), [context.projectId]);
+  const remember = (button:HTMLElement) => { place.current = rememberWritingPlace(context.projectId,button,lastScroll.current); };
+  useEffect(() => {
+    place.current = null;
+    cancelAnimationFrame(focusFrame.current);
+  }, [context.projectId]);
   useEffect(() => () => cancelAnimationFrame(focusFrame.current), []);
   const focusAfter = useCallback((destination: string | HTMLElement | null) => {
     cancelAnimationFrame(focusFrame.current);
@@ -206,7 +232,7 @@ export function OnboardingTour(props: Props) {
       target?.focus({ preventScroll: true });
     });
   }, []);
-  const open = (button: HTMLElement, resume = false) => { opener.current = button; tour.open(resume); };
+  const open = (button: HTMLElement, resume = false) => { remember(button); opener.current = button; tour.open(resume); };
   const showGuide = (button: HTMLElement) => {
     opener.current = button;
     setGuiding(true);
@@ -214,13 +240,30 @@ export function OnboardingTour(props: Props) {
   };
   const dismiss = useCallback(() => {
     const destination = record?.status === "active" ? opener.current : document.activeElement as HTMLElement | null;
-    dismissTour(); focusAfter(destination);
-  }, [record?.status, dismissTour, focusAfter]);
+    const origin = place.current;
+    place.current = null;
+    dismissTour();
+    if (record?.status === "active" && origin?.project === context.projectId) {
+      cancelAnimationFrame(focusFrame.current);
+      focusFrame.current = requestAnimationFrame(origin.restore);
+    } else focusAfter(destination);
+  }, [record?.status, dismissTour, focusAfter, context.projectId]);
   const practice = () => {
     if (!record) return;
     const step = record.stepId;
-    if (step === "script" && !canWrite(props.guide)) {
+    place.current = null;
+    if (step === "script" && needsOutline(props)) {
       tour.pause(); setGuiding(true); focusAfter("#tour-help");
+      return;
+    }
+    if (step === "outline" || step === "script" || (step === "draft" && (props.guide.saveError || props.guide.saving))) {
+      const {target} = writingHelp(step,props,language);
+      const node = target && guideElement(target,props.guide);
+      if (!node || node.matches(":disabled") || node.closest("[inert]")) {
+        tour.pause(); setGuiding(true); focusAfter("#tour-help");
+        return;
+      }
+      tour.practice(); focusAfter(node);
       return;
     }
     let selector = `[data-tour="${step}"]`;
@@ -268,7 +311,8 @@ export function OnboardingTour(props: Props) {
     </p>
     <div className="tour-notice-actions">
       <button aria-describedby="tour-progress" disabled={!ready || busy || !resumeStep}
-        onClick={event => open(event.currentTarget, true)}>{tourText("Tiếp tục hướng dẫn")}</button>
+        onClick={event => open(event.currentTarget, true)}>{record?.status === "waiting" && record.stepId === "script" && !props.guide.script
+          ? tourText("Xem bước Lưu") : tourText("Tiếp tục hướng dẫn")}</button>
       <button className="secondary" onClick={dismiss}>{tourText("Bỏ qua")}</button>
     </div>
   </section>;
@@ -329,6 +373,8 @@ export function OnboardingTour(props: Props) {
 
   return <>
     <button id="tour-help" className="secondary tour-help" ref={help} disabled={!ready || busy || !state.initialized}
+      onPointerDown={event => { if (!guiding) remember(event.currentTarget); }}
+      onKeyDown={event => { if (!guiding && ["Enter"," "].includes(event.key)) remember(event.currentTarget); }}
       aria-expanded={guiding} aria-controls={guiding ? "workspace-guide" : undefined}
       onClick={event => guiding ? closeGuide() : showGuide(event.currentTarget)} aria-label={tourText("Hướng dẫn sử dụng")} title={tourText("Hướng dẫn sử dụng")}>
       <span aria-hidden="true">?</span><span>{tourText("Hướng dẫn sử dụng")}</span>
@@ -337,22 +383,27 @@ export function OnboardingTour(props: Props) {
       facts={props.guide} busy={busy} failed={!!error} close={closeGuide}
       onRetryRuns={() => { help.current?.focus(); props.retryRuns?.(); }}
       resume={resumeStep ? () => { setGuiding(false); tour.open(true); } : undefined}
-      replay={() => { setGuiding(false); tour.open(); }} />}
+      replay={() => {
+        if (!place.current && help.current) remember(help.current);
+        setGuiding(false); tour.open();
+      }} />}
     {!guiding && welcome && <section className="tour-notice" aria-label={tourText("Chào mừng đến với FirstFrame")}>
       <div><strong>{tourText("Bắt đầu cùng FirstFrame")}</strong><p>{tourText("Nhờ trợ lý chỉ bước tiếp theo hoặc xem tour 7 bước.")}</p></div>
-      <button onClick={event => showGuide(event.currentTarget)}>{tourText("Bắt đầu hướng dẫn")}</button>
+      <button onClick={event => { remember(event.currentTarget); showGuide(event.currentTarget); }}>{tourText("Bắt đầu hướng dẫn")}</button>
       <button className="secondary" onClick={dismiss}>{tourText("Bỏ qua")}</button>
     </section>}
     {progress && pinProgress && props.progressHost ? createPortal(progress, props.progressHost) : progress}
-    {active && createPortal(<TourDialog targetStep={record.stepId} step={record.stepId} title={labels[record.stepId]} description={copy(record.stepId, props, language)}
+    {active && createPortal(<TourDialog step={record.stepId} title={labels[record.stepId]} description={copy(record.stepId, props, language)}
+      control={record.stepId==="outline" || record.stepId==="script" ? writingHelp(record.stepId,props,language).target : undefined}
+      incomplete={props.guide.incomplete}
       onMissing={() => tour.pause("Chưa thể mở bước này. Bạn có thể thử lại hoặc bỏ qua.")}
       onDismiss={dismiss} headingCounter={record.stepId === "save" && counter} footer={footer}>
       <ol aria-label={tourText("Cách thực hiện")} className="tour-instructions">
-        {record.stepId === "script" && !canWrite(props.guide)
+        {record.stepId === "script" && needsOutline(props)
           ? <li>{tourText("Chọn Thực hành để trợ lý chỉ phần còn thiếu, hoặc Tiếp để xem cách lưu.")}</li>
           : instructions(record.stepId, props, language).map(instruction => <li key={instruction}>{instruction}</li>)}
       </ol>
-      {record.stepId === "draft" && context.hasDraft && <button className="secondary" onClick={() => {
+      {record.stepId === "draft" && context.hasDraft && !props.guide.saveError && !props.guide.saving && <button className="secondary" onClick={() => {
         tour.practice();
         focusAfter(document.querySelector(".card-feedback-trigger") ? ".card-feedback-trigger" : "[data-tour-review]");
       }}>{tourText("Thử xem góp ý")}</button>}
@@ -379,8 +430,8 @@ function saveBounds(toolbar: HTMLElement) {
   return new DOMRect(left, top, Math.max(status.right, options.right) - left, Math.max(status.bottom, options.bottom) - top);
 }
 
-function TourDialog({ step, targetStep, title, description, onMissing, onDismiss, children, headingCounter, footer }: {
-  step: TourStep; targetStep:string; title: string; description: string; onMissing: () => void; onDismiss: () => void;
+function TourDialog({ step, control, incomplete, title, description, onMissing, onDismiss, children, headingCounter, footer }: {
+  step: TourStep; control?: GuideTarget; incomplete:number; title: string; description: string; onMissing: () => void; onDismiss: () => void;
   children: React.ReactNode; headingCounter: React.ReactNode; footer: React.ReactNode;
 }) {
   const tourText = useLabels(tourCopy);
@@ -400,12 +451,16 @@ function TourDialog({ step, targetStep, title, description, onMissing, onDismiss
     const panel = card.current!;
     const heading = panel.querySelector("h2")!;
     const closeButton = panel.querySelector<HTMLButtonElement>(".tour-close")!;
-    const targets = document.querySelectorAll<HTMLElement>(`[data-tour="${targetStep}"]`);
-    const target = targets.length === 1 ? targets[0] : null;
+    const targets = document.querySelectorAll<HTMLElement>(`[data-tour="${step}"]`);
+    const section = targets.length === 1 ? targets[0] : null;
     // Step one opens the picker. Leave the sticky bar compact for all subsequent targets.
     const picker = document.querySelector<HTMLDetailsElement>(".save-toolbar > .project-switcher[open]");
     if (picker && step !== "new-project") picker.open = false;
-    revealWorkspaceTarget(target);
+    revealWorkspaceTarget(section,true);
+    // A handoff may lead to a different stage. Only Practice can take that shortcut.
+    const action = control && guideElement(control,{incomplete,unanswered:-1});
+    const target = action && action.closest("[data-workspace-stage]") === section?.closest("[data-workspace-stage]")
+      && action.getClientRects().length && !action.matches(":disabled") ? action : section;
     if (!target || !target.getClientRects().length || getComputedStyle(target).visibility === "hidden") { missing.current(); return; }
     target.scrollIntoView({ block: step === "save" ? "start" : "center", behavior: "auto" });
     layer.showModal();
@@ -420,6 +475,10 @@ function TourDialog({ step, targetStep, title, description, onMissing, onDismiss
       const margin = 16, gap = 16, width = Math.min(380, w - 2 * margin);
       panel.style.width = `${width}px`;
       let maxHeight = h - 2 * margin;
+      if (step !== "save" && h >= 480 && w <= 600) {
+        const space = Math.floor(Math.max(r.top - y, y + h - r.bottom) - gap - margin);
+        if (space >= 190) maxHeight = Math.min(maxHeight,space);
+      }
       if (step === "save") {
         // The toolbar can wrap with different fonts. Only the header needs to fit before scrolling.
         const below = Math.floor(y + h - r.bottom - gap - margin);
@@ -465,7 +524,7 @@ function TourDialog({ step, targetStep, title, description, onMissing, onDismiss
         document.getElementById("workspace-title")?.focus({ preventScroll: true });
       }
     };
-  }, [step,targetStep]);
+  }, [step,control,incomplete]);
   return <dialog ref={dialog} className="tour-layer" aria-labelledby="tour-title" aria-describedby="tour-description"
     onCancel={event => { event.preventDefault(); onDismiss(); }}
     onKeyDown={event => {

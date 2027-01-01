@@ -1,0 +1,10 @@
+{
+  "before": {
+    "name": "vai-dau-mua-v1-before.pdf",
+    "integrity": "sha256-Y8V5xq/1vKuaP3jdIW9ju3YgY65x80xKEGq+g2f8PUw="
+  },
+  "after": {
+    "name": "vai-dau-mua-v1-after.pdf",
+    "integrity": "sha256-LsIQ1qevq+bezPeRgFpZdqJ8QWA/yRzdXcfJRwU6fYk="
+  }
+}
