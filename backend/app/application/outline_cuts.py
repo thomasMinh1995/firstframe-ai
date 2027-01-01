@@ -11,7 +11,7 @@ from app.application.opening_activity import opening_activity, opening_problem
 from app.application.prop_location import displaced_pair, persistent_locations
 from app.application.review_opposition import contains, normalized
 from app.application.scene_evidence import (
-    SURFACE, handled_item, motion_steps,
+    SURFACE, handled_item, motion_steps, pulls_container_in_trial,
     HAND_USE, STOP, attempted_movement, author_observation, dependency_problem, opening_request, pull_count,
     ADJACENT, placement_issue, pushes_instead, repeated_entry, repeated_lift, shared_pull, solo_to_joint, zipper_pull_problem,
 )
@@ -687,8 +687,11 @@ def outline_cut_problem(context, scenes, *, target=None, transitions=None, decis
             check_coordination(texts, index - 1, scene, requirements.get(str(index), []))
         except SceneSourceConflict as error:
             return f"Cảnh {index}. {error}"
-        if index == len(scenes) == 2 and shared_pull(context.idea, requirements) and pushes_instead(actions):
-            return "Cảnh 2. Giữ lần kéo thử cùng nhau, đừng thay bằng đẩy con trượt."
+        if index == len(scenes) == 2 and shared_pull(context.idea, requirements):
+            if pulls_container_in_trial(actions):
+                return "Cảnh 2. Hai người cùng kéo thử con trượt của khóa. Có thể giữ túi, không kéo thử cả túi."
+            if pushes_instead(actions):
+                return "Cảnh 2. Giữ lần kéo thử cùng nhau, đừng thay bằng đẩy con trượt."
         if has_cut_direction(actions):
             return f"Cảnh {index}. Hãy bỏ chỉ dẫn viết hoặc điểm cắt khỏi phần diễn tiến."
         if (scene_action_cuts(cuts, index, len(scenes)) and film_duration(context.idea, context.constraints)

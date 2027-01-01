@@ -169,6 +169,9 @@ def timed_beats(actions, cast, seconds, opening, final, entry, present=()):
         duration = end - elapsed
         # Most of the final beat belongs to the locked action or line itself.
         slots = max(0, min(1 if last else 4, (duration - 2) // 4)) if here else 0
+        # In a solo attempt, leave time for the action itself before its immediate result.
+        if len(cast) == 1 and not last and instant[i + 1]:
+            slots = min(slots, 2)
         if i and instant[i]:
             slots = 0  # The result completes the preceding attempt, before any response.
         beats.append(dict(action=action, phase=phase, seconds=duration, before_cast=here, reaction_slots=slots))
@@ -413,6 +416,16 @@ def _gesture_parts(line, cast, addresses):
         yield gesture_key(f"{actor} {rest}", cast, addresses)
 
 
+def repeats_tilt(key, seen):
+    # Bare and directed forms overlap. Two explicit targets can be different.
+    tilt = re.fullmatch(r"(.+ nghiêng đầu)(?: nhìn .+)?", key)
+    if not tilt:
+        return False
+    if tilt[1] in seen:
+        return True
+    return key == tilt[1] and any(other.startswith(key + " nhìn ") for other in seen)
+
+
 def performance_details(data, supplied, reserved):
     beats = data["approved_beats"]
     if len(supplied) != len(beats):
@@ -446,7 +459,8 @@ def performance_details(data, supplied, reserved):
             parts = tuple(_gesture_parts(line, cast, addresses))
             if not parts or len(set(parts)) != len(parts) or not seen.isdisjoint(parts):
                 continue
-            if any(not set(previous_keys).isdisjoint(parts) for previous_keys in kept):
+            current = {part for group in kept for part in group}
+            if not current.isdisjoint(parts) or any(repeats_tilt(part, seen | current) for part in parts):
                 continue
             if any(contains(line, normalized(q).strip(".!?")) for q in reserved):
                 continue
