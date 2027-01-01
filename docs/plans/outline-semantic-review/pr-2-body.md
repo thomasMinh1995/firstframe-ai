@@ -13,6 +13,6 @@ Giữ luồng tham chiếu vật, chốt cục bộ, giới hạn gọi và hàn
 - Hồi quy ___
 - Diff ___
 
-[Phạm vi và cách khôi phục](docs/plans/outline-semantic-review/plan.md).
+[Phạm vi và cách khôi phục](plan.md).
 Chưa gọi Gemini thật. Chưa đo độ chính xác ngữ nghĩa, chi phí hay độ trễ thực tế.
 Giữ cờ tắt và dừng ở PR 2 để đánh giá.

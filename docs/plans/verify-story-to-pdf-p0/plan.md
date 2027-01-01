@@ -1,8 +1,10 @@
-# Từ chuyển biến tác giả đến PDF · P0 01–15
+# Từ chuyển biến tác giả đến PDF · P0 01–16
+
+**01/01/2027 · G0 chưa đạt** · [Mục 16 · #962](pr-15-body.md) nâng `author_scene_policy` lên 36. Ca 06 qua kiểm cảnh 1 và 2 ở đầu vào thực tế của bộ kiểm trên cả hai phản hồi đã lưu. Sau lần tạo đầu tiên, luồng dừng trước khi gửi `outline_cut_review` vì thiếu bản ghi. Chưa kiểm Writer hoặc PDF. [Chọn cấu hình mặc định sau #961 và #964](next-p0.md#g0-candidate) trước khi chạy lô mới.
 
 **Sau [#953](https://github.com/thomasMinh1995/firstframe-ai/pull/953) · Mục 15 đã vào [dev bf83ade4](https://github.com/thomasMinh1995/firstframe-ai/commit/bf83ade4ca072f6015dd57baf2e736adf1417471)** · [Kết quả ngoại tuyến](pr-14-body.md) gồm 4.124 kiểm thử trên 69 tệp. Bộ 96 kiểm thử có phần giao, không cộng dồn. Khi phát lại 9 phản hồi gốc và đã chuẩn hóa của các ca 02, 04, 06, cả 18 lượt khớp khóa Planning và Critic. Ca 06 không lộ mã nội bộ. Góp ý vẫn có vấn đề về nội dung và chưa được áp dụng.
 
-**Giới hạn #725** · Đã nhận diện thao tác gõ phím tại vị trí mở đầu. Vẫn phải thử trước khi gặp trở ngại ở cảnh 1 và chuyển cả thiết bị ở cảnh 2. Dừng phát lại khi khóa của yêu cầu sửa đã thay đổi. Chưa xác minh Writer và PDF. Xem [bản G0 sau #955](next-p0.md#g0-candidate) trước khi chạy lô mới.
+**Giới hạn #725 tại #953** · Đã nhận diện thao tác gõ phím tại vị trí mở đầu. Vẫn phải thử trước khi gặp trở ngại ở cảnh 1 và chuyển cả thiết bị ở cảnh 2. Dừng phát lại khi khóa của yêu cầu sửa đã thay đổi. Chưa xác minh Writer và PDF. Xem [điều kiện G0 hiện hành](next-p0.md#g0-candidate) trước khi chạy lô mới.
 
 **[Sau #955](https://github.com/thomasMinh1995/firstframe-ai/pull/955)** · Tích hợp tại `c79c96c5`. [Kết quả #803](../outline-repair-diagnostics/plan.md) giữ 30/30 quyết định của hàm kiểm cục bộ. Trên 10 bản phát lại, số bản bị chặn vẫn là 7. Cả hai bản sai hướng đều được nhắc kiểm hướng, trước đó 0/2. Chưa đo tỷ lệ sửa thành công. Chọn bản nghiệm thu có chính sách sửa dàn cảnh v2 và kiểm các lượt đang dở trước lô mới.
 
@@ -122,6 +124,8 @@ Refs #356, #725, #353. [PR 14](pr-14-body.md) từ `fix/critic-edit-and-opening`
 - Chạy đỏ rồi xanh với `python -m pytest -q tests/test_edit_and_opening.py tests/test_author_action_sequence.py`. Kiểm hồi quy backend, frontend và mobile cách ly. Dừng khi gắn sai nguồn, lộ mã, bỏ qua hành động thiếu hoặc nối nháp cũ. Có thể hoàn tác riêng PR và kiểm lại các phản hồi. Không gọi model, không bật billing. Chờ xác nhận trước khi nghiệm thu staging.
 
 ## 16 · Phân biệt ánh sáng ban đầu với tác động sau lần thử
+
+**Đã vào dev qua [#962](https://github.com/thomasMinh1995/firstframe-ai/pull/962) tại `e756f900`** · Nhóm tập trung từ 92/99 lên 99/99, nằm trong 6.204/6.204 kiểm thử hồi quy. Đối chứng `393bb018` vẫn chặn cả hai cảnh thiếu hành động. Nháp theo quy tắc 35 còn đọc được, không nối bằng quy tắc 36.
 
 Refs #725, #353. [PR 15](pr-15-body.md) từ `fix/outline-obstacle-timing` vào dev, nền `c79c96c5d947787a2057b9299d25d79335f57230`. Dự kiến 140–260 dòng.
 

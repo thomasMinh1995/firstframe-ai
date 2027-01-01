@@ -1,6 +1,6 @@
 # FirstFrame Staging · Khôi phục dung lượng và sửa Maintenance Bot khi deploy lặp cùng SHA
 
-**Bản nghiệm thu sau #956 và #955** · Trước lô G0, đối chiếu [chính sách v2 sau #955](../verify-story-to-pdf-p0/next-p0.md#g0-candidate) và cấu hình đang chạy. Với G1, kiểm dung lượng, SHA của cả hai image và [P35–P37](../import-screenplay-pdf/checklist.md#g1-regression) trên cùng phiên bản đã tích hợp #956. Nếu đổi SHA, kiểm lại cả hai lượt. Kết quả triển khai riêng không xác nhận toàn trình.
+**Bản nghiệm thu sau #964** · Trước lô G0, dùng [phiếu chọn SHA](../verify-story-to-pdf-p0/next-p0.md#g0-candidate) kiểm hai image, quy tắc cảnh 36, chính sách vai và sửa dàn cảnh v2. Xác minh cả rà yêu cầu thử nghiệm và tự nối 503 đều tắt trên bản đang chạy. Với G1, kiểm dung lượng, SHA của cả hai image và [P35–P37](../import-screenplay-pdf/checklist.md#g1-regression) trên cùng phiên bản đã tích hợp #956. Nếu đổi SHA, kiểm lại cả hai lượt. Kết quả triển khai riêng không xác nhận toàn trình.
 
 **Ngày lập 24/12/2026** · [#774](https://github.com/thomasMinh1995/firstframe-ai/issues/774) · [Nền dev đã kiểm trên GitHub](https://github.com/thomasMinh1995/firstframe-ai/commit/3f913dccea98dcbe7751962f97370eb2bd9f237b) · `3f913dccea98dcbe7751962f97370eb2bd9f237b`
 

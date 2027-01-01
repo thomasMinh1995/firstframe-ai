@@ -2,6 +2,8 @@
 
 **[Kết quả 31/12/2026](g0-g1-96d16c6f.md)** · G0 và G1 chưa đạt. Đo chính trên `96d16c6f` (#948), kiểm lại riêng G0 trên `393bb018` (#949). [#953](../verify-story-to-pdf-p0/pr-14-body.md) và [P36–P37](../import-screenplay-pdf/p35-p37.md#g1-p37) đã vào dev sau lần đo. Giữ riêng số liệu từng mốc.
 
+**G0 · 01/01/2027** · [Ca 06 sau #962](../verify-story-to-pdf-p0/pr-15-body.md) dừng trước khi gửi `outline_cut_review`. Chưa chấm Writer hoặc PDF. [Phiếu chọn bản sau #964](../verify-story-to-pdf-p0/next-p0.md#g0-candidate) áp dụng cho cả sáu ca. Ghi SHA thực chạy, hai image, ba phiên bản chính sách và trạng thái hai cờ trước khi bắt đầu.
+
 | Phạm vi | Bằng chứng | Phần còn mở |
 |---|---|---|
 | [G0](g0-g1-96d16c6f.md#g0) | Khớp 6/6 đầu vào mỗi SHA. #704 giữ 12/12 đúng và loại 32/32 sai. BK-07 chính 7/7 mỗi lượt, mở rộng 4/4 nội dung và 3/4 nhãn | `gate-question` vẫn lệch nhãn. Chưa chạy Gemini, chưa chấm #353, #725 và góp ý mới #356 |
@@ -402,6 +404,9 @@ Với Critic, dùng tập có lỗi và tập hợp lệ đã đánh dấu. Báo
 | [G0 · #955](../outline-repair-diagnostics/plan.md) · `c79c96c5` | 30 ca phát triển, 10 bản phát lại | 30 quyết định giữ nguyên. Trên 10 bản vẫn chặn 7. Nhắc đúng hướng 0/2 → 2/2 | Dừng nối khi khác cấu hình | Chưa đo tỷ lệ sửa thành công bằng Gemini | Xác minh chính sách v2 và chấm lại bằng sáu ca mới |
 | [G1 · P36 staging](../import-screenplay-pdf/p35-p37.md) · `0388888e` | E và mẫu song ngữ | E 74 dòng, 1 chặn. Mẫu 2 → 1 → 0 | Đã hủy cả hai trước tạo | Chưa đo thời gian tác giả | Kiểm lại trên bản tích hợp P37 |
 | [G1 · P37](../import-screenplay-pdf/p35-p37.md#g1-p37) · #956 | Hồi quy tại máy trên A–E, 554 trang | 489 dòng, 30 chặn trước thao tác | Sau 10 lựa chọn mô phỏng còn 20 chặn ở D | Chưa đo phút tác giả | Chờ đủ hai lượt staging và PDF1–PDF6 |
+| [G0 · #961](../outline-semantic-review/plan.md) · `391579d2` | Rà yêu cầu khi bật thử | 20 kiểm thử giả lập đạt | Chưa kiểm chất lượng ngữ nghĩa thực tế | Chưa đo chi phí và độ trễ thật | Giữ cờ tắt trong lô #353 |
+| [G0 · #962](../verify-story-to-pdf-p0/pr-15-body.md) · `e756f900` | Ca 06, hai phản hồi lưu từ `bf83ade4` | 92/99 → 99/99, đã gồm trong 6.204/6.204 hồi quy | Thiếu bản ghi cho `outline_cut_review` sau lần tạo đầu | Chưa xác minh Writer và PDF | Không tính phát lại vào sáu ca |
+| [G0 · #964](../semantic-outline-handoff/plan.md) · `599ff3cb` | Bàn giao sang Writer và nối lại | 26 ca bàn giao đạt. Tắt thử nghiệm giữ kết quả 30 ca và 10 bản phát lại | Chưa đo bỏ sót, chặn nhầm trên phim mới | Chưa chạy lô Gemini | Giữ #801 mở, [xác minh cấu hình](../verify-story-to-pdf-p0/next-p0.md#g0-candidate) |
 | Mẫu cho mốc mới | — | — | — | Chưa đo | Chờ triển khai |
 
 Tổng bằng bốn nhóm trạng thái. Ghi riêng kết luận kỹ thuật, chất lượng, thử giới hạn và phát hành. Với mỗi phần chưa qua, ghi điều kiện kiểm lại và việc độc lập còn có thể làm. Không đưa tên tệp riêng, nội dung, đáp án kín hoặc khóa truy cập vào hồ sơ chia sẻ. Ghi riêng kết quả G1 theo mẫu hồi quy, từng phim VI/EN, ca trộn, staging và pilot. Ghi P28 trong báo cáo P27. Tách phiếu G4a theo tác vụ khỏi kết quả K3 của G4b.

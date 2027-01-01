@@ -1,8 +1,8 @@
 # Master Plan FirstFrame × Mực · G0–G8
 
-**31/12/2026 · G0 và G1 chưa đạt. G2 và pilot chưa mở.** [Biên bản #948–#949](g0-g1-96d16c6f.md) đã vào dev qua [#952](https://github.com/thomasMinh1995/firstframe-ai/pull/952). Mốc đối chiếu hiện tại là [dev c79c96c5](https://github.com/thomasMinh1995/firstframe-ai/commit/c79c96c5d947787a2057b9299d25d79335f57230) sau P37 và #955. Chưa có kết quả nghiệm thu toàn trình trên bản này.
+**01/01/2027 · G0 và G1 chưa đạt. G2 và pilot chưa mở.** [Biên bản #948–#949](g0-g1-96d16c6f.md) đã vào dev qua [#952](https://github.com/thomasMinh1995/firstframe-ai/pull/952). Sau [#960](https://github.com/thomasMinh1995/firstframe-ai/pull/960), mốc đối chiếu là [dev 599ff3cb](https://github.com/thomasMinh1995/firstframe-ai/commit/599ff3cbc2a9bf249f3ff7f35b679e2cdf0f148a) đã tích hợp #961, #962 và #964. Chưa có kết quả nghiệm thu toàn trình trên bản này.
 
-- **G0** · 6/6 đầu vào khớp ngoại tuyến trên #948 và #949. BK-07 mở rộng đúng 3/4 nhãn. [#953](https://github.com/thomasMinh1995/firstframe-ai/pull/953) đã vào dev, 4.124 kiểm thử ngoại tuyến đạt. Ca 06 dừng phát lại vì khóa của yêu cầu sửa đã thay đổi. Chưa chạy lô Gemini. [Xác minh bản có chính sách v2 của #955](../verify-story-to-pdf-p0/next-p0.md#g0-candidate), sau đó kiểm #725 và #356 trên đầu ra mới của #353 khi đủ điều kiện.
+- **G0** · 6/6 đầu vào khớp ngoại tuyến trên #948 và #949. BK-07 mở rộng đúng 3/4 nhãn. [#953](https://github.com/thomasMinh1995/firstframe-ai/pull/953) đã vào dev, 4.124 kiểm thử ngoại tuyến đạt. Ở #953, ca 06 dừng do đổi khóa yêu cầu sửa. Sau [#962](../verify-story-to-pdf-p0/pr-15-body.md), ca 06 tới `outline_cut_review` rồi dừng trước khi gửi vì thiếu bản ghi. Chưa xác minh Writer và PDF. Chưa chạy lô Gemini. [Xác minh cấu hình G0 sau #964](../verify-story-to-pdf-p0/next-p0.md#g0-candidate), sau đó kiểm #725 và #356 trên đầu ra mới của #353 khi đủ điều kiện.
 - **G1** · PDF2 chốt F1 cảnh ≥ 98% từng phim, báo riêng precision và recall. Mẫu tổng hợp đạt 100% cả ba chỉ số. PDF3 thiếu phim độc lập VI/EN đã phân xử. PDF5 chưa có p95 hợp lệ sau ba lượt gián đoạn. Còn thiếu kiểm 413 có đăng nhập, A1–A9 và hai lượt trên cùng SHA staging. [P35–P37](../import-screenplay-pdf/p35-p37.md#g1-p37) có lần lượt 511, 489, 489 dòng cần duyệt trên A–E, đều 30 chặn trước thao tác. Sau 10 lựa chọn mô phỏng ở P37 còn 20 chặn trên D. Chỉ dùng để kiểm hồi quy.
 - **Chuyển bước** · G2 trên TXT/Fountain chờ G0 và A1–A9 của #874. PDF dài cần thêm G1 và hồi quy G2. Pilot cần quyết định riêng.
 
@@ -96,6 +96,8 @@ P0 bảo vệ bản thảo và tính đúng đắn, P1 giúp biên tập câu ch
 
 ### Bàn giao tài liệu theo từng PR
 
+**[PR 3 · Cấu hình G0 và ca 06](pr-3-body.md)** · `docs/muc-g0-policy-36` → `dev` tại `599ff3cbc2a9bf249f3ff7f35b679e2cdf0f148a`. Refs #353, #725, #801. Dự kiến dưới 120 dòng. RED/GREEN không áp dụng cho tài liệu. Đối chiếu cấu hình, mốc phát lại, liên kết và số liệu lịch sử.
+
 **[PR 2 · Đồng bộ G0 và G1](pr-2-body.md)** · `docs/muc-gates-p37` → `dev` tại `c79c96c5d947787a2057b9299d25d79335f57230`. Refs #353, #725, #356, #803, #894. Dự kiến dưới 250 dòng. RED/GREEN không áp dụng. Đối chiếu kết quả từng phiên bản, hai lượt G1, bảng P31 và liên kết bộ sáu ca. Giữ riêng thay đổi local.
 
 **Bàn giao đã hoàn tất** · #940–#945, #946 và #947 đã vào dev đến `bbdad63a`. Các bước ghép bên dưới ghi lại lịch sử. Không áp dụng lại bản vá cũ.
@@ -131,7 +133,8 @@ Giữ bản gốc `docs/firstframe-muc-p27` tại `f073ed99` để đối chiế
 - [x] **[G0 ngoại tuyến #948 và #949](g0-g1-96d16c6f.md#g0)** · Đối chiếu bộ 4+2, thử lưu và đọc lại từng đầu vào. Giữ riêng kết quả phát lại BK-07.
 - [x] **[G1 tại máy #948](g0-g1-96d16c6f.md#g1)** · Đã kiểm mẫu tổng hợp, lưu và xuất hai bản, hồi quy A–E. MIX-2 trên staging dừng trước tạo dự án.
 - [x] **G0 · Mục 15** · [#953 tại bf83ade4](../verify-story-to-pdf-p0/pr-14-body.md) kiểm nguồn trong đề xuất Critic và hành động mở cảnh. Phát lại có giới hạn.
-- [ ] **G0 · Chọn SHA** · Kiểm tra hai image, cấu hình v2 của #955 và lượt đang dở trước lô 4+2. Không ghép kết quả từ hai cấu hình.
+- [x] **G0 · Mục 16 ngoại tuyến** · #962 đạt 6.204/6.204 kiểm thử hồi quy, gồm 99 kiểm thử tập trung. Ca 06 chưa qua toàn trình.
+- [ ] **G0 · Chọn SHA** · Trước lô 4+2, [kiểm hai image và lượt đang dở](../verify-story-to-pdf-p0/next-p0.md#g0-candidate). Xác nhận `author_scene_policy=36`, `outline_repair_policy=2`, `outline_cast_policy=2`. Giữ `FIRSTFRAME_OUTLINE_SEMANTIC_REVIEW` và `FIRSTFRAME_DRAFT_AUTO_RETRY` tắt. Không ghép kết quả từ hai cấu hình.
 - [x] **G1 · Tích hợp P35–P37** · [#948](https://github.com/thomasMinh1995/firstframe-ai/pull/948), [#950](https://github.com/thomasMinh1995/firstframe-ai/pull/950) và [#956](https://github.com/thomasMinh1995/firstframe-ai/pull/956) đã vào dev. Trên staging P36, kiểm E và mẫu song ngữ đến trước tạo dự án.
 
 - [ ] **G1 còn thiếu** · Chấm bộ độc lập, đo PDF5 trên máy chuẩn và điện thoại thật, kiểm PDF6 cùng hai lượt staging. Kiểm lại vai sau xác nhận thứ tự, tên có chú thích, chín dòng đầu phim và cụm OMITTED trống theo [phiếu P35–P37](../import-screenplay-pdf/p35-p37.md#g1-p37).
@@ -196,7 +199,9 @@ Các liên kết tương đối trỏ tới bộ tài liệu trong workspace, g�
 
 ## 3. G0 · Chứng minh luồng ngắn trước khi đổi hành vi AI
 
-**[Sau #953](../verify-story-to-pdf-p0/plan.md)** · 18 lượt phát lại trên 9 phản hồi của ca 02, 04, 06 khớp khóa Planning và Critic. Ca 06 giữ cảnh báo chất lượng. Chưa có bằng chứng Writer hoặc PDF sau điểm dừng phát lại. [#955](https://github.com/thomasMinh1995/firstframe-ai/pull/955) đã vào `c79c96c5` sau P37. [Chính sách sửa dàn cảnh v2](../outline-repair-diagnostics/plan.md) làm thay đổi khóa phát lại. Không nối lượt khác cấu hình. Chọn SHA đã triển khai có cả #953 và #955 rồi chốt cấu hình trước khi đo.
+**[Sau #953](../verify-story-to-pdf-p0/plan.md)** · 18 lượt phát lại trên 9 phản hồi của ca 02, 04, 06 khớp khóa Planning và Critic. Ca 06 giữ cảnh báo chất lượng. Chưa có bằng chứng Writer hoặc PDF sau điểm dừng phát lại. [#955](https://github.com/thomasMinh1995/firstframe-ai/pull/955) đã vào `c79c96c5` sau P37. [Chính sách sửa dàn cảnh v2](../outline-repair-diagnostics/plan.md) làm thay đổi khóa phát lại. Không nối lượt khác cấu hình. Giữ kết quả này riêng theo phiên bản.
+
+**Sau #964** · [#961](../outline-semantic-review/plan.md) thử rà từng yêu cầu. [#964](../semantic-outline-handoff/plan.md) chỉ dùng lại bằng chứng đúng nguồn và phiên bản khi chuyển sang Writer hoặc tiếp tục. Khi tắt thử nghiệm, 30 ca phát triển và 10 bản phát lại giữ kết quả nền. [#962](../verify-story-to-pdf-p0/pr-15-body.md) đổi quy tắc cảnh từ 35 sang 36. Kiểm riêng đường thử nghiệm và đường mặc định. Chỉ chấm G0 bằng sáu dự án mới trên cùng cấu hình đã xác minh.
 
 **[Kết quả G0](g0-g1-96d16c6f.md#g0)** · 1.672 bài backend đạt trên #948. 631 bài Critic và chỉnh sửa đạt trên #949, gồm 15 bài liên kết. Không cộng chéo hoặc dùng các bài này để chấm 58 mốc và 13 điểm dừng.
 
