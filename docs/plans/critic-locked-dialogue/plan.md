@@ -1,5 +1,7 @@
 # PR 6 · Bảo vệ lời thoại cuối trong Story Plan Critic
 
+**Tích hợp #999 · `95ff2385`** · [Staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53117503138) đạt. Dùng [phiếu G0](../verify-story-to-pdf-p0/next-p0.md#g0-repair-1003) để chấm nhận xét mới, tách khỏi phát lại. Giữ #969 mở.
+
 Sau #975, nhánh fix/critic-locked-dialogue từ dev tại 183ed0f00ecf2f03ea52dccaf642f0bcb493b05f.
 Một PR độc lập dưới 499 dòng. Refs #969.
 
