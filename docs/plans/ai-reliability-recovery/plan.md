@@ -57,6 +57,8 @@ git diff --numstat origin/dev...HEAD
 
 ## Quyết định bật thử
 
+Lô #353 giữ tự nối tắt. [Kiểm hai cờ backend](../verify-story-to-pdf-p0/next-p0.md#g0-backend-flags) trước và sau lô. GET thiếu `auto_continue_at` khi chưa gặp 503 đủ điều kiện không xác nhận cờ tắt. Giữ thử nghiệm bên dưới tách riêng.
+
 1. Chỉ thử staging sau khi toàn bộ ca trên đạt, không gửi trùng, không mất nội dung, không vượt trần. Giữ cờ tắt ở production. Chưa gọi Gemini thật trong phạm vi lập plan.
 2. Nếu được duyệt, dùng 6 ca hư cấu trên cùng SHA, model, prompt và rubric. Cờ bật, tắt retry của runner để tránh gửi hai lần. Giữ riêng với lô nghiệm thu #353. Trần 16 request/ca kể cả lỗi, 96 cho lô, dự toán 150–300 nghìn token và 20–35 phút. Kiểm quota trước từng ca, giữ billing tắt. Dừng khi gặp 429, không rõ kết quả, thiếu đối soát hoặc thiếu ngân sách.
 3. Từ log hiện có, ghi mỗi run một dòng gồm số lần gửi, 503, có tự nối hay không, bước phục hồi, thời gian chờ, ready, PDF, góp ý thiếu, lý do dừng, token và chi phí nếu có. Đếm riêng số bước phục hồi và số bản hoàn tất. Không có 503 thật thì ghi chưa quan sát, không chạy bù. Sáu ca không đủ chứng minh tỷ lệ phục hồi 98%.

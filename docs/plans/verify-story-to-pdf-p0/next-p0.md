@@ -10,7 +10,9 @@ Ngày lập 29/12/2026 · Bản tham chiếu tại máy `dev` [bbd4a870](https:/
 
 <a id="g0-candidate"></a>
 
-**01/01/2027 · Chọn bản nghiệm thu G0 sau #961, #962 và #964**
+**01/01/2027 · Chọn bản nghiệm thu G0 sau #967**
+
+[#967](https://github.com/thomasMinh1995/firstframe-ai/pull/967) đã vào `dev` tại [`31b5cb0e`](https://github.com/thomasMinh1995/firstframe-ai/commit/31b5cb0ec16e1ffe01a7a1ecbe96b4a2a41ced75). [Checks](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53080021047), [Mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53080020543) và [Staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53080020580) đã đạt. Chưa có biên bản xác minh hai cờ trên backend đang phục vụ.
 
 [Phát lại #953](pr-14-body.md) dừng vì khóa của yêu cầu sửa ở ca 06 thay đổi. [#955](https://github.com/thomasMinh1995/firstframe-ai/pull/955) đã vào [dev c79c96c5](https://github.com/thomasMinh1995/firstframe-ai/commit/c79c96c5d947787a2057b9299d25d79335f57230) sau P37. Cả 4 kiểm tra CI trên [7cc5c4dc](https://github.com/thomasMinh1995/firstframe-ai/commit/7cc5c4dceb6a79fa4288b7bc847957cb7c0eff5c) đạt. [Phép đo #803](../outline-repair-diagnostics/plan.md) kiểm bằng chứng và hướng di chuyển khi tự sửa dàn cảnh.
 
@@ -23,13 +25,60 @@ Ngày lập 29/12/2026 · Bản tham chiếu tại máy `dev` [bbd4a870](https:/
 | Rà yêu cầu | `FIRSTFRAME_OUTLINE_SEMANTIC_REVIEW` tắt, không có `outline_semantic_review` trong cấu hình | Chưa xác nhận |
 | Tự nối 503 | `FIRSTFRAME_DRAFT_AUTO_RETRY` tắt, không có `auto_continue_at` | Chưa xác nhận |
 
-1. Đối chiếu từng dòng trên cùng SHA đã triển khai. [Checks](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53072720429) và [Mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53072720472) đã đạt trên `599ff3cb`. Sau khi [triển khai staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53072720438) thành công, vẫn cần kiểm cấu hình thực chạy. Chưa đủ bằng chứng thì giữ G0 ở bước ngoại tuyến. Tách thử nghiệm ngữ nghĩa và phục hồi 503 khỏi lô chính thức.
+1. Đối chiếu từng dòng trên cùng SHA đã triển khai. [Xác minh riêng hai cờ backend](#g0-backend-flags) và lưu bằng chứng trước và sau lô. [Checks](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53072720429) và [Mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53072720472) đã đạt trên `599ff3cb`. Sau khi [triển khai staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53072720438) thành công, vẫn cần kiểm cấu hình thực chạy. Chưa đủ bằng chứng thì giữ G0 ở bước ngoại tuyến. Tách thử nghiệm ngữ nghĩa và phục hồi 503 khỏi lô chính thức.
 2. Kiểm lượt đang dở, gồm thao tác tiếp tục nháp 35 trên bản chạy quy tắc 36. Lượt khác cấu hình phải giữ bản lưu đọc được và trả `configuration_changed` khi tiếp tục. Không nối với khóa mới. Kiểm sáu ca bằng provider giả và đối chiếu ca 06 từ điểm lệch đầu tiên trước khi chạy thật.
 3. Ghi SHA, chính sách, cấu hình và bằng chứng vào phiếu. Nếu đổi SHA, chính sách hoặc một trong hai cờ trong lô, dừng và giữ riêng kết quả. Khi đủ điều kiện, bắt đầu lô mới đủ sáu ca. Không ghép kết quả hai phiên bản.
 
 **Lô tiếp theo** · Khi có lịch riêng, kiểm lại SHA, chính sách, dịch vụ, trace và dự phòng 96 lượt miễn phí. Sáu dự án mới cùng SHA, tối đa 16 lần gửi mỗi ca. Theo dấu `2/action-2` (#725), kiểm góp ý mới (#356) và chấm v1 (#353) từ Writer đến PDF. Giữ các ca phát lại ngoài lô.
 
-**Bằng chứng trước đợt kiểm này**
+<a id="g0-backend-flags"></a>
+
+### Xác minh hai cờ backend · Lô chính thức #353
+
+**Thời điểm** · QA và người vận hành có quyền trên staging cùng kiểm trước ca đầu và sau ca cuối. Kiểm lại khi backend khởi động lại, thay container hoặc đổi bản. Không bật thử cờ, tạo lỗi 503, gọi model hay sửa dữ liệu để lấy bằng chứng.
+
+**1. Xác định đúng backend.** Trên máy staging được phép, dùng nhãn của [dự án Compose](../../../deploy/staging/install.sh) và [dịch vụ backend](../../../compose.staging.yaml). Sau lệnh đầu, đặt `BACKEND_ID` trong phiên quản trị bằng ID cần kiểm. Chỉ dùng container có trạng thái `running`. Ghi ID image và đối chiếu nhãn revision với SHA đã chọn. Trong phiên đăng nhập, kiểm [GET /api/ai/status](../../../backend/app/api/routes/health.py) có `status=configured` và `release` khớp SHA đó. API này không trả hai cờ. Nếu có nhiều bản phục vụ, kiểm từng bản. Chưa xác định được bản nhận lưu lượng thì dừng.
+
+```sh
+docker ps --no-trunc --filter label=com.docker.compose.project=firstframe-staging --filter label=com.docker.compose.service=backend --format '{{.ID}}'
+docker inspect --format '{{.Id}} {{.Image}} {{.State.StartedAt}} {{.State.Status}} {{.Path}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$BACKEND_ID"
+```
+
+**2. Đọc riêng hai cờ.** Chạy lệnh sau trên từng container đang chạy, không truyền biến ghi đè. Lệnh chỉ in trạng thái, không xuất giá trị lạ hoặc toàn bộ môi trường.
+
+```sh
+docker exec "$BACKEND_ID" sh -c '
+case "${FIRSTFRAME_OUTLINE_SEMANTIC_REVIEW+x}:${FIRSTFRAME_OUTLINE_SEMANTIC_REVIEW-}" in
+  :) echo "semantic=unset" ;;
+  x:false) echo "semantic=false" ;;
+  x:true) echo "semantic=true" ;;
+  *) echo "semantic=unknown" ;;
+esac
+case "${FIRSTFRAME_DRAFT_AUTO_RETRY+x}:${FIRSTFRAME_DRAFT_AUTO_RETRY-}" in
+  :) echo "retry=unset" ;;
+  x:false) echo "retry=false" ;;
+  x:true) echo "retry=true" ;;
+  *) echo "retry=unknown" ;;
+esac'
+```
+
+Lệnh đọc môi trường container trong tiến trình mới. Đối chiếu cách khởi động với [image staging](../../../deploy/staging/backend.Dockerfile) và [cách nạp cấu hình](../../../backend/app/runtime.py). Đối chiếu `.Path` với lệnh Uvicorn trực tiếp của bản này. Staging không nạp dotenv. Nếu tiến trình phục vụ có thể nhận cấu hình khác, cần xác nhận hai cờ tại tiến trình đó qua kênh vận hành được phép. Thiếu xác nhận thì giữ lô ở bước ngoại tuyến.
+
+**3. Kết luận từng cờ.** Backend chỉ bật khi giá trị đúng bằng `true`. Với lô chuẩn, chấp nhận `unset` hoặc `false` cho từng cờ. `true` chặn lô. Nếu giá trị rỗng, sai kiểu chữ hoặc khác quy ước, ghi `unknown` và dừng để làm rõ. Lỗi lệnh, thiếu quyền hoặc thiếu một dòng cũng là chưa xác minh. Dùng hồ sơ QA đã lọc trên cùng bản để đối chiếu hành vi khi có. Không cần tạo lượt thật để kiểm cờ.
+
+- **Rà yêu cầu** · Đối chiếu `FIRSTFRAME_OUTLINE_SEMANTIC_REVIEW` với [cấu hình lượt mới](../../../backend/app/application/draft_workflow.py). Khi tắt, không có `outline_semantic_review`. Ngay cả khi cờ bật, trường này còn phụ thuộc việc bộ rà soát có dùng Gemini hay không. [API tóm tắt](../../../backend/app/api/routes/draft_runs.py) loại `config`, nên không dùng phản hồi GET để kết luận cờ tắt.
+- **Tự nối** · Đối chiếu `FIRSTFRAME_DRAFT_AUTO_RETRY` với [điều kiện tự nối](../../../backend/app/api/routes/draft_runs.py). Khi tắt, GET không có `auto_continue_at`. Trường này cũng vắng khi chưa gặp 503 đủ điều kiện, lượt bị chặn hoặc đã tự nối. Nếu chưa gặp 503 thật, ghi “chưa quan sát” cho hành vi. Giữ thử nghiệm phục hồi riêng.
+
+**4. Ghi bằng chứng.** Ghi một dòng cho mỗi backend và mỗi lần kiểm. Hai cột `semantic` và `retry` nhận đúng trạng thái từ lệnh trên. Dùng mã đối chiếu nội bộ cho container và hồ sơ. Không đính kèm môi trường, khóa, bản thảo, phản hồi thô hay trace riêng.
+
+| Thời điểm UTC · người kiểm | SHA · image · mã backend · lúc khởi động | semantic | retry | Đối chiếu · mã bằng chứng | Kết luận |
+|---|---|---|---|---|---|
+| Trước lô | Chưa ghi | Chưa xác minh | Chưa xác minh | Chưa ghi | Chưa mở lô |
+| Sau lô | Chưa ghi | Chưa xác minh | Chưa xác minh | Chưa ghi | Chưa kết luận |
+
+Chỉ qua bước kiểm cờ khi cả hai tắt trên mọi bản phục vụ và bằng chứng khớp. Nếu sai lệch hoặc không kiểm được, dừng trước lần gửi tiếp theo và giữ riêng kết quả. Khi đổi SHA, chính sách hoặc cờ, áp dụng quy tắc lô mới đủ sáu ca ở trên. Nếu phát hiện lệch sau lô, không chấm đạt. Vẫn cần đủ các điều kiện dịch vụ, lịch và quota của #353.
+
+### Bằng chứng trước đợt kiểm này
 
 [Lô 4abdf1d2](staging-4abdf1d2.md) dừng sau ca 01. Writer nối thành công sau HTTP 503 đầu tiên. Lỗi 503 thứ hai ở góp ý cảnh 2 khiến phần góp ý chưa đủ. Giữ PDF đúng phiên bản. Ca 02–06 chưa chạy.
 
@@ -142,7 +191,7 @@ Chỉ khôi phục nguồn hiển thị cho nhận xét tích cực khi câu tr�
 
 ### Điều kiện mở lại #353
 
-- **Staging** — [#917 và #918](readiness-031ec0d8.md) bị chặn do thiếu khoảng 358 MiB. [Sau #919](readiness-af167c68.md) dung lượng đã phục hồi, còn 5,84 GiB tại lần đo. [staging #920](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52720594613/job/163165872674) thành công. Bộ QA ngoại tuyến đã đối chiếu cả `af167c68` và `45c5ccb7`. Quy trình [staging #922](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52728454670) và [staging #923](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52783396059/job/163378836126) đều thành công. Bản #924 và #925 đã tích hợp sửa đổi Critic và giữ nguyên phần nhập PDF. Xác minh lại hai image thực chạy, SHA, chính sách 33, cấu hình, prompt, schema và đích trace trước lô mới.
+- **Staging** — [#917 và #918](readiness-031ec0d8.md) bị chặn do thiếu khoảng 358 MiB. [Sau #919](readiness-af167c68.md) dung lượng đã phục hồi, còn 5,84 GiB tại lần đo. [staging #920](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52720594613/job/163165872674) thành công. Bộ QA ngoại tuyến đã đối chiếu cả `af167c68` và `45c5ccb7`. Quy trình [staging #922](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52728454670) và [staging #923](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/52783396059/job/163378836126) đều thành công. Bản #924 và #925 đã tích hợp sửa đổi Critic và giữ nguyên phần nhập PDF. Chính sách 33 thuộc mốc cũ. Trước lô mới, đối chiếu hai image thực chạy, SHA, [chính sách 36/2/2](#g0-candidate), [hai cờ backend](#g0-backend-flags), cấu hình, prompt, schema và đích trace.
 - **Dịch vụ** — [Hai lượt thăm dò](gemini-probes-af167c68.md) đều trả 200, một lượt không đạt dẫn chứng. Monitoring có thêm 503 ngoài hai lượt. Ca 02 riêng trên #922 vẫn gặp hai lỗi 503. Lượt riêng trên #924 không lặp 503 nhưng còn lỗi dẫn chứng và v1. Trên #925, một lỗi 503 đã phục hồi. Chưa đủ điều kiện kết luận #353. Đối chiếu tín hiệu mới trên đúng model, lịch sử dụng chung, billing tắt và ≥ 96 lượt miễn phí còn lại. Không tự thăm dò thêm hoặc gộp kết quả vào sáu ca.
 - **Lô mới** — Khi được phép, chạy sáu dự án mới trên cùng SHA theo [điều kiện G0](../feature-film-screenwriting/plan.md#g0). Không nối lô, chạy bù hay ghép điểm. Giữ #353, #725 và #356 mở đến khi đủ bằng chứng từng mục.
 
@@ -206,7 +255,7 @@ Dự toán cho một người, tổng 2,5–4,5 ngày công nếu có đủ dữ
 ### Trước khi gửi
 
 1. Chạy thử đủ cả sáu ca ngoại tuyến với provider giả, kiểm checksum 4 brief công khai và 2 ca hồi quy A/B riêng. Chỉ gửi các trường brief được phép. Không dùng A/B để sửa prompt hoặc luật. Giữ nguyên niêm phong hai mẫu độc lập #367.
-2. Khi có quyền chạy mới, chốt SHA `dev` đã triển khai, kiểm SHA runtime, image, cấu hình, model, tham số sinh, prompt, schema, đích Langfuse và nơi lưu hồ sơ. Dùng Gemini Developer `gemini-3.5-flash-lite`, billing tắt, 180 giây/yêu cầu. Xác minh lại các mốc này sau lô.
+2. Khi có quyền chạy mới, chốt SHA `dev` đã triển khai, kiểm SHA runtime, image, cấu hình, model, tham số sinh, prompt, schema, đích Langfuse và nơi lưu hồ sơ. Dùng Gemini Developer `gemini-3.5-flash-lite`, billing tắt, 180 giây/yêu cầu. Lưu [phiếu hai cờ backend](#g0-backend-flags) trước khi gửi. Xác minh lại các mốc này sau lô.
 3. Dự phòng đủ **96 lượt miễn phí** trước khi bắt đầu, trần 16 lần gửi mỗi ca gồm retry. Tránh trùng lịch với tác vụ khác dùng chung quota, kiểm lại số còn trước từng ca. Nếu không đủ dự phòng cho các ca còn lại thì dừng. Ước tính 150–300 nghìn token và 20–35 phút nếu dịch vụ ổn định theo các kế hoạch trước. Chi phí thực tế và quota hiện tại chưa xác minh.
 
 ### Trong khi chạy
