@@ -155,8 +155,10 @@ def recording_problem(scene, actor, body, start, finding):
         boundary = r"và|rồi|nhưng|còn|đợi|chờ|bảo|nhờ|định|muốn|sẽ|sắp|không|chưa"
         raised = rf"(?:giơ|nâng|đưa|nhấc|vẫy) {hand}"
         link = rf"(?:(?!\b(?:{boundary})\b)[^.!?;,])*?(?:, (?:để )?|(?:và|rồi) )?"
+        # Contact counts only when the same gesture explicitly signals the stop.
+        contact = rf"(?:khẽ )?(?:đặt|gõ) {hand} (?:lên|vào) (?:mặt |mép )?[\w-]+ để {signal} {stop}"
         deliberate = rf"(?:{raised}{link}{signal}|{signal} bằng {hand}|dùng {hand} {signal})"
-        gesture = rf"(?:{deliberate} {stop}|{signal} {stop} bằng {hand}|ra dấu tay (?:ra hiệu )?{stop})"
+        gesture = rf"(?:{contact}|{deliberate} {stop}|{signal} {stop} bằng {hand}|ra dấu tay (?:ra hiệu )?{stop})"
         signals = [at for at in performed_by(scene, actor, gesture) if not lines[at[0]].endswith("?")]
         if not signals:
             # A separate stop cue needs the same speaker and an immediately preceding gesture.
@@ -1524,6 +1526,11 @@ def placement_issue(scene, stop, texts) -> PlacementIssue | None:
         lifts = list(events(scene.action, lift))
         # Lowering only part of the way leaves the object in the air, even with an implied object.
         complete = r"(?! (?:xuống )?(?:được )?(?:một (?:chút|ít|đoạn|phần)|nửa (?:chừng|đường))\b)"
+        # Short references are unambiguous only when followed immediately by a landing surface.
+        head, _, modifier = shared[1].partition(" ")
+        if modifier and head in {"chậu", "khay", "kệ"} and not re.search(
+                rf"\b{head} (?!{re.escape(modifier)}\b|xuống\b)", normalized(scene.action)):
+            prop = rf"(?:{prop}|{OBJECT}{head}(?= xuống (?:sàn|nền|đất)\b))"
         placed = rf"(?:(?:đặt|hạ) {prop}(?! khác\b)|đặt đáy {prop}(?! khác\b)(?: \w+)? xuống){complete}"
         if lifts and not any(at > lifts[-1] for at in events(scene.action, placed)):
             # A dropped object name refers to the final lift only within the same movement.

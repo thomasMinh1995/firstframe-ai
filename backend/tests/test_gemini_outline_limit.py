@@ -82,7 +82,7 @@ def test_truncated_then_missing_cast_keeps_diagnostics_without_an_extra_retry(pr
     assert len(engine.requests) == 2
 
 
-@pytest.mark.parametrize("old_policy", [None, 1, 2, 3, 4])
+@pytest.mark.parametrize("old_policy", [None, 1, 2, 3, 4, 5])
 def test_checkpoint_without_outline_repair_policy_is_not_resumed(drafting, old_policy):  # noqa: F811
     from app.api.routes import draft_runs
 

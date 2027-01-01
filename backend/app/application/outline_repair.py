@@ -144,6 +144,19 @@ def retry_input(data, scenes):
     """Enrich only the outbound retry. Keep the original problem for repeat detection."""
     order = data.get("attempt_order")
     targets = data.get("repair_targets", [])
+    for target in targets:
+        codes = {v["code"] for v in target.get("violations", [])}
+        steps = []
+        if "order" in codes and "lần thử" in data.get("handoff_feedback", ""):
+            steps.append("Đưa lần thử ra trước tác động của trở ngại. Bỏ câu sai thứ tự ở vị trí cũ.")
+        if "closing_cue" in codes:
+            steps.append("Tìm cả cách diễn đạt tương đương với mốc cuối. Chỉ để hành động đó một lần ở cuối.")
+        if codes & {"preparation", "signal"}:
+            steps.append("Tách yêu cầu khỏi lời đồng ý. Giữ đúng cảnh của từng người. "
+                         "Nếu có hiệu lệnh, nêu người ra hiệu và ý nghĩa trong cùng một câu.")
+        if steps:
+            note = f" Cảnh {target['scene']}: viết lại chuỗi sai, không chèn thêm một bản sao. " + " ".join(steps)
+            data = {**data, "handoff_feedback": data["handoff_feedback"] + note}
     if not order or not any(t["scene"] == 1 for t in targets):
         return data
     # attempt_order is built only from matching author intent and approved opening.

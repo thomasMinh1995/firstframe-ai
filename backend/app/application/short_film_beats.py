@@ -483,7 +483,7 @@ COUNT_REPLY = re.compile(
 
 
 SHORT_COUNT_REPLY = re.compile(
-    r"(con|mẹ|ba|bố|cha) (?:cứ )?đếm đi(?: để (?:mẹ|ba|bố|cha|con) (nhấc|nâng|bưng) cùng)?[.!]", re.I)
+    r"(?:(?:được(?: rồi)?|ừ|vâng|dạ), )?(con|mẹ|ba|bố|cha) (?:cứ )?(?:đếm|hô) đi(?: để (?:mẹ|ba|bố|cha|con) (nhấc|nâng|bưng) cùng)?[.!]", re.I)
 
 
 def _count_reply(text):
@@ -500,6 +500,10 @@ def _agreement_turns(reported, moves, at, cast, addresses, *, one):
     counts = []
     for i, move in enumerate(moves):
         count = re.fullmatch(r"(.+?) đếm (?:đến ba|một, hai, ba|một hai ba)[.!]", move, re.I)
+        if not count:
+            count = re.fullmatch(
+                r"(.+?) đếm đến ba và (?:cả hai|hai người) cùng siết tay vào (?:vành|mép|hai bên) [\w -]+[.!]",
+                move, re.I)
         if count:
             # A grip can share the counter's beat. Require the same named actor twice.
             lead = normalized(count[1])
@@ -531,7 +535,13 @@ def _agreement_turns(reported, moves, at, cast, addresses, *, one):
     together = (rf"(?:cả hai|họ|hai (?:người|mẹ con|ba con|bố con|cha con)|"
                 rf"{first} và {second}|{second} và {first})")
     if not re.match(rf"{together} (?:cùng )?(?:dùng lực )?{verb}\b", moves[at], re.I):
-        raise SceneSourceConflict(error)
+        # Two complementary actions in a single beat must account for both actors.
+        split = any(re.fullmatch(
+            rf"{re.escape(a)} {verb} (?:bổng )?một bên trong khi {re.escape(b)} "
+            r"(?:kéo|đẩy|đỡ) (?:phần )?(?:đáy|mép|bên kia) qua [\w -]+[.!]", moves[at], re.I)
+            for a, b in (cast, cast[::-1]))
+        if not split:
+            raise SceneSourceConflict(error)
     return {i: pair for i, pair in reported.items() if i != number}
 
 
