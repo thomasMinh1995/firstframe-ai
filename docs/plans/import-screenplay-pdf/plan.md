@@ -1,5 +1,7 @@
 # Nhập trực tiếp kịch bản phim điện ảnh từ PDF
 
+**[P38–P40](p38-p40.md)** · Đối chiếu hai cột ngay trong màn duyệt, giữ riêng thông tin đầu phim và kiểm tra điều kiện duyệt chung tên với lời qua trang. Giữ nguyên 489 dòng cần duyệt ban đầu trên A–E.
+
 **[G1 · Nghiệm thu từng phần](../feature-film-screenwriting/g0-g1-96d16c6f.md#g1)** · Trên #948, 216 bài backend và 63 bộ frontend qua. Còn thiếu bộ phim độc lập, p95 hợp lệ, kiểm khôi phục và hai lượt trên cùng SHA staging. [P35–P37](p35-p37.md#g1-p37) đã vào dev. Staging P36 đã kiểm E và mẫu song ngữ trước tạo. P37 trên máy còn 20 chặn ở D sau mô phỏng. A–E giảm từ 511 xuống 489 dòng cần duyệt sau P36, vẫn có 30 chặn trước thao tác. Giữ #894 mở và cờ nhập PDF mặc định tắt.
 
 **[P35–P37](p35-p37.md#g1-p37)** · P35 giữ cảnh báo vai sau khi xác nhận thứ tự. P36 nhận tên có chú thích. P37 cho duyệt chỉ dẫn đầu phim và cụm OMITTED trống. Giữ mục tiêu giảm ít nhất 80% số dòng cần duyệt từng phim trước thao tác.

@@ -18,6 +18,43 @@ export function hasRotatedText(page:LayoutPage) {
   return page.lines.some(line=>line.hint!=="blank" && line.hint!=="pageNumber" && line.issues.includes("orientation"));
 }
 
+// Page-local source indices only. Do not change reading order or infer speakers.
+export function columnContext(page:LayoutPage,active:number) {
+  const {lines}=page;
+  if(page.needsInspection) return;
+  const marked=(i:number)=>lines[i]?.issues.includes("columns");
+  const close=(i:number)=>lines[i].y-lines[i-1].y<=1.6*lines[i-1].height;
+  // The selected line may be the unpaired wrap immediately after a pair.
+  let start=marked(active)?active:active-1;
+  if(!marked(start)) return;
+  while(marked(start-1) && close(start)) start--;
+  let end=start+1;
+  while(marked(end) && close(end)) end++;
+  // Keep the navigator bounded for long tables, including any wrap.
+  if((end-start)%2 || end-start>40) return;
+
+  const left:number[]=[],right:number[]=[];
+  let leftEdge=0,rightEdge=page.width;
+  for(let i=start;i<end;i+=2){
+    const a=lines[i],b=lines[i+1];
+    if([a,b].some(l=>l.hint!=="body" || l.heading || l.issues.length!==1) ||
+       Math.abs(a.y-b.y)>0.32*a.height || (i>start && a.y-lines[i-1].y<=0.32*a.height)) return;
+    leftEdge=Math.max(leftEdge,a.right);
+    rightEdge=Math.min(rightEdge,b.x);
+    if(leftEdge>=rightEdge) return;
+    left.push(i);
+    right.push(i+1);
+  }
+
+  const tail=lines[end];
+  if(tail && close(end) && tail.hint==="body" && !tail.heading && !tail.issues.length &&
+     tail.y>lines[end-1].y+0.32*tail.height){
+    if(Math.abs(tail.x-lines[end-1].x)<=1 && tail.x>leftEdge) right.push(end);
+    else if(Math.abs(tail.x-lines[end-2].x)<=1 && tail.right<rightEdge) left.push(end);
+  }
+  if(left.length+right.length<=40 && (left.includes(active) || right.includes(active))) return [left,right];
+}
+
 function cells(page:PdfPage,regions:DecodedRegion[]) {
   let next=0;
   const result:Cell[]=[];
