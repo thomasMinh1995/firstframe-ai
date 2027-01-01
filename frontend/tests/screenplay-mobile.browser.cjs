@@ -74,6 +74,14 @@ async function seedProject(seed, width, label) {
       ],
     },
   });
+  if (label === 'viet-tu-canh-dau') {
+    const outline = project.scene_outline;
+    project = await apiRequest(projectPath, 'PUT', {...edit(project),
+      scene_outline: {id:outline.id,version:outline.version,scenes:[
+        {...outline.scenes[0],title:KITCHEN_HEADING,action:'LAN: Mẹ ơi.\nLan mở ô.'}
+      ]}});
+    return {project,projectPath};
+  }
   project = await apiRequest(projectPath + '/screenplay', 'POST', { revision: project.revision, request_id: uuid() });
   const [first, second] = project.screenplay.scenes;
   project = await apiRequest(projectPath, 'PUT', scriptEdit(project, [
@@ -1319,6 +1327,63 @@ const cases = [
       assert.deepEqual(current.screenplay.scenes[1], project.screenplay.scenes[1]);
     });
     }],
+  ['viet-tu-canh-dau', async ({page, width, project, projectPath}) => {
+    const posts = [];
+    page.on('request', req => {
+      if (req.method() === 'POST') posts.push([new URL(req.url()).pathname,req.postDataJSON()]);
+    });
+    await openProject(page, project.id);
+    await (await openWorkspaceNavigation(page)).locator('button[aria-controls="workspace-outline"]').press('Enter');
+    const checkbox = page.getByRole('checkbox',{name:'Dùng diễn tiến làm hành động mở đầu'});
+    await wait(checkbox);
+    const copy = width !== 390;
+    const source = project.scene_outline.scenes[0];
+    assert.equal(await checkbox.isChecked(),false);
+    await checkbox.focus();
+    if (copy) await page.keyboard.press('Space');
+    await page.keyboard.press('Tab');
+    const start = button(page,'Mở trang viết');
+    assert.ok(await start.evaluate(el=>el===document.activeElement && el.matches(':focus-visible')));
+    const route = projectPath + '/screenplay';
+    await apiRequest('/__test/control','POST',{lose_response_suffix:route});
+    if (width === 320) {
+      await page.route(API_ORIGIN + projectPath, r => r.abort(), {times:1});
+      await start.evaluate(el => { el.click(); el.click(); });
+      const inspect = button(page,'Kiểm tra lại bản đã lưu');
+      await wait(inspect);
+      assert.ok(await start.isDisabled());
+      await inspect.press('Enter');
+    } else await page.keyboard.press('Enter');
+    const editor = page.locator('.screenplay-author-fields');
+    await wait(editor.locator('.script-heading-input:focus'));
+    const opened = await apiRequest(projectPath);
+    assert.deepEqual(posts.map(([path])=>path),[route]);
+    const request = posts[0][1];
+    assert.equal(request.revision, project.revision);
+    assert.deepEqual(request.first_scene,{scene_id:source.id,copy_action:copy});
+    assert.equal(opened.screenplay.id,request.request_id);
+    assert.equal(opened.screenplay.version,1);
+    assert.deepEqual(opened.screenplay.source_outline,project.scene_outline);
+    assert.deepEqual(opened.screenplay_versions,project.screenplay_versions);
+    const [scene]=opened.screenplay.scenes;
+    assert.equal(scene.source_scene_id,source.id);
+    assert.equal(scene.blocks.length,Number(copy));
+    const text=editor.locator('.script-copy-input');
+    assert.equal(await text.inputValue(),copy ? source.action : '');
+    if (!copy) assert.equal(await (await wait(page.locator('.opening-reference p'))).textContent(),source.action);
+    await text.fill('Lan đặt chiếc ô lên bàn.');
+    const written = await save(page,page.getByRole('region',{name:'Kịch bản',exact:true}),projectPath);
+    assert.equal(written.screenplay.scenes[0].blocks.length,1);
+    assert.deepEqual(written.scene_outline,project.scene_outline);
+    await openProject(page,project.id);
+    const area = await openWriter(page);
+    assert.equal(await area.locator('.script-copy-input').inputValue(),'Lan đặt chiếc ô lên bàn.');
+    await (await openWorkspaceNavigation(page)).locator('button[aria-controls="workspace-export"]').press('Enter');
+    await downloadPdf(page,page.locator('#workspace-export-choice'));
+    const selected = await apiRequest(projectPath);
+    assert.deepEqual(selected.screenplay_handoff.screenplay,written.screenplay);
+    assert.deepEqual(posts.map(([path])=>path),[route,projectPath+'/screenplay-selections']);
+  }],
   ['doc-va-xuat-pdf', async ({ page, project, projectPath, width }) => {
     const [first, second] = project.screenplay.scenes;
     const current = await apiRequest(projectPath, 'PUT', scriptEdit(project, [{ ...first, blocks: [{ ...first.blocks[0], text: 'Lời thoại ở bản mới.' }, first.blocks[1]] }, second]));

@@ -2,6 +2,10 @@
 .scene-outline [hidden], .scene-popover [hidden] { display: none !important; }
 .scene-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .scene-heading h2, .scene-heading h3, .scene-heading p { margin: 0; }
+.first-scene-start > p, .opening-reference p { margin: 0; max-height: 10em; overflow: auto; overflow-wrap: anywhere; }
+.story-workspace .first-scene-start label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.story-workspace .first-scene-start input[type=checkbox] { width: 18px; height: 18px; flex: none; }
+.opening-reference { min-width: 0; padding: 12px; background: var(--soft); font-size: 14px; }
 .scene-start { display: grid; gap: 12px; margin-top: 16px; }
 .scene-start-source { min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
 .scene-start-source p { margin: 0; }

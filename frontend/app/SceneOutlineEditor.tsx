@@ -8,6 +8,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { Project } from "./projectsApi";
 import { emptyScene, stagingLabels, type Scene, type SceneOutline, type StagingKey, type SceneSuggestionInput, type StagingUse, stagingGroups } from "./sceneTypes";
 import { StoryPath } from "./StoryPlanEditor";
+import {FirstSceneStart, type OpenFirstScene} from "./FirstSceneStart";
 import { SceneStagingSuggestions } from "./SceneStagingSuggestions";
 import { SceneSuggestions } from "./SceneSuggestions";
 import {SceneSketchPanel, SketchImage, type SketchInput} from "./SceneSketchPanel";
@@ -26,12 +27,13 @@ type StaticLabel = Exclude<keyof typeof outlineCopy, `${string}{${number}}${stri
 const tabs: [Tab, StaticLabel][] = [["content", "Nội dung"], ["staging", "Dàn cảnh"], ["sketch", "Phác hình"]];
 const groups = stagingGroups;
 
-export function SceneOutlineEditor({targetHint, project, saved, dirty, sourceDirty, error, onChange, onStart, onPrepare, onSave, onSuggest, onInspect, onDiscard, onPreviewChange, canUseProposal, onStagingEdit, onDiscardIdea, onSketch, onSketchDecision, sourceTarget, onReturnToScreenplay, onOpenSource }: {
+export function SceneOutlineEditor({onOpenFirstScene, targetHint, project, saved, dirty, sourceDirty, error, onChange, onStart, onPrepare, onSave, onSuggest, onInspect, onDiscard, onPreviewChange, canUseProposal, onStagingEdit, onDiscardIdea, onSketch, onSketchDecision, sourceTarget, onReturnToScreenplay, onOpenSource }: {
   targetHint?: React.ReactNode;
   project: Project; saved: Project; dirty: boolean; sourceDirty: boolean;
   sourceTarget: OutlineSourceTarget | null; onReturnToScreenplay?: () => void;
   onOpenSource: (target: ScreenplaySourceTarget) => void;
   onChange: (outline: SceneOutline, proposalId?: string | null, stagingUse?: StagingUse | null) => void; onStart: (versionId: string, replaceId?: string) => void;
+  onOpenFirstScene: OpenFirstScene;
   onPrepare: () => void;
   onSave: () => void;
   onStagingEdit: (id: string, text: string) => void; onDiscardIdea: (proposalId: string, ideaId: string) => void;
@@ -236,6 +238,14 @@ export function SceneOutlineEditor({targetHint, project, saved, dirty, sourceDir
       </div>
       {!outline.scenes.length && <p className="storage-note">{outlineText("Chưa có cảnh nào. Chọn Tự thêm cảnh để bắt đầu; không cần đủ một số lượng cảnh cố định.")}</p>}
       {!outline.scenes.length && removalUndo}
+      {!project.screenplay && !project.import_version_id && !feature && !saved.scene_target_changed &&
+        outline.scenes.length === 1 && <FirstSceneStart key={outline.scenes[0].id}
+          scene={outline.scenes[0]} revision={saved.revision} ready={!dirty && !!saved.scene_handoff}
+          onOpen={onOpenFirstScene} onFix={field => {
+            const sceneId = outline.scenes[0].id;
+            sourceFocus.current = {sceneId, field};
+            choose(sceneId);
+          }} />}
       {!removedScene && <div className="scene-heading"><p role="status">{notice}</p>
         {undo && <button type="button" className="secondary" onClick={undoChange}>{outlineText("Hoàn tác thao tác cảnh")}</button>}
       </div>}

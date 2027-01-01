@@ -12,7 +12,7 @@ from app.application.stream_control import cancellation_point
 from app.application.stream_operations import CancellationRequested
 from app.api.routes import projects, scene_sketches
 from app.api.schemas.projects import ProjectResponse, RevisionRequest, Screenplay, ScreenplayProposal, ScreenplaySelection
-from app.api.schemas.screenplays import ScriptScene, StartScreenplay, SceneWritingRequest, SelectScreenplay
+from app.api.schemas.screenplays import ScriptBlock, ScriptScene, StartScreenplay, SceneWritingRequest, SelectScreenplay
 from app.api.schemas.scenes import SceneId
 from app.api.schemas.provenance import TextProvenance
 
@@ -173,6 +173,10 @@ def start_screenplay(project_id: str, request: StartScreenplay):
         if not project.scene_handoff:
             raise HTTPException(422, "Cần lưu tên và diễn tiến của mọi cảnh trong dàn cảnh trước khi bắt đầu viết kịch bản.")
         outline = project.scene_outline
+        opening = request.first_scene
+        if opening and (project.screenplay or project.import_version_id or len(outline.scenes) != 1
+                        or outline.scenes[0].id != opening.scene_id):
+            raise projects.ProjectConflict
         projects.require_duration(project, outline.source)
         problem = outline_cut_problem(outline.source.context, outline.scenes)
         milestone("cut_check", outline.source.workflow_trace_id, timing=outline.source.context, value=outline.scenes,
@@ -190,6 +194,12 @@ def start_screenplay(project_id: str, request: StartScreenplay):
             f"script:{scene.id}:heading": project.scene_outline.provenance.get(
                 f"m2:{scene.source_scene_id}:title", TextProvenance())
             for scene in project.screenplay.scenes}
+        if opening and opening.copy_action:
+            source = outline.scenes[0]
+            block = ScriptBlock(id=str(uuid4()), kind="action", text=source.action)
+            project.screenplay.scenes[0].blocks.append(block)
+            project.screenplay.provenance[f"block:{block.id}:text"] = outline.provenance.get(
+                f"m2:{source.id}:action", TextProvenance())
         return projects.save_project(project)
 
 

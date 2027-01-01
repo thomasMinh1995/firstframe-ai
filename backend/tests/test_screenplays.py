@@ -27,6 +27,76 @@ def block(kind="action",text="  Cha đặt thư.\n\nCon gái chưa mở.  "):
     return {"id":str(uuid4()),"kind":kind,"text":text,"speaker":"Con gái" if kind=="dialogue" else ""}
 
 
+@pytest.mark.parametrize("copy_action", [True, False])
+def test_first_scene_handoff_is_atomic_and_replay_safe(project_client, copy_action):
+    from io import BytesIO
+    from pypdf import PdfReader
+    from test_screenplay_selection import select
+
+    client, provider = project_client
+    p = client.post("/api/projects").json()
+    url = f"/api/projects/{p['id']}"
+    draft = {"title": "Thư nhà", "logline": "", "sections": [
+        {"title": "Beginning", "purpose": "", "content": "Diễn tiến ban đầu."}]}
+    p = client.put(url, json={**payload(p), "idea": "Lan về nhà.", "draft": draft}).json()
+    p = client.post(url + "/scene-outline", json={"revision": p["revision"]}).json()
+    source = scene("NỘI. BẾP – NGÀY")
+    source["action"] = "  LAN: Mẹ ơi.\n\n" + "ô" * 9985
+    saved = client.put(url, json=update(p, [source])).json()
+    start_url = url + "/screenplay"
+    choice = {"scene_id": source["id"], "copy_action": copy_action}
+    request = {"request_id": str(uuid4()), "revision": saved["revision"], "first_scene": choice}
+    assert client.post(start_url, json={**request, "first_scene": {**choice, "text": "forged"}}).status_code == 422
+    assert client.post(url + "/screenplay-selections", json=request).status_code == 422
+    assert client.get(url).json() == saved
+    result = client.post(start_url, json=request)
+    assert result.status_code == 200, result.text
+    opened = result.json()
+    assert opened["revision"] == saved["revision"] + 1
+    script = opened["screenplay"]
+    assert script["id"] == request["request_id"] and script["version"] == 1
+    assert script["source_outline"] == saved["scene_outline"] and opened["draft"] == draft
+    only, = script["scenes"]
+    assert only["source_scene_id"] == source["id"] and only["heading"] == source["title"]
+    if copy_action:
+        first, = only["blocks"]
+        assert first == {"id": first["id"], "text": source["action"], "speaker": "", "kind": "action"}
+        assert script["provenance"][f"block:{first['id']}:text"] == saved["scene_outline"]["provenance"][f"m2:{source['id']}:action"]
+    else:
+        assert only["blocks"] == []
+    assert client.post(start_url, json=request).json() == opened
+    body = edit(opened)
+    body["screenplay"]["scenes"][0]["blocks"].append(block(text="Lan ngồi xuống."))
+    edited = client.put(url, json=body).json()
+    selected = select(client, edited)[0].json()
+    pdf = url + "/screenplay-selections/" + selected["screenplay_handoff"]["id"] + "/pdf"
+    text = "\n".join(page.extract_text() for page in PdfReader(BytesIO(client.get(pdf).content)).pages)
+    assert text.count("LAN: Mẹ ơi.") == int(copy_action)
+    assert "Lan ngồi xuống." in text and "Diễn tiến ban đầu." not in text
+    assert client.post(start_url, json=request).json() == selected
+    again = {**request, "request_id": str(uuid4()), "revision": selected["revision"]}
+    assert client.post(start_url, json=again).status_code == 409
+    assert client.get(url).json() == selected
+    assert not provider.requests
+
+
+def test_first_scene_rejects_stale_or_ambiguous_sources(project_client):
+    client, _ = project_client
+    p = prepare(client)
+    url = f"/api/projects/{p['id']}"
+    route = url + "/screenplay"
+    first = p["scene_outline"]["scenes"][0]
+    choice = {"scene_id": first["id"], "copy_action": True}
+    body = {"request_id": str(uuid4()), "first_scene": choice, "revision": p["revision"]}
+    assert client.post(route, json=body).status_code == 409
+    saved = client.put(url, json=update(p, [first])).json()
+    assert client.post(route, json=body).status_code == 409
+    body["revision"] = saved["revision"]
+    choice["scene_id"] = str(uuid4())
+    assert client.post(route, json=body).status_code == 409
+    assert client.get(url).json() == saved
+
+
 def test_source_manual_blocks_legacy_reopen_no_ai(project_client):
     client,provider=project_client;p=prepare(client);url=f"/api/projects/{p['id']}";calls=len(provider.requests)
     result=start(client,p);assert result.status_code==200,result.text

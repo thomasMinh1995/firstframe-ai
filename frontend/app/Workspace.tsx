@@ -38,6 +38,7 @@ import { ScreenplayEditor, ScreenplayHistory } from "./ScreenplayEditor";
 import { advanceSceneTask, resolveSceneTask, type SceneTask } from "./SceneProgress";
 import type { SketchInput } from "./SceneSketchPanel";
 import type { ScreenplaySketchProgress } from "./ScreenplaySketchPanel";
+import {startFirstScene} from "./openingRequest";
 import { SceneHistory, SavedOutline, SceneOutlineEditor } from "./SceneOutlineEditor";
 import { ClarificationConversation } from "./ClarificationConversation";
 import "./storyWorkspace.css";
@@ -1221,6 +1222,25 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             {!visiblePlanReading && storyPlanProgressSlot}
           </section>}
           {saved && <SceneOutlineEditor targetHint={targetHint("outline")} key={project.id} project={project} saved={saved} dirty={dirty} error={displayError || displaySaveError}
+            onOpenFirstScene={async (request, inspect) => {
+              let resolved = false;
+              await run(inspect ? "Đang kiểm tra kịch bản đã lưu…" : "Đang giữ nguồn dàn cảnh cho kịch bản…", async () => {
+                const before = await persist();
+                if (!before || before.id !== project.id || before.screenplay || !before.scene_handoff
+                  || before.revision !== request.revision || before.scene_outline?.scenes[0]?.id !== request.first_scene.scene_id)
+                  throw new UiError("", {code:"conflict"});
+                const next = await startFirstScene(before, request, inspect);
+                if (autosave.getSnapshot().project !== before) throw new UiError("", {code:"conflict"});
+                resolved = true;
+                if (!next) {
+                  setNotice("Chưa có kịch bản mới. Kiểm tra dàn cảnh trước khi mở lại trang viết.");
+                  return;
+                }
+                accept(next);
+                setAdoptedScene(sceneAfterAdoption(next.screenplay));
+              });
+              return resolved;
+            }}
             sourceTarget={activeSourceTrip?.target.kind === "outline" ? activeSourceTrip.target.target : null}
             onReturnToScreenplay={activeSourceTrip?.sceneId ? returnToScreenplay : undefined} onOpenSource={openWorkspaceSource}
             onSketch={input => {
