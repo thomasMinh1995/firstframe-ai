@@ -74,6 +74,7 @@ export const operationCopy = {
   "Đã giữ phương án riêng; bản tác giả chưa thay. Đọc, chỉnh rồi tự chọn dùng hoặc bỏ.": "Proposal saved separately. Your draft is unchanged. Read, edit, use or dismiss the proposal.",
   "Đang kiểm tra phương án đã lưu…": "Checking saved revisions…",
   "Đang lưu và bỏ phương án…": "Saving and dismissing proposal…",
+  "Đang nối cảnh cuối…": "Adding scenes to the end…",
   "Đang lưu kịch bản…": "Saving screenplay…",
   "Đã lưu kịch bản và mọi sửa đang chờ.": "Screenplay and pending edits saved.",
   "Đang giữ nguồn dàn cảnh cho kịch bản…": "Saving the source outline for your screenplay…",

@@ -6,6 +6,8 @@ import {isComposingKey} from './inputEvents';
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { Project } from "./projectsApi";
+import {ContinueScreenplay} from "./ContinueScreenplayPanel";
+import {continuation, type Continue} from "./continueScreenplay";
 import { emptyScene, stagingLabels, type Scene, type SceneOutline, type StagingKey, type SceneSuggestionInput, type StagingUse, stagingGroups } from "./sceneTypes";
 import { StoryPath } from "./StoryPlanEditor";
 import { SceneStagingSuggestions } from "./SceneStagingSuggestions";
@@ -26,13 +28,14 @@ type StaticLabel = Exclude<keyof typeof outlineCopy, `${string}{${number}}${stri
 const tabs: [Tab, StaticLabel][] = [["content", "Nội dung"], ["staging", "Dàn cảnh"], ["sketch", "Phác hình"]];
 const groups = stagingGroups;
 
-export function SceneOutlineEditor({targetHint, project, saved, dirty, sourceDirty, error, onChange, onStart, onPrepare, onSave, onSuggest, onInspect, onDiscard, onPreviewChange, canUseProposal, onStagingEdit, onDiscardIdea, onSketch, onSketchDecision, sourceTarget, onReturnToScreenplay, onOpenSource }: {
+export function SceneOutlineEditor({targetHint, project, saved, dirty, sourceDirty, error, onChange, onStart, onPrepare, onContinue, onSave, onSuggest, onInspect, onDiscard, onPreviewChange, canUseProposal, onStagingEdit, onDiscardIdea, onSketch, onSketchDecision, sourceTarget, onReturnToScreenplay, onOpenSource }: {
   targetHint?: React.ReactNode;
   project: Project; saved: Project; dirty: boolean; sourceDirty: boolean;
   sourceTarget: OutlineSourceTarget | null; onReturnToScreenplay?: () => void;
   onOpenSource: (target: ScreenplaySourceTarget) => void;
   onChange: (outline: SceneOutline, proposalId?: string | null, stagingUse?: StagingUse | null) => void; onStart: (versionId: string, replaceId?: string) => void;
   onPrepare: () => void;
+  onContinue: Continue;
   onSave: () => void;
   onStagingEdit: (id: string, text: string) => void; onDiscardIdea: (proposalId: string, ideaId: string) => void;
   onSketch: (input: SketchInput) => Promise<void>; onSketchDecision: (id: string, action: "keep" | "discard") => void;
@@ -180,7 +183,7 @@ export function SceneOutlineEditor({targetHint, project, saved, dirty, sourceDir
   return <section className="scene-outline panel" data-workspace-stage="workspace-outline" aria-labelledby="workspace-outline">
     <header className="scene-heading">
       <h2 id="workspace-outline" data-tour="outline" tabIndex={-1}>{workspaceStepLabels.outline}</h2>
-      {outline && <button type="button" onClick={add} disabled={outline.scenes.length >= maxScenes}>{outlineText("Tự thêm cảnh")}</button>}</header>
+      {outline && <button id="add-last-scene" type="button" onClick={add} disabled={outline.scenes.length >= maxScenes}>{outlineText("Tự thêm cảnh")}</button>}</header>
     {!outline && guide}
     {!outline ? <div className="scene-start">
       <label htmlFor={`${id}-source`}>{outlineText("Story plan nguồn")}</label>
@@ -311,9 +314,11 @@ export function SceneOutlineEditor({targetHint, project, saved, dirty, sourceDir
         <div className="scene-heading">{dirty && <p className="storage-note">{outlineText("Có thay đổi chưa lưu trong dự án.")}</p>}
           <button type="button" onClick={onSave}>{outlineText("Lưu thay đổi dàn cảnh")}</button></div>
       </div>}
-      <div className="scene-next"><button type="button" disabled={!outline.scenes.length || outline.scenes.some(s => !s.title.trim() || !s.action.trim())}
+      <div className="scene-next">{continuation(project) ?
+        <ContinueScreenplay key={project.revision} project={project} dirty={dirty} onContinue={onContinue}/> :
+        <><button type="button" disabled={!outline.scenes.length || outline.scenes.some(s => !s.title.trim() || !s.action.trim())}
         onClick={onPrepare}>{outlineText("Lưu bản dàn cảnh để viết tiếp")}</button>
-        <SceneHint title={outlineText("Viết tiếp từ bản đã lưu")}>{outlineText("Thao tác này lưu bản nguồn để đối chiếu. Sang")} {workspaceStepLabels.script} {outlineText("để viết từng cảnh, rồi sang")} {workspaceStepLabels.export} {outlineText("để đọc và chọn bản PDF. Bạn có thể đi hết đường viết tay, không cần gợi ý của Firstframe hay ảnh. Chọn nguồn chưa phải xuất bản.")}</SceneHint>
+        <SceneHint title={outlineText("Viết tiếp từ bản đã lưu")}>{outlineText("Thao tác này lưu bản nguồn để đối chiếu. Sang")} {workspaceStepLabels.script} {outlineText("để viết từng cảnh, rồi sang")} {workspaceStepLabels.export} {outlineText("để đọc và chọn bản PDF. Bạn có thể đi hết đường viết tay, không cần gợi ý của Firstframe hay ảnh. Chọn nguồn chưa phải xuất bản.")}</SceneHint></>}
         {saved.scene_handoff && <details className="scene-handoff">
           <summary>{outlineText("Đối chiếu bản dàn cảnh đã lưu để viết tiếp")}</summary>
           <p className="storage-note">{outlineText("Bản nguồn đã lưu: Dàn cảnh phiên bản")} {saved.scene_handoff.version}{outlineText(", revision dự án")} {saved.scene_handoff.project_revision} · {saved.scene_handoff.scenes.length} {language === "en" && saved.scene_handoff.scenes.length === 1 ? "scene." : outlineText("cảnh.")}</p>

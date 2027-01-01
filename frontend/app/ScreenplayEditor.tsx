@@ -36,12 +36,13 @@ import "./screenplayWriter.css";
 
 const undoContent = (script: Screenplay) => JSON.stringify({id:script.id, scenes:script.scenes, source:script.source_outline.id});
 
-export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInitialSceneOpened,project, savedProject, onSelectSource, onDownloadPdf, onSourceInspect, dirty, sourceDirty, onChange, onStart, onSave, onInspect, sketchProgress, onSketchGenerate, onSketchInspect, onSketchDecision, onWrite, onProposalInspect, onPreview, onDiscard, canUse, onReview, onReviewInspect, onReviewDiscard, onReviewAssess, canNavigateReview,onApply,onUndoProposal,onStructural,onOpenSource,onOpenSavedVersion,busy=false}: {
+export function ScreenplayEditor({task,onAddScene,onStopTask,targetHint,initialScene,onInitialSceneOpened,project, savedProject, onSelectSource, onDownloadPdf, onSourceInspect, dirty, sourceDirty, onChange, onStart, onSave, onInspect, sketchProgress, onSketchGenerate, onSketchInspect, onSketchDecision, onWrite, onProposalInspect, onPreview, onDiscard, canUse, onReview, onReviewInspect, onReviewDiscard, onReviewAssess, canNavigateReview,onApply,onUndoProposal,onStructural,onOpenSource,onOpenSavedVersion,busy=false}: {
   task?: SceneTask | null;
   onStopTask?: () => void;
   targetHint?: React.ReactNode;
   initialScene?:{scriptId:string;sceneId:string}|null;
   onInitialSceneOpened?:()=>void;
+  onAddScene:()=>void;
   onOpenSource:(sceneId:string|null,target:ScreenplaySourceTarget)=>void;
   onOpenSavedVersion:(href:string)=>void;
   busy?:boolean;onApply?:(id:string,scene:ScriptScene)=>void;onUndoProposal?:(id:string)=>void;onStructural?:(instructions:string)=>void;
@@ -94,7 +95,9 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
   const [selected, setSelected] = useState<{scriptId:string;sceneId:string;restoring?:boolean} | null>(null);
   const [received,setReceived]=useState<{scriptId:string;count:number}|null>(null);
   const [useBlockEditor, setUseBlockEditor] = useState(false);
-  const [replace, setReplace] = useState(false);
+  const [confirmed, setConfirmed] = useState<string | null>(null);
+  const blankSource = JSON.stringify([project.screenplay?.id, project.scene_outline?.id, project.scene_outline?.version]);
+  const replace = confirmed === blankSource;
   const [undo, setUndo] = useState<{before: Screenplay; after: string; label:"Hoàn tác xóa khối" | "Hoàn tác dùng phương án"} | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const script = project.screenplay;
@@ -327,6 +330,10 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
         <button ref={toolsButton} type="button" className="secondary" disabled={!scene} aria-expanded={toolsOpen&&!focused&&!!scene} aria-haspopup="dialog" aria-controls={scene?`${editorId}-support`:undefined} onClick={e=>openSupport("feedback",e.currentTarget)}>{writerText("Dàn cảnh & góp ý")}</button>
         {scene&&!feature&&<button type="button" className="secondary" aria-haspopup="dialog" aria-controls={`${editorId}-support`}
           onClick={e=>openSupport("writing",e.currentTarget)}>{writerText("Phương án sửa")}</button>}
+        {script && project.scene_outline && !feature && !project.import_version_id &&
+          !project.scene_outline.source.import_version_id && <button type="button" className="secondary"
+            disabled={busy || uncertain || script.scenes.length >= 60} onClick={onAddScene}>
+            {language==="en" ? "Add scenes at end" : "Thêm cảnh cuối"}</button>}
         <button type="button" className="secondary" disabled={busy||savedProject.id!==project.id||!savedProject.screenplay} onClick={()=>openWorkspaceTarget('workspace-export')}>{writerText("Đọc & xuất PDF")}</button>
       </div>
     </header>
@@ -488,13 +495,16 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
     </>}
     <SceneHint title={writerText("Bắt đầu viết từ đâu?")}>{writerText("Chọn cảnh → viết và sửa → đợi tự lưu; mở bản đã lưu để đối chiếu khi cần. Không bắt buộc có lời thoại hoặc hình phác. Mở nguồn, ảnh và góp ý khi cần; bạn có thể tự viết hoặc nhờ Firstframe viết thử một cảnh. Quyết định vẫn thuộc về bạn.")}</SceneHint>
     <details className="screenplay-start" inert={busy}><summary>{writerText("Bắt đầu từ dàn cảnh nào?")}</summary>
-      <p>{writerText("Lưu mọi sửa đang chờ trước khi bắt đầu. Nguồn dàn cảnh được giữ riêng; sửa dàn cảnh sau đó không tự thay kịch bản. Muốn đổi cấu trúc cảnh, sửa dàn cảnh rồi chủ động bắt đầu bản khác.")}</p>
+      {script && !project.import_version_id && project.scene_outline ?
+        <p>{language === "en" ? "Use Add scenes at end to keep your text. A separate draft starts empty."
+          : "Chọn Thêm cảnh cuối để giữ phần đã viết. Nếu bắt đầu bản khác, tất cả cảnh sẽ để trống."}</p> :
+      <p>{writerText("Lưu mọi sửa đang chờ trước khi bắt đầu. Nguồn dàn cảnh được giữ riêng; sửa dàn cảnh sau đó không tự thay kịch bản. Muốn đổi cấu trúc cảnh, sửa dàn cảnh rồi chủ động bắt đầu bản khác.")}</p>}
       {project.scene_handoff ? <p>{writerText("Dàn cảnh phiên bản")} {project.scene_handoff.version} · {project.scene_handoff.scenes.length} {writerText("cảnh ·")} {project.scene_outline?.source.draft.title}</p>
         : <p>{writerText("Cần lưu tên và diễn tiến cho mọi cảnh trong dàn cảnh trước khi bắt đầu. Bạn vẫn lưu nháp dàn cảnh được.")}</p>}
       {project.scene_outline?.scenes.map((s,i)=><p key={s.id} className="preserve-lines">{i+1}. {s.title}: {s.action}</p>)}
-    {script && <label><input type="checkbox" checked={replace} onChange={e=>setReplace(e.target.checked)} />{writerText("Tôi muốn bắt đầu bản khác từ dàn cảnh đã lưu; bản kịch bản hiện tại sẽ giữ trong lịch sử.")}</label>}
+    {script && <label><input id="confirm-blank-script" type="checkbox" checked={replace} onChange={e=>setConfirmed(e.target.checked ? blankSource : null)} />{writerText("Tôi muốn bắt đầu bản khác từ dàn cảnh đã lưu; bản kịch bản hiện tại sẽ giữ trong lịch sử.")}</label>}
     <button id="workspace-script-start" type="button" disabled={uncertain || (!!script&&!replace) || !project.scene_outline?.scenes.length || project.scene_outline.scenes.some(s=>!s.title.trim()||!s.action.trim())}
-      onClick={()=>{const id=crypto.randomUUID();setSent(id);setReplace(false);void onStart(id);}}>{script?writerText("Bắt đầu bản kịch bản khác"):writerText("Bắt đầu viết từ bản dàn cảnh này")}</button>
+      onClick={()=>{const id=crypto.randomUUID();setSent(id);setConfirmed(null);void onStart(id);}}>{script?writerText("Bắt đầu bản kịch bản khác"):writerText("Bắt đầu viết từ bản dàn cảnh này")}</button>
     <button type="button" className="secondary" onClick={async()=>{if(await onInspect())setSent(null);}}>{writerText("Kiểm tra kịch bản đã lưu")}</button>
     {uncertain && <p role="status">{writerText("Chưa rõ kết quả bắt đầu bản mới. Kiểm tra bản đã lưu trước; không tự gửi lại.")}</p>}
     </details>

@@ -19,6 +19,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { flushSync } from "react-dom";
 import {DraftRunPanel, type DraftRunLookup} from "./DraftRunPanel";
 import {confirmedAdoption} from "./draftWorkflowActions";
+import {continuation, continueScreenplay, type Outcome} from "./continueScreenplay";
 import {draftRunActionLabel,startOrOpenDraftRun,runRequest,runPath,type DraftRun} from "./draftRunsApi";
 import {useProjectAutosave} from "./useProjectAutosave";
 import { useRouter } from "next/navigation";
@@ -1301,6 +1302,22 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             onSave={() => void run("Đang lưu dàn cảnh…", async () => {
               await persist(); setNotice("Đã lưu thay đổi dàn cảnh và mọi sửa đang chờ trong dự án.");
             })}
+            onContinue={async (before, request, inspect) => {
+              let result: Outcome = "check";
+              await run(inspect ? "Đang kiểm tra kịch bản đã lưu…" : "Đang nối cảnh cuối…", async () => {
+                const saved = await persist();
+                if (!saved || saved.id !== before.id || saved.revision !== request.revision || autosave.dirty)
+                  throw new UiError("", {code:"conflict"});
+                const next = await continueScreenplay(saved, request, inspect);
+                if (autosave.getSnapshot().project !== saved) throw new UiError("", {code:"conflict"});
+                if (typeof next === "string") { result = next; return; }
+                const first = next.screenplay!.scenes[saved.screenplay!.scenes.length];
+                accept(next);
+                setAdoptedScene(sceneAfterAdoption(next.screenplay, first.id));
+                result = "opened";
+              });
+              return result;
+            }}
             onPrepare={() => void run("Đang lưu bản nguồn viết tiếp…", async () => {
               const next = await persist();
               if (!next?.scene_handoff) throw new OperationError("Cần tên và diễn tiến cho từng cảnh trước khi chuẩn bị bản viết tiếp.");
@@ -1308,6 +1325,13 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               const target=document.getElementById("workspace-script");revealWorkspaceTarget(target);target?.scrollIntoView({block:"start"});target?.focus({preventScroll:true});
             })} />}
           {saved && <ScreenplayEditor task={sceneTask}
+            onAddScene={()=>void run("Đang lưu kịch bản…", async () => {
+              const current = await persist();
+              if (!current || autosave.dirty || current.id !== project.id
+                  || current.screenplay?.id !== project.screenplay?.id || !current.scene_outline)
+                throw new UiError("", {code:"conflict"});
+              setPendingStage(continuation(current) ? "continue-script" : "add-last-scene");
+            })}
             onStopTask={sceneTask && process.env.NEXT_PUBLIC_ASSISTANT_STOP !== "false"
               ? () => stopScene.current?.(sceneTask.input.request_id) : undefined}
             targetHint={targetHint("screenplay")} initialScene={adoptedScene} onInitialSceneOpened={()=>setAdoptedScene(null)} busy={!!busy} key={`script:${project.id}`} project={project} savedProject={saved} dirty={dirty}
