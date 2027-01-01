@@ -1,6 +1,6 @@
 # Hướng dẫn trong FirstFrame và tour Vải đầu mùa
 
-**Bàn giao #980 · 01/01/2027** · [#982](../sample-tour-material/plan.md) đưa dữ liệu, hai PDF và tiến độ phiên vào dev. [#987](../sample-tour-page/plan.md) cho mở trực tiếp `/sample/tour`. [#985](../tour-writing-return/plan.md) xử lý quay về trình viết trong Workspace. Đường dẫn trực tiếp chưa chứng minh lối vào từ Hướng dẫn đã hoạt động. Kiểm [hai hành trình trước G8a](../muc-adaptive-guidance/plan.md#g8-handoff).
+**Bàn giao #980 · 01/01/2027** · [#982](../sample-tour-material/plan.md) đưa dữ liệu, hai PDF và tiến độ phiên vào dev. [#987](../sample-tour-page/plan.md) cho mở trực tiếp `/sample/tour`. [#985](../tour-writing-return/plan.md) xử lý quay về trình viết trong Workspace. [#993](../sample-tour-entry/plan.md) đã tích hợp lối vào từ Hướng dẫn trên `880021eb`. [Phiếu #993](../muc-adaptive-guidance/plan.md#g8-entry-993) tách ba hành trình trước G8a. Sau tích hợp, kiểm mở trực tiếp, mở từ Hướng dẫn rồi quay về và thoát tour khi đang viết trên cùng SHA.
 
 **Lịch sử trước tích hợp** — Đã triển khai cả hai giai đoạn trong cây làm việc local trên `dev` tại `ffd03d1e5514d4548fae4e7d6b9401e778a4fb82`. Chưa commit, push hoặc mở PR. Bảng chia PR ở phần C dành cho lần tích hợp sau. Nền rà soát ban đầu là `bbd4a870ad3a87b313ff187c0145b14a6c887962`.
 

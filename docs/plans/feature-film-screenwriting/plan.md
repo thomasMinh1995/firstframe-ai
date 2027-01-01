@@ -1,12 +1,15 @@
 # Master Plan FirstFrame × Mực · G0–G8
 
-**01/01/2027 · Sau [#978](https://github.com/thomasMinh1995/firstframe-ai/pull/978)** · [`05cc1e07`](https://github.com/thomasMinh1995/firstframe-ai/commit/05cc1e07b59f2576c449a9731160ddeaf93598c3) đã qua [staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53101624120). Bản đối chiếu là [dev `9741b083`](https://github.com/thomasMinh1995/firstframe-ai/commit/9741b083b83d15d754a0d14c62f2067b38a541bd) sau #977 và #975. Cả hai đã qua staging. **G0 và G1 chưa đạt.** Tiếp tục nghiệm thu độc lập. Chưa mở G2, G8a hoặc pilot.
+**01/01/2027 · [Dev `bb5d6293`](https://github.com/thomasMinh1995/firstframe-ai/commit/bb5d62935ae701f967caa4498bc0a30da183e35f)** · [#992](https://github.com/thomasMinh1995/firstframe-ai/pull/992) đã qua [staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53109178857) tại `183ed0f0`. #991 và #993 cũng đã qua staging. [#995](https://github.com/thomasMinh1995/firstframe-ai/pull/995) đã vào dev. **G0 và G1 chưa đạt.** Chưa mở G2, G8a hoặc pilot.
 
 | Phạm vi | Đã vào dev | Bằng chứng còn thiếu |
 |---|---|---|
-| [G0 · Scene Craft #979](../verify-story-to-pdf-p0/next-p0.md#g0-scene-craft) | #981, #983, #984, #986, #988. [#975](../outline-pull-retry/plan.md) nâng chính sách sửa lên 3. | Kiểm cấu hình thực chạy `36/2/3`, dấu băm prompt, nháp cũ và thứ tự khối theo model. Chấm sáu ca mới trên cùng SHA. |
+| [G0 · Scene Craft #979](../verify-story-to-pdf-p0/next-p0.md#g0-scene-craft) | #981, #983, #984, #986, #988. [#991](../scene-voice-regression/plan.md) thêm 60 ca hồi quy về lời khóa, cách diễn đạt và khoảng lặng. | Chấm đầu ra mới riêng theo model và công đoạn. Giữ 60 ca ngoài lô sáu phim. |
+| [G0 · Ca 06 và sửa dàn cảnh](../verify-story-to-pdf-p0/next-p0.md#g0-repair-995) | [#975](../outline-pull-retry/plan.md) dùng `36/2/3`. [#995](../verify-story-to-pdf-p0/pr-17-body.md) chuyển mã nguồn sang `36/2/4`. | Xác minh cấu hình thực chạy, chặn nối nháp khác phiên bản và kiểm riêng Critic, thứ tự cảnh 1, Writer và PDF. |
 | [G1 · P38 #977](../import-screenplay-pdf/checklist.md#g1-p38) | Đối chiếu hai cột. P39 và P40 là cải tiến P1 riêng. | Kiểm ba cụm của D trên staging và hai lượt G1 trên cùng SHA có P38. |
-| [G8 · Tour nền #980](../muc-adaptive-guidance/plan.md#g8-handoff) | #982 và #987 cho mẫu độc lập. #985 trả lại vị trí viết trong Workspace. | Kiểm chuyển tiếp, quay về và G2 phần đọc trước G8a. |
+| [G8 · Tour nền #980](../muc-adaptive-guidance/plan.md#g8-handoff) | #982 và #987 cho mẫu độc lập. #985 trả lại vị trí viết. [#993](../sample-tour-entry/plan.md) thêm lối vào từ Workspace. | Hoàn thành [ba hành trình trên cùng SHA](../muc-adaptive-guidance/plan.md#g8-entry-993) và G2 phần đọc trước G8a. |
+
+**Lịch sử · Sau [#978](https://github.com/thomasMinh1995/firstframe-ai/pull/978)** · [`05cc1e07`](https://github.com/thomasMinh1995/firstframe-ai/commit/05cc1e07b59f2576c449a9731160ddeaf93598c3) đã qua [staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53101624120). Bản đối chiếu khi đó là [dev `9741b083`](https://github.com/thomasMinh1995/firstframe-ai/commit/9741b083b83d15d754a0d14c62f2067b38a541bd) sau #977 và #975. Cả hai đã qua staging. G0 và G1 tiếp tục nghiệm thu độc lập.
 
 **Các mốc nghiệm thu trước #978** · [Biên bản #948–#949](g0-g1-96d16c6f.md) đã vào dev qua [#952](https://github.com/thomasMinh1995/firstframe-ai/pull/952). Sau [#960](https://github.com/thomasMinh1995/firstframe-ai/pull/960), [dev 599ff3cb](https://github.com/thomasMinh1995/firstframe-ai/commit/599ff3cbc2a9bf249f3ff7f35b679e2cdf0f148a) đã tích hợp #961, #962 và #964. [#967](https://github.com/thomasMinh1995/firstframe-ai/pull/967) đã ghi các điều kiện G0 trên [dev 31b5cb0e](https://github.com/thomasMinh1995/firstframe-ai/commit/31b5cb0ec16e1ffe01a7a1ecbe96b4a2a41ced75). Staging #967 đã triển khai thành công.
 
@@ -106,6 +109,8 @@ P0 bảo vệ bản thảo và tính đúng đắn, P1 giúp biên tập câu ch
 
 ### Bàn giao tài liệu theo từng PR
 
+**[PR 7 · Hồi quy #991, tour #993 và ca 06 #995](pr-7-body.md)** · `docs/muc-critic-tour-evidence` → `dev` tại `bb5d62935ae701f967caa4498bc0a30da183e35f`. Refs #353, #356, #725, #803, #979, #980. Dự toán dưới 220 dòng. Chỉ tài liệu, RED/GREEN không áp dụng. Đối chiếu SHA, cấu hình, nhãn bằng chứng, liên kết và ngưỡng cũ.
+
 **[PR 6 · G0, P38 và tour nền](pr-6-body.md)** · `docs/muc-scene-p38-tour` → `dev` tại `9741b083b83d15d754a0d14c62f2067b38a541bd`. Refs #353, #979, #803, #894, #980. Dự toán dưới 350 dòng. Chỉ Markdown, RED/GREEN không áp dụng. Kiểm điều kiện chuyển bước, số liệu lịch sử, liên kết, SHA và CI.
 
 **[PR 5 · Nghiệm thu Critic và chính sách sửa](pr-5-body.md)** · `docs/muc-g0-critic-policy` → `dev` tại `49aaf0219672da606e6a281d5c6e82010f31b780`. Refs #353, #356, #969, #803. Dự kiến dưới 180 dòng. Chỉ tài liệu, RED/GREEN không áp dụng. Kiểm mốc từng SHA, hai tình huống đối chứng, điều kiện chuyển phiên bản, số liệu cũ và liên kết.
@@ -152,7 +157,7 @@ Giữ bản gốc `docs/firstframe-muc-p27` tại `f073ed99` để đối chiế
 - [x] **G0 · Mục 16 ngoại tuyến** · #962 đạt 6.204/6.204 kiểm thử hồi quy, gồm 99 kiểm thử tập trung. Ca 06 chưa qua toàn trình.
 - [x] **G0 · Critic ngoại tuyến** · [#971](../story-address-evidence/plan.md) đạt 16/16 kiểm thử xưng hô. [Mục 17 · #972](../verify-story-to-pdf-p0/pr-16-body.md) đạt 2.570/2.570, gồm 76 kiểm thử tập trung. Ca 06 hiển thị được nhận xét.
 - [ ] **G0 · Nghĩa của góp ý** · Kiểm im lặng, lời người khác và ngoại lệ bắt buộc nói. Đối chiếu hành động ở đoạn kế tiếp trước khi đề nghị thêm. [Chấm riêng nguồn, nghĩa, nhãn và hiển thị](../verify-story-to-pdf-p0/next-p0.md#g0-critic-971-972). Giữ #969 mở chờ đánh giá độc lập.
-- [ ] **G0 · Chọn SHA** · Trước lô 4+2, [kiểm hai image và lượt đang dở](../verify-story-to-pdf-p0/next-p0.md#g0-candidate). Ở #972 xác nhận `author_scene_policy=36`, `outline_cast_policy=2`, `outline_repair_policy=2`. Từ #975, kiểm `outline_repair_policy=3` và [prompt theo model](../verify-story-to-pdf-p0/next-p0.md#g0-scene-craft). [Kiểm lại khi đổi chính sách sửa](../verify-story-to-pdf-p0/next-p0.md#g0-repair-975). Giữ `FIRSTFRAME_OUTLINE_SEMANTIC_REVIEW` và `FIRSTFRAME_DRAFT_AUTO_RETRY` tắt. [Ghi bằng chứng từng backend](../verify-story-to-pdf-p0/next-p0.md#g0-backend-flags) trước và sau lô. Thiếu xác nhận thì dừng. Không ghép kết quả từ hai cấu hình.
+- [ ] **G0 · Chọn SHA** · Trước lô 4+2, [kiểm hai image và lượt đang dở](../verify-story-to-pdf-p0/next-p0.md#g0-candidate). Ở #972 ghi nhận `author_scene_policy=36`, `outline_cast_policy=2`, `outline_repair_policy=2`. #975 dùng `outline_repair_policy=3`. Bản có #995 cần xác minh `outline_repair_policy=4` theo [phiếu chuyển 3 → 4](../verify-story-to-pdf-p0/next-p0.md#g0-repair-995). Luôn đối chiếu [prompt theo model](../verify-story-to-pdf-p0/next-p0.md#g0-scene-craft). [Kiểm lại khi đổi chính sách sửa](../verify-story-to-pdf-p0/next-p0.md#g0-repair-975). Giữ `FIRSTFRAME_OUTLINE_SEMANTIC_REVIEW` và `FIRSTFRAME_DRAFT_AUTO_RETRY` tắt. [Ghi bằng chứng từng backend](../verify-story-to-pdf-p0/next-p0.md#g0-backend-flags) trước và sau lô. Thiếu xác nhận thì dừng. Không ghép kết quả từ hai cấu hình.
 - [x] **G1 · Tích hợp P35–P37** · [#948](https://github.com/thomasMinh1995/firstframe-ai/pull/948), [#950](https://github.com/thomasMinh1995/firstframe-ai/pull/950) và [#956](https://github.com/thomasMinh1995/firstframe-ai/pull/956) đã vào dev. Trên staging P36, kiểm E và mẫu song ngữ đến trước tạo dự án.
 
 - [ ] **G1 còn thiếu** · Chấm bộ độc lập, đo PDF5 trên máy chuẩn và điện thoại thật, kiểm PDF6 cùng hai lượt staging. Kiểm lại vai sau xác nhận thứ tự, tên có chú thích, chín dòng đầu phim và cụm OMITTED trống theo [phiếu P35–P37](../import-screenplay-pdf/p35-p37.md#g1-p37) và [ba cụm hai cột P38](../import-screenplay-pdf/checklist.md#g1-p38).
@@ -216,6 +221,8 @@ Các liên kết tương đối trỏ tới bộ tài liệu trong workspace, g�
 <a id="g0"></a>
 
 ## 3. G0 · Chứng minh luồng ngắn trước khi đổi hành vi AI
+
+**Chọn bản cho #353** · Ở `bb5d6293` đã có #995. Ghi SHA thực chạy, đối chiếu hai image, cờ, prompt và phiên bản chính sách. Tách [phát lại ca 06](../verify-story-to-pdf-p0/next-p0.md#g0-critic-995) khỏi đánh giá mới. Đổi SHA trong lô thì dừng, lưu bằng chứng và bắt đầu lại đủ sáu ca khi đủ điều kiện.
 
 **Sau #988 và #975** · Dùng [phiếu Scene Craft](../verify-story-to-pdf-p0/next-p0.md#g0-scene-craft) trước #353. Đối chiếu #725 và #356 trên từng lượt mới. Kết quả của nhánh Ollama chỉ áp dụng cho cấu hình đã đo. Không gộp với lô Gemini.
 

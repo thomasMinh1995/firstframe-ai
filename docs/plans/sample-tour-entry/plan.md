@@ -1,5 +1,7 @@
 # Mở truyện mẫu từ Workspace và kiểm luồng dùng thử song ngữ
 
+**[#993](https://github.com/thomasMinh1995/firstframe-ai/pull/993) đã vào dev tại `880021eb`.** [Checks](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53111366174), [Mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53111366069) và [staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53111366100) đã đạt. Đối chiếu [ba hành trình trước G8a](../muc-adaptive-guidance/plan.md#g8-entry-993). Trên cùng SHA, kiểm riêng nháp đang lưu, lưu lỗi và lưu thành công. Giữ tiến độ mẫu tách khỏi mức thành thạo của tác giả.
+
 T2 sau khi T1 và #985 đã squash vào dev. Nhánh feat/sample-tour-entry, nền dev 9741b083b83d15d754a0d14c62f2067b38a541bd.
 Refs #980
 

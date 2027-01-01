@@ -1,10 +1,14 @@
 # Từ chuyển biến tác giả đến PDF · P0 01–18
 
-**Sau #988 và #975 · `9741b083`** · [Kiểm Scene Craft theo model](next-p0.md#g0-scene-craft) và [nháp khác cấu hình](next-p0.md#g0-repair-975) trước khi chọn bản chạy. Mã nguồn dùng `36/2/3`. Chưa có bằng chứng phiên thực chạy hay lô mới. Giữ nguyên kết quả 17 mục bên dưới.
+**Sau #995 · `bb5d6293`** · [Mục 18](pr-17-body.md) đã vào dev với `36/2/4`. Trước lô mới, kiểm [chuyển v3 → v4](next-p0.md#g0-repair-995) và [ca 06](next-p0.md#g0-critic-995). Chưa xác nhận cấu hình thực chạy hoặc chấm phản hồi mới của Gemini.
 
-**01/01/2027 · G0 chưa đạt** · [#971](../story-address-evidence/plan.md) và [mục 17 · #972](pr-16-body.md) đã vào dev. [Kiểm Critic](next-p0.md#g0-critic-971-972) trên cả bằng chứng xưng hô và hành động ở đoạn kế tiếp. [Giữ chính sách 36/2/2 tại #972](next-p0.md#g0-repair-975) tới khi đủ điều kiện chuyển.
+**Mốc #991 · `a534bd0d`** · [S3](../scene-voice-regression/plan.md) đạt 60/60 ca giả lập. Giữ kết quả riêng theo từng model.
 
-**Ca 06 · Dàn cảnh** · [Mục 16 · #962](pr-15-body.md) nâng `author_scene_policy` lên 36. Ca 06 qua kiểm cảnh 1 và 2 ở đầu vào thực tế của bộ kiểm trên cả hai phản hồi đã lưu. Sau lần tạo đầu tiên, luồng dừng trước khi gửi `outline_cut_review` vì thiếu bản ghi. Chưa kiểm Writer hoặc PDF. [Chọn cấu hình nghiệm thu sau #975](next-p0.md#g0-candidate) trước khi chạy lô mới. Dùng [phiếu xác minh hai cờ](next-p0.md#g0-backend-flags) cho từng backend. Thiếu trường trong API chưa chứng minh cờ tắt.
+**Sau #988 và #975 · `9741b083`** · [Kiểm Scene Craft theo model](next-p0.md#g0-scene-craft) và [nháp khác cấu hình](next-p0.md#g0-repair-975) trước khi chọn bản chạy. Mã nguồn tại mốc này dùng `36/2/3`. Giữ nguyên kết quả các mục 01–17.
+
+**01/01/2027 · G0 chưa đạt** · [#971](../story-address-evidence/plan.md) và [mục 17 · #972](pr-16-body.md) đã vào dev. [Kiểm Critic](next-p0.md#g0-critic-971-972) trên cả bằng chứng xưng hô và hành động ở đoạn kế tiếp. [Mốc 36/2/2 tại #972](next-p0.md#g0-repair-975) chỉ dùng đối chiếu lịch sử.
+
+**Ca 06 · Dàn cảnh** · [Mục 16 · #962](pr-15-body.md) nâng `author_scene_policy` lên 36. Ca 06 qua kiểm cảnh 1 và 2 ở đầu vào thực tế của bộ kiểm trên cả hai phản hồi đã lưu. Sau lần tạo đầu tiên, luồng dừng trước khi gửi `outline_cut_review` vì thiếu bản ghi. Chưa kiểm Writer hoặc PDF. [Chọn cấu hình nghiệm thu sau #995](next-p0.md#g0-candidate) trước khi chạy lô mới. Dùng [phiếu xác minh hai cờ](next-p0.md#g0-backend-flags) cho từng backend. Thiếu trường trong API chưa chứng minh cờ tắt.
 
 **Sau [#953](https://github.com/thomasMinh1995/firstframe-ai/pull/953) · Mục 15 đã vào [dev bf83ade4](https://github.com/thomasMinh1995/firstframe-ai/commit/bf83ade4ca072f6015dd57baf2e736adf1417471)** · [Kết quả ngoại tuyến](pr-14-body.md) gồm 4.124 kiểm thử trên 69 tệp. Bộ 96 kiểm thử có phần giao, không cộng dồn. Khi phát lại 9 phản hồi gốc và đã chuẩn hóa của các ca 02, 04, 06, cả 18 lượt khớp khóa Planning và Critic. Ca 06 không lộ mã nội bộ. Góp ý vẫn có vấn đề về nội dung và chưa được áp dụng.
 
