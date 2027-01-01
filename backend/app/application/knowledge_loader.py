@@ -46,6 +46,10 @@ class KnowledgeLoader:
                 f"Knowledge resource '{logical_name}' for domain '{domain_id}' is not valid JSON."
             ) from error
 
+        if domain_id == "short-film" and logical_name in {"film_rules", "story_rubric"}:
+            from app.application.scene_craft import apply_guidance
+
+            apply_guidance(resource, logical_name, resource_path.parents[1])
         self._cache[cache_key] = resource
         return resource
 
