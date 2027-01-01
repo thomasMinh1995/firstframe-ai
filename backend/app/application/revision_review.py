@@ -1,6 +1,7 @@
 """Exact source anchors shared by initial and manual review."""
 
 import re
+import unicodedata
 from bisect import bisect_right
 from collections.abc import Sequence
 from difflib import SequenceMatcher
@@ -189,6 +190,51 @@ def _named_uses(text):
             yield who[1], normalized(relation), normalized(usage[1])
 
 
+_OPENING_TERM = re.compile(r"(?:ba|bố|cha|má|mẹ|con|cháu|ông|bà|anh|chị|em|cậu|bạn)\b", re.IGNORECASE)
+
+
+def _addressed_lines(card):
+    for quote in INLINE_QUOTE.finditer(card):
+        cue = _SPEAKS.search(card[:quote.start()].rstrip())
+        if cue:
+            recipient = normalized(cue[0]).rstrip(":,").partition(" ")[2].removeprefix("với ")
+            if recipient:
+                yield quote, recipient
+        elif card[:quote.start()].rstrip().endswith(":"):
+            # An explicit vocative can name the listener even without a speech verb.
+            call = re.match(r"(bố|cha|ba|mẹ|má) ơi\b", normalized(quote[0][1:-1]))
+            if call:
+                yield quote, "cha" if call[1] in {"bố", "ba", "cha"} else "mẹ"
+
+
+def _contrary_address(card, cited, required, claims, lines):
+    """A whole speech turn needs a conflicting use, not just a speech verb."""
+    for name, relation, expected in required:
+        if claims and not any(c[:2] == (name, relation) for c in claims):
+            continue
+        for use in _REPORTED_ADDRESS.finditer(card):
+            if (re.search(rf"\b{re.escape(name)}\s+$", card[:use.start()])
+                    and normalized(use[0]).startswith(relation + " ")
+                    and normalized(use[1]) != expected and cited(*use.span(1))):
+                return True
+        if not relation.startswith("gọi "):
+            continue
+        listener = relation.removeprefix("gọi ").removesuffix(" là")
+        self_terms = {term for who, role, term in required if who == name and role.endswith("xưng")}
+        for quote, recipient in lines:
+            if recipient != listener or not _speaker_matches(card, quote.start(), re.escape(name)):
+                continue
+            # Opening terms can also be self-references. Do not infer a violation from those.
+            word = _OPENING_TERM.match(card, quote.start() + 1)
+            if not word or not cited(*word.span()):
+                continue
+            actual = normalized(word[0])
+            if actual != expected and actual not in self_terms and (
+                    not claims or (name, relation, actual) in claims):
+                return True
+    return False
+
+
 def _unsupported_address_use(review, selected, context):
     """Check named claims against actual usage within the cited excerpt."""
     card = next(c["text"] for c in context["cards"] if c["id"] == review.card_id)
@@ -200,6 +246,13 @@ def _unsupported_address_use(review, selected, context):
     choice = next(d["text"] for d in context["decisions"] if d["id"] == review.decision_id)
     required = set(_named_uses(choice))
     claims = set(_named_uses(review.observation)) | set(_named_uses(selected.draft_reason))
+    # Structured reviews cite the whole card. Do not infer a violation from
+    # another character speaking, or from a compliant term on that card.
+    lines = list(_addressed_lines(card))
+    has_rule = any(relation.startswith("gọi ") for _, relation, _ in required)
+    if (has_rule and (selected.draft_quote == card or claims or lines)
+            and not _contrary_address(card, cited, required, claims, lines)):
+        return True
     for name, relation, word in claims:
         if (name, relation, word) in required:
             return True
@@ -460,12 +513,61 @@ def _adds_beat(part, *, question_here, speakers, suggestion):
     return False
 
 
+_EDIT_LINE = re.compile(
+    r"\b(?:sửa|đổi|thay|viết lại|điều chỉnh|bỏ|xóa|thêm|bổ sung|chuyển|rewrite|replace|change|remove)"
+    r"(?: (?:lại|thế|nội dung|từ ngữ|vào|trong|the|last|final)){0,3} "
+    r"(?:(?:lời thoại|câu thoại|câu hỏi|câu trả lời|lời đáp|câu|lời)(?: cuối| kết)?\b|line\b|dialogue\b|«gốc»)"
+)
+_ASSIGN_LINE = re.compile(r"\b(?:cho|để) ((?:\w+ ){1,4})(?:nói|hỏi|đọc) (?:câu|lời|«)")
+_NEGATED_EDIT = re.compile(r"\b(?:không|đừng|tránh|do not|avoid)(?: (?:cần|nên|được))? $")
+
+
+def _changes_closing_line(review, context, line):
+    """Inspect the proposed edit independently of the decision the critic chose."""
+    if not review.suggestion:
+        return False
+    sources = [d["text"] for d in context["decisions"]]
+    originals = {unicodedata.normalize("NFC", q) for text in sources
+                 for q in FINAL_QUOTE.findall(unicodedata.normalize("NFC", text)) if normalized(q) == line}
+    speakers = {m[1].strip() for text in sources if line in normalized(text)
+                for m in re.finditer(r"\bdo ((?:\w+ ){1,3})(?:nói|hỏi)\b", normalized(text))}
+    here = any(c["id"] in review.source_ids and contains(normalized(c["text"]), line)
+               for c in context["cards"])
+
+    def mark(match):
+        return "«gốc»" if next(g for g in match.groups() if g) in originals else "«khác»"
+
+    advice = normalized(INLINE_QUOTE.sub(mark, unicodedata.normalize("NFC", review.suggestion)))
+    for part in re.split(r"[.!?;]+|,?\s+(?:nhưng|rồi|but) ", advice):
+        if not (here or "«gốc»" in part or re.search(r"\b(?:cuối|câu kết|last|final)\b", part)):
+            continue
+        answer = re.search(r"\b(?:cho|để|buộc)(?: \w+){1,4} (?:trả lời|đáp)\b", part)
+        if answer and not _NEGATED_EDIT.search(part[:answer.start()]):
+            return True
+        for assigned in _ASSIGN_LINE.finditer(part):
+            if _NEGATED_EDIT.search(part[:assigned.start()]):
+                continue
+            if assigned[1].strip() not in speakers or "«khác»" in part[assigned.start():]:
+                return True
+        for edit in _EDIT_LINE.finditer(part):
+            if _NEGATED_EDIT.search(part[:edit.start()]):
+                continue
+            replacement = part[edit.end():].strip()
+            if replacement.startswith(("trước ", "đầu tiên", "before ")):
+                continue
+            if not re.fullmatch(r"(?:thành|bằng|về|with|to)?\s*:?\s*«gốc»", replacement):
+                return True
+    return False
+
+
 def _extends_final_cut(review: CardReview, context: dict) -> bool:
     choices = [normalized(d["text"]) for d in context["decisions"]]
     quotes = {normalized(line) for choice in choices for line in FINAL_QUOTE.findall(choice)}
     if len(quotes) != 1:
         return False
     line = quotes.pop()
+    if _changes_closing_line(review, context, line):
+        return True
     cards = {c["id"]: normalized(c["text"]) for c in context["cards"]}
     if not any(contains(text, line) for text in cards.values()):
         return False
@@ -986,7 +1088,7 @@ def validate_feedback_for_publication(review: CardReview, checks: list[GroundedD
             raise ReviewEvidenceError("invalid_quote", "Card review observation quotes text outside its cited draft.")
 
     if _extends_final_cut(review, context):
-        raise ReviewEvidenceError("unsafe_suggestion", "A suggestion would add a beat after the author’s final cut.")
+        raise ReviewEvidenceError("unsafe_suggestion", "A suggestion would contradict the author’s closing line or final cut.")
     if review.suggestion and _forces_dialogue(review.suggestion, context):
         raise ReviewEvidenceError("unsafe_suggestion", "A suggestion cannot require speech against the author's choice.")
     if review.comparison == "uncertain" and review.suggestion and not review.suggestion.endswith("?"):
