@@ -18,6 +18,21 @@ Cho kéo bằng chuột hoặc chạm, di chuyển bằng bàn phím và đặt 
 
 Dùng chung danh sách bước của tour hiện có. Mỗi bước khai báo mã kỹ năng, phiên bản hướng dẫn, mô tả VI/EN, điều kiện bắt đầu, đích theo trạng thái, tín hiệu thành công, cách nhắc, mẫu và cách quay lại. Kiểm cả tình huống tính năng không khả dụng.
 
+<a id="g8-handoff"></a>
+
+### Kiểm chuyển tiếp trước G8a
+
+[Tour mẫu #980](https://github.com/thomasMinh1995/firstframe-ai/issues/980) và tour bảy bước trong Workspace lưu tiến độ riêng. [#982](../sample-tour-material/plan.md) và [#987](../sample-tour-page/plan.md) đã hỗ trợ mở mẫu trực tiếp. [#985](../tour-writing-return/plan.md) hỗ trợ quay về đúng vị trí viết. Chưa xác nhận toàn bộ hành trình từ Hướng dẫn.
+
+| Hành trình trên cùng SHA | Điều kiện đạt |
+|---|---|
+| Mở trực tiếp `/sample/tour` | Đọc bốn cảnh, chọn từng kết thúc, mở đúng PDF. Tải lại giữ tiến độ phiên. Thử khi không lưu được. Không gọi AI, gửi nội dung sang API dự án hay ghi thư viện. |
+| Workspace → Hướng dẫn → mẫu ở thẻ riêng → quay về | Thử với bản sửa dở và tour tạm dừng. Nếu thiếu lối vào, ghi bị chặn. Đóng thẻ mẫu phải giữ đúng dự án, cảnh, vùng chọn, con trỏ, nội dung, trạng thái lưu và bước đang chờ. So với lượt đối chứng có cùng lịch tự lưu. |
+| Thực hành trong Workspace → thoát → tiếp tục | Thử khi đang lưu, lưu lỗi và lưu thành công. Giữ nháp, phục hồi tiêu điểm. Chỉ thao tác thật đúng phiên, dự án và nguồn mới được chuyển bước. Mở mẫu, tải PDF mẫu hoặc quay về không tăng thành thạo, không tạo lượt ghi thêm. |
+
+- [ ] Ghi kết quả riêng từng hành trình, SHA, ngôn ngữ VI/EN, 320/390/1.440 px, bàn phím, trạng thái lưu và số yêu cầu ngoài dự kiến. Kiểm tour gốc khi tắt Mực. Nếu mất nháp, sai dự án hoặc chuyển bước giả thì dừng và giữ nguyên quyền viết tay.
+- [ ] Chỉ mở G8a khi các ca nền đạt và G2 phần đọc đã qua. Khi triển khai Mực, dùng lại [U1–U6](../feature-film-screenwriting/acceptance.md#tour-tests), gồm U5a/U5b tại G8b. Các ca nền chưa chứng minh Mực đã đạt.
+
 <a id="tour-events"></a>
 
 ### Tín hiệu hoàn thành từng bước
