@@ -21,6 +21,10 @@ Mẹ nhắc muốn ăn vải đầu mùa. Huy đạp xe đi mua. Hai túi vải 
 
 Lời mời đi cùng động tác kéo ghế. Người xem hiểu mẹ muốn Huy ở lại.
 
+Để thử ngay, vào **Hướng dẫn sử dụng → Thử Vải đầu mùa · Từ ý tưởng đến PDF** trong Không gian viết, hoặc mở `/sample/tour`. Chọn chi tiết của Huy, nhận khung truyện, xem bốn cảnh và chọn lời mẹ ở cảnh cuối. Chọn **Lưu kịch bản** để đọc và tải PDF. Dùng **Trước** để thử câu còn lại rồi so sánh hai bản.
+
+Tour dùng nội dung có sẵn và giữ lựa chọn trong thẻ mẫu. Bạn có thể đóng thẻ để tiếp tục viết ở thẻ gốc. Tour không gọi AI hay tạo dự án trong thư viện.
+
 ### Viết thử cảnh bếp
 
 Nếu chưa biết làm gì tiếp theo, chọn **Hướng dẫn sử dụng** trong Không gian viết để mở trợ lý, rồi chọn **Xem tour 7 bước**.
@@ -42,6 +46,10 @@ Huy’s mother mentions a craving for the season’s first lychees. He cycles to
 > **Revision** — “Sit down and have some with me.”
 
 The invitation and the gesture tell us she wants him to stay.
+
+In the workspace, open **Hướng dẫn sử dụng** and choose **Try First Lychees · From idea to PDF**, or visit `/sample/tour`. Choose a detail, accept the story plan, review four scenes and pick the mother's last line. Save the screenplay to read it and download the matching PDF. Use **Previous** to try the other line and compare versions.
+
+The sample keeps your choices in its own tab. The script and PDFs are in Vietnamese. Close the tab to resume your work. The tour uses prepared content without calling AI or creating a project in your library.
 
 ### Write the kitchen scene
 

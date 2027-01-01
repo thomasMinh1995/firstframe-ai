@@ -1,5 +1,6 @@
 "use client";
 import { tourCopy } from "./tourCopy";
+import { SampleTourLink } from "./SampleTourLink";
 import { useLabels } from "./UiLanguage";
 import { labelsFor } from "./labels";
 import {isComposingKey} from './inputEvents';
@@ -391,6 +392,7 @@ export function OnboardingTour(props: Props) {
       <div><strong>{tourText("Bắt đầu cùng FirstFrame")}</strong><p>{tourText("Nhờ trợ lý chỉ bước tiếp theo hoặc xem tour 7 bước.")}</p></div>
       <button onClick={event => { remember(event.currentTarget); showGuide(event.currentTarget); }}>{tourText("Bắt đầu hướng dẫn")}</button>
       <button className="secondary" onClick={dismiss}>{tourText("Bỏ qua")}</button>
+      <SampleTourLink/>
     </section>}
     {progress && pinProgress && props.progressHost ? createPortal(progress, props.progressHost) : progress}
     {active && createPortal(<TourDialog step={record.stepId} title={labels[record.stepId]} description={copy(record.stepId, props, language)}

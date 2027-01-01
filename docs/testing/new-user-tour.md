@@ -34,6 +34,39 @@ Bước **Viết & sửa** chỉ sang **Đọc & xuất** để tải PDF. Tiế
 theo trình duyệt. Phiên bản v4 đọc được tiến độ v2 và v3. Xem [hợp đồng
 tour 7 bước](release-r2b-onboarding-2026-11-24.md) để biết phạm vi CI.
 
+### Kiểm tra khi đang viết
+
+- Mở trợ giúp từ một cảnh, xem tới Làm rõ, rồi đóng. Kiểm tra màn, vị trí cuộn, vùng chọn và bộ chọn dự án. Tải lại cùng thẻ phải về màn gốc.
+- Ở bước 5, thử khi chưa có nguồn, danh sách trống, cảnh thiếu diễn tiến và dàn cảnh đủ để lưu. Ở bước 6, khi đã đủ cảnh, Thực hành mở phần đối chiếu. Người viết tự bấm nút bắt đầu viết.
+- Khi đang Tập trung, Escape lần đầu chỉ thoát chế độ này. Kiểm tra vùng sáng và thanh lưu ở 320 × 568 trước khi bấm Thực hành.
+
+### Tour mẫu Vải đầu mùa
+
+Từ lời mời ban đầu, trợ lý hoặc `/sample`, mở **Thử Vải đầu mùa · Từ ý tưởng đến PDF**.
+Thử cả hai câu kết, tải lại bản đầu sau khi đọc bản sửa. Đối chiếu tệp với toàn văn,
+kiểm tra thẻ gốc và thử lại khi tải lỗi. Phiên mẫu dùng `firstframe:sample-tour:v1`
+trong sessionStorage. **Bắt đầu lại** chỉ xóa lựa chọn của phiên mẫu.
+
+Dùng checkout QA riêng không có `.env`, Node 24+, Chrome, Playwright và
+các gói trong `backend/requirements-dev.txt`. Trong `frontend/`, dùng cùng
+`TOUR_TEST_URL` và bản dựng như tác vụ browser của CI.
+
+```sh
+node tests/tour-writing.browser.cjs
+node tests/sample-tour.browser.cjs
+# Chạy trên bản dựng có NEXT_PUBLIC_ENABLE_UI_LANGUAGE=true
+node tests/sample-tour.browser.cjs --languages
+```
+
+Khi sửa nội dung mẫu, cập nhật phiên bản tên tệp trong bộ sinh và kiểm thử.
+Từ `backend/`, sinh lại hai PDF cùng `frontend/app/sample/tour/files.json`.
+Đưa cả ba tệp vào cùng bản dựng rồi chạy lại kiểm tra tải xuống.
+
+```sh
+PYTHON_DOTENV_DISABLED=1 python scripts/generate_sample_tour.py
+PYTHON_DOTENV_DISABLED=1 python -m pytest -q tests/test_screenplay_pdf.py tests/test_sample_tour_pdf.py
+```
+
 ## Kết quả kiểm tra lịch sử
 
 Ngày 22/10/2026, sau sửa lỗi review: tất cả bộ kiểm tra dưới đây đã pass trên macOS, với Chrome

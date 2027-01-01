@@ -87,6 +87,7 @@ jobs:
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/onboarding-seven-steps.browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/contextual-guide.browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/tour-writing.browser.cjs
+      - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/sample-tour.browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/feedback-target-reading.browser.cjs
       - run: |
           python ../backend/tests/ui_workspace_fixture.py > "$RUNNER_TEMP/fixture.log" 2>&1 &
@@ -128,7 +129,7 @@ jobs:
           for attempt in $(seq 1 30); do
             if curl --fail --silent "$TOUR_TEST_URL" > /dev/null; then
               export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
-              node tests/ui-language.browser.cjs && node tests/writing-language.browser.cjs
+              node tests/ui-language.browser.cjs && node tests/writing-language.browser.cjs && node tests/sample-tour.browser.cjs --languages
               exit $?
             fi
             sleep 1

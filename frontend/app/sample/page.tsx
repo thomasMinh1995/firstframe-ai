@@ -2,6 +2,7 @@
 
 import { useUiLanguage, useLabels } from "../UiLanguage";
 import Link from "next/link";
+import { SampleTourLink } from "../SampleTourLink";
 import { ScreenplayBlockText } from "../ScreenplayText";
 import { examples, landingCopy } from "../landingCopy";
 import "../storyWorkspace.css";
@@ -15,6 +16,7 @@ export default function SamplePage() {
       <Link href="/workspace">{t("Về không gian viết")}</Link>
       <h1>{t("Vải đầu mùa")}</h1>
       <p>{t("Một dự án mẫu từ ý tưởng đến kịch bản.")}</p>
+      <SampleTourLink newTab={false}/>
       <section>
         <h2>{t("Ý tưởng")}</h2>
         <p>{sampleIdea}</p>

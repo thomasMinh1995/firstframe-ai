@@ -354,6 +354,10 @@ async function checkLandingEntry(browser) {
     assert.equal(await start.count(), 2);
     assert.equal(await login.count(), 0);
     assert.equal(sdkRequests.length, 0);
+    await page.goto(origin + '/sample/tour');
+    await login.waitFor();
+    assert.equal(await page.locator('button').filter({hasText:'Dùng ý tưởng mẫu'}).count(), 0);
+    await page.goto(origin + '/');
     await start.first().click();
     await page.waitForURL('**/workspace');
     await login.click();
@@ -380,6 +384,19 @@ async function checkLandingEntry(browser) {
     await page.goto(origin + '/?project=' + foreignProject);
     await picker();
     assert.ok(!requestedProjects.includes('/api/projects/' + foreignProject));
+    // Finish the previous Workspace document before recording sample traffic.
+    await page.goto("about:blank");
+    const sampleCalls = [];
+    const rejectSampleProject = route => {
+      sampleCalls.push(route.request().method());
+      return route.abort();
+    };
+    await page.route('**/api/projects**', rejectSampleProject);
+    await page.goto(origin + '/sample/tour');
+    await page.getByRole('button', { name: 'Dùng ý tưởng mẫu' }).click();
+    await page.getByRole('button', { name: 'Cùng làm rõ ý tưởng' }).waitFor();
+    assert.deepEqual(sampleCalls, []);
+    await page.unroute('**/api/projects**', rejectSampleProject);
     for (const path of ['/demo', '/datasets']) {
       await page.goto(origin + path);
       await page.getByRole('heading', { name: 'Trang dành cho quản trị viên' }).waitFor();
