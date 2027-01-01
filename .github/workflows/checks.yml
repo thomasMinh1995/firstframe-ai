@@ -83,6 +83,7 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/pdf-reader.browser.cjs
           NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/long-film.browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/saved-library.browser.cjs
+      - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/sample-direct.browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/onboarding-seven-steps.browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/contextual-guide.browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/tour-writing.browser.cjs
