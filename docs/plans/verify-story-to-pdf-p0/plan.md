@@ -1,6 +1,8 @@
 # Từ chuyển biến tác giả đến PDF · P0 01–17
 
-**01/01/2027 · G0 chưa đạt** · [Mục 16 · #962](pr-15-body.md) nâng `author_scene_policy` lên 36. Ca 06 qua kiểm cảnh 1 và 2 ở đầu vào thực tế của bộ kiểm trên cả hai phản hồi đã lưu. Sau lần tạo đầu tiên, luồng dừng trước khi gửi `outline_cut_review` vì thiếu bản ghi. Chưa kiểm Writer hoặc PDF. [Chọn cấu hình mặc định sau #961 và #964](next-p0.md#g0-candidate) trước khi chạy lô mới. Dùng [phiếu xác minh hai cờ](next-p0.md#g0-backend-flags) cho từng backend. Thiếu trường trong API chưa chứng minh cờ tắt.
+**01/01/2027 · G0 chưa đạt** · [#971](../story-address-evidence/plan.md) và [mục 17 · #972](pr-16-body.md) đã vào dev. [Kiểm Critic](next-p0.md#g0-critic-971-972) trên cả bằng chứng xưng hô và hành động ở đoạn kế tiếp. [Giữ chính sách 36/2/2 tại #972](next-p0.md#g0-repair-975) tới khi đủ điều kiện chuyển.
+
+**Ca 06 · Dàn cảnh** · [Mục 16 · #962](pr-15-body.md) nâng `author_scene_policy` lên 36. Ca 06 qua kiểm cảnh 1 và 2 ở đầu vào thực tế của bộ kiểm trên cả hai phản hồi đã lưu. Sau lần tạo đầu tiên, luồng dừng trước khi gửi `outline_cut_review` vì thiếu bản ghi. Chưa kiểm Writer hoặc PDF. [Chọn cấu hình nghiệm thu sau #972](next-p0.md#g0-candidate) trước khi chạy lô mới. Dùng [phiếu xác minh hai cờ](next-p0.md#g0-backend-flags) cho từng backend. Thiếu trường trong API chưa chứng minh cờ tắt.
 
 **Sau [#953](https://github.com/thomasMinh1995/firstframe-ai/pull/953) · Mục 15 đã vào [dev bf83ade4](https://github.com/thomasMinh1995/firstframe-ai/commit/bf83ade4ca072f6015dd57baf2e736adf1417471)** · [Kết quả ngoại tuyến](pr-14-body.md) gồm 4.124 kiểm thử trên 69 tệp. Bộ 96 kiểm thử có phần giao, không cộng dồn. Khi phát lại 9 phản hồi gốc và đã chuẩn hóa của các ca 02, 04, 06, cả 18 lượt khớp khóa Planning và Critic. Ca 06 không lộ mã nội bộ. Góp ý vẫn có vấn đề về nội dung và chưa được áp dụng.
 
@@ -134,6 +136,10 @@ Refs #725, #353. [PR 15](pr-15-body.md) từ `fix/outline-obstacle-timing` vào 
 - Chạy `python -m pytest -q tests/test_obstacle_timing.py tests/test_author_action_sequence.py` trước và sau sửa, hồi quy dàn cảnh, frontend và mobile cách ly. Dừng nếu lọt tác động sớm hoặc mất dữ liệu. Nếu cần, hoàn tác riêng PR và phát lại. Giữ billing tắt, không gọi model, báo trước khi chạy staging.
 
 ## 17 · Mã thẻ trong nhận xét không có dấu trích dẫn
+
+**Đã vào dev qua [#972](https://github.com/thomasMinh1995/firstframe-ai/pull/972) tại `49aaf021`** · Kiểm thử tập trung tăng từ 72/76 lên 76/76, đã gồm trong 2.570/2.570 hồi quy. Trong 15 bản ghi, 3 lệch khóa được loại trước khi phát lại. Trong 12 bản khớp, cả hai dạng phản hồi của ca lỗi đều hết `invalid_card`, 11 bản khác giữ nguyên kết quả.
+
+**Ca 06 · Critic** · Bản lưu từ `e756f900` giữ nguyên kết luận chưa đạt của Critic và một đích sửa. [Chờ phân xử nội dung](next-p0.md#g0-critic-971-972) vì hành động có thể đã đủ ở đoạn kế tiếp. Kết quả này không đưa lượt phát lại dàn cảnh của mục 16 qua `outline_cut_review`, Writer hay PDF.
 
 Refs #356, #353. [PR 16](pr-16-body.md) từ `fix/critic-card-label` vào dev, nền `31b5cb0ec16e1ffe01a7a1ecbe96b4a2a41ced75`. Dự kiến 100–200 dòng.
 
