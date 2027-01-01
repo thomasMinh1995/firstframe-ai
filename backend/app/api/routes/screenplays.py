@@ -198,9 +198,11 @@ def restore_screenplay(project_id: str, version_id: SceneId, request: RevisionRe
     with projects.project_errors():
         project = projects.load_project(project_id, request.revision)
         version = next((v for v in project.screenplay_versions if v.id == version_id), None)
-        if version is None or project.screenplay is None:
+        if version is None:
             raise HTTPException(404, "Không tìm thấy phiên bản kịch bản trong dự án.")
-        next_version = max([project.screenplay.version, *[v.screenplay.version for v in project.screenplay_versions]]) + 1
+        current = project.screenplay.version if project.screenplay else 0
+        highest = max(v.screenplay.version for v in project.screenplay_versions)
+        next_version = max(current, highest) + 1
         projects.archive_screenplay(project)
         project.screenplay = version.screenplay.model_copy(deep=True, update={"version": next_version})
         return projects.save_project(project)

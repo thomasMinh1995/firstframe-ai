@@ -773,7 +773,10 @@ const cases = [
     await sameWrites(before);
   }],
   ['doi-thoi-luong-va-giu-ban-cu', async ({ page, project, projectPath }) => {
-    const changed = await apiRequest(projectPath, 'PUT', { ...edit(project), constraints: ['Thời lượng mục tiêu: 300 giây.'] });
+    const revised = structuredClone(project.screenplay.scenes);
+    revised[0].heading = 'Tên ở bản sau';
+    const later = await apiRequest(projectPath, 'PUT', scriptEdit(project, revised));
+    const changed = await apiRequest(projectPath, 'PUT', { ...edit(later), constraints: ['Thời lượng mục tiêu: 300 giây.'] });
     const fresh = await apiRequest(projectPath, 'PUT', { ...edit(changed), draft: { ...project.draft, title: 'Chuyến đi đầu tiên' } });
     await openProject(page, fresh.id);
     await (await openWorkspaceNavigation(page)).locator('button[aria-controls="workspace-outline"]').press('Enter');
@@ -796,6 +799,47 @@ const cases = [
     assert.equal(saved.screenplay_versions.at(-1).screenplay.id, project.screenplay.id);
     assert.notEqual(saved.scene_outline.id, project.scene_outline.id);
     assert.deepEqual(saved.scene_outline.source.context.constraints, fresh.constraints);
+    assert.equal(saved.screenplay, null);
+    const version = saved.screenplay_versions.find(v => v.screenplay.version === project.screenplay.version);
+    const posts = [];
+    page.on('request', req => {
+      if (req.method() === 'POST') posts.push([new URL(req.url()).pathname, req.postDataJSON()]);
+    });
+    await (await openWorkspaceNavigation(page)).locator('button[aria-controls="workspace-export"]:enabled').press('Enter');
+    const reader = page.locator('.screenplay-reading');
+    await reader.locator('.screenplay-version-picker select').selectOption(version.id);
+    const pdf = await downloadPdf(page, reader.locator('#workspace-export-choice'));
+    const selected = await apiRequest(projectPath);
+    assert.equal(selected.screenplay, null);
+    assert.equal(selected.screenplay_handoff.source_version_id, version.id);
+    assert.deepEqual(selected.screenplay_handoff.screenplay, project.screenplay);
+    await button(reader,'Mở bản lịch sử trong Bản đã lưu').press('Enter');
+    const library = page.locator('.saved-library');
+    await wait(library);
+    await page.waitForFunction(id=>document.querySelector('.library-versions select')?.value === id, version.id);
+    const again = await downloadPdf(page, button(library,'Chọn bản đã đọc & tải PDF'));
+    assert.ok(again.equals(pdf));
+    assert.equal(posts.length, 1);
+    const restorePath = projectPath + '/screenplay-versions/' + version.id + '/restore';
+    await apiRequest('/__test/control', 'POST', {lose_response_suffix: restorePath});
+    const [lost] = await Promise.all([
+      page.waitForResponse(r=>r.request().method()==='POST' && r.url().endsWith(restorePath)),
+      button(library,'Khôi phục kịch bản này').press('Enter'),
+    ]);
+    assert.equal(lost.status(), 503);
+    await wait(library.locator('.library-restore-notice:focus'));
+    const restored = await apiRequest(projectPath);
+    assert.deepEqual(posts.map(([path])=>path), [projectPath+'/screenplay-selections',restorePath]);
+    assert.equal(posts[0][1].source_version_id,version.id);
+    assert.deepEqual(restored.screenplay,{...project.screenplay,version:later.screenplay.version+1});
+    assert.deepEqual(restored.screenplay_versions,saved.screenplay_versions);
+    await openProject(page,project.id);
+    const area=await openWriter(page);
+    await area.locator('.script-heading-input').fill('Bếp nhà sau khi khôi phục');
+    const written=await save(page,area,projectPath);
+    assert.equal(written.screenplay.scenes[0].heading,'Bếp nhà sau khi khôi phục');
+    assert.deepEqual(written.scene_outline,saved.scene_outline);
+    assert.deepEqual(written.screenplay_handoff,selected.screenplay_handoff);
   }],
   ['luu-thoi-luong-brief', async ({ page, width, project, projectPath }) => {
     await openProject(page, project.id);

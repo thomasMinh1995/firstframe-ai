@@ -58,6 +58,9 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
     <div className="screenplay-version-picker">
       <ScreenplayVersionSelect versions={versions} selectedId={selected.id} onChange={setVersion} infoId={`${id}-read-info`} />
       <ScreenplayVersionInfo id={`${id}-read-info`} version={selected} pdf />
+      {!saved.screenplay && !incomplete.length && selected.id!==saved.import_version_id &&
+        <button type="button" className="secondary" onClick={()=>onOpenSavedVersion(libraryHref)}>
+          {readingText("Mở bản lịch sử trong Bản đã lưu")}</button>}
       {selected.id===saved.import_version_id && <button type="button" className="secondary"
         onClick={()=>onOpenSavedVersion(libraryHref)}>{libraryText("Mở bản đã nhập")}</button>}
     </div>

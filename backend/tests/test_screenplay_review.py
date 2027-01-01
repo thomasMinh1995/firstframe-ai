@@ -276,3 +276,59 @@ def test_new_review_cites_target_text_and_keeps_heading_speaker_sources(reviewin
     sources={s['id']:s for s in reviewed['sources']}
     assert [sources[e['source_id']]['field'] for e in reviewed['notes'][0]['evidence']]==['text']
     assert saved['screenplay']==p['screenplay'] and reviewed['source_screenplay']==p['screenplay']
+
+
+def test_restore_without_current_after_replan(reviewing, monkeypatch):
+    from test_screenplay_selection import select
+    from app.api.routes import screenplays
+
+    client, provider, original, planner = reviewing
+    url = f"/api/projects/{original['id']}"
+    old = select(client, original)[0].json()
+    pdf = url + "/screenplay-selections/" + old["screenplay_handoff"]["id"] + "/pdf"
+    frozen = client.get(pdf)
+    assert frozen.status_code == 200
+    body = edit(old)
+    body["screenplay"]["scenes"][0]["blocks"] = [block("dialogue", "Con về rồi.")]
+    newer = client.put(url, json=body).json()
+    changed = client.put(url, json={**payload(newer), "idea": "Lan đi tìm chiếc ô.",
+                                    "constraints": ["Target duration: 180 seconds."]}).json()
+    plan = client.put(url, json={**payload(changed), "draft": {**old["draft"], "title": "Chiếc ô"}}).json()
+    archived = client.post(url + "/scene-outline", json={
+        "revision": plan["revision"], "replace_outline_id": old["scene_outline"]["id"]}).json()
+    assert archived["screenplay"] is None
+    versions = archived["screenplay_versions"]
+    chosen = next(v for v in versions if v["screenplay"] == old["screenplay"])
+    assert versions[-1]["screenplay"] == newer["screenplay"]
+    assert select(client, archived)[0].status_code == 404
+    saved = select(client, archived, chosen["id"])[0].json()
+    assert saved["screenplay"] is None and saved["screenplay_handoff"]["screenplay"] == chosen["screenplay"]
+    restore = f"{url}/screenplay-versions/{chosen['id']}/restore"
+    request = {"revision": saved["revision"]}
+    assert client.post(restore, json={"revision": archived["revision"]}).status_code == 409
+    assert client.post(f"{url}/screenplay-versions/{uuid4()}/restore", json=request).status_code == 404
+    assert client.get(url).json() == saved
+    calls = len(planner.requests)
+    response = client.post(restore, json=request)
+    assert response.status_code == 200, response.text
+    restored = response.json()
+    highest = max(v["screenplay"]["version"] for v in versions)
+    assert restored["screenplay"] == {**chosen["screenplay"], "version": highest + 1}
+    for key in ("draft", "scene_outline", "screenplay_versions", "screenplay_selections", "screenplay_handoff"):
+        assert restored[key] == saved[key]
+    assert client.post(restore, json=request).status_code == 409
+    assert client.get(url).json() == restored
+    assert not provider.requests and len(planner.requests) == calls
+    monkeypatch.setattr(screenplays, "get_screenplay_provider", lambda: pytest.fail("unexpected Writer call"))
+    assert write(client, restored)[0].status_code == 409
+    revised = edit(restored)
+    revised["screenplay"]["scenes"][0]["blocks"].append(block(text="Cha ngồi xuống."))
+    edited = client.put(url, json=revised).json()
+    assert edited["scene_outline"] == saved["scene_outline"]
+    assert client.get(pdf).content == frozen.content
+    selected = select(client, edited)[0].json()
+    assert selected["screenplay_handoff"]["screenplay"] == edited["screenplay"]
+    result = review(client, selected)[0]
+    assert result.status_code == 200 and provider.requests
+    assert "Lan đi tìm" not in provider.requests[0].input_text
+    assert result.json()["screenplay_reviews"][-1]["source_screenplay"] == edited["screenplay"]

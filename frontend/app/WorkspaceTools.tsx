@@ -1,4 +1,5 @@
 "use client";
+import { hasSavedScreenplay } from "./ScreenplayVersions";
 import { navigationCopy } from "./navigationCopy";
 import { useLabels } from "./UiLanguage";
 import {useEffect,useLayoutEffect,useState,useId,useRef} from 'react';
@@ -127,13 +128,14 @@ export function WorkspaceTools({project,saved,dirty,busy,hasSaveError,run,steps,
   const wideLayout=useWorkspaceWideLayout();
   const language=useUiLanguage();
   const workspaceStepLabels=stepsFor(language);
+  const readable=hasSavedScreenplay(saved);
   const tools:Tool[]=group==='idea'?[
     {id:'moment',label:workspaceStepLabels.idea,target:'idea',available:true},
     {id:'clarify',label:workspaceStepLabels.choices,target:'workspace-choices',available:!!project.analysis&&!briefChanged},
     {id:'limits',label:tr("Điều muốn giữ"),target:'constraints',available:true},
   ]:group==='finish'?[
-    {id:'reader',label:workspaceStepLabels.export,target:'workspace-export',available:!!saved.screenplay},
-    {id:'selection',label:tr("Chọn bản xuất"),target:'workspace-export-choice',available:!!saved.screenplay},
+    {id:'reader',label:workspaceStepLabels.export,target:'workspace-export',available:readable},
+    {id:'selection',label:tr("Chọn bản xuất"),target:'workspace-export-choice',available:readable},
     {id:'pdf',label:tr("Bản PDF đã giữ"),target:'workspace-export-pdf',available:!!saved.screenplay_handoff},
   ]:[
     {id:'plan',label:workspaceStepLabels.draft,target:'workspace-draft',available:!!project.draft||!!project.plan_generations?.length},

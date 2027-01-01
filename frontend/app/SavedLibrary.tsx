@@ -7,24 +7,33 @@ import {useEffect, useId, useRef, useState, type ReactNode} from "react";
 import {createPortal} from "react-dom";
 import type {Project} from "./projectsApi";
 import {stagingLabels, type StagingKey, type Scene, type SceneSketch} from "./sceneTypes";
-import type {Screenplay} from "./screenplayTypes";
+import {unfinishedScriptScenes, type Screenplay, type ScreenplaySelectionInput} from "./screenplayTypes";
+import {matchesSelection} from "./ScreenplayReading";
+import {readingCopy} from "./readingCopy";
 import {SketchImage} from "./SceneSketchPanel";
 import {screenplaySketches} from "./screenplaySketches";
 import {ScreenplayBlockText} from "./ScreenplayText";
 import {formatScreenplayVersionTime, screenplayVersionKind, screenplayVersions, ScreenplayVersionInfo, ScreenplayVersionSelect} from "./ScreenplayVersions";
 import "./savedLibrary.css";
 
-export function SavedLibrary({project, busy, outline, storyPlan, initialScreenplayVersion, onRestoreScreenplay}: {
+export function SavedLibrary({project, busy, outline, storyPlan, initialScreenplayVersion, onRestoreScreenplay,
+  onSelect, onDownload, onInspect}: {
+  onSelect: (input: ScreenplaySelectionInput, read: Screenplay) => Promise<void>;
+  onDownload: (id: string) => Promise<void>;
+  onInspect: () => Promise<boolean>;
   initialScreenplayVersion: string | null;
   project: Project; busy: boolean; outline: ReactNode; storyPlan: ReactNode;
   onRestoreScreenplay: (id: string) => Promise<number | null>;
 }) {
   const libraryText = useLabels(libraryCopy);
   const language = useUiLanguage();
+  const readingText = useLabels(readingCopy);
+  const [sent,setSent] = useState<string|null>(null);
   const versions = screenplayVersions(project);
   const requestedVersion = versions.find(version => version.id === initialScreenplayVersion);
-  const initialVersionId = requestedVersion?.id ?? "current";
-  const firstSceneId = (requestedVersion?.screenplay ?? project.screenplay)?.scenes[0]?.id ?? null;
+  const initial = requestedVersion ?? versions[0];
+  const initialVersionId = initial?.id ?? "current";
+  const firstSceneId = initial?.screenplay.scenes[0]?.id ?? null;
   const [tab, setTab] = useState("script");
   const [versionId, setVersionId] = useState(initialVersionId);
   const [restoredVersion, setRestoredVersion] = useState<number | null>(null);
@@ -39,6 +48,9 @@ export function SavedLibrary({project, busy, outline, storyPlan, initialScreenpl
   const versionInfoId = useId();
   const selected = versions.find(version => version.id === versionId) ?? versions[0];
   const script = selected?.screenplay;
+  const selections = project.screenplay_selections ?? [];
+  const uncertain = sent !== null && !selections.some(s=>s.id===sent);
+  const matching = selected && selections.find(s=>matchesSelection(s,selected.id,selected.screenplay,null));
   const confirmedVersion = selected?.id === "current" && script?.version === restoredVersion ? restoredVersion : null;
   const selectedScene = script?.scenes.find(scene => scene.id === sourceId);
   const source = script?.source_outline.scenes.find(scene => scene.id === selectedScene?.source_scene_id);
@@ -158,7 +170,23 @@ export function SavedLibrary({project, busy, outline, storyPlan, initialScreenpl
             <SourceDetails source={source} script={script} index={script.scenes.indexOf(selectedScene)} onClose={closeSource} closeRef={sourceClose} />
           </aside>}
         </div>
-        {selected.id !== "current" && <div className="library-restore"><p>{libraryText("Khi khôi phục, bản hiện tại được giữ trong lịch sử. Story plan và Dàn cảnh vẫn như cũ.")}</p>
+        {!project.screenplay && selected.id !== "current" && <div className="library-restore">
+          {unfinishedScriptScenes(script).length ? <p>{readingText("Để sửa cảnh, hãy xem lại bản lịch sử rồi chọn Khôi phục kịch bản này.")}</p>
+            : <button type="button" disabled={uncertain || (!matching && selections.length>=100)}
+              onClick={()=>{
+                if (matching) return void onDownload(matching.id);
+                const request_id=crypto.randomUUID();
+                setSent(request_id);
+                void onSelect({request_id,source_version_id:selected.id},script);
+              }}>{readingText("Chọn bản đã đọc & tải PDF")}</button>}
+          {uncertain && <button type="button" className="secondary" onClick={async()=>{
+            if(await onInspect()) setSent(null);
+          }}>{readingText("Kiểm tra nguồn xuất kịch bản đã lưu")}</button>}
+          {!matching && selections.length>=100 && <p>{readingText("Đã đủ 100 lần chọn nguồn; bạn vẫn tự viết/lưu và đọc nguồn đã chọn được.")}</p>}
+        </div>}
+        {selected.id !== "current" && <div className="library-restore"><p>{project.screenplay
+          ? libraryText("Khi khôi phục, bản hiện tại được giữ trong lịch sử. Story plan và Dàn cảnh vẫn như cũ.")
+          : libraryText("Chưa có bản đang viết. Khôi phục bản này sẽ giữ nguyên khung truyện, dàn cảnh và PDF đã chọn.")}</p>
           <button type="button" onClick={async () => setRestoredVersion(await onRestoreScreenplay(selected.id))}>{libraryText("Khôi phục kịch bản này")}</button></div>}
         <p className="library-history-note">{libraryText("Đang đọc bản đã lưu. Đối chiếu Dàn cảnh không thay đổi nội dung hoặc khôi phục phiên bản.")}</p>
       </section>
