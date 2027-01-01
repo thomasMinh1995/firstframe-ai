@@ -983,6 +983,55 @@ def _next_action_question(output, review, check, context, order):
     return derive_empty_advice(output.model_copy(update={"reviews": [note], "decision_checks": checks}))
 
 
+def _clarify_unproven_edit(output, review, check, context):
+    """Ask about a visible detail instead of applying an unsupported deletion or speech edit."""
+    main = review.card_id
+    rows = output.decision_checks
+    if (review.related_card_id or check.card_ids != [main] or main not in review_card_ids(context)
+            or check.draft_comparison != review.comparison or context.get("focus_card_ids")
+            or not review.decision_id.startswith("constraint-") or not review.suggestion
+            or check.suggestion_comparison != "aligned"
+            or any(r.suggestion_comparison not in {"aligned", "not_applicable"} for r in rows)
+            or any(r is not check and r.draft_comparison == "mismatch" for r in rows)):
+        return None
+    rule = next((d["text"] for d in context["decisions"] if d["id"] == review.decision_id), "")
+    text = next((c["text"] for c in context["cards"] if c["id"] == main), "")
+    if not text or not rule:
+        return None
+    fields = (review.observation, check.draft_reason, review.suggestion)
+    if any(INLINE_QUOTE.search(v) or _CARD_LABEL.search(v) for v in fields):
+        return None
+    if (review.comparison == "mismatch" and "hành động phụ" in review.observation
+            and re.search(r"\b(?:đúng|gồm) (?:hai|ba|2|3) cảnh\b", normalized(rule))
+            and not re.search(r"\b(?:cấm|không|chỉ (?:được|có|gồm)|duy nhất|ngay)\b", normalized(rule))
+            and all(_INTERNAL_ID.findall(v) == [main] for v in fields)
+            and review.suggestion.startswith("Bỏ chi tiết ") and not _extends_final_cut(review, context)):
+        terms = set(normalized(text).split())
+        if len(terms & set(normalized(review.suggestion).split()) & set(normalized(check.draft_reason).split())) < 3:
+            return None
+        question = "Bạn muốn giữ hành động phụ trong đoạn này không?"
+    elif (_address_choice(rule) and all("xưng hô" in v for v in fields[:2])
+          and not any(_INTERNAL_ID.search(v) for v in fields)
+          and "chưa thể hiện" in normalized(check.draft_reason)
+          and review.suggestion.startswith("Bổ sung ") and not _forces_dialogue(review.suggestion, context)):
+        if review.comparison == "uncertain":
+            locked = {q for d in context["decisions"] for q in FINAL_QUOTE.findall(d["text"])}
+            if len(locked) != 1 or next(iter(locked)) not in text or "thoại cuối" not in review.suggestion:
+                return None
+            question = "Bạn muốn kiểm tra thêm cách xưng hô mà vẫn giữ nguyên câu kết không?"
+        elif (review.comparison == "mismatch" and "chưa thể hiện" in review.observation
+              and normalized(text) in normalized(rule) and "gọi" in text and "thoại" in review.suggestion):
+            question = "Bạn muốn thể hiện cách gọi đã nêu trong đoạn này qua lời thoại nào, nếu có?"
+        else:
+            return None
+    else:
+        return None
+    note = review.model_copy(update={"observation": question, "comparison": "uncertain", "suggestion": ""})
+    checks = [r.model_copy(update={"draft_comparison": "uncertain", "draft_reason": question})
+              if r is check else r for r in rows]
+    return derive_empty_advice(output.model_copy(update={"reviews": [note], "decision_checks": checks}))
+
+
 def render_gemini_references(output, context: dict, *, english: bool):
     """Render only grounded locations in a copy. The provider receipt stays unchanged."""
     if len(output.reviews) != 1:
@@ -1012,6 +1061,24 @@ def render_gemini_references(output, context: dict, *, english: bool):
                 and not contains(normalized(card), quotes[0])):
             note = review.model_copy(update={"observation": "Chưa đủ căn cứ xác nhận toàn bộ cách xưng hô trong lời thoại này."})
             return output.model_copy(update={"reviews": [note]})
+    if not english and (clarified := _clarify_unproven_edit(output, review, check, context)):
+        return clarified
+    if (not english and review.comparison == check.draft_comparison == "aligned"
+            and check.card_ids == [main] and not review.related_card_id and not review.suggestion
+            and main in review_card_ids(context) and review.observation.startswith(f"Trong thẻ {main}, ")
+            and _INTERNAL_ID.findall(review.observation) == [main] and not _quotes_id(review.observation)
+            and not _CARD_LABEL.search(review.observation)):
+        if not output.passed:
+            if any(row.draft_comparison != "aligned" or row.suggestion_comparison != "not_applicable"
+                   for row in output.decision_checks):
+                return output
+            question = "Nhận xét và kết luận chưa nhất quán. Bạn muốn kiểm lại đoạn này không?"
+            note = review.model_copy(update={"observation": question, "comparison": "uncertain"})
+            checks = [row.model_copy(update={"draft_comparison": "uncertain", "draft_reason": question})
+                      if row is check else row for row in output.decision_checks]
+            return output.model_copy(update={"reviews": [note], "decision_checks": checks})
+        note = review.model_copy(update={"observation": review.observation.replace(f"thẻ {main}", "đoạn này", 1)})
+        return output.model_copy(update={"reviews": [note]})
     if not english and (question := _next_action_question(output, review, check, context, order)):
         return question
     if not english and (edit := _explicit_card_edit(review, check, context)):

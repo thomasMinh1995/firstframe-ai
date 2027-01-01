@@ -26,5 +26,5 @@ def damaged_field(scene, link, sources):
             word = unicodedata.normalize("NFC", match[0])
             if ("\ufffd" in word or "\u200b" in word or
                     (vietnamese and field in ("action", "transition") and word.islower()
-                     and (unusual(word) or suspect(word)) and word.strip(".,?!;:") not in source)):
+                     and (unusual(word) or suspect(word) or re.search("[åøæßðþ]", word)) and word.strip(".,?!;:") not in source)):
                 return field, text[max(0, match.start()-40):match.end()+40]
