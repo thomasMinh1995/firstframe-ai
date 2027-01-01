@@ -153,6 +153,18 @@ def _check_scene(scene, transition, number, language, sources, *, v2=False):
     return check_fields(target_code(language), "scene_generation", fields, sources=sources, scene=number, v2=v2)
 
 
+def same_object_cut(action, stop, texts):
+    """Only shorten an explicitly shared object's name in an otherwise exact terminal beat."""
+    head, sep, rest = normalized(stop).partition(" đã đứng vững ")
+    if not sep or not head or " " in head:
+        return False
+    names = {m[1] for text in texts for m in re.finditer(
+        rf"\bgiữ cùng ({re.escape(head)} [\w-]+) trong (?:hai|2) cảnh\b", normalized(text))}
+    if len(names) != 1 or action.endswith("?"):
+        return False
+    return normalized(action).rstrip(".! ") == next(iter(names)) + sep + rest
+
+
 def repair_action_cuts(candidates, transitions, cuts, context, data, provider, *, reserved_dialogue,
                        target=None, rules=None, allow_focus=True):
     total = len(candidates)
@@ -350,6 +362,11 @@ def _complete_cue(action, speaker, quote, cast=(), texts=(), *, english=False):
 
 def align_generated_hand_stop(scene, stops, author, *, retry=False):
     """End on the locked stop instead of depicting a subsequent release or rest."""
+    if len(stops) == 1 and "đứng vững" in normalized(stops[0]):
+        lines = sentences(scene.action)
+        if lines and same_object_cut(lines[-1], stops[0], author):
+            scene.action = " ".join([*lines[:-1], stops[0][0].upper() + stops[0][1:] + "."])
+        return
     names = cast_names([scene])
     if len(stops) != 1 or len(names) != 1 or re.search(r'[“”"‘’«»]', scene.action):
         return
@@ -497,13 +514,19 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
             "Make simultaneous work visible. Show who steadies what as the other person works, "
             "before either places the finished object down. Show preparation before a joint test."
             " Follow the author’s order. Place any lifted object before releasing it. State an agreed plan in both"
-            " voices when required, before moving. Keep each line once. End on action without cut directions."
+            " voices when required, before moving. Use a named speaker, colon and spoken words for each turn."
+            " Show agreement, coordinated movement, placement and stability in separate sentences when required."
+            " Show an attempted action before its obstacle takes effect. If the cut is first contact, approach"
+            " without touching until the final sentence. Never perform the same ending twice."
+            " Keep each line once. End on action without cut directions."
         )
         if any(re.search(r"\b(?:thu|ghi)(?: âm)? sau khi .+ đồng ý\b", rule, re.I)
                for group in requirements.values() for rule in group):
             instructions += ("\nKeep each device in its last known place until someone moves it. Follow the source."
                              " Name the actor for each request, setup, consent, Record button press, performance,"
-                             " stop signal, stop, handoff or playback it requires. Use one sentence per event.")
+                             " stop signal, stop, handoff or playback it requires. Use one sentence per event."
+                             " A request is not consent. Keep the reply only in the assigned scene."
+                             " Do not imply consent earlier by a nod or acceptance during setup.")
             version = "scene-suggestions-v8-recording"
         if (quote and language == "Vietnamese" and bounds[0] == bounds[1] > 1
                 and provider.metadata.provider == "gemini"):
