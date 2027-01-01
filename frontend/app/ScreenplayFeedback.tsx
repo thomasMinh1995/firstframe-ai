@@ -11,8 +11,8 @@ import {reviewNoteSupported,reviewSourceMatches,sameReviewScript,type ReviewAsse
 import {ScreenplayRevisionScope} from './ScreenplayRevisionScope';
 import {ScreenplayBlockText} from './ScreenplayText';
 
-export function ScreenplayFeedback({blocked,uncertain,project,scene,canNavigate,onReview,onInspect,onDiscard,onAssess,onNavigate,onRevise,sourceLink}: {
-  blocked?:boolean;uncertain?:boolean;
+export function ScreenplayFeedback({blocked,confirmSource,readerVisit,uncertain,project,scene,canNavigate,onReview,onInspect,onDiscard,onAssess,onNavigate,onRevise,sourceLink}: {
+  blocked?:boolean;confirmSource?:boolean;readerVisit?:string;uncertain?:boolean;
   sourceLink:(id:string)=>ReactNode;
   onRevise?:(input:SceneWritingInput)=>Promise<void>;project:Project;scene:ScriptScene;canNavigate:boolean;onReview:(input:SceneWritingInput)=>Promise<void>;onInspect:()=>Promise<boolean>;
   onDiscard:(id:string)=>void;onAssess:(reviewId:string,noteId:string,value:ReviewAssessment)=>void;onNavigate:(source:ReviewSource)=>void;
@@ -20,11 +20,29 @@ export function ScreenplayFeedback({blocked,uncertain,project,scene,canNavigate,
   const sourceText = useLabels(sourceCopy);
   const id=useId(),[instructions,setInstructions]=useState('');
   const all=project.screenplay_reviews??[];
+  const [confirmed,setConfirmed]=useState<{revision:number;readerVisit?:string}|null>(null);
+  const outline=project.screenplay?.source_outline;
+  const source=outline?.scenes.find(s=>s.id===scene.source_scene_id);
+  const needsConfirmation=confirmSource&&(confirmed?.revision!==project.revision||confirmed.readerVisit!==readerVisit);
   return <section className="screenplay-feedback" aria-label={sourceText("Góp ý kịch bản có nguồn")}>
     <h3>{sourceText("Góp ý cho cảnh đang chọn")}</h3>
     <p>{sourceText("Firstframe có thể hiểu sai; trích dẫn khớp không chứng minh nhận xét đúng. Bạn tự chọn giữ, sửa hoặc bỏ qua.")}</p>
     <details><summary>{sourceText("Nhắc Firstframe điều cần chú ý · tùy chọn")}</summary><label htmlFor={`${id}-request`}>{sourceText("Bạn muốn góp ý chú ý điều gì? · tùy chọn")}</label><textarea id={`${id}-request`} maxLength={2000} value={instructions} onChange={e=>setInstructions(e.target.value)}/></details>
-    <button type="button" disabled={blocked||all.length>=100||[...all,...(project.screenplay_proposals??[])].some(r=>r.status==='pending')||!scene.blocks.some(b=>b.text.trim())}
+    {confirmSource&&outline&&<div className="review-source-check">
+      <strong>{sourceText("Nguồn đã đổi. Góp ý sẽ dùng dàn cảnh đi cùng kịch bản.")}</strong>
+      <p>{outline.source.draft.title} · {sourceText("Phiên bản dàn cảnh")} {outline.version}</p>
+      <p>{outline.source.context.idea}</p>
+      <p>{source?.title} · {source?.action}</p>
+      <details><summary>{sourceText("Xem ý đồ và Story plan nguồn")}</summary>
+        {outline.source.context.constraints.map((text,i)=><p key={i}>{text}</p>)}
+        {outline.source.context.clarifications.map((item,i)=><p key={i}>{item.question} — {item.answer}</p>)}
+        <p>{outline.source.draft.logline}</p>
+        {outline.source.draft.sections.map((section,i)=><p key={i}><strong>{section.title}</strong> {section.content}</p>)}
+      </details>
+      <label><input type="checkbox" checked={!needsConfirmation}
+        onChange={e=>setConfirmed(e.target.checked?{revision:project.revision,readerVisit}:null)}/> {sourceText("Tôi đã đối chiếu và muốn dùng nguồn này")}</label>
+    </div>}
+    <button type="button" disabled={blocked||needsConfirmation||all.length>=100||[...all,...(project.screenplay_proposals??[])].some(r=>r.status==='pending')||!scene.blocks.some(b=>b.text.trim())}
       onClick={()=>{const request_id=crypto.randomUUID();void onReview({request_id,target_scene_id:scene.id,instructions});}}>{sourceText("Nhận góp ý cảnh này")}</button>
     <button type="button" className="secondary" onClick={()=>void onInspect()}>{sourceText("Kiểm tra góp ý đã lưu")}</button>
     {uncertain&&<p role="status">{sourceText("Chưa rõ kết quả. Kiểm tra góp ý đã lưu trước lượt mới; không tự retry.")}</p>}

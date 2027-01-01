@@ -108,6 +108,8 @@
   .review-sheet .revision-create { margin-inline: 0; }
 }
 
+.review-source-check { padding: 12px; border: 1px solid var(--line); overflow-wrap: anywhere; }
+.review-source-check label { display: block; padding-block: 12px; cursor: pointer; }
 .screenplay-feedback { border-top: 1px solid var(--line); margin: 16px 0; padding-top: 12px; }
 .script-review, .script-review-note, .script-review-source { margin: 12px 0; padding: 12px; border: 1px solid var(--line); overflow-wrap: anywhere; }
 .script-review-part { margin-block: 14px; }
@@ -117,6 +119,7 @@
 .screenplay-reading { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 12px; }
 .screenplay-reading select { width: 100%; max-width: 100%; }
 .screenplay-full-text, .screenplay-handoff { overflow-wrap: anywhere; }
+.screenplay-reading article > button { min-height: 44px; margin-top: 12px; }
 .screenplay-full-text article { border-bottom: 1px solid var(--line); padding: 12px 0; }
 
 .continuous-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0; }

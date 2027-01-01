@@ -8,6 +8,7 @@ export const readingCopy = {
   "Chưa có ảnh đã giữ khớp bản đọc này.": "No saved images match this version.",
   "Chưa chọn được nguồn: cần tên cảnh, nội dung mỗi khối và người nói cho lời thoại. Bạn vẫn lưu nháp được.": "Before selecting a version, add a heading for each scene, text for each block and a speaker for each line of dialogue.",
   "Cảnh": "Scene",
+  "Góp ý cảnh này": "Review this scene",
   "Chưa có tiêu đề": "Untitled",
   "Quay lại sửa cảnh": "Back to editing this scene",
   "Để sửa cảnh, hãy xem lại bản lịch sử rồi chọn Khôi phục kịch bản này.": "To edit this scene, review the earlier version in your library first.",
