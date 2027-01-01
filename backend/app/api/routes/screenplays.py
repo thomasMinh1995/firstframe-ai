@@ -12,7 +12,9 @@ from app.application.stream_control import cancellation_point
 from app.application.stream_operations import CancellationRequested
 from app.api.routes import projects, scene_sketches
 from app.api.schemas.projects import ProjectResponse, RevisionRequest, Screenplay, ScreenplayProposal, ScreenplaySelection
-from app.api.schemas.screenplays import ScriptScene, StartScreenplay, SceneWritingRequest, SelectScreenplay
+from app.api.schemas.screenplays import (
+    AppendScreenplay, SceneWritingRequest, ScriptScene, SelectScreenplay, StartScreenplay,
+)
 from app.api.schemas.scenes import SceneId
 from app.api.schemas.provenance import TextProvenance
 
@@ -24,6 +26,7 @@ from app.application.language import resolve_writing_target
 from app.application.screenplay_writing import PROMPT_VERSION, ScreenplayContextTooLarge, write_scene
 from app.application.outline_cuts import outline_cut_problem
 from app.application.screenplay_composition import SceneSourceConflict
+from app.application.screenplay_append import append_screenplay, check_append_replay
 from app.api.error_codes import CodedError
 from app.application.screenplay_revisions import validate_request
 from app.application.screenplay_image_source import screenplay_image_source_matches
@@ -159,14 +162,16 @@ def export_screenplay_pdf(project_id: str, selection_id: SceneId, include_images
 
 
 @router.post("/{project_id}/screenplay", response_model=ProjectResponse)
-def start_screenplay(project_id: str, request: StartScreenplay):
+def start_screenplay(project_id: str, request: StartScreenplay | AppendScreenplay):
     with projects.project_errors():
         project = projects.load_project(project_id)
-        # A lost response must never create a second blank draft, even after later edits.
+        # A lost response must never create a second draft, even after later edits.
         known = [v.screenplay.id for v in project.screenplay_versions]
         if project.screenplay:
             known.append(project.screenplay.id)
         if request.request_id in known:
+            if isinstance(request, AppendScreenplay):
+                check_append_replay(project, request)
             return project
         if project.revision != request.revision:
             raise projects.ProjectConflict
@@ -179,6 +184,14 @@ def start_screenplay(project_id: str, request: StartScreenplay):
                   status="blocked" if problem else "completed")
         if problem:
             raise HTTPException(422, problem)
+        if isinstance(request, AppendScreenplay):
+            try:
+                continued = append_screenplay(project, request)
+            except ValidationError as error:
+                raise HTTPException(422, "Bản nối cảnh vượt giới hạn kịch bản phim ngắn.") from error
+            projects.archive_screenplay(project)
+            project.screenplay = continued
+            return projects.save_project(project)
         projects.archive_screenplay(project)
         project.screenplay = Screenplay(
             writing_language=project.writing_targets.outline,
