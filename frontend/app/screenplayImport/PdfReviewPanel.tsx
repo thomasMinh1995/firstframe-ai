@@ -161,7 +161,7 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
       {!!exceptions.length && <button className="secondary" type="button" onClick={()=>check(exceptions)}>
         {t("Duyệt riêng số hoặc mã chưa khớp","Check unmatched numbers or codes individually")} ({exceptions.length})</button>}
     </details>}
-    <PdfNavigation pages={pages} rows={rows} data={data} active={active} jump={jump} mode={mode}/>
+    <PdfNavigation pages={pages} labels={labels} rows={rows} data={data} active={active} jump={jump} mode={mode}/>
     {editing && <>
     <div className="import-bar">
       <button type="button" className="secondary" disabled={!active} onClick={()=>jump(active-1)}>{t("Dòng trước","Previous line")}</button>
@@ -193,8 +193,8 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
         invalidInline?<p role="alert">{t("Tách tên và lời bằng dấu hai chấm.","Separate the name and dialogue with a colon.")}</p>:
         dialogue && block && !block.speaker.trim()?<p role="alert">{t("Nhập tên người nói cho lời thoại này.","Enter a speaker for this line.")}</p>:
         row.orderChecked===false?<div>
-          <p role="alert">{t("Trang "+row.page+" có nhiều cột. Nếu thứ tự dòng khác bản gốc, hãy nhập bản một cột.",
-            "Page "+row.page+" has multiple columns. If the line order differs from the original, import a single-column copy.")}</p>
+          <p role="alert">{t("Trang "+row.page+" có nhiều cột. Xác nhận vị trí xong, bạn vẫn cần kiểm tra vai trò và người nói. Nếu thứ tự sai, hãy nhập bản một cột.",
+            "Page "+row.page+" has multiple columns. After confirming the position, check the role and speaker. If the order is wrong, import a single-column copy.")}</p>
           <button type="button" onClick={()=>{
             patch({orderChecked:true,review:true});
             focusHeading();
