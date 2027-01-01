@@ -819,6 +819,50 @@ def _linked_card_location(review, check, context, english):
     })
 
 
+def _next_action_question(output, review, check, context, order):
+    """A proposed replacement already present in sequence needs author review, not a second edit."""
+    main = review.card_id
+    if (review.related_card_id or review.comparison != "mismatch" or check.draft_comparison != "mismatch"
+            or not review.decision_id.startswith("constraint-") or len(check.card_ids) != 2
+            or any(row.suggestion_comparison != "aligned" for row in output.decision_checks)
+            or any(row is not check and row.draft_comparison == "mismatch" for row in output.decision_checks)):
+        return None
+    i = order.index(main)
+    if not i or i + 1 >= len(order) or check.card_ids != order[i:i + 2]:
+        return None
+    scope = set(review_card_ids(context))
+    cards = {c["id"]: c for c in context["cards"] if c["id"] in scope}
+    if not all(key in cards for key in order[i - 1:i + 2]):
+        return None
+    prior, current, following = (cards[key] for key in order[i - 1:i + 2])
+    constraint = next((d["text"] for d in context["decisions"] if d["id"] == review.decision_id), None)
+    # Require both complete clauses, in authored order, immediately around the disputed beat.
+    action = following["text"]
+    if (constraint != prior["text"] + " " + action or current["text"] == action
+            or re.search(r"\b(?:ngay|lập tức|liền sau|không xen|không ngắt)\b", constraint, re.IGNORECASE)):
+        return None
+    label, _, location = current["label"].partition(" · ")
+    section = location.partition(" · ")[0].lower()
+    if (not _CARD_LABEL.fullmatch(label) or review.suggestion != f"Sửa {label} thành: {action}"
+            or _INTERNAL_ID.search(review.observation + " " + review.suggestion)):
+        return None
+    # Validate what the reviewer is comparing as well as the two literal excerpts.
+    for field, pattern in (
+        (review.observation, rf"Bản thảo ở {re.escape(section)} \({label}\) viết … thay vì yêu cầu gốc là …"),
+        (check.draft_reason, rf"{label} viết … chưa bám sát yêu cầu …"),
+    ):
+        quotes = [next(g for g in m.groups() if g is not None) for m in INLINE_QUOTE.finditer(field)]
+        if quotes != [current["text"], action] or not re.fullmatch(pattern, INLINE_QUOTE.sub("…", field)):
+            return None
+    validate_observation_recovery(review, context)
+    question = (f'Ngay sau “{current["text"]}”, bản thảo đã có hành động nêu ở cuối yêu cầu. '
+                'Bạn muốn giữ bước trung gian này không?')
+    note = review.model_copy(update={"observation": question, "comparison": "uncertain", "suggestion": ""})
+    checks = [row.model_copy(update={"draft_comparison": "uncertain", "draft_reason": question})
+              if row is check else row for row in output.decision_checks]
+    return derive_empty_advice(output.model_copy(update={"reviews": [note], "decision_checks": checks}))
+
+
 def render_gemini_references(output, context: dict, *, english: bool):
     """Render only grounded locations in a copy. The provider receipt stays unchanged."""
     if len(output.reviews) != 1:
@@ -834,6 +878,8 @@ def render_gemini_references(output, context: dict, *, english: bool):
         return single
     if main not in order or main not in check.card_ids:
         return output
+    if not english and (question := _next_action_question(output, review, check, context, order)):
+        return question
     if not english and (edit := _explicit_card_edit(review, check, context)):
         return output.model_copy(update={"reviews": [edit]})
     if linked := _linked_card_location(review, check, context, english):

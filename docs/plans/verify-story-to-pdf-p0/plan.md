@@ -1,4 +1,4 @@
-# Từ chuyển biến tác giả đến PDF · P0 01–17
+# Từ chuyển biến tác giả đến PDF · P0 01–18
 
 **01/01/2027 · G0 chưa đạt** · [#971](../story-address-evidence/plan.md) và [mục 17 · #972](pr-16-body.md) đã vào dev. [Kiểm Critic](next-p0.md#g0-critic-971-972) trên cả bằng chứng xưng hô và hành động ở đoạn kế tiếp. [Giữ chính sách 36/2/2 tại #972](next-p0.md#g0-repair-975) tới khi đủ điều kiện chuyển.
 
@@ -146,3 +146,12 @@ Refs #356, #353. [PR 16](pr-16-body.md) từ `fix/critic-card-label` vào dev, n
 - Phát lại ngoại tuyến phản hồi ca 06 từ e756f900. Kiểm khóa yêu cầu, cả phản hồi gốc và dữ liệu đã xác thực. Chỉ dùng ví dụ hư cấu trong kiểm thử. Không đưa phản hồi hoặc dữ liệu giữ riêng vào Git.
 - Chỉ đổi nhãn vị trí trong bản hiển thị khi nhận xét và lý do đối chiếu cùng dẫn đúng thẻ chính, nêu đủ nội dung của thẻ đó. Giữ đánh giá, ràng buộc, đề xuất, nguồn và đích sửa. Tiếp tục từ chối mã sai, mã nằm trong lời trích, nội dung mơ hồ hoặc chỉ có ở thẻ bổ trợ.
 - Trước và sau sửa, chạy `python -m pytest -q tests/test_critic_card_label.py tests/test_edit_and_opening.py tests/test_critic_linked_references.py`. Kiểm hồi quy các dạng dẫn nguồn cũ, luồng bản nháp, frontend và mobile cách ly. Dừng nếu lộ mã, đổi đích sửa hoặc sửa bản ghi gốc. Có thể hoàn tác riêng PR và phát lại. Không gọi Gemini, giữ billing tắt, báo trước khi chạy lại staging.
+
+## 18 · Đối chiếu hành động kế tiếp và thứ tự khi sửa dàn cảnh
+
+Refs #356, #725, #353. [PR 17](pr-17-body.md) từ `fix/critic-quote-and-obstacle` vào dev, nền `9741b083b83d15d754a0d14c62f2067b38a541bd`. Dự kiến 180–330 dòng.
+
+- Phát lại ca 06 của 49aaf021, kiểm cả hai dạng phản hồi và hai lần kiểm cảnh. Chỉ dùng ví dụ hư cấu trong Git. Chạy kiểm thử mới trước và sau sửa, hồi quy Critic, dàn cảnh và khôi phục nháp. Xem lệnh trong thân PR.
+- Nếu đề xuất thay đoạn chính bằng chính hành động đã có ngay sau đó, chỉ nêu câu hỏi khi xác minh được nguồn, vị trí và yêu cầu gốc. Không báo đạt, không tự sửa hoặc yêu cầu lặp hành động. Từ chối nguồn sai và không suy diễn thay tác giả.
+- Gắn thứ tự từ nguồn vào lần sửa duy nhất khi thiếu lần thử hoặc thiếu hệ quả sau lần thử. Không nới điều kiện duyệt, không thay cảnh đúng. Tăng phiên bản chính sách sửa, tránh nối nháp bằng hai quy tắc.
+- Dừng nếu đổi bản ghi, mất ràng buộc, nhận sai người, lọt thứ tự sai hoặc gọi lại model. Hoàn tác riêng thay đổi và kiểm lại các đối chứng khi cần. Không gọi Gemini, không đổi billing. Báo trước khi nghiệm thu lại.
