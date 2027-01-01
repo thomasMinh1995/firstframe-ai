@@ -815,3 +815,32 @@ def test_stream_disconnect_finishes_saving_without_overwriting_newer_edits(proje
     latest = asyncio.run(disconnected(True))
     assert client.get(url).json() == latest
     assert len(provider.requests) == 2
+
+
+def test_manual_partial_review_without_analysis_preserves_positions_and_source(project_client):
+    client, provider = project_client
+    p = client.post("/api/projects").json()
+    url = f"/api/projects/{p['id']}"
+    draft = {"title": "Chờ", "logline": "", "sections": [
+        {"title": title, "purpose": "", "content": ""}
+        for title in ("Beginning", "Middle", "Ending")
+    ]}
+    p = client.put(url, json={**payload(p), "idea": "Cha đợi con.", "response_language": "vi",
+                              "draft": draft}).json()
+    assert client.post(url + "/review", json={"revision": p["revision"]}).status_code == 422
+    assert not provider.requests
+    for line in ("Cha đặt thư.", "Cha gấp thư."):
+        draft["sections"][2]["content"] = line
+        p = client.put(url, json={**payload(p), "response_language": "vi", "draft": draft}).json()
+        assert not p["feedback_is_current"]
+        revision = p["revision"]
+        response = client.post(url + "/review", json={"revision": revision})
+        assert response.status_code == 200, response.text
+        p = response.json()
+        assert p["analysis"] is None and p["draft"] == p["feedback_source"]["draft"] == draft
+        assert p["feedback_is_current"] and p["feedback_source"]["revision"] == revision
+        assert {r.stage for r in provider.requests} == {"evaluation"}
+        context = json.loads(provider.requests[-1].input_text.split("Card review context (JSON data):\n")[1])
+        assert all(card["text"].strip() for card in context["cards"])
+        end = next(c for c in context["cards"] if c["id"] == "section-2")
+        assert end["label"] == "Card 3 · Kết thúc" and end["text"] == line

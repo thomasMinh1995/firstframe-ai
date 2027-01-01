@@ -155,6 +155,69 @@ async function checkBlockedFeedback(context, page) {
   }
 }
 
+async function checkManualPlan(context, page) {
+  const {id, revision, title, response_language, idea, constraints, answers} = await brief(context);
+  const route = '/api/projects/' + id;
+  const draft = {title: 'Chuyến xe', logline: '', sections: ['Beginning', 'Middle', 'Ending']
+    .map(title => ({title, purpose: '', content: ''}))};
+  await send(context, route, 'PUT', {revision, title, response_language, idea, constraints, answers, draft});
+  const calls = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().includes(route)) calls.push(new URL(request.url()));
+  });
+  await visit(page, id);
+  await step(page, 'draft');
+  await page.getByText('Viết ít nhất một phần của khung để nhận góp ý.').waitFor();
+  assert.equal(await page.locator('[data-tour-review]').count(), 0);
+  const review = button(page, 'Góp ý khung đã lưu');
+  const edit = page.locator('[data-card-id="section-2"] .story-edit-button');
+  for (const line of ['Mẹ vẫn chờ.', 'Hương ngồi xuống cạnh mẹ.']) {
+    await edit.press('Enter');
+    await page.locator('#section-2').fill(line);
+    if (calls.length) await page.locator('#workspace-feedback').getByText(/Phản hồi dưới đây thuộc bản trước/).waitFor({state:'attached'});
+    await review.focus();
+    assert.ok(await review.evaluate(el => el === document.activeElement && el.offsetHeight >= 44));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.keyboard.press('Enter');
+    await page.locator('#workspace-feedback .operation-status').waitFor({state:'attached'});
+    draft.sections[2].content = line;
+    const saved = await send(context, route);
+    assert.deepEqual(saved.feedback_source.draft, draft);
+    assert.equal(saved.analysis, null);
+  }
+  await button(page, 'Làm rõ ý tưởng để có phương án khác').press('Enter');
+  await page.locator('#idea:focus').waitFor();
+  assert.deepEqual(calls.map(url => url.pathname), [route + '/review/stream', route + '/review/stream']);
+  await page.locator('[data-tour-action="analyze"]').press('Enter');
+  await page.locator('#answer-0').waitFor({state:'attached'});
+  await step(page, 'choices');
+  assert.equal(await page.locator('#answer-0').inputValue(), '');
+  await send(context, '/__test/control', 'POST', {fail_critic: true});
+  try {
+    await button(page, 'Tạo đề xuất khung truyện').press('Enter');
+    const reader = page.locator('.plan-checkpoint-reader');
+    await reader.getByText('Chưa có góp ý hợp lệ', {exact:true}).waitFor();
+    assert.equal(calls.at(-1).searchParams.get('proposal_only'), 'true');
+    await button(reader, 'Giữ khung đang viết').press('Enter');
+    const saved = await send(context, route);
+    const proposal = saved.plan_generations.at(-1);
+    assert.equal(proposal.applied_revision, null);
+    assert.deepEqual(saved.draft, draft);
+    await button(page, 'Mở bản đọc sớm').press('Enter');
+    await button(reader, 'Dùng bản đề xuất này').press('Enter');
+    await reader.waitFor({state:'detached'});
+    await page.locator('.project-fields:not([inert])').waitFor();
+    const accepted = await send(context, route);
+    assert.deepEqual(accepted.draft, proposal.draft);
+    assert.ok(accepted.versions.some(v => v.draft.sections[2]?.content === draft.sections[2].content));
+    assert.deepEqual(calls.slice(2).map(url => url.pathname), [
+      route + '/clarify/stream', route + '/plan/stream', route + '/plans/' + proposal.id + '/accept',
+    ]);
+  } finally {
+    await send(context, '/__test/control', 'POST', {fail_critic: false});
+  }
+}
+
 async function main() {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
@@ -173,6 +236,7 @@ async function main() {
           await send(context, '/__test/control', 'POST', {moment: false});
         }
         await checkBlockedFeedback(context, page);
+        await checkManualPlan(context, page);
         console.log(`PASS ${width}×900 first-story-plan-adoption`);
       } finally {
         await context.close();

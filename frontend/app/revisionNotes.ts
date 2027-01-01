@@ -20,6 +20,8 @@ export function readRevisionNotes(feedback: Feedback): RevisionNote[] | null {
 }
 
 export function validatedTargets(note: RevisionNote, source: FeedbackSource | null | undefined, artifactId?: string, language: UiLanguage = "vi") {
+  if (!note.decision_quote.trim() || !note.targets.length || note.targets.length > 3
+      || note.targets.some(t => !t.quote.trim())) return null;
   if (!source || !artifactId || source.artifact_id !== artifactId || note.artifact_id !== artifactId) return null;
   const narrative = source.draft.sections.some(s => ["Beginning", "Middle", "Ending"].includes(s.title));
   const sectionLabels = sectionNames(language);

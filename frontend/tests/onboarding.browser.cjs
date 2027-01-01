@@ -201,6 +201,7 @@ async function setup(browser, options = {}) {
     else if (parts[3] === 'review') {
       assert.ok(mock.reviewPatch, 'review requires an explicit test result');
       Object.assign(p, clone(mock.reviewPatch));
+      if (p.feedback_source) p.feedback_source.revision = p.revision;
     }
     else throw new Error(`Unexpected model operation: ${pathname}`);
     p.revision++;
@@ -804,7 +805,9 @@ if (require.main === module) (async () => {
     const recoveryBase = { ...revisionProject, answers: [revisionProject.answers[0], 'Giữ hình ảnh cuối còn mở.'],
       author_context: recoveryIntent, feedback_source: recoverySource };
     const generation = (existing, status = 'failed') => ({ id: 'g1', created_at: '2026-10-22T10:00:00Z',
-      source_revision: 4, source_content: 'verified by backend', context: recoveryIntent, draft: recoveredDraft,
+      source_revision: 4, source_content: JSON.stringify({idea: recoveryBase.idea, constraints: recoveryBase.constraints,
+        answers: recoveryBase.answers, response_language: recoveryBase.response_language,
+        questions: recoveryBase.analysis.missing_information, draft: existing ? revisionDraft : null}), context: recoveryIntent, draft: recoveredDraft,
       critic_status: status, applied_revision: existing ? null : 5, feedback: null, feedback_source: null });
     const recoveryPatch = existing => ({ draft: existing ? revisionDraft : recoveredDraft,
       feedback: existing ? revisionFeedback : null, feedback_source: existing ? recoverySource : null,

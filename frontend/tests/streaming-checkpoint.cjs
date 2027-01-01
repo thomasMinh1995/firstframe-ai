@@ -31,6 +31,27 @@ function response(events){return new Response(new ReadableStream({start(c){for(c
  const meta={type:'meta',version:2,sequence:0,request_id:'op',operation:'plan',source_revision:4,project_id:'p',capabilities:['cancel','checkpoint']};
  const held={...checkpoint,request_id:'op',sequence:1,project:{...checkpoint.project,draft:null,plan_generations:[{...generation,applied_revision:null}]}};
  const done={type:'result',request_id:'op',sequence:2,project:{...final,plan_generations:[{...final.plan_generations[0],applied_revision:6}]}};
+ const manual={...project,draft:{...draft,title:'Bản tay'}};
+ const proposal={...generation,source_content:JSON.stringify({...source,draft:manual.draft}),applied_revision:null};
+ const preview={...held,project:{...manual,revision:5,plan_generations:[proposal]}};
+ const saved={...manual,revision:6,plan_generations:[{...proposal,critic_status:'failed'}]};
+ for(const [options,prefix] of [[{},[]],[v2,[meta]],[v2,[]]]){
+  const ask=(value,early=true)=>{
+   global.fetch=async u=>{
+    assert.equal(new URL(u).searchParams.get('proposal_only'),'true');
+    const events=[...(early?[preview]:[]),{...done,project:value}];
+    return response(prefix.length?[meta,...events]:events.map(({sequence,request_id,...event})=>event));
+   };
+   return streamProjectOperation(manual,'plan',()=>{},'en',undefined,()=>{},true,options);
+  };
+  assert.deepEqual(await ask(saved),saved);
+  for(const change of [p=>p.draft=draft,p=>p.plan_generations[0].draft=manual.draft,
+    p=>p.plan_generations[0].applied_revision=6,p=>p.plan_generations[0].source_revision=3]){
+   const bad=clone(saved);change(bad);
+   await assert.rejects(()=>ask(bad),/Invalid response/);
+  }
+  if(!prefix.length) await assert.rejects(()=>ask({...saved,plan_generations:[]},false),/Invalid response/);
+ }
  global.fetch=async()=>response([meta,held,done]);
  const seen=[];
  assert.deepEqual(await streamProjectOperation(project,'plan',()=>{},'en',undefined,e=>seen.push(e),false,v2),done.project);
@@ -71,6 +92,16 @@ function response(events){return new Response(new ReadableStream({start(c){for(c
  }
  const feedback={artifact_id:'f',passed:null,rubric_scores:{},findings:[]};
  const reviewed={...generation,critic_status:'reviewed',feedback,feedback_source:{project_id:'p',artifact_id:'f',revision:5,content_key:'source',context,draft}};
+ const assessed={...manual,revision:5,feedback,feedback_is_current:true,
+  feedback_source:{...reviewed.feedback_source,revision:4,draft:manual.draft}};
+ const review=value=>{
+  global.fetch=async()=>response([{type:'result',project:value}]);
+  return streamProjectOperation(manual,'review',()=>{},'en');
+ };
+ assert.deepEqual(await review(assessed),assessed);
+ for(const patch of [{revision:3},{project_id:'other'},{artifact_id:'other'},{draft},{context:{...context,idea:'Other'}}]){
+  await assert.rejects(()=>review({...assessed,feedback_source:{...assessed.feedback_source,...patch}}),/Invalid response/);
+ }
  for(const status of ['pending','reviewed','failed','unknown']){
   const markup=renderToStaticMarkup(React.createElement(PlanCheckpointReader,{reading:{projectId:'p',generation:status==='reviewed'?reviewed:generation,status},onClose(){}}));
   assert.match(markup,/Cửa vẫn mở/);assert.match(markup,/aria-live="polite"/);assert.doesNotMatch(markup,/<fieldset|<input|<textarea|autofocus/i);

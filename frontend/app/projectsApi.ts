@@ -169,10 +169,16 @@ export async function streamProjectOperation(
           if (!found) throw new StreamProtocolError(copy.invalid);
         }
       }
+      if (kind === "review" && project.draft && !matchesReview(project, event.project))
+        throw new UiError(copy.invalid, {code:"invalid_provider_response"});
+      if (kind === "plan" && proposalOnly && (project.draft || checkpoint)
+          && !matchesProposal(project, event.project, checkpoint?.generation_id))
+        throw new UiError(copy.invalid, {code:"invalid_provider_response"});
       const initial = checkpoint?.project.plan_generations?.find(item => item.id === checkpoint?.generation_id);
       if (checkpoint && (event.project.revision < checkpoint.project.revision
           || !event.project.plan_generations?.some(item => item.id === checkpoint!.generation_id
             && item.critic_status !== "pending"
+            && sameJson(item.draft, initial?.draft)
             && item.target_language === initial?.target_language
             && item.source_content === initial?.source_content))) throw new UiError(copy.invalid, {code:"invalid_provider_response"});
       return event.project;
@@ -184,6 +190,24 @@ export function sameJson(a: unknown, b: unknown): boolean {
   const sorted = (_key: string, value: unknown) => isRecord(value) && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value;
   return JSON.stringify(a, sorted) === JSON.stringify(b, sorted);
+}
+
+export function matchesReview(source: Project, result: Project) {
+  const feedback = result.feedback_source;
+  return !!source.draft && result.feedback_is_current && result.revision > source.revision
+    && feedback?.project_id === source.id && feedback.revision === source.revision
+    && !!result.feedback?.artifact_id && feedback.artifact_id === result.feedback.artifact_id
+    && sameJson(feedback.draft, source.draft) && sameJson(result.draft, source.draft)
+    && (!source.author_context || sameJson(feedback.context, source.author_context));
+}
+
+export function matchesProposal(source: Project, result: Project, id?: string) {
+  const proposal = result.plan_generations?.at(-1);
+  return !!proposal && (id === undefined || proposal.id === id)
+    && !source.plan_generations?.some(item => item.id === proposal.id)
+    && proposal.source_revision === source.revision && result.revision > source.revision
+    && proposal.critic_status !== "pending" && proposal.applied_revision === null
+    && sameJson(result.draft, source.draft) && checkpointSourceMatches(proposal, source);
 }
 
 function checkpointSourceMatches(generation: PlanGeneration, project: Project): boolean {
