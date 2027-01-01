@@ -21,6 +21,9 @@ from app.application.opening_activity import opening_problem
 from app.application.screenplay_context import (
     UNANSWERED_QUESTIONS_RULE, ScreenplayContextTooLarge, check_context_budget, request_context_size, required_evidence,
 )
+from app.application.scene_action_check import action_checks, checked_emitter, checked_text, silent_actions
+from app.application.scene_dialogue_check import dialogue_checks
+from app.application.scene_block_plan import block_order, planned_request, required_actions, with_required_actions
 from app.application.scene_timing import seconds_for
 from app.application.scene_rehearsal import direct_performance, measured_range, scene_range
 from app.application.scene_sequence import SequenceViolation, outline_sequence_problem
@@ -433,6 +436,7 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
     instructions, explicit_timing = _scene_prompt(
         source, command.instructions, scoped=scoped, language=language
     )
+    scene_instructions = instructions
     if voices or addresses:
         instructions += (
             "\nIf a character speaks, write from that named speaker's point of view and goal. "
@@ -524,6 +528,38 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
         request = _target_request(request, language, excerpts)
     if profile and profile.candidate == "full-guided-scene" and not scoped and request.response_model is SceneWritingResult:
         request = replace(request, instructions=request.instructions + "\n" + writing_profile.GUIDE)
+    checks = {}
+    if (provider.metadata.provider == "ollama" and provider.metadata.model == "qwen2.5:7b"
+            and language == "Vietnamese" and request.response_model is SceneWritingResult
+            and not (target.blocks or scoped or composed or paced or turn or repair or trial or requirements)):
+        limits = source.keep_or_avoid + ". " + command.instructions
+        order = block_order(source.action, limits, speakers)
+        if len(speakers) == 1 and not (review_evidence or active):
+            tasks = silent_actions(source.action, source.keep_or_avoid, speakers[0])
+            if tasks:
+                quiet = action_checks(tasks, source.keep_or_avoid, command.instructions, tuple(speakers))
+                if len(quiet) == len(tasks):
+                    candidate = with_required_actions(planned_request(request, ("", "")), tasks)
+                    length, limit = request_context_size(candidate, provider)
+                    if length <= limit:
+                        request, checks = candidate, quiet
+        if order:
+            guide = PROMPT.with_name("screenplay_ordered_blocks_prompt.md").read_text(encoding="utf-8")
+            candidate = planned_request(replace(
+                request, instructions=guide + request.instructions.removeprefix(scene_instructions)
+            ), order)
+            length, limit = request_context_size(candidate, provider)
+            if length <= limit:
+                request = candidate
+                tasks = required_actions(source.action, limits, speakers, order)
+                if tasks:
+                    grounded = with_required_actions(candidate, tasks)
+                    if request_context_size(grounded, provider)[0] <= limit:
+                        request = grounded
+                        if not review_evidence and not active:
+                            checks = action_checks(tasks, source.keep_or_avoid, command.instructions, tuple(speakers))
+                            if checks:
+                                checks.update(dialogue_checks(source.action, source.keep_or_avoid, order, speakers))
     compacted = False
     size, budget = request_context_size(request, provider)
     original_bytes = size
@@ -593,6 +629,8 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
             BlockRevisionResult if scoped else SceneWritingResult)
         emit = offer_preview(direct and supports_stream(provider, request))
     if emit:
+        if checks:
+            emit = checked_emitter(emit, checks)
         speakers = {e["block_id"]: e["speaker"] for e in review_evidence or () if e.get("speaker")}
         result = request_blocks(provider, request, target, proposal.block_ids, emit,
                                 dialogue_only=proposal.dialogue_only, speakers=speakers)
@@ -655,6 +693,9 @@ def write_scene(proposal: ScreenplayProposal, provider: StructuredProvider, *,
                 output = render_composition(request.response_model.model_validate(result.output.model_dump()), beats, language, json.loads(request.input_text))
             else:
                 output = SceneWritingResult.model_validate(result.output.model_dump()).scene
+                for index, block in enumerate(output.blocks):
+                    if check := checks.get(index):
+                        block.text = checked_text(check, block.kind, block.speaker, block.text)
             if turn:
                 validate_required_request(output.blocks, turn)
             if not composed and addresses:
