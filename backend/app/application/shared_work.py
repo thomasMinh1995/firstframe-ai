@@ -159,17 +159,46 @@ def _same_parent(first, second):
     return (normalized(first) == "mẹ") == (normalized(second) == "mẹ")
 
 
+def _identified_father(lines, child, author):
+    """Bind bare ông locally, never as a general synonym for cha."""
+    if len(lines) < 3:
+        return False
+    child = re.escape(normalized(child))
+    intro, work = map(normalized, lines[-3:-1])
+    father = re.fullmatch(
+        rf"(?:cha|ba|bố) (?:của )?{child} là ông (\w+(?: \w+){{0,2}}?)(?: nhìn thấy| thấy)?[.]?", intro
+    )
+    if not father or not re.match(r"^ông (?:ngồi|gỡ|chà|cúi|đặt)\b", work):
+        return False
+    pair = re.compile(
+        rf"(?:chỉ có )?hai nhân vật(?: xuất hiện)? là {child}(?: đã trưởng thành)? "
+        rf"và (?:cha|ba|bố) (?:là )?ông {re.escape(father[1])}[.]?"
+    )
+    source = {normalized(s) for text in author for s in sentences(text)}
+    if not {intro, work} <= source or not any(pair.fullmatch(s) for s in source):
+        return False
+    # Only the declared pair, the consecutive actions and address conventions
+    # may refer to ông. Even a longer name sharing a prefix needs review.
+    if re.search(r"\bông\b", work.removeprefix("ông ")):
+        return False
+    for sentence in source - {intro, work}:
+        if not pair.fullmatch(sentence) and re.search(r"\bông\b(?! xưng\b)", sentence):
+            return False
+    return True
+
+
 def _before_joint_test(lines, turn, opening, author):
     """A purpose clause can refer to an already scheduled test without performing it."""
     test = _JOINT_TEST.fullmatch(normalized(lines[-1]).rstrip("."))
     lead, _, aim = turn.rstrip(".").partition(" để ")
     if not test or not re.match(r"^(?:\w+ ){1,4}kéo thử\b", normalized(aim)):
         return None
-    purpose = re.fullmatch(rf"({_PARENT}) (?:cùng )?kéo thử(?: cho (.+))?", normalized(aim))
+    purpose = re.fullmatch(rf"({_PARENT}|ông) (?:cùng )?kéo thử(?: cho (.+))?", normalized(aim))
     grip = GRIP.fullmatch(lead)
     if (not purpose or not _same_parent(test[1], purpose[1]) or purpose[2] not in (None, test[2])
             or not grip or not _recipient(grip["name"], opening) or _contact_forbidden(grip, author)
-            or not contains(opening, normalized(grip["part"]))):
+            or not contains(opening, normalized(grip["part"]))
+            or (purpose[1] == "ông" and not _identified_father(lines, grip["name"], author))):
         return ""
     return " ".join([*lines[:-1], lead + ".", lines[-1]])
 

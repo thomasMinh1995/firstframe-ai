@@ -32,6 +32,8 @@ For a shared task, a small change in participation is a turn. In middle.turning_
 give one simple action without a preamble, purpose or outcome. Start with the recipient's
 name, then how they steady or adjust part of the object if the brief allows it.
 Use the exact name of the part already handled. Give only the action in progress.
+Do not infer a new part from the whole object. Before returning the turn, check
+the part against the opening and omit the purpose, even if the helper is known.
 Leave out any next action, deadline or purpose ("rồi", "trước khi", "để").
 Keep this contribution during the work, before placing the finished object down or
 before testing the result together. Do not restate the result. A change of attention
