@@ -33,6 +33,13 @@ Dùng chung danh sách bước của tour hiện có. Mỗi bước khai báo m�
 - [ ] Ghi kết quả riêng từng hành trình, SHA, ngôn ngữ VI/EN, 320/390/1.440 px, bàn phím, trạng thái lưu và số yêu cầu ngoài dự kiến. Kiểm tour gốc khi tắt Mực. Nếu mất nháp, sai dự án hoặc chuyển bước giả thì dừng và giữ nguyên quyền viết tay.
 - [ ] Chỉ mở G8a khi các ca nền đạt và G2 phần đọc đã qua. Khi triển khai Mực, dùng lại [U1–U6](../feature-film-screenwriting/acceptance.md#tour-tests), gồm U5a/U5b tại G8b. Các ca nền chưa chứng minh Mực đã đạt.
 
+<a id="g8-t3-scroll"></a>
+
+**T3 · Thoát tour khi đang viết** · [Báo cáo #1003](https://github.com/thomasMinh1995/firstframe-ai/pull/1003) ghi hai lần lệch vị trí cuộn khi bỏ qua ở 390 px trên dữ liệu giả. [Bộ kiểm trình duyệt #998](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53128922530/job/164520776857) đã qua `tour-writing`. Còn kiểm trực tiếp trên bản nghiệm thu, trước khi mở G8a.
+
+- [ ] Ở 390 px, chọn một đoạn trong cảnh đang viết, ghi vị trí cuộn, tiêu điểm và vùng chọn. Mở bước 3 rồi chọn **Bỏ qua hướng dẫn**. Sau khi giao diện ổn định, đối chiếu [T3](../../../frontend/tests/tour-writing.browser.cjs). Đúng cảnh, tiêu điểm, vùng chọn, bản nháp và độ lệch cuộn tuyệt đối dưới 3 px. Tải lại vẫn ở trình viết.
+- [ ] Lặp ở 320 px với **Đóng hướng dẫn** và 1.440 px với Escape. Ghi kết quả VI/EN, trạng thái lưu và số lần ghi so với đối chứng. Nếu lệch, giữ G8a đóng và ghi bước tái hiện. Kiểm riêng cả ba hành trình bên dưới.
+
 <a id="g8-entry-993"></a>
 
 ### Phiếu #980 · Lối vào từ Workspace
@@ -47,7 +54,7 @@ Ghi SHA squash, SHA thực chạy, người kiểm, ngôn ngữ, kích thước 
 | Từ Hướng dẫn | Mở thẻ riêng bằng bàn phím hoặc chạm. Đóng thẻ rồi đối chiếu bản sửa dở, cảnh, con trỏ, trạng thái lưu và bước đang chờ. | Chưa xác minh |
 | Thoát và tiếp tục | Đối chiếu lúc đang lưu, lưu lỗi và đã lưu. Không phát sinh ghi thêm, chuyển bước giả hay tăng thành thạo do xem mẫu. | Chưa xác minh |
 
-Đăng nhập giả lập chỉ chứng minh luồng thử. Nếu mất nháp hoặc sai dự án, dừng, giữ lối viết tay và kiểm lại trường hợp lỗi. Giữ #980 mở đến khi đủ bằng chứng riêng. Mực vẫn chờ G2 phần đọc.
+Đăng nhập giả lập chỉ chứng minh luồng thử. Nếu mất nháp hoặc sai dự án, dừng, giữ lối viết tay và kiểm lại trường hợp lỗi. [#980](https://github.com/thomasMinh1995/firstframe-ai/issues/980) đã đóng ngày 01/01/2027. Ghi riêng kết luận ba hành trình, kể cả khi CI xanh. Mực vẫn chờ G2 phần đọc.
 
 <a id="tour-events"></a>
 

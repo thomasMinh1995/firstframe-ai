@@ -1,6 +1,8 @@
 # PR 1 · Phản hồi cho một lần sửa dàn cảnh
 
-**Chuyển v3 → v4** · Trên `a534bd0d` dùng v3. Từ `bb5d6293` mã nguồn dùng v4. [Điều kiện #995](../verify-story-to-pdf-p0/next-p0.md#g0-repair-995) yêu cầu xác minh phiên bản trước khi gửi. Kiểm [thứ tự và hệ quả ở cảnh 1](../verify-story-to-pdf-p0/next-p0.md#g0-critic-995), giữ cảnh 2 đã đạt và giới hạn một lần sửa.
+**#803 · Sau #1003** · [Kiểm nháp v4 ↔ v5](../verify-story-to-pdf-p0/next-p0.md#g0-repair-1003) trước khi chấm bản mới. Giữ giới hạn một lần sửa. Ghi riêng cấu hình, cảnh lỗi, hướng sửa và điểm dừng trước Writer.
+
+**Chuyển v3 → v4** · Trên `a534bd0d` dùng v3. Tại `bb5d6293` mã nguồn dùng v4. [Điều kiện #995](../verify-story-to-pdf-p0/next-p0.md#g0-repair-995) yêu cầu xác minh phiên bản trước khi gửi. Kiểm [thứ tự và hệ quả ở cảnh 1](../verify-story-to-pdf-p0/next-p0.md#g0-critic-995), giữ cảnh 2 đã đạt và giới hạn một lần sửa.
 
 **Sau #975 · `9741b083`** · [Chính sách sửa v3](../outline-pull-retry/plan.md) đã vào dev. Kiểm tách biệt [thay đổi prompt và thay đổi chính sách](../verify-story-to-pdf-p0/next-p0.md#g0-scene-craft). Giữ #803 mở đến khi có bằng chứng chất lượng mới.
 

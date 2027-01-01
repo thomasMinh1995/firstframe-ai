@@ -1,6 +1,6 @@
 # Nghiệm thu kỹ thuật nhập PDF
 
-**G1 hiện hành · P38** · [Hồi quy #977](checklist.md#g1-p38) bắt buộc trong lượt trước tạo. Đối chiếu đủ ba cụm của D, giữ riêng xác nhận thứ tự và duyệt vai. Lượt toàn trình dùng mẫu tổng hợp trên cùng SHA có P38. Đổi SHA thì kiểm lại cả hai lượt. P39–P40 không chặn G1.
+**G1 hiện hành · P38** · [Hồi quy #977](checklist.md#g1-p38) bắt buộc trong lượt trước tạo. Đối chiếu đủ ba cụm của D, giữ riêng xác nhận thứ tự và duyệt vai. Lượt toàn trình dùng mẫu tổng hợp trên cùng SHA có P38. Đổi SHA thì kiểm lại cả hai lượt. P39–P40 là cải tiến P1, đã vào dev. [Kiểm hành vi mới trên cùng SHA](checklist.md#g1-p39-p40-check). Giữ [489/30 trước thao tác](p38-p40.md#g1-p39-p40) riêng với 479/20 và 471/20 sau thao tác. Không dùng A–E thay bộ độc lập của PDF3.
 
 **[Bổ sung sau P37](p35-p37.md#g1-p37)** · Trên staging P36, E và mẫu song ngữ dừng trước tạo dự án. P37 đã vào dev qua #956. A–E tại máy giữ 489 dòng phải duyệt và 30 chặn trước thao tác. Sau 10 lựa chọn mô phỏng còn 479 dòng trên cả bộ và 20 chặn đều ở D. Chưa đủ hai lượt theo [checklist P35–P37](checklist.md#g1-regression) trên cùng SHA staging. Giữ kết luận riêng cho PDF3, PDF5 và PDF6.
 

@@ -1,5 +1,7 @@
 # PR 7 · Chứng cứ cho từng PASS trước Writer
 
+**Tích hợp #1004 · `6eb05fb0`** · [Staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53127010575) đạt. Giữ cờ tắt khi [nghiệm thu G0](../verify-story-to-pdf-p0/next-p0.md#g0-repair-1003). Đánh giá độc lập cho #801 trước quyết định bật.
+
 Sau squash #999, fix/semantic-pass-evidence từ dev 95ff2385ebaa47b3bf9e236c67e652e84dc8330f.
 Refs #801. Một PR dự kiến 430 dòng. Không đổi mặc định, không gọi AI hoặc triển khai.
 Tách bối cảnh, hành động có thứ tự, điểm dừng và trạng thái kéo dài. Câu nguồn có ID.

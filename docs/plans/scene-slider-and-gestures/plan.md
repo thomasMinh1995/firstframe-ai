@@ -1,5 +1,7 @@
 # Giữ đúng vật khi kéo thử và giảm cử chỉ đệm
 
+**Tích hợp #1003 · `4323b273`** · [Staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53120806677) đạt. Đối chiếu [`36/2/5` và Writer v55](../verify-story-to-pdf-p0/next-p0.md#g0-repair-1003) trước lô mới. Giữ #979 mở chờ chấm đầu ra thực tế.
+
 Refs #979
 
 Nhánh fix/scene-slider-and-gestures vào dev từ 921ad017add1793cb941f7d2d01fe8f55622397e, sau #995. Dự toán 260 dòng.
