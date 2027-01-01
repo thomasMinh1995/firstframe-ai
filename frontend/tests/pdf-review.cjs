@@ -521,8 +521,8 @@ for(const label of ["AN (TRẺ)","ALEX (YOUNG)","BÀ (NGƯỜI LÁI XE)","JUNE (
 }
 
 // Explicit opening choices preserve source order, even when chosen out of order.
-const {openingTarget,omittedGroup,keepOmitted}=require(process.argv[2]+"/screenplayImport/pdfReview.js");
-const lead=["FADE IN","Draft 2","INTERCUT"].map(text=>({text,raw:text,page:1,role:"action",review:true}));
+const {openingTarget,canKeepOpeningSource,omittedGroup,keepOmitted}=require(process.argv[2]+"/screenplayImport/pdfReview.js");
+const lead=["FADE IN","Draft 2","INTERCUT"].map(text=>({text,raw:text,page:1,role:"action",hint:"body",review:true}));
 const intro=[...lead,...autoRows.map(r=>({...r,anchor:r.anchor===undefined?undefined:r.anchor+3}))];
 const attach=(list,i)=>editPdfRow(list,i,{opening:openingTarget(list,i),review:false});
 assert.deepEqual(preview(intro).unassigned,[0,1,2]);
@@ -531,7 +531,21 @@ const partial=attach(attach(intro,2),0);
 assert.deepEqual(preview(partial).unassigned,[1]);
 assert.equal(preview(partial).request,null);
 const linked=editPdfRow(changePdfRole([],partial,1,"source"),1,{review:false});
+assert.ok(canKeepOpeningSource(partial,1,intro));
+assert.ok(!canKeepOpeningSource(editPdfRow(partial,1,{text:"Draft 2"}),1,intro));
+assert.ok(!canKeepOpeningSource(linked,1,intro));
+for(const fields of [{numbered:true},{turn:0},{orderChecked:false},{warning:"missing"},{review:false}]){
+ const unsafe=[lead[0],{...lead[1],...fields},...intro.slice(2)];
+ assert.ok(!canKeepOpeningSource(unsafe,1,unsafe));
+}
+// A source-only line between the cue and the page break must not mask a reparse.
+const acrossOpening=[lead[0],linked[1],{...lead[2],page:2},...intro.slice(3)];
+assert.ok(!canKeepOpeningSource(acrossOpening,2,acrossOpening));
+assert.ok(linked.every((r,i)=>i===1 || r===partial[i]));
 const firstDraft=preview(linked);
+assert.deepEqual(firstDraft.request.page_ends,[9,15,21]);
+assert.equal(firstDraft.request.segments[1].role,"source");
+assert.deepEqual(firstDraft.request,preview(editPdfRow(partial,1,{role:"source",review:false})).request);
 assert.deepEqual(firstDraft.starts,[0,11,17]);
 assert.deepEqual(firstDraft.automatic.sceneCode,codes.map(i=>i+3));
 assert.deepEqual(firstDraft.links.get(2),{scene:0,block:1});

@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.application import intent_outline
+from app.application import intent_outline, semantic_sources
 from app.application.ai_provider import MalformedProviderResponseError, StructuredRequest
 from app.application.bilingual_story import writing_instructions
 from app.application.review_opposition import normalized
@@ -22,7 +22,10 @@ PASS/supported requires positive support or a consistent end state for a prohibi
 FAIL/contradiction requires direct conflicting evidence. FAIL/missing is only for a mandatory act absent
 after examining the entire completed outline. Cite the actual final action sentence as context for missing.
 For ambiguous references or insufficient evidence use UNCERTAIN/ambiguous, never guess.
-Copy a single complete sentence exactly from action or transition in that scene. For UNCERTAIN only,
+For each result copy a unique complete sentence from that scene into quote. Also give extra_ids:
+the IDs of ALL OTHER sentences needed for checks in this requirement, [] if none. Use source IDs
+from the assigned scene only, except earlier state and prior evidence. Context is not a check. Do not cite
+unrelated sentences. Ground every ordered action, cause, final cut and persistent state. For UNCERTAIN only,
 quote may be empty. Give a short explanation in the requested language. Only for FAIL, give a minimal
 fix preserving the rest of the author's choices. Otherwise fix must be empty."""
 
@@ -33,6 +36,7 @@ class Finding(BaseModel):
     scene: int = Field(ge=1)
     field: Literal["action", "transition"]
     quote: str = Field(max_length=500)
+    extra_ids: list[str]
     verdict: Literal["PASS", "FAIL", "UNCERTAIN"]
     reason: Literal["supported", "contradiction", "missing", "ambiguous"]
     explanation: str = Field(min_length=1, max_length=240)
@@ -51,18 +55,22 @@ class UncertainReview(Exception):
 
 def policy():
     schema = json.dumps(ChecklistReview.model_json_schema(), sort_keys=True)
-    return sha256(("v2:" + PROMPT + schema).encode()).hexdigest()
+    return sha256(("v3:" + PROMPT + schema).encode()).hexdigest()
 
 
 def requirements(locks, size):
     rows = {}
+    numbered = set()
     for key, texts in locks.items():
         number = size if key == "final" else int(key)
         if not 1 <= number <= size:
             raise MalformedProviderResponseError("Outline requirement outside the current scenes")
         for text in texts:
+            if key != "final":
+                numbered.add((number, text))
             rows.setdefault((number, text), f"R{len(rows) + 1}")
-    return [{"id": key, "scene": n, "text": text} for (n, text), key in rows.items()]
+    return [{"id": key, "scene": n, "text": text, "final": (n, text) not in numbered}
+            for (n, text), key in rows.items()]
 
 
 def bind(output, rules, scenes, links, decisions):
@@ -75,6 +83,7 @@ def bind(output, rules, scenes, links, decisions):
     if (not rules or review.scope != list(range(1, len(scenes) + 1))
             or len(review.results) != len(rules) or {r.id for r in review.results} != by_id.keys()):
         raise MalformedProviderResponseError(invalid)
+    sources = semantic_sources.index_sources(scenes, links)
     failures = []
     unresolved = False
     verdicts = {"supported": "PASS", "contradiction": "FAIL", "missing": "FAIL", "ambiguous": "UNCERTAIN"}
@@ -89,8 +98,15 @@ def bind(output, rules, scenes, links, decisions):
             raise MalformedProviderResponseError(invalid)
         if item.reason == "missing" and (item.field != "action" or item.quote != lines[-1]):
             raise MalformedProviderResponseError(invalid)
+        _, checks = semantic_sources.conditions(rule["text"], final=rule.get("final", False))
+        selected = semantic_sources.citations(item, sources, checks)
+        if item.verdict == "PASS":
+            resolved = any(reviewable(d) and covered(d, rule) and supports(d, item, scene) for d in decisions)
+            unresolved |= not semantic_sources.proven(item, checks, selected, sources, resolved)
         unresolved |= item.verdict == "UNCERTAIN"
         if item.verdict == "FAIL":
+            if item.field == "action" and not semantic_sources.conflicting(item, checks, sources):
+                unresolved = True
             # A disagreement about a locally verified act is not authority to rewrite it.
             if any(d.scene == item.scene and d.verdict == "PASS" and d.requirement
                    and normalized(d.requirement) in normalized(rule["text"])
@@ -113,9 +129,13 @@ def review(provider, locks, scenes, links, decisions, language, *, trial=False, 
     rules = requirements(locks, len(scenes))
     if not rules:
         return []
+    sources = semantic_sources.index_sources(scenes, links)
+    for rule in rules:
+        rule["context"], rule["checks"] = semantic_sources.conditions(rule["text"], final=rule["final"])
     data = {"requirements": rules, "response_language": language,
             "scenes": [{"scene": i, "characters": s.characters, "action": s.action,
-                        "transition": links[s.id], "location": s.location, "time": s.time}
+                        "transition": links[s.id], "location": s.location, "time": s.time,
+                        "sources": {k: line for k, (n, _, line) in sources.items() if n == i}}
                        for i, s in enumerate(scenes, 1)]}
     instructions = writing_instructions(language, PROMPT) if trial else PROMPT
     request = StructuredRequest(instructions=instructions, input_text=json.dumps(data, ensure_ascii=False),
@@ -123,7 +143,10 @@ def review(provider, locks, scenes, links, decisions, language, *, trial=False, 
     if profile:
         intent_outline.bounded(request, provider)
     result = request_with_cancellation(provider, request)
-    return bind(result.output, rules, scenes, links, decisions)
+    failures = bind(result.output, rules, scenes, links, decisions)
+    if any(item.field == "transition" for _, item in failures):
+        raise UncertainReview("Transition alone cannot justify rewriting an action")
+    return failures
 
 
 def reviewable(d):
@@ -168,15 +191,17 @@ def digest(value):
 def seal(outline, links, decisions, config):
     # Stored only in the private run, never accepted from a proposal or project payload.
     keys = [digest(vars(d)) for d in decisions]
-    return {"keys": keys, "links": links, "binding": digest([outline.model_dump(mode="json"), links, keys, config])}
+    return {"policy": policy(), "keys": keys, "links": links,
+            "binding": digest([outline.model_dump(mode="json"), links, keys, config, policy()])}
 
 
 def restore(record, outline, current, config):
     if record is None:
         return None
     if (not config.get("outline_semantic_review") or not isinstance(record, dict)
+            or record.get("policy") != policy()
             or not isinstance(record.get("keys"), list) or not isinstance(record.get("links"), dict)
             or outline != current or record.get("binding") != digest([
-                outline.model_dump(mode="json"), record["links"], record["keys"], config])):
+                outline.model_dump(mode="json"), record["links"], record["keys"], config, policy()])):
         raise UncertainReview("Changed outline review source")
     return lambda d: reviewable(d) and digest(vars(d)) in record["keys"]

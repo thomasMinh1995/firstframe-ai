@@ -115,16 +115,23 @@ export function editPdfRow(rows:Row[],i:number,fields:Partial<Row>){
 }
 
 // A missed header can look like the speaker of the first reply on the next page.
-// Reuse the layout reader and apply only the turn connected to the stranded cue.
-export function changePdfRole(pages:LayoutPage[],rows:Row[],i:number,role:Role) {
+function strandedCue(rows:Row[],i:number){
   const row=rows[i];
-  const next=editPdfRow(rows,i,{role,manualRole:true,review:true,join:false,aside:false,turn:undefined});
-  if(role!=="source" || row.hint!=="body") return next;
+  if(row.hint!=="body") return;
   let cue=i-1;
   while(rows[cue]?.role==="source" || rows[cue]?.aside) cue--;
   const prior=rows[cue];
   if(!prior || prior.page+1!==row.page || prior.role!=="action" || prior.manualRole ||
-     prior.text!==prior.raw) return next;
+     prior.text!==prior.raw) return;
+  return cue;
+}
+
+// Reuse the layout reader and apply only the turn connected to the stranded cue.
+export function changePdfRole(pages:LayoutPage[],rows:Row[],i:number,role:Role) {
+  const row=rows[i];
+  const next=editPdfRow(rows,i,{role,manualRole:true,review:true,join:false,aside:false,turn:undefined});
+  const cue=role==="source"?strandedCue(rows,i):undefined;
+  if(cue===undefined) return next;
 
   const page=pages[row.page-1],start=rows.findIndex(r=>r.page===row.page);
   const corrected=pages.slice();
@@ -146,6 +153,14 @@ export function openingTarget(rows:Row[],i:number,first=rows.findIndex(r=>r.role
   if(i<first && row.role==="action" && !row.aside && !row.warning && row.text.trim() &&
      !heading.warning && !heading.review && heading.text===heading.raw && heading.text.trim() &&
      Array.from(heading.text).length<=200 && !/\(OMITTED\)$/iu.test(heading.text)) return first;
+}
+
+export function canKeepOpeningSource(rows:Row[],i:number,original:Row[]){
+  const row=rows[i];
+  // Edits replace the row even if the user retypes the original text. Undo restores it.
+  return row===original[i] && row.review && row.hint==="body" && !row.numbered &&
+    row.turn===undefined && row.orderChecked===undefined && openingTarget(rows,i)!==undefined &&
+    strandedCue(rows,i)===undefined;
 }
 
 export function omittedGroup(rows:Row[],i:number,data:ReturnType<typeof previewPdf>):number[]{

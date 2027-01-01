@@ -145,6 +145,47 @@ async function checkColumns(page,box){
  await page.keyboard.press("Escape");
  await box.waitFor({state:"hidden"});
 }
+async function checkOpening(page,box){
+ const buffer=require("node:child_process").execFileSync(process.env.PYTHON||"python3",["-c",`
+import sys
+from scripts.pdf_bilingual_cases import _case
+from scripts.pdf_import_corpus import render
+sys.stdout.buffer.write(render(_case("opening", [[
+    (100,740,"action","Draft 2"), (100,706,"action","Fade in."),
+    (100,670,"heading","INT. BUS - DAY"), (100,640,"action","Rain."),
+]])))
+`],{cwd:"../backend"});
+ const button=name=>box.getByRole("button",{name,exact:true});
+ await box.locator('input[accept=".pdf"]').setInputFiles({name:"opening.pdf",mimeType:"application/pdf",buffer});
+ await box.getByRole("checkbox").check();
+ await button("Phân tích cấu trúc").press("Enter");
+ await box.locator("[data-pdf-review]").waitFor();
+ for(const en of [true,false]){
+  await page.locator("#ui-language").selectOption(en?"en":"vi",{force:true});
+  const attach=button(en?"Attach to start of scene 1":"Gắn vào đầu cảnh 1");
+  const keep=button(en?"Keep only in source":"Chỉ giữ ở nguồn");
+  const role=box.getByRole("combobox",{name:en?"Role":"Vai trò",exact:true});
+  const count=n=>button((en?"Go to blocking line":"Đến lỗi chặn")+" ("+n+")").count();
+  assert.equal(await count(2),1);
+  assert.equal(await role.inputValue(),"action");
+  assert.ok(await box.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+  await attach.press("Tab");
+  assert.ok(await keep.evaluate(n=>document.activeElement===n));
+  await keep.press("Space");
+  assert.equal(await count(1),1);
+  assert.equal(await role.inputValue(),"source");
+  assert.equal(await keep.count(),0);
+  await button(en?"Undo":"Hoàn tác").press("Enter");
+  assert.equal(await count(2),1);
+  assert.equal(await role.inputValue(),"action");
+  assert.equal(await keep.count(),1);
+ }
+ await box.getByLabel("Sửa dòng",{exact:true}).fill("Draft 3");
+ assert.equal(await button("Chỉ giữ ở nguồn").count(),0);
+ await button("Hoàn tác").press("Enter");
+ await page.keyboard.press("Escape");
+ await box.waitFor({state:"hidden"});
+}
 async function checkPrintedPairs(box){
  // Same extracted text and positions. Only the number of printed glyphs differs.
  for(const legacy of [true,false]){
@@ -516,6 +557,8 @@ sys.stdout.buffer.write(render(_case("languages", [[
    assert.ok(await trigger.evaluate(n=>document.activeElement===n));
    await trigger.press("Enter");
    await checkColumns(page,box);
+   await trigger.press("Enter");
+   await checkOpening(page,box);
    await trigger.press("Enter");
    await checkPrintedPairs(box);
    await checkLayout(page,box);

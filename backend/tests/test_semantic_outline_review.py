@@ -55,7 +55,7 @@ def test_only_opt_in_replaces_existing_review(proposal, monkeypatch):  # noqa: F
 
 
 def row(**changes):
-    return {"id": "R1", "scene": 1, "field": "action", "quote": VALID, "verdict": "PASS",
+    return {"extra_ids": [], "id": "R1", "scene": 1, "field": "action", "quote": VALID, "verdict": "PASS",
             "reason": "supported", "explanation": "Đúng chủ thể.", "fix": "", **changes}
 
 
@@ -103,16 +103,24 @@ def test_checklist_has_no_answer_key_or_fixed_names():
         semantic_review.requirements({"3": ["A"]}, 2)
 
 
-@pytest.mark.parametrize("outcome", ["outline_uncertain", "outline_review_invalid"])
-def test_draft_stops_without_repair_writer_or_duplicate(drafting, monkeypatch, outcome):  # noqa: F811
+@pytest.mark.parametrize("outcome,unsupported", [
+    ("outline_uncertain", False), ("outline_review_invalid", False), ("outline_uncertain", True),
+])
+def test_draft_stops_without_repair_writer_or_duplicate(drafting, monkeypatch, outcome, unsupported):  # noqa: F811
     monkeypatch.setenv(FLAG, "true")
     monkeypatch.setattr(scene_suggestions, "cut_instructions", lambda _: {"1": ["Cha đặt lá thư."]})
+    if unsupported:
+        monkeypatch.setattr(scene_suggestions, "cut_instructions", lambda _: {"1": ["Cha mở hộp."]})
     judge = Judge()
     drafting[1].append(judge)
 
     def reply(req):
         judge.calls.append(req)
         entry = row(verdict="UNCERTAIN", reason="ambiguous", quote="", explanation="PRIVATE")
+        if unsupported:
+            scene = json.loads(req.input_text)["scenes"][0]
+            assert scene["sources"]["1a1"] == "Cha đặt lá thư."
+            entry = row(quote=scene["sources"]["1a1"], explanation="PRIVATE")
         return StructuredResult(response([entry] if outcome == "outline_uncertain" else [], [1, 2]), "fake")
 
     monkeypatch.setattr(judge, "request_structured", reply)

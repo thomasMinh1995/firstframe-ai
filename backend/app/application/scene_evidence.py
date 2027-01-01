@@ -308,6 +308,14 @@ def shared_pull(idea, requirements):
     return candidates[0] if len(candidates) == 1 else None
 
 
+def pulls_container_in_trial(actions):
+    # Only test the object of "kéo thử". Holding the bag steady is valid support.
+    for _, match in _event_matches(" ".join(actions), r"kéo thử"):
+        if WRONG_PULL.match("kéo " + match.string[match.end():].lstrip()):
+            return True
+    return False
+
+
 def pushes_instead(actions):
     line = " ".join(actions)
     return (any(events(line, rf"đẩy (?:(?:nhẹ|mạnh|phần) )*{OBJECT}{SLIDER}"))
