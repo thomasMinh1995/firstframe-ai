@@ -39,7 +39,7 @@ from app.application.revision_review import (
     DecisionCheck,
     GroundedDecisionCheck,
     address_evidence_card_ids,
-    clarify_partial_address,
+    checked_observation,
     compact_review_prompt,
     derive_empty_advice,
     feedback_messages,
@@ -49,7 +49,6 @@ from app.application.revision_review import (
     validate_decision_checks,
     validate_feedback_for_publication,
     validate_scene_count_basis,
-    validate_observation_recovery,
     render_gemini_references,
     resolve_secondary_quotes,
 )
@@ -1354,8 +1353,7 @@ def _observation_only(review: _TargetedRevisionReviewOutput, context: dict) -> _
             or card.suggestion.casefold().rstrip(".!") in card.observation.casefold()
             or re.search(directive, card.observation, re.IGNORECASE)):
         return None
-    validate_observation_recovery(card, context)
-    card = clarify_partial_address(card, selected, context)
+    card = checked_observation(card, selected, review.decision_checks, context)
     # Do not change the provider response in the durable call log. Validate the
     # published view separately so findings and actionable notes stay consistent.
     checks = [check.model_copy(update={"suggestion_comparison": "not_applicable",

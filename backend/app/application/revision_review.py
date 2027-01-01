@@ -472,7 +472,7 @@ def _forces_dialogue(suggestion: str, context: dict) -> bool:
             continue
         if re.match(r"(?:(?:hãy|cần|phải|nên)\s+)?(?:không|đừng|bỏ|loại|tránh|bớt|giảm|do not|don't|remove|avoid)\b", text):
             continue
-        if re.match(r"(?:(?:hãy|cần|phải)\s+)?(?:thêm|viết|nói|buộc|lên tiếng|add|write|make)\b", text):
+        if re.match(r"(?:(?:hãy|cần|phải)\s+)?(?:thêm|bổ sung|viết|nói|buộc|lên tiếng|add|write|make)\b", text):
             return True
         if re.search(r"\b(?:phải|bắt buộc|must|has to)\b", text) and "không" not in text:
             return True
@@ -1018,6 +1018,8 @@ def _clarify_unproven_edit(output, review, check, context):
             locked = {q for d in context["decisions"] for q in FINAL_QUOTE.findall(d["text"])}
             if len(locked) != 1 or next(iter(locked)) not in text or "thoại cuối" not in review.suggestion:
                 return None
+            # This path drops advice before resolving the provider's card references.
+            validate_observation_recovery(review, context)
             question = "Bạn muốn kiểm tra thêm cách xưng hô mà vẫn giữ nguyên câu kết không?"
         elif (review.comparison == "mismatch" and "chưa thể hiện" in review.observation
               and normalized(text) in normalized(rule) and "gọi" in text and "thoại" in review.suggestion):
@@ -1261,6 +1263,35 @@ def clarify_partial_address(review: CardReview, selected: GroundedDecisionCheck,
     return review.model_copy(update={
         "observation": "Lời thoại trong đoạn này đã đủ để kiểm tra cách xưng hô đã chọn chưa?"
     })
+
+
+_GENERIC_ADDRESS_ADVICE = re.compile(
+    r"(?:bổ sung|thêm) lời thoại (?:để )?(?:thể hiện|làm rõ) cách xưng hô"
+    r"(?: giữa hai (?:cha|mẹ) con)?(?: cho đúng yêu cầu)?[.]?"
+)
+
+
+def checked_observation(review: CardReview, selected: GroundedDecisionCheck,
+                        checks: list[GroundedDecisionCheck], context: dict) -> CardReview:
+    """Only discard an untargeted request for speech on a partly evidenced closing card."""
+    if (review.comparison == selected.draft_comparison == "uncertain"
+            and review.source_ids == (review.card_id,) and selected.suggestion_comparison == "aligned"
+            and _GENERIC_ADDRESS_ADVICE.fullmatch(normalized(review.suggestion))
+            and not _forces_dialogue(review.suggestion, context)
+            and not re.search(r"[.!?;\n]", review.observation.rstrip("."))
+            and all(c is selected or c.draft_comparison == "aligned" for c in checks)):
+        locked = {q for d in context["decisions"] for q in FINAL_QUOTE.findall(d["text"])}
+        spoken = [next(g for g in m.groups() if g) for m in INLINE_QUOTE.finditer(selected.draft_quote)]
+        if len(spoken) == 1 and locked == set(spoken):
+            validate_decision_checks([review], checks, context, require_target_quote=True)
+            clarification = clarify_partial_address(review, selected, context)
+            if clarification is not review:
+                # The entire tip matched the generic form. Check the observation
+                # itself as advice too, so an embedded edit cannot disappear.
+                validate_observation_recovery(review.model_copy(update={"suggestion": review.observation}), context)
+                return clarification
+    validate_observation_recovery(review, context)
+    return clarify_partial_address(review, selected, context)
 
 
 def validate_observation_recovery(review: CardReview, context: dict) -> None:
