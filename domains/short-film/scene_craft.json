@@ -1,0 +1,48 @@
+{
+  "rules": {
+    "Show, don't tell.": {
+      "rule": "Show, don't tell.",
+      "guidance": "Ground emotion in observable behavior or a sound the audience can hear. Leave room to infer the feeling.",
+      "beginner_example": "Instead of naming her concern, show the mother looking at the marks left by the bag handles on her son's wrist."
+    },
+    "Let compatible actions overlap.": {
+      "rule": "Let compatible actions overlap.",
+      "guidance": "Combine gestures that can happen together naturally. Preserve causal order, explicit sequencing and deliberate pauses.",
+      "beginner_example": "She answers while folding the towel. If she must finish folding before answering, keep the two beats separate."
+    },
+    "Let objects carry meaning.": {
+      "rule": "Let objects carry meaning.",
+      "guidance": "Choose details that reveal a relationship, place, mood or change. Avoid decorative detail that distracts from the beat. Keep the author's choices.",
+      "beginner_example": "A second bowl set out by habit can suggest an absent diner. The bowl needs no extra explanation."
+    },
+    "Use silence deliberately.": {
+      "rule": "Use silence deliberately.",
+      "guidance": "Let sound or silence carry a change in attention or tension. A cue can come from an existing action. Do not require speech, music or effects.",
+      "beginner_example": "The chair scrapes across the tiles. Neither of them speaks."
+    },
+    "Keep dialogue under pressure.": {
+      "rule": "Keep dialogue under pressure.",
+      "guidance": "Connect a line to the speaker's aim and the surrounding action. Let the words do more than narrate a gesture. A line can stand alone.",
+      "beginner_example": "As she pulls out a chair, 'Stay for dinner?' asks him to stay. 'I am pulling out a chair' repeats the action."
+    }
+  },
+  "criteria": {
+    "Story Clarity": {
+      "evaluation_guidance": "Look for a focused premise, understandable setup, clear beginning-middle-ending movement, and a story question the audience can follow. Check whether simultaneous actions are compatible and causal order stays clear. Distinguish purposeful atmosphere from decorative detail that obscures the beat. Respect deliberate pacing."
+    },
+    "Character": {
+      "evaluation_guidance": "Assess whether the protagonist has a visible want, an emotional need, a reason to act now, and a meaningful choice that reveals character. Where dialogue exists, consider the speaker's aim in relation to the action. Does a line invite, resist or otherwise affect the exchange, or merely repeat it? Do not require speech or a gesture per line."
+    },
+    "Emotional Impact": {
+      "evaluation_guidance": "Look for emotional stakes, a clear emotional turn, specificity in relationships or situations, and moments that allow the audience to feel rather than simply understand. Consider how observable behavior, sound or silence lets the viewer infer a feeling. Credit a quiet beat. Do not penalize an outline for missing performance or audio cues."
+    }
+  },
+  "prompts": {
+    "script_critic_prompt.md": "Apply craft guidance only to evidence present. Explain a concrete effect on clarity or feeling. Never require simultaneous action, dialogue, sound cues or extra detail.",
+    "script_critic_vi_prompt.md": "Chỉ xét chi tiết có trong bản thảo. Nếu góp ý về hành động, mục đích lời thoại, âm thanh, khoảng lặng hay chi tiết thừa, nêu rõ ảnh hưởng đến cách hiểu hoặc cảm xúc. Không ép thêm thoại, tiếng động hay cử chỉ đồng thời.",
+    "screenplay_review_prompt.md": "Read observable behavior, sound or silence as possible evidence of feeling. Compatible actions may overlap. Check causal order only within this passage. A line can pursue an aim without a gesture. Repetition or decorative detail matters only if it actually obscures action or delivery. Never flag style alone.",
+    "story_planner_prompt.md": "Ground emotional turns in what viewers can see or hear. Let compatible actions overlap where order permits. If speech matters, connect it to a goal. A pause or a sound can carry a turn. Omit filler and respect the author's choices.",
+    "ollama-qwen2.5-3b/story_planner_en_prompt.md": "Suggest feeling through a purposeful action, sound or pause. Overlap compatible gestures only where order allows. Give any speech a purpose. Avoid filler.",
+    "ollama-qwen2.5-3b/story_planner_prompt.md": "Chọn chi tiết nhìn hoặc nghe được để gợi cảm xúc. Chỉ kết hợp cử chỉ đồng thời khi đúng trình tự tác giả chọn. Lời nói cần có mục đích. Tôn trọng khoảng lặng, tránh thêm chi tiết cho đẹp."
+  }
+}

@@ -53,6 +53,12 @@ class PromptLoader:
             )
 
         prompt = prompt_path.read_text(encoding="utf-8").strip()
+        if domain_id == "short-film" and logical_name in {
+            "story_planner", "story_planner_en", "script_critic", "script_critic_vi"
+        }:
+            from app.application.scene_craft import extend_prompt
+
+            prompt = extend_prompt(prompt, prompt_path, self._domains_root / domain_id)
         self._cache[cache_key] = prompt
         return prompt
 
