@@ -143,6 +143,82 @@ def _needs_voiced_evidence(review, selected, context):
                          r"(?:bắt buộc|phải) (?:phải )?(?:nói|thốt|lên tiếng)|must (?:say|speak))\b", choice, re.I)
 
 
+_MISSING_ADDRESS = re.compile(
+    r"\b(?:thiếu|vắng|chưa(?! đúng)|không(?: hề)? (?:có|thấy|thể hiện)|chưa hề)"
+    r"(?: \w+){0,8} (?:xưng(?: hô)?|gọi|đại từ|lời thoại|hội thoại|lên tiếng|nói)\b"
+    r"|\b(?:xưng hô|cách gọi|lời thoại)(?: \w+){0,4} (?:còn thiếu|vắng mặt|chưa xuất hiện)\b"
+    r"|\b(?:missing|absent|lacks?|absence of|does not (?:call|address|say)|never (?:calls?|says?))\b",
+    re.I,
+)
+_ADD_SPEECH = re.compile(
+    r"\b(?:thêm|bổ sung|viết thêm|chèn|add|insert)(?: \w+){0,5} "
+    r"(?:thoại|lời|câu|lượt nói|dialogue|reply|line)\b",
+    re.I,
+)
+
+
+def _asserts_missing_address(review, selected):
+    # Do not count the character's own words as the critic's rationale.
+    for field in (review.observation, selected.draft_reason):
+        if _MISSING_ADDRESS.search(INLINE_QUOTE.sub(" ", field)):
+            return True
+    for clause in re.split(r"[.!?;\n]+", INLINE_QUOTE.sub(" ", review.suggestion)):
+        if _ADD_SPEECH.search(clause) and not re.search(
+                r"\b(?:không|đừng|tránh|do not|avoid)(?: \w+){0,2} (?:thêm|bổ sung|add|insert)\b",
+                clause, re.I):
+            return True
+    return False
+
+
+def _speaker_matches(card, start, speaker):
+    lead = card[:start].rstrip()
+    cue = _SPEAKS.search(lead)
+    if cue:
+        # In "Hải hỏi Bình:" the final name is the listener, not a dialogue label.
+        return bool(re.search(rf"\b{speaker}\s+$", lead[:cue.start()]))
+    return bool(re.search(rf"\b{speaker}:$", lead))
+
+
+def _named_uses(text):
+    for usage in _REPORTED_ADDRESS.finditer(text):
+        if any(q.start() <= usage.start() < q.end() for q in INLINE_QUOTE.finditer(text)):
+            continue
+        who = re.search(r"\b(\w+)\s+$", text[:usage.start()])
+        if who and who[1].istitle():
+            relation = text[usage.start():usage.start(1)].rstrip("“\"‘' ").strip()
+            yield who[1], normalized(relation), normalized(usage[1])
+
+
+def _unsupported_address_use(review, selected, context):
+    """Check named claims against actual usage within the cited excerpt."""
+    card = next(c["text"] for c in context["cards"] if c["id"] == review.card_id)
+    spans = [m.span() for m in re.finditer(re.escape(selected.draft_quote), card)]
+
+    def cited(start, end):
+        return any(a <= start and end <= b for a, b in spans) and _voiced(card, start, end)
+
+    choice = next(d["text"] for d in context["decisions"] if d["id"] == review.decision_id)
+    required = set(_named_uses(choice))
+    claims = set(_named_uses(review.observation)) | set(_named_uses(selected.draft_reason))
+    for name, relation, word in claims:
+        if (name, relation, word) in required:
+            return True
+        speaker = re.escape(name)
+        term = re.compile(rf"\b{re.escape(word)}\b", re.I)
+        # An excerpt can start inside a line. Recover its speaker from the card.
+        if any(_speaker_matches(card, q.start(), speaker)
+               and any(cited(*m.span()) for m in term.finditer(card, q.start(), q.end()))
+               for q in INLINE_QUOTE.finditer(card)):
+            continue
+        if any(re.search(rf"\b{speaker}\s+$", card[:reported.start()])
+               and normalized(reported[0]).startswith(relation + " ")
+               and term.fullmatch(reported[1]) and cited(*reported.span(1))
+               for reported in _REPORTED_ADDRESS.finditer(card)):
+            continue
+        return True
+    return False
+
+
 def _quote_matches_cards(quote: str, cited: set[str], context: dict, target: str | None = None,
                          *, voiced: bool = False) -> bool:
     for card in context["cards"]:
@@ -850,9 +926,14 @@ def validate_feedback_for_publication(review: CardReview, checks: list[GroundedD
         raise ReviewEvidenceError("invalid_decision", "The cited passage does not establish a cut violation.")
     if review.comparison != "mismatch":
         return
-    if _needs_voiced_evidence(review, selected, context) and not _quote_matches_cards(
-            selected.draft_quote, set(selected.card_ids), context, review.card_id, voiced=True):
-        raise ReviewEvidenceError("invalid_quote", "An address mismatch requires speech on the cited target card.")
+    if _needs_voiced_evidence(review, selected, context):
+        if not _quote_matches_cards(selected.draft_quote, set(selected.card_ids), context,
+                                    review.card_id, voiced=True):
+            raise ReviewEvidenceError("invalid_quote", "An address mismatch requires speech on the cited target card.")
+        if _asserts_missing_address(review, selected):
+            raise ReviewEvidenceError("invalid_decision", "Missing speech cannot establish an address mismatch.")
+        if _unsupported_address_use(review, selected, context):
+            raise ReviewEvidenceError("invalid_decision", "The cited speaker does not support this address claim.")
     if selected.suggestion_comparison != "aligned":
         raise ReviewEvidenceError("unsafe_suggestion", "Card review did not verify the suggestion against the cited violation.")
     if selected.draft_comparison == "mismatch":
