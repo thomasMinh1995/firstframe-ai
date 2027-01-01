@@ -1,4 +1,6 @@
 """One source-bound list of fixes per attempt, separate from provider retries."""
+import re
+
 from app.application.outline_cuts import (
     action_cut_problems, action_cuts, author_texts, has_cut_direction, lift_feedback, placement_actor, scene_action_cuts, solo_cast,
 )
@@ -147,6 +149,17 @@ def retry_input(data, scenes):
     for target in targets:
         codes = {v["code"] for v in target.get("violations", [])}
         steps = []
+        for violation in target.get("violations", []):
+            if violation["code"] == "movement_direction":
+                direction = re.search(r"\bvề phía (?:trái|phải|sáng)\b", normalized(violation["requirement"]))
+                if direction:
+                    steps.append(f"Viết riêng thao tác thứ hai, nêu đích {direction[0]} ngay sau vật. "
+                                 "Không dùng đích làm điểm xuất phát. Giữ nguyên thao tác đầu.")
+            if violation["code"] == "text_damage":
+                steps.append("Viết lại câu lỗi bằng từ tiếng Việt đủ dấu. Kiểm từng chữ, không đổi hành động.")
+        if "closing_cue" in codes and "đứng vững" in normalized(target.get("keep_end", "")):
+            steps.append("Giữ nguyên bước chuyển và thao tác đặt vật xuống đúng nơi trước câu kết. "
+                         "Trạng thái đứng vững không thay cho hành động đặt.")
         if "order" in codes and "lần thử" in data.get("handoff_feedback", ""):
             steps.append("Đưa lần thử ra trước tác động của trở ngại. Bỏ câu sai thứ tự ở vị trí cũ.")
         if "closing_cue" in codes:
