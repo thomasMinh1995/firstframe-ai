@@ -66,7 +66,7 @@ def configuration(providers):
                     for p in sorted(prompts.rglob("*.md"))},
         "writer_prompt_version": WRITING_PROMPT_VERSION, "max_scenes": MAX_AUTO_SCENES}
     config["outline_cast_policy"] = 2
-    config["outline_repair_policy"] = 4
+    config["outline_repair_policy"] = 5
     if (os.getenv("FIRSTFRAME_OUTLINE_SEMANTIC_REVIEW") == "true" and len(providers) > 1
             and providers[4 if len(providers) > 4 else 1].metadata.provider == "gemini"):
         config["outline_semantic_review"] = semantic_review.policy()
