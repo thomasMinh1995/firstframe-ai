@@ -514,6 +514,8 @@ class ProjectResponse(BaseModel):
     plan_generations: list[PlanGeneration] = Field(default_factory=list)
     scene_outline: SceneOutline | None = None
     screenplay: Screenplay | None = None
+    # Screenplay IDs survive edits and restore. Keep old projects and frozen snapshots unchanged.
+    manual_warning_screenplay_ids: list[SceneId] = Field(default_factory=list, exclude_if=lambda ids: not ids)
     screenplay_versions: list[ScreenplayVersion] = Field(default_factory=list)
     screenplay_selections: list[ScreenplaySelection] = Field(default_factory=list)
     screenplay_proposals: list[ScreenplayProposal] = Field(default_factory=list)

@@ -68,6 +68,8 @@ def test_manual_confirmation_only_opens_saved_scenes(project_client, monkeypatch
     body["confirmation"] = params["confirmation"]
     saved = ok(client.post(url + "/screenplay", json=body))
     script = saved["screenplay"]
+    assert saved["manual_warning_screenplay_ids"] == [script["id"]]
+    assert "manual_warning_screenplay_ids" not in projects.dataset_snapshot(projects.load_project(p["id"]))
     assert script["source_outline"] == source
     assert [s["source_scene_id"] for s in script["scenes"]] == [source["scenes"][0]["id"]]
     assert script["scenes"][0]["blocks"] == []
@@ -217,4 +219,15 @@ def test_writer_checks_frozen_outline_and_replay_preserves_the_archive(project_c
     })
     assert result.status_code == 422 and "1 cảnh" in result.json()["detail"]
     assert ok(client.get(url)) == complete
-    assert len(ok(client.post(url + "/screenplay", json=start(complete)))["screenplay"]["scenes"]) == 2
+    clean = ok(client.post(url + "/screenplay", json=start(complete)))
+    assert len(clean["screenplay"]["scenes"]) == 2
+    assert clean["screenplay"]["id"] not in clean["manual_warning_screenplay_ids"]
+    archived = next(v for v in clean["screenplay_versions"] if v["screenplay"] == written["screenplay"])
+    restored = ok(client.post(f"{url}/screenplay-versions/{archived['id']}/restore",
+                              json={"revision": clean["revision"]}))
+    assert restored["screenplay"]["scenes"] == written["screenplay"]["scenes"]
+    assert client.put(url, json={**payload(restored), "manual_warning_screenplay_ids": []}).status_code == 422
+    result = client.post(url + "/screenplay-proposals", json={
+        **start(restored), "target_scene_id": restored["screenplay"]["scenes"][0]["id"],
+    })
+    assert result.status_code == 422 and ok(client.get(url)) == restored

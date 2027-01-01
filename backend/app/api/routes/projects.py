@@ -298,7 +298,7 @@ def dataset_snapshot(project: ProjectResponse) -> dict[str, object]:
         "scene_proposals", "staging_proposals", "applicable_scene_proposal_ids",
         "scene_sketches", "selected_scene_sketches", "applicable_sketch_ids",
         "screenplay_sketches", "selected_screenplay_sketches", "applicable_screenplay_sketch_ids",
-        "screenplay", "screenplay_versions", "screenplay_source_is_current",
+        "screenplay", "screenplay_versions", "screenplay_source_is_current", "manual_warning_screenplay_ids",
         "screenplay_proposals", "applicable_screenplay_proposal_ids",
         "screenplay_reviews", "current_screenplay_review_ids",
         "screenplay_selections", "screenplay_handoff",

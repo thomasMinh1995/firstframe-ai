@@ -210,6 +210,8 @@ def start_screenplay(project_id: str, request: StartManualScreenplay):
                     value=outline.scenes, status="unverified" if request.confirmation else "completed"):
             _check_manual_start(project, request.confirmation)
         projects.archive_screenplay(project)
+        if request.confirmation:
+            project.manual_warning_screenplay_ids.append(request.request_id)
         project.screenplay = Screenplay(
             writing_language=project.writing_targets.outline,
             id=request.request_id, version=1, source_revision=project.revision,
@@ -271,7 +273,7 @@ def _prepare_writing(project_id, request, call=None):
             projects.require_duration(project, script.source_outline.source)
             # Writer uses the frozen source, even after the live outline has been completed.
             frozen = script.source_outline
-            if not frozen.source.import_version_id and (
+            if script.id in project.manual_warning_screenplay_ids and (
                 problem := outline_cut_problem(frozen.source.context, frozen.scenes)
             ):
                 raise HTTPException(422, problem)
