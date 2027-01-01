@@ -4,7 +4,7 @@ import json
 import re
 import unicodedata
 
-from app.application.scene_development import PERFORMANCE, _safe_reaction, allows_extra_motion, gesture_key, performed_seconds
+from app.application.scene_development import PERFORMANCE, _safe_reaction, allows_extra_motion, gesture_key, performed_seconds, repeats_tilt
 from app.application.review_opposition import contains, normalized
 from app.application.screenplay_composition import sentences
 from app.application.scene_timing import LOCK, seconds_for
@@ -127,7 +127,9 @@ def rehearsal(data, earlier):
         if (slot := beat.get("lead_in")) and here:
             for line in _responses(beat, known, previous, normalized(data.get("location", ""))):
                 key = gesture_key(line, here, addresses)
-                if line and key not in used and _safe_reaction(line, here, known, addresses, previous=previous):
+                if key in used or repeats_tilt(key, used):
+                    continue
+                if line and _safe_reaction(line, here, known, addresses, previous=previous):
                     suggestions.setdefault(slot, []).append(line)
                     used.add(key)
                     if len(suggestions[slot]) > beat["reaction_slots"]:
@@ -155,8 +157,8 @@ def direct_performance(request, plan, bounds, provider):
         return request
     low, high = bounds
     span = str(low) if low == high else f"{low}–{high}"
-    hint = (f"\nCảnh này khoảng {span} giây. Mục tiêu diễn thêm {target} câu NGẮN, "
-            "chia theo reaction_slots (3 = ba câu khác nhau ở khóa đó). Ưu tiên phần thân. Giữ điểm dừng.")
+    hint = (f"\nCảnh này khoảng {span} giây. Có thể thêm tối đa {target} câu NGẮN, "
+            "không cần dùng hết reaction_slots. Ưu tiên phần thân, chỉ giữ cử chỉ làm rõ hành động. Giữ điểm dừng.")
     # Keep dialogue and the author's context ahead of optional rehearsal guidance.
     if not allows_extra_motion(data):
         return request

@@ -528,6 +528,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                     "Keep the jam between pulls. Count motions, never different objects. End on last, exactly, "
                     "with no release, movement or reaction afterward. Keep a joint test in its assigned scene only."
                 )
+                if any("joint_test" in beat for beat in order):
+                    instructions += " In joint_test explicitly pull the zipper slider, not the bag or its handle."
     cast_required = bool(quote and draft_config is not None and proposal.mode == "list")
     retry_scene = SuggestedScene
     if cast_required:
