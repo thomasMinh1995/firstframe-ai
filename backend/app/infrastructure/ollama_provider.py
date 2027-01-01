@@ -108,7 +108,7 @@ class OllamaProvider:
             ],
             "stream": stream,
             **({"think": request.think} if request.think is not None else {}),
-            "format": request.response_model.model_json_schema(),
+            "format": request.output_schema(),
             "options": options,
         }
 

@@ -70,6 +70,11 @@ class StructuredRequest:
     prompt_name: str | None = None
     prompt_variant: str | None = None
     think: bool | None = None
+    # Optional stricter generation shape. The public validation model stays unchanged.
+    generation_schema: dict[str, Any] | None = None
+
+    def output_schema(self) -> dict[str, Any]:
+        return self.generation_schema or self.response_model.model_json_schema()
 
 
 @dataclass(frozen=True)
@@ -119,5 +124,5 @@ def strict_json_instructions(request: StructuredRequest) -> str:
         f"{request.instructions}\n\n"
         "Return strict JSON only. Do not wrap the response in markdown. Do not include "
         "explanatory text before or after the JSON. The JSON must conform to this schema:\n"
-        f"{json.dumps(request.response_model.model_json_schema(), ensure_ascii=False)}"
+        f"{json.dumps(request.output_schema(), ensure_ascii=False)}"
     )
