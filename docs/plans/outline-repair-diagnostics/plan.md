@@ -1,5 +1,7 @@
 # PR 1 · Phản hồi cho một lần sửa dàn cảnh
 
+**Mốc #972 · 01/01/2027** · `outline_repair_policy=2` vẫn áp dụng. [#975](https://github.com/thomasMinh1995/firstframe-ai/pull/975) đề xuất đổi nội dung yêu cầu sửa để nêu số lần kéo và thứ tự, làm đổi khóa phát lại. [Phiếu chuyển phiên bản G0](../verify-story-to-pdf-p0/next-p0.md#g0-repair-975) giữ v3 ngoài lô chính thức cho tới khi merge, triển khai, kiểm cấu hình và xác nhận nháp khác phiên bản không tự nối. Vẫn giới hạn một lần tự sửa. Giữ #803 mở chờ kết quả sinh mới.
+
 [Issue #803](https://github.com/thomasMinh1995/firstframe-ai/issues/803) còn chờ nghiệm thu AI nên dùng `Refs #803`.
 Nhánh `fix/outline-repair-diagnostics` vào `dev`, nền `0388888e11ebce664620b9f888a9d96e42a98fa0`.
 Dự toán 260–420 dòng. Dừng tại PR 1, chưa đổi quyền chặn, reviewer, model, retry hay giới hạn 16 request.

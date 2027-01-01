@@ -13,6 +13,10 @@ Không sửa dàn cảnh, cấu hình, số lượt gọi hay dữ liệu tác g
 3. Chạy suite Critic và review, kiểm frontend theo workflow. Dùng fixture offline,
    không gọi Gemini. Chờ đánh giá độc lập trước khi đóng issue.
 
+## Bàn giao sang #356
+
+[#971](https://github.com/thomasMinh1995/firstframe-ai/pull/971) đã vào dev tại `0980d0ec`. Dùng [phiếu Critic](../verify-story-to-pdf-p0/next-p0.md#g0-critic-971-972) để kiểm im lặng, nhầm người nói, cách gọi trái quy ước và ngoại lệ bắt buộc nói trên cùng phiên bản nguồn. Giữ [#969](https://github.com/thomasMinh1995/firstframe-ai/issues/969) mở cho đến khi có đánh giá độc lập. Tách số góp ý sai bị chặn khỏi số lượt rà soát hoàn tất.
+
 ## Kết quả hồi quy cục bộ
 
 Trên nền ban đầu, 6 ca đỏ vì không phát sinh ReviewEvidenceError, 4 ca đối chứng xanh.
