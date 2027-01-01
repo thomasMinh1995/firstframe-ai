@@ -10,7 +10,7 @@ Ngày lập 29/12/2026 · Bản tham chiếu tại máy `dev` [bbd4a870](https:/
 
 <a id="g0-candidate"></a>
 
-**01/01/2027 · Chọn bản nghiệm thu G0 sau #972**
+**01/01/2027 · Chọn bản nghiệm thu G0 sau #975**
 
 - [#971](https://github.com/thomasMinh1995/firstframe-ai/pull/971) · `0980d0ec` bổ sung kiểm bằng chứng xưng hô. [Kiểm trình duyệt](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53088060705/job/164392965943) hết thời gian chờ ở bước đọc PDF tổng hợp. [Staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53088060733) dừng khi chờ CI.
 - [#970](https://github.com/thomasMinh1995/firstframe-ai/pull/970) · `146e3293` chứa #971 và phiếu hai cờ. [Checks](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53089028053), [Mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53089028056) và [Staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53089028090) đạt trên bản này.
@@ -28,28 +28,46 @@ Ngày lập 29/12/2026 · Bản tham chiếu tại máy `dev` [bbd4a870](https:/
 
 | Phiếu trước lô #353 | Điều kiện để bắt đầu | Bằng chứng trên bản đang chạy |
 |---|---|---|
-| Phiên bản | [`49aaf021`](https://github.com/thomasMinh1995/firstframe-ai/commit/49aaf0219672da606e6a281d5c6e82010f31b780) hoặc bản mới hơn đã kiểm lại, gồm cả #971 và #972 | Chưa ghi SHA frontend, backend và định danh hai image |
-| Chính sách | Ở #972 dùng `author_scene_policy=36`, `outline_cast_policy=2`, `outline_repair_policy=2`. Nếu có #975, áp dụng [phiếu chuyển phiên bản](#g0-repair-975). | Chưa đối chiếu cấu hình lượt mới |
+| Phiên bản | [`9741b083`](https://github.com/thomasMinh1995/firstframe-ai/commit/9741b083b83d15d754a0d14c62f2067b38a541bd) hoặc bản mới hơn đã kiểm lại, gồm #971, #972, #988 và #975 | Chưa ghi SHA frontend, backend và định danh hai image |
+| Chính sách | Bản có #975 cần `author_scene_policy=36`, `outline_cast_policy=2`, `outline_repair_policy=3`. [Đối chiếu nháp cũ](#g0-repair-975) và [prompt](#g0-scene-craft). | Chưa đối chiếu cấu hình lượt mới |
 | Rà yêu cầu | `FIRSTFRAME_OUTLINE_SEMANTIC_REVIEW` tắt, không có `outline_semantic_review` trong cấu hình | Chưa xác nhận |
 | Tự nối 503 | `FIRSTFRAME_DRAFT_AUTO_RETRY` tắt, không có `auto_continue_at` | Chưa xác nhận |
 
 1. Đối chiếu từng dòng trên cùng SHA đã triển khai. [Chọn đúng phiên bản sửa dàn cảnh](#g0-repair-975). [Xác minh riêng hai cờ backend](#g0-backend-flags) và lưu bằng chứng trước và sau lô. Chưa đủ bằng chứng thì giữ G0 ở bước ngoại tuyến. Tách thử nghiệm ngữ nghĩa và phục hồi 503 khỏi lô chính thức.
-2. Kiểm lượt đang dở, gồm thao tác tiếp tục nháp 35 trên bản chạy quy tắc 36. Lượt khác cấu hình phải giữ bản lưu đọc được và trả `configuration_changed` khi tiếp tục. Không nối với khóa mới. Kiểm sáu ca bằng provider giả và đối chiếu ca 06 từ điểm lệch đầu tiên trước khi chạy thật.
+2. Kiểm [Scene Craft và nháp theo từng cấu hình](#g0-scene-craft). Kiểm lượt đang dở, gồm thao tác tiếp tục nháp 35 trên bản chạy quy tắc 36. Lượt khác cấu hình phải giữ bản lưu đọc được và trả `configuration_changed` khi tiếp tục. Không nối với khóa mới. Kiểm sáu ca bằng provider giả và đối chiếu ca 06 từ điểm lệch đầu tiên trước khi chạy thật.
 3. Ghi SHA, chính sách, cấu hình và bằng chứng vào phiếu. Nếu đổi SHA, chính sách hoặc một trong hai cờ trong lô, dừng và giữ riêng kết quả. Khi đủ điều kiện, bắt đầu lô mới đủ sáu ca. Không ghép kết quả hai phiên bản.
 
 **Lô tiếp theo** · Khi có lịch riêng, kiểm lại SHA, chính sách, dịch vụ, trace và dự phòng 96 lượt miễn phí. Sáu dự án mới cùng SHA, tối đa 16 lần gửi mỗi ca. Theo dấu `2/action-2` (#725), kiểm góp ý mới (#356) và chấm v1 (#353) từ Writer đến PDF. Giữ các ca phát lại ngoài lô.
+
+<a id="g0-scene-craft"></a>
+
+### Scene Craft · [#979](https://github.com/thomasMinh1995/firstframe-ai/issues/979)
+
+[Hợp đồng khối #981](../scene-block-contract/plan.md), [chỉ dẫn #983](../scene-craft-guidance/plan.md), [điểm dừng #984](../scene-speech-timing/plan.md), [hành động #986](../scene-action-slots/plan.md) và [Writer #988](../scene-ordered-preview/plan.md) đã vào dev. Từ `49aaf021` tới `a6742c16`, bốn prompt thay đổi và ba prompt được thêm. [Cấu hình nháp](../../../backend/app/application/draft_workflow.py) tính dấu băm toàn bộ tệp Markdown trong thư mục prompt.
+
+| Ca độc lập trên bản sao | Kỳ vọng trước khi nghiệm thu |
+|---|---|
+| Nháp được phép nối, cùng nguồn và cấu hình | Giữ khả năng tiếp tục, không lặp bước đã hoàn tất. Dùng provider giả để đếm lượt gọi. |
+| Giữ `36/2/2`, chỉ thay bộ prompt #972 → #988 | Giữ nháp đọc được. [Chặn tiếp tục](../../../backend/app/application/draft_progress.py) bằng `configuration_changed` trước khi gửi, kể cả khi model không dùng prompt mới. |
+| Giữ bộ prompt và các tham số khác, chuyển `7170f971` → `9741b083` | Kiểm riêng chính sách sửa 2 → 3 và chiều ngược lại theo [phiếu #803](#g0-repair-975). |
+
+- [ ] Với mỗi công đoạn, ghi SHA, provider, model, ngôn ngữ, cấu hình, dấu băm prompt, mã ca và trace đã lọc. Dùng cùng đầu vào để đối chiếu xem trước và luồng Writer. Kiểm đúng người, vật, số lần, thứ tự hành động và thoại, lời khóa, khoảng lặng và điểm dừng. Giữ quyết định còn mở trong góp ý. Sai một điều kiện thì ghi bước sai đầu tiên.
+- [ ] Với Ollama `qwen2.5:7b` tiếng Việt, thử cả ca đủ điều kiện sắp khối lẫn ca phải giữ đường cũ do mơ hồ, thiếu chỗ hoặc tác giả đã sửa. Kiểm Gemini và các cấu hình khác theo đường thực dùng. Không suy rộng kết quả giữa các model hay thêm lượt gọi vào lô #353.
+- [ ] Báo riêng hồi quy giả lập và chất lượng đầu ra thật. Không cộng ca mẫu vào 6/6. Đổi cấu hình trong lô thì dừng, giữ kết quả và chọn lại bản.
 
 <a id="g0-repair-975"></a>
 
 ### Chọn phiên bản sửa dàn cảnh · #803
 
+[#975](https://github.com/thomasMinh1995/firstframe-ai/pull/975) đã vào `9741b083`. [Kiểm ngoại tuyến](../outline-pull-retry/plan.md) đạt 63/63 với bộ mở rộng. Hai bản sửa mơ hồ vẫn bị chặn. [Checks](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53105224753) và [Mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53105224774) đạt. [Staging #975](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53105224752) đã triển khai thành công. Còn đối chiếu hai image, hai cờ và cấu hình lượt mới trên từng backend trước khi chọn bản.
+
 Đọc theo thứ tự `author_scene_policy` / `outline_cast_policy` / `outline_repair_policy` trong [cấu hình lượt mới](../../../backend/app/application/draft_workflow.py). Ghi cả ba giá trị thực đo và SHA vào phiếu.
 
 | Trường hợp | Cấu hình | Quyết định |
 |---|---|---|
-| Mốc #972, [#975](https://github.com/thomasMinh1995/firstframe-ai/pull/975) còn mở | `36/2/2` | Giữ cấu hình hiện hành. Chưa dùng kết quả nhánh thử để chấm #353. |
+| Mốc #972, [#975](https://github.com/thomasMinh1995/firstframe-ai/pull/975) còn mở | `36/2/2` | Mốc lịch sử. Không ghép với kết quả v3. |
 | #975 đã merge nhưng chưa xác nhận triển khai hoặc chưa kiểm bản đang chạy | Chưa xác nhận | Dừng trước khi gửi. Đối chiếu hai image, ba chính sách, hai cờ và nháp cũ. |
-| Bản có #975 đã xác minh đủ | `36/2/3` với `outline_repair_policy=3` | Chỉ đổi phiên bản sửa. Khi các điều kiện còn lại đạt, bắt đầu lô mới đủ sáu ca. |
+| Bản có #975 đã xác minh đủ | `36/2/3` với `outline_repair_policy=3` | Giữ hai chính sách đầu ở 36 và 2. Khi các điều kiện còn lại đạt, bắt đầu lô mới đủ sáu ca. |
 
 - [ ] Trước khi chuyển, phát lại ngoại tuyến ca lệch số lần kéo. Kiểm số lần và thứ tự trên cùng con trượt, giữ cảnh đúng và giới hạn một lần tự sửa. Phản hồi còn mơ hồ phải bị chặn. Không dùng lại phản hồi khi khóa yêu cầu sửa đã đổi.
 - [ ] Nháp v2 vẫn đọc được trên bản v3. Thử tiếp tục phải trả `configuration_changed` trước khi gọi provider. Tạo lượt mới, không nối nháp v2 bằng v3. Nếu quay lại v2, kiểm lại cấu hình và nháp theo chiều ngược lại. Không ghép điểm giữa hai phiên bản.

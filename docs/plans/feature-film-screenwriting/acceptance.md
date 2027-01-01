@@ -2,17 +2,18 @@
 
 **[Kết quả 31/12/2026](g0-g1-96d16c6f.md)** · G0 và G1 chưa đạt. Đo chính trên `96d16c6f` (#948), kiểm lại riêng G0 trên `393bb018` (#949). [#953](../verify-story-to-pdf-p0/pr-14-body.md) và [P36–P37](../import-screenplay-pdf/p35-p37.md#g1-p37) đã vào dev sau lần đo. Giữ riêng số liệu từng mốc.
 
-**G0 · 01/01/2027** · [Ca 06 sau #962](../verify-story-to-pdf-p0/pr-15-body.md) dừng trước khi gửi `outline_cut_review`. Chưa chấm Writer hoặc PDF. [Phiếu chọn bản sau #972](../verify-story-to-pdf-p0/next-p0.md#g0-candidate) áp dụng cho cả sáu ca. Ghi SHA thực chạy, hai image và ba phiên bản chính sách. [Phiếu kiểm hai cờ backend](../verify-story-to-pdf-p0/next-p0.md#g0-backend-flags) của #970 còn thiếu bằng chứng trước và sau lô.
+**G0 · 01/01/2027** · [Ca 06 sau #962](../verify-story-to-pdf-p0/pr-15-body.md) dừng trước khi gửi `outline_cut_review`. Chưa chấm Writer hoặc PDF. [Phiếu chọn bản sau #975](../verify-story-to-pdf-p0/next-p0.md#g0-candidate) áp dụng cho cả sáu ca. Ghi SHA thực chạy, hai image và ba phiên bản chính sách. [Phiếu kiểm hai cờ backend](../verify-story-to-pdf-p0/next-p0.md#g0-backend-flags) của #970 còn thiếu bằng chứng trước và sau lô.
 
 | Phạm vi | Bằng chứng | Phần còn mở |
 |---|---|---|
 | [G0 · Critic #356](../verify-story-to-pdf-p0/next-p0.md#g0-critic-971-972) | #971 chặn suy diễn xưng hô. #972 sửa cách hiển thị mã thẻ ca 06. | Phân xử đúng người nói và kiểm hành động đã có ở đoạn liền kề. Ghi riêng ID và phiên bản, nghĩa, nhãn và nội dung hiển thị. Giữ #969 mở tới khi đánh giá độc lập. |
-| [G0 · Chính sách sửa #803](../verify-story-to-pdf-p0/next-p0.md#g0-repair-975) | `36/2/2` tại #972. #975 còn mở ở mốc đối chiếu. | Chỉ nhận `36/2/3` sau merge, triển khai và xác minh. Kiểm nháp v2 còn đọc được, chặn nối sai phiên bản và đo lại đủ sáu ca. |
+| [G0 · Chính sách sửa #803](../verify-story-to-pdf-p0/next-p0.md#g0-repair-975) | `36/2/2` tại #972. #975 đã vào dev, mã nguồn `36/2/3`. | Xác minh trên bản chạy, kiểm đọc nháp cũ và chặn nối khác cấu hình trước khi đo lại đủ sáu ca. |
+| [G0 · Scene Craft #979](../verify-story-to-pdf-p0/next-p0.md#g0-scene-craft) | Bảy tệp prompt thay đổi từ #972 đến #988. | Tách ca cùng chính sách nhưng khác prompt khỏi đổi v2 → v3. Kiểm chủ thể, hành động, thoại, khoảng lặng và điểm dừng trên từng cấu hình. |
 | [G0 · Cờ backend](../verify-story-to-pdf-p0/next-p0.md#g0-backend-flags) | Chưa xác minh trên staging. Ghi riêng trạng thái rà yêu cầu và tự nối 503 theo từng backend | Cả hai phải tắt. Nếu chỉ có GET, thiếu quyền hoặc kết quả lệch thì dừng. Kiểm lại khi thay bản và sau lô |
 | [G0](g0-g1-96d16c6f.md#g0) | Khớp 6/6 đầu vào mỗi SHA. #704 giữ 12/12 đúng và loại 32/32 sai. BK-07 chính 7/7 mỗi lượt, mở rộng 4/4 nội dung và 3/4 nhãn | `gate-question` vẫn lệch nhãn. Chưa chạy Gemini, chưa chấm #353, #725 và góp ý mới #356 |
 | [PDF1–PDF2](g0-g1-96d16c6f.md#g1) | 24 PDF P01, 52 lượt giao diện. Mẫu dài VI, EN và MIX khớp 115/115, 115/115 và 65/65 cảnh. Precision, recall, F1 cảnh đều 100% từng mẫu | Chưa có kết quả độc lập theo từng phim |
 | PDF3 | Chưa đủ bằng chứng | Cần một phim dài VI và một EN độc lập, hai người chấm và phân xử. Từng phim ≤ 10% lượt thoại chuẩn cần xem trước thao tác |
-| PDF4 | Lưu 24 bản nhập v1. Ba mẫu dài đúng v1 và bản sửa sau hai lần gián đoạn. MIX-2 staging đến trước tạo | Hai lượt trên cùng SHA staging, kiểm lại P29–P31, an toàn P32 và hồi quy P33–P37 |
+| PDF4 | Lưu 24 bản nhập v1. Ba mẫu dài đúng v1 và bản sửa sau hai lần gián đoạn. MIX-2 staging đến trước tạo | Hai lượt trên cùng SHA staging, kiểm lại P29–P31, an toàn P32 và hồi quy P33–P38 |
 | PDF5 | Ba lần đo gián đoạn. Chưa có p95 hợp lệ | Kiểm thời điểm hiện nút dừng, đo lại trên máy chuẩn 8 GiB và điện thoại thật |
 | PDF6 | Proxy tại máy trả 422, 422, 413 quanh 8 MiB. 24 ca nhập văn bản khớp | 413 đăng nhập staging, kiểm khôi phục và xác nhận đầy đủ A1–A9 trên SHA nghiệm thu |
 
@@ -38,7 +39,7 @@ Người phụ trách QA khóa định danh, phiên bản và mẫu số. Biên 
 <a id="g1-after-merge"></a>
 <a id="2-g1--nghiệm-thu-pdf-song-ngữ-theo-p19p34"></a>
 
-## 2. G1 · Nghiệm thu PDF song ngữ theo P19–P37
+## 2. G1 · Nghiệm thu PDF song ngữ theo P19–P38
 
 - **Đã có** — [Kết quả P16–P17](https://github.com/thomasMinh1995/firstframe-ai/blob/9b0d8481658ec5514a9a9b8ecdf43ac6df2e2435/docs/plans/import-screenplay-pdf/acceptance.md) gồm 24 PDF tổng hợp, thử mở v1 trên phim mẫu 115 trang, phục hồi sau mất phản hồi và kiểm dữ liệu v2 khi tắt cờ. [P18](https://github.com/thomasMinh1995/firstframe-ai/blob/9b0d8481658ec5514a9a9b8ecdf43ac6df2e2435/docs/plans/import-screenplay-pdf/plan.md) ghi nhận 119 ca cấu hình local đạt, một ca bỏ qua. Chưa kết luận chất lượng thực tế hoặc nghiệm thu staging.
 - **Bằng chứng mới** — [P19](../import-screenplay-pdf/p19-p28.md) đo nền trên sáu mẫu ngắn. Ở [P20–P21](https://github.com/thomasMinh1995/firstframe-ai/pull/914), 24/24 PDF tổng hợp cũ đã tạo được v1 trên SQLite QA. Với sáu mẫu mới, kiểm nghiêm ngặt chuyển từ 1/6 lên 2/6 đạt. Ở [P22](../import-screenplay-pdf/p19-p28.md#p22-results), sáu mẫu khớp vị trí cảnh. Khi đó chỉ hai mẫu MIX đạt kiểm nghiêm ngặt. [P24](../import-screenplay-pdf/p19-p28.md#p24-results) đạt 4/6 mẫu, gồm VI-1, EN-1, MIX-1 và MIX-2. VI-2 và EN-2 còn lỗi người nói. VI-1 và EN-1 đã lưu và mở lại trên SQLite tạm ở cả hai giao diện. Chưa lưu năm phim A–E. [P23](../import-screenplay-pdf/p19-p28.md#p23-results) khớp 6/6 mẫu ngắn, gồm VI-2 và EN-2. Năm phim A–E chỉ kiểm cục bộ đến màn duyệt. Không dùng kết quả mẫu ngắn để chốt P27.
@@ -85,7 +86,7 @@ Trên A–E, 52/52 lượt bỏ cờ khớp chữ, tên và khoảng lời trên
 | P29 · P0 · PDF2–3 | Trang 2 đổi từ dọc sang ngang ở cả VI và EN. Sau duyệt dòng 4, tên lặp ở dòng 5 thành lời thoại, lời thật ở dòng 6 thành hành động. Không có cờ ở hai dòng này, vẫn có thể xác nhận. | 4/4 mẫu đúng cả 9 dòng, giữ hai lượt `[3, 6]` và `[9]`. Kiểm 10 biến thể và 12 ca duyệt nhóm, kể cả khi thiếu cả hai dấu nối. Nếu chưa chắc, báo mọi dòng nghi vấn và chặn xác nhận. Kiểm lại bản mở từ SQLite. |
 | P30 · P1 · PDF1–3 | Trang 2 của EN-2 xoay 90°. 5 dòng thành 25, hai cảnh còn một. Báo nhiều cột quá muộn. Trước sửa có 27 dòng cần xem và 6 dòng chặn. Tại máy, `65807a62` chặn đúng 12/12 mẫu lỗi, cho qua 15/15 mẫu an toàn ở từng cấu hình VI/EN × 320, 390, 1440 px. Mobile chạy lại đạt 62/62. Sau khi nhận #927, P30 tại `4067bf64` qua 24 mẫu PDF tại máy. [#928](https://github.com/thomasMinh1995/firstframe-ai/pull/928) đã vào [dev f67ebf25](https://github.com/thomasMinh1995/firstframe-ai/commit/f67ebf25283139fc1cee6516381ed00dab1c7164). | 9/9 ca chữ xoay báo đúng trang và chặn trước phân tích. 3/3 bản 0° và 3/3 bản bù góc có chữ thẳng vẫn đúng. Trang ngang có chữ thẳng phải tiếp tục đọc được. |
 
-P31 đã tích hợp qua [#930](https://github.com/thomasMinh1995/firstframe-ai/pull/930). Đã so từng quy tắc tại máy trên cùng tệp trước thao tác. Còn kiểm lại P29–P31, an toàn P32, hồi quy P33–P34 và P35–P37 trong phiên đăng nhập staging. Báo riêng VI và EN, không đặt số lượt tối thiểu phải giảm cho từng ngôn ngữ. Chỉ giữ quy tắc giảm được lượt duyệt dư, giữ đủ cảnh báo bắt buộc và khớp đáp án ở 100% vị trí bỏ cờ. P31 không thay thế nghiệm thu G1.
+P31 đã tích hợp qua [#930](https://github.com/thomasMinh1995/firstframe-ai/pull/930). Đã so từng quy tắc tại máy trên cùng tệp trước thao tác. Còn kiểm lại P29–P31, an toàn P32, hồi quy P33–P34 và P35–P38 trong phiên đăng nhập staging. Báo riêng VI và EN, không đặt số lượt tối thiểu phải giảm cho từng ngôn ngữ. Chỉ giữ quy tắc giảm được lượt duyệt dư, giữ đủ cảnh báo bắt buộc và khớp đáp án ở 100% vị trí bỏ cờ. P31 không thay thế nghiệm thu G1.
 
 ### Hồi quy P22–P26 và nghiệm thu P27
 
@@ -111,15 +112,16 @@ P25 bỏ 12 cảnh báo chỉ dẫn ở A. Mẫu D có thêm 20 dòng phải xá
 | P34 · Trước tạo mới | Dùng mẫu VI, EN và trộn. Kiểm chỉ dẫn nhiều dòng, tên ghép, nhãn OMITTED, cặp MORE/CONT’D, tên lặp và đầu trang. Trả dòng về duyệt, sửa tên hoặc lời để kiểm lại cả cặp dấu nối, hoàn tác và kiểm ca thiếu dấu hoặc đổi khổ. Giữ cảnh báo và chặn khi thiếu căn cứ. |
 | P34 · Toàn trình | Sau xác nhận, mỗi mẫu P34 ba trang giữ 25 dòng nguồn, 9 quyết định chỉ lưu nguồn và 3 cảnh. Mẫu P32 riêng giữ 12 quyết định. Mở lại và xuất đúng cả hai bản, thử lại sau mất phản hồi chỉ tạo một dự án. |
 | [P35–P37 · Trước tạo](../import-screenplay-pdf/checklist.md#g1-regression) | Sau xác nhận thứ tự vẫn phải duyệt vai. Kiểm tên có chú thích, lời nối, phần mở đầu và cụm trống. Đối chiếu A–E theo từng phim, ghi cả trước thao tác và sau lựa chọn. Hủy trước tạo dự án. |
-| P35–P37 · Toàn trình | Dùng mẫu tổng hợp khi được phép. Chỉ tạo một lần, giữ nguồn tiêu đề, vai và thứ tự ở bản nhập. Mở lại và xuất cả v1 lẫn bản sửa. Nếu SHA đổi, kiểm lại cả hai lượt. |
-| Quyết định G1 | G1 chỉ đạt kỹ thuật khi đủ PDF1–PDF6 và qua hai lượt trên cùng SHA staging có #932, #934, #939, #948, #950 và #956. Trong phiên đăng nhập, kiểm lại P29–P31, an toàn P32, hồi quy P33–P34 và P35–P37 rồi dừng trước khi tạo dự án. Khi được phép, kiểm toàn trình từ chọn tệp đến xác nhận, lưu, mở lại và xuất v1/v2. Giữ cờ PDF mặc định tắt. Pilot 5 tác giả cần quyết định riêng. |
+| [P38 · Trước tạo](../import-screenplay-pdf/checklist.md#g1-p38) | D đúng 3/3 cụm, 21 dòng hiển thị, 20 chặn. Sau xác nhận thứ tự còn 77 dòng cần duyệt và bản cuối vẫn khóa. Hoàn tác khôi phục 20 chặn. Dừng nếu sai người hoặc thứ tự. |
+| P35–P38 · Toàn trình | Dùng mẫu tổng hợp khi được phép. Chỉ tạo một lần, giữ nguồn tiêu đề, vai và thứ tự ở bản nhập. Mở lại và xuất cả v1 lẫn bản sửa. Nếu SHA đổi, kiểm lại cả hai lượt. |
+| Quyết định G1 | G1 chỉ đạt kỹ thuật khi đủ PDF1–PDF6 và qua hai lượt trên cùng SHA staging có #932, #934, #939, #948, #950, #956 và #977. Trong phiên đăng nhập, kiểm lại P29–P31, an toàn P32, hồi quy P33–P34 và P35–P38 rồi dừng trước khi tạo dự án. Khi được phép, kiểm toàn trình từ chọn tệp đến xác nhận, lưu, mở lại và xuất v1/v2. Giữ cờ PDF mặc định tắt. Pilot 5 tác giả cần quyết định riêng. |
 | P28 · [Quyết định](https://github.com/thomasMinh1995/firstframe-ai/blob/9feca6dc06e563d7e65327a0abdc911cc18b3c1a/docs/plans/import-screenplay-pdf/p27.md#L77) | Giữ quy tắc, giảm cảnh báo vắt trang khi có căn cứ và giữ đối chiếu thứ tự khi mơ hồ. Không yêu cầu PR, API, gọi model hoặc chờ P28 để kết luận G1. |
 
-Đối chiếu A1–A9 nhập PDF trong báo cáo P17 và hồi quy [A1–A9 nhập văn bản](../import-screenplay/acceptance.md) riêng theo SHA. G2 trên TXT/Fountain chỉ cần G0 và xác nhận bộ nhập văn bản. G2 trên PDF còn cần G1 đạt PDF1–PDF6 và cả hai lượt trên cùng SHA staging có P37 (#956), gồm kiểm lại P29–P31, an toàn P32, hồi quy P33–P34 và P35–P37, sau đó kiểm toàn trình. Khi G1 đạt, kiểm hồi quy G2 trên bản dài.
+Đối chiếu A1–A9 nhập PDF trong báo cáo P17 và hồi quy [A1–A9 nhập văn bản](../import-screenplay/acceptance.md) riêng theo SHA. G2 trên TXT/Fountain chỉ cần G0 và xác nhận bộ nhập văn bản. G2 trên PDF còn cần G1 đạt PDF1–PDF6 và cả hai lượt trên cùng SHA staging có P38 (#977), gồm kiểm lại P29–P31, an toàn P32, hồi quy P33–P34 và P35–P38, sau đó kiểm toàn trình. Khi G1 đạt, kiểm hồi quy G2 trên bản dài.
 
 ### PDF1–PDF6 áp dụng tại P27
 
-Giữ tiêu chí nền P27. Nghiệm thu G1 hiện hành còn yêu cầu cả hai lượt trên cùng SHA staging có P37 (#956) theo mục Quyết định G1 ở trên.
+Giữ tiêu chí nền P27. Nghiệm thu G1 hiện hành còn yêu cầu cả hai lượt trên cùng SHA staging có P38 (#977) theo mục Quyết định G1 ở trên.
 
 Kế thừa [checklist #894](https://github.com/thomasMinh1995/firstframe-ai/blob/e9fdc33cda1699c82ba8c4c2fa92e0647f2e9f7b/docs/plans/import-screenplay-pdf/checklist.md) và [tiêu chí P27](https://github.com/thomasMinh1995/firstframe-ai/blob/e9fdc33cda1699c82ba8c4c2fa92e0647f2e9f7b/docs/plans/import-screenplay-pdf/p19-p28.md#L124-L145). Chốt các ngưỡng còn lại trước khi mở tập độc lập. So đọc phẳng, tự động có bố cục và sau duyệt trên cùng nguồn. Báo tử số, mẫu số, ca không áp dụng theo từng phim, ngôn ngữ, font và loại lỗi. Không dùng điểm sau sửa thay điểm tự động hoặc lấy trung bình giữa các ngôn ngữ để bù ca trượt.
 
@@ -138,7 +140,7 @@ Kế thừa [checklist #894](https://github.com/thomasMinh1995/firstframe-ai/blo
 <a id="pdf-ai"></a>
 ### PDF-AI · G4–G5 trên dự án PDF v2
 
-[Điều kiện mở riêng](plan.md#pdf-v2-ai) áp dụng sau khi G1 đạt PDF1–PDF6 và cả hai lượt trên cùng SHA staging có P37 (#956), gồm kiểm lại P29–P31, an toàn P32, hồi quy P33–P34 và P35–P37, sau đó kiểm toàn trình. P28 được xét riêng. Các ca sau không phải yêu cầu bật AI để nghiệm thu nhập PDF. Chạy với provider giả trước. Nếu được duyệt đo thật, dùng tập được phép và hạn mức riêng trước khi quyết định mở cho người dùng.
+[Điều kiện mở riêng](plan.md#pdf-v2-ai) áp dụng sau khi G1 đạt PDF1–PDF6 và cả hai lượt trên cùng SHA staging có P38 (#977), gồm kiểm lại P29–P31, an toàn P32, hồi quy P33–P34 và P35–P38, sau đó kiểm toàn trình. P28 được xét riêng. Các ca sau không phải yêu cầu bật AI để nghiệm thu nhập PDF. Chạy với provider giả trước. Nếu được duyệt đo thật, dùng tập được phép và hạn mức riêng trước khi quyết định mở cho người dùng.
 
 | Ca | Kết quả bắt buộc |
 |---|---|
@@ -282,6 +284,8 @@ Lập hai phiếu theo mục 6, tách theo tác vụ, loại dự án, SHA, mode
 <a id="tour-tests"></a>
 ### U1–U6 · [Mực](../muc-adaptive-guidance/plan.md)
 
+**Trước G8a** · G2 phần đọc phải đạt. [Kiểm chuyển tiếp](../muc-adaptive-guidance/plan.md#g8-handoff) trên cùng SHA cho đường trực tiếp, mở từ Hướng dẫn rồi trở về và thoát tour khi đang viết. Ghi riêng kết quả từng đường. Mẫu không được làm thay đổi tiến độ Workspace. Giữ U1–U6 để nghiệm thu Mực sau này.
+
 | Mã | Thử và kiểm |
 |---|---|
 | U1 | Kéo, đặt lại, dùng bàn phím, giảm chuyển động, thu màn hình, chuyển chế độ. Đích nhìn thấy, không che câu đang viết. Tắt vẫn hoàn tất tác vụ. |
@@ -415,6 +419,10 @@ Với Critic, dùng tập có lỗi và tập hợp lệ đã đánh dấu. Báo
 | [G0 · #971](../story-address-evidence/plan.md) · `0980d0ec` | Ca 01, hai bản gốc và hai biến thể bỏ ngoặc | 16/16 kiểm thử. Bản gốc giữ `invalid_quote`, hai biến thể chuyển sang `invalid_decision` | Góp ý bị chặn vẫn chưa hoàn tất | Chưa đánh giá độc lập | Giữ #969 mở |
 | [G0 · #970](../verify-story-to-pdf-p0/next-p0.md#g0-backend-flags) · `146e3293` | Phiếu kiểm hai cờ và bản có #971 | 64/64 tổ hợp giả lập. CI và staging đạt | Chưa có bằng chứng hai cờ trên bản chạy | Chưa chạy lô chính thức | Xác minh trước và sau lô |
 | [G0 · #972](../verify-story-to-pdf-p0/pr-16-body.md) · `49aaf021` | 15 bản ghi ca 02, 04, 06. Loại 3 bản lệch khóa | 12 bản khớp, 1 hết lỗi hiển thị và 11 giữ nguyên. 72/76 → 76/76, nằm trong 2.570/2.570 | Ca 06 còn nghi vấn về hành động ở đoạn sau | Chưa chấm đầu ra mới | Kiểm #356 riêng với Writer và PDF |
+| [G0 · #979](../verify-story-to-pdf-p0/next-p0.md#g0-scene-craft) · qua #988, `a6742c16` | So bộ prompt với #972 | 4 tệp sửa, 3 tệp thêm | Chưa có lô mới theo từng model | Chưa đo | QA kiểm nháp, Writer và Critic |
+| [G8 · #980](../muc-adaptive-guidance/plan.md#g8-handoff) · #982, #985, #987 | Mẫu riêng và tour Workspace | Đã tích hợp từng phần | Chưa xác minh chuyển tiếp hai thẻ | Chưa đo | Chờ G2 phần đọc và kiểm nền |
+| [G1 · P38](../import-screenplay-pdf/p38-p40.md) · `7170f971` | Phim D tại máy | 3/3 cụm, 21 dòng hiển thị | 20 chặn về 0, vẫn 77 dòng cần duyệt. Hoàn tác về 20 chặn | Chưa đo thời gian | QA kiểm lại D trên staging |
+| [G0 · #975](../outline-pull-retry/plan.md) · `9741b083` | Hồi quy ngoại tuyến, chính sách sửa 3 | 63/63 bộ mở rộng | Hai bản sửa mơ hồ bị chặn đúng | Không gửi thật | Xác minh cấu hình, giữ G0 mở |
 | Mẫu cho mốc mới | — | — | — | Chưa đo | Chờ triển khai |
 
 Tổng bằng bốn nhóm trạng thái. Ghi riêng kết luận kỹ thuật, chất lượng, thử giới hạn và phát hành. Với mỗi phần chưa qua, ghi điều kiện kiểm lại và việc độc lập còn có thể làm. Không đưa tên tệp riêng, nội dung, đáp án kín hoặc khóa truy cập vào hồ sơ chia sẻ. Ghi riêng kết quả G1 theo mẫu hồi quy, từng phim VI/EN, ca trộn, staging và pilot. Ghi P28 trong báo cáo P27. Tách phiếu G4a theo tác vụ khỏi kết quả K3 của G4b.
