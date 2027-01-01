@@ -2,7 +2,7 @@ Refs #64
 
 ## Đưa người viết về đúng cảnh và vị trí soạn sau tour hướng dẫn
 
-**Sau #998** · [Đối chiếu T3](../muc-adaptive-guidance/plan.md#g8-t3-scroll) trong lượt thoát tour, nhất là khi bỏ qua ở 390 px. Kiểm trên cùng SHA với hai hành trình còn lại.
+**Sau #1015** · Giữ lần trượt vị trí cuộn và lần chạy lại 37/37 trên fixture mới. [Đối chiếu T3](../muc-adaptive-guidance/plan.md#g8-t3-scroll) trong lượt thoát tour, nhất là khi bỏ qua ở 390 px. Kiểm trên cùng SHA với hai hành trình còn lại.
 
 Khi chờ lưu hoặc lỗi, hướng dẫn theo trạng thái thật. Khi thoát, giữ cảnh, con trỏ và bản đang viết. Dùng fixture Workspace, giữ màu hiện tại, kiểm Chrome 320/390/1440 px. Không đổi luồng tự viết hoặc khôi phục của #958, #963, #973, #976.
 
