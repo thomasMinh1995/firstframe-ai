@@ -27,6 +27,16 @@ const progress = {draft:true, outline:true};
 assert.equal(stage('script', progress).target, 'add');
 Object.assign(progress, {scenes:2, incomplete:1});
 assert.equal(stage('outline', progress).target, 'scene');
+for (const [title, action, expected] of [['', 'x', 'Tên cảnh rồi'], ['x', ' ', 'Bổ sung diễn tiến'], [' ', '', 'Tên cảnh và diễn tiến']]) {
+  const details = guideFacts({...project,scene_outline:{scenes:[{title:'x',action:'x'},{title,action}]}}, {hasOutline:true});
+  const help = stage('outline', details);
+  assert.equal(help.title, 'Hoàn thiện cảnh 2');
+  assert.ok(help.message.includes(expected));
+}
+for (const name of ['draft', 'outline', 'script']) {
+  assert.equal(stage(name,{...progress,saving:true}).target,'status');
+  assert.equal(stage(name,{...progress,saveError:true}).target,'retry');
+}
 assert.equal(stage('outline', {...progress, incomplete:-1}).target, 'prepare');
 assert.equal(stage('idea', {draft:true}).target, 'draft');
 Object.assign(progress, {incomplete:-1, handoff:true});
