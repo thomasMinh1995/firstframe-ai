@@ -69,6 +69,8 @@ type Action =
   | { type: "open"; resume: boolean; context: TourContext }
   | { type: "navigate"; step: TourStep; context: TourContext }
   | { type: "practice" | "dismiss" | "complete"; context: TourContext }
+  | { type: "retryEdit"; record: TourRecord }
+  | { type: "advance"; record: TourRecord; context: TourContext }
   | { type: "pause"; hint?: string }
   | { type: "begin"; kind: TourOperation; context: TourContext }
   | { type: "success"; ticket: TourRequest | null; resultId: string }
@@ -114,6 +116,21 @@ export function reduceTour(s: TourState, a: Action): TourState {
       if (s.record?.status !== "active" || s.record.stepId === "save") return s;
       return { ...s, request: null, waitingReady: s.record.stepId === "draft" || nextStep(s.record.stepId, a.context) !== null,
         record: { ...s.record, status: "waiting" } };
+    case "retryEdit":
+      return s.record === a.record && a.record.status === "waiting" && a.record.stepId === "save"
+        ? { ...s, waitingReady:true, record:{...a.record,stepId:"script"} } : s;
+    case "advance": {
+      // The in-memory record identifies one practice attempt, even on replay of the same step.
+      const r = a.record, c = a.context;
+      if (r !== s.record || r.status !== "waiting" || r.projectId !== c.projectId || s.request) return s;
+      if (r.stepId !== "new-project" && !validAnalysis(c)) return s;
+      if (r.stepId === "save") return c.hasScreenplay && c.hasDraft
+        ? { ...s, session:s.session+1, waitingReady:false, record:{...r,status:"completed"} } : s;
+      const step = nextStep(r.stepId,c);
+      if (!step || step !== tourSteps[tourSteps.indexOf(r.stepId)+1]) return s;
+      // Saving stays inline so that the last step never steals focus while the writer types.
+      return { ...s, waitingReady:false, record:{...r,stepId:step,status:step==="save" ? "waiting" : "active"} };
+    }
     case "pause": return paused(s, a.hint ?? null);
     case "dismiss":
       return { ...s, offerAllowed: false, session: s.session + 1, request: null, waitingReady: false, hint: null,

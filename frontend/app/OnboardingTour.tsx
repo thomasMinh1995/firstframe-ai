@@ -21,10 +21,11 @@ import { storyPlanActionLabel, stepsFor, workspaceStepLabels } from "./workspace
 import { createPortal, flushSync } from "react-dom";
 import {
   available, continuation, initialTour, nextStep, previousStep, reduceTour, tourSteps, tourStorageKey, validAnalysis,
-  type TourContext, type TourOperation, type TourRequest, type TourStep,
+  type TourContext, type TourRecord, type TourOperation, type TourRequest, type TourStep,
 } from "./onboardingState";
 
 export function useOnboarding(context: TourContext, busy: boolean, error: string | null) {
+  const muc = useMucTrial();
   const [state, setState] = useState(initialTour);
   const current = useRef(state);
   const contextRef = useRef(context);
@@ -63,8 +64,12 @@ export function useOnboarding(context: TourContext, busy: boolean, error: string
   useEffect(() => { if (error) update({ type: "pause" }); }, [error, update]);
 
   const dismiss = useCallback(() => update({ type: "dismiss", context: contextRef.current }), [update]);
+  const retryEdit = useCallback((record: TourRecord) => update({type:"retryEdit",record}), [update]);
+  const advance = useCallback((record: TourRecord) => {
+    update({type:"advance", record, context:contextRef.current});
+  }, [update]);
   return {
-    state,
+    state, muc, advance, retryEdit,
     open: (resume = false) => update({ type: "open", resume, context: contextRef.current }),
     navigate: (step: TourStep) => update({ type: "navigate", step, context: contextRef.current }),
     practice: () => update({ type: "practice", context: contextRef.current }),
@@ -76,7 +81,11 @@ export function useOnboarding(context: TourContext, busy: boolean, error: string
       const next = update({ type: "begin", kind, context: contextRef.current });
       return next.request !== before ? next.request : null;
     },
-    succeeded: (ticket: TourRequest | null, resultId: string) => update({ type: "success", ticket, resultId }),
+    succeeded: (ticket: TourRequest | null, resultId: string) => {
+      const before = current.current;
+      const after = update({ type: "success", ticket, resultId });
+      return after === before ? null : after.record;
+    },
     failed: (ticket: TourRequest | null) => update({ type: "failed", ticket }),
   };
 }
@@ -139,12 +148,15 @@ function practiceMessage(p: Props, resumeLabel: string | null, language: UiLangu
   if (state.hint) return language === "vi" ? state.hint : text("Hướng dẫn tạm dừng. Kiểm tra bước hiện tại trước khi tiếp tục.");
   if (state.record?.status === "waiting") {
     const step = state.record.stepId;
+    if (step === "save") return p.guide.saveError ? text("Bước 7/7 · Thử lưu lại") : text("Bước 7/7 · Chờ lưu");
+    if (p.tour.muc.enabled && step === "draft" && p.context.hasDraft && !p.guide.saveError && !p.guide.saving)
+      return text("Sửa một mục rồi chọn Xong.");
     if (step === "script" || step === "outline" || (step === "draft" && (p.guide.saveError || p.guide.saving))) {
       if (step === "script" && p.guide.script && !p.guide.saveError && !p.guide.saving && !p.error) return text("Chọn cảnh để viết rồi chờ Đã lưu.");
       return writingHelp(step,p,language).message;
     }
   }
-  if (resumeLabel) return state.record?.status === "paused"
+  if (resumeLabel && (!p.tour.muc.enabled || state.record?.status !== "waiting")) return state.record?.status === "paused"
     ? text("Hướng dẫn đang tạm dừng. Chọn Tiếp tục hướng dẫn để xem lại bước {0}.", resumeLabel)
     : text("Khi sẵn sàng, chọn Tiếp tục hướng dẫn để sang bước {0}.", resumeLabel);
   switch (state.record?.stepId) {
@@ -193,7 +205,7 @@ export function OnboardingTour(props: Props) {
   const tourText = useLabels(tourCopy);
   const { tour, context, ready, empty, busy, error } = props;
   const stage = useWorkspaceStage(context.projectId ?? undefined);
-  const muc = useMucTrial();
+  const muc = tour.muc;
   const [indicated, setIndicated] = useState<HTMLElement | null>(null);
   const clear = useCallback(() => setIndicated(null), [setIndicated]);
   const enabled = !!muc.enabled && ready && !busy;
@@ -315,6 +327,10 @@ export function OnboardingTour(props: Props) {
   const next = record ? nextStep(record.stepId, context) : null;
   const previous = record ? previousStep(record.stepId, context) : null;
   const active = record?.status === "active" && ready && !busy;
+  const savingStep = record?.status === "waiting" && record.stepId === "save";
+  useEffect(() => {
+    if (savingStep && !muc.enabled) tour.pause();
+  }, [savingStep, muc.enabled, tour]);
   const pointing = enabled && !active && (guiding || resumable);
   useLayoutEffect(() => { if (!pointing) clear(); }, [pointing, clear]);
   useEffect(() => {
@@ -335,9 +351,9 @@ export function OnboardingTour(props: Props) {
       {practiceMessage(props, resumeStep ? labels[resumeStep] : null, language)}
     </p>
     <div className="tour-notice-actions">
-      <button aria-describedby="tour-progress" disabled={!ready || busy || !resumeStep}
+      {!savingStep && <button aria-describedby="tour-progress" disabled={!ready || busy || !resumeStep}
         onClick={event => open(event.currentTarget, true)}>{record?.status === "waiting" && record.stepId === "script" && !props.guide.script
-          ? tourText("Xem bước Lưu") : tourText("Tiếp tục hướng dẫn")}</button>
+          ? tourText("Xem bước Lưu") : tourText("Tiếp tục hướng dẫn")}</button>}
       <button className="secondary" onClick={dismiss}>{tourText("Bỏ qua")}</button>
     </div>
   </section>;
@@ -406,9 +422,11 @@ export function OnboardingTour(props: Props) {
     </button>
     {/* Keep the fixed button outside the clipped header and next to it in tab order. */}
     {muc.enabled && props.petHost && createPortal(<MucPet point={muc.point} move={muc.move}
-      hidden={guiding || active || !ready || busy || !state.initialized || !!indicated}
+      hidden={guiding || active || savingStep || !ready || busy || !state.initialized || !!indicated}
       open={button => { remember(button); showGuide(button); }} />, props.petHost)}
-    {pointing && indicated && props.petHost && createPortal(
+    {pointing && savingStep && !guiding && props.petHost && createPortal(
+      <MucFocus status home={muc.point} clear={clear}/>, props.petHost)}
+    {pointing && !savingStep && indicated && props.petHost && createPortal(
       <MucFocus node={indicated} home={muc.point} clear={clear}/>, props.petHost)}
     {guiding && <ContextualGuide indicate={enabled ? setIndicated : undefined} petControls={muc.controls} key={context.projectId} projectId={context.projectId ?? undefined}
       facts={props.guide} busy={busy} failed={!!error} close={closeGuide}

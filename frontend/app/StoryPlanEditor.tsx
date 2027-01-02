@@ -46,8 +46,8 @@ export function replaceStoryBeat(content: string, spans: Span[], part: number, v
     ? { start, end: start + value.length } : { start: span.start + delta, end: span.end + delta }) };
 }
 
-export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSelectCard, inspector, feedbackPreviews, disabled=false }: {
-  disabled?: boolean;
+export function StoryPlanEditor({ onDone, draft, dirty, onChange, selectedCardId, onSelectCard, inspector, feedbackPreviews, disabled=false }: {
+  onDone?: () => void; disabled?: boolean;
   draft: StoryDraft;
   dirty: boolean;
   onChange: (field: DraftField, value: string) => void;
@@ -84,9 +84,9 @@ export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSele
       <p className="storage-note">{planText("Sửa từng mốc. Thay đổi tự lưu khi bạn dừng gõ.")}</p>
     </div>
     <div className="story-draft-overview">
-      <Field id="draft-title" label={planText("Tên phim tạm thời")} value={draft.title} maxLength={200}
+      <Field onDone={onDone} id="draft-title" label={planText("Tên phim tạm thời")} value={draft.title} maxLength={200}
         onChange={value => onChange("title", value)} />
-      <Field id="draft-logline" label={planText("Tóm tắt câu chuyện trong một câu")} value={draft.logline} maxLength={2000}
+      <Field onDone={onDone} id="draft-logline" label={planText("Tóm tắt câu chuyện trong một câu")} value={draft.logline} maxLength={2000}
         onChange={value => onChange("logline", value)} />
     </div>
     <div className="story-draft-caption"><span>{planText("Mạch truyện")}</span><span>{cards.length} {language === "en" && cards.length === 1 ? "beat" : planText("mốc")}</span></div>
@@ -99,7 +99,7 @@ export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSele
         const preview = feedbackPreviews?.get(id);
         return <li data-card-id={id} className={selectedCardId === id ? "is-selected" : undefined} key={`${index}:${part}`}>
           <span className="story-card-number" aria-hidden="true">{position + 1}</span>
-          <Field id={`section-${index}${part ? `-part-${part}` : ""}`}
+          <Field onDone={onDone} id={`section-${index}${part ? `-part-${part}` : ""}`}
             label={label}
             value={section.content.slice(span.start, span.end)}
             maxLength={10000 - section.content.length + span.end - span.start}
@@ -118,7 +118,7 @@ export function StoryPlanEditor({ draft, dirty, onChange, selectedCardId, onSele
     {!cards.length && <p className="storage-note">{planText("Chưa có nội dung phác thảo.")}</p>}
     {!!context.length && <details className="story-draft-context">
       <summary>{planText("Nhân vật, chủ đề và các chi tiết khác (")}{context.length})</summary>
-      {context.map(({ section, index }) => <Field key={index} id={`section-${index}`}
+      {context.map(({ section, index }) => <Field onDone={onDone} key={index} id={`section-${index}`}
         label={sectionLabels[section.title] ?? section.title} value={section.content}
         maxLength={10000} onChange={value => onChange(index, value)} />)}
     </details>}
@@ -158,7 +158,8 @@ export function StoryPath({ list, count, orderKey = "" }: {
   </svg>;
 }
 
-function Field({ id, label, value, maxLength, onChange }: {
+function Field({ id, label, value, maxLength, onChange, onDone }: {
+  onDone?: () => void;
   id: string; label: string; value: string; maxLength: number; onChange: (value: string) => void | "limit";
 }) {
   const planText = useLabels(planCopy);
@@ -174,6 +175,7 @@ function Field({ id, label, value, maxLength, onChange }: {
   }
   function close(cancel = false) {
     if (cancel && !change(previous.current)) return;
+    if (!cancel && !atLimit && value !== previous.current) onDone?.();
     setEditing(false);
     requestAnimationFrame(() => editButton.current?.focus());
   }

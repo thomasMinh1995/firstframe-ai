@@ -1,5 +1,18 @@
 # Mực · G8 · Hướng dẫn theo thao tác
 
+## [Tự chuyển khi Thực hành](pr-3-body.md) · Refs #22
+
+`feat/muc-auto-advance` → `dev` từ `36ee4bdb6f1c58c0bb98461a55a62abfb99506dd`, sau #1032. Dự toán 280–440 dòng. Thử riêng trong Workspace staging khi Mực hiện, chưa mở G8a. Giữ xem trước thủ công, nút quay lại, bỏ qua và tour mẫu Vải đầu mùa.
+
+1. Kiểm đúng phiên và đích theo bảng 7 bước bên dưới. Nhận kết quả tạo, phân tích, tạo khung và nhận khung từ FirstFrame. Chờ Xong và xác nhận lưu khi sửa khung. Chỉ chuyển khi xác nhận được nguồn dàn cảnh. Không suy ra thành công từ dữ liệu có sẵn.
+2. Khi sửa nội dung cảnh, hiện bước Lưu ngay trên thanh tiến độ để giữ tiêu điểm. Chờ hết IME và xác nhận lưu tương ứng. Không thêm yêu cầu AI, ghi dữ liệu hoặc hẹn giờ tự lưu. Giữ màu, viền và phím tắt hiện có.
+3. Chạy `node tests/muc-auto.browser.cjs` với dự án giả, Chrome và Playwright. Trước sửa vẫn chờ nút tiếp tục, sau sửa tự chuyển đúng một bước. Kiểm phản hồi muộn, ẩn Mực, lỗi, thiếu nguồn, đổi dự án, chỉnh sửa tiếp và giới hạn di động. Chạy bộ Mực, tour gốc khi tắt cờ, mobile với SQLite tạm và `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check`.
+4. Dừng nếu chuyển sai bước, mất nháp hay ghi thêm. Ẩn Mực để về tour thủ công. Hoàn nguyên riêng PR này nếu cần và kiểm lại hành trình của #1032.
+
+**Bằng chứng tại máy** · Node 24, pnpm 11, Playwright và Chrome 159. Trên `36ee4bdb`, ca thực hành vẫn chờ ở các điểm vào bước 2, 5 và 6. Bản đầu còn bỏ mất xác nhận sau khi thử lưu lại. Giữ thông tin lần sửa trong bộ nhớ đến khi nhận bản lưu đúng hoặc hủy phiên. Tách dữ liệu nguồn do máy chủ trả về khỏi nội dung gửi lên trong dự án giả. Kiểm chuỗi tạo → làm rõ → đề xuất → nhận, lưu sau Xong, phản hồi trễ sau thoát, sửa trong lúc chờ, IME, lỗi rồi thử lại, hủy, chuyển dự án và ẩn Mực.
+
+**Kết quả** · `node tests/muc.browser.cjs` đạt 16/16 gồm cả nhóm cha, bản tắt 4/4. Tour thủ công 67/67. 64 bộ kiểm frontend, kiểm kiểu, lint, build và diff đạt. Tour khi viết có một ca T4 chọn cảnh ở 1440 px quá hạn khi mở trang, ca đó đạt khi chạy riêng với cùng giới hạn. Bộ trình viết di động lần đầu quá hạn khi mở điều hướng ở 320 px, chạy lại riêng bản cuối với SQLite mới đạt 62/62, giữ nguyên giới hạn. Kiểm chuyển bước bằng dữ liệu giả, không gọi model hoặc viết vào dự án thật. Chưa nghiệm thu toàn bộ G8a.
+
 ## [Mực chỉ vị trí](pr-2-body.md) · Refs #22
 
 `feat/muc-guided-target` → `dev` từ `4a2f53c5ca36161e7d452f1c78034384568c90c2`. Dự toán 270–420 dòng gồm kiểm thử và tài liệu. Mở rộng riêng bản thử staging #1028, chưa mở G8a. Giữ nội dung Workspace, tour 7 bước và liên kết Vải đầu mùa. Không thêm lời nhắc hay gọi AI.

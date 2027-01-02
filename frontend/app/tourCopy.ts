@@ -1,4 +1,7 @@
 export const tourCopy = {
+  "Bước 7/7 · Thử lưu lại": "Step 7/7 · Retry save",
+  "Sửa một mục rồi chọn Xong.": "Edit a field, then choose Done.",
+  "Bước 7/7 · Chờ lưu": "Step 7/7 · Waiting for save",
   "Tạo câu chuyện mới; thay đổi hiện tại sẽ được lưu trước.": "Start a new story. We’ll save your current edits first.",
   "Tạo nơi viết cho câu chuyện của bạn.": "Create a space to write your story.",
   "Ghi lại khoảnh khắc, điều muốn giữ và giới hạn nếu có.": "Capture the moment, what to keep and any constraints.",
