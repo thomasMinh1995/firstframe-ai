@@ -110,7 +110,7 @@ git diff --numstat origin/dev...HEAD
 ### Theo dõi P44–P46
 
 - [x] **P44 · P0 · [Dừng ở khảo sát](p44-p46.md#p44-result)** · Kiểm 3/3 cụm D, 21 dòng, 20 chặn. Giữ P41. Vẫn thiếu biểu diễn thoại đồng thời.
-- [ ] **P45 · P1** · Đối chiếu 9 ứng viên, ghi N hợp lệ và lý do loại. Chỉ mở rộng P40 khi giảm cả tổng thao tác so với P42 và không sai cặp. Kiểm hoàn tác và 4 cặp qua trang.
+- [x] **P45 · P1 · [Dừng ở khảo sát](p44-p46.md#p45-result)** · 0/9 cặp an toàn. Bốn cặp qua bộ lọc thử đều lẫn chỉ dẫn, mô phỏng vẫn cần 8 thao tác. Giữ 4/4 cặp qua trang và P42. Đã kiểm hoàn tác trên mẫu tổng hợp.
 - [ ] **P46 · P2 · Kỹ thuật** · [Ba mốc](p44-p46.md#mốc-p43), ghi riêng P44/P45, bảo toàn chữ và người nói. Đo thời gian có người thử, ghi rõ phần chưa đo.
 - [ ] **P46 · G1** · Giữ PDF1–PDF6 và hai lượt trên cùng SHA. Cần phim dài VI/EN độc lập, hai người chấm có phân xử, kiểm hiệu năng và khôi phục.
 
