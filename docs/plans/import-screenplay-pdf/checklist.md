@@ -94,6 +94,17 @@ git diff --numstat origin/dev...HEAD
 - [ ] **Quyết định G1** · G1 chỉ đạt kỹ thuật khi đủ PDF1–PDF6 và qua hai lượt trên cùng SHA staging có #932, #934, #939, #948, #950, #956 và #977. Trong phiên đăng nhập, kiểm lại P29–P31, an toàn P32, hồi quy P33–P34 và P35–P38 rồi dừng trước khi tạo dự án. Khi được phép, kiểm toàn trình từ chọn tệp đến xác nhận, lưu, mở lại và xuất v1/v2. Ghi riêng lượt kiểm trước tạo mới (4 mẫu đổi khổ, 9 bản xoay, 6 đối chứng và 2 cặp ngắt trang VI/EN) và lượt tạo → sửa → mở lại → xuất v1/v2 khi được phép.
 - [ ] **P32–P34 · Công duyệt** · Với từng phim A–E, ghi số dòng cần duyệt trước thao tác so với P19 và bước liền trước. Đối chiếu [kết quả P33 · a94b698f](https://github.com/thomasMinh1995/firstframe-ai/blob/a94b698f758dfa412cf3bb02e71d2a3e82254f5a/docs/plans/import-screenplay-pdf/p32-p34.md#L92-L107) với [phiếu đo P33](https://github.com/thomasMinh1995/firstframe-ai/blob/a94b698f758dfa412cf3bb02e71d2a3e82254f5a/docs/plans/import-screenplay-pdf/checklist.md#L66-L67) trên cùng SHA. P32 ([#932](https://github.com/thomasMinh1995/firstframe-ai/pull/932)) đã vào [dev cdb03310](https://github.com/thomasMinh1995/firstframe-ai/commit/cdb033107b21cbccf2e0ec253fc9964b39dc8d5d). Tại máy còn 1.493 dòng trước thao tác. P33 tại máy còn 790 dòng, giảm 80,6% so với P19. Đạt 3/5 phim. Đã đối chiếu 703 dòng hết cờ và giữ 30 vị trí chặn. Sau P33, D và E còn thiếu 163 và 9 dòng. P34 tại máy còn 511 dòng, giảm 87,5% so với P19. Đạt 5/5 phim. Đây là kết quả hồi quy. Mục tiêu giảm ≥ 80% từng phim được xét riêng với PDF3 và G1.
 
+<a id="g1-p41-p43"></a>
+
+### Theo dõi P41–P43 sau #1019
+
+[#1020](https://github.com/thomasMinh1995/firstframe-ai/pull/1020) đang mở tại [`e21002cb`](https://github.com/thomasMinh1995/firstframe-ai/blob/e21002cbe0b15b70b65565eaf70ac5b94f7c3832/docs/plans/import-screenplay-pdf/p41-p43.md). PR có P41 và kế hoạch cho P42, P43. Chỉ ghi nhận từng phần khi đã tích hợp vào SHA chọn kiểm. Giữ [P38](#g1-p38), [P39–P40](#g1-p39-p40-check), hai lượt cùng SHA và PDF1–PDF6. Đổi SHA thì kiểm lại cả hai lượt.
+
+- [ ] **P41 · P0** · PR báo đã thử tại máy. Sau merge, ghi SHA và kiểm D trên staging ở cả hai giao diện rồi hủy. So nguồn, vai, thứ tự và người nói trong bản tạm ở trang 8, 30, 114. Đủ 3 cụm, 21 dòng, 20 chặn. D313 không bị chặn. Nếu thứ tự sai hoặc dễ nhầm xác nhận vị trí với duyệt vai, dừng trước P42.
+- [ ] **P41 · Thử riêng** · Sau 20 xác nhận vị trí, số chặn 20 → 16 → 8 → 0, vẫn cần duyệt 77 dòng và bản cuối vẫn khóa. Hoàn tác 20 lần khôi phục đủ 20 chặn. Ở lượt riêng, sửa D309 sau xác nhận phải kiểm lại vị trí. Không gộp lượt này vào [A–E](acceptance.md#g1-p40-ae).
+- [ ] **P42 · P1 · Chưa triển khai** · Mục tiêu 9 → 5 thao tác trên 5 dòng thường VI và EN. Chỉ thử khi dòng được duyệt riêng và có đích tiếp. Loại trừ cặp P40, dòng chặn, nhiều cột, chỉ giữ nguồn, nhóm, mở đầu và cảnh trống. Dừng tại lỗi chặn, kiểm hoàn tác và đo sai sót. Không tự lưu.
+- [ ] **P43 · P2 · Chưa triển khai** · Khảo sát 154 dòng mang vai hành động trong 471 dòng còn lại. Chưa xác định số lỗi. Đọc 10 dòng A và 10 dòng C kèm ngữ cảnh. Chỉ cân nhắc sửa một quy tắc khi cùng nguyên nhân lặp ở ít nhất hai cảnh và có đối chứng VI, EN. Nếu thiếu căn cứ, giữ nguyên.
+
 ### Phiếu đo cho mỗi lần chạy
 
 | Mã ca và môi trường | Trang đọc/chuẩn | Lỗi chữ VNI/Unicode | Cảnh và thoại đúng/dự đoán/chuẩn | Đúng người/tổng, sai không báo | Mục duyệt và phút sửa | Lưu, mở lại, v1, xuất | Kết luận |

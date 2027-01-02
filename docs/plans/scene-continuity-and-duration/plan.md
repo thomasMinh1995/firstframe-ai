@@ -1,6 +1,6 @@
 # Liền mạch và thời lượng phim ngắn
 
-**#1015 · `6e60e478`** · [Staging đạt](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53148190386). Kiểm [hành vi trên từng SHA](../verify-story-to-pdf-p0/next-p0.md#g0-behavior-v7) và giữ [hai lượt T3](../muc-adaptive-guidance/plan.md#g8-t3-scroll) riêng.
+**#1015 · `6e60e478`** · [Staging đạt](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53148190386). Kiểm [hành vi trên từng SHA](../verify-story-to-pdf-p0/next-p0.md#g0-behavior-v7) và giữ [hai lượt T3](../muc-adaptive-guidance/plan.md#g8-t3-scroll) riêng. Đối chiếu [nháp #1015 ↔ #1014](../verify-story-to-pdf-p0/next-p0.md#g0-v7-cross-sha) khi đổi chỉ dẫn Story Plan.
 
 Refs #979
 

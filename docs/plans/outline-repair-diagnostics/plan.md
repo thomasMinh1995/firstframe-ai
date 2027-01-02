@@ -1,6 +1,6 @@
 # PR 1 · Phản hồi cho một lần sửa dàn cảnh
 
-**#803 · Theo phiên bản** · [Kiểm nháp v4 ↔ v5](../verify-story-to-pdf-p0/next-p0.md#g0-repair-1003) trên mốc cũ và [v5 ↔ v6 ↔ v7](../verify-story-to-pdf-p0/next-p0.md#g0-versions) trên bản chọn. Giữ giới hạn một lần sửa. Ghi riêng cấu hình, cảnh lỗi, hướng sửa và điểm dừng trước Writer.
+**#803 · Theo phiên bản** · [Kiểm nháp v4 ↔ v5](../verify-story-to-pdf-p0/next-p0.md#g0-repair-1003) trên mốc cũ và [v5 ↔ v6 ↔ v7](../verify-story-to-pdf-p0/next-p0.md#g0-versions) trên bản chọn. Với [các SHA cùng v7](../verify-story-to-pdf-p0/next-p0.md#g0-v7-cross-sha), so cấu hình thực và kiểm riêng quyết định nối. Giữ giới hạn một lần sửa. Ghi riêng cấu hình, cảnh lỗi, hướng sửa và điểm dừng trước Writer.
 
 **Chuyển v3 → v4** · Trên `a534bd0d` dùng v3. Tại `bb5d6293` mã nguồn dùng v4. [Điều kiện #995](../verify-story-to-pdf-p0/next-p0.md#g0-repair-995) yêu cầu xác minh phiên bản trước khi gửi. Kiểm [thứ tự và hệ quả ở cảnh 1](../verify-story-to-pdf-p0/next-p0.md#g0-critic-995), giữ cảnh 2 đã đạt và giới hạn một lần sửa.
 

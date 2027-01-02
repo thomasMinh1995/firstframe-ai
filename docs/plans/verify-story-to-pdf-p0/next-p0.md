@@ -10,6 +10,8 @@ Ngày lập 29/12/2026 · Bản tham chiếu tại máy `dev` [bbd4a870](https:/
 
 <a id="g0-candidate"></a>
 
+**Sau [#1019](https://github.com/thomasMinh1995/firstframe-ai/pull/1019) · Đề xuất [`7268a1e8`](https://github.com/thomasMinh1995/firstframe-ai/commit/7268a1e83a5754c2c9e80a769e15a5c41b903af2) cho lô G0** · [Triển khai đạt](../feature-film-screenwriting/acceptance.md#g0-after-1019). Chưa khóa bản phục vụ. #1019 chỉ đổi 17 tệp Markdown so với #1017. Giữ bằng chứng cũ theo đúng SHA.
+
 **01/01/2027 · Chọn bản nghiệm thu G0 theo SHA và chính sách sửa**
 
 [Staging #998](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53128922554) đã đạt tại `67ae4417`. Trước lô mới vẫn phải kiểm phiên bản đang phục vụ và ghi bằng chứng hai cờ trên từng backend.
@@ -30,8 +32,8 @@ Ngày lập 29/12/2026 · Bản tham chiếu tại máy `dev` [bbd4a870](https:/
 
 | Phiếu trước lô #353 | Điều kiện để bắt đầu | Bằng chứng trên bản đang chạy |
 |---|---|---|
-| Phiên bản | Chọn một SHA có đủ thay đổi cần đo trong [bảng phiên bản](#g0-versions). Ghi SHA frontend, backend, hai image và thời điểm xác minh trước khi gửi. | Chưa khóa SHA cho sáu ca |
-| Chính sách | Với bản có #1015 tại mốc này, yêu cầu `author_scene_policy=36`, `outline_cast_policy=2`, `outline_repair_policy=7`, `writer_prompt_version=screenplay-scene-v57-performance-range`. Kiểm [nháp hai chiều](#g0-versions) và [prompt từng công đoạn](#g0-scene-craft). | Chưa đối chiếu cấu hình lượt mới trên bản phục vụ |
+| Phiên bản | Xác minh ứng viên `7268a1e8` hoặc chọn lại một SHA có đủ thay đổi cần đo trong [bảng phiên bản](#g0-versions). Ghi SHA frontend, backend, hai image và thời điểm xác minh trước khi gửi. | Chưa khóa SHA cho sáu ca |
+| Chính sách | Với bản có #1015 tại mốc này, yêu cầu `author_scene_policy=36`, `outline_cast_policy=2`, `outline_repair_policy=7`, `writer_prompt_version=screenplay-scene-v57-performance-range`. Kiểm [nháp khác phiên bản](#g0-versions), [nháp cùng v7](#g0-v7-cross-sha) và [prompt từng công đoạn](#g0-scene-craft). | Chưa đối chiếu cấu hình lượt mới trên bản phục vụ |
 | Rà yêu cầu | `FIRSTFRAME_OUTLINE_SEMANTIC_REVIEW` tắt, không có `outline_semantic_review` trong cấu hình | Chưa xác nhận |
 | Tự nối 503 | `FIRSTFRAME_DRAFT_AUTO_RETRY` tắt, không có `auto_continue_at` | Chưa xác nhận |
 
@@ -92,8 +94,9 @@ Bảng dưới ghi mốc v2 và v3. Xem [v4 của #995](#g0-repair-995), [v5 c�
 | [#1015](../scene-continuity-and-duration/plan.md) · [`6e60e478`](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53148190386) | `36/2/7` · `screenplay-scene-v57-performance-range` | Đặt trước khi buông, chữ tiếng Việt, câu hỏi và thời lượng |
 | [#1014](../shared-task-parent/plan.md) · [`e7649486`](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53149267967) | `36/2/7` · v57 | Đổi chỉ dẫn Story Plan và cách xác minh người cùng thực hiện |
 | [#1017](../partial-address-clarification/plan.md) · [`57e4ead3`](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53151319841) | `36/2/7` · v57 | Hỏi lại khi chỉ xác minh được một phần cách xưng hô |
+| [#1019](https://github.com/thomasMinh1995/firstframe-ai/pull/1019) · [`7268a1e8`](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53154808841) | `36/2/7` · v57 | Ứng viên sau cập nhật tài liệu. Đối chứng với #1017 |
 
-- [ ] **Khóa trước lượt đầu** · Mốc đối chiếu sau #1017 là `57e4ead3`. Ghi SHA thực chạy, hai image, [hai cờ tắt](#g0-backend-flags), provider, model, tham số, prompt và schema từng bước. Nếu chọn SHA mới hơn, rà phần thay đổi rồi xác minh lại. Giữ nguyên bản đã chọn suốt lô. Nếu bản phục vụ hoặc cấu hình đổi, dừng, giữ riêng dữ liệu và bắt đầu lại đủ sáu ca khi đủ điều kiện. Không trộn kết quả dù cùng v7.
+- [ ] **Khóa trước lượt đầu** · Đối chiếu ứng viên #1019 `7268a1e8` với #1017 `57e4ead3`. Ghi SHA thực chạy, hai image, [hai cờ tắt](#g0-backend-flags), provider, model, tham số, prompt và schema từng bước. Nếu chọn SHA mới hơn, rà phần thay đổi rồi xác minh lại. Giữ nguyên bản đã chọn suốt lô. Nếu bản phục vụ hoặc cấu hình đổi, dừng, giữ riêng dữ liệu và bắt đầu lại đủ sáu ca khi đủ điều kiện. Không trộn kết quả dù cùng v7.
 - [ ] **Nháp** · Trên bản sao, dùng provider giả. Kiểm riêng v5 → v6, v6 → v5, v6 → v7 và v7 → v6. Khi nâng thẳng từ v5, kiểm thêm v5 ↔ v7. Mỗi chiều phải đọc đúng bản đã lưu, giữ nguyên ứng viên và trả `configuration_changed` khi nối khác cấu hình, trước mọi lượt gửi. Không ghi đè. Đối chứng bằng nháp đủ điều kiện cùng cấu hình, tiếp tục đúng bước và không lặp lượt.
 - [ ] **Tách bằng chứng** · [Kiểm thử policy cũ](../../../backend/tests/test_gemini_outline_limit.py) thay một trường trong bản ghi. Chưa chứng minh chiều quay lui hoặc thay đồng thời Writer và policy. Ghi riêng SHA tạo, SHA đọc, hai cấu hình, kết quả đọc, lý do chặn và chênh lệch lượt gọi cho mỗi cặp.
 
@@ -106,6 +109,27 @@ Bảng dưới ghi mốc v2 và v3. Xem [v4 của #995](#g0-repair-995), [v5 c�
 | v6 → v7 | Chưa ghi | Chưa kiểm | `configuration_changed`, 0 lượt | Chưa có |
 | v7 → v6 | Chưa ghi | Chưa kiểm | `configuration_changed`, 0 lượt | Chưa có |
 | Cùng cấu hình, nháp đủ điều kiện | Chưa ghi | Chưa kiểm | Nối đúng bước, không lặp yêu cầu đã hoàn tất | Chưa có |
+
+<a id="g0-v7-cross-sha"></a>
+
+### Nối nháp giữa các SHA cùng v7
+
+Cả bốn bản dùng `36/2/7` và `screenplay-scene-v57-performance-range`. [Cấu hình lưu](../../../backend/app/application/draft_workflow.py) có mã băm tệp prompt và thông tin provider. [Điều kiện nối](../../../backend/app/application/draft_progress.py) so cấu hình và đích của ứng viên. SHA chỉ giúp truy vết. Cùng số phiên bản chưa đủ chứng minh cùng hành vi.
+
+Dùng bản sao ngoại tuyến với provider giả, nháp đủ điều kiện nối và đích hợp lệ. Ở mỗi chiều, mở lại trước khi thử nối, kiểm đúng nội dung, ứng viên, bước dừng và 0 lượt gọi khi mở. So toàn bộ cấu hình lưu và cấu hình đích, gồm các mã băm. Chạy cả đối chứng cố ý đổi một trường.
+
+- **Khác cấu hình** · Phải trả `configuration_changed`, tăng 0 lượt gọi và giữ nguyên nháp. Ghi riêng nếu gặp điều kiện chặn khác.
+- **Trùng cấu hình** · Kiểm trên bản sao xem có nối đúng bước, chỉ gọi bước cần thiết, không lặp lượt hay ghi đè bản gốc. Đối chiếu quyết định với hành vi của từng bản bên dưới. Nếu ý nghĩa thay đổi hoặc chưa chứng minh an toàn, dừng bàn giao nháp để rà thủ công trước khi gửi thật. Ghi riêng quyết định của QA và phản hồi thực tế của hệ thống.
+
+| SHA tạo → SHA đọc | Điểm cần đối chứng khi cấu hình trùng | Cấu hình · kết quả mở/nối · chênh lệch lượt gọi · mã bằng chứng |
+|---|---|---|
+| #1015 `6e60e478` → #1014 `e7649486` | Story Plan chỉ nhận người cha khi đủ căn cứ, đúng bộ phận của vật và một lần thử | Chưa đo |
+| #1014 `e7649486` → #1015 `6e60e478` | Quay lui, so người, vật và số lần. Đánh dấu nếu mất căn cứ hoặc lặp hành động | Chưa đo |
+| #1014 `e7649486` → #1017 `57e4ead3` | Critic giữ đúng thẻ và quyết định. Trường hợp đủ điều kiện hỏi lại vẫn là `uncertain`, không tính PASS | Chưa đo |
+| #1017 `57e4ead3` → #1014 `e7649486` | Quay lui, giữ câu kết khóa và người nói. Không biến yêu cầu làm rõ thành duyệt hoặc đề xuất sửa | Chưa đo |
+| #1017 `57e4ead3` → #1019 `7268a1e8` | Đối chứng chỉ đổi tài liệu. Cùng đầu vào và cấu hình phải giữ bước, quyết định và số lượt gọi như nối trên bản gốc | Chưa đo |
+
+Ghi mã nháp đã lọc, SHA đầy đủ hai phía, khác biệt cấu hình, lý do chặn hoặc bước nối, số lượt trước và sau từng thao tác. Liên kết [đối chứng nội dung](#g0-behavior-v7). Kết quả 83/83 trên #1017 chưa bao phủ các chiều này.
 
 <a id="g0-behavior-v7"></a>
 
@@ -418,7 +442,7 @@ Dự toán cho một người, tổng 2,5–4,5 ngày công nếu có đủ dữ
 
 ### Trước khi gửi
 
-Hoàn tất [phiếu chọn SHA](#g0-candidate), [kiểm nháp](#g0-versions) và [đối chứng hành vi](#g0-behavior-v7) trên bản đã chọn. Giữ bước này ở ngoại tuyến khi chưa có lịch riêng và đủ quyền.
+Hoàn tất [phiếu chọn SHA](#g0-candidate), [kiểm nháp khác phiên bản](#g0-versions), [kiểm nháp cùng v7](#g0-v7-cross-sha) và [đối chứng hành vi](#g0-behavior-v7) trên bản đã chọn. Giữ bước này ở ngoại tuyến khi chưa có lịch riêng và đủ quyền.
 
 1. Chạy thử đủ cả sáu ca ngoại tuyến với provider giả, kiểm checksum 4 brief công khai và 2 ca hồi quy A/B riêng. Chỉ gửi các trường brief được phép. Không dùng A/B để sửa prompt hoặc luật. Giữ nguyên niêm phong hai mẫu độc lập #367.
 2. Khi có quyền chạy mới, chốt SHA `dev` đã triển khai, kiểm SHA runtime, image, cấu hình, model, tham số sinh, prompt, schema, đích Langfuse và nơi lưu hồ sơ. Dùng Gemini Developer `gemini-3.5-flash-lite`, billing tắt, 180 giây/yêu cầu. Lưu [phiếu hai cờ backend](#g0-backend-flags) trước khi gửi. Xác minh lại các mốc này sau lô.

@@ -1,6 +1,8 @@
 # Từ chuyển biến tác giả đến PDF · P0 01–18
 
-**G0 sau #1010** · [Chọn bản theo SHA](next-p0.md#g0-versions). #1012 dùng v6 và Writer v56. #1015 chuyển sang v7 và Writer v57. #1014 và #1017 giữ các số phiên bản này nhưng đổi [hành vi Story Plan và Critic](next-p0.md#g0-behavior-v7). Chưa chạy lô sáu phim trên mốc mới.
+**Sau #1019 · G0 chưa đạt** · [Ứng viên `7268a1e8`](next-p0.md#g0-candidate) chờ xác minh hai image và hai cờ trên từng backend. Kiểm [nối nháp giữa các bản cùng v7](next-p0.md#g0-v7-cross-sha) trước khi khóa lô 4+2.
+
+**Lịch sử G0 sau #1010** · [Chọn bản theo SHA](next-p0.md#g0-versions). #1012 dùng v6 và Writer v56. #1015 chuyển sang v7 và Writer v57. #1014 và #1017 giữ các số phiên bản này nhưng đổi [hành vi Story Plan và Critic](next-p0.md#g0-behavior-v7). Chưa chạy lô sáu phim trên mốc mới.
 
 **Lịch sử sau #998 · `67ae4417`** · [Phiếu v4 → v5](next-p0.md#g0-repair-1003) áp dụng cho #1003, Writer v55. Đối chiếu #999 khi chấm Critic. Giữ #1004 trong phép thử riêng, cờ tắt. Chờ cấu hình thực chạy và sáu ca mới.
 
