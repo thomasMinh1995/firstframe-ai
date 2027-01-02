@@ -1,5 +1,17 @@
 # Nghiệm thu kỹ thuật nhập PDF
 
+<a id="g1-p40-ae"></a>
+
+**P40-3c1f4759-AE** · [Biên bản dẫn trong #1020](https://github.com/thomasMinh1995/firstframe-ai/blob/e21002cbe0b15b70b65565eaf70ac5b94f7c3832/docs/plans/import-screenplay-pdf/p41-p43.md) trên [staging `3c1f4759`](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53132266836). Số liệu dưới đây lấy từ biên bản, chưa đo lại trên #1019.
+
+| A–E · 554 trang, 25.143 dòng | Cần duyệt | Trong đó bị chặn |
+|---|---:|---:|
+| Vừa nhập | 489 | 30 |
+| Sau 9 lựa chọn mở đầu P39 và xử lý riêng B1924 | 479 | 20 |
+| Sau khi duyệt thêm 4 cặp P40 | 471 | 20 |
+
+Cả 20 chặn còn lại ở D. Tách lượt thử xác nhận vị trí khỏi ba mốc trên. Khi kiểm [P41 và P42](checklist.md#g1-p41-p43), giữ số đếm và vị trí cờ với cùng quyết định. A–E là bộ hồi quy. Chưa có hai lượt G1 cùng SHA hoặc bộ độc lập PDF3.
+
 **G1 hiện hành · P38** · [Hồi quy #977](checklist.md#g1-p38) bắt buộc trong lượt trước tạo. Đối chiếu đủ ba cụm của D, giữ riêng xác nhận thứ tự và duyệt vai. Lượt toàn trình dùng mẫu tổng hợp trên cùng SHA có P38. Đổi SHA thì kiểm lại cả hai lượt. P39–P40 là cải tiến P1, đã vào dev. [Kiểm hành vi mới trên cùng SHA](checklist.md#g1-p39-p40-check). Giữ [489/30 trước thao tác](p38-p40.md#g1-p39-p40) riêng với 479/20 và 471/20 sau thao tác. Không dùng A–E thay bộ độc lập của PDF3.
 
 **[Bổ sung sau P37](p35-p37.md#g1-p37)** · Trên staging P36, E và mẫu song ngữ dừng trước tạo dự án. P37 đã vào dev qua #956. A–E tại máy giữ 489 dòng phải duyệt và 30 chặn trước thao tác. Sau 10 lựa chọn mô phỏng còn 479 dòng trên cả bộ và 20 chặn đều ở D. Chưa đủ hai lượt theo [checklist P35–P37](checklist.md#g1-regression) trên cùng SHA staging. Giữ kết luận riêng cho PDF3, PDF5 và PDF6.

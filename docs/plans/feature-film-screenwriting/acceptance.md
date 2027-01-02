@@ -1,5 +1,14 @@
 # Nghiệm thu FirstFrame × Mực · G0–G8
 
+<a id="g0-after-1019"></a>
+
+## Sau #1019 · Chưa khóa SHA nghiệm thu
+
+[#1019](https://github.com/thomasMinh1995/firstframe-ai/pull/1019) tại [`7268a1e83a5754c2c9e80a769e15a5c41b903af2`](https://github.com/thomasMinh1995/firstframe-ai/commit/7268a1e83a5754c2c9e80a769e15a5c41b903af2) đã qua [Checks](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53154808820), [Mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53154808913) và [Staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53154808841). So với #1017 chỉ đổi 17 tệp Markdown. Giữ 83/83 ở #1017.
+
+- [ ] **G0** · Điền [phiếu trước lô](../verify-story-to-pdf-p0/next-p0.md#g0-candidate) cho ứng viên `7268a1e8`. Xác minh SHA của hai image, hai cờ tắt trên từng backend và [nối nháp cùng v7](../verify-story-to-pdf-p0/next-p0.md#g0-v7-cross-sha). Chờ lịch riêng, quota và quyền chạy 4+2. Chưa có trace sáu ca mới.
+- [ ] **G1** · Tách [biên bản P40](../import-screenplay-pdf/acceptance.md#g1-p40-ae) khỏi [đề xuất P41–P43](../import-screenplay-pdf/checklist.md#g1-p41-p43). Vẫn cần hai lượt cùng SHA và PDF1–PDF6. PDF2 giữ F1 ≥ 98% từng phim, ghi precision và recall riêng. PDF3 thiếu phim dài VI và EN độc lập có hai người chấm và phân xử.
+
 <a id="g0-after-1010"></a>
 
 ## Bằng chứng sau #1010
@@ -10,7 +19,7 @@
 | #1010 · `e59dc39d` | [Staging đạt](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53146049956) | [Checks](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53146049967) và [Mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53146049969) đạt. Giữ cấu hình #1012 |
 | #1015 · `6e60e478` | [Staging đạt](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53148190386) | [17/17 ca](https://github.com/thomasMinh1995/firstframe-ai/pull/1015) về hành động, chữ Việt, lời khóa và thời lượng. Ghi riêng [T3](../muc-adaptive-guidance/plan.md#g8-t3-scroll) |
 | #1014 · `e7649486` | [Staging đạt](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53149267967) | [18/18 ca](../shared-task-parent/plan.md) nhận diện nhân vật trong hành động chung |
-| #1017 · `57e4ead3` | [Checks](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53151319911) và [Mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53151319791) đạt. [Đối chiếu staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53151319841) trước lô | [24/24 ca](../partial-address-clarification/plan.md) về chứng cứ một phần và giữ câu kết |
+| #1017 · `57e4ead3` | [Checks](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53151319911) và [Mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53151319791) đạt. [Staging đạt](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53151319841) | [24/24 ca](../partial-address-clarification/plan.md) về chứng cứ một phần và giữ câu kết |
 
 **Kiểm lại tại máy** · Trên `57e4ead3`, [bốn bộ trên và bảy ca cấu hình cũ](pr-9-body.md) đạt 83/83 trong 38,92 giây với Python 3.13, SQLite tạm và provider giả. Đây là một lượt chạy lại. Không cộng các kết quả theo PR vào 83 ca.
 
