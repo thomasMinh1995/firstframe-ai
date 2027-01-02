@@ -14,6 +14,7 @@ export const operationCopy = {
   "Đang tìm câu hỏi cần làm rõ…": "Finding questions to clarify…",
   "Đang phát triển câu chuyện…": "Developing your story…",
   "Đang đọc và góp ý bản đã sửa…": "Reviewing your changes…",
+  "Nguồn đã thay đổi. Hãy kiểm tra bản đang viết và thử lại.": "The source changed. Check your working draft and try again.",
   "Hãy mở dự án trước khi tiếp tục.": "Open a project to continue.",
   "Kết quả đã được giữ trên máy chủ. Bản đang sửa đã thay đổi; hãy giữ hoặc tải bản sao trước khi mở lại dự án.": "The server saved a result. Your edits are still here. Check the saved version before continuing.",
   "Có thêm {0} câu hỏi.": "{0} more questions.",

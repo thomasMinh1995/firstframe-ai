@@ -5,7 +5,7 @@ const context={idea:'Một bữa cơm',constraints:[],clarifications:[]};
 const note={note_id:'n',artifact_id:'f',comparison:'mismatch',observation:'Một nhận xét',suggestion:'Giữ khoảng dừng',decision_id:'idea',decision_quote:context.idea,decision_question:null,targets:[{target_id:'section-1',quote:'Con nhìn bát cơm.'},{target_id:'section-0',quote:'Mẹ đặt bát cơm.'}]};
 const source={artifact_id:'f',draft,context};
 const noAction=()=>assert.fail('Viewing must not edit, save or call AI');
-const props={label:'Mở đầu',evaluation:{artifact_id:'f',findings:[],revision_notes:[note]},source,current:true,onClose:noAction,onReview:noAction};
+const props={draft,label:'Mở đầu',evaluation:{artifact_id:'f',findings:[],revision_notes:[note]},source,current:true,onClose:noAction,onReview:noAction};
 const render=changes=>renderToStaticMarkup(React.createElement(CardFeedback,{...props,...changes}));
 const before=structuredClone(props.evaluation);
 const html=render({cardId:'section-0'});

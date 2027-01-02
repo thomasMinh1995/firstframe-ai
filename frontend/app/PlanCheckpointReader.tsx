@@ -62,6 +62,11 @@ export function PlanCheckpointReader({reading, isolated, onClose, stopping = fal
       <button type="button" disabled={!onUse} onClick={onUse}>{planText("Dùng khung này")}</button>
       <button type="button" className="secondary" disabled={status === "pending"} onClick={onEditIntent}>{planText("Chỉnh ý đồ")}</button>
     </div>}
+    {!firstProposal && !isolated && generation.applied_revision === null && (status === "failed" || status === "reviewed") &&
+      <div className="intent-actions">
+        <button type="button" className="secondary" onClick={onClose}>{language === "en" ? "Keep my plan" : "Giữ khung đang viết"}</button>
+        {onUse && <button type="button" onClick={onUse}>{planText("Dùng bản đề xuất này")}</button>}
+      </div>}
     {(status === "failed" || status === "unknown") && <p className="form-message">
       {planText("Phần đã lưu vẫn đọc được. Giữ hoặc tải bản sao sửa đang có trước khi mở lại dự án để kiểm tra; không cần tạo lại Story plan.")}
     </p>}

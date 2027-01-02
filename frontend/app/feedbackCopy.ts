@@ -1,4 +1,6 @@
 export const feedbackCopy = {
+  "Góp ý khung đã lưu": "Review saved story plan",
+  "Viết ít nhất một phần của khung để nhận góp ý.": "Write at least one section to get feedback.",
   "Xem cạnh bản thảo": "Show beside draft",
   "Chọn {0} {1} để tự sửa": "Choose {0} {1} to revise yourself",
   "Góp ý cạnh {0}": "Feedback on {0}",

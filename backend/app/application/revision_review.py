@@ -1410,6 +1410,8 @@ def review_context(draft: dict, previous: dict | None, author: dict, vietnamese:
         label = (f"Làm rõ {index + 1}" if vietnamese else f"Clarification {index + 1}") if index is not None else (
             "Lựa chọn đã lưu" if vietnamese else "Saved decision")
         decisions.append({"id": f"answer-{i}", "label": label, "question": item["question"], "text": item["answer"]})
+    # Number every editor slot first. Only written cards can supply evidence or neighbor checks.
+    cards = [card for card in cards if card["text"].strip(BROWSER_WHITESPACE)]
     path_cards = [card for card in cards if card["label"].startswith("Card ")]
     neighbors = [{"card_id": card["id"], "related_card_id": path_cards[j]["id"]}
                  for i, card in enumerate(path_cards) if card["changed"]

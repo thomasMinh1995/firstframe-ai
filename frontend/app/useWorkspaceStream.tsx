@@ -1,6 +1,6 @@
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {useUiLanguage} from "./UiLanguage";
-import {streamProjectOperation, type Project} from "./projectsApi";
+import {matchesProposal, matchesReview, streamProjectOperation, type Project} from "./projectsApi";
 import {StreamCancelled} from "./streamReader";
 import {recoveryEnabled} from "./recoveryTickets";
 import {readOperation} from "./streamControl";
@@ -115,8 +115,8 @@ export function useWorkspaceStream(projectId:string | undefined, inspect:()=>Pro
         if (!latest || latest.id !== source.id) throw new Error();
         const result = reply?.resultId;
         if (state === "completed" && !(kind === "clarify" ? latest.analysis?.artifact_id === result
-          : kind === "review" ? latest.feedback?.artifact_id === result
-          : kind === "plan" ? latest.plan_generations?.some(g => g.id === result && g.source_revision === source.revision && g.critic_status !== "pending")
+          : kind === "review" ? latest.feedback?.artifact_id === result && matchesReview(source, latest)
+          : kind === "plan" ? typeof result === "string" && matchesProposal(source, latest, result)
           : kind === "scene-suggestions" ? [...latest.scene_proposals ?? [], ...latest.staging_proposals ?? []].some(p => p.id === id && p.source_revision === source.revision)
           : kind === "scene-sketches" ? latest.scene_sketches?.some(s => s.id === id && s.source_revision === source.revision)
           : latest.screenplay_sketches?.some(s => s.id === id && s.source.source_revision === source.revision))) throw new Error();

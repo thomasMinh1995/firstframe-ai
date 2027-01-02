@@ -28,7 +28,7 @@ import { revealSceneInViewport } from "./sceneViewport";
 import type { ScreenplaySourceTarget } from "./screenplaySourceNavigation";
 import {WorkspaceNavigation,WorkspaceTools,useWorkspaceStage} from "./WorkspaceTools";
 import { SavedLibrary } from "./SavedLibrary";
-import { CardFeedback, storyFeedbackPreviews } from "./CardFeedback";
+import { CardFeedback, ReviewPlanButton, storyFeedbackPreviews } from "./CardFeedback";
 import { readRevisionNotes, validatedTargets } from "./revisionNotes";
 import { StoryFeedback } from "./StoryResultCards";
 import { StoryPlanEditor, type DraftField } from "./StoryPlanEditor";
@@ -65,6 +65,7 @@ import type { EvaluationFinding, RevisionNote } from "./apiClient";
 import {
   editableProject, listProjects, projectRequest, streamProjectOperation,
   type PlanGeneration, type Project, type ProjectSummary,
+  sameJson,
 } from "./projectsApi";
 
 const openingSavedRun = "Đang mở lượt nháp đã lưu…";
@@ -187,7 +188,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     questions: saved.analysis?.missing_information ?? [],
   });
   const decisionKey = JSON.stringify([project?.id, project?.idea, project?.constraints, project?.response_language,
-    project?.analysis?.artifact_id, project?.analysis?.missing_information, project?.answers]);
+    project?.analysis?.artifact_id, project?.analysis?.missing_information, project?.answers, project?.draft]);
   const currentFeedback = project?.feedback_is_current && !feedbackChanged;
   const feedbackSource = saved?.feedback_source?.project_id === project?.id
     && saved?.feedback_source?.artifact_id === project?.feedback?.artifact_id ? saved?.feedback_source : null;
@@ -624,7 +625,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
 
   function action(kind: "analyze" | "plan" | "review", confirmedKey?: string) {
     if (operation.current) return;
-    if (kind === "plan" && confirmedKey !== decisionKey) return;
+    if (!project || (kind === "plan" && (confirmedKey !== decisionKey || needsAnalysis))) return;
+    if (kind === "review" && !project.draft?.sections.some(section => section.content.trim())) return;
     const metric = kind === "plan" ? measure("plan") : undefined;
     const epoch = ++streamEpoch.current;
     setPlanReading(null);
@@ -639,6 +641,15 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         const next = await persist();
         if (!next) throw new OperationError("Hãy mở dự án trước khi tiếp tục.");
         const current = () => streamEpoch.current === epoch && activeProjectId.current === next.id;
+        const localSource = autosave.getSnapshot().project;
+        if (!current() || next.id !== project.id || !localSource || localSource.id !== next.id
+            || !sameJson(editableProject(localSource), editableProject(next))
+            || !sameJson(project.draft, next.draft)
+            || (!briefChanged && !sameJson(project.answers, next.answers))
+            || project.idea !== next.idea || project.response_language !== next.response_language
+            || !sameJson(project.constraints, next.constraints)
+            || (kind === "plan" && project.analysis?.artifact_id !== next.analysis?.artifact_id))
+          throw new OperationError("Nguồn đã thay đổi. Hãy kiểm tra bản đang viết và thử lại.");
         let receivedCheckpoint = false;
         setSteps((items) => items.map((step) => step.stage === "prepare" ? { ...step, status: "completed" } : step));
         const result = await foreground.send(next, kind, (event) => {
@@ -808,12 +819,24 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   }
 
   const canUsePlan = (generation: PlanGeneration) => !busy && !dirty && generation.critic_status !== "pending"
-    && !!project?.applicable_plan_ids?.includes(generation.id);
+    && generation.applied_revision === null && !!project?.applicable_plan_ids?.includes(generation.id)
+    && generation.source_revision <= project.revision
+    && project.plan_generations?.some(item => item.id === generation.id && sameJson(item, generation));
   function adoptPlan(generation: PlanGeneration) {
     if (!project || !canUsePlan(generation)) return;
     const first = !project.draft;
     void run("Đang giữ lịch sử và nhận bản đề xuất…", async () => {
-      accept(await projectRequest(`/${project.id}/plans/${generation.id}/accept`, "POST", { revision: currentRevision() }));
+      const local = autosave.getSnapshot().project;
+      if (!local || local.id !== project.id || !sameJson(editableProject(local), editableProject(project))
+          || !local.applicable_plan_ids?.includes(generation.id)
+          || !local.plan_generations?.some(item => item.id === generation.id && sameJson(item, generation)))
+        throw new OperationError("Nguồn đã thay đổi. Hãy kiểm tra bản đang viết và thử lại.");
+      const applied = await projectRequest(`/${project.id}/plans/${generation.id}/accept`, "POST", {revision: project.revision});
+      if (activeProjectId.current !== project.id || applied.id !== project.id || applied.revision !== project.revision + 1
+          || !sameJson(applied.draft, generation.draft)
+          || !applied.plan_generations?.some(g => g.id === generation.id && g.applied_revision === applied.revision))
+        throw new UiError("", {code:"invalid_provider_response"});
+      accept(applied);
       setSelectedFeedback(null);
       setPlanReading(null);
       if (first && !library) setPendingStage("workspace-draft");
@@ -1077,6 +1100,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               onClick={() => openWorkspaceTarget("workspace-operation")}>{en ? "View progress" : "Xem tiến độ"}</button>}
           </div>}
           {error && error !== saveError && <p id="workspace-error" tabIndex={-1} className="error" role="alert">{displayError}</p>}
+          {project.draft && !busy && operationFailed && (operationTiming?.kind === "review" || operationTiming?.kind === "plan") &&
+            <button type="button" className="secondary" onClick={() => openWorkspaceTarget("draft-editor-title")}>
+              {en ? "Continue writing" : "Tiếp tục tự viết"}
+            </button>}
           {failure instanceof UiError && failure.problem.code === "author_intent_conflict" &&
             <button type="button" className="secondary" onClick={() => openWorkspaceTarget("idea")}>{operationText("Đối chiếu chất liệu")}</button>}
           {error && languageSelectionRequired && <button type="button" className="secondary"
@@ -1197,7 +1224,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                 setSelectedCard(card);
                 if (!card && previous) requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-card-id="${previous}"] .card-feedback-trigger`)?.focus({preventScroll: true}));
               }}
-              inspector={label => selectedCard && <CardFeedback cardId={selectedCard.id} label={label}
+              inspector={label => selectedCard && <CardFeedback draft={project.draft} manual={!project.analysis} cardId={selectedCard.id} label={label}
                 evaluation={project.feedback} source={feedbackSource}
                 current={!!currentFeedback} selected={selectedFeedback ? { message: selectedFeedback.message } : null}
                 onClose={() => {
@@ -1206,7 +1233,14 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                 }} onReview={() => action("review")} />} />
             {completedPlan && !visiblePlanReading && operationProgress}
             {targetHint("project")}
-            {!selectedCard && <button data-tour-review onClick={() => action("review")}>{feedbackText("Nhận phản hồi trên bản hiện tại")}</button>}
+            {!selectedCard && <ReviewPlanButton draft={project.draft} manual={!project.analysis} onReview={() => action("review")} />}
+            {!project.analysis && <p className="storage-note">{en
+              ? "Feedback uses your saved plan. You can leave sections blank. Clarification is only needed for another proposal."
+              : "Góp ý dùng khung đã lưu, kể cả khi còn phần trống. Chỉ cần làm rõ ý tưởng nếu bạn muốn một phương án khác."}</p>}
+            <button type="button" className="secondary" onClick={() => openWorkspaceTarget(needsAnalysis ? "idea" : "workspace-choices")}>
+              {needsAnalysis ? (en ? "Clarify the idea for another plan" : "Làm rõ ý tưởng để có phương án khác")
+                : (en ? "Review choices for another plan" : "Xem lại lựa chọn để có phương án khác")}
+            </button>
         {project.feedback && <details id="workspace-feedback" tabIndex={-1} className="feedback-section" aria-label={feedbackText("Phản hồi")}><summary>{feedbackText("Toàn bộ góp ý")}</summary>
           <p className={currentFeedback ? "operation-status" : "form-message"} role="status">
             {currentFeedback ? feedbackText("Phản hồi cho đúng bản hiện tại.")

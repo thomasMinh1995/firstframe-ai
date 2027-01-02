@@ -81,7 +81,7 @@ for (const language of ['vi', 'en']) {
 }
 for (const current of [true, false]) {
   const html = renderToStaticMarkup(React.createElement(CardFeedback, {
-    cardId: 'section-2', label: 'Kết thúc', evaluation, source, current, onClose: noAction, onReview: noAction,
+    cardId: 'section-2', label: 'Kết thúc', evaluation, source, draft: source.draft, current, onClose: noAction, onReview: noAction,
   }));
   assert.ok(html.includes('có thể sai hoặc bỏ sót'));
   assert.ok(html.includes('không đánh giá năng lực viết'));
@@ -115,7 +115,7 @@ for (const suggestion of ['', 'Bạn muốn dừng ở đâu?']) {
     }
   }
   const html = renderToStaticMarkup(React.createElement(CardFeedback, {
-    cardId: 'section-2', label: 'Kết thúc', evaluation: feedback, source, current: true,
+    cardId: 'section-2', label: 'Kết thúc', evaluation: feedback, source, draft: source.draft, current: true,
     onClose: noAction, onReview: noAction,
   }));
   assert.ok(html.includes('Chưa đủ căn cứ') && html.includes('Chưa xác định đây là lỗi'));
@@ -148,3 +148,19 @@ const threeAnchors = vi.replace('\n', ' ↔ Card 2 · Mở đầu · 2: “Anh b
 assert.deepEqual(find(threeAnchors).cardIds, triple.targets.map(t => t.target_id));
 assert.equal(find(threeAnchors.replace('Anh bấm gọi.', 'Anh cúp máy.')), null);
 assert.equal(find(threeAnchors.replace('Card 2 · Mở đầu · 2: “Anh bấm gọi.”', 'Card 3 · Kết thúc · 1: “Cha bắt máy.”')), null);
+
+const partial = { ...source, draft: { title: 'Thư nhà', logline: '', sections: [
+  { title: 'Beginning', content: 'Cha đợi.' }, { title: 'Middle', content: ' ' },
+  { title: 'Ending', content: 'Con về.' },
+] } };
+const ending = { target_id: 'section-2', quote: 'Con về.' };
+const evidence = [ending, { target_id: 'section-0', quote: 'Cha đợi.' }, { target_id: 'draft-title', quote: 'Thư nhà' }];
+const check = targets => validatedTargets({ ...note, targets }, partial, 'f1');
+for (const size of [1, 2, 3]) assert.equal(check(evidence.slice(0, size)).length, size);
+for (const bad of [{ target_id: 'section-1', quote: ' ' }, { target_id: 'draft-logline', quote: '' }]) {
+  assert.equal(check([ending, bad]), null);
+}
+const anchor = text => anchoredReview({ message: text + '\nÝ tưởng: “Một cuộc gọi nhỡ.”\nĐối chiếu.' }, partial);
+assert.deepEqual(anchor('Card 3 · Kết thúc: “Con về.”').cardIds, ['section-2']);
+assert.equal(anchor('Card 3 · Kết thúc: “Con về.” ↔ Card 2 · Phần giữa: “ ”'), null);
+assert.equal(anchor('logline: “”'), null);

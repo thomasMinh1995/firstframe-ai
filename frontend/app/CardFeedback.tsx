@@ -3,7 +3,7 @@
 import { feedbackCopy } from "./feedbackCopy";
 import { useLabels, useUiLanguage } from "./UiLanguage";
 import type { EvaluationFinding } from "./apiClient";
-import type { Feedback, FeedbackSource } from "./projectsApi";
+import type { Feedback, FeedbackSource, StoryDraft } from "./projectsApi";
 import { splitStorySection } from "./StoryPlanEditor";
 import { readRevisionNotes, validatedTargets } from "./revisionNotes";
 import { feedbackGuidance } from "./storyLabels";
@@ -18,6 +18,7 @@ export function anchoredReview(finding: EvaluationFinding, source: FeedbackSourc
     const spans = onPath ? splitStorySection(section.content) : [{ start: 0, end: section.content.length }];
     return spans.flatMap((span, part) => {
       const prefix = onPath ? `Card ${++position} · ` : "";
+      if (!section.content.slice(span.start, span.end).trim()) return [];
       const vi = ({ Beginning: "Mở đầu", Middle: "Phần giữa", Ending: "Kết thúc" } as Record<string, string>)[section.title] ?? section.title;
       return [...new Set([vi, section.title])].map(title => ({
         id: `section-${index}${part ? `-part-${part}` : ""}`,
@@ -25,7 +26,7 @@ export function anchoredReview(finding: EvaluationFinding, source: FeedbackSourc
       }));
     });
   });
-  for (const key of ["title", "logline"] as const) cards.push({ id: `draft-${key}`, quote: `${key}: “${source.draft[key]}”` });
+  for (const key of ["title", "logline"] as const) if (source.draft[key].trim()) cards.push({ id: `draft-${key}`, quote: `${key}: “${source.draft[key]}”` });
   const primary = cards.find(card => finding.message.startsWith(card.quote));
   if (!primary) return null;
   let remaining = finding.message.slice(primary.quote.length);
@@ -41,7 +42,7 @@ export function anchoredReview(finding: EvaluationFinding, source: FeedbackSourc
     ...source.context.clarifications.map(item => ({ en: item.input_index === null ? "Saved decision" : `Clarification ${item.input_index + 1}`,
       vi: item.input_index === null ? "Lựa chọn đã lưu" : `Làm rõ ${item.input_index + 1}`, text: item.answer })),
   ];
-  const allDecisions = decisions.flatMap(item => [item.vi, item.en].map(label => ({ ...item, label })));
+  const allDecisions = decisions.filter(item => item.text.trim()).flatMap(item => [item.vi, item.en].map(label => ({ ...item, label })));
   const decision = allDecisions.find(item => remaining.startsWith(`\n${item.label}: “${item.text}”\n`));
   if (!decision) return null;
   return { cardIds: ids, decision, observation: remaining.slice(`\n${decision.label}: “${decision.text}”\n`.length), original: finding.message };
@@ -67,8 +68,19 @@ export function storyFeedbackPreviews(evaluation: Feedback, source: FeedbackSour
   return previews;
 }
 
-export function CardFeedback({ cardId, label, evaluation, source, current, selected, onClose, onReview }: {
-  cardId: string; label: string; evaluation: Feedback | null; source: FeedbackSource | null | undefined;
+export function ReviewPlanButton({draft, manual, onReview}: {
+  draft: StoryDraft | null; manual: boolean; onReview: () => void;
+}) {
+  const text = useLabels(feedbackCopy);
+  return draft?.sections.some(section => section.content.trim())
+    ? <button type="button" data-tour-review style={{minHeight:44}} onClick={onReview}>
+      {manual ? text("Góp ý khung đã lưu") : text("Nhận phản hồi trên bản hiện tại")}
+    </button>
+    : <p className="storage-note" role="status">{text("Viết ít nhất một phần của khung để nhận góp ý.")}</p>;
+}
+
+export function CardFeedback({ cardId, label, evaluation, source, current, selected, onClose, draft, manual, onReview }: {
+  draft: StoryDraft | null; manual: boolean; cardId: string; label: string; evaluation: Feedback | null; source: FeedbackSource | null | undefined;
   current: boolean; selected?: Pick<EvaluationFinding, "message"> | null; onClose: () => void; onReview: () => void;
 }) {
   const language = useUiLanguage();
@@ -129,7 +141,7 @@ export function CardFeedback({ cardId, label, evaluation, source, current, selec
     {current && !entries.length && !cardNotes.length && <p>{feedbackText("Chưa có nhận xét riêng cho card này. Góp ý chung nằm trong phần “Toàn bộ góp ý”.")}</p>}
     {!current && selected && <details><summary>{feedbackText("Góp ý trước đó đang tham khảo")}</summary><p className="preserve-lines">{selected.message}</p></details>}
     <p>{feedbackGuidance[language]}</p>
-    <button type="button" data-tour-review onClick={onReview}>{feedbackText("Nhận phản hồi trên bản hiện tại")}</button>
+    <ReviewPlanButton draft={draft} manual={manual} onReview={onReview} />
     <p className="storage-note">{feedbackText("Bạn quyết định sửa hay giữ. Thao tác này lưu nội dung hiện tại trước khi gửi đến Firstframe.")}</p>
   </aside>;
 }
