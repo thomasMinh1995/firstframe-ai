@@ -63,6 +63,18 @@ async function seedProject(seed, width, label) {
     });
   }
   project = await apiRequest(projectPath + '/scene-outline', 'POST', { revision: project.revision, source_version_id: 'current' });
+  if (label === 'viet-tiep-canh-cuoi') {
+    project = await apiRequest(projectPath, 'PUT', {...edit(project), scene_outline:{
+      id:project.scene_outline.id, version:project.scene_outline.version, scenes:[{id:uuid(),title:'Bếp nhà',action:'Hương đặt lá thư xuống. Mẹ nghe mưa.'}]}});
+    project = await apiRequest(projectPath + '/screenplay','POST',{revision:project.revision,request_id:uuid()});
+    project = await apiRequest(projectPath,'PUT',scriptEdit(project,[
+      {...project.screenplay.scenes[0],heading:KITCHEN_HEADING,blocks:[block(DIALOGUE,'HƯƠNG'),block(ACTION)]}]));
+    project = await apiRequest(projectPath + '/screenplay-selections','POST',{
+      revision:project.revision,request_id:uuid(),source_version_id:'current'});
+    const pdf = await client.get(API_ORIGIN + projectPath + '/screenplay-selections/' + project.screenplay_handoff.id + '/pdf');
+    assert.equal((await pdf.body()).subarray(0,4).toString(),'%PDF');
+    return {project,projectPath};
+  }
   project = await apiRequest(projectPath, 'PUT', {
     ...edit(project),
     scene_outline: {
@@ -1206,6 +1218,73 @@ const cases = [
     assert.equal(after.review_requests, baseline.review_requests);
     assert.equal(after.writing_requests, baseline.writing_requests);
     }],
+  ['viet-tiep-canh-cuoi', async ({page, width, project, projectPath}) => {
+    const path = projectPath + '/screenplay';
+    const requests = [];
+    const integrated = process.env.FIRSTFRAME_QA_APPEND === '1';
+    await page.route('**' + path, async route => {
+      requests.push(route.request().postDataJSON());
+      if (!integrated) return route.fulfill({status:422,json:{detail:[{type:'extra_forbidden',loc:['body','mode']}]}});
+      if (width !== 320) return route.continue();
+      await route.fetch();
+      await page.route('**' + projectPath, r => r.abort(), {times:1});
+      return route.abort();
+    });
+    await openProject(page, project.id);
+    const writer = await openWriter(page);
+    const heading = writer.locator('.script-heading-input');
+    await heading.fill('NỘI. BẾP SAU MƯA');
+    await button(writer, 'Thêm cảnh cuối').press('Enter');
+    await wait(page.locator('#add-last-scene:focus-visible'));
+    const saved = await apiRequest(projectPath);
+    assert.equal(saved.screenplay.scenes[0].heading,'NỘI. BẾP SAU MƯA');
+    await page.keyboard.press('Enter');
+    const dialog = page.locator('.scene-popover:popover-open');
+    await wait(dialog.locator('[data-close-scene]:focus'));
+    await page.keyboard.press('Tab');
+    assert.ok(await button(dialog,'Lên trước').evaluate(node=>node.matches(':focus-visible')));
+    await page.keyboard.press('Tab');
+    await wait(dialog.locator('input[id$="-title"]:focus'));
+    await page.keyboard.insertText('Bếp nhà');
+    await field(dialog,'Chuyện gì xảy ra trong cảnh này?').fill('Mẹ mở lá thư.');
+    await button(dialog,'Lưu thay đổi dàn cảnh').press('Enter');
+    await wait(page.getByText('Đã lưu thay đổi dàn cảnh và mọi sửa đang chờ trong dự án.',{exact:true}));
+    await page.keyboard.press('Escape');
+    const proceed = button(page,'Viết tiếp, giữ các cảnh đã viết');
+    await wait(proceed);
+    await wait(page.getByText('Giữ 1 cảnh · Thêm 1 cảnh cuối',{exact:true}));
+    await checkFit(page,width,['#continue-script','#continue-script button']);
+    await proceed.focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    assert.ok(await proceed.evaluate(node=>node.matches(':focus-visible')));
+    await page.keyboard.press('Enter');
+    if (!integrated) {
+      await wait(page.getByText(/Máy chủ chưa nhận lệnh nối cảnh/));
+      assert.deepEqual((await apiRequest(projectPath)).screenplay,saved.screenplay);
+      await button(page,'Bắt đầu bản trắng khác').press('Enter');
+      await wait(page.locator('#confirm-blank-script:focus'));
+      assert.ok(await page.locator('#workspace-script-start').isDisabled());
+    } else {
+      if (width === 320) await button(page,'Kiểm tra bản đã lưu').press('Enter');
+      await wait(writer.locator('.script-heading-input:focus'));
+      const next = await apiRequest(projectPath);
+      assert.deepEqual(next.screenplay.scenes.slice(0,1),saved.screenplay.scenes);
+      assert.equal(next.screenplay.id,requests[0].request_id);
+      assert.equal(next.screenplay.scenes.length,2);
+      assert.deepEqual(next.screenplay.scenes[1].blocks,[]);
+      assert.equal(await heading.inputValue(),'Bếp nhà');
+      await writer.locator('.screenplay-author-fields .script-copy-input').fill('Mẹ mở lá thư.');
+      const written = await save(page,writer,projectPath);
+      await button(writer,'Đọc & xuất PDF').press('Enter');
+      await downloadPdf(page,page.locator('#workspace-export-choice'));
+      const final = await apiRequest(projectPath);
+      assert.deepEqual(final.screenplay_selections[0],project.screenplay_handoff);
+      assert.deepEqual(final.screenplay_handoff.screenplay,written.screenplay);
+      assert.equal(written.screenplay.scenes[1].blocks[0].text,'Mẹ mở lá thư.');
+    }
+    assert.deepEqual(requests.map(r=>r.mode),['append']);
+  }],
   ['gop-y', async ({ page, project, projectPath, width }) => {
     await openProject(page, project.id);
     const area = await openWriter(page);

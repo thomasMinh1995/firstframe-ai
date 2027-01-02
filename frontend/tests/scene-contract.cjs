@@ -12,6 +12,17 @@ const savedPlan={...base,draft,updated_at:'2026-12-04T09:30:25Z',versions:[{
  id:randomUUID(),created_at:'2026-12-03T07:15:08Z',draft:{...draft,title:'Bản trước'},
 }]};
 const {UiLanguageProvider}=require(process.argv[2]+'/UiLanguage.js');
+{
+ const frozen={...outline,scenes:[s]};
+ const next={...outline,version:2,scenes:[s,{...s,id:randomUUID()}]};
+ const current={id:randomUUID(),version:2,source_outline:frozen,scenes:[
+   {id:randomUUID(),source_scene_id:s.id,heading:'Bếp sau mưa',blocks:[]}]};
+ const project={...savedPlan,scene_outline:next,screenplay:current,
+   scene_handoff:{outline_id:next.id,version:2,scenes:next.scenes,project_revision:savedPlan.revision}};
+ const html=renderToStaticMarkup(React.createElement(SceneOutlineEditor,{project,saved:project}));
+ assert.ok(html.includes('Viết tiếp, giữ các cảnh đã viết'),'Missing continuation for a saved prefix');
+ assert.ok(html.includes('Bắt đầu bản trắng khác'));
+}
 const first=JSON.stringify(savedPlan);
 const pickerEn=renderToStaticMarkup(React.createElement(UiLanguageProvider,{initial:'en',enabled:true},
  React.createElement(SceneOutlineEditor,{project:savedPlan,saved:savedPlan})));

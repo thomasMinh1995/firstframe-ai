@@ -14,6 +14,7 @@ export type Scene = {
   staging_choices: Partial<Record<StagingKey, string>>;
 };
 export type SceneOutline = {
+  scene_budgets?: Record<string, number>;
   provenance?: Record<string, import('./provenance').TextProvenance>;
   id: string; version: number; scenes: Scene[];
   source: { import_schema_version?: 2; import_version_id?: string; id: string; project_revision: number; version_id: string; draft: StoryDraft;

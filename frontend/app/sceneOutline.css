@@ -3,6 +3,9 @@
 .scene-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .scene-heading h2, .scene-heading h3, .scene-heading p { margin: 0; }
 .scene-start { display: grid; gap: 12px; margin-top: 16px; }
+#continue-script { min-width: 0; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+#continue-script p { margin: 0; }
+#continue-script button { white-space: normal; }
 .scene-start-source { min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
 .scene-start-source p { margin: 0; }
 .scene-list-heading { margin-top: 16px; }
