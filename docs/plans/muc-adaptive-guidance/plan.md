@@ -13,6 +13,8 @@
 
 **Kết quả** · `node tests/muc.browser.cjs` đạt 16/16 gồm cả nhóm cha, bản tắt 4/4. Tour thủ công 67/67. 64 bộ kiểm frontend, kiểm kiểu, lint, build và diff đạt. Tour khi viết có một ca T4 chọn cảnh ở 1440 px quá hạn khi mở trang, ca đó đạt khi chạy riêng với cùng giới hạn. Bộ trình viết di động lần đầu quá hạn khi mở điều hướng ở 320 px, chạy lại riêng bản cuối với SQLite mới đạt 62/62, giữ nguyên giới hạn. Kiểm chuyển bước bằng dữ liệu giả, không gọi model hoặc viết vào dự án thật. Chưa nghiệm thu toàn bộ G8a.
 
+**#1033 · Bước 4 → 5** · CI phát hiện lỗi sau khi nhận khung lần đầu. Tái hiện 4/10 lượt trên `ea47ef04`. Workspace lấy lại tiêu điểm sau khi Mực đã mở Dàn cảnh, khiến tour tạm dừng. Đợi Workspace chuyển xong rồi mới mở bước mới. Ca mô phỏng khung hình chậm sai thứ tự 2/2 lượt trước sửa, đạt 10/10 lượt sau sửa. Giữ nguyên thời hạn kiểm thử.
+
 ## [Mực chỉ vị trí](pr-2-body.md) · Refs #22
 
 `feat/muc-guided-target` → `dev` từ `4a2f53c5ca36161e7d452f1c78034384568c90c2`. Dự toán 270–420 dòng gồm kiểm thử và tài liệu. Mở rộng riêng bản thử staging #1028, chưa mở G8a. Giữ nội dung Workspace, tour 7 bước và liên kết Vải đầu mùa. Không thêm lời nhắc hay gọi AI.

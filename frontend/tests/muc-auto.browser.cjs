@@ -57,8 +57,20 @@ test('Mực · Thực hành',async t=>{
       await p.locator('summary').filter({hasText:'Bản đề xuất'}).first().click();
       await status('waiting','draft');
       assert.equal(mock.projects[0].draft,null);
+      // Simulate a slow frame during the first handoff to the working draft.
+      await p.evaluate(()=>{
+        window.stages=[];
+        const root=document.querySelector('[data-desktop-stage]');
+        for(const type of ['workspace-stage-preview','workspace-stage-change'])
+          root.addEventListener(type,e=>window.stages.push(e.detail));
+        const frame=window.requestAnimationFrame.bind(window);
+        window.requestAnimationFrame=cb=>frame(()=>frame(()=>frame(cb)));
+      });
       await button('Dùng khung này').click();
       await step(5);
+      const stages=await p.evaluate(()=>window.stages);
+      assert.ok(stages.includes('workspace-draft'));
+      assert.ok(stages.indexOf('workspace-draft') < stages.indexOf('workspace-outline'));
       assert.equal(mock.calls.filter(c=>c.method==='POST').length,4);
     },390);
     await check('Xong chờ bản lưu', [fullProject('p1')],async({p,button,status,practice,step,mock})=>{

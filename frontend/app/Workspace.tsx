@@ -201,7 +201,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       && generation.critic_status !== "pending" && project.applicable_plan_ids?.includes(generation.id)),
     hasDraft: !!project?.draft, hasOutline: !!project?.scene_outline, hasScreenplay: !!project?.screenplay, briefChanged };
   const tour = useOnboarding(tourContext, !!busy, error);
-  const practice = useMucAdvance(tour, project, saved, !!busy, dirty, saving, !!error || !!saveError);
+  // Let Workspace finish its deferred focus change before Mực reveals the next stage.
+  const practice = useMucAdvance(tour, project, saved, !!busy || !!pendingStage, dirty, saving, !!error || !!saveError);
   useEffect(() => {
     if (saved) setProjects(items => [saved, ...items.filter(item => item.id !== saved.id)]);
   }, [saved]);
