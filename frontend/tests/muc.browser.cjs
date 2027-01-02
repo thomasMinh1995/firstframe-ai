@@ -1,3 +1,4 @@
+if (!process.argv.includes('--disabled')) require('./muc-reminder.browser.cjs');
 if (!process.argv.includes('--disabled')) require('./muc-auto.browser.cjs');
 const {test} = require('node:test');
 const assert = require('node:assert/strict');

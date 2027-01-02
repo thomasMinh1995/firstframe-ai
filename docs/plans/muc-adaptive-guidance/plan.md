@@ -1,5 +1,22 @@
 # Mực · G8 · Hướng dẫn theo thao tác
 
+## [Nhắc trong Thực hành](pr-4-body.md) · Refs #22
+
+`feat/muc-practice-reminders` → `dev` từ `e03cb3450675be453e0091dd0fa93f654a9786fe`, sau #1033. Dự toán 250–410 dòng. Bản thử Workspace staging, giữ #22 mở.
+
+Nhắc một lần khi chọn lệch cùng đích hai lần hoặc dừng 30 giây. Giữ nguyên bước, con trỏ, nháp và quyền bỏ qua. Chỉ lại theo dữ kiện hiện tại của FirstFrame. Tắt khi ẩn Mực. Không làm mẫu, gọi AI hoặc lưu hành vi.
+
+Chạy `node tests/muc-reminder.browser.cjs` trên bản thử Chrome. Trước sửa thiếu Chỉ lại, sau sửa phải hiện đúng lúc, hết hiệu lực khi chuyển bước hoặc dừng tour. Kiểm Mực, bàn phím, màn hẹp và bộ frontend theo plan.
+
+1. Dùng câu hướng dẫn và đích thật từ tour Workspace, dữ liệu mẫu trong onboarding.browser.cjs. Nhận diện hai lần chọn cùng bước khác trên Hành trình hoặc lặp lại thao tác chưa đủ điều kiện. Không coi nội dung sáng tác, bấm khoảng trống hay thao tác hệ thống là lỗi.
+2. Chỉ trong lúc chờ thực hành bước 1–6. Ngừng đếm khi gõ, dùng IME, bị che bởi hộp thoại, rời tab hoặc chờ xử lý. Lỗi giữ hướng khắc phục của FirstFrame. Gợi ý trên thanh tiến độ và đánh dấu đích khả dụng. Chỉ cuộn hoặc đưa tiêu điểm về khi chọn Chỉ lại. Để sau tắt lời nhắc cho lượt này. Dùng màu, kiểu focus và chuyển động hiện có.
+3. Kiểm VI/EN, bàn phím, 320, 390, 1440 px và giảm chuyển động. Kiểm không phát sinh yêu cầu ghi và #1033 vẫn chuyển đúng bước. Chạy `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` và bộ Chrome Mực.
+4. Dừng nếu nhắc lặp, cướp tiêu điểm, mất nháp hoặc phát sinh lệnh ghi. Ẩn Mực, nếu cần hoàn nguyên riêng PR và kiểm lại tour gốc cùng bản viết. Chưa mở G8a hoặc nhắc ngoài tour.
+
+**Bằng chứng tại máy** · Node 24, pnpm 11, Chrome, Playwright và API giả. Trên `e03cb345`, cả hai chiều rộng 320 và 390 sau 30 giây, lặp bước lệch bằng phím và chạm hai lần khi ý tưởng trống đều thiếu Chỉ lại. Sau sửa, `node tests/muc-reminder.browser.cjs` và `node tests/muc.browser.cjs` kiểm đúng đích, giữ tiêu điểm, tạm ngưng khi gõ IME, chờ máy chủ, mở hộp thoại, bỏ qua và đặt lại khi sang bước mới. Dùng đồng hồ trình duyệt giả lập, không gửi văn bản cho model.
+
+Bộ Mực 25/25 gồm các nhóm cha. Kiểm EN chỉ dùng bàn phím qua Help → Next → Practice → Show me again → Escape, Tab và focus tại 1.440 px. Kiểm VI trên màn hẹp, giảm chuyển động, quyền Để sau và tự chuyển sau khi làm đúng. Màu có sẵn trên nền thanh tiến độ, tỷ lệ chữ 5,95:1, nút phụ 8,48:1, chữ nút chính 9,84:1, focus 5,66:1. Bản tắt `node tests/muc.browser.cjs --disabled` 4/4 và `node tests/onboarding-seven-steps.browser.cjs` 67/67. Chuyển nhãn Mực nhắc vào từ điển VI/EN sau khi kiểm giao diện phát hiện chữ viết trực tiếp. Chạy lại toàn bộ chuỗi frontend đạt, gồm 64 bộ kiểm. Bộ `node tests/screenplay-mobile.browser.cjs` 62/62 với SQLite tạm mới tại 320 và 390 px.
+
 ## [Tự chuyển khi Thực hành](pr-3-body.md) · Refs #22
 
 `feat/muc-auto-advance` → `dev` từ `36ee4bdb6f1c58c0bb98461a55a62abfb99506dd`, sau #1032. Dự toán 280–440 dòng. Thử riêng trong Workspace staging khi Mực hiện, chưa mở G8a. Giữ xem trước thủ công, nút quay lại, bỏ qua và tour mẫu Vải đầu mùa.

@@ -1,4 +1,10 @@
 export const tourCopy = {
+  "Mực nhắc": "Mực’s tip",
+  "Chỉ lại": "Show me again",
+  "Để sau": "Not now",
+  "Sửa Chất liệu nếu muốn làm rõ lại.": "Edit your idea to clarify it again.",
+  "Chọn một cảnh trong danh sách.": "Pick a scene from the list.",
+  "Chọn cảnh rồi sửa một dòng.": "Pick a scene and edit a line.",
   "Bước 7/7 · Thử lưu lại": "Step 7/7 · Retry save",
   "Sửa một mục rồi chọn Xong.": "Edit a field, then choose Done.",
   "Bước 7/7 · Chờ lưu": "Step 7/7 · Waiting for save",
