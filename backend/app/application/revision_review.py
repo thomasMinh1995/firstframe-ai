@@ -1241,14 +1241,21 @@ _COUNT_CLAIM = re.compile(
 _CHANGE_COUNT = re.compile(r"\b(?:thu gọn|gộp|rút xuống|reduce|merge|combine)\b.{0,45}\b(?:cảnh|scenes?)\b")
 
 
+_ADDRESS_QUESTION = "Lời thoại trong đoạn này đã đủ để kiểm tra cách xưng hô đã chọn chưa?"
+
+
+def _quoted_address_terms(choice):
+    terms = {m[1] for m in _REPORTED_ADDRESS.finditer(choice)}
+    return terms & {next(g for g in m.groups() if g) for m in INLINE_QUOTE.finditer(choice)}
+
+
 def clarify_partial_address(review: CardReview, selected: GroundedDecisionCheck, context: dict) -> CardReview:
     """Keep uncertainty, never a claim of missing speech contradicted by the cited card."""
     if ("xưng hô" not in normalized(review.observation) or not review.decision_id.startswith("constraint-")
             or _INTERNAL_ID.search(review.observation) or selected.card_ids != [review.card_id]):
         return review
     choice = next((d["text"] for d in context["decisions"] if d["id"] == review.decision_id), "")
-    terms = {m[1] for m in _REPORTED_ADDRESS.finditer(choice)}
-    terms &= {next(g for g in m.groups() if g) for m in INLINE_QUOTE.finditer(choice)}
+    terms = _quoted_address_terms(choice)
     quoted = {next(g for g in m.groups() if g) for m in INLINE_QUOTE.finditer(review.observation)}
     cited = set(review.source_ids)
     if len(quoted) < 2 or not quoted <= terms or all(_quote_matches_cards(t, cited, context) for t in quoted):
@@ -1260,9 +1267,7 @@ def clarify_partial_address(review: CardReview, selected: GroundedDecisionCheck,
               if _voiced(text, *match.span())}
     if not spoken or spoken == quoted:
         return review
-    return review.model_copy(update={
-        "observation": "Lời thoại trong đoạn này đã đủ để kiểm tra cách xưng hô đã chọn chưa?"
-    })
+    return review.model_copy(update={"observation": _ADDRESS_QUESTION})
 
 
 _GENERIC_ADDRESS_ADVICE = re.compile(
@@ -1271,12 +1276,58 @@ _GENERIC_ADDRESS_ADVICE = re.compile(
 )
 
 
+def _address_from_source(review, selected, context):
+    """Only replace a generic absence claim anchored to the exact speaker and listener."""
+    choice = next(d["text"] for d in context["decisions"] if d["id"] == review.decision_id)
+    text = selected.draft_quote
+    if (not review.decision_id.startswith("constraint-") or selected.card_ids != [review.card_id]
+            or not any(c["id"] == review.card_id and c["text"] == text for c in context["cards"])):
+        return review
+    turn = re.fullmatch(r'(?P<who>\w+(?: \w+){0,2}) hỏi (?P<listener>\w+(?: \w+){0,2}):\s*'
+                        r'[“"](?P<line>[^”"]+)[”"][.]?', text)
+    if not turn or not _voiced(text, *turn.span("line")):
+        return review
+    speaker = re.escape(normalized(turn["who"]))
+    listener = re.escape(normalized(turn["listener"]))
+    prefix = rf"(?:trong (?:bản thảo hiện tại ở )?thẻ {re.escape(review.card_id)}, )?"
+    claim = (rf"{speaker} hỏi {listener} nhưng không thể hiện (?:rõ )?cách xưng hô"
+             r"(?: cụ thể)?(?: giữa hai (?:cha|mẹ) con)?(?: trong lời thoại)?[.]?")
+    if not re.fullmatch(prefix + claim, normalized(review.observation)):
+        return review
+    # The closing speaker can be named directly or explicitly identified by the author.
+    closing = [normalized(d["text"][:m.start()]) for d in context["decisions"]
+               for m in FINAL_QUOTE.finditer(d["text"])]
+    if not (any(re.search(rf"\bdo {speaker} (?:nói|hỏi)\b", cue) for cue in closing)
+            or (re.search(rf"\b(?:cha|ba|bố) là {speaker}[.]", normalized(choice))
+                and any(re.search(r"\bdo (?:cha|ba|bố) (?:nói|hỏi)\b", cue) for cue in closing))):
+        return review
+    if re.search(r"\b(?:không|chưa|tránh|đừng|cấm)\b", normalized(choice)):
+        return review
+    required = _quoted_address_terms(choice)
+    spoken = {t for t in required if re.search(rf"\b{re.escape(t)}\b", turn["line"], re.I)}
+    if len(required) != 2 or len(spoken) != 1:
+        return review
+    address = re.escape(normalized(next(iter(spoken))))
+    other = re.escape(normalized(next(iter(required - spoken))))
+    # Bind both halves of the rule to the same pair, including the silent party.
+    rule = (rf'(?:^|[.] ){listener} gọi (?:cha|ba|bố|{speaker}) là [“"]{other}[”"], '
+            rf'(?:{speaker}|ông) (?:xưng [“"]{other}[”"] và )?gọi {listener} là [“"]{address}[”"][.]?$')
+    if not re.search(rule, normalized(choice)):
+        return review
+    return review.model_copy(update={"observation": _ADDRESS_QUESTION})
+
+
 def checked_observation(review: CardReview, selected: GroundedDecisionCheck,
                         checks: list[GroundedDecisionCheck], context: dict) -> CardReview:
     """Only discard an untargeted request for speech on a partly evidenced closing card."""
+    advice = normalized(review.suggestion)
+    general = re.fullmatch(
+        r"(?:bổ sung hoặc )?làm rõ (?:lời thoại để (?:đảm bảo )?)?(?:cách )?xưng hô(?: đúng yêu cầu)?[.]?",
+        advice,
+    )
     if (review.comparison == selected.draft_comparison == "uncertain"
             and review.source_ids == (review.card_id,) and selected.suggestion_comparison == "aligned"
-            and _GENERIC_ADDRESS_ADVICE.fullmatch(normalized(review.suggestion))
+            and (general or _GENERIC_ADDRESS_ADVICE.fullmatch(advice))
             and not _forces_dialogue(review.suggestion, context)
             and not re.search(r"[.!?;\n]", review.observation.rstrip("."))
             and all(c is selected or c.draft_comparison == "aligned" for c in checks)):
@@ -1284,7 +1335,9 @@ def checked_observation(review: CardReview, selected: GroundedDecisionCheck,
         spoken = [next(g for g in m.groups() if g) for m in INLINE_QUOTE.finditer(selected.draft_quote)]
         if len(spoken) == 1 and locked == set(spoken):
             validate_decision_checks([review], checks, context, require_target_quote=True)
-            clarification = clarify_partial_address(review, selected, context)
+            clarification = _address_from_source(review, selected, context)
+            if clarification is review:
+                clarification = clarify_partial_address(review, selected, context)
             if clarification is not review:
                 # The entire tip matched the generic form. Check the observation
                 # itself as advice too, so an embedded edit cannot disappear.

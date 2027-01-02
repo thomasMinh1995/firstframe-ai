@@ -651,6 +651,8 @@ def card_review_guidance(*, english: bool, trial: bool, gemini: bool) -> str:
             "Khi bản kết đúng câu khóa, đối chiếu người nói và trạng thái từ các thẻ trước. "
             "Đừng chọn uncertain hay mismatch chỉ vì thẻ cuối không nhắc lại lệnh cắt hoặc trạng thái còn giữ. "
             "Xét xưng hô theo lời đã nói. Đừng ép viết thoại chỉ để chứng minh cách xưng hô. "
+            "Quy ước xưng hô không bắt buộc hai bên lên tiếng. Khi tác giả để ngỏ câu hỏi, "
+            "không đề nghị thêm lời đáp. Chỉ hỏi lại phần chưa rõ, không lặp mã thẻ. "
             "Giữ nguyên hậu tố -part-. Hai thẻ của cùng một đoạn chưa chứng minh có hai cảnh."
             "\nThẻ dùng để dẫn chứng. Không lấy số hồi, phần, thẻ, đoạn hay địa điểm làm số cảnh. "
             "Phân biệt giới hạn của tác giả với diễn biến thực tế. Muốn báo sai số cảnh, hãy dẫn đúng "
