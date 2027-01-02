@@ -40,7 +40,7 @@ Sau #177, lượt #460 hiển thị đã lưu dàn cảnh dù chỉ có khung tr
 
 ## 5. [#352](https://github.com/thomasMinh1995/firstframe-ai/issues/352) · Nghiệm thu Chiếc khóa kéo qua giao diện staging
 
-`docs/verify-fresh-screenplay-on-staging` → dev · báo cáo · dự kiến 180 dòng · [Phiếu PR 5](pr-5-body.md)
+`docs/verify-fresh-screenplay-on-staging` → dev · báo cáo · dự kiến 200 dòng · [Phiếu PR 5](pr-5-body.md)
 
 Chạy dự án mới bằng tài khoản Google thường, không sửa tay hoặc góp ý. Giữ brief hai cảnh 120–180 giây, tách phép thử 301 giây. Kiểm SHA, bản lưu, trace Langfuse, Writer, bản chọn và PDF. Cần 9/9 mốc v1 và 2/2 điểm dừng. Ghi bước lệch đầu cùng nguyên nhân, không tính dữ liệu thiếu thành điểm 0. Tiếp tục PR nháp #460. Không thay báo cáo #385, giữ billing tắt, lưu ảnh đã lọc cùng từng bước ngoài Git.
 
@@ -89,3 +89,7 @@ Phát lại lỗi dịch vụ với provider mô phỏng. Phân biệt từ ch�
 - [#468](https://github.com/thomasMinh1995/firstframe-ai/pull/468) · #297 · Head `65a8a8fef4f06c1e02d23b6e3cb89ca761537524`. CI 4/4 đạt, squash vào dev tại `9485555280160582cae01c83efa52ca9f5e08555`.
 
 - Bước 7 · #348 · Nền `9485555280160582cae01c83efa52ca9f5e08555`. 33/60 bài mới trượt trên dev. Sau sửa đạt 60/60, 245 bài liên quan. Toàn backend đạt 3.079 bài, bỏ qua một bài lịch sử, 7 cảnh báo. Trước sửa, kiểm tra giao diện trượt ở nhãn và phiên bản cũ. Sau sửa, Chrome ở 320, 390 và 1440 px giữ đúng tiến độ và chỉ gửi một lần sau khi xác nhận.
+
+- [#469](https://github.com/thomasMinh1995/firstframe-ai/pull/469) · #348 · Head `8e3cd934954d4424f0530a964c6b722af80f17fe`. CI 4/4 đạt, squash vào dev tại `d10b022a3798ea9afe0828740aeb3982ea76cd2a`.
+
+- Kiểm lại #352, #297 và #348 trên `d10b022` · [Báo cáo hai phim và các lần phục hồi](../family-film-workflow-reliability/phase-26-352.md). Ghi nhận 22 sự kiện, khớp hai phản hồi và năm lần 503. Thử lại ba lần trên đúng bước, giữ phần đã lưu khi tắt Gemini. Cả hai phim dừng ở Story Plan. Chưa có bản chọn và PDF trên bản này để chấm 9/9 cùng 2/2 mốc dừng. Giữ #460 và #385 nháp.
