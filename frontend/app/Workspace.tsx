@@ -54,6 +54,7 @@ import {createStreamPreview} from "./StreamPreview";
 import {useWorkspaceStream} from "./useWorkspaceStream";
 import {operationStatus, type AssistantStatus} from "./streamControl";
 import {PlanCheckpointReader, PlanSourceChoices, type PlanReading} from "./PlanCheckpointReader";
+import { useMucAdvance } from "./useMucAdvance";
 import { OnboardingTour, useOnboarding } from "./OnboardingTour";
 import { guideFacts } from "./guideRules";
 import { applyProgress, progressCopy, type OperationStep } from "./progressState";
@@ -200,6 +201,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       && generation.critic_status !== "pending" && project.applicable_plan_ids?.includes(generation.id)),
     hasDraft: !!project?.draft, hasOutline: !!project?.scene_outline, hasScreenplay: !!project?.screenplay, briefChanged };
   const tour = useOnboarding(tourContext, !!busy, error);
+  // Let Workspace finish its deferred focus change before Mực reveals the next stage.
+  const practice = useMucAdvance(tour, project, saved, !!busy || !!pendingStage, dirty, saving, !!error || !!saveError);
   useEffect(() => {
     if (saved) setProjects(items => [saved, ...items.filter(item => item.id !== saved.id)]);
   }, [saved]);
@@ -701,12 +704,12 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           if (generation?.applied_revision === null) {
             if (!receivedCheckpoint) setPendingStage("workspace-draft");
             setNotice("Đã giữ bản đề xuất cùng góp ý riêng. Bạn có thể xem và chọn dùng.");
-            tour.succeeded(tourRequest, result.id);
+            practice.success(tourRequest, result);
             return;
           }
         }
         if (kind === "plan" && !receivedCheckpoint) setPendingStage("workspace-draft");
-        tour.succeeded(tourRequest, result.id);
+        practice.success(tourRequest, result);
       } catch (caught) {
         metric?.end("error");
         if (streamEpoch.current !== epoch) return;
@@ -814,7 +817,9 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     if (!project || !canUsePlan(generation)) return;
     const first = !project.draft;
     void run("Đang giữ lịch sử và nhận bản đề xuất…", async () => {
-      accept(await projectRequest(`/${project.id}/plans/${generation.id}/accept`, "POST", { revision: currentRevision() }));
+      const adopted = await projectRequest(`/${project.id}/plans/${generation.id}/accept`, "POST", { revision: currentRevision() });
+      accept(adopted);
+      practice.accepted(adopted);
       setSelectedFeedback(null);
       setPlanReading(null);
       if (first && !library) setPendingStage("workspace-draft");
@@ -935,7 +940,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             try {
               await persist();
               const created = await projectRequest("", "POST");
-              openProject(created); tour.succeeded(ticket, created.id);
+              openProject(created); practice.success(ticket, created);
               close();
             } catch (caught) { tour.failed(ticket); throw caught; }
           });
@@ -966,7 +971,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
 
   return (
     <main className={`page-shell story-workspace${library ? " library-workspace" : ""}`} data-desktop-stage="workspace-idea"
-      onCompositionStartCapture={() => autosave.setComposing(true)} onCompositionEndCapture={() => autosave.setComposing(false)}><div className="workspace">
+      onCompositionStartCapture={() => { autosave.setComposing(true); practice.setComposing(true); }}
+      onCompositionEndCapture={() => { autosave.setComposing(false); practice.setComposing(false); }}><div className="workspace">
       {project?.import_version_id && project.id===sourceId && <ImportSource key={project.id}
         projectId={project.id} versionId={project.import_version_id} close={()=>setSourceId(null)}/>}
       {importing && <ImportDialog onClose={()=>setImporting(false)} persist={()=>persist(true)} open={next=>{
@@ -1194,7 +1200,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             <StoryPlanEditor key={`${project.id}:${draftEditorRevision}`} draft={project.draft} disabled={!!busy}
               feedbackPreviews={currentFeedback && project.feedback && feedbackSource
                 ? storyFeedbackPreviews(project.feedback, feedbackSource) : undefined}
-              dirty={dirty} onChange={updateDraftField} selectedCardId={selectedCard?.id} onSelectCard={card => {
+              dirty={dirty} onDone={practice.done} onChange={updateDraftField} selectedCardId={selectedCard?.id} onSelectCard={card => {
                 const previous = selectedCard?.id;
                 setSelectedCard(card);
                 if (!card && previous) requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-card-id="${previous}"] .card-feedback-trigger`)?.focus({preventScroll: true}));
@@ -1301,11 +1307,14 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               })); setNotice("Đã giữ nguồn story plan. Bạn có thể tự thêm cảnh; không gọi Firstframe.");
             })}
             onSave={() => void run("Đang lưu dàn cảnh…", async () => {
-              await persist(); setNotice("Đã lưu thay đổi dàn cảnh và mọi sửa đang chờ trong dự án.");
+              const next = await persist();
+              if (next) practice.prepared(next);
+              setNotice("Đã lưu thay đổi dàn cảnh và mọi sửa đang chờ trong dự án.");
             })}
             onPrepare={() => void run("Đang lưu bản nguồn viết tiếp…", async () => {
               const next = await persist();
               if (!next?.scene_handoff) throw new OperationError("Cần tên và diễn tiến cho từng cảnh trước khi chuẩn bị bản viết tiếp.");
+              practice.prepared(next);
               setNotice({outline: next.scene_handoff.version});
               const target=document.getElementById("workspace-script");revealWorkspaceTarget(target);target?.scrollIntoView({block:"start"});target?.focus({preventScroll:true});
             })} />}
@@ -1365,6 +1374,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               if(opened.id!==requestId)setNotice("Đã mở lượt chưa kết thúc. Yêu cầu thay đổi cấu trúc mới chưa gửi đến Firstframe. Bản đang viết vẫn được giữ.");
               setPendingStage("draft-run");
             })}
+            onSceneSelected={practice.selected} onSceneEdit={practice.edit}
             onChange={(screenplay,proposalId)=>setProject(current=>current?{...current,screenplay,pending_screenplay_proposal_id:proposalId}:current)}
             canUse={!feedbackChanged&&!project.pending_screenplay_proposal_id&&!project.pending_scene_proposal_id&&!project.pending_staging_use
               &&JSON.stringify(project.screenplay)===JSON.stringify(saved.screenplay)&&JSON.stringify(project.scene_outline)===JSON.stringify(saved.scene_outline)}
@@ -1390,7 +1400,9 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             onSave={()=>void run("Đang lưu kịch bản…",async()=>{await persist();setNotice("Đã lưu kịch bản và mọi sửa đang chờ.");})}
             onStart={request_id=>run("Đang giữ nguồn dàn cảnh cho kịch bản…",async()=>{
               const next=await persist();if(!next)return;
-              accept(await projectRequest(`/${next.id}/screenplay`,"POST",{revision:next.revision,request_id}));
+              const started = await projectRequest(`/${next.id}/screenplay`,"POST",{revision:next.revision,request_id});
+              accept(started);
+              practice.prepared(started);
               setNotice("Đã giữ nguồn và khung cảnh kịch bản. Chưa tạo nội dung hoặc gọi Firstframe.");
             })}
             onInspect={async()=>{let checked=false;await run("Đang kiểm tra kịch bản đã lưu…",async()=>{

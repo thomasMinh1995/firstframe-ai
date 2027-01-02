@@ -36,7 +36,7 @@ import "./screenplayWriter.css";
 
 const undoContent = (script: Screenplay) => JSON.stringify({id:script.id, scenes:script.scenes, source:script.source_outline.id});
 
-export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInitialSceneOpened,project, savedProject, onSelectSource, onDownloadPdf, onSourceInspect, dirty, sourceDirty, onChange, onStart, onSave, onInspect, sketchProgress, onSketchGenerate, onSketchInspect, onSketchDecision, onWrite, onProposalInspect, onPreview, onDiscard, canUse, onReview, onReviewInspect, onReviewDiscard, onReviewAssess, canNavigateReview,onApply,onUndoProposal,onStructural,onOpenSource,onOpenSavedVersion,busy=false}: {
+export function ScreenplayEditor({onSceneSelected,onSceneEdit,task,onStopTask,targetHint,initialScene,onInitialSceneOpened,project, savedProject, onSelectSource, onDownloadPdf, onSourceInspect, dirty, sourceDirty, onChange, onStart, onSave, onInspect, sketchProgress, onSketchGenerate, onSketchInspect, onSketchDecision, onWrite, onProposalInspect, onPreview, onDiscard, canUse, onReview, onReviewInspect, onReviewDiscard, onReviewAssess, canNavigateReview,onApply,onUndoProposal,onStructural,onOpenSource,onOpenSavedVersion,busy=false}: {
   task?: SceneTask | null;
   onStopTask?: () => void;
   targetHint?: React.ReactNode;
@@ -49,6 +49,7 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
   onReview:(input:SceneWritingInput)=>Promise<void>;onReviewInspect:()=>Promise<boolean>;onReviewDiscard:(id:string)=>void;
   onReviewAssess:(reviewId:string,noteId:string,value:ReviewAssessment)=>void;canNavigateReview:boolean;
   project: Project; dirty: boolean; sourceDirty: boolean;
+  onSceneSelected?: () => void; onSceneEdit?: (scene: ScriptScene) => void;
   onChange: (script: Screenplay, proposalId?: string) => void;
   onWrite:(input:SceneWritingInput)=>Promise<void>;onProposalInspect:()=>Promise<boolean>;
   onPreview:(id:string,scene:ScriptScene)=>void;onDiscard:(id:string)=>void;canUse:boolean; onStart: (requestId: string) => Promise<void>;
@@ -138,7 +139,11 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
     if (target?.kind === "brief" && target.id.startsWith("answer-") && sourceDirty) return null;
     return target && <button type="button" className="secondary" onClick={() => openSource(scene.id, target)}>{target.label}</button>;
   }
-  const edit = (next: ScriptScene) => script && onChange({...script,scenes:script.scenes.map(s=>s.id===next.id?next:s)});
+  const edit = (next: ScriptScene) => {
+    if (!script) return;
+    onSceneEdit?.(next);
+    onChange({...script,scenes:script.scenes.map(s=>s.id===next.id?next:s)});
+  };
   const openedInitialScene=useRef<string|null>(null);
   useEffect(() => {
     let remembered: string | null = null;
@@ -350,7 +355,7 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
       <nav id={editorId+'-scenes'} className="screenplay-scene-list" hidden={collapsed} aria-label={writerText("Các cảnh kịch bản")}><ol>{script.scenes.map((s,i)=><li key={s.id}>
         {i>0&&<span className="screenplay-scene-arrow" aria-hidden="true">→</span>}
         <button type="button" aria-pressed={s.id===scene?.id} aria-controls={editorId} data-script-scene={s.id}
-          onFocus={e=>e.currentTarget.scrollIntoView({block:'nearest',inline:'nearest'})} onClick={()=>chooseScene(s.id)}>
+          onFocus={e=>e.currentTarget.scrollIntoView({block:'nearest',inline:'nearest'})} onClick={()=>{ chooseScene(s.id); onSceneSelected?.(); }}>
           <span>{writerText("Cảnh")} {i+1}</span>
           {sketches[s.source_scene_id]?.matches ? <SketchImage key={sketches[s.source_scene_id].sketch.id} projectId={project.id} sketchId={sketches[s.source_scene_id].sketch.id} alt={writerText("Phác họa dàn cảnh tham khảo cho cảnh {0}", i+1)}/> : sketches[s.source_scene_id] && <span>{writerText("Ảnh dàn cảnh khác nguồn")}</span>}
           <strong>{s.heading || writerText("Cảnh chưa đặt tiêu đề")}</strong>

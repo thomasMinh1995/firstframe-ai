@@ -39,13 +39,15 @@ export function MucGuide({ at, home }: { at: Cue; home: Point | null }) {
 }
 
 // Only a confirmed focus handoff from FirstFrame may start a live indication.
-export function MucFocus({ node, home, clear }: { node: HTMLElement; home: Point | null; clear: () => void }) {
+export function MucFocus({ node: target, status, home, clear }: { node?: HTMLElement; status?: boolean; home: Point | null; clear: () => void }) {
   const [mark, setMark] = useState<{ box: Box; at?: Cue }>();
   useLayoutEffect(() => {
+    const node = status ? document.getElementById("save-status") : target;
+    if (!node) return;
     let frame = 0;
     const view = window.visualViewport;
     function measure() {
-      if (!node.isConnected || document.activeElement !== node || node.matches(":disabled")
+      if (!node?.isConnected || (!status && document.activeElement !== node) || node.matches(":disabled")
         || node.closest("[hidden],[inert]") || !node.getClientRects().length) return clear();
       const r = node.getBoundingClientRect();
       const center = document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
@@ -81,7 +83,7 @@ export function MucFocus({ node, home, clear }: { node: HTMLElement; home: Point
       view?.removeEventListener("resize",schedule);
       view?.removeEventListener("scroll",schedule);
     };
-  }, [node,clear]);
+  }, [target,status,clear]);
   return mark && <>
     <span className="muc-ring" aria-hidden="true" style={mark.box}/>
     {mark.at && <MucGuide at={mark.at} home={home}/>}
