@@ -215,6 +215,26 @@ for(const [role,labels] of [
     assert.equal(analyze([start,speaker("LINH"),say(label),action("Rain.")]).turns.length,0,label);
   }
 }
+// Check standalone transitions at the right edge and similar speech or captions.
+for(const [heading,reply] of [[start,"Đợi đã."],[action("INT. ROOM - NIGHT"),"Wait."]]){
+  for(const text of ["FADE INTO:","SMASHCUT TO:"]){
+    const right=line(456,text);
+    const cut=analyze([start,action(reply),right,heading,action(reply)]);
+    assert.deepEqual([cut.lines[2].role,cut.lines[2].review],["transition",false],text);
+    assert.equal(cut.scenes.length,2);
+    assert.equal(cut.turns.length,0);
+    const spoken=analyze([heading,speaker("MAI"),say(reply),say(text),heading]);
+    assert.equal(spoken.lines[3].role,"dialogue");
+    assert.deepEqual(spoken.turns[0].lines,[2,3]);
+    for(const other of [speaker(text),line(456,text+" "+reply),line(456,text.slice(0,-1)),
+      line(456,text,["encoding"])]){
+      assert.ok(analyze([start,other,heading]).lines[1].review,text);
+    }
+    assert.ok(analyze([start,right,action(reply)]).lines[1].review);
+    assert.ok(analyze([start,right],[heading]).lines[1].review);
+    assert.ok(analyze([start,right,line(90,heading.text,["overlap"])]).lines[1].review);
+  }
+}
 const literal=analyze([start,speaker("MAI"),say("Cut to the chase."),say("Cắt sang bên trái đi."),
   line(190,"(khẽ hơn)"),say("Please."),speaker("FLASHBACK: HOME"),say("Rain.")]);
 assert.deepEqual(literal.turns.map(t=>[t.speaker,t.lines]),[["MAI",[2,3,5]]]);

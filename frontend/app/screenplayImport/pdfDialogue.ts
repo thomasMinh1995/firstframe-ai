@@ -206,7 +206,10 @@ export function analyzePdf(pages:LayoutPage[]) {
       continue;
     }
     const text=line.text;
-    const label=direction(text,spoken);
+    // Keep these less common spellings literal in speech and in captions.
+    const rightCut=!spoken && !row.review && next?.heading && next.page===line.page &&
+      !next.issues.length && line.x>pages[line.page-1].width/2 && /^(?:FADE INTO|SMASHCUT TO):$/u.test(text);
+    const label=rightCut?"transition":direction(text,spoken);
     if (label) {
       close();
       row.role=label;
