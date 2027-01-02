@@ -38,17 +38,20 @@ export function MucGuide({ at, home }: { at: Cue; home: Point | null }) {
   }}><MucIcon /></span>;
 }
 
-// Only a confirmed focus handoff from FirstFrame may start a live indication.
-export function MucFocus({ node: target, status, home, clear }: { node?: HTMLElement; status?: boolean; home: Point | null; clear: () => void }) {
+// A reminder can mark a visible target without moving focus or revealing a hidden stage.
+export function MucFocus({ node: target, reminder, status, home, clear }: {
+  reminder?: () => HTMLElement | null | undefined; node?: HTMLElement; status?: boolean;
+  home: Point | null; clear: () => void;
+}) {
   const [mark, setMark] = useState<{ box: Box; at?: Cue }>();
   useLayoutEffect(() => {
-    const node = status ? document.getElementById("save-status") : target;
-    if (!node) return;
+    const node = status ? document.getElementById("save-status") : reminder ? reminder() : target;
+    if (!node) return setMark(undefined);
     let frame = 0;
     const view = window.visualViewport;
     function measure() {
-      if (!node?.isConnected || (!status && document.activeElement !== node) || node.matches(":disabled")
-        || node.closest("[hidden],[inert]") || !node.getClientRects().length) return clear();
+      if (!node?.isConnected || (!status && !reminder && document.activeElement !== node) || node.matches(":disabled")
+        || node.closest("[hidden],[inert]") || !node.getClientRects().length) return reminder ? setMark(undefined) : clear();
       const r = node.getBoundingClientRect();
       const center = document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
       if (!center || !node.contains(center)) return setMark(undefined);
@@ -83,7 +86,7 @@ export function MucFocus({ node: target, status, home, clear }: { node?: HTMLEle
       view?.removeEventListener("resize",schedule);
       view?.removeEventListener("scroll",schedule);
     };
-  }, [target,status,clear]);
+  }, [target,reminder,status,clear]);
   return mark && <>
     <span className="muc-ring" aria-hidden="true" style={mark.box}/>
     {mark.at && <MucGuide at={mark.at} home={home}/>}

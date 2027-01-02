@@ -1,5 +1,6 @@
 "use client";
 import { beside, MucFocus, MucGuide } from "./MucGuide";
+import { useMucReminder } from "./useMucReminder";
 import { MucPet, useMucTrial } from "./MucTrial";
 import { tourCopy } from "./tourCopy";
 import { SampleTourLink } from "./SampleTourLink";
@@ -168,6 +169,39 @@ function practiceMessage(p: Props, resumeLabel: string | null, language: UiLangu
   }
 }
 
+function reminderFor(p: Props, step: TourStep, language: UiLanguage) {
+  const text = labelsFor(tourCopy, language);
+  const find = (selector: string) => document.querySelector<HTMLElement>(selector);
+  const point = (target: GuideTarget) => guideElement(target, p.guide);
+  const stage = "workspace-" + step;
+  switch (step) {
+    case "new-project": return {stage, message:text("Chọn Dự án mới để bắt đầu."), target:() => point("create")};
+    case "idea": {
+      const ready = p.guide.hasIdea && !validAnalysis(p.context);
+      return {stage, message:validAnalysis(p.context) ? text("Sửa Chất liệu nếu muốn làm rõ lại.")
+        : ideaInstruction(p,language), target:() => ready ? point("analyze") ?? point("idea") : point("idea")};
+    }
+    case "choices": return {stage, message:text("Chọn {0} khi đã sẵn sàng.",storyPlanActionLabel(p.context.hasDraft,language)),
+      target:() => point("plan") ?? point("choices")};
+    case "draft": return p.context.hasDraft
+      ? {stage, message:text("Sửa một mục rồi chọn Xong."), target:() => find(".story-field textarea, .story-field input")
+        ?? find('[data-draft-open="logline"]') ?? point("draft")}
+      : {stage, message:text("Mở đề xuất. Chọn Dùng khung này nếu bạn muốn lấy đề xuất làm bản đang viết."), target:() => point("draft")};
+    case "outline": case "script": {
+      const help = writingHelp(step,p,language);
+      const destination = help.target;
+      if (p.guide.script && (step === "script" || destination === "write")) {
+        const select = step === "outline";
+        return {stage:"workspace-script", message:select ? text("Chọn một cảnh trong danh sách.") : text("Chọn cảnh rồi sửa một dòng."),
+          target:() => select ? find(".screenplay-scene-list:not([hidden]) [data-script-scene]") ?? find(".screenplay .scene-picker") : point("script")};
+      }
+      return {stage:destination === "write" ? "workspace-script" : "workspace-outline",
+        message:help.message, target:() => destination && point(destination)};
+    }
+    case "save": return null;
+  }
+}
+
 function instructions(step: TourStep, props: Props, language: UiLanguage): string[] {
   const { context: { hasDraft }, questionCount } = props;
   const tourText = labelsFor(tourCopy, language);
@@ -331,6 +365,13 @@ export function OnboardingTour(props: Props) {
   useEffect(() => {
     if (savingStep && !muc.enabled) tour.pause();
   }, [savingStep, muc.enabled, tour]);
+  const attempt = muc.enabled && record?.status === "waiting" && !savingStep && record.projectId === context.projectId
+    ? record : null;
+  const hint = attempt && reminderFor(props,attempt.stepId,language);
+  const reminder = useMucReminder(attempt, !enabled || guiding || !!error || !!state.request || !!props.openingRun
+    || props.guide.saveError || props.guide.saving || props.guide.dirty || props.guide.runStatus !== "ready"
+    || props.guide.blocked, hint?.stage ?? "");
+  const prompt = reminder.visible && hint;
   const pointing = enabled && !active && (guiding || resumable);
   useLayoutEffect(() => { if (!pointing) clear(); }, [pointing, clear]);
   useEffect(() => {
@@ -347,11 +388,22 @@ export function OnboardingTour(props: Props) {
     : stage === "workspace-history" ? historyTarget : stage === "workspace-outline" ? outlineTarget : null;
   const progress = !guiding && resumable && <section className="tour-notice" data-exploring={exploreTarget ? "" : undefined} aria-label={tourText("Tiến độ hướng dẫn")}>
     {/* The workspace already announces the same operation while loading the saved run. */}
-    <p id="tour-progress" role="status" aria-live={props.openingRun ? "off" : undefined}>
-      {practiceMessage(props, resumeStep ? labels[resumeStep] : null, language)}
+    <p id="tour-progress" tabIndex={-1} role="status" aria-live={props.openingRun ? "off" : undefined}>
+      {prompt ? <><strong>{tourText("Mực nhắc")} · </strong>{prompt.message}</> : practiceMessage(props, resumeStep ? labels[resumeStep] : null, language)}
     </p>
     <div className="tour-notice-actions">
-      {!savingStep && <button aria-describedby="tour-progress" disabled={!ready || busy || !resumeStep}
+      {prompt ? <>
+        <button aria-describedby="tour-progress" onClick={() => {
+          reminder.close();
+          const node = prompt.target();
+          if (node?.isConnected && !node.matches(":disabled") && !node.closest("[inert]")) focusAfter(node);
+          else focusAfter(document.getElementById(prompt.stage));
+        }}>{tourText("Chỉ lại")}</button>
+        <button className="secondary" onClick={() => {
+          reminder.close();
+          document.getElementById("tour-progress")?.focus({preventScroll:true});
+        }}>{tourText("Để sau")}</button>
+      </> : !savingStep && <button aria-describedby="tour-progress" disabled={!ready || busy || !resumeStep}
         onClick={event => open(event.currentTarget, true)}>{record?.status === "waiting" && record.stepId === "script" && !props.guide.script
           ? tourText("Xem bước Lưu") : tourText("Tiếp tục hướng dẫn")}</button>}
       <button className="secondary" onClick={dismiss}>{tourText("Bỏ qua")}</button>
@@ -422,12 +474,12 @@ export function OnboardingTour(props: Props) {
     </button>
     {/* Keep the fixed button outside the clipped header and next to it in tab order. */}
     {muc.enabled && props.petHost && createPortal(<MucPet point={muc.point} move={muc.move}
-      hidden={guiding || active || savingStep || !ready || busy || !state.initialized || !!indicated}
+      hidden={guiding || active || savingStep || !ready || busy || !state.initialized || !!indicated || !!prompt}
       open={button => { remember(button); showGuide(button); }} />, props.petHost)}
     {pointing && savingStep && !guiding && props.petHost && createPortal(
       <MucFocus status home={muc.point} clear={clear}/>, props.petHost)}
-    {pointing && !savingStep && indicated && props.petHost && createPortal(
-      <MucFocus node={indicated} home={muc.point} clear={clear}/>, props.petHost)}
+    {pointing && !savingStep && (prompt || indicated) && props.petHost && createPortal(
+      <MucFocus reminder={prompt ? prompt.target : undefined} node={indicated ?? undefined} home={muc.point} clear={clear}/>, props.petHost)}
     {guiding && <ContextualGuide indicate={enabled ? setIndicated : undefined} petControls={muc.controls} key={context.projectId} projectId={context.projectId ?? undefined}
       facts={props.guide} busy={busy} failed={!!error} close={closeGuide}
       onRetryRuns={() => { help.current?.focus(); props.retryRuns?.(); }}
