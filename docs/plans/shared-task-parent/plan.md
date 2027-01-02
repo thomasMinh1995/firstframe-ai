@@ -1,6 +1,6 @@
 # PR 8 · Người cha trong lần thử chung
 
-**#1014 · `e7649486`** · [Staging đạt](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53149267967). Tách bằng chứng trước và sau đổi chỉ dẫn Story Plan dù cùng Writer v57. Kiểm [đối chứng người và vật](../verify-story-to-pdf-p0/next-p0.md#g0-behavior-v7) trên bản đã chọn.
+**#1014 · `e7649486`** · [Staging đạt](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53149267967). Tách bằng chứng trước và sau đổi chỉ dẫn Story Plan dù cùng Writer v57. Kiểm [đối chứng người và vật](../verify-story-to-pdf-p0/next-p0.md#g0-behavior-v7) trên bản đã chọn. Khi [nối nháp hai chiều với #1015](../verify-story-to-pdf-p0/next-p0.md#g0-v7-cross-sha), kiểm lại danh tính, bộ phận và số lần thử.
 
 Refs #297
 
