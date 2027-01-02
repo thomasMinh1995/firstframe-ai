@@ -1,5 +1,13 @@
 # Task 1 — Tổ chức lại cách người dùng làm việc với FirstFrame đang có
 
+## Đường viết tay trong bản tích hợp P0
+
+Khung truyện tự viết và cảnh đầu là hai lối vào từ Chất liệu. Khi xin góp ý, đối chiếu nguồn và phiên bản trước khi gửi. Đọc đề xuất riêng, chỉ nhận khi muốn thay đổi bản đang viết. Nếu dừng trợ lý, chờ đối chiếu trạng thái lưu rồi chọn **Tiếp tục tự viết**. Nếu cảnh nguồn cũ đã thay đổi, đối chiếu trước khi tạo bản khác.
+
+[Xem các kiểm tra bảo toàn bản thảo và PDF](author-first-idea-to-pdf/acceptance.md).
+
+## Mốc triển khai ban đầu
+
 - Ngày: 02/11/2026.
 - Trạng thái: đã triển khai trên `fix/author-led-screenplay-workflow`; chờ review và merge code vào `dev`.
 - Phạm vi: task 1 trong ba task đã gộp theo trao đổi với chủ sản phẩm.

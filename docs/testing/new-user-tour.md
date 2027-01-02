@@ -1,5 +1,13 @@
 # Tour người dùng mới: kiểm chứng và review
 
+## Kiểm tra đường viết tay trên bản tích hợp P0
+
+Bắt đầu bằng tài khoản thử có thư viện trống. Chọn **Dự án mới** và bỏ qua tour. Đừng mở Làm rõ. Thử lần lượt hai đường trong [hướng dẫn](../../README.md#tự-viết-trên-bản-tích-hợp-p0). Dừng ở trạng thái đã lưu rồi tải lại trang. Xác minh diễn tiến, tiêu đề, dấu tiếng Việt và người nói sau khi mở lại.
+
+Từ **Đọc & xuất**, chọn bản đã đọc và tải PDF. Sửa một câu thoại, lưu, chọn bản B rồi mở lại PDF A từ lịch sử. So sánh nội dung hai bản. Khi gặp cảnh báo về số cảnh, kiểm tra số cảnh thực có trước khi quyết định viết tiếp hoặc xuất sớm.
+
+## Lịch sử
+
 Triển khai theo [issue #22](https://github.com/thomasMinh1995/firstframe-ai/issues/22)
 và [plan đã review](../plans/new-user-tour.md), từ `dev` sau merge PR #23.
 
