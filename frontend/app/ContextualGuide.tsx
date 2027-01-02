@@ -33,7 +33,7 @@ export function guideElement(target: GuideTarget, context: Pick<GuideContext,"un
     ?? (target === "script" ? scriptFallback() : null);
 }
 
-function point(target: GuideTarget, context: GuideContext) {
+function point(target: GuideTarget, context: GuideContext, indicate?: (node: HTMLElement) => void) {
   const node = guideElement(target, context);
   if (!node || node.closest("[inert]") || node.matches(":disabled")) return false;
   revealWorkspaceTarget(node);
@@ -47,6 +47,7 @@ function point(target: GuideTarget, context: GuideContext) {
   }
   node.focus({ preventScroll: true });
   if (document.activeElement !== node) return false;
+  indicate?.(node);
   node.classList.add("guide-highlight");
   node.addEventListener("blur", () => node.classList.remove("guide-highlight"), { once: true });
   revealSceneInViewport(node, "center");
@@ -108,7 +109,8 @@ function trackGuideViewport(guide: HTMLElement | null) {
   };
 }
 
-export function ContextualGuide({ facts, projectId, busy, failed, close, replay, resume, onRetryRuns, petControls }: {
+export function ContextualGuide({ facts, projectId, busy, failed, close, replay, resume, onRetryRuns, petControls, indicate }: {
+  indicate?: (node: HTMLElement) => void;
   petControls?: React.ReactNode;
   onRetryRuns: () => void;
   facts: GuideFacts; projectId?: string; busy: boolean; failed: boolean; close: () => void; replay: () => void; resume?: () => void;
@@ -143,7 +145,7 @@ export function ContextualGuide({ facts, projectId, busy, failed, close, replay,
     </div>
     <div className="guide-actions">
       {retryRuns && <button type="button" onClick={onRetryRuns}>{guideText("Thử tải lại lượt nháp")}</button>}
-      {target && <button type="button" onClick={() => setMissing(point(target, context) ? null : target)}>{label}</button>}
+      {target && <button type="button" onClick={() => setMissing(point(target, context, indicate) ? null : target)}>{label}</button>}
       {resume && <button type="button" className="secondary" disabled={busy} onClick={resume}>{guideText("Tiếp tục hướng dẫn")}</button>}
       <button type="button" className="secondary" disabled={busy} onClick={replay}>{guideText("Xem tour 7 bước")}</button>
       {petControls}

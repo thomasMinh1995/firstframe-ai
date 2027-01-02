@@ -108,7 +108,12 @@ export function MucPet({point, move, open, hidden}: {
     onClick={e => {
       if (!e.detail || !moved.current) open(e.currentTarget);
     }}>
-    <svg viewBox="0 0 64 64" aria-hidden="true">
+    <MucIcon />
+  </button>;
+}
+
+export function MucIcon() {
+  return <svg viewBox="0 0 64 64" aria-hidden="true">
       <path fill="var(--indigo)" stroke="var(--panel)" strokeWidth="2.5" strokeLinejoin="round"
         d="M12 39C6 28 18 7 30 4Q33 3 36 5C48 11 57 29 51 39Q55 41 57 36C61 33 64 42 58 48Q54 52 48 50C51 59 42 62 37 55Q32 65 26 55C19 62 13 57 15 50Q5 53 3 44C2 39 7 38 9 42Q13 45 12 39Z"/>
       <path d="M16 25Q22 12 32 9Q42 13 47 25Q32 17 16 25" fill="var(--accent)"/>
@@ -120,6 +125,5 @@ export function MucPet({point, move, open, hidden}: {
       </g>)}
       <path d="M29 41Q32 45 35 41M17 39h2m26 0h2" fill="none" stroke="var(--peach)" strokeLinecap="round" strokeWidth="2.5"/>
       <path fill="var(--peach)" d="M18 46Q32 51 46 46L43 51Q34 54 22 51L15 57Z"/>
-    </svg>
-  </button>;
+  </svg>;
 }

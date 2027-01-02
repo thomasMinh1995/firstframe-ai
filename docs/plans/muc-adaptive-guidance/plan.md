@@ -1,5 +1,18 @@
 # Mực · G8 · Hướng dẫn theo thao tác
 
+## [Mực chỉ vị trí](pr-2-body.md) · Refs #22
+
+`feat/muc-guided-target` → `dev` từ `4a2f53c5ca36161e7d452f1c78034384568c90c2`. Dự toán 270–420 dòng gồm kiểm thử và tài liệu. Mở rộng riêng bản thử staging #1028, chưa mở G8a. Giữ nội dung Workspace, tour 7 bước và liên kết Vải đầu mùa. Không thêm lời nhắc hay gọi AI.
+
+1. Bám vùng sáng của tour và ưu tiên nút hoặc ô nhập đúng bước. Khi chọn Chỉ chỗ hoặc Thực hành, chỉ đánh dấu đích FirstFrame đã đưa tiêu điểm tới. Không tự bấm, lưu hay đổi bước.
+2. Dùng lại Mực Indigo và Peach, không chắn thao tác hay chiếm Tab. Cập nhật khi cuộn, xoay màn hình. Thiếu chỗ thì giữ viền. Tôn trọng giảm chuyển động và Ẩn Mực. Khi rời đích, bỏ chỉ dẫn và giữ vị trí tác giả đã đặt.
+3. Chạy `node tests/muc.browser.cjs` với Playwright, Chrome và dự án giả ở 320, 390, 1440 px. Đỏ khi thiếu Mực bên đích, xanh khi chuyển bước, thực hành, điều hướng, trở về mà không ghi. Kiểm bản tắt với `--disabled`, tour viết, màn hình nhỏ và chuỗi kiểm frontend như phần 1.
+4. Dừng nếu che đích, mất tiêu điểm hay ghi dữ liệu. Có thể ẩn Mực ngay. Rút phần chỉ dẫn bằng PR hoàn nguyên phần 2, giữ tour và pet phần 1. Kiểm đúng bản triển khai trên staging.
+
+**Kiểm tại máy** · Chrome 159, Playwright, API giả và SQLite tạm. Trên `4a2f53c5`, cả ba cỡ màn hình đều thiếu Mực bên vùng sáng. Lượt đầu sai mốc Làm rõ khi xem lại kịch bản và mất vùng sáng ở ô ý tưởng trống. Giữ mốc đầu phần khi xem lại, cho thẻ hướng dẫn cuộn khi ô nhập cao và đo lại lúc đổi chiều. Bản sửa đạt 7/7 kiểm Mực, 37/37 tour khi viết, 67/67 tour 7 bước và 4 ca hướng dẫn theo ngữ cảnh. Bản tắt đạt 4/4. Số liệu Node gồm cả nhóm cha. Hồi quy trình viết di động 62/62 trên bản trước chỉnh hình học hộp thoại, các ca này không mở tour.
+
+**Đối chiếu trực quan** · Ở 390×844 px, Mực 46×46 px dịch từ (130, 261) đến (225, 405), cách vùng sáng 10 px và phía trên thẻ hướng dẫn. Kiểm chuyển động mặc định và giảm chuyển động, đổi chiều 1440 xuống 320 px, giữ vùng chọn, phím Tab, chạm, thoát và ẩn Mực. Dùng viền Indigo trên nền giấy và lớp Peach bên trong. Tương phản màu viền `#383e79` trên giấy `#fffdf7` khoảng 9,68:1. Chưa nghiệm thu bằng trình đọc màn hình.
+
 ## [Bản thử trên staging](pr-1-body.md) · Refs #22
 
 `feat/muc-staging-tour` → `dev` từ `bd9777fdcb12b3798aedd3e5854f97989b528bc0`. Dự toán 330–450 dòng. Phạm vi thử riêng trước G8a, giữ điều kiện G0, G2 và ba hành trình. Dùng lại nội dung Workspace, tour 7 bước và liên kết mẫu Vải đầu mùa. Không thêm model, dữ liệu dự án hay theo dõi hành vi.
