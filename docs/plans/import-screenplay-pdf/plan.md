@@ -1,6 +1,6 @@
 # Nhập trực tiếp kịch bản phim điện ảnh từ PDF
 
-**[P44–P46](p44-p46.md)** · P43 còn 486/30 khi vừa nhập và 468/20 sau lựa chọn thử. [Khảo sát P44](p44-p46.md#p44-result) giữ P41 do mất dấu hiệu thoại đồng thời. P45 kiểm 9 ứng viên trước khi mở rộng P40. P46 đo công duyệt, báo riêng kỹ thuật và G1. [Theo dõi](checklist.md#g1-p44-p46).
+**[P44–P46](p44-p46.md)** · P43 còn 486/30 khi vừa nhập và 468/20 sau lựa chọn thử. [Khảo sát P44](p44-p46.md#p44-result) giữ P41 do mất dấu hiệu thoại đồng thời. [P45](p44-p46.md#p45-result) loại cả 9 ứng viên, giữ P40/P42. P46 đo công duyệt, báo riêng kỹ thuật và G1. [Theo dõi](checklist.md#g1-p44-p46).
 
 **[P41–P43](p41-p43.md)** · Trên staging `3c1f4759` sau P40, A–E còn 489 dòng cần duyệt trước thao tác và 471 sau các lựa chọn thử. D còn 20 chặn. P41 hiển thị thứ tự và vai ở hai cột. P42 chỉ thử chuyển sau khi duyệt dòng thường. P43 bỏ ba cờ chuyển cảnh đã đối chiếu với nguồn.
 
