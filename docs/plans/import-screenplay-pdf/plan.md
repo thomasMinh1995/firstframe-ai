@@ -1,5 +1,7 @@
 # Nhập trực tiếp kịch bản phim điện ảnh từ PDF
 
+**[P41–P43](p41-p43.md)** · Trên staging `3c1f4759` sau P40, A–E còn 489 dòng cần duyệt trước thao tác và 471 sau các lựa chọn thử. D còn 20 chặn. P41 hiển thị thứ tự và vai ở hai cột. P42 chỉ thử chuyển sau khi duyệt dòng thường. P43 cần chứng minh lỗi lặp trước khi sửa.
+
 **[P38–P40](p38-p40.md)** · #977 đã qua staging tại `7170f971`. [P38 bắt buộc cho G1](checklist.md#g1-p38), còn chờ đối chiếu D. P39 (#996) và P40 (#1006) thuộc P1, đã vào dev. [Đối chiếu A–E](p38-p40.md#g1-p39-p40) và [kiểm lại trên bản chọn](checklist.md#g1-p39-p40-check). Đối chiếu hai cột ngay trong màn duyệt, giữ riêng thông tin đầu phim và kiểm tra điều kiện duyệt chung tên với lời qua trang. Giữ nguyên 489 dòng cần duyệt ban đầu trên A–E.
 
 **[G1 · Nghiệm thu từng phần](../feature-film-screenwriting/g0-g1-96d16c6f.md#g1)** · Trên #948, 216 bài backend và 63 bộ frontend qua. Còn thiếu bộ phim độc lập, p95 hợp lệ, kiểm khôi phục và hai lượt trên cùng SHA staging. [P35–P37](p35-p37.md#g1-p37) đã vào dev. Staging P36 đã kiểm E và mẫu song ngữ trước tạo. P37 trên máy còn 20 chặn ở D sau mô phỏng. A–E giảm từ 511 xuống 489 dòng cần duyệt sau P36, vẫn có 30 chặn trước thao tác. Giữ #894 mở và cờ nhập PDF mặc định tắt.

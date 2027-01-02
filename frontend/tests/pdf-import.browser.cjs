@@ -64,12 +64,15 @@ async function checkColumns(page,box){
  assert.equal(await edit.inputValue(),"TRÁI");
  const columns=panel.locator(".import-columns .pdf-context");
  assert.deepEqual(await columns.locator("strong").allTextContents(),["Cột trái","Cột phải"]);
+ const roles=()=>columns.locator("button small").allTextContents();
+ assert.deepEqual(await roles(),["1 · Hành động / chỉ dẫn","2 · Hành động / chỉ dẫn"]);
  const [left,right]=await columns.evaluateAll(groups=>groups.map(g=>g.getBoundingClientRect()));
  if(page.viewportSize().width<600) assert.ok(right.top>=left.bottom);
  else assert.ok(right.left>=left.right);
  assert.equal(await panel.getByRole("combobox",{name:"Vai trò",exact:true}).inputValue(),"action");
  assert.match(await panel.locator("h3:focus").innerText(),/Trang 1/);
  assert.match(await panel.getByRole("alert").innerText(),/Trang 1.*cột/);
+ assert.match(await panel.getByRole("alert").innerText(),/vai trò/);
  assert.equal(await button("Duyệt dòng").count(),0);
  await button("Xác nhận thứ tự dòng này").press("Enter");
  assert.ok(await preview.isDisabled());
@@ -87,6 +90,8 @@ async function checkColumns(page,box){
  await button("Go to blocking line (1)").press("Enter");
  assert.equal(await panel.getByLabel("Edit line").inputValue(),"RIGHT");
  assert.deepEqual(await columns.locator("strong").allTextContents(),["Left column","Right column"]);
+ const actions=["1 · Action / direction","2 · Action / direction"];
+ assert.deepEqual(await roles(),actions);
  assert.match(await columns.locator("[aria-current=true]").innerText(),/RIGHT/);
  await columns.first().getByRole("button").press("Space");
  assert.equal(await panel.getByLabel("Edit line").inputValue(),"TRÁI");
@@ -104,7 +109,12 @@ async function checkColumns(page,box){
  assert.ok(await button("Preview import").isDisabled());
  assert.equal(await panel.getByText(/Position confirmed/).count(),1);
  const role=panel.getByRole("combobox",{name:"Role",exact:true});
+ await role.selectOption("speaker");
+ assert.deepEqual(await roles(),["Action / direction","Speaker cue"],"An unlinked cue makes the order uncertain");
+ await button("Undo").press("Enter");
+ assert.deepEqual(await roles(),actions);
  await role.selectOption("source");
+ assert.deepEqual(await roles(),["1 · Action / direction","Source only"]);
  assert.equal(await button("Go to blocking line (1)").count(),1);
  await button("Confirm this line’s position").press("Enter");
  assert.equal(await button("Keep only in source").count(),1);
@@ -112,6 +122,7 @@ async function checkColumns(page,box){
  await button("Undo").press("Enter");
  await button("Undo").press("Enter");
  assert.equal(await role.inputValue(),"action");
+ assert.deepEqual(await roles(),actions);
  await button("Approve line").press("Enter");
  assert.ok(await button("Preview import").isDisabled());
  await button("Check lines (1)").press("Enter");

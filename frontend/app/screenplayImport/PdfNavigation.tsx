@@ -4,11 +4,12 @@ import type {Row,previewPdf} from "./pdfReview";
 
 type Props={
   pages:LayoutPage[];
+  labels:Record<Row["role"],string>;
   rows:Row[];active:number;data:ReturnType<typeof previewPdf>;mode:"edit"|"draft"|"ready";
   jump:(i:number,edit?:boolean)=>void;
 };
 
-export function PdfNavigation({pages,rows,active,data,mode,jump}:Props){
+export function PdfNavigation({pages,labels,rows,active,data,mode,jump}:Props){
   const english=useUiLanguage()==="en";
   const t=(vi:string,en:string)=>english?en:vi;
   const {starts,scenes,links,issues}=data;
@@ -30,10 +31,19 @@ export function PdfNavigation({pages,rows,active,data,mode,jump}:Props){
   const start=Math.max(0,Math.min(rows.length-7,active-3));
   const page=rows[active].page-1,first=pageStarts[page];
   const columns=mode==="edit"?columnContext(pages[page],active-first):undefined;
+  // Column buttons are grouped by side. Number only distinct, linked draft blocks.
+  const order=columns?.flat().map(i=>first+i).filter(i=>rows[i].role!=="source")
+    .sort((a,b)=>a-b)??[];
+  const numbered=order.every((i,n)=>{
+    const link=links.get(i);
+    return link?.scene===index && (!n || links.get(order[n-1])!.block<link.block);
+  });
   function lineButton(i:number){
+    const position=numbered?order.indexOf(i)+1:0;
     return <button type="button" className="secondary" key={i} data-pdf-line={i+1}
       aria-current={i===active?"true":undefined} onClick={()=>jump(i,true)}>
-      {issues.includes(i)?"⚠ ":""}{i+1} · {rows[i].text || t("Trang trống","Empty page")}
+      {columns && <><small>{position>0 && position+" · "}{labels[rows[i].role]}</small><br/></>}
+      {issues.includes(i)?"⚠ ":""}{columns && t("Dòng ","Line ")}{i+1} · {rows[i].text || t("Trang trống","Empty page")}
     </button>;
   }
   const offset=Math.floor(block/12)*12;
@@ -71,7 +81,10 @@ export function PdfNavigation({pages,rows,active,data,mode,jump}:Props){
           onClick={()=>jump(targets[index][offset+12]??starts[index+1])}>
           {offset+12<scene.blocks.length?t("Khối tiếp","More blocks"):t("Cảnh sau","Next scene")}</button>
       </div>
-    </section>:columns?<div className="import-columns">
+    </section>:columns?<>
+    {!!order.length && <p>{numbered?t("Thứ tự trong cụm theo bản tạm","Order within this group in the draft"):
+      t("Chưa rõ thứ tự. Kiểm tra vai trò và đối chiếu bản tạm.","Order unclear. Check the roles and compare with the draft.")}</p>}
+    <div className="import-columns">
       {columns.map((indices,side)=>{
         const label=side===0?t("Cột trái","Left column"):t("Cột phải","Right column");
         return <div className="pdf-context" role="group" aria-label={label} key={side}>
@@ -79,7 +92,7 @@ export function PdfNavigation({pages,rows,active,data,mode,jump}:Props){
           {indices.map(i=>lineButton(first+i))}
         </div>;
       })}
-    </div>:<div className="pdf-context">
+    </div></>:<div className="pdf-context">
       {rows.slice(start,start+7).map((_,i)=>lineButton(start+i))}
     </div>}
   </nav>;
