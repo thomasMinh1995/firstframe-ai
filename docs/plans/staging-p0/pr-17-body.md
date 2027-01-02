@@ -1,18 +1,19 @@
 Closes #353
 
-Đo bản chuẩn staging theo [golden dataset v1](https://github.com/thomasMinh1995/firstframe-ai/tree/dev/demo/evaluations/family-short-film-golden-v1) với một cấu hình model cố định. Báo riêng kết quả kỹ thuật, tính liền mạch và chất lượng kịch bản theo [metric v1](https://github.com/thomasMinh1995/firstframe-ai/blob/dev/docs/evaluations/screenplay-quality-rubric-v1/README.md).
+## Báo cáo nháp · Chưa đủ điều kiện nghiệm thu
 
-- Nhánh `evaluation/benchmark-family-films-on-staging` → `dev`. Dự toán 335 dòng. Chờ #342, #344, #352.
-- Kiểm `family_benchmark` · Sáu lượt sinh mới → kiểm riêng 6 PDF, liền mạch A/B 5/5 từng bước và chất lượng theo metric v1.
-- SHA, RED/GREEN, bằng chứng, kiểm giao diện và tổng dòng thực tế sẽ được cập nhật trước khi mở PR.
+- `evaluation/benchmark-family-films-on-staging` → `dev` ở `25be50851d7a2b74676952184f76082a6c2c4948`. [Biên bản và bằng chứng](https://github.com/thomasMinh1995/firstframe-ai/blob/evaluation/benchmark-family-films-on-staging/docs/evaluations/staging-family-films-2026-12-13.md) · [Triển khai #449](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/49449495855) · [Plan](https://github.com/thomasMinh1995/firstframe-ai/blob/evaluation/benchmark-family-films-on-staging/docs/plans/staging-screenplay-reliability/plan.md).
+- Dự toán 496 dòng, thực tế 495 dòng thêm và xóa. RED/GREEN N/A cho báo cáo. Chạy sáu dự án mới. Tách riêng trace đầu ca 4 khi IAP gián đoạn, không thay đổi phiếu cũ. A/B là hồi quy. Không đưa dữ liệu riêng vào Git.
+- Dùng hai checksum v1, backend staging với SQLite riêng, không góp ý thủ công. Gemini 3.5 Flash-Lite không gắn billing. Không thay thiết lập web, model hoặc main. Chạy giao diện ở #352 là đợt riêng.
 
-## Tiêu chí nghiệm thu
-- [ ] Kiểm checksum của bốn ca công khai và hai ca A/B do QA giữ riêng. Mỗi lượt dùng brief gốc, sinh mới Story Plan và dàn cảnh, không góp ý thủ công. Ghi riêng lượt đầu và từng lần thử lại.
-- [ ] Ghi A/B đã từng được dùng để tinh chỉnh prompt, model hoặc bộ kiểm chưa. Ca đã dùng để chỉnh vẫn phải chạy hồi quy và giữ đủ mốc, nhưng không tính là kiểm cuối độc lập. Theo dõi hai ca độc lập mới tại #367. Giữ nội dung và đáp án riêng của QA ngoài Git.
+## Ba kết luận cho phiên bản mới nhất
 
-### Ba kết luận cho từng ca
+- Kỹ thuật đạt 2/6 PDF khớp 28 khối, 62/62 yêu cầu đều khớp 139 quan sát. Có trace xuất PDF ở lượt đầu ca 4 nhưng thiếu tệp, ghi riêng. Cả hai lần kiểm billing trước và sau đều tắt.
+- Liền mạch v1 đạt 1/6, trượt 3 và chưa xác minh 2. A/B đạt 5/5 mốc ở đề xuất nhưng thiếu bản áp dụng, Writer và PDF. A bị chặn nhầm, B còn sai thứ tự.
+- Có mở, thân, kết ở hai kịch bản. Ước lượng 55–94 giây và 45–73 giây, đều dưới mục tiêu. Ca Cúc áo trượt điều kiện giữ vạt theo v1. Ghi nguồn và chấm lại riêng trong #405.
 
-- [ ] **Kỹ thuật.** Yêu cầu 6/6 PDF mở được và khớp đúng bản Writer đã chọn. Ghép đúng trace, SHA, checkpoint và PDF của từng lượt. Ghi lỗi kỹ thuật, độ trễ, token và chi phí, kể cả lượt thất bại.
-- [ ] **Liền mạch.** Đối chiếu từ brief qua Story Plan, dàn cảnh, Writer đến PDF. Kiểm đúng cảnh, chủ thể, thứ tự hành động, trạng thái nối và điểm dừng. A/B phải đạt tổng cộng 5/5 mốc ở từng bước dàn cảnh, Writer và PDF. Chỉ ra bước lệch đầu tiên cùng dẫn chứng, ghi rõ phần chưa xác minh.
-- [ ] **Chất lượng kịch bản.** Chấm cả sáu ca theo metric v1. Dẫn khối cụ thể cho tình huống mở, diễn tiến làm thay đổi tương tác và nhịp kết. Đánh giá chuyển biến quan hệ, thoại hoặc khoảng lặng, câu kết và nhịp. Ghi thời lượng đọc diễn thử và so với mục tiêu của brief.
-- [ ] Tổng hợp riêng ba kết luận, nêu tiêu chí còn trượt hoặc chưa xác minh. Không suy ra chất lượng nội dung từ số PDF hoặc số mốc đạt. Không dùng điểm nội dung để bù mốc bắt buộc bị trượt.
+## Kiểm lại
+
+- #356 kiểm ngoại tuyến hai lượt BK-07, mỗi lượt đúng 7/7 nhãn và nội dung. Ngoài bộ đúng 3/4. Ba cảnh báo Gemini ghi riêng. Đạt 50 kiểm thử hồi quy.
+- Trên bản đồng bộ dev, không nạp dotenv, bật `PYTHON_DOTENV_DISABLED=1` với SQLite và fixture QA riêng. `python -m pytest -p no:cacheprovider -q -rs` đạt 2.545 ca, bỏ qua một ca lịch sử và có bảy cảnh báo. `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` đạt 39 bộ frontend. Đạt 48/48 kiểm tra 320 và 390 px. Đối chiếu tệp, liên kết, từng khung ảnh, dữ liệu nhạy cảm, `git diff --check origin/dev...HEAD` và `git diff --numstat origin/dev...HEAD`.
+- Giữ nháp và để mở #353 cho đến khi đủ 6/6 PDF khớp, A/B 5/5 ở dàn cảnh đã áp dụng, Writer và PDF và đủ căn cứ đánh giá ba phần theo metric v1.

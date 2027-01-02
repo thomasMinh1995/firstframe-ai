@@ -203,3 +203,48 @@ Base dcce5bc224ad89ea49161fc6aa04ab62f1384f0e. Đã xác nhận bật Gemini t�
 Kết quả [#352](../../testing/staging-352-brief-to-pdf.md) trên dcce5bc · Đã kiểm 6/6 bước và 15/15 khối PDF. Đạt mục tiêu kiểm qua giao diện, phát hiện một mốc trượt từ dàn cảnh và cảnh báo 429 ở bước góp ý cuối. Không lấy lượt này tính vào sáu ca #353. Kiểm riêng SHA, token, trình tự, ảnh chụp và GIF. Backend 1.315 đạt, 1 bỏ qua. Frontend 37 bộ và mobile 48/48 đạt.
 
 Khi khôi phục cấu hình tắt, lần triển khai thứ hai đầy ổ hệ thống. Dọn 12 image của sáu SHA cũ, giữ bản hiện hành và dự phòng. Không xóa volume. Kiểm lại ba dịch vụ, SQLite ở chế độ chỉ đọc, bản chọn, HTTPS và việc tắt AI. Chạy lại job triển khai lỗi để xác nhận quy trình tự động trước squash.
+
+[PR #384](https://github.com/thomasMinh1995/firstframe-ai/pull/384) · SHA f17334258f6a569a7eadf3cb944d4a22655dc52d đạt 4/4, 71 dòng và 3 tệp ảnh đã đối chiếu. Đã khôi phục triển khai tự động với Gemini tắt. Squash vào dev tại a9b0148e5b3e50bae71145ae366fbd8da5283960.
+
+### #353 · evaluation/benchmark-family-films-on-staging → dev
+Base a9b0148e5b3e50bae71145ae366fbd8da5283960. Dự toán 335 dòng. Tài liệu đánh giá, RED/GREEN N/A. Kiểm checksum hai tệp golden v1, bảo mật A/B và chạy 6 dự án mới tuần tự trong backend của đúng release, SQLite riêng. Mỗi ca dùng Gemini 3.5 Flash-Lite miễn phí, 180 giây, 24 yêu cầu, tối đa 4.096 token đầu ra từng lần. Cùng khoảng cách tối thiểu 4,5 giây giữa hai lần gửi như đợt 177e3a9, dừng ở lỗi hạn mức. Không can thiệp prompt, không đưa đáp án hay gợi ý cho model. Lưu từng lần tự sửa. AI của web vẫn tắt.
+
+- Đối chiếu trace Langfuse với đầu vào, prompt, schema, các bản trung gian, phiên bản đã chọn và PDF. Kiểm đủ 6/6 PDF và 5/5 mốc hồi quy A/B ở từng bước.
+- Đọc từng cảnh, chấm theo scripts.metric_v1 với dẫn chứng. Tách lỗi kỹ thuật, lệch mốc, thời lượng và bốn tiêu chí nội dung. Lưu phiếu và ảnh có định danh ngoài Git. Ghi rõ các bước chưa thể chấm.
+- Kiểm pytest, frontend, mobile, liên kết, số dòng, chi tiết ảnh và CI GitHub. Chỉ mở PR nháp cho báo cáo.
+
+Lượt chuẩn ngày 13/12/2026 có 6 trace, 34 yêu cầu và 6 lỗi HTTP 503 tại các bước khác nhau. Tách khỏi lỗi nội dung đã có trước đó. Năm lượt mới sau gián đoạn xác nhận Gemini trả UNAVAILABLE do nhu cầu cao. Chờ dịch vụ hồi phục rồi chạy thêm một đợt riêng cho chính năm ca đó. Dừng ở lỗi hạn mức, giữ nguyên cấu hình miễn phí và mọi kết quả. Không chạy lại B để tìm bản đẹp hơn. Giữ số liệu, phiếu đọc, thời lượng và mã trace riêng theo từng lần.
+
+Sau đợt bổ sung 2 có thêm hai PDF. *Chậu húng qua ngưỡng cửa* cho thấy bộ thu bằng chứng không theo phần tiếp tục sau yêu cầu làm rõ. Tái hiện ngoại tuyến với mạng tắt, kiểm thiếu phiên bản trượt ở bộ thu cũ. Đặt cùng lớp ghi checkpoint cho phần tiếp tục của bộ chạy QA rồi kiểm lại đạt 13 lần lưu và đủ 3 cặp phiên bản. Không thay đổi mã FirstFrame. Giữ trạng thái chưa xác minh của lượt gốc. Đợt xác minh bộ thu chỉ chạy lại bốn ca còn thiếu liên kết kỹ thuật, gồm ba ca bị gián đoạn. Không chấm lại ca đã đủ bằng chứng để tìm điểm cao hơn.
+
+#### Kết quả #353 · 13/12/2026
+
+- [Biên bản và từng lần thử lại](../../evaluations/staging-family-films-2026-12-13.md) trên release a9b0148. Hai checksum trùng. Lượt chuẩn khớp 34/34 yêu cầu, 28 phản hồi có dữ liệu, 84 quan sát. Sáu lỗi 503, một PDF có 13/13 khối. Trong 13 điểm dừng toàn bộ, chỉ xác minh được hai ở PDF. A/B có 5/5 ở Story Plan, còn 2/5 xác minh ở mỗi bước dàn cảnh áp dụng, Writer và PDF. B sai hướng và thứ tự từ dàn cảnh. Ước tính 37–60 giây.
+- Ba lần bổ sung tách riêng 5, 5 và 4 dự án. Đã qua Writer cảnh 2 của *Bát canh để phần* với HTTP 200 ở lần bổ sung cuối. A bị chặn hai lần tại dàn cảnh dù cả sáu yêu cầu trả 200. Phát lại ngoại tuyến xác định cảnh thiếu hành động và cảnh bị bắt sai vì cách diễn đạt. Cảnh 3 được giữ nguyên, chưa tới Writer. Không dùng điểm lần sau để bù lần trước.
+- Tổng cộng 20 lượt, so 101 yêu cầu với 249 quan sát Langfuse, chấm lại bằng CLI v1 và phát lại ngoại tuyến từng lượt. Cả bốn kịch bản đủ bản đọc ước tính dưới 2 phút. *Chiếc cúc áo* và A chưa đủ bản đọc. Xác nhận lại Gemini không gắn billing, web tắt AI, không có khóa Gemini và Langfuse hoạt động. Dữ liệu QA có định danh giữ ngoài Git.
+- Kiểm cục bộ trên checkout cách ly đạt 1.315 backend, bỏ qua một hợp đồng lịch sử. Frontend đạt 37 bộ, 48/48 kiểm tra mobile, kiểm kiểu, lint, build và so liên kết tài liệu. Giữ PR nháp, chưa đạt nghiệm thu kỹ thuật hoặc liền mạch, chưa thể chấm đủ chất lượng của sáu ca.
+
+### #353 · Đo lại sau khi xử lý #356 và #357
+
+Tiếp tục [#385](https://github.com/thomasMinh1995/firstframe-ai/pull/385) trên `evaluation/benchmark-family-films-on-staging` → `dev`. Bản nháp đầu `462958ecee97d5a1c771eef46b78d71b4effbe5b`. Đo riêng bảy đợt sau khi sửa ở `e920c03147eadfe8d9793490ce2e5e1e38e05455`, `34706294dd72610efe033ea3934c7d36a35b45e6`, `c10ace5d043fff44257c3da766f49ba75e8e48cb`, `201cfd2485f3b7602f51862bf3625351df16b102`, `b19b170087b08abab319d9a2cf28b9ef6523b754`, `03b988b0d74db555b6a3a431be62f67e95a814f8` và `7b1e6f72f321e9f93b70603dd10c83ddf0604928`. Dự toán cập nhật cho cả PR 476 dòng. RED/GREEN N/A vì chỉ cập nhật tài liệu và bằng chứng.
+
+- Theo [kế hoạch sửa lỗi P0](../staging-screenplay-reliability/plan.md). Giữ nguyên kết quả lượt đầu và tất cả lượt bổ sung. Tách lần chạy lại theo SHA. Không dùng kết quả mới để điền vào phiếu cũ.
+- Dùng sáu brief của v1, mô hình và giới hạn cũ. Không góp ý hay chọn lại kết quả thủ công. Cho phép tiếp tục từ bản đã lưu khi Gemini xác nhận 503. Kiểm mã băm trước và sau, số lần gọi, lỗi và phần dùng lại. Dừng nếu gặp 429 hoặc chưa xác định được lần gọi có thành công.
+- Kiểm từng dàn cảnh, gồm bản sinh, sửa tự động và áp dụng. So từng cảnh với bản áp dụng sau cùng. Ghép cùng trace, SHA, bản Writer, bản chọn và PDF. Ghi rõ trường hợp chưa đủ nguồn.
+- Chấm ba phần của v1 theo [phiếu đã khóa](../../evaluations/screenplay-quality-rubric-v1/README.md). Giữ ngưỡng 6/6 PDF khớp và A/B 5/5 mốc từng chặng bắt buộc. Đo thoại bằng giọng đọc tiếng Việt, ước tính cả thao tác và khoảng nghỉ, tách thời gian đọc với độ trễ hệ thống. A/B là ca hồi quy, giữ đáp án và bản gốc ngoài Git.
+- Kiểm lại liên kết, ảnh, GIF, dữ liệu nhạy cảm và tổng số dòng. Chạy bộ kiểm thử trên phiên bản tương ứng. Chờ CI đầu nhánh mới và giữ nháp nếu chưa đủ điều kiện.
+
+- Nền sau [#402](https://github.com/thomasMinh1995/firstframe-ai/pull/402) là `b19b170087b08abab319d9a2cf28b9ef6523b754`. Đã kiểm mã băm hai tệp, sáu brief và trình chạy. Chỉ cập nhật mã phiên bản và thư mục đợt mới so với lần đo trên #399. Giữ lệnh đọc lại các phiếu cũ để đối chiếu toàn bộ 30 lượt.
+- Kiểm trên checkout nhánh báo cáo sau khi đồng bộ dev. Đạt 2.451 kiểm thử backend, bỏ qua một ca lịch sử và có bảy cảnh báo. Đạt 37 bộ frontend, kiểm kiểu, lint, build cùng 48/48 kiểm tra hai cỡ màn hình. Không nạp tệp môi trường. Dữ liệu và ảnh có định danh được giữ riêng.
+
+#### Kiểm sau khi sửa vai và lời xin
+
+- Sau [#403](https://github.com/thomasMinh1995/firstframe-ai/pull/403) tại `03b988b0d74db555b6a3a431be62f67e95a814f8`, đối chiếu SHA được triển khai và tên dự án trước khi đo. Giữ nguyên model, hạn mức và tập ca. Rà lại 36 dự án trên sáu bản, không dùng phát lại ngoại tuyến để chấm. Không chỉnh tay đầu ra. Công bố số liệu tổng hợp, giữ tệp lần chạy có định danh, bản chọn, âm thanh và trace trong hồ sơ QA.
+- Kiểm lại liên kết cũ tại đúng SHA của lượt chuẩn. Các tham chiếu đến bước bị lệch đầu tiên dùng thứ tự mục, câu và khối trên bản gốc. Không tính thiếu tệp như đạt hoặc trượt một mốc chưa quan sát được.
+
+#### Kiểm sau khi thống nhất cách so dấu tiếng Việt
+
+- Dự kiến đo thêm sáu ca mới trên [#404](https://github.com/thomasMinh1995/firstframe-ai/pull/404) tại `7b1e6f72f321e9f93b70603dd10c83ddf0604928`. Trước khi gửi, đối chiếu bản triển khai, mã băm, tài khoản dự án, tình trạng billing và cùng giới hạn miễn phí. Dùng lại cách kiểm ở trên.
+- Đọc lại 40 phiếu trên bảy bản sau sửa và giữ từng đợt tách biệt. Xác nhận kết quả cổng kiểm cũ và mới bằng cùng dữ liệu khi cần tìm nguyên nhân. Đánh giá lượt mới trên đúng đầu ra staging. Không bù điểm giữa các lượt.
+- Kết quả có 36 lượt trên sáu bản đủ bộ và bốn lượt trên `7b1e6f7`. HTTP 429 dừng ở bước sinh dàn cảnh ca 4, A/B chưa bắt đầu. Không tự gửi lại hoặc đổi provider. Tiếp tục theo [biên bản](../../evaluations/staging-family-films-2026-12-13.md#đợt-bảy-trên-7b1e6f7) khi còn hạn mức.
+- Trên checkout báo cáo đã đồng bộ dev, backend đạt 2.545, bỏ qua một kiểm thử lịch sử, bảy cảnh báo. Frontend đạt kiểm kiểu, lint, 37 bộ và build. Trình duyệt ở 320 và 390 px đạt 48/48. Giữ [#385](https://github.com/thomasMinh1995/firstframe-ai/pull/385) nháp, chưa nghiệm thu.
