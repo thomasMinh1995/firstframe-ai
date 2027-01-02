@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.application import intent_outline, semantic_sources
+from app.application import intent_outline, semantic_family, semantic_sources
 from app.application.ai_provider import MalformedProviderResponseError, StructuredRequest
 from app.application.bilingual_story import writing_instructions
 from app.application.review_opposition import normalized
@@ -57,7 +57,7 @@ class UncertainReview(Exception):
 
 def policy():
     schema = json.dumps(ChecklistReview.model_json_schema(), sort_keys=True)
-    return sha256(("v4:" + PROMPT + schema).encode()).hexdigest()
+    return sha256(("v5:" + PROMPT + schema).encode()).hexdigest()
 
 
 def requirements(locks, size):
@@ -75,7 +75,7 @@ def requirements(locks, size):
             for (n, text), key in rows.items()]
 
 
-def bind(output, rules, scenes, links, decisions):
+def bind(output, rules, scenes, links, decisions, *, context=None):
     invalid = "Unbound outline review"
     try:
         review = ChecklistReview.model_validate(output.model_dump())
@@ -86,6 +86,7 @@ def bind(output, rules, scenes, links, decisions):
             or len(review.results) != len(rules) or {r.id for r in review.results} != by_id.keys()):
         raise MalformedProviderResponseError(invalid)
     sources = semantic_sources.index_sources(scenes, links)
+    family = semantic_family.identify(context)
     failures = []
     unresolved = False
     verdicts = {"supported": "PASS", "contradiction": "FAIL", "missing": "FAIL", "ambiguous": "UNCERTAIN"}
@@ -101,7 +102,8 @@ def bind(output, rules, scenes, links, decisions):
         selected = semantic_sources.citations(item, sources, checks)
         if item.verdict == "PASS":
             resolved = any(reviewable(d) and covered(d, rule) and supports(d, item, scene) for d in decisions)
-            unresolved |= not semantic_sources.proven(item, checks, selected, sources, resolved)
+            pair = family if family and family.in_scene(scene) else None
+            unresolved |= not semantic_sources.proven(item, checks, selected, sources, resolved, pair)
         unresolved |= item.verdict == "UNCERTAIN"
         if item.verdict == "FAIL":
             if item.field == "action" and not semantic_sources.conflicting(item, checks, sources):
@@ -124,7 +126,7 @@ def bind(output, rules, scenes, links, decisions):
     return failures
 
 
-def review(provider, locks, scenes, links, decisions, language, *, trial=False, profile=None):
+def review(provider, locks, scenes, links, decisions, language, *, trial=False, profile=None, context=None):
     rules = requirements(locks, len(scenes))
     if not rules:
         return []
@@ -142,7 +144,7 @@ def review(provider, locks, scenes, links, decisions, language, *, trial=False, 
     if profile:
         intent_outline.bounded(request, provider)
     result = request_with_cancellation(provider, request)
-    failures = bind(result.output, rules, scenes, links, decisions)
+    failures = bind(result.output, rules, scenes, links, decisions, context=context)
     if any(item.field == "transition" for _, item in failures):
         raise UncertainReview("Transition alone cannot justify rewriting an action")
     return failures
