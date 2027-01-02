@@ -108,7 +108,8 @@ function trackGuideViewport(guide: HTMLElement | null) {
   };
 }
 
-export function ContextualGuide({ facts, projectId, busy, failed, close, replay, resume, onRetryRuns }: {
+export function ContextualGuide({ facts, projectId, busy, failed, close, replay, resume, onRetryRuns, petControls }: {
+  petControls?: React.ReactNode;
   onRetryRuns: () => void;
   facts: GuideFacts; projectId?: string; busy: boolean; failed: boolean; close: () => void; replay: () => void; resume?: () => void;
 }) {
@@ -145,6 +146,7 @@ export function ContextualGuide({ facts, projectId, busy, failed, close, replay,
       {target && <button type="button" onClick={() => setMissing(point(target, context) ? null : target)}>{label}</button>}
       {resume && <button type="button" className="secondary" disabled={busy} onClick={resume}>{guideText("Tiếp tục hướng dẫn")}</button>}
       <button type="button" className="secondary" disabled={busy} onClick={replay}>{guideText("Xem tour 7 bước")}</button>
+      {petControls}
     </div>
     {!busy && <div className="guide-questions" key={stage}>
       {question && <details key={target}><summary>{question}</summary><p>{answer}</p></details>}

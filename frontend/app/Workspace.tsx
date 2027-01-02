@@ -83,6 +83,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
   const tr = useLabels(navigationCopy);
   const router = useRouter();
   const [mobileNavigationHost, setMobileNavigationHost] = useState<HTMLDivElement | null>(null);
+  const [petHost, setPetHost] = useState<HTMLDivElement | null>(null);
   const [tourProgressHost, setTourProgressHost] = useState<HTMLDivElement | null>(null);
   const [secondaryToolsHost, setSecondaryToolsHost] = useState<HTMLDivElement | null>(null);
   const [storyPlanProgressHost, setStoryPlanProgressHost] = useState<HTMLDivElement | null>(null);
@@ -986,7 +987,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         </h1>
         <p className="workspace-mode-label">{library ? tr("Bản đã lưu") : tr("Không gian viết")}</p>
         {!library && <OnboardingTour tour={tour} context={tourContext} ready={workspaceLoadState === "ready"}
-          progressHost={tourProgressHost} retryRuns={lookup?.retry}
+          petHost={petHost} progressHost={tourProgressHost} retryRuns={lookup?.retry}
           openingRun={busy === openingSavedRun ? operationText(busy) : null}
           guide={{ ...guideFacts(project, tourContext), dirty, saving, saveError: !!saveError,
             runStatus: project ? lookup?.status ?? "loading" : "ready",
@@ -1003,6 +1004,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         <p className="summary">{tr("Ghi lại điều bạn thấy, nghe hoặc nhớ. Cùng làm rõ điều muốn kể, đọc bản phác thảo câu chuyện rồi tự sửa theo ý bạn.")}</p>
         {library && projectToolbar}
       </header>
+      {!library && process.env.NEXT_PUBLIC_MUC_TRIAL === "true" && <div ref={setPetHost} />}
       <div className="workspace-layout">
       {!library && <WorkspaceNavigation mobileHost={mobileNavigationHost} project={project} draftRun={viewedDraftRun?.project_id===project?.id?viewedDraftRun:null} briefChanged={briefChanged}
         tourStep={tour.state.record?.status === "active" && !busy ? tour.state.record.stepId : undefined} />}

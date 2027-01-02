@@ -61,6 +61,11 @@ test('Tour khi đang viết', async t => {
       await check('T3 · Trở về cảnh',story,async(p,tour,b,scene)=>{
         const field=await scene(); await settle(p);
         const y=await p.evaluate(()=>scrollY);
+        // Scrolling to Help can fire before pointerdown while the field is still visible.
+        if(width===390) {
+          await b('Hướng dẫn sử dụng').scrollIntoViewIfNeeded();
+          await settle(p);
+        }
         await tour(3);
         assert.equal(await p.evaluate(id=>sessionStorage.getItem('firstframe-stage:'+id),story.id),'workspace-script');
         if(width===320) await b('Đóng hướng dẫn').click();
