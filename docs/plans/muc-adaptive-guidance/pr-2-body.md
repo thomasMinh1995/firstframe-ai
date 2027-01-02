@@ -12,4 +12,4 @@ Refs #22
 
 `node tests/muc.browser.cjs` trên Chrome 159 với Playwright và dự án giả. Trước sửa, thiếu Mực bên vùng sáng ở 320, 390 và 1440 px. Lượt đầu còn mất vùng sáng của ô ý tưởng trống và sai mốc khi xem lại. Kiểm thêm bản tắt với `--disabled`, tour khi viết, tour 7 bước, hướng dẫn theo ngữ cảnh và mobile với SQLite tạm.
 
-Đạt 7/7 kiểm Mực, 4/4 bản tắt, 37/37 tour khi viết, 67/67 tour 7 bước, 4 ca hướng dẫn theo ngữ cảnh. Hồi quy di động 62/62 trước chỉnh hình học thẻ tour. Node 24, pnpm 11. `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` đạt với 64 bộ kiểm frontend. Chi tiết trong [plan](plan.md). Chờ xác minh staging sau khi squash.
+Đạt 8/8 kiểm Mực sau khi bổ sung ca hẹp 320×524 và 320×470, 4/4 bản tắt, 37/37 tour khi viết, 67/67 tour 7 bước, 4 ca hướng dẫn theo ngữ cảnh. Hồi quy di động 62/62 trước chỉnh hình học thẻ tour. Node 24, pnpm 11. `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check` đạt với 64 bộ kiểm frontend. Chi tiết trong [plan](plan.md). Chờ xác minh staging sau khi squash.

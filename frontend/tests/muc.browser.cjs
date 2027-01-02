@@ -112,6 +112,24 @@ test('Mực · Workspace', async t => {
         assert.deepEqual(mock.projects,[project()]);
       } finally { await close(); }
     });
+    if (!process.argv.includes('--disabled')) await t.test('Practice · narrow margins',async () => {
+      for (const height of [524,470]) {
+        const {page:p,close} = await setup(browser,{viewport:{width:320,height},mobile:true,projects:[project()]});
+        try {
+          const button = name => p.getByRole('button',{name,exact:true});
+          await button('Mực · Hướng dẫn sử dụng').click();
+          await button('Xem tour 7 bước').click();
+          await button('Tiếp').click();
+          await button('Thực hành').click();
+          await p.locator('#idea:focus').waitFor();
+          const mark = await p.locator('.muc-ring').boundingBox({timeout:3000});
+          const pet = await p.locator('.muc-guide').boundingBox({timeout:3000});
+          assert.ok(pet.x>=0 && pet.y>=0 && pet.x+pet.width<=320 && pet.y+pet.height<=height);
+          assert.ok(pet.x+pet.width<=mark.x || pet.x>=mark.x+mark.width ||
+            pet.y+pet.height<=mark.y || pet.y>=mark.y+mark.height);
+        } finally {await close();}
+      }
+    });
     if (!process.argv.includes('--disabled')) await t.test('Empty idea · resize',async () => {
       const {page:p,close} = await setup(browser,{viewport:{width:1440,height:844},projects:[{...project(),idea:''}]});
       try {

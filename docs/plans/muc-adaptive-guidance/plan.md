@@ -13,6 +13,8 @@
 
 **Đối chiếu trực quan** · Ở 390×844 px, Mực 46×46 px dịch từ (130, 261) đến (225, 405), cách vùng sáng 10 px và phía trên thẻ hướng dẫn. Kiểm chuyển động mặc định và giảm chuyển động, đổi chiều 1440 xuống 320 px, giữ vùng chọn, phím Tab, chạm, thoát và ẩn Mực. Dùng viền Indigo trên nền giấy và lớp Peach bên trong. Tương phản màu viền `#383e79` trên giấy `#fffdf7` khoảng 9,68:1. Chưa nghiệm thu bằng trình đọc màn hình.
 
+**Hồi quy #1032** · CI của `30a8fe73` không thấy Mực cạnh ô ý tưởng khi Thực hành ở 320 px. Giữ nguyên ca đó. Trên cùng mã, tái hiện khi khung nhìn 320×524 hoặc 320×470 không đủ chỗ cho 46 px. Thử tiếp cỡ 32 rồi 20 px, bỏ dấu chỉ ở cỡ nhỏ nhất. Kiểm Mực đạt 8/8, gồm ca mới. Ở chiều cao 568, 524 và 496 px, đo được Mực lần lượt rộng 46, 32 và 20 px. Không đổi thao tác hoặc lịch tự lưu.
+
 ## [Bản thử trên staging](pr-1-body.md) · Refs #22
 
 `feat/muc-staging-tour` → `dev` từ `bd9777fdcb12b3798aedd3e5854f97989b528bc0`. Dự toán 330–450 dòng. Phạm vi thử riêng trước G8a, giữ điều kiện G0, G2 và ba hành trình. Dùng lại nội dung Workspace, tour 7 bước và liên kết mẫu Vải đầu mùa. Không thêm model, dữ liệu dự án hay theo dõi hành vi.

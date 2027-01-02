@@ -48,7 +48,7 @@ button.muc-pet svg {
 .muc-guide {
   filter: drop-shadow(0 2px 3px rgb(32 35 66 / 35%));
 }
-.muc-guide::after {
+.muc-guide[data-side]::after {
   content: "";
   position: absolute;
   width: 9px;
@@ -57,10 +57,10 @@ button.muc-pet svg {
   border: 2px solid var(--indigo);
   transform: rotate(45deg);
 }
-.muc-guide[data-side="above"]::after { bottom: -4px; left: 18px; }
-.muc-guide[data-side="below"]::after { top: -4px; left: 18px; }
-.muc-guide[data-side="right"]::after { left: -4px; top: 18px; }
-.muc-guide[data-side="left"]::after { right: -4px; top: 18px; }
+.muc-guide[data-side="above"]::after { bottom: -4px; left: calc(50% - 5px); }
+.muc-guide[data-side="below"]::after { top: -4px; left: calc(50% - 5px); }
+.muc-guide[data-side="right"]::after { left: -4px; top: calc(50% - 5px); }
+.muc-guide[data-side="left"]::after { right: -4px; top: calc(50% - 5px); }
 @media (prefers-reduced-motion: no-preference) {
   .muc-guide { transition: left .28s ease-out, top .28s ease-out; }
   @starting-style {
