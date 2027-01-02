@@ -1,6 +1,7 @@
 """Bind checklist evidence to performed actions, end points and persistent states."""
 import re
 
+from app.application import semantic_brief
 from app.application.ai_provider import MalformedProviderResponseError
 from app.application.author_sequence import NON_EVENT, unquoted
 from app.application.prop_location import LOCK, Location
@@ -10,7 +11,6 @@ from app.application.screenplay_composition import sentences
 
 HEADING = re.compile(r"^cảnh (?:\d+|một|hai|ba|bốn|năm|sáu|cuối)[.,:]? (?:là )?")
 STOP = re.compile(r"^(?:dừng|cắt|kết thúc) (?:ngay )?(?:khi|lúc|sau) ")
-CONTEXT = re.compile(r"^(?:phim ngắn|điều tôi muốn người xem|chủ đề|thể loại)\b")
 
 
 def index_sources(scenes, links):
@@ -28,14 +28,16 @@ def conditions(text, *, final=False):
         before = text[:closing.start()]
         prefix = re.split(r"(?<=[.!?])\s+", before)
         cue = prefix.pop()
+        if final:
+            context, prefix = semantic_brief.split_background(prefix)
         if prior := re.match(r"^sau khi ([^,]+),\s*", cue, re.IGNORECASE):
             prefix.append(prior[1] + ".")
             cue = cue[prior.end():]
         checks.append(("closing", cue + closing[0]))
-        text = " ".join(prefix)
+        text = " ".join(line if line.endswith((".", "!", "?")) else line + "." for line in prefix)
         tail = re.sub(r"^(?: này| hỏi| thoại| cuối)*[.,;]?\s*", "", closing.string[closing.end():])
         for line in sentences(normalized(tail)):
-            if CONTEXT.match(line):
+            if semantic_brief.CONTEXT.match(line):
                 context.append(line)
                 continue
             for clause in re.split(r"[,.;]|\bvà\b", line):
@@ -44,7 +46,7 @@ def conditions(text, *, final=False):
                     checks.append(("state" if LOCK.fullmatch(part) else "after", part))
     for line in sentences(text):
         line = normalized(line).rstrip(".!")
-        if CONTEXT.match(line):
+        if semantic_brief.CONTEXT.match(line):
             context.append(line)
             continue
         beat = HEADING.sub("", line)
@@ -176,7 +178,7 @@ def confirms_cause(actual, expected):
         r"\b(?:nhưng|rồi|và|đã|lại|sau|thì)\b", detail)
 
 
-def proven(item, checks, selected, sources, resolved, family=None):
+def proven(item, checks, selected, sources, resolved, family=None, background=()):
     """Only cited lines prove a condition. Any line may disprove continuity."""
     actions = [(k, text) for k, (n, field, text) in sources.items()
                if n == item.scene and field == "action"]
@@ -228,6 +230,8 @@ def proven(item, checks, selected, sources, resolved, family=None):
                         cause = (expected, key)
                         break
                     continue
+                if kind == "prior" and background:
+                    actual = semantic_brief.performed_clause(actual, background)
                 if actual == expected:
                     actor = expected.split()[0]
                     break

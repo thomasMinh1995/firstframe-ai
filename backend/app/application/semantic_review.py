@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.application import intent_outline, semantic_family, semantic_sources
+from app.application import intent_outline, semantic_brief, semantic_family, semantic_sources
 from app.application.ai_provider import MalformedProviderResponseError, StructuredRequest
 from app.application.bilingual_story import writing_instructions
 from app.application.review_opposition import normalized
@@ -25,7 +25,9 @@ For ambiguous references or insufficient evidence use UNCERTAIN/ambiguous, never
 Set source_id to the sentence ID in the assigned scene and field. Copy its complete text into quote.
 Only for UNCERTAIN without a quote use an empty source_id. Also give extra_ids:
 the IDs of ALL OTHER sentences needed for checks in this requirement, [] if none. Use source IDs
-from the assigned scene only, except earlier state and prior evidence. Context is not a check. Do not cite
+from the assigned scene only, except earlier state and prior evidence. Background context needs no performance or citation.
+Check it for contradictions across scenes. Cite each prior action in order, including earlier scenes.
+Never treat background as evidence of an action. Do not cite
 unrelated sentences. Ground every ordered action, cause, final cut and persistent state. For UNCERTAIN only,
 quote may be empty. Give a short explanation in the requested language. Only for FAIL, give a minimal
 fix preserving the rest of the author's choices. Otherwise fix must be empty."""
@@ -57,7 +59,7 @@ class UncertainReview(Exception):
 
 def policy():
     schema = json.dumps(ChecklistReview.model_json_schema(), sort_keys=True)
-    return sha256(("v5:" + PROMPT + schema).encode()).hexdigest()
+    return sha256(("v6:" + PROMPT + schema).encode()).hexdigest()
 
 
 def requirements(locks, size):
@@ -96,14 +98,16 @@ def bind(output, rules, scenes, links, decisions, *, context=None):
                 or bool(item.fix) != (item.verdict == "FAIL")):
             raise MalformedProviderResponseError(invalid)
         scene = scenes[item.scene - 1]
-        _, checks = semantic_sources.conditions(rule["text"], final=rule.get("final", False))
+        background, checks = semantic_sources.conditions(rule["text"], final=rule.get("final", False))
         item = semantic_sources.bind_source(item, sources, checks)
         review.results[index] = item
         selected = semantic_sources.citations(item, sources, checks)
         if item.verdict == "PASS":
+            unresolved |= semantic_brief.conflicts(background, sources, scenes)
             resolved = any(reviewable(d) and covered(d, rule) and supports(d, item, scene) for d in decisions)
             pair = family if family and family.in_scene(scene) else None
-            unresolved |= not semantic_sources.proven(item, checks, selected, sources, resolved, pair)
+            unresolved |= not semantic_sources.proven(
+                item, checks, selected, sources, resolved, pair, background=background)
         unresolved |= item.verdict == "UNCERTAIN"
         if item.verdict == "FAIL":
             if item.field == "action" and not semantic_sources.conflicting(item, checks, sources):
