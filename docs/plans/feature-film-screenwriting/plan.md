@@ -1,14 +1,16 @@
 # Master Plan FirstFrame × Mực · G0–G8
 
-**Sau [#1010](https://github.com/thomasMinh1995/firstframe-ai/pull/1010) · G0 và G1 chưa đạt** · Mốc đối chiếu [`57e4ead3`](https://github.com/thomasMinh1995/firstframe-ai/commit/57e4ead3fde93b98f13bc86b9991d72f4cc14051). G0 và G1 tiếp tục độc lập. Chưa mở G2, G8a hoặc pilot.
+**Sau [#1019](https://github.com/thomasMinh1995/firstframe-ai/pull/1019) · G0 và G1 chưa đạt** · Đề xuất [`7268a1e8`](https://github.com/thomasMinh1995/firstframe-ai/commit/7268a1e83a5754c2c9e80a769e15a5c41b903af2) cho G0. [Staging đã triển khai](acceptance.md#g0-after-1019), chờ xác minh bản phục vụ. Hai đợt nghiệm thu tiếp tục độc lập. G2, G8a và pilot chưa mở.
 
 | Phạm vi | Đã kiểm | Việc còn lại |
 |---|---|---|
-| [G0 · Chọn bản](../verify-story-to-pdf-p0/next-p0.md#g0-versions) | #1003 `36/2/5` · v55 → #1012 `36/2/6` · v56 → #1015 `36/2/7` · Writer v57. #1010 là tài liệu trên nền v6. | Khóa một SHA thực chạy cho lô 4+2. Kiểm hai image, hai cờ tắt, model, prompt và nháp hai chiều. |
+| [G0 · Chọn bản](../verify-story-to-pdf-p0/next-p0.md#g0-versions) | #1003 `36/2/5` · v55 → #1012 `36/2/6` · v56 → #1015 `36/2/7` · Writer v57. #1010 là tài liệu trên nền v6. | Đối chiếu hai image, hai cờ tắt, model và prompt. Khóa một SHA cho lô 4+2 sau khi kiểm nháp, lịch và quota. |
+| [G0 · Nối nháp](../verify-story-to-pdf-p0/next-p0.md#g0-v7-cross-sha) | Sau [#1010](https://github.com/thomasMinh1995/firstframe-ai/pull/1010), các bản #1015, #1014 và #1017 cùng v7. #1019 chỉ đổi tài liệu so với [#1017](https://github.com/thomasMinh1995/firstframe-ai/commit/57e4ead3fde93b98f13bc86b9991d72f4cc14051). | Thử #1015 ↔ #1014 ↔ #1017 và đối chứng #1017 → #1019. Ghi cấu hình và hành vi riêng cho từng chiều. |
 | [G0 · Hành vi](../verify-story-to-pdf-p0/next-p0.md#g0-behavior-v7) | #1014 và #1017 vẫn dùng v7 nhưng đổi cách kiểm Story Plan và Critic. [83/83 ca ngoại tuyến](acceptance.md#g0-after-1010) trên `57e4ead3`. | Chấm hành động, chữ Việt, góp ý và thời lượng từ bản giữ lại. Giữ v1 làm điều kiện, báo v1.1 riêng. |
+| [G1 · PDF](../import-screenplay-pdf/checklist.md#g1-p41-p43) | [#1020](https://github.com/thomasMinh1995/firstframe-ai/pull/1020) đang mở. P41 đã thử tại máy. P42 và P43 mới là đề xuất. | Khi có P41 trên staging, đối chiếu thứ tự và vai ở D trước P42. PDF3 còn thiếu bộ độc lập VI và EN. |
 | [G8 · T3](../muc-adaptive-guidance/plan.md#g8-t3-scroll) | #1015 ghi một lượt trượt vị trí cuộn, sau đó 37/37 ca tour đạt khi chạy lại. | Giữ cả hai kết quả. G8a chờ G2 phần đọc và kiểm trực tiếp ba hành trình trên cùng SHA. |
 
-G1 giữ [hai lượt cùng SHA và PDF1–PDF6](../import-screenplay-pdf/checklist.md#g1-p38). Kết quả staging từng bản có trong [phiếu nghiệm thu](acceptance.md#g0-after-1010).
+G1 giữ [hai lượt cùng SHA và PDF1–PDF6](../import-screenplay-pdf/checklist.md#g1-p38). Kết quả staging từng bản có trong [phiếu nghiệm thu](acceptance.md#g0-after-1019).
 
 **Lịch sử sau [#998](https://github.com/thomasMinh1995/firstframe-ai/pull/998) · [dev `67ae4417`](https://github.com/thomasMinh1995/firstframe-ai/commit/67ae4417cbb9c5d1ca09bd0d4e4d29f5c71522e4)** · [Checks](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53128922530) và [Mobile](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53128922460) đạt. [Staging](https://github.com/thomasMinh1995/firstframe-ai/actions/runs/53128922554) đã triển khai thành công. G0 và G1 tiếp tục nghiệm thu độc lập. Chưa mở G2, G8a hoặc pilot.
 
@@ -126,6 +128,8 @@ P0 bảo vệ bản thảo và tính đúng đắn, P1 giúp biên tập câu ch
 <a id="docs-handoff"></a>
 
 ### Bàn giao tài liệu theo từng PR
+
+**[PR 10 · Ứng viên G0, nối nháp v7 và P41–P43](pr-10-body.md)** · `docs/muc-g0-candidate-pdf-followup` → `dev` từ `7268a1e83a5754c2c9e80a769e15a5c41b903af2`. Refs #297, #353, #356, #725, #803, #894, #969 và #979. Dự toán dưới 220 dòng. Chỉ Markdown, RED/GREEN không áp dụng. Kiểm SHA, trạng thái #1020, các bảng và liên kết.
 
 **[PR 9 · Phiếu G0 v5–v7 và hồi quy tour](pr-9-body.md)** · `docs/muc-g0-v7-evidence` → `dev` từ `57e4ead3fde93b98f13bc86b9991d72f4cc14051`. Refs #297, #353, #356, #725, #803, #969 và #979. Dự toán dưới 220 dòng. Chỉ Markdown, RED/GREEN không áp dụng. Đối chiếu phiên bản, tiêu chí chấm, bằng chứng staging và lịch sử T3.
 

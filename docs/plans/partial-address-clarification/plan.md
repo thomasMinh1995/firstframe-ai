@@ -1,6 +1,6 @@
 # PR 9 · Làm rõ bằng chứng xưng hô một phần
 
-**#1017 · `57e4ead3`** · [Bằng chứng theo SHA](../feature-film-screenwriting/acceptance.md#g0-after-1010). Chấm riêng [câu hỏi và các ca phải chặn](../verify-story-to-pdf-p0/next-p0.md#g0-behavior-v7). Việc phát lại chưa xác nhận chất lượng nhận xét mới.
+**#1017 · `57e4ead3`** · [Bằng chứng theo SHA](../feature-film-screenwriting/acceptance.md#g0-after-1010). Chấm riêng [câu hỏi và các ca phải chặn](../verify-story-to-pdf-p0/next-p0.md#g0-behavior-v7). Khi [nối nháp hai chiều với #1014](../verify-story-to-pdf-p0/next-p0.md#g0-v7-cross-sha), kiểm lại thẻ, quyết định và câu khóa. Việc phát lại chưa xác nhận chất lượng nhận xét mới.
 
 Refs #969
 

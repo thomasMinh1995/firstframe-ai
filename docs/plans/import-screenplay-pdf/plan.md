@@ -310,3 +310,7 @@ Ghi nhận kiểm thử cấu hình local. 119 ca đạt, 1 bỏ qua. Chrome tr�
 | Tổng | 349 → 297 | 4.075 → 3.232 → 3.128 | 30 | 8 | 1.597 → 1.493 | |
 
 Chrome 159, một lượt mỗi phim ngoại tuyến, kiểm cả hoàn tác, không lưu. Chưa đo thời gian đọc hay số quyết định thực tế của tác giả. So với P19, tổng số dòng trước thao tác giảm 23,2%. Chưa phim nào đạt mục tiêu giảm 80%, A và D vẫn cao hơn P19. Đây là hồi quy trên các bản đã biết. [G1](p19-p28.md) vẫn cần phim dài VI và EN giữ riêng có hai người chấm độc lập, thiết bị thật và kiểm tra toàn trình trên staging.
+
+## Theo dõi sau P40
+
+[Biên bản A–E](acceptance.md#g1-p40-ae) ghi ba mốc trên `3c1f4759`. Ở mốc #1019, [#1020](https://github.com/thomasMinh1995/firstframe-ai/pull/1020) còn mở. Theo [phiếu P41–P43](checklist.md#g1-p41-p43), kiểm thứ tự và vai ở D sau tích hợp P41 trước khi thử tăng tốc duyệt. P43 cần bằng chứng lỗi lặp trước khi sửa quy tắc. Giữ nguyên điều kiện G1.
