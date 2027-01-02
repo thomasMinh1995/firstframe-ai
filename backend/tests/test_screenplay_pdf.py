@@ -16,6 +16,47 @@ from app.api.routes import projects, scene_sketches
 from app.application import screenplay_pdf
 
 
+@pytest.mark.parametrize("film", ["Chiếc ô cũ", ""])
+def test_first_scene_titles_follow_the_frozen_source(project_client, film):
+    from test_projects import payload
+    from test_scene_outline import update
+    from test_screenplays import start
+
+    client, provider = project_client
+    project = client.post("/api/projects").json()
+    url = f"/api/projects/{project['id']}"
+    heading = "NỘI. TIỆM XE – NGÀY"
+    action = "Lan mở ô."
+    draft = {"title": film, "logline": "", "sections": [
+        {"title": name, "purpose": "", "content": action if i == 0 else ""}
+        for i, name in enumerate(("Beginning", "Middle", "Ending"))]}
+    saved = client.put(url, json={**payload(project), "title": "Hồ sơ Lan",
+                                  "idea": "Lan mang ô về tiệm.", "draft": draft}).json()
+    outline = client.post(url + "/scene-outline", json={"revision": saved["revision"]}).json()
+    scene = {"id": str(uuid4()), "title": "", "action": action}
+    blank = client.put(url, json=update(outline, [scene])).json()
+    assert blank["scene_handoff"] is None
+    named = client.put(url, json=update(blank, [{**scene, "title": heading}])).json()
+    script = start(client, named).json()
+    body = edit(script)
+    body["screenplay"]["scenes"][0]["blocks"] = [block(text=action)]
+    written_project = client.put(url, json=body).json()
+    selected = select(client, written_project)[0].json()
+    first = exported(client, selected).content
+    renamed = client.put(url, json={**payload(selected), "draft": {**draft, "title": "Tên mới"}}).json()
+    latest = select(client, renamed)[0].json()
+    assert exported(client, latest, selected["screenplay_handoff"]["id"]).content == first
+    for content in (first, exported(client, latest).content):
+        pdf = PdfReader(BytesIO(content))
+        text = "\n".join(page.extract_text() for page in pdf.pages)
+        assert pdf.metadata["/Title"] == film
+        assert text.count(heading) == 1 and action in text
+        assert text.splitlines() == ["1", *([film] if film else []), heading, action]
+        assert "Tên mới" not in text and "Hồ sơ Lan" not in text
+        assert "Cảnh mới" not in text and "Dự án chưa đặt tên" not in text
+    assert not provider.requests
+
+
 def exported(client,p,selection=None):
     return client.get(f"/api/projects/{p['id']}/screenplay-selections/{selection or p['screenplay_handoff']['id']}/pdf")
 

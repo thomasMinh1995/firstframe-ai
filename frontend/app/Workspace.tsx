@@ -1,6 +1,8 @@
 "use client";
 import {ImportSource} from "./screenplayImport/ImportSource";
 import {pendingImport} from "./screenplayImport/ImportSave";
+import {FirstSceneEntry} from "./FirstSceneEntry";
+import {saveFirstScene} from "./firstScene";
 import {ImportDialog} from "./screenplayImport/ImportDialog";
 import {WritingNotice} from "./WritingNotice";
 import { libraryCopy } from "./libraryCopy";
@@ -1111,6 +1113,15 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             {briefChanged && (project.analysis || project.draft) && <p className="form-message">{briefText("Ý tưởng đã thay đổi. Làm rõ lại trước khi tạo bản phát triển mới; bản thảo và câu trả lời trước đó sẽ được giữ trong lịch sử.")}</p>}
             {needsAnalysis && <button data-tour-action="analyze" disabled={!projectBlockingRun&&!project.idea.trim()}
               onClick={() => projectBlockingRun ? void startDraftRun(projectBlockingRun) : action("analyze")}>{ideaAction}</button>}
+            {!projectBlockingRun && <FirstSceneEntry key={project.id} project={project} saved={saved} busy={!!busy}
+              change={(next, draftChanged) => {
+                setProject(next);
+                if (draftChanged) setDraftEditorRevision(n => n + 1);
+              }}
+              save={(create, done) => void run("Đang lưu dàn cảnh…", async () => {
+                await saveFirstScene(autosave, project, accept, create);
+                done();
+              })} />}
             {showLanguages && ideaHelp}
             {!project.analysis && !project.draft && <SampleProjectLink />}
             <label htmlFor="constraints">{briefText("Điều bạn muốn giữ hoặc giới hạn thực hiện (tùy chọn)")}</label>
