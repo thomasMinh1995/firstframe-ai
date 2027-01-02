@@ -244,6 +244,63 @@ async function downloadPdf(page, button) {
   return bytes;
 }
 const cases = [
+  ['tu-viet-thieu-truong', async ({page, project, projectPath}) => {
+    const {id,version,scenes} = project.scene_outline;
+    scenes[1].action = ' ';
+    await apiRequest(projectPath, 'PUT', {...edit(project), scene_outline:{id,version,scenes}});
+    await openProject(page, project.id);
+    await (await openWorkspaceNavigation(page)).locator('[aria-controls="workspace-outline"]').press('Enter');
+    const fix = button(page, 'Cảnh 2 · Bổ sung diễn tiến');
+    await fix.press('Enter');
+    await page.waitForFunction(() => document.activeElement.matches('.scene-popover textarea[id$="-action"]'));
+    await page.keyboard.press('Escape');
+    assert.ok(await button(page, 'Lưu bản dàn cảnh để viết tiếp').isDisabled());
+    assert.deepEqual((await apiRequest(projectPath)).screenplay,project.screenplay);
+  }],
+  ['tu-viet-xac-nhan', async ({page, project, projectPath, width}) => {
+    const posts = [];
+    const confirmation = {revision:project.revision,outline_id:project.scene_outline.id,
+      outline_version:project.scene_outline.version,codes:['cut_point']};
+    await page.route('**'+projectPath+'/screenplay', route => {
+      posts.push(route.request().postDataJSON());
+      const warning = {code:'manual_writing_warning',detail:'Kiểm tra điểm cắt.',
+        params:{confirmation,scene_count:2,minimum_scenes:1}};
+      if(posts.length===1) return route.fulfill({status:422,json:{...warning,code:'invalid_request'}});
+      if(posts.length===3) return route.fulfill({status:409,json:{code:'conflict'}});
+      return route.fulfill({status:422,json:warning});
+    });
+    await openProject(page, project.id);
+    await openWriter(page);
+    const panel = page.locator('.screenplay-start');
+    if (!await panel.evaluate(node=>node.open)) await panel.locator('summary').press('Enter');
+    const start = panel.locator('#workspace-script-start:enabled');
+    const proceed = button(panel, 'Vẫn mở bản để tự viết');
+    async function begin() {
+      await panel.getByRole('checkbox').check();
+      await start.press('Enter');
+    }
+    await begin();
+    await wait(page.locator('.save-toolbar .error'));
+    assert.equal(await proceed.count(),0);
+    assert.equal(await panel.getByText(/Chưa rõ kết quả/).count(),0);
+    await begin();
+    await wait(proceed);
+    await panel.locator('.manual-warning button.secondary:focus').waitFor();
+    assert.equal(posts.length,2);
+    assert.ok(await proceed.evaluate((node,w)=>node.getBoundingClientRect().right<=w,width));
+    await page.keyboard.press('Tab');
+    assert.ok(await proceed.evaluate(node=>node===document.activeElement && node.matches(':focus-visible')));
+    await page.keyboard.press('Enter');
+    await wait(page.locator('.save-toolbar .error'));
+    assert.deepEqual(posts[2],{...posts[1],confirmation});
+    assert.equal(await proceed.count(),0);
+    await begin();
+    await wait(proceed);
+    await button(panel,'Quay lại kiểm tra').press('Enter');
+    assert.equal(await proceed.count(),0);
+    assert.equal(posts.length,4);
+    assert.deepEqual((await apiRequest(projectPath)).screenplay,project.screenplay);
+  }],
   ...['write','outline'].map(step=>['canh-cho-'+step, args=>require('./pending-scene.browser.cjs')({...args,step})]),
   ['canh-cho-xung-dot',args=>require('./pending-scene.browser.cjs')({...args,step:'write',discard:true})],
   ...['feedback', 'writing'].map(tool => ['tro-ly-' + tool, async ({ page, project, projectPath, width }) => {

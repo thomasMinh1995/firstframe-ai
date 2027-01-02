@@ -1,4 +1,6 @@
 export const readingCopy = {
+  "Bạn đã bắt đầu bản này sau cảnh báo về dàn cảnh. PDF chỉ gồm {0} cảnh của bản đang đọc.": "You started this draft after an outline warning. Only the scenes in this version will appear in the PDF ({0}).",
+  "Bản này còn thiếu người nói ở đoạn {0}.": "Add a speaker to block {0}.",
   "Đọc bản đã lưu và chọn bản để xuất": "Read a saved version and choose one to export",
   "Đọc toàn kịch bản đã lưu": "Read the full saved screenplay",
   "Có sửa chưa lưu. Phần đọc và chọn nguồn bên dưới vẫn dùng bản đã lưu; lưu kịch bản nếu muốn dùng các sửa mới.": "You have unsaved edits. The reader and export selection use saved content. Save to include your latest edits.",

@@ -60,6 +60,7 @@ export type Project = {
   screenplay_reviews?:ScreenplayReview[];current_screenplay_review_ids?:string[];
   screenplay_proposals?:ScreenplayProposal[];applicable_screenplay_proposal_ids?:string[];
   pending_screenplay_proposal_id?:string;pending_screenplay_previews?:Record<string,ScriptScene>;
+  manual_warning_screenplay_ids?: string[];
   screenplay?: Screenplay | null; screenplay_versions?: ScreenplayVersion[]; screenplay_source_is_current?: boolean;
   screenplay_selections?:ScreenplaySelection[];screenplay_handoff?:ScreenplaySelection|null;
   scene_outline?: SceneOutline | null; scene_versions?: SceneVersion[];
@@ -200,7 +201,34 @@ function checkpointSourceMatches(generation: PlanGeneration, project: Project): 
   } catch { return false; }
 }
 
+export type WritingWarning = {
+  confirmation: { revision: number; outline_id: string; outline_version: number;
+    codes: ("scene_count_below_minimum" | "cut_point")[] };
+  scene_count: number; minimum_scenes: number;
+};
+
+export function matchesOutline(project: Project, warning: WritingWarning) {
+  const outline = project.scene_outline, c = warning.confirmation;
+  return !!outline && !project.import_version_id && !outline.source.import_version_id && !project.scene_target_changed
+    && project.revision === c.revision && outline.id === c.outline_id && outline.version === c.outline_version
+    && outline.scenes.length === warning.scene_count;
+}
+
+function writingWarning(status: number, data: unknown): WritingWarning | undefined {
+  if (status !== 422 || !isRecord(data) || data.code !== "manual_writing_warning" || !isRecord(data.params)) return;
+  const {confirmation, scene_count, minimum_scenes} = data.params;
+  if (!isRecord(confirmation) || !positive(scene_count) || !positive(minimum_scenes)) return;
+  const {revision, outline_id, outline_version, codes} = confirmation;
+  if (!Number.isSafeInteger(revision) || typeof revision !== "number" || revision < 0 ||
+      !uuid(outline_id) || !positive(outline_version) || !Array.isArray(codes) ||
+      !codes.length || codes.length !== new Set(codes).size ||
+      !codes.every(code => code === "scene_count_below_minimum" || code === "cut_point") ||
+      codes.includes("scene_count_below_minimum") !== (scene_count < minimum_scenes)) return;
+  return {confirmation:{revision,outline_id,outline_version,codes},scene_count,minimum_scenes};
+}
+
 export class ProjectRequestError extends UiError {
+  warning?: WritingWarning;
   constructor(message: string, public status: number, public detail?: unknown, problem: Problem = apiProblem(status, {detail})) {
     super(message, problem);
   }
@@ -222,10 +250,12 @@ export async function request(path: string, method = "GET", body?: unknown, sign
     const detail = isRecord(data) ? data.detail : undefined;
     const problem = apiProblem(response.status, data);
     if (problem.code === "conflict" && path.endsWith("/restore")) problem.code = "restore_conflict";
-    throw new ProjectRequestError(typeof detail === "string" ? detail
+    const error = new ProjectRequestError(typeof detail === "string" ? detail
       : isRecord(detail) && typeof detail.message === "string" ? detail.message
       : response.status === 422 ? "Kiểm tra nội dung: tên và các phần không được trống hoặc vượt giới hạn."
         : "Không hoàn tất được thao tác. Bản đang sửa vẫn được giữ; hãy thử lại.", response.status, detail, problem);
+    if (method === "POST" && path.endsWith("/screenplay")) error.warning = writingWarning(response.status, data);
+    throw error;
   }
   return data;
 }
@@ -368,6 +398,8 @@ export function isProject(value: unknown): value is Project {
     && (value.screenplay_proposals===undefined||(Array.isArray(value.screenplay_proposals)&&value.screenplay_proposals.length<=100&&value.screenplay_proposals.every(isScreenplayProposal)))
     && (value.applicable_screenplay_proposal_ids===undefined||(Array.isArray(value.applicable_screenplay_proposal_ids)&&value.applicable_screenplay_proposal_ids.every(uuid)))
     && (value.screenplay == null || isScreenplay(value.screenplay,imported))
+    && (value.manual_warning_screenplay_ids === undefined ||
+      (Array.isArray(value.manual_warning_screenplay_ids) && value.manual_warning_screenplay_ids.every(uuid)))
     && (value.screenplay_versions === undefined || (Array.isArray(value.screenplay_versions) && value.screenplay_versions.every(v=>isRecord(v)&&uuid(v.id)&&typeof v.created_at==="string"&&isScreenplay(v.screenplay,imported))))
     && (value.screenplay_source_is_current === undefined || typeof value.screenplay_source_is_current === "boolean")
     && (value.screenplay_selections===undefined||(Array.isArray(value.screenplay_selections)&&value.screenplay_selections.length<=100

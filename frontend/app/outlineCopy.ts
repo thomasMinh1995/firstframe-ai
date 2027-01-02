@@ -1,4 +1,13 @@
 export const outlineCopy = {
+  "Cảnh {0} · Bổ sung tên cảnh": "Scene {0} · Add a heading",
+  "Cảnh {0} · Bổ sung diễn tiến": "Scene {0} · Add the action",
+  "Đang sửa dàn cảnh. Khi bắt đầu viết, các thay đổi sẽ được lưu trước.": "You are editing the outline. Changes will be saved before you start writing.",
+  "Kiểm tra lại thời lượng trong Dàn cảnh": "Check the duration in Outline",
+  "Số cảnh đã lưu là {0}. Ý tưởng yêu cầu ít nhất {1}.": "Saved scenes · {0}. Your idea calls for at least {1}.",
+  "Điểm cắt cảnh có thể khác ý định ban đầu.": "The cut may differ from your original intent.",
+  "Bản mới chỉ gồm các cảnh đã lưu. Bạn có thể tự viết ngay.": "The new draft will include only the saved scenes. You can write them yourself now.",
+  "Vẫn mở bản để tự viết": "Open a draft to write myself anyway",
+  "Quay lại kiểm tra": "Go back and check",
   "Nội dung": "Content",
   "Dàn cảnh": "Staging",
   "Phác hình": "Sketch",

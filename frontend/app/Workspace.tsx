@@ -63,7 +63,7 @@ import { WritingTarget } from "./WritingTarget";
 import { formatUiTime, writingLanguageNames, responseLanguageLabels, type ResponseLanguage } from "./language";
 import type { EvaluationFinding, RevisionNote } from "./apiClient";
 import {
-  editableProject, listProjects, projectRequest, streamProjectOperation,
+  editableProject, listProjects, matchesOutline, projectRequest, ProjectRequestError, streamProjectOperation, type WritingWarning,
   type PlanGeneration, type Project, type ProjectSummary,
 } from "./projectsApi";
 
@@ -156,7 +156,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     projectId: string; artifactId: string; criterionId: string; message: string;
   } | null>(null);
   const [adoptedScene,setAdoptedScene]=useState<{scriptId:string;sceneId:string}|null>(null);
-  const [sourceTrip, setSourceTrip] = useState<{ projectId: string; scriptId: string; sceneId: string | null; target: ScreenplaySourceTarget } | null>(null);
+  const [sourceTrip, setSourceTrip] = useState<{ projectId: string; scriptId?: string; sceneId: string | null; target: ScreenplaySourceTarget } | null>(null);
   const activeSourceTrip = sourceTrip && sourceTrip.projectId === project?.id && sourceTrip.scriptId === project.screenplay?.id ? sourceTrip : null;
   const [pendingStage, setPendingStage] = useState<string | null>(null);
   const [selectedCard, setSelectedCard] = useState<{ id: string } | null>(null);
@@ -785,8 +785,8 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     });
   }
   function openScreenplaySource(sceneId: string | null, target: ScreenplaySourceTarget) {
-    if (!project?.screenplay) return;
-    setSourceTrip({ projectId: project.id, scriptId: project.screenplay.id, sceneId, target });
+    if (!project) return;
+    setSourceTrip({ projectId: project.id, scriptId: project.screenplay?.id, sceneId, target });
     openWorkspaceSource(target);
   }
   function returnToScreenplay() {
@@ -1386,11 +1386,28 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               if (sceneTask?.input.request_id===id) setSceneTask(null);
             })}
             onSave={()=>void run("Đang lưu kịch bản…",async()=>{await persist();setNotice("Đã lưu kịch bản và mọi sửa đang chờ.");})}
-            onStart={request_id=>run("Đang giữ nguồn dàn cảnh cho kịch bản…",async()=>{
-              const next=await persist();if(!next)return;
-              accept(await projectRequest(`/${next.id}/screenplay`,"POST",{revision:next.revision,request_id}));
-              setNotice("Đã giữ nguồn và khung cảnh kịch bản. Chưa tạo nội dung hoặc gọi Firstframe.");
-            })}
+            onStart={async(request_id, confirmation)=>{
+              let result: WritingWarning | "unknown" | null = null;
+              await run("Đang giữ nguồn dàn cảnh cho kịch bản…",async()=>{
+                const next=await persist();if(!next)return;
+                if(confirmation && confirmation.revision !== next.revision)
+                  throw new UiError("",{code:"revision_stale"});
+                try {
+                  const payload={revision:next.revision,request_id,confirmation};
+                  accept(await projectRequest(`/${next.id}/screenplay`,"POST",payload));
+                  setNotice("Đã giữ nguồn và khung cảnh kịch bản. Chưa tạo nội dung hoặc gọi Firstframe.");
+                } catch(error) {
+                  if(error instanceof ProjectRequestError && [409,422].includes(error.status)) {
+                    if(!confirmation && error.warning && matchesOutline(next,error.warning)) {
+                      result=error.warning;
+                      return;
+                    }
+                  } else result="unknown";
+                  throw error;
+                }
+              });
+              return result;
+            }}
             onInspect={async()=>{let checked=false;await run("Đang kiểm tra kịch bản đã lưu…",async()=>{
               await inspectProject(false);checked=true;
             });return checked;}}
