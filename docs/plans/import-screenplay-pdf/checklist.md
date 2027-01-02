@@ -103,7 +103,16 @@ git diff --numstat origin/dev...HEAD
 - [x] **P41 · P0** · Đã kiểm D trên staging ở cả hai giao diện rồi hủy. So nguồn, vai, thứ tự và người nói trong bản tạm ở trang 8, 30, 114. Đủ 3 cụm, 21 dòng, 20 chặn. D313 không bị chặn. Nếu thứ tự sai hoặc dễ nhầm xác nhận vị trí với duyệt vai, dừng trước P42.
 - [x] **P41 · Thử riêng** · Sau 20 xác nhận vị trí, số chặn 20 → 16 → 8 → 0, vẫn cần duyệt 77 dòng và bản cuối vẫn khóa. Hoàn tác 20 lần khôi phục đủ 20 chặn. Ở lượt riêng, sửa D309 sau xác nhận phải kiểm lại vị trí. Không gộp lượt này vào [A–E](acceptance.md#g1-p40-ae).
 - [ ] **P42 · P1 · Đã kiểm B/C/D trên staging, chờ đo với tác giả** · Đạt 9 → 5 thao tác trên 5 dòng thường VI và EN. Chỉ thử khi dòng được duyệt riêng và có đích tiếp. Loại trừ cặp P40, dòng chặn, nhiều cột, chỉ giữ nguồn, nhóm, mở đầu và cảnh trống. Dừng đúng lỗi chặn, hoàn tác đạt. Chưa đo thời gian với tác giả. Không tự lưu.
-- [ ] **P43 · P2 · Chờ staging** · Khảo sát 154 dòng mang vai hành động trong 471 dòng còn lại. Đã xem 10 dòng A và 10 dòng C kèm ngữ cảnh. [Kết quả](p41-p43.md#khảo-sát-p43-và-phạm-vi-chốt-trước-sửa). Sau merge kiểm A–E và đúng ba chuyển cảnh C342, C1479, C4203. Kỳ vọng 486/30 → 476/20 → 468/20 như [bản kiểm tại máy](p41-p43.md#kết-quả-p43-tại-máy).
+- [x] **P43 · P2 · Hồi quy trước tạo** · [A/B trên 2fdba16d, C/D/E trên 36ee4bdb](p44-p46.md#mốc-p43). Đúng ba chuyển cảnh C342, C1479, C4203. Cần kiểm lại trên cùng SHA khi nghiệm thu G1.
+
+<a id="g1-p44-p46"></a>
+
+### Theo dõi P44–P46
+
+- [x] **P44 · P0 · [Dừng ở khảo sát](p44-p46.md#p44-result)** · Kiểm 3/3 cụm D, 21 dòng, 20 chặn. Giữ P41. Vẫn thiếu biểu diễn thoại đồng thời.
+- [ ] **P45 · P1** · Đối chiếu 9 ứng viên, ghi N hợp lệ và lý do loại. Chỉ mở rộng P40 khi giảm cả tổng thao tác so với P42 và không sai cặp. Kiểm hoàn tác và 4 cặp qua trang.
+- [ ] **P46 · P2 · Kỹ thuật** · [Ba mốc](p44-p46.md#mốc-p43), ghi riêng P44/P45, bảo toàn chữ và người nói. Đo thời gian có người thử, ghi rõ phần chưa đo.
+- [ ] **P46 · G1** · Giữ PDF1–PDF6 và hai lượt trên cùng SHA. Cần phim dài VI/EN độc lập, hai người chấm có phân xử, kiểm hiệu năng và khôi phục.
 
 ### Phiếu đo cho mỗi lần chạy
 
