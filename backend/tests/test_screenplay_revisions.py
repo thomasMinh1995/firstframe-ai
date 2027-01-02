@@ -251,3 +251,161 @@ def test_apply_rejects_preview_colliding_with_neighbor_without_writing(writing):
     result=client.post(url+f"/screenplay-proposals/{proposal['id']}/apply",json={'revision':ready['revision'],'scene':preview})
     assert result.status_code==422,result.text
     assert client.get(url).json()==ready
+
+
+@pytest.mark.parametrize("instructions,expected", [
+    ("Thêm cánh hoa rơi xuống bàn", "a"),
+    ("THEM   CANH HOA roi xuong ban", "a"),
+    ("Thêm cánh cửa hé mở, bỏ cánh chim", "a"),
+    ("Thêm cảnh hoa rơi xuống bàn", "structure"),
+    ("Thêm cánh hoa trong cảnh 2", "b"),
+    ("Thêm cạnh 2 chiếc ly một lá thư", "a"),
+    ("Bỏ cánh tay khỏi khung hình", "a"),
+    ("Đổi kết quả cuộc thi", "a"),
+    ("Rút gọn câu thoại, không thay kết thúc", "a"),
+    ("Rut gon cau thoai, dung thay doi ket thuc", "a"),
+    ("Không cần thêm cảnh mới. Chỉ sửa lời thoại.", "a"),
+    ("Đừng xóa cảnh 2, sửa thoại cảnh 1", "a"),
+    ("Không đổi kết thúc nhưng thêm cảnh sau cảnh 2", "structure"),
+    ("Rút gọn thoại, không sửa cảnh 1", "select"),
+    ("Chỉ sửa cảnh 2, không động vào cảnh 1", "b"),
+    ("Không thay kết thúc của cảnh 2, chỉ sửa cảnh 1", "a"),
+    ("Sửa cảnh 1, không phải cảnh 2", "a"),
+    ("Không chỉ thêm cảnh mà còn rút gọn thoại", "structure"),
+    ("Sắp xếp lại các câu thoại", "a"),
+    ("Đổi thứ tự hai khối thoại", "a"),
+    ("Không đổi kết, chỉ thêm cánh hoa", "a"),
+    ("Xóa một cảnh, không đổi kết thúc", "structure"),
+    ("Thêm một cảnh trước cảnh thứ hai", "structure"),
+    ("Sửa cảnh thứ hai", "b"),
+    ("Sửa cảnh 2A", "select"),
+    ("Sửa cảnh thứ mười hai", "select"),
+    ("Sửa cảnh cười ở bàn ăn", "a"),
+    ("Sửa cảnh cưới ở sân đình", "a"),
+    ("Giảm thoại cảnh 1, đừng sửa cảnh cuối", "a"),
+    ("Không sửa cảnh đầu", "select"),
+    ("Sửa cảnh đầu và cảnh cuối", "structure"),
+    ("Tạo cảnh mới sau cảnh 2", "structure"),
+    ("Bổ sung một cảnh mở đầu", "structure"),
+    ("Đổi cấu trúc kịch bản", "structure"),
+    ("Viết lại kết thúc", "structure"),
+    ("Rút gọn thoại nhưng không sửa kết thúc", "a"),
+    ("Thêm câu thoại vào cảnh 2", "b"),
+    ("Thay kết nối giữa hai câu thoại", "a"),
+    ("Change the order of the scenes", "structure"),
+    ("Shorten the dialogue without changing the ending", "a"),
+    ("Chỉ sửa cảnh 2, đừng thay đổi cảnh 1", "b"),
+    ("Sửa cảnh -1", "out_of_range"),
+    ("Sửa cảnh 1 hoặc cảnh 2", "multiple"),
+    ("Tách cảnh 1 thành hai cảnh", "structure"),
+    ("Viết lại toàn bộ kịch bản", "structure"),
+    ("Viết lại cảnh này", "a"),
+    ("Không thay đổi kết thúc, thêm một cánh hoa.", "a"),
+    ("Do not delete scene 2. Edit scene 1.", "a"),
+    ("Giảm thoại, không thay đổi thứ tự cảnh", "a"),
+    ("Thêm cảnh sau cảnh 2", "structure"),
+    ("them mot canh moi", "structure"),
+    ("Bỏ cảnh 2", "structure"),
+    ("Đổi kết", "structure"),
+    ("Thay đổi kết thúc", "structure"),
+    ("Sắp xếp lại các cảnh", "structure"),
+    ("Sửa cả hai cảnh", "structure"),
+    ("Sửa cảnh 1 và cảnh 2", "structure"),
+    ("Sua canh 1 den 2", "structure"),
+    ("Sửa cảnh 1–2", "structure"),
+    ("Sửa cảnh 1 hoặc 2", "multiple"),
+    ("Sửa cảnh 1 như cảnh 2", "multiple"),
+    ("Giảm thoại cảnh khác", "select"),
+    ("Sửa cảnh đó", "select"),
+    ("Cảnh số 99", "out_of_range"),
+    ("Cảnh 0", "out_of_range"),
+    ("Cảnh 01, giữ khung hình cảnh 1", "a"),
+    ("Sửa cảnh thứ 2", "b"),
+    ("Sửa cảnh cuối", "b"),
+    ("Giảm thoại CẢNH 2", "b"),
+    ("Don't change the ending, shorten the dialogue.", "a"),
+    ("Add a scene after scene 2", "structure"),
+    ("Edit scenes 1 and 2", "structure"),
+    ("Scene 1 or scene 2", "multiple"),
+    ("Fix the scenery, keep the preorder receipt", "a"),
+    ("", "a"),
+])
+def test_revision_target_scope(instructions, expected):
+    from types import SimpleNamespace
+    from unicodedata import normalize
+
+    from app.application.screenplay_revisions import resolve_target
+
+    scenes = [SimpleNamespace(id=key) for key in ("a", "b")]
+    project = SimpleNamespace(screenplay=SimpleNamespace(scenes=scenes))
+    result = resolve_target(project, normalize("NFD", instructions), "a")
+    if expected in ("a", "b"):
+        assert result["kind"] == "scene" and result["scene_id"] == expected
+        assert result["affected_scene_ids"] == [expected]
+    else:
+        assert result["kind"] == ("candidate" if expected == "structure" else "clarify")
+        assert result["scene_id"] is None and result["code"] == expected
+        assert result["affected_scene_ids"] == (["a", "b"] if expected == "structure" else [])
+
+
+def test_revision_target_requires_confirmation_before_writer(writing):
+    client, provider, project, _ = writing
+    route = f"/api/projects/{project['id']}/screenplay-"
+    first, second = project["screenplay"]["scenes"]
+    for instructions, kind in [
+        ("Sửa cảnh số 2", "scene"), ("Thêm cảnh sau cảnh 2", "candidate"),
+        ("Sửa cảnh 1 và 2", "candidate"), ("Sửa cảnh 1 hoặc 2", "clarify"),
+        ("Sửa cảnh khác", "clarify"), ("Sửa cảnh 99", "clarify"),
+    ]:
+        body = dict(revision=project["revision"], request_id=str(uuid4()),
+                    target_scene_id=first["id"], instructions=instructions)
+        preview = client.post(route + "revision-target", json=body).json()
+        assert preview["kind"] == kind
+        if kind == "scene":
+            assert preview["scene_id"] == second["id"]
+        response = client.post(route + "proposals", json=body)
+        assert response.status_code == 422 and response.json()["code"] == "revision_target"
+        stream = client.post(route + "proposals/stream", json=body)
+        event = json.loads(stream.text.splitlines()[-1])
+        assert event["type"] == "error" and event["code"] == "revision_target"
+        params = {"stream_version": 2, "request_id": body["request_id"]}
+        v2 = client.post(route + "proposals/stream", params=params, json=body)
+        assert v2.status_code == 422 and v2.json()["code"] == "revision_target"
+    stale = {**body, "target_scene_id": str(uuid4()), "instructions": "Sửa cảnh 1"}
+    assert client.post(route + "revision-target", json=stale).json()["kind"] == "clarify"
+    assert client.post(route + "proposals", json=stale).status_code == 422
+    assert not provider.requests
+    assert client.get(f"/api/projects/{project['id']}").json() == project
+
+
+def test_revision_target_confirmed_scene_keeps_original_instruction(writing):
+    client, provider, project, _ = writing
+    route = f"/api/projects/{project['id']}/screenplay-"
+    first, second = project["screenplay"]["scenes"]
+    body = dict(revision=project["revision"], request_id=str(uuid4()), target_scene_id=first["id"],
+                instructions="Thêm cánh hoa rơi xuống bàn ở cảnh 2")
+    target = client.post(route + "revision-target", json=body).json()
+    assert target["scene_id"] == second["id"] and not provider.requests
+    response = client.post(route + "proposals", json={**body, "target_scene_id": target["scene_id"]})
+    assert response.status_code == 200, response.text
+    proposal = response.json()["screenplay_proposals"][-1]
+    assert proposal["target_scene_id"] == second["id"]
+    assert proposal["instructions"] == body["instructions"]
+    assert body["instructions"] in provider.requests[0].input_text
+    assert response.json()["screenplay"] == project["screenplay"] and len(provider.requests) == 1
+
+
+def test_revision_target_negation_keeps_dialogue_scope(writing, monkeypatch):
+    client, provider, project = setup_blocks(writing, monkeypatch)
+    scene = project["screenplay"]["scenes"][0]
+    line = scene["blocks"][1]
+    body = dict(revision=project["revision"], request_id=str(uuid4()), target_scene_id=scene["id"],
+                scope="blocks", dialogue_only=True, block_ids=[line["id"]],
+                instructions="Rút gọn câu thoại, không thay kết thúc")
+    response = client.post(f"/api/projects/{project['id']}/screenplay-proposals/stream", json=body)
+    event = json.loads(response.text.splitlines()[-1])
+    assert event["type"] == "result", event
+    proposal = event["project"]["screenplay_proposals"][-1]
+    assert proposal["scene"]["blocks"][::2] == scene["blocks"][::2]
+    assert proposal["scene"]["blocks"][1]["speaker"] == line["speaker"]
+    assert proposal["dialogue_only"] and len(provider.requests) == 1
