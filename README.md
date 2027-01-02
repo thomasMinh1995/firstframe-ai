@@ -36,6 +36,12 @@ Nếu chưa biết làm gì tiếp theo, chọn **Hướng dẫn sử dụng** t
 5. Trong **Viết & sửa**, mở **Bắt đầu từ dàn cảnh nào?** rồi chọn **Bắt đầu viết từ bản dàn cảnh này**. Mở cảnh bếp. Viết hành động rồi nhấn Enter. Chọn **Nhân vật**, gõ “MẸ” rồi nhấn Enter để viết lời thoại. Thử thay câu đầu bằng câu thứ hai.
 6. Chọn **Lưu kịch bản**. Khi thấy **Đã lưu**, mở **Đọc & xuất**, đọc lại đúng phiên bản rồi chọn **Chọn bản đã đọc & tải PDF**.
 
+### Tự viết trên bản tích hợp P0
+
+Khi thấy **Tự viết khung truyện** trong Chất liệu, bạn có thể viết một phần rồi chọn **Lưu và dàn cảnh**. Nếu đã có một cảnh trong đầu, chọn **Viết cảnh đầu**, nhập diễn tiến, đặt tiêu đề cảnh và lưu. Khi mở trang viết, bạn quyết định có chép diễn tiến thành hành động đầu tiên hay không.
+
+Để giữ đoạn đã viết, chọn **Thêm cảnh cuối** rồi **Viết tiếp, giữ các cảnh đã viết**. Đọc lại đúng phiên bản trước khi tải PDF. Làm rõ, góp ý và viết thử đều do bạn chủ động chọn. [Phạm vi bản thử](docs/plans/author-first-idea-to-pdf/acceptance.md).
+
 ## English
 
 ### Vải đầu mùa · The first lychees of the season
