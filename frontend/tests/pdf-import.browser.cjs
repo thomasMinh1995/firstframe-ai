@@ -80,6 +80,7 @@ async function checkColumns(page,box){
  assert.equal(await panel.locator("h3:focus").count(),1);
  assert.equal(await panel.getByText(/Đã xác nhận thứ tự/).count(),1);
  assert.equal(await button("Duyệt dòng").count(),1);
+ assert.equal(await button("Duyệt và đến dòng tiếp").count(),0);
  await button("Hoàn tác").press("Enter");
  assert.equal(await button("Đến lỗi chặn (2)").count(),1);
  assert.equal(await button("Duyệt dòng").count(),0);
@@ -156,6 +157,100 @@ async function checkColumns(page,box){
  await page.keyboard.press("Escape");
  await box.waitFor({state:"hidden"});
 }
+async function checkApproveNext(page,box){
+ const buffer=require("node:child_process").execFileSync(process.env.PYTHON||"python3",["-c",`
+import sys
+from scripts.pdf_bilingual_cases import _case
+from scripts.pdf_import_corpus import render
+sys.stdout.buffer.write(render(_case("fruit", [[
+    (100,740,"heading","EXT. FARM - DAY"), (100,700,"action","Rain."),
+    (100,660,"action","The gate opens."), (100,620,"action","Mai arrives."),
+],[
+    (100,740,"heading","INT. SHED - DAY"), (100,700,"action","Two baskets."),
+    (100,660,"action","She sits down."),
+]])))
+`],{cwd:"../backend"});
+ const button=name=>box.getByRole("button",{name,exact:true});
+ const line=i=>box.locator('[data-pdf-line="'+i+'"]').press("Enter");
+ await box.locator('input[accept=".pdf"]').setInputFiles({name:"fruit.pdf",mimeType:"application/pdf",buffer});
+ await box.getByRole("checkbox").check();
+ await button("Phân tích cấu trúc").press("Enter");
+ await box.locator("[data-pdf-review]").waitFor();
+ const ids=[2,3,4,6,7];
+ for(const en of [true,false]){
+  await page.locator("#ui-language").selectOption(en?"en":"vi",{force:true});
+  const texts=en?["Rain falls.","Mai stops.","A lychee drops.","Mai picks it up.","She smiles."]:
+   ["Mưa rơi.","Mai dừng lại.","Một quả vải rụng.","Mai nhặt lên.","Cô mỉm cười."];
+  const edit=box.getByLabel(en?"Edit line":"Sửa dòng");
+  const next=button(en?"Approve and go to next line":"Duyệt và đến dòng tiếp");
+  const single=button(en?"Approve line":"Duyệt dòng");
+  const ready=button(en?"Preview import":"Xem bản sẽ nhập");
+  const check=n=>button((en?"Check lines":"Cần kiểm tra")+" ("+n+")");
+  const undo=()=>button(en?"Undo":"Hoàn tác").press("Enter");
+  await line(2);
+  for(const [i,id] of ids.entries()){
+   await line(id);
+   await edit.fill(texts[i]);
+  }
+  assert.equal(await check(5).count(),1);
+  assert.equal(await next.count(),1,"Approve and advance on an ordinary line");
+  assert.ok(await box.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+  await next.dblclick();
+  assert.equal(await edit.inputValue(),texts[0],"Wrap once even on double click");
+  await undo();
+  assert.equal(await edit.inputValue(),texts[4]);
+  const draft=button(en?"Read draft":"Đọc bản tạm");
+  await draft.press("Enter");
+  await check(5).press("Enter");
+  await next.press("Enter");
+  await draft.press("Enter");
+  assert.match(await box.locator(".pdf-blocks h3").innerText(),/INT. SHED/);
+  await button(en?"Edit structure":"Sửa cấu trúc").press("Enter");
+  await undo();
+  assert.equal(await edit.inputValue(),texts[0]);
+  await line(3);
+  await edit.fill("");
+  assert.equal(await next.count(),0);
+  await line(2);
+  await next.press("Enter");
+  assert.equal(await edit.inputValue(),"");
+  assert.equal(await next.count(),0);
+  await undo();
+  await undo();
+  for(const quick of [en,!en]){
+   await line(2);
+   let actions=0;
+   for(const [i,text] of texts.entries()){
+    assert.equal(await edit.inputValue(),text);
+    assert.equal(await check(5-i).count(),1);
+    assert.equal(await next.count(),Number(i<4));
+    assert.ok(await ready.isDisabled());
+    if(quick && i<4){
+     await single.press("Tab");
+     assert.ok(await next.evaluate(b=>document.activeElement===b));
+     await page.keyboard.press(en?"Enter":"Space");
+     assert.equal(await box.locator("h3:focus").count(),1);
+    }else{
+     await single.press("Enter");
+     assert.equal(await edit.inputValue(),text);
+     if(i<4){await check(4-i).press("Enter");actions++;}
+    }
+    actions++;
+   }
+   assert.equal(actions,quick?5:9);
+   assert.ok(await ready.isEnabled());
+   for(const i of [4,3,2,1,0]){
+    await undo();
+    assert.equal(await check(5-i).count(),1);
+    if(quick) assert.equal(await edit.inputValue(),texts[i]);
+   }
+  }
+  for(let i=0;i<ids.length;i++) await undo();
+  assert.ok(await ready.isEnabled());
+ }
+ await page.keyboard.press("Escape");
+ await box.waitFor({state:"hidden"});
+}
 async function checkTurnPair(page,box){
  const buffer=require("node:child_process").execFileSync(process.env.PYTHON||"python3",["-c",`
 import sys
@@ -181,6 +276,7 @@ sys.stdout.buffer.write(render(_case("turn", [[
   const ready=button(en?"Preview import":"Xem bản sẽ nhập");
   const undo=button(en?"Undo":"Hoàn tác");
   assert.equal(await both.count(),1);
+  assert.equal(await button(en?"Approve and go to next line":"Duyệt và đến dòng tiếp").count(),0);
   assert.ok((await box.innerText()).includes(en?"Page 1 · Line 3 / Page 2 · Line 5":"Trang 1 · Dòng 3 / Trang 2 · Dòng 5"));
   assert.ok((await box.locator("pre").allTextContents()).includes("MAI\nWait for me\nat the station."));
   assert.ok(await box.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
@@ -610,6 +706,8 @@ sys.stdout.buffer.write(render(_case("languages", [[
    await escape();
    await box.waitFor({state:"hidden"});
    assert.ok(await trigger.evaluate(n=>document.activeElement===n));
+   await trigger.press("Enter");
+   await checkApproveNext(page,box);
    await trigger.press("Enter");
    await checkColumns(page,box);
    await trigger.press("Enter");
