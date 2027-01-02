@@ -117,11 +117,13 @@ jobs:
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/first-story-plan-adoption.browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/mobile-workspace-project-context.browser.cjs
       - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/draft-reader-screenplay-typography.browser.cjs
+      - run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/muc.browser.cjs --disabled
       - name: Check rollback with the selector disabled
         run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/ui-language.browser.cjs --disabled
       - name: Check both interface languages with isolated projects
         env:
           NEXT_PUBLIC_ENABLE_UI_LANGUAGE: 'true'
+          NEXT_PUBLIC_MUC_TRIAL: 'true'
           TOUR_TEST_URL: http://127.0.0.1:3035
         run: |
           npm run build
@@ -129,7 +131,7 @@ jobs:
           for attempt in $(seq 1 30); do
             if curl --fail --silent "$TOUR_TEST_URL" > /dev/null; then
               export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
-              node tests/ui-language.browser.cjs && node tests/writing-language.browser.cjs && node tests/sample-tour.browser.cjs --languages
+              node tests/muc.browser.cjs && node tests/ui-language.browser.cjs && node tests/writing-language.browser.cjs && node tests/sample-tour.browser.cjs --languages
               exit $?
             fi
             sleep 1

@@ -1,5 +1,20 @@
 # Mực · G8 · Hướng dẫn theo thao tác
 
+## [Bản thử trên staging](pr-1-body.md) · Refs #22
+
+`feat/muc-staging-tour` → `dev` từ `bd9777fdcb12b3798aedd3e5854f97989b528bc0`. Dự toán 330–450 dòng. Phạm vi thử riêng trước G8a, giữ điều kiện G0, G2 và ba hành trình. Dùng lại nội dung Workspace, tour 7 bước và liên kết mẫu Vải đầu mùa. Không thêm model, dữ liệu dự án hay theo dõi hành vi.
+
+1. Chỉ bản dựng staging bật `NEXT_PUBLIC_MUC_TRIAL=true`. Mực hiện khi Workspace sẵn sàng. Mở Hướng dẫn bằng Mực hoặc nút cũ. Giữ nguyên đường tiếp tục, thực hành và thoát tour. Mực nhường chỗ cho bảng hướng dẫn và hộp thoại.
+2. Cho ẩn, hiện và đặt lại vị trí. Kéo chuột, cảm ứng hoặc dùng mũi tên. Không mở tour sau khi kéo. Giữ vị trí trong màn hình khi đổi kích thước, nhớ lựa chọn cục bộ, vẫn dùng được khi trình duyệt chặn lưu. Dùng màu Indigo, Peach và giấy hiện có.
+3. Trong frontend cách ly chạy `node tests/muc.browser.cjs` trên 320, 390, 1440 px bằng Playwright với dự án giả từ onboarding. Đỏ khi thiếu nút, xanh khi mở tour và quay về được, không ghi dự án. Kiểm thêm bản tắt với `--disabled`, tour viết và màn hình nhỏ với SQLite tạm.
+4. Chạy `pnpm typecheck && pnpm lint && pnpm test && pnpm build && git diff --check`, kiểm deploy/staging/tests và tổng diff. Dừng nếu mất nháp, sai tiến độ hoặc xuất hiện trên bản thường. Có thể ẩn tại trình duyệt. Để rút thử nghiệm, bỏ cờ ở bản dựng staging và dựng lại qua PR. Sau merge kiểm đúng SHA và giao diện staging.
+
+**Đối chiếu tại máy** · Trên `243a7b93`, cả ba kích thước thiếu nút. Bản đầu gắn trong tiêu đề bị cắt bởi `clip-path`. Đưa nút ra sau tiêu đề theo thứ tự Tab. Trên Chrome 159, thử chuột và cảm ứng, tải lại, phím mũi tên, Enter, Space, Escape, đổi kích thước, giữ vùng chọn 1–5 khi rời tour và chế độ chặn lưu. Bản thử đầu đạt 5/5, bản tắt 4/4 theo báo cáo Node, gồm cả nhóm cha. Tương phản chữ nút phụ 8,48:1 và viền focus trên nền giấy 6,47:1. CI kiểm bản thường và bản thử song ngữ riêng.
+
+**Hồi quy khi quay lại viết** · Mẫu T3 VI của `tour-writing.browser.cjs`, đã lưu, bước 3. Lượt đầu trượt tại 390 px khi bấm Bỏ qua hướng dẫn. Trong ba lần đo lại, hai lần từ 243 về 0 px và một lần về 243 px. Cả ba giữ tiêu điểm và vùng chọn 1–3. Trên 320 và 1440 px, độ lệch 0 px. Khi cuộn tới nút Hướng dẫn trước khi nhấn, trường còn trong khung nhìn và sự kiện cuộn có thể ghi đè vị trí. Giữ mốc lúc nút ở ngoài màn hình, kiểm cả trường hợp chờ cuộn xong rồi bấm. Mở bằng Mực tại chỗ dùng vị trí hiện tại. Sau sửa, ba lần tại 390 px đều trở về 243 px. 320 px trở về 384 px, 1440 px trở về 0 px. Cả năm lần giữ tiêu điểm, vùng chọn 1–3 và trạng thái Đã lưu. Giữ ngưỡng dưới 3 px và kiểm riêng G8a.
+
+**Màn hình thấp** · Lượt tour mở rộng phát hiện Mực che ô nhập ý tưởng và lối vào lịch sử ở 320×260. Khi màn hình cao tối đa 400 px và có thanh tiến độ, tạm ẩn Mực, giữ nguyên tùy chọn. Mực hiện lại khi hết thanh tiến độ hoặc khi có đủ chỗ. Thêm hai thao tác này vào bộ kiểm Mực, đạt 6/6 gồm nhóm cha.
+
 **Đề xuất ngày 30/12/2026** · [Master Plan](../feature-film-screenwriting/plan.md) · [Tour nền](../tour-vai-dau-mua/plan.md) · [Ma trận U1–U6](../feature-film-screenwriting/acceptance.md#tour-tests). Chưa triển khai G8. Có thể làm G8a song song với G3 sau khi phần đọc G2 và tour nền đạt. Không phụ thuộc hồ sơ G7.
 
 ## 1. Một điểm vào, ít chữ

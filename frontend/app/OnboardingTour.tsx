@@ -1,4 +1,5 @@
 "use client";
+import { MucPet, useMucTrial } from "./MucTrial";
 import { tourCopy } from "./tourCopy";
 import { SampleTourLink } from "./SampleTourLink";
 import { useLabels } from "./UiLanguage";
@@ -82,6 +83,7 @@ export function useOnboarding(context: TourContext, busy: boolean, error: string
 type Tour = ReturnType<typeof useOnboarding>;
 type Props = {
   guide: GuideFacts;
+  petHost?: HTMLDivElement | null;
   progressHost: HTMLDivElement | null;
   openingRun: string | null;
   retryRuns?: () => void;
@@ -190,18 +192,24 @@ export function OnboardingTour(props: Props) {
   const tourText = useLabels(tourCopy);
   const { tour, context, ready, empty, busy, error } = props;
   const stage = useWorkspaceStage(context.projectId ?? undefined);
+  const muc = useMucTrial();
   const [guiding, setGuiding] = useState(false);
   const help = useRef<HTMLButtonElement>(null);
-  const closeGuide = useCallback(() => {
-    setGuiding(false);
-    if (help.current?.disabled) document.getElementById("workspace-title")?.focus();
-    else help.current?.focus();
-  }, [setGuiding]);
   const { state, dismiss: dismissTour } = tour;
   const record = state.record;
   const focusFrame = useRef(0);
   const opener = useRef<HTMLElement | null>(null);
   const place = useRef<ReturnType<typeof rememberWritingPlace> | null>(null);
+  const closeGuide = useCallback(() => {
+    setGuiding(false);
+    const origin = place.current;
+    if (opener.current?.matches(".muc-pet") && origin?.project === context.projectId && !help.current?.disabled) {
+      place.current = null;
+      cancelAnimationFrame(focusFrame.current);
+      focusFrame.current = requestAnimationFrame(origin.restore);
+    } else if (help.current?.disabled) document.getElementById("workspace-title")?.focus();
+    else help.current?.focus();
+  }, [setGuiding, context.projectId]);
   const lastScroll = useRef<WritingScroll | null>(null);
   useEffect(() => trackWritingScroll(lastScroll), [context.projectId]);
   const remember = (button:HTMLElement) => { place.current = rememberWritingPlace(context.projectId,button,lastScroll.current); };
@@ -380,7 +388,11 @@ export function OnboardingTour(props: Props) {
       onClick={event => guiding ? closeGuide() : showGuide(event.currentTarget)} aria-label={tourText("Hướng dẫn sử dụng")} title={tourText("Hướng dẫn sử dụng")}>
       <span aria-hidden="true">?</span><span>{tourText("Hướng dẫn sử dụng")}</span>
     </button>
-    {guiding && <ContextualGuide key={context.projectId} projectId={context.projectId ?? undefined}
+    {/* Keep the fixed button outside the clipped header and next to it in tab order. */}
+    {muc.enabled && props.petHost && createPortal(<MucPet point={muc.point} move={muc.move}
+      hidden={guiding || active || !ready || busy || !state.initialized}
+      open={button => { remember(button); showGuide(button); }} />, props.petHost)}
+    {guiding && <ContextualGuide petControls={muc.controls} key={context.projectId} projectId={context.projectId ?? undefined}
       facts={props.guide} busy={busy} failed={!!error} close={closeGuide}
       onRetryRuns={() => { help.current?.focus(); props.retryRuns?.(); }}
       resume={resumeStep ? () => { setGuiding(false); tour.open(true); } : undefined}

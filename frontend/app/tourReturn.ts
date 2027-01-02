@@ -2,16 +2,21 @@ import { flushSync } from "react-dom";
 import { showWorkspaceStage } from "./WorkspaceStage";
 import { revealSceneInViewport } from "./sceneViewport";
 
-export type WritingScroll = { field: Element; y: number };
+export type WritingScroll = { field: Element; y: number; beforeHelp?: number };
 
 // The writer may have to scroll away from the caret just to reach Help.
 export function trackWritingScroll(ref: {current: WritingScroll | null}) {
-  const track = () => {
+  const track = (event: Event) => {
     const field = document.activeElement;
     if (!field?.matches(".workspace-content textarea, .workspace-content input")) return;
     const box = field.getBoundingClientRect();
     if (box.height && box.top >= 0 && box.bottom <= window.innerHeight) {
-      ref.current = {field,y:window.scrollY};
+      // At 390px both the field and Help can fit after scrolling to the header.
+      // Keep the writing position even when scroll arrives before pointerdown.
+      const help = document.getElementById("tour-help")?.getBoundingClientRect();
+      const previous = event.type === "scroll" && ref.current?.field === field ? ref.current : null;
+      const beforeHelp = help && help.bottom <= 0 ? window.scrollY : previous?.beforeHelp;
+      ref.current = {field, y:window.scrollY, beforeHelp};
     }
   };
   document.addEventListener("focusin",track);
@@ -35,7 +40,9 @@ export function rememberWritingPlace(project: string | null, trigger: HTMLElemen
   const panels = Array.from(root?.querySelectorAll<HTMLDetailsElement>(
     ".save-toolbar > details, details.workspace-stage, details.workspace-library"
   ) ?? [], panel => ({panel, open:panel.open}));
-  const y = last && last.field === field ? last.y : window.scrollY;
+  // A floating trigger never requires scrolling to the header.
+  const y = last && last.field === field && trigger.id === "tour-help"
+    ? last.beforeHelp ?? last.y : window.scrollY;
   return {project, restore() {
     if (!root?.isConnected || !stage) return;
     flushSync(() => showWorkspaceStage(root, stage, true));
