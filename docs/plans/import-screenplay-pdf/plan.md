@@ -313,4 +313,4 @@ Chrome 159, một lượt mỗi phim ngoại tuyến, kiểm cả hoàn tác, kh
 
 ## Theo dõi sau P40
 
-[Biên bản A–E](acceptance.md#g1-p40-ae) ghi ba mốc trên `3c1f4759`. Ở mốc #1019, [#1020](https://github.com/thomasMinh1995/firstframe-ai/pull/1020) còn mở. Theo [phiếu P41–P43](checklist.md#g1-p41-p43), kiểm thứ tự và vai ở D sau tích hợp P41 trước khi thử tăng tốc duyệt. P43 cần bằng chứng lỗi lặp trước khi sửa quy tắc. Giữ nguyên điều kiện G1.
+[Biên bản A–E](acceptance.md#g1-p40-ae) ghi ba mốc trên `3c1f4759`. [#1020](https://github.com/thomasMinh1995/firstframe-ai/pull/1020) đã qua kiểm D trên staging `d22f10d3`. [P42](pr-42-body.md) thử giảm thao tác duyệt từng dòng theo [phiếu P41–P43](checklist.md#g1-p41-p43). P43 cần bằng chứng lỗi lặp trước khi sửa quy tắc. Giữ nguyên điều kiện G1.

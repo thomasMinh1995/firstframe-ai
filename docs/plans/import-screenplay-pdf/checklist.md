@@ -98,11 +98,11 @@ git diff --numstat origin/dev...HEAD
 
 ### Theo dõi P41–P43 sau #1019
 
-[#1020](https://github.com/thomasMinh1995/firstframe-ai/pull/1020) đang mở tại [`e21002cb`](https://github.com/thomasMinh1995/firstframe-ai/blob/e21002cbe0b15b70b65565eaf70ac5b94f7c3832/docs/plans/import-screenplay-pdf/p41-p43.md). PR có P41 và kế hoạch cho P42, P43. Chỉ ghi nhận từng phần khi đã tích hợp vào SHA chọn kiểm. Giữ [P38](#g1-p38), [P39–P40](#g1-p39-p40-check), hai lượt cùng SHA và PDF1–PDF6. Đổi SHA thì kiểm lại cả hai lượt.
+[#1020](https://github.com/thomasMinh1995/firstframe-ai/pull/1020) đã vào [staging `d22f10d3`](p41-p43.md#staging-p41). Giữ [P38](#g1-p38), [P39–P40](#g1-p39-p40-check), hai lượt cùng SHA và PDF1–PDF6. Đổi SHA thì kiểm lại cả hai lượt.
 
-- [ ] **P41 · P0** · PR báo đã thử tại máy. Sau merge, ghi SHA và kiểm D trên staging ở cả hai giao diện rồi hủy. So nguồn, vai, thứ tự và người nói trong bản tạm ở trang 8, 30, 114. Đủ 3 cụm, 21 dòng, 20 chặn. D313 không bị chặn. Nếu thứ tự sai hoặc dễ nhầm xác nhận vị trí với duyệt vai, dừng trước P42.
-- [ ] **P41 · Thử riêng** · Sau 20 xác nhận vị trí, số chặn 20 → 16 → 8 → 0, vẫn cần duyệt 77 dòng và bản cuối vẫn khóa. Hoàn tác 20 lần khôi phục đủ 20 chặn. Ở lượt riêng, sửa D309 sau xác nhận phải kiểm lại vị trí. Không gộp lượt này vào [A–E](acceptance.md#g1-p40-ae).
-- [ ] **P42 · P1 · Chưa triển khai** · Mục tiêu 9 → 5 thao tác trên 5 dòng thường VI và EN. Chỉ thử khi dòng được duyệt riêng và có đích tiếp. Loại trừ cặp P40, dòng chặn, nhiều cột, chỉ giữ nguồn, nhóm, mở đầu và cảnh trống. Dừng tại lỗi chặn, kiểm hoàn tác và đo sai sót. Không tự lưu.
+- [x] **P41 · P0** · Đã kiểm D trên staging ở cả hai giao diện rồi hủy. So nguồn, vai, thứ tự và người nói trong bản tạm ở trang 8, 30, 114. Đủ 3 cụm, 21 dòng, 20 chặn. D313 không bị chặn. Nếu thứ tự sai hoặc dễ nhầm xác nhận vị trí với duyệt vai, dừng trước P42.
+- [x] **P41 · Thử riêng** · Sau 20 xác nhận vị trí, số chặn 20 → 16 → 8 → 0, vẫn cần duyệt 77 dòng và bản cuối vẫn khóa. Hoàn tác 20 lần khôi phục đủ 20 chặn. Ở lượt riêng, sửa D309 sau xác nhận phải kiểm lại vị trí. Không gộp lượt này vào [A–E](acceptance.md#g1-p40-ae).
+- [ ] **P42 · P1 · Đã thử tại máy, chờ staging** · Đạt 9 → 5 thao tác trên 5 dòng thường VI và EN. Chỉ thử khi dòng được duyệt riêng và có đích tiếp. Loại trừ cặp P40, dòng chặn, nhiều cột, chỉ giữ nguồn, nhóm, mở đầu và cảnh trống. Sau merge, kiểm B/C/D, dừng tại lỗi chặn, kiểm hoàn tác và đo sai sót. Chưa đo thời gian với tác giả. Không tự lưu.
 - [ ] **P43 · P2 · Chưa triển khai** · Khảo sát 154 dòng mang vai hành động trong 471 dòng còn lại. Chưa xác định số lỗi. Đọc 10 dòng A và 10 dòng C kèm ngữ cảnh. Chỉ cân nhắc sửa một quy tắc khi cùng nguyên nhân lặp ở ít nhất hai cảnh và có đối chứng VI, EN. Nếu thiếu căn cứ, giữ nguyên.
 
 ### Phiếu đo cho mỗi lần chạy
