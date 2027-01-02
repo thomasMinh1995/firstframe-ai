@@ -174,3 +174,15 @@ class BlockReplacement(BaseModel):
 class BlockRevisionResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
     replacements: list[BlockReplacement] = Field(min_length=1, max_length=20)
+
+
+class AppendScreenplay(BaseModel):
+    """Only server-owned snapshots can supply scenes or blocks."""
+    model_config = ConfigDict(extra="forbid", strict=True)
+    mode: Literal["append"]
+    revision: int = Field(ge=0)
+    request_id: SceneId
+    screenplay_id: SceneId
+    screenplay_version: int = Field(ge=1)
+    outline_id: SceneId
+    outline_version: int = Field(ge=1)
