@@ -372,6 +372,11 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
               {source && sourceLink(`m2:${source.id}:action`)}
             </div>
             {received?.scriptId===script.id&&<p role="status" className="operation-status">{writerText("Đã nhận toàn bộ")} {received.count} {writerText("cảnh vào workspace · Đang sửa “")}{scene.heading||writerText("Cảnh {0}", script.scenes.indexOf(scene)+1)}”.</p>}
+            {source && !feature && script.scenes.length === 1 && !scene.blocks.length &&
+              <aside className="opening-reference">
+                <strong>{language === "en" ? "Source action · outside the screenplay" : "Diễn tiến nguồn · không in vào kịch bản"}</strong>
+                <p className="preserve-lines">{source.action}</p>
+              </aside>}
             <div className="writing-preview" ref={setPreviewHost}/>
             <div className="screenplay-author-fields" inert={busy} onFocus={event=>{
               if(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)lastField.current=event.target;

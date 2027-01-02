@@ -78,6 +78,7 @@ export const operationCopy = {
   "Đã lưu kịch bản và mọi sửa đang chờ.": "Screenplay and pending edits saved.",
   "Đang giữ nguồn dàn cảnh cho kịch bản…": "Saving the source outline for your screenplay…",
   "Đã giữ nguồn và khung cảnh kịch bản. Chưa tạo nội dung hoặc gọi Firstframe.": "Source and screenplay structure saved. No text was generated and no request was sent to Firstframe.",
+  "Chưa có kịch bản mới. Kiểm tra dàn cảnh trước khi mở lại trang viết.": "No new screenplay was saved. Check the outline before opening the page again.",
   "Đang kiểm tra kịch bản đã lưu…": "Checking saved screenplay…",
   "Đang giữ bản hiện tại và khôi phục…": "Keeping the current version and restoring…",
   "Đang khôi phục dàn cảnh…": "Restoring outline…",

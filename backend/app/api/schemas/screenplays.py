@@ -62,13 +62,23 @@ class ScreenplayEdit(BaseModel):
         return self
 
 
-class StartScreenplay(BaseModel):
+class ScreenplayRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     revision: int = Field(ge=0)
     request_id: SceneId
 
 
-class SceneWritingRequest(StartScreenplay):
+class FirstSceneChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    scene_id: SceneId
+    copy_action: bool
+
+
+class StartScreenplay(ScreenplayRequest):
+    first_scene: FirstSceneChoice | None = None
+
+
+class SceneWritingRequest(ScreenplayRequest):
     scope: Literal["scene", "blocks"] = "scene"
     dialogue_only: bool = False
     block_ids: list[SceneId] = Field(default_factory=list, max_length=20)
@@ -78,7 +88,7 @@ class SceneWritingRequest(StartScreenplay):
     instructions: str = Field(default="", max_length=2000)
 
 
-class SelectScreenplay(StartScreenplay):
+class SelectScreenplay(ScreenplayRequest):
     source_version_id: Literal["current"] | SceneId
 
 
