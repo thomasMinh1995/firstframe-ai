@@ -32,9 +32,10 @@ STATUS_CODES = {
 class CodedError(RouteError):
     """A route can supply a stable, public code while retaining legacy detail."""
 
-    def __init__(self, status: int, code: str, detail: str):
+    def __init__(self, status: int, code: str, detail: str, *, params: dict | None = None):
         super().__init__(status, detail)
         self.code = code
+        self.params = params
 
 
 def error_payload(error: HTTPException) -> dict:
@@ -60,6 +61,8 @@ def error_payload(error: HTTPException) -> dict:
     elif isinstance(error.detail, dict) and error.detail.get("code") == "active_draft_run":
         code = "active_draft_run"
     result = {"detail": error.detail, "code": code}
+    if isinstance(error, CodedError) and error.params is not None:
+        result["params"] = error.params
     retry = (error.headers or {}).get("Retry-After", "")
     if retry.isascii() and retry.isdigit() and len(retry) <= 6:
         result["params"] = {"retry_after": int(retry)}

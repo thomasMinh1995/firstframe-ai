@@ -68,6 +68,18 @@ class StartScreenplay(BaseModel):
     request_id: SceneId
 
 
+class WritingConfirmation(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    revision: int = Field(ge=0)
+    outline_id: SceneId
+    outline_version: int = Field(ge=1)
+    codes: list[Literal["scene_count_below_minimum", "cut_point"]] = Field(min_length=1, max_length=2)
+
+
+class StartManualScreenplay(StartScreenplay):
+    confirmation: WritingConfirmation | None = None
+
+
 class SceneWritingRequest(StartScreenplay):
     scope: Literal["scene", "blocks"] = "scene"
     dialogue_only: bool = False
