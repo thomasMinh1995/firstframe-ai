@@ -52,10 +52,10 @@ export function resolveSceneTask(task: SceneTask, project: Project, state?: Assi
   return {...task, status:result.status, ...(problem ? {problem} : {}), recovered:task.status === "checking", retryRevision:retry ? project.revision : undefined};
 }
 
-export function SceneProgress({task, preview, number, folded, onOpen, onCheck, onStop, onRetry}: {
+export function SceneProgress({task, preview, number, folded, onOpen, onCheck, onStop, onRetry, onContinue}: {
   preview?: StreamPreviewSource;
   task: SceneTask; number: number; folded: boolean;
-  onStop?: () => void; onOpen: () => void; onCheck: () => void; onRetry?: () => void;
+  onContinue?: () => void; onStop?: () => void; onOpen: () => void; onCheck: () => void; onRetry?: () => void;
 }) {
   const t = useLabels(writerCopy);
   const language = useUiLanguage();
@@ -124,6 +124,12 @@ export function SceneProgress({task, preview, number, folded, onOpen, onCheck, o
     {status === "cancelled" && <p>{t("Bản đang viết vẫn được giữ nguyên.")}</p>}
     {status === "lost" && <p>{t("Bản viết vẫn được giữ. Kiểm tra lượt vừa gửi trước khi thử lại.")}</p>}
     {status === "failed" && <p>{task.problem ? problemText(task.problem,language) : onRetry ? t("Bản đang viết vẫn được giữ nguyên.") : t("Hãy kiểm tra lại nguồn và phạm vi trước khi gửi.")}</p>}
+    {onContinue && ["failed","cancelled","lost","absent"].includes(status) && <>
+      {(status==="absent" || (status==="failed" && !!task.problem)) && <p>{t("Bản đang viết vẫn được giữ nguyên.")}</p>}
+      <button type="button" className="secondary" onClick={onContinue}>
+        {language==="en"?"Continue writing":"Tiếp tục tự viết"}
+      </button>
+    </>}
     {!stopping && status !== "cancelled" && <button ref={button} type="button" className={active ? "secondary" : undefined}
       aria-expanded={running ? expanded : undefined} aria-controls={running ? id : undefined}
       onClick={running ? ()=>setExpanded(!expanded) : checking ? undefined : status === "ready" ? onOpen

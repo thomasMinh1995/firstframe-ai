@@ -200,6 +200,10 @@ async function providerRecovery(context, project, run, candidate) {
   await panel.getByText(/Chưa rõ kết quả/).waitFor();
   assert.equal(await retry.count(), 0);
   assert.equal(await panel.getByRole('button').count(), 0);
+  const manual = button(page.locator('#draft-run'), 'Tiếp tục tự viết');
+  await manual.press('Enter');
+  await page.waitForFunction(() => document.activeElement?.id === 'workspace-script');
+  assert.deepEqual((await send(context, '/api/projects/' + project.id)).screenplay, project.screenplay);
   assert.deepEqual(writes, [[root + '/' + run.id + '/continue', { candidate_revision: revision }]]);
   console.log('PASS provider checkpoint and retry at ' + page.viewportSize().width);
   await page.close();

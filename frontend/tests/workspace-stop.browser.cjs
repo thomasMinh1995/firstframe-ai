@@ -53,6 +53,20 @@ async function scenario(browser, width, kind, stage, label, mode = 'stop') {
       await page.getByRole('region',{name:'Phác hình từ kịch bản'}).locator('summary').first().click();
     }
     if (draft) await button(page,'Tiến độ bản nháp').click();
+    if (mode==='unavailable') {
+      let calls=0;
+      await page.route('**/clarify/stream*',route=>{
+        calls++;
+        return route.fulfill({status:503,json:{code:'provider_not_configured'},
+          headers:{'access-control-allow-origin':ui}});
+      });
+      await button(page,label).click();
+      await button(page,'Tiếp tục tự viết').click();
+      await page.waitForFunction(()=>document.activeElement?.id==='idea');
+      assert.equal(await page.locator('#idea').inputValue(),project.idea);
+      assert.equal(calls,1);
+      return;
+    }
     await control({hold_provider_stage:stage});
     const started = page.waitForRequest(r => r.method()==='POST' && r.url().includes(path+(draft ? '/draft-runs' : '/'+kind+'/stream')));
     await button(draft ? page.locator('#draft-run') : page,label).press('Enter');
@@ -129,6 +143,7 @@ async function scenario(browser, width, kind, stage, label, mode = 'stop') {
     assert.deepEqual(stops,[api+op+'/cancel']);
     if (mode === 'race') {
       assert.equal(response.status,'completed');
+      assert.equal(await page.locator('[data-writing-return]:visible').count(),0);
       return assert.match(await stop.innerText(),/Đã hoàn tất/);
     }
     assert.equal(draft ? response.cancel_requested : response.status,draft ? true : 'cancel_requested');
@@ -155,6 +170,17 @@ async function scenario(browser, width, kind, stage, label, mode = 'stop') {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await stop.press('Enter');
     assert.equal(await page.locator('#save-status:focus').count(),1);
+    const writes = [];
+    page.on('request',r=>{if(r.method()==='POST')writes.push(r.url())});
+    const resume = button(page,english?'Continue writing':'Tiếp tục tự viết');
+    await resume.waitFor();
+    const target = await resume.getAttribute('aria-controls');
+    assert.equal(target, draft || kind==='clarify' ? 'idea' : kind==='plan' || kind==='review'
+      ? 'workspace-draft' : kind==='screenplay-sketches' ? 'workspace-script' : 'workspace-outline');
+    await resume.press('Enter');
+    await page.waitForFunction(id=>document.activeElement?.id===id,target);
+    assert.deepEqual(writes,[]);
+    assert.deepEqual(await send(path),after,'Manual return never adopts a draft or replays the request');
     assert.deepEqual(errors,[]);
   } finally { await control({release:true}); await context.close(); }
 }
@@ -168,6 +194,6 @@ async function scenario(browser, width, kind, stage, label, mode = 'stop') {
     await scenario(browser,1280,'review','evaluation','Nhận phản hồi trên bản hiện tại');
     await scenario(browser,320,'scene-suggestions','scene_generation','Gợi ý danh sách cảnh ban đầu');
     for (const kind of ['scene-sketches','screenplay-sketches']) await scenario(browser,390,kind,'assistant','Tạo một hình phác');
-    for (const mode of ['race','leave','interrupted']) await scenario(browser,1280,'clarify','reasoning','Cùng làm rõ ý tưởng',mode);
+    for (const mode of ['unavailable','race','leave','interrupted']) await scenario(browser,1280,'clarify','reasoning','Cùng làm rõ ý tưởng',mode);
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode=1; });

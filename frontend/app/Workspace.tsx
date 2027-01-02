@@ -10,7 +10,8 @@ import { planCopy } from "./planCopy";
 import { briefCopy } from "./briefCopy";
 import { navigationCopy } from "./navigationCopy";
 import { useLabels } from "./UiLanguage";
-import {UiError, problemText} from "./uiProblems";
+import {ContinueWriting, writingTarget} from "./ContinueWriting";
+import {aiInterruption, UiError, problemText} from "./uiProblems";
 import { LanguagePicker, useUiLanguage } from "./UiLanguage";
 import { BriefDuration } from "./BriefDuration";
 import {selectReadScreenplay,downloadScreenplayPdf} from "./screenplayExport";
@@ -51,7 +52,7 @@ import {StreamRecovery} from "./RecoveryPanel";
 import {automaticRecovery,recoveryEnabled} from "./recoveryTickets";
 import {StreamCancelled} from "./streamReader";
 import {createStreamPreview} from "./StreamPreview";
-import {useWorkspaceStream} from "./useWorkspaceStream";
+import {useWorkspaceStream, type WritingReturn} from "./useWorkspaceStream";
 import {operationStatus, type AssistantStatus} from "./streamControl";
 import {PlanCheckpointReader, PlanSourceChoices, type PlanReading} from "./PlanCheckpointReader";
 import { OnboardingTour, useOnboarding } from "./OnboardingTour";
@@ -289,8 +290,23 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     if (next) syncProjectUi(next, previous);
     return next;
   }
+  const [interruption,setInterruption]=useState<WritingReturn|null>(null);
+  const interrupted=interruption?.projectId===project?.id ? interruption : null;
+  function resumeWriting(kind:WritingReturn["kind"]) {
+    if(!project||operation.current||activeProjectId.current!==project.id)return;
+    setInterruption(null);
+    setPlanReading(previous=>previous&&{...previous,open:false});
+    if(kind==="draft")setStartedRunId(null);
+    setPendingStage(writingTarget(project,kind,briefChanged));
+  }
+  function matchesSource(source:Project) {
+    const local=autosave.getSnapshot().project;
+    return local?.id===source.id && local.revision===source.revision
+      && JSON.stringify(editableProject(local))===JSON.stringify(editableProject(source));
+  }
   const [draftStopHost, setDraftStopHost] = useState<HTMLDivElement|null>(null);
   const foreground = useWorkspaceStream(project?.id, inspectProject, (status, latest, kind) => {
+    if(status==="completed")setInterruption(previous=>previous?.kind===kind?null:previous);
     setSteps([]);
     setOperationTiming(null);
     if (kind === "plan") setPlanReading(previous => {
@@ -299,10 +315,11 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       if (!generation || generation.critic_status === "pending") return {...previous, status:"unknown"};
       return {...previous, generation, status: status === "cancelled" ? status : generation.critic_status};
     });
-  });
-  const sketchStream = useWorkspaceStream(project?.id, inspectProject, (_, latest) => {
+  },setInterruption);
+  const sketchStream = useWorkspaceStream(project?.id, inspectProject, (status, latest) => {
+    if(status==="completed")setInterruption(previous=>previous?.kind==="screenplay-sketches"?null:previous);
     if (latest) { sketchRequest.current = null; setSketchProgress(null); }
-  });
+  },setInterruption);
   useEffect(() => {
     let cancelled = false;
     let resumed=false;
@@ -357,6 +374,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       streamEpoch.current++;
       if (!keepPreviewOnError) clearProgress();
     }
+    setInterruption(null);
     setBusy(label); setError(null); setNotice(null); setLanguageSelectionRequired(false);
     try {
       if (!readOnly) { await autosave.idle(); await candidateFlush.current(); }
@@ -386,7 +404,13 @@ export default function Workspace({ library = false }: { library?: boolean }) {
         if (draftStart.current?.projectId !== next.id || draftStart.current.revision !== next.revision) {
           draftStart.current = {projectId: next.id, revision: next.revision, request_id: crypto.randomUUID()};
         }
-        opened = await startOrOpenDraftRun(next.id, {revision: next.revision, request_id: draftStart.current.request_id});
+        try {
+          opened = await startOrOpenDraftRun(next.id, {revision: next.revision, request_id: draftStart.current.request_id});
+        } catch(error) {
+          const phase=aiInterruption(error);
+          if(phase)setInterruption({projectId:next.id,kind:"draft",phase});
+          throw error;
+        }
       }
       started = true;
       if (opened.id === draftStart.current?.request_id) metric?.event("progress");
@@ -500,6 +524,11 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       } : {}).finally(clearPreview);
       stopScene.current = null;
       if (!current()) return;
+      if (!matchesSource(source)) {
+        setSceneTask({...task,status:"lost"});
+        metric?.end("error");
+        return;
+      }
       accept(result);
       const resolved = resolveSceneTask(task, result);
       setSceneTask(resolved);
@@ -513,6 +542,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       stopScene.current = null;
       if (!current()) return;
       if(sent&&v2&&recoveryEnabled()&&caught instanceof UiError&&caught.problem.code==="connection"){
+        setInterruption({projectId:task.projectId,kind:"assistant",phase:"lost"});
         setSceneTask(null);metric?.end("error");return;
       }
       const state = caught instanceof StreamCancelled ? "cancelled" : reply;
@@ -661,9 +691,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           const generation = result.plan_generations?.find(g => g.id === previous?.generation.id);
           return previous && generation ? {...previous, generation, status: generation.critic_status} : previous;
         });
-        const local = autosave.getSnapshot().project;
-        if (!local || local.id !== next.id || local.revision !== next.revision
-            || JSON.stringify(editableProject(local)) !== JSON.stringify(editableProject(next))) {
+        if (!matchesSource(next)) {
           throw new OperationError("Kết quả đã được giữ trên máy chủ. Bản đang sửa đã thay đổi; hãy giữ hoặc tải bản sao trước khi mở lại dự án.");
         }
         if (kind === "analyze") {
@@ -686,6 +714,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
           if (generation && generation.critic_status !== "reviewed") {
             tour.failed(tourRequest);
             setOperationFailed(true);
+            setInterruption({projectId:next.id,kind:"plan",phase:"failed"});
             // The reader already explains the saved result. Reuse the progress row for its alert.
             if (receivedCheckpoint && generation.critic_status === "failed") return;
             if (generation.critic_error_code === "unsafe_suggestion" || generation.critic_error_code === "generated_language_mismatch") {
@@ -1083,6 +1112,9 @@ export default function Workspace({ library = false }: { library?: boolean }) {
             onClick={() => openWorkspaceTarget("response-language")}>{showLanguages && !en ? "Chọn ngôn ngữ sáng tác" : briefText("Chọn ngôn ngữ đầu ra")}</button>}
         </div>
         </div>}
+        {!library && interrupted && <ContinueWriting
+          target={writingTarget(project,interrupted.kind,briefChanged)} unknown={interrupted.phase==="lost"}
+          disabled={!!busy} onContinue={()=>resumeWriting(interrupted.kind)}/>}
         {!library && recoveryEnabled() && <StreamRecovery key={project.id} projectId={project.id}/>}
         {library && error && <p className="error" role="alert">{displayError}</p>}
         {!library && saved && <WorkspaceTools key={project.id} project={project} saved={saved} dirty={dirty} busy={!!busy} hasSaveError={!!saveError} run={projectBlockingRun} steps={steps} timing={operationTiming && {...operationTiming, failed:operationFailed}} briefChanged={briefChanged}
@@ -1159,7 +1191,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
               })} />
             </div>
           </WorkspaceStage>}
-          <DraftRunPanel startedRunId={startedRunId} stopHost={draftStopHost} targetHint={targetHint("project")} key={`draft-run:${project.id}`} project={project} opened={openedRun?.project_id===project.id?openedRun:null} onStart={startDraftRun} onLookup={setRunLookup} onViewedRun={setViewedDraftRun}
+          <DraftRunPanel onContinueWriting={()=>resumeWriting("draft")} startedRunId={startedRunId} stopHost={draftStopHost} targetHint={targetHint("project")} key={`draft-run:${project.id}`} project={project} opened={openedRun?.project_id===project.id?openedRun:null} onStart={startDraftRun} onLookup={setRunLookup} onViewedRun={setViewedDraftRun}
             visible={currentStage==='draft-run'}
             registerFlush={registerCandidateFlush}
             onAdopt={async(selected,revision,sceneId)=>{await run("Đang giữ bản hiện tại và nhận bản nháp…",async()=>{
@@ -1232,6 +1264,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                   setSteps(items=>applyProgress(items,{stage:"prepare",status:"completed"}));
                   const result = await foreground.send(next,"scene-sketches",event=>setSteps(items=>applyProgress(items,event)),language,input);
                   if (!result) return;
+                  if(!matchesSource(next))throw new UiError("",{code:"conflict"});
                   accept(result);
                   setNotice("Đã giữ ảnh xem trước riêng; chưa thay ảnh đã chọn. Hãy đối chiếu nguồn rồi chọn giữ hoặc bỏ.");
                 } catch(caught){setOperationFailed(true);throw caught;}
@@ -1278,6 +1311,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
                   const result = await foreground.send(next, "scene-suggestions",
                     event => setSteps(items => applyProgress(items, event)), language, input);
                   if (!result) return;
+                  if(!matchesSource(next))throw new UiError("",{code:"conflict"});
                   accept(result); setNotice("Đã giữ đề xuất riêng. Hãy đọc, tự chỉnh rồi chọn dùng; cảnh đang viết chưa đổi.");
                 } catch (caught) {
                   setOperationFailed(true); setSteps(items => items.map(s => s.status === "active" ? { ...s, status: "failed" } : s));

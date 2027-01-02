@@ -1376,6 +1376,33 @@ const cases = [
     assert.ok(await opener.evaluate(e => e === document.activeElement));
     await sameWrites(older);
     }],
+  ['tu-viet-sau-loi-gop-y', async ({page, project, projectPath}) => {
+    await openProject(page, project.id);
+    const area = await openWriter(page, 1);
+    const {dialog, details} = await openSupportPanel(page, area, '.screenplay-feedback-tools');
+    const control = fail_review => apiRequest('/__test/control','POST',{fail_review});
+    await control(true);
+    try {
+      await button(details,'Nhận góp ý cảnh này').click();
+      const resume = await wait(button(dialog,'Tiếp tục tự viết'));
+      const before = await fixtureState();
+      await resume.press('Enter');
+      const field = area.locator('.screenplay-author-fields textarea.script-copy-input').first();
+      await eventual(async()=>assert.ok(await field.evaluate(node=>node===document.activeElement)));
+      assert.equal(await field.inputValue(),project.screenplay.scenes[1].blocks[0].text);
+      const text = 'Mẹ bước ra. Hương gấp lá thư.';
+      await field.fill(text);
+      const saved = await save(page,area,projectPath);
+      assert.equal(saved.screenplay.scenes[1].blocks[0].text,text);
+      assert.deepEqual(saved.screenplay.scenes[0],project.screenplay.scenes[0]);
+      await button(area,'Đọc & xuất PDF').click();
+      await downloadPdf(page,button(page,'Chọn bản đã đọc & tải PDF'));
+      const after = await fixtureState();
+      assert.equal(after.review_requests,before.review_requests);
+      assert.equal(after.writing_requests,before.writing_requests);
+      assert.equal((await apiRequest(projectPath)).screenplay_handoff.screenplay.scenes[1].blocks[0].text,text);
+    } finally { await control(false); }
+  }],
   ['loi-gop-y-va-thu-lai', async ({ page, project, projectPath }) => {
     await openProject(page, project.id);
     const area = await openWriter(page);

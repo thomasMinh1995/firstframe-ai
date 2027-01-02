@@ -281,6 +281,18 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
     });
   }
   const progress = task && !(task.status==="ready" && viewed===task.input.request_id) && target >= 0 && !focused && <SceneProgress key={task.input.request_id} task={task}
+    onContinue={()=>{
+      if(busy||task.projectId!==project.id||task.scriptId!==scriptId)return;
+      chooseScene(task.input.target_scene_id,false);
+      setToolsOpen(false);
+      requestAnimationFrame(()=>{
+        const host=document.getElementById(editorId)?.querySelector(".screenplay-author-fields");
+        const field=host?.querySelector<HTMLElement>(".script-copy-input")??host?.querySelector("input");
+        if(!field?.getClientRects().length||document.querySelector("dialog:modal"))return;
+        revealSceneInViewport(field,"center");
+        field.focus({preventScroll:true});
+      });
+    }}
     number={target+1} folded={!toolsOpen} onStop={onStopTask} onOpen={openTask} onCheck={onReviewInspect}
     preview={!dirty && task.projectId === project.id && task.scriptId === scriptId && task.input.target_scene_id === sceneId
       && task.preview?.revision === savedProject.revision && project.revision === savedProject.revision

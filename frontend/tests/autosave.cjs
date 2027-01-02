@@ -110,6 +110,15 @@ const acknowledge = (sent,body) => ({...structuredClone(sent),revision:sent.revi
  const inspectSave=inspecting.flush(),inspection=inspecting.inspect();inspectGate.resolve();await Promise.all([inspectSave,inspection]);
  assert.equal(inspecting.getSnapshot().project.title,'Đang tự lưu');assert.equal(inspecting.dirty,false);
 
+ // A late inspection must not roll back the local save acknowledgement.
+ const fresh={...project(),revision:5};
+ const oldRead=new ProjectAutosave(async()=>assert.fail('No save on inspection'),
+   async()=>({...fresh,revision:4,idea:'Bản trước'}),5,randomUUID);
+ oldRead.accept(fresh);
+ await assert.rejects(oldRead.inspect(),/đã đổi/);
+ assert.equal(oldRead.getSnapshot().saved.revision,5);
+ assert.equal(oldRead.getSnapshot().project.idea,fresh.idea);
+
  // Equal answer strings are not interchangeable when their questions changed remotely.
  let questionRemote={...project(),analysis:{artifact_id:'old',missing_information:['Kết thúc ở đâu?']},answers:['']};
  const questionSaver=new ProjectAutosave(async(sent,body)=>acknowledge(sent,body),async()=>questionRemote,5,randomUUID);
