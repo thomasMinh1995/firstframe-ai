@@ -44,6 +44,27 @@ const acknowledge = (sent,body) => ({...structuredClone(sent),revision:sent.revi
  assert.equal(saver.getSnapshot().project.title,'Lần hai');assert.equal(saver.getSnapshot().saved.title,'Lần hai');assert.equal(saver.dirty,false);
  assert.equal(writes[0].body.edit_session_id,writes[1].body.edit_session_id);
 
+ // The first story edit can arrive while the idea-only save is still in flight.
+ const {blankStoryPlan}=require(process.argv[2] + '/StoryPlanEditor.js');
+ const started=deferred(), complete=deferred(), edits=[];
+ const manual=new ProjectAutosave(async(sent,body)=>{
+   edits.push(body);
+   if(edits.length===1){started.resolve();await complete.promise;}
+   return acknowledge(sent,body);
+ },async()=>project(),5,randomUUID);
+ manual.accept(project());
+ manual.setProject(p=>({...p,idea:'Hương trở lại bến xe.'}));
+ const savingIdea=manual.flush();
+ await started.promise;
+ const plan=blankStoryPlan('Bến xe');
+ plan.sections[1].content='Đèn xe bật sáng.';
+ manual.setProject(p=>({...p,draft:plan}));
+ complete.resolve();
+ await savingIdea;
+ assert.deepEqual(edits.map(b=>[b.revision,b.draft]),[[1,null],[2,plan]]);
+ assert.deepEqual(manual.getSnapshot().saved.draft,plan);
+ assert.equal(manual.dirty,false);
+
  // A lost acknowledgement is recovered by reading the exact save ID, without replay.
  let lost=project(),calls=0;
  const recovered=new ProjectAutosave(async(sent,body)=>{calls++;lost=acknowledge(sent,body);throw Error('Mất phản hồi');},async()=>lost,5,randomUUID);

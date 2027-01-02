@@ -9,7 +9,24 @@ import type { StoryDraft } from "./projectsApi";
 import { sectionNames } from "./storyLabels";
 
 export type DraftField = "title" | "logline" | number;
-const narrativeTitles = new Set(["Beginning", "Middle", "Ending"]);
+const storyParts = ["Beginning", "Middle", "Ending"];
+const narrativeTitles = new Set(storyParts);
+
+export function blankStoryPlan(projectTitle: string): StoryDraft {
+  return {
+    title: projectTitle.trim() === "Dự án chưa đặt tên" ? "" : projectTitle,
+    logline: "",
+    sections: storyParts.map(title => ({ title, purpose: "", content: "" })),
+  };
+}
+
+export function focusFirstStoryBeat() {
+  const field = document.querySelector(".working-draft .story-draft-path .story-field");
+  const input = field?.querySelector("textarea");
+  if (input) input.focus();
+  else field?.querySelector("button")?.click();
+}
+
 type Span = { start: number; end: number };
 
 // Keep offsets into the shared section text; spaces and paragraph breaks remain untouched.
@@ -173,7 +190,7 @@ function Field({ id, label, value, maxLength, onChange }: {
     return !rejected;
   }
   function close(cancel = false) {
-    if (cancel && !change(previous.current)) return;
+    if (cancel && previous.current !== value && !change(previous.current)) return;
     setEditing(false);
     requestAnimationFrame(() => editButton.current?.focus());
   }

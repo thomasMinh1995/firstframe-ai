@@ -23,6 +23,10 @@ async function checkClearBrief(context, page) {
   assert.equal(await page.locator('#response-language').inputValue(), 'auto');
   await page.locator('#idea').fill(clearIdea);
   await page.keyboard.press('Tab');
+  const manual = page.getByRole('button', {name: 'Tự viết khung truyện', exact: true});
+  assert.ok(await manual.evaluate(node => node.matches(':focus-visible')));
+  assert.deepEqual(await posts(), [], 'Tabbing through the manual option must not call AI');
+  await page.keyboard.press('Tab');
   assert.equal(await page.locator('[data-tour-action="analyze"]:focus-visible').count(), 1);
   await setSummary(clearIdea);
   try {

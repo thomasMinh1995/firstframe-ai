@@ -33,6 +33,90 @@ async function step(page, id) {
   await page.waitForFunction(id => document.querySelector('.story-workspace')?.dataset.desktopStage === 'workspace-' + id, id);
 }
 
+async function checkManual(context, page, width) {
+  const title = width === 320 ? 'Dự án chưa đặt tên' : 'Bên kia bến xe';
+  const project = await brief(context, title);
+  const route = '/api/projects/' + project.id;
+  const before = await send(context, '/__test/state');
+  const starts = [];
+  const track = request => {
+    if (request.method() === 'POST' && request.url().endsWith(route + '/scene-outline'))
+      starts.push(request.postDataJSON());
+  };
+  page.on('request', track);
+  await visit(page, project.id);
+  const start = button(page, 'Tự viết khung truyện');
+  const proceed = button(page, 'Lưu và dàn cảnh');
+  const first = page.locator('#section-0');
+  if (width === 320) {
+    await page.locator('#idea').focus();
+    await page.keyboard.press('Tab');
+    assert.ok(await start.evaluate(node => node.matches(':focus-visible')));
+    await page.keyboard.press('Enter');
+  } else await start.click();
+  await first.waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.deepEqual(await page.locator('.story-draft-path h3').allTextContents(), ['Mở đầu', 'Phần giữa', 'Kết thúc']);
+  await proceed.press('Enter');
+  assert.ok(await first.evaluate(node => node === document.activeElement));
+  await first.press('Escape');
+  await step(page, 'idea');
+  await start.press('Enter');
+  await first.waitFor();
+  assert.equal((await send(context, route)).revision, project.revision, 'Opening or cancelling must not save a draft');
+  const input = await first.elementHandle();
+  const saved = page.waitForResponse(r => r.request().method() === 'PUT' && r.url().endsWith(route));
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Input.imeSetComposition', {text: 'Đ', selectionStart: 1, selectionEnd: 1});
+  await cdp.send('Input.insertText', {text: 'Đ'});
+  await page.keyboard.insertText('êm');
+  assert.deepEqual(await input.evaluate(node => [node === document.activeElement, node.value, node.selectionStart]),
+    [true, 'Đêm', 3], 'Keep the same focused input and caret on the first edit');
+  const draft = {title: width === 320 ? '' : title, logline: '', sections:
+    ['Beginning', 'Middle', 'Ending'].map((name, i) => ({title: name, purpose: '', content: i ? '' : 'Đêm'}))};
+  const result = await (await saved).json();
+  assert.deepEqual(result.draft, draft);
+  assert.equal(result.analysis, null);
+  assert.deepEqual(result.answers, []);
+  assert.deepEqual(result.plan_generations, []);
+  await visit(page, project.id);
+  await step(page, 'idea');
+  await button(page, 'Tiếp tục viết khung').press('Enter');
+  await button(page, 'Sửa mở đầu').press('Enter');
+  assert.equal(await first.inputValue(), 'Đêm');
+  if (width === 390) {
+    await page.route('**' + route, intercepted => intercepted.abort(), {times: 1});
+    await first.fill('Bản chưa lưu');
+    await proceed.press('Enter');
+    await page.locator('#save-error').waitFor();
+    assert.equal(await first.inputValue(), 'Bản chưa lưu');
+    assert.equal(starts.length, 0);
+    await button(page, 'Thử lưu lại').click();
+    await page.locator('#save-status').filter({hasText: /^Đã lưu$/}).waitFor();
+  }
+  await first.fill('Đêm xuống, mẹ đứng đợi.');
+  await proceed.press('Enter');
+  await button(page, 'Tự thêm cảnh').waitFor();
+  const outlined = await send(context, route);
+  assert.equal(outlined.draft.sections[0].content, 'Đêm xuống, mẹ đứng đợi.');
+  assert.deepEqual(outlined.scene_outline.source.draft, outlined.draft);
+  assert.deepEqual(starts, [{revision: outlined.revision - 1, source_version_id: 'current'}]);
+  await step(page, 'draft');
+  await first.fill('Mẹ quay về.');
+  await proceed.press('Enter');
+  await button(page, 'Tự thêm cảnh').waitFor();
+  await page.getByText('Cần đối chiếu · Cả bản dàn cảnh', {exact: true}).waitFor();
+  const reopened = await send(context, route);
+  assert.equal(reopened.draft.sections[0].content, 'Mẹ quay về.');
+  assert.deepEqual(reopened.scene_outline, outlined.scene_outline);
+  assert.equal(starts.length, 1);
+  const after = await send(context, '/__test/state');
+  for (const key of ['provider_stages', 'review_requests', 'writing_requests', 'image_requests'])
+    assert.deepEqual(after[key], before[key]);
+  page.off('request', track);
+  console.log('PASS manual story plan', width);
+}
+
 async function check(context, page, fullDraft) {
   const moment = Boolean(fullDraft);
   let project = await brief(context);
@@ -69,6 +153,11 @@ async function check(context, page, fullDraft) {
   await refresh.press('Enter');
   await reopened.waitForFunction(() => Array.from(document.querySelectorAll('button'))
     .some(button => button.innerText.trim() === 'Dùng khung này' && !button.disabled));
+  await step(reopened, 'idea');
+  await button(reopened, 'Tự viết khung truyện').click();
+  assert.equal(await reopened.locator('#section-0').inputValue(), '');
+  await reopened.locator('.working-draft .version-history summary').first().click();
+  assert.ok(await button(reopened, 'Dùng khung này').isEnabled());
   await reopened.close();
   const before = await send(context, route);
   assert.equal(before.draft, null, 'The first AI plan must remain separate until the author accepts it');
@@ -166,6 +255,7 @@ async function main() {
         })));
         const page = await context.newPage();
         page.setDefaultTimeout(9000);
+        await checkManual(context, page, width);
         const fullDraft = await check(context, page);
         try {
           await check(context, page, fullDraft);

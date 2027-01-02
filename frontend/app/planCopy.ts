@@ -1,4 +1,8 @@
 export const planCopy = {
+  "Tự viết khung truyện": "Write my own story plan",
+  "Tiếp tục viết khung": "Continue my story plan",
+  "Lưu và dàn cảnh": "Save and open scene outline",
+  "Viết ít nhất một phần để bắt đầu dàn cảnh.": "Write at least one section to start the scene outline.",
   "Các bản do Firstframe tạo": "Versions created by Firstframe",
   "Đọc đề xuất và ý đồ đi cùng. Khi bạn chọn dùng, đề xuất trở thành bản đang viết.": "Read the proposal alongside your intent. If you accept it, it becomes your working draft.",
   "Bản đề xuất": "Proposal",

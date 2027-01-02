@@ -41,8 +41,8 @@ function useWorkspaceWideLayout() {
   },[]);
   return wideLayout;
 }
-export function WorkspaceNavigation({project,tourStep,draftRun,briefChanged,mobileHost}: {
-  project:Project|null;draftRun?:DraftRun|null;tourStep?:TourStep;briefChanged:boolean;mobileHost:HTMLDivElement|null;
+export function WorkspaceNavigation({templateOpen,project,tourStep,draftRun,briefChanged,mobileHost}: {
+  templateOpen?:boolean;project:Project|null;draftRun?:DraftRun|null;tourStep?:TourStep;briefChanged:boolean;mobileHost:HTMLDivElement|null;
 }) {
   const tr = useLabels(navigationCopy);
   const stage=useWorkspaceStage(project?.id);
@@ -64,7 +64,7 @@ export function WorkspaceNavigation({project,tourStep,draftRun,briefChanged,mobi
   const hasPrivateDraft=!!draftRun&&draftRun.project_id===project?.id&&draftRun.adopted_revision===null&&draftRun.completed_scenes>0;
   const finishHint=hasPrivateDraft?(project?.screenplay?tr("Bản đang lưu · Nháp mới chưa nhận"):tr("Chưa nhận nháp vào workspace")):null;
   const language = useUiLanguage();
-  const items=workspaceJourney(project,briefChanged,language);
+  const items=workspaceJourney(project,briefChanged,language,templateOpen);
   const historyLabel=tr("Các phiên bản đã giữ");
   const draftRunLabel=tr("Tiến độ bản nháp");
   const currentLabel=items.find(item=>item.id===shown)?.label
@@ -121,8 +121,8 @@ export function WorkspaceNavigation({project,tourStep,draftRun,briefChanged,mobi
 
 type Tool={id:WorkspaceTool;label:string;target:string;available:boolean};
 type NavigationRun=DraftRun&{workflow_items?:{id:string;kind:string;status:string;children:{id:string;kind:string;status:string}[]}[]};
-export function WorkspaceTools({project,saved,dirty,busy,hasSaveError,run,steps,timing,briefChanged,storyPlanProgressHost,secondaryToolsHost}: {
-  project:Project;saved:Project;dirty:boolean;busy:boolean;hasSaveError:boolean;run:NavigationRun|null;steps:OperationStep[];
+export function WorkspaceTools({templateOpen,project,saved,dirty,busy,hasSaveError,run,steps,timing,briefChanged,storyPlanProgressHost,secondaryToolsHost}: {
+  templateOpen?:boolean;project:Project;saved:Project;dirty:boolean;busy:boolean;hasSaveError:boolean;run:NavigationRun|null;steps:OperationStep[];
   timing:{kind:OperationKind;finishedAt:number|null;failed:boolean}|null;briefChanged:boolean;storyPlanProgressHost:HTMLDivElement|null;secondaryToolsHost:HTMLDivElement|null;
 }) {
   const tr = useLabels(navigationCopy);
@@ -140,7 +140,7 @@ export function WorkspaceTools({project,saved,dirty,busy,hasSaveError,run,steps,
     {id:'selection',label:tr("Chọn bản xuất"),target:'workspace-export-choice',available:!!saved.screenplay},
     {id:'pdf',label:tr("Bản PDF đã giữ"),target:'workspace-export-pdf',available:!!saved.screenplay_handoff},
   ]:[
-    {id:'plan',label:workspaceStepLabels.draft,target:'workspace-draft',available:!!project.draft||!!project.plan_generations?.length},
+    {id:'plan',label:workspaceStepLabels.draft,target:'workspace-draft',available:!!templateOpen||!!project.draft||!!project.plan_generations?.length},
     {id:'outline',label:workspaceStepLabels.outline,target:'workspace-outline',available:!!project.draft||!!project.scene_outline},
     {id:'write',label:workspaceStepLabels.script,target:'workspace-script',available:!!project.scene_outline||!!project.screenplay},
     {id:'review',label:tr("Góp ý của Firstframe"),target:project.screenplay?'workspace-script':'workspace-draft',available:!!project.draft||!!project.screenplay},
@@ -211,7 +211,7 @@ export function WorkspaceTools({project,saved,dirty,busy,hasSaveError,run,steps,
   const urgent=processing||toolTiming?.failed||runSteps.some(step=>['needs_input','warning','failed','interrupted'].includes(step.status));
   const progressBelow=writingWithScript&&pickerHost&&!urgent;
   const awaitingClarification=stage==='workspace-choices'&&timing?.kind==='analyze'&&(timing.finishedAt===null||timing.failed);
-  const showNext=!writingWithScript&&!awaitingClarification&&next.target!=='analyze';
+  const showNext=!(templateOpen&&stage==='workspace-draft')&&!writingWithScript&&!awaitingClarification&&next.target!=='analyze';
   const contents=<>
     {showNext&&<div className="workspace-next"><div><span>{tr("Bước tiếp theo")}</span><p>{exportNeedsRetry?tr("Thử lưu lại trước khi chọn bản xuất."):nextCopy}</p></div>
       <button type="button" disabled={busy} onClick={()=>openToolTarget(next.target)}>
