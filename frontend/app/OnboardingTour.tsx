@@ -1,4 +1,5 @@
 "use client";
+import { beside, MucFocus, MucGuide } from "./MucGuide";
 import { MucPet, useMucTrial } from "./MucTrial";
 import { tourCopy } from "./tourCopy";
 import { SampleTourLink } from "./SampleTourLink";
@@ -193,6 +194,9 @@ export function OnboardingTour(props: Props) {
   const { tour, context, ready, empty, busy, error } = props;
   const stage = useWorkspaceStage(context.projectId ?? undefined);
   const muc = useMucTrial();
+  const [indicated, setIndicated] = useState<HTMLElement | null>(null);
+  const clear = useCallback(() => setIndicated(null), [setIndicated]);
+  const enabled = !!muc.enabled && ready && !busy;
   const [guiding, setGuiding] = useState(false);
   const help = useRef<HTMLButtonElement>(null);
   const { state, dismiss: dismissTour } = tour;
@@ -215,10 +219,18 @@ export function OnboardingTour(props: Props) {
   const remember = (button:HTMLElement) => { place.current = rememberWritingPlace(context.projectId,button,lastScroll.current); };
   useEffect(() => {
     place.current = null;
+    clear();
     cancelAnimationFrame(focusFrame.current);
-  }, [context.projectId]);
+  }, [context.projectId, clear]);
   useEffect(() => () => cancelAnimationFrame(focusFrame.current), []);
-  const focusAfter = useCallback((destination: string | HTMLElement | null) => {
+  const afterEditorOpens = useCallback((id: string) => {
+    if (!enabled) return;
+    focusFrame.current = requestAnimationFrame(() => {
+      const field = document.getElementById(id);
+      if (field && document.activeElement === field) setIndicated(field);
+    });
+  }, [enabled, setIndicated]);
+  const focusAfter = useCallback((destination: string | HTMLElement | null, point = true) => {
     cancelAnimationFrame(focusFrame.current);
     focusFrame.current = requestAnimationFrame(() => {
       const active = document.activeElement;
@@ -227,6 +239,7 @@ export function OnboardingTour(props: Props) {
       if (typeof destination === "string" && destination.startsWith("#answer-") && !document.querySelector(destination)) {
         const opener = document.querySelector<HTMLButtonElement>(`[data-answer-open="${destination.slice(1)}"]`);
         revealWorkspaceTarget(opener); opener?.click();
+        afterEditorOpens(destination.slice(1));
         return;
       }
       const element = typeof destination === "string" ? document.querySelector<HTMLElement>(destination) : destination;
@@ -239,8 +252,9 @@ export function OnboardingTour(props: Props) {
       if (target && stage) revealSceneInViewport(target, "center", stage.querySelector<HTMLElement>("#workspace-history"));
       else target?.scrollIntoView({ block: "center", behavior: "auto" });
       target?.focus({ preventScroll: true });
+      if (point && enabled && element && element === document.activeElement && element.id !== "tour-help") setIndicated(element);
     });
-  }, []);
+  }, [enabled, afterEditorOpens, setIndicated]);
   const open = (button: HTMLElement, resume = false) => { remember(button); opener.current = button; tour.open(resume); };
   const showGuide = (button: HTMLElement) => {
     opener.current = button;
@@ -255,7 +269,7 @@ export function OnboardingTour(props: Props) {
     if (record?.status === "active" && origin?.project === context.projectId) {
       cancelAnimationFrame(focusFrame.current);
       focusFrame.current = requestAnimationFrame(origin.restore);
-    } else focusAfter(destination);
+    } else focusAfter(destination, false);
   }, [record?.status, dismissTour, focusAfter, context.projectId]);
   const practice = () => {
     if (!record) return;
@@ -287,7 +301,7 @@ export function OnboardingTour(props: Props) {
         tour.practice();
         cancelAnimationFrame(focusFrame.current);
         focusFrame.current = requestAnimationFrame(() => {
-          if (!document.activeElement?.matches("input, textarea, select")) { revealWorkspaceTarget(editor); editor.click(); }
+          if (!document.activeElement?.matches("input, textarea, select")) { revealWorkspaceTarget(editor); editor.click(); afterEditorOpens("draft-logline"); }
         });
         return;
       }
@@ -301,6 +315,8 @@ export function OnboardingTour(props: Props) {
   const next = record ? nextStep(record.stepId, context) : null;
   const previous = record ? previousStep(record.stepId, context) : null;
   const active = record?.status === "active" && ready && !busy;
+  const pointing = enabled && !active && (guiding || resumable);
+  useLayoutEffect(() => { if (!pointing) clear(); }, [pointing, clear]);
   useEffect(() => {
     if (guiding || (!welcome && !resumable)) return;
     const escape = (event: KeyboardEvent) => {
@@ -390,9 +406,11 @@ export function OnboardingTour(props: Props) {
     </button>
     {/* Keep the fixed button outside the clipped header and next to it in tab order. */}
     {muc.enabled && props.petHost && createPortal(<MucPet point={muc.point} move={muc.move}
-      hidden={guiding || active || !ready || busy || !state.initialized}
+      hidden={guiding || active || !ready || busy || !state.initialized || !!indicated}
       open={button => { remember(button); showGuide(button); }} />, props.petHost)}
-    {guiding && <ContextualGuide petControls={muc.controls} key={context.projectId} projectId={context.projectId ?? undefined}
+    {pointing && indicated && props.petHost && createPortal(
+      <MucFocus node={indicated} home={muc.point} clear={clear}/>, props.petHost)}
+    {guiding && <ContextualGuide indicate={enabled ? setIndicated : undefined} petControls={muc.controls} key={context.projectId} projectId={context.projectId ?? undefined}
       facts={props.guide} busy={busy} failed={!!error} close={closeGuide}
       onRetryRuns={() => { help.current?.focus(); props.retryRuns?.(); }}
       resume={resumeStep ? () => { setGuiding(false); tour.open(true); } : undefined}
@@ -407,8 +425,9 @@ export function OnboardingTour(props: Props) {
       <SampleTourLink/>
     </section>}
     {progress && pinProgress && props.progressHost ? createPortal(progress, props.progressHost) : progress}
-    {active && createPortal(<TourDialog step={record.stepId} title={labels[record.stepId]} description={copy(record.stepId, props, language)}
+    {active && createPortal(<TourDialog muc={enabled} home={muc.point} step={record.stepId} title={labels[record.stepId]} description={copy(record.stepId, props, language)}
       control={record.stepId==="outline" || record.stepId==="script" ? writingHelp(record.stepId,props,language).target : undefined}
+      overview={!!context.hasScreenplay} ideaAction={props.guide.hasIdea || props.guide.blocked} unanswered={props.guide.unanswered}
       incomplete={props.guide.incomplete}
       onMissing={() => tour.pause("Chưa thể mở bước này. Bạn có thể thử lại hoặc bỏ qua.")}
       onDismiss={dismiss} headingCounter={record.stepId === "save" && counter} footer={footer}>
@@ -434,7 +453,7 @@ export function OnboardingTour(props: Props) {
   </>;
 }
 
-type Placement = { left: number; top: number; width: number; maxHeight: number; hole: { left: number; top: number; width: number; height: number } | null };
+type Placement = { cue?: ReturnType<typeof beside>; left: number; top: number; width: number; maxHeight: number; hole: { left: number; top: number; width: number; height: number } | null };
 
 function saveBounds(toolbar: HTMLElement) {
   const status = toolbar.querySelector("#save-status")?.getBoundingClientRect();
@@ -444,7 +463,8 @@ function saveBounds(toolbar: HTMLElement) {
   return new DOMRect(left, top, Math.max(status.right, options.right) - left, Math.max(status.bottom, options.bottom) - top);
 }
 
-function TourDialog({ step, control, incomplete, title, description, onMissing, onDismiss, children, headingCounter, footer }: {
+function TourDialog({ muc, home, overview, ideaAction, unanswered, step, control, incomplete, title, description, onMissing, onDismiss, children, headingCounter, footer }: {
+  muc: boolean; home: { x: number; y: number } | null; overview: boolean; ideaAction: boolean; unanswered: number;
   step: TourStep; control?: GuideTarget; incomplete:number; title: string; description: string; onMissing: () => void; onDismiss: () => void;
   children: React.ReactNode; headingCounter: React.ReactNode; footer: React.ReactNode;
 }) {
@@ -472,16 +492,28 @@ function TourDialog({ step, control, incomplete, title, description, onMissing, 
     if (picker && step !== "new-project") picker.open = false;
     revealWorkspaceTarget(section,true);
     // A handoff may lead to a different stage. Only Practice can take that shortcut.
-    const action = control && guideElement(control,{incomplete,unanswered:-1});
+    const direct = step === "idea" ? (ideaAction ? "analyze" : "idea")
+      : step === "choices" ? (unanswered < 0 ? "plan" : "answer") : undefined;
+    // Existing screenplays review earlier sections. Practice resolves the actual editing control.
+    const showAction = muc && !overview;
+    const key = control ?? (showAction ? direct : undefined);
+    const action = key ? guideElement(key,{incomplete,unanswered})
+      : showAction && step === "draft" ? document.querySelector<HTMLElement>('[data-draft-open="logline"]') : null;
     const target = action && action.closest("[data-workspace-stage]") === section?.closest("[data-workspace-stage]")
-      && action.getClientRects().length && !action.matches(":disabled") ? action : section;
+      && action.getClientRects().length && !action.matches(":disabled") && !action.closest("[inert]")
+      && getComputedStyle(action).visibility === "visible" ? action : section;
     if (!target || !target.getClientRects().length || getComputedStyle(target).visibility === "hidden") { missing.current(); return; }
     target.scrollIntoView({ block: step === "save" ? "start" : "center", behavior: "auto" });
     layer.showModal();
     let frame = 0;
     const viewport = window.visualViewport;
+    let previousWidth = window.innerWidth;
     function measure() {
       if (!target?.isConnected || !target.getClientRects().length || getComputedStyle(target).visibility === "hidden") { missing.current(); return; }
+      if (muc && previousWidth !== window.innerWidth) {
+        previousWidth = window.innerWidth;
+        target.scrollIntoView({ block:step === "save" ? "start" : "center", behavior:"instant" });
+      }
       const r = step === "save" ? saveBounds(target) : target.getBoundingClientRect();
       if (!r.width || !r.height) { missing.current(); return; }
       const x = viewport?.offsetLeft ?? 0, y = viewport?.offsetTop ?? 0;
@@ -489,9 +521,11 @@ function TourDialog({ step, control, incomplete, title, description, onMissing, 
       const margin = 16, gap = 16, width = Math.min(380, w - 2 * margin);
       panel.style.width = `${width}px`;
       let maxHeight = h - 2 * margin;
-      if (step !== "save" && h >= 480 && w <= 600) {
+      // A centered multiline field can leave less than 190px on either side.
+      const tallField = muc && target.matches("textarea") && r.height > 100;
+      if (step !== "save" && h >= 480 && (w <= 600 || tallField)) {
         const space = Math.floor(Math.max(r.top - y, y + h - r.bottom) - gap - margin);
-        if (space >= 190) maxHeight = Math.min(maxHeight,space);
+        if (space >= (tallField ? 136 : 190)) maxHeight = Math.min(maxHeight,space);
       }
       if (step === "save") {
         // The toolbar can wrap with different fonts. Only the header needs to fit before scrolling.
@@ -512,8 +546,11 @@ function TourDialog({ step, control, incomplete, title, description, onMissing, 
       else { fits = false; left = clampX(x + (w - width) / 2); top = clampY(y + (h - height) / 2); }
       const visible = r.top >= y && r.bottom <= y + h && r.left >= x && r.right <= x + w;
       // Resizing can move the target outside the viewport before scroll catches up.
-      setPlacement({ left: clampX(left), top: clampY(top), width, maxHeight, hole: fits && visible
-        ? { left: r.left - 6, top: r.top - 6, width: r.width + 12, height: r.height + 12 } : null });
+      const hole = fits && visible
+        ? { left: r.left - 6, top: r.top - 6, width: r.width + 12, height: r.height + 12 } : null;
+      const bounds = { left:clampX(left), top:clampY(top), width, height };
+      const cue = muc && hole && !target.matches(":disabled") ? beside(hole,[bounds]) : undefined;
+      setPlacement({ ...bounds, maxHeight, hole, cue });
     }
     function schedule() { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); }
     measure();
@@ -538,7 +575,7 @@ function TourDialog({ step, control, incomplete, title, description, onMissing, 
         document.getElementById("workspace-title")?.focus({ preventScroll: true });
       }
     };
-  }, [step,control,incomplete]);
+  }, [step,control,incomplete,muc,overview,ideaAction,unanswered]);
   return <dialog ref={dialog} className="tour-layer" aria-labelledby="tour-title" aria-describedby="tour-description"
     onCancel={event => { event.preventDefault(); onDismiss(); }}
     onKeyDown={event => {
@@ -552,6 +589,7 @@ function TourDialog({ step, control, incomplete, title, description, onMissing, 
       buttons[next]?.focus();
     }}>
     {placement?.hole ? <div className="tour-spotlight" aria-hidden="true" style={placement.hole} /> : <div className="tour-dim" aria-hidden="true" />}
+    {placement?.cue && <MucGuide at={placement.cue} home={home}/>}
     <div ref={card} className="tour-card" data-step={step} style={placement ? { left: placement.left, top: placement.top, width: placement.width, maxHeight: placement.maxHeight } : { visibility: "hidden" }}>
       <button className="tour-close" aria-label={tourText("Đóng hướng dẫn")} onClick={onDismiss}>×</button>
       <p className="eyebrow">{tourText("FirstFrame · Hướng dẫn")}</p>
