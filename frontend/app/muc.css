@@ -30,3 +30,7 @@ button.muc-pet svg {
   .muc-pet:is(:hover,:focus-visible) svg { transform: rotate(-6deg) translateY(-2px); }
 }
 @media print { button.muc-pet { display: none; } }
+/* Leave compact practice screens to the progress bar and the task at hand. */
+@media (max-height: 400px) {
+  .story-workspace:has(#tour-progress) .muc-pet { display: none; }
+}

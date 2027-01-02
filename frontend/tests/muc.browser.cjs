@@ -87,5 +87,22 @@ test('Mực · Workspace', async t => {
         assert.ok(box.x>=0 && box.y>=0 && box.x+box.width<=320 && box.y+box.height<=480);
       } finally {await close();}
     });
+    if (!process.argv.includes('--disabled')) await t.test('Practice · 320×260',async () => {
+      const {checkExplore} = require('./guide-save-browser-helpers.cjs');
+      await checkExplore(browser,320,260,'history');
+      const {page:p,close} = await setup(browser,{viewport:{width:320,height:260},projects:[project()]});
+      try {
+        const button = name => p.getByRole('button',{name,exact:true});
+        const pet = button('Mực · Hướng dẫn sử dụng');
+        await pet.click();
+        await button('Xem tour 7 bước').click();
+        await button('Tiếp').click();
+        await button('Thực hành').click();
+        await p.locator('#idea:focus').waitFor();
+        assert.equal(await pet.isVisible(),false);
+        await button('Bỏ qua').click();
+        await pet.waitFor();
+      } finally {await close();}
+    });
   } finally { await browser.close(); }
 });
