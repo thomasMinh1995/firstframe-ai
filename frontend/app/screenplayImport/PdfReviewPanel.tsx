@@ -4,7 +4,7 @@ import {PdfNavigation} from "./PdfNavigation";
 import {useRef,useMemo,useState} from "react";
 import {useUiLanguage} from "../UiLanguage";
 import {inlineParts} from "./pdfDialogue";
-import type {LayoutPage} from "./pdfLayout";
+import {columnContext,type LayoutPage} from "./pdfLayout";
 import {approvePair,canKeepOpeningSource,changePdfRole,editPdfRow,keepOmitted,omittedGroup,openingTarget,pdfRows,previewPdf,reviewablePair,selectSourceGroup,type Row} from "./pdfReview";
 
 export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{approve:(pdf:PdfImport|null)=>void;encodingChanged:boolean;pages:LayoutPage[];title:string;back:()=>void}){
@@ -15,7 +15,7 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
   const [original]=useState(()=>({rows:pdfRows(pages),language:lang}));
   const [rows,set]=useState(original.rows);
   const dirty=rows!==original.rows || title!==initial || language!==original.language;
-  const [history,remember]=useState<Row[][]>([]);
+  const [history,remember]=useState<{rows:Row[];origin?:number}[]>([]);
   const [active,select]=useState(0);
   const resume=useRef<number|null>(null);
   const panel=useRef<HTMLElement>(null);
@@ -33,8 +33,8 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
     inline_dialogue:t("Tên và thoại cùng dòng","Name and dialogue on one line"),
     dialogue:t("Lời thoại","Dialogue"),speaker:t("Tên người nói","Speaker cue"),source:t("Chỉ lưu nguồn","Source only"),
   };
-  function change(next:Row[]){
-    remember([...history.slice(-19),rows]);set(next);show("edit");
+  function change(next:Row[],origin?:number){
+    remember([...history.slice(-19),{rows,origin}]);set(next);show("edit");
   }
   function patch(fields:Partial<Row>){
     change(editPdfRow(rows,active,fields));
@@ -50,6 +50,10 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
   const keepSource=opening!==undefined && canKeepOpeningSource(rows,active,original.rows);
   const omitted=omittedGroup(rows,active,data);
   const pair=editing && reviewablePair(rows,original.rows,active,data);
+  // Approving one linked body line only clears its own flag. Keep column wraps with their group.
+  const columnWrap=rows[active-1]?.orderChecked!==undefined &&
+    columnContext(pages[row.page-1],active-rows.findIndex(r=>r.page===row.page));
+  const advance=!!block && !pair && issues.length>1 && row.orderChecked===undefined && !columnWrap;
   const mismatch=rows.findIndex(r=>r.numbered && r.role!=="heading" && r.review);
   const sourceCount=rows.filter(r=>r.role==="source" && r.text.trim()).length;
   const groupCount=Number(!!groups.pageNumber.length)+Number(!!groups.sceneCode.length);
@@ -220,13 +224,18 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
         blockers.includes(active)?<p role="alert">{t("Cần sửa dòng này trước khi lưu.","Fix this line before saving.")}</p>:
         issues.includes(active) && <>
           {pair && <p>{pair.map(j=>t("Trang","Page")+" "+rows[j].page+" · "+t("Dòng","Line")+" "+(j+1)).join(" / ")}</p>}
-          <p className={pair?"import-fields":undefined}>
+          <p className={pair || advance?"import-fields":undefined}>
             {pair && <button type="button" onClick={()=>{
               const next=approvePair(rows,original.rows,active,data);
               if(next){change(next);focusHeading();}
             }}>{t("Duyệt tên và lời","Approve cue and dialogue")}</button>}
             <button type="button" onClick={()=>patch({review:false})}>
               {row.role==="source"?t("Chỉ giữ dòng này ở nguồn","Keep only in source"):t("Duyệt dòng","Approve line")}</button>
+            {advance && <button type="button" className="secondary" onClick={e=>{
+              if(e.detail>1) return;
+              change(editPdfRow(rows,active,{review:false}),active);
+              check(issues.filter(i=>i!==active));
+            }}>{t("Duyệt và đến dòng tiếp","Approve and go to next line")}</button>}
           </p>
         </>}
       {repeated.length>1 && <details><summary>{t("Dòng lặp trên các trang","Repeated on pages")} {repeated.map(i=>rows[i].page).join(", ")}</summary>
@@ -250,7 +259,9 @@ export function PdfReview({pages,title:initial,back,encodingChanged,approve}:{ap
         if(!dirty || window.confirm(t("Bỏ chỉnh sửa cấu trúc?","Discard structural edits?"))) {show("edit");back();}
       }}>{t("Quay lại PDF","Back to PDF")}</button>
       {editing && !!history.length && <button type="button" className="secondary" onClick={()=>{
-        set(history[history.length-1]);remember(history.slice(0,-1));
+        const {rows,origin}=history[history.length-1];
+        set(rows);remember(history.slice(0,-1));
+        if(origin!==undefined){select(origin);focusHeading();}
       }}>{t("Hoàn tác","Undo")}</button>}
       {editing && <button type="button" disabled={!request} onClick={()=>read("ready")}>{t("Xem bản sẽ nhập","Preview import")}</button>}
     </div>
