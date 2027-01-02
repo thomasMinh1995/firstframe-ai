@@ -3,7 +3,7 @@ import { outlineCopy } from "./outlineCopy";
 import {libraryCopy} from "./libraryCopy";
 import { readingCopy } from "./readingCopy";
 import { useLabels } from "./UiLanguage";
-import {useEffect,useId,useState} from 'react';
+import {useEffect,useId,useState,type ReactNode} from 'react';
 import Link from 'next/link';
 import {sameJson,screenplayIllustrations,type Project} from './projectsApi';
 import {SketchImage} from './SceneSketchPanel';
@@ -21,7 +21,8 @@ export function matchesSelection(selection:ScreenplaySelection, sourceVersionId:
     && (images === null || sameJson(selection.screenplay_sketch_ids ?? {}, images));
 }
 
-export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownload,onOpenSavedVersion}: {
+export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownload,onOpenSavedVersion,onFeedback}: {
+  onFeedback?:(sceneId:string,trigger:HTMLButtonElement,returnTo:(version:string)=>void)=>void;
   onOpenSavedVersion:(href:string)=>void;
   saved:Project;dirty:boolean;onSelect:(input:ScreenplaySelectionInput,read:Screenplay,previewRevision?:number)=>Promise<void>;onDownload?:(selectionId:string,includeImages?:boolean)=>Promise<void>;onInspect:()=>Promise<boolean>;onEdit:(sceneId:string)=>void;
 }) {
@@ -67,18 +68,23 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
       :imageIds===null
         ?<p role="status">{readingText("Chưa đối chiếu được ảnh với bản đang xem. Hãy kiểm tra nguồn xuất kịch bản đã lưu.")}</p>
         :Object.keys(imageIds??{}).length===0&&<p>{readingText("Chưa có ảnh đã giữ khớp bản đọc này.")}</p>)}
-    <SavedScript script={script} illustrations={imageIds?{project:saved,ids:imageIds}:undefined}/>
+    <SavedScript script={script} illustrations={imageIds?{project:saved,ids:imageIds}:undefined}
+      sceneAction={selected.id==='current'&&!dirty&&onFeedback&&script.source_outline.source.import_schema_version!==2
+        ? (scene,index)=>scene.blocks.some(block=>block.text.trim())&&
+          <button type="button" className="secondary" aria-label={readingText("Góp ý cảnh này")+" · "+readingText("Cảnh")+" "+(index+1)}
+            onClick={event=>onFeedback(scene.id,event.currentTarget,setVersion)}>{readingText("Góp ý cảnh này")}</button>
+        : undefined}/>
     {incomplete.length>0&&<div role="status"><p id="workspace-export-incomplete" tabIndex={-1}>{readingText("Chưa chọn được nguồn: cần tên cảnh, nội dung mỗi khối và người nói cho lời thoại. Bạn vẫn lưu nháp được.")}</p>
       <ul>{incomplete.map(s=><li key={s.id}>{readingText("Cảnh")} {script.scenes.indexOf(s)+1}: {s.heading||readingText("Chưa có tiêu đề")}
         {selected.id==='current'&&<button type="button" className="secondary" onClick={()=>onEdit(s.id)}>{readingText("Quay lại sửa cảnh")} {script.scenes.indexOf(s)+1}</button>}</li>)}</ul>
-      {selected.id!=='current'&&<>
-        <p>{readingText("Để sửa cảnh, hãy xem lại bản lịch sử rồi chọn Khôi phục kịch bản này.")}</p>
-        <Link className="screenplay-library-link" href={libraryHref} onNavigate={event=>{
-          event.preventDefault();
-          onOpenSavedVersion(libraryHref);
-        }}>{readingText("Mở bản lịch sử trong Bản đã lưu")}</Link>
-      </>}
     </div>}
+    {selected.id!=='current'&&(incomplete.length>0||selected.id!==saved.import_version_id)&&<>
+      <p>{readingText("Để sửa cảnh, hãy xem lại bản lịch sử rồi chọn Khôi phục kịch bản này.")}</p>
+      <Link className="screenplay-library-link" href={libraryHref} onNavigate={event=>{
+        event.preventDefault();
+        onOpenSavedVersion(libraryHref);
+      }}>{readingText("Mở bản lịch sử trong Bản đã lưu")}</Link>
+    </>}
     <p className="screenplay-export-note">{readingText("PDF dùng đúng bản bạn đã chọn. Khi tải tệp, bạn chưa xuất bản tác phẩm và FirstFrame không đánh giá chất lượng kịch bản.")}</p>
     <div className="screenplay-export-actions">
       <button id="workspace-export-choice" type="button" disabled={dirty||!!incomplete.length||uncertain||(showImages&&!imageIds)||(!matching&&(saved.screenplay_selections?.length??0)>=100)}
@@ -109,7 +115,8 @@ export function ScreenplayReading({saved,dirty,onSelect,onInspect,onEdit,onDownl
     <p className="storage-note">{readingText("Chờ trạng thái Đã lưu rồi chọn bản cần tải. Bạn không cần ảnh, góp ý hay điểm số. Thao tác này không gọi Firstframe.")}</p>
   </section>;
 }
-export function SavedScript({script,activeSceneId,illustrations}:{
+export function SavedScript({script,activeSceneId,illustrations,sceneAction}:{
+  sceneAction?:(scene:Screenplay["scenes"][number],index:number)=>ReactNode;
   script:Screenplay;activeSceneId?:string;illustrations?:{project:Project;ids:Record<string,string>};
 }) {
   const readingText = useLabels(readingCopy);
@@ -125,12 +132,13 @@ export function SavedScript({script,activeSceneId,illustrations}:{
       {(['location','time','characters','goal','purpose','viewer_intent','keep_or_avoid'] as const).map((key,i)=>s[key]&&<p key={key} className="preserve-lines">{[readingText("Địa điểm"),readingText("Thời điểm"),readingText("Nhân vật"),readingText("Mục tiêu"),readingText("Đóng góp"),readingText("Cảm nhận"),readingText("Giữ/tránh")][i]}: {s[key]}</p>)}
       {Object.entries(s.staging_choices).map(([key,text])=><p key={key} className="preserve-lines">{outlineText(stagingLabels[key as StagingKey])}: {text}</p>)}
     </div>)}
-  </details>{script.scenes.map((s,i)=><article key={s.id} data-reading-scene={s.id} data-selected={s.id===activeSceneId?'true':undefined}>
+  </details>{script.scenes.map((s,i)=><article key={s.id} tabIndex={-1} data-reading-scene={s.id} data-selected={s.id===activeSceneId?'true':undefined}>
     <h4 className="script-heading">{i+1}. {s.heading.trim()?s.heading:readingText("Cảnh chưa có tiêu đề")}</h4>
     {illustrations?.ids[s.id]&&<ReadingImage project={illustrations.project} sceneId={s.id}
       sketchId={illustrations.ids[s.id]} index={i+1}/>}
     {!s.blocks.length&&<p>{readingText("Cảnh chưa viết.")}</p>}
     {s.blocks.map(block=><ScreenplayBlockText key={block.id} block={block}/>)}
+    {sceneAction?.(s,i)}
   </article>)}</div>;
 }
 

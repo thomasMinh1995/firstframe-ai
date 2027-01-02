@@ -63,7 +63,7 @@ import { WritingTarget } from "./WritingTarget";
 import { formatUiTime, writingLanguageNames, responseLanguageLabels, type ResponseLanguage } from "./language";
 import type { EvaluationFinding, RevisionNote } from "./apiClient";
 import {
-  editableProject, listProjects, projectRequest, streamProjectOperation,
+  editableProject, listProjects, projectRequest, streamProjectOperation, sameJson,
   type PlanGeneration, type Project, type ProjectSummary,
 } from "./projectsApi";
 
@@ -434,6 +434,7 @@ export default function Workspace({ library = false }: { library?: boolean }) {
     if (!project?.screenplay || operation.current) return Promise.resolve();
     const metric = measure(tool);
     const review = tool === "feedback";
+    const reviewed=review&&!dirty?project.screenplay:null;
     const v2 = process.env.NEXT_PUBLIC_ASSISTANT_STREAM_V2 === "true";
     const wantPreview = v2 && !review && process.env.NEXT_PUBLIC_SCREENPLAY_PREVIEW === "true";
     let task: SceneTask = {tool, input, projectId:project.id, scriptId:project.screenplay.id, status:"running", stage:"prepare"};
@@ -465,6 +466,10 @@ export default function Workspace({ library = false }: { library?: boolean }) {
       const source = await persist();
       if (!current()) return;
       if (!source || source.screenplay?.id !== task.scriptId) throw new UiError("", {code:"revision_stale"});
+      if (review && (!source.screenplay.scenes.some(s=>s.id===input.target_scene_id&&s.blocks.some(b=>b.text.trim()))
+        || (reviewed && (source.revision!==project.revision || !sameJson(reviewed,source.screenplay))))) {
+        throw new UiError("", {code:"revision_stale"});
+      }
       sent = true;
       task = {...task, stage:"submitted"};
       setSceneTask(task);

@@ -15,7 +15,7 @@ import {ScreenplaySceneText} from "./ScreenplayText";
 import {reviewNoteSupported, sameReviewScript} from "./screenplayReviewTypes";
 import {stepsFor,type WorkspaceToolSelection} from "./workspaceToolState";
 import {useEffect,useId,useMemo,useRef,useState} from "react";
-import type {Project} from "./projectsApi";
+import {sameJson,type Project} from "./projectsApi";
 import type {Screenplay, ScriptScene, SceneWritingInput, ScreenplaySelectionInput} from "./screenplayTypes";
 import {ScreenplayReading, SavedScript} from "./ScreenplayReading";
 import {stagingLabels, type StagingKey} from "./sceneTypes";
@@ -86,7 +86,29 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
     update();wide.addEventListener('change',update);
     return()=>wide.removeEventListener('change',update);
   },[]);
-  function closeTools(){setToolsOpen(false)}
+  const [reading,setReading]=useState<{
+    visit:string;script:Screenplay;sceneId:string;trigger:HTMLButtonElement;returnTo:(version:string)=>void;
+  }|null>(null);
+  function closeTools(){
+    setToolsOpen(false);
+    if(busy)return;
+    setReading(null);
+    if(!reading||reading.sceneId!==sceneId||document.querySelector('.tour-layer[open]'))return;
+    const version=sameJson(reading.script,savedProject.screenplay)?'current':
+      savedProject.screenplay_versions?.find(v=>sameJson(v.screenplay,reading.script))?.id;
+    if(!version)return;
+    reading.returnTo(version);
+    const reader=document.getElementById('workspace-export');
+    revealWorkspaceTarget(reader);
+    requestAnimationFrame(()=>{
+      const row=reader?.parentElement?.querySelector<HTMLElement>(
+        `.screenplay-reading > .screenplay-full-text [data-reading-scene="${CSS.escape(reading.sceneId)}"]`);
+      const target=reading.trigger.isConnected?reading.trigger:row;
+      if(!target?.getClientRects().length||document.querySelector('dialog:modal'))return;
+      revealSceneInViewport(target,'center');
+      target.focus({preventScroll:true});
+    });
+  }
 
   const editOrigin=useRef<Element|null>(null);
   const [pendingReference,setPendingReference]=useState<ReviewSource|null>(null);
@@ -108,6 +130,8 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
   const blockLimit=Math.min(feature?500:200,(feature?10000:1000)-
     (script?.scenes.reduce((n,s)=>n+(s.id===scene?.id?0:s.blocks.length),0)??0));
   const sceneId = scene?.id;
+  const staleReading=!!reading&&(dirty||sceneId!==reading.sceneId||!sameJson(script,reading.script));
+  const confirmSource=!!comparison?.changes.length||project.screenplay_source_is_current===false;
   const position=scene && script ? script.scenes.indexOf(scene) : -1;
   const words=scene?.blocks.reduce((sum,b)=>sum+(b.text.match(/\S+/gu)?.length??0),0);
   const currentReview=canNavigateReview && script && scene && project.screenplay_reviews?.findLast(r=>
@@ -145,6 +169,7 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
     if (scriptId) {
       try { remembered = sessionStorage.getItem(sceneStorageKey); } catch {}
     }
+    setReading(null);
     setSelected(scriptId && remembered ? {scriptId, sceneId:remembered, restoring:true} : null);
     setReceived(null);
     setUseBlockEditor(false);
@@ -186,6 +211,7 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
   },[busy,script?.id,scene?.id,initialScriptId,initialSceneId,editorId,onInitialSceneOpened]);
   function chooseScene(id:string, focus=true) {
     if(!script?.scenes.some(s=>s.id===id))return;
+    setReading(null);
     setSelected({scriptId:script.id,sceneId:id});
     if(focus){editOrigin.current=document.activeElement;setPendingEdit(id);}
   }
@@ -221,6 +247,7 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
       const {tool,opener}=(event as CustomEvent<WorkspaceToolSelection>).detail;
       if(tool!=='review'||!script)return;
       setFocused(false);
+      setReading(null);
       requestedReview.current=true;
       if(!scene&&script.scenes[0])setSelected({scriptId:script.id,sceneId:script.scenes[0].id});
       toolsOpener.current=opener;
@@ -234,10 +261,18 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
   useEffect(()=>{
     if(!requestedReview.current||!toolsOpen||!scene?.id)return;
     const target=document.getElementById(editorId)?.querySelector<HTMLDetailsElement>('.screenplay-feedback-tools');
-    if(target){target.open=true;requestedReview.current=false;}
-  },[toolsOpen,scene?.id,editorId]);
+    if(!target)return;
+    target.open=true;
+    requestedReview.current=false;
+    if(reading)requestAnimationFrame(()=>{
+      if(!target.getClientRects().length)return;
+      target.querySelector('summary')?.focus({preventScroll:true});
+      target.closest('.review-panel-body')?.scrollTo(0,0);
+    });
+  },[toolsOpen,scene?.id,editorId,reading]);
   function openSupport(kind:"feedback"|"writing", opener:HTMLButtonElement) {
     setFocused(false);
+    setReading(null);
     toolsOpener.current=opener.closest('.assistant-start')?toolsButton.current:opener;
     setToolsOpen(true);
     const host=opener.closest('.screenplay')?.querySelector('.screenplay-tools');
@@ -251,12 +286,13 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
   const [viewed, setViewed] = useState<string>();
   const uncertainTask = task?.status === "lost" || task?.status === "pending";
   const target = script?.scenes.findIndex(s=>s.id === task?.input.target_scene_id) ?? -1;
-  const canRetry = task?.status === "failed" && task.retryRevision === project.revision && !dirty
+  const canRetry = task?.status === "failed" && !(task.tool==="feedback"&&(confirmSource||staleReading)) && task.retryRevision === project.revision && !dirty
     && !(project.screenplay_reviews??[]).some(r=>r.status==="pending")
     && !(project.screenplay_proposals??[]).some(p=>p.status==="pending");
   function openTask() {
     if (!task) return;
-    if (task.status === "ready" || task.status === "failed") chooseScene(task.input.target_scene_id, false);
+    if ((task.status === "ready" || task.status === "failed") && task.input.target_scene_id!==sceneId)
+      chooseScene(task.input.target_scene_id, false);
     if (task.status === "ready") setViewed(task.input.request_id);
     setToolsOpen(true);
     setFocused(false);
@@ -404,7 +440,8 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
               </section>
             {feature?<p>{language==="en"?"AI feedback and rewrites are unavailable for PDF projects. You can edit and export manually.":"Góp ý và viết lại bằng AI chưa hỗ trợ dự án nhập từ PDF. Bạn có thể tự sửa và xuất bản viết."}</p>:<>
             <details name={editorId} className="screenplay-feedback-tools"><summary>{writerText("Góp ý")}</summary>
-            <ScreenplayFeedback blocked={uncertainTask} uncertain={uncertainTask && task.tool==="feedback"} key={`review:${script.id}:${scene.id}`} project={project} scene={scene} canNavigate={canNavigateReview}
+            {staleReading&&<p role="status">{language==="en"?"The draft changed. Save and reopen feedback from the reader.":"Bản viết đã thay đổi. Hãy lưu rồi mở lại góp ý từ Đọc & xuất."}</p>}
+            <ScreenplayFeedback confirmSource={confirmSource} readerVisit={reading?.visit} blocked={uncertainTask||staleReading||sourceDirty} uncertain={uncertainTask && task.tool==="feedback"} key={`review:${script.id}:${scene.id}`} project={project} scene={scene} canNavigate={canNavigateReview}
               sourceLink={sourceLink}
               onRevise={uncertainTask ? undefined : input=>{
                 const target=document.getElementById(editorId)?.querySelector<HTMLDetailsElement>(".screenplay-writing-tools");
@@ -500,6 +537,16 @@ export function ScreenplayEditor({task,onStopTask,targetHint,initialScene,onInit
     </details>
   </section><section className="panel screenplay-export" data-workspace-stage="workspace-export" aria-labelledby="workspace-export">
     <h2 id="workspace-export" data-tour="export" tabIndex={-1}>{workspaceStepLabels.export}</h2><ScreenplayReading saved={savedProject} dirty={dirty} onSelect={onSelectSource} onDownload={onDownloadPdf} onInspect={onSourceInspect} onOpenSavedVersion={onOpenSavedVersion}
+      onFeedback={(id,trigger,returnTo)=>{
+        if(!script||busy||dirty||!sameJson(script,savedProject.screenplay))return;
+        openWorkspaceTarget("workspace-script");
+        chooseScene(id,false);
+        setReading({visit:crypto.randomUUID(),script,sceneId:id,trigger,returnTo});
+        toolsOpener.current=trigger;
+        requestedReview.current=true;
+        setFocused(false);
+        setToolsOpen(true);
+      }}
       onEdit={id=>{revealWorkspaceTarget(document.getElementById("workspace-script"));chooseScene(id)}}/>
 
   </section></>;

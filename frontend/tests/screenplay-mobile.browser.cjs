@@ -1319,6 +1319,68 @@ const cases = [
       assert.deepEqual(current.screenplay.scenes[1], project.screenplay.scenes[1]);
     });
     }],
+  ['gop-y-tu-ban-doc', async ({ page, project, projectPath, width }) => {
+    const select = p => apiRequest(projectPath + '/screenplay-selections', 'POST', {
+      revision: p.revision, request_id: uuid(), source_version_id: 'current',
+    });
+    const firstPdf = await select(project);
+    const [first, second] = project.screenplay.scenes;
+    const edited = await apiRequest(projectPath, 'PUT', scriptEdit(firstPdf, [
+      first, { ...second, blocks: [block('Mẹ khép cửa.')] },
+    ]));
+    const latest = await select(edited);
+    const { id, version, scenes } = latest.scene_outline;
+    const changed = await apiRequest(projectPath, 'PUT', {
+      ...edit(latest), scene_outline: { id, version, scenes: [scenes[0], { ...scenes[1], action: 'Ý mới ở dàn cảnh.' }] },
+    });
+    const original = changed.screenplay_versions.find(v => v.screenplay.version === project.screenplay.version);
+    const restored = await apiRequest(projectPath + '/screenplay-versions/' + original.id + '/restore',
+      'POST', { revision: changed.revision });
+    assert.equal(restored.screenplay_source_is_current, false);
+    const baseline = await fixtureState();
+    await openProject(page, project.id);
+    const area = await openWriter(page);
+    await button(area, 'Đọc & xuất PDF').click();
+    const reader = await wait(page.locator('.screenplay-reading'));
+    const choices = field(reader, 'Bản để đọc và đối chiếu');
+    const history = restored.screenplay_versions.find(v => v.screenplay.version === edited.screenplay.version);
+    await choices.selectOption(history.id);
+    assert.equal(await reader.getByRole('button', { name: /Góp ý cảnh này/ }).count(), 0);
+    assert.ok((await reader.locator('.screenplay-library-link').getAttribute('href')).includes('screenplayVersion=' + history.id));
+    await choices.selectOption('current');
+    await reader.locator('#workspace-export-pdf').click();
+    const pdf = field(reader, 'Bản đã chọn để tải lại');
+    await pdf.selectOption(firstPdf.screenplay_handoff.id);
+    const trigger = button(reader, 'Góp ý cảnh này · Cảnh 2');
+    const dialog = page.getByRole('dialog', { name: 'Góp ý và phương án sửa' });
+    const send = button(dialog, 'Nhận góp ý cảnh này');
+    const confirm = field(dialog, 'Tôi đã đối chiếu và muốn dùng nguồn này');
+    for (const submit of [false, true]) {
+      await trigger.press('Enter');
+      await wait(send);
+      assert.match(await dialog.locator('.screenplay-assistance-context').innerText(), /Cảnh 2/);
+      assert.ok((await dialog.locator('.review-source-check').innerText()).includes(scenes[1].action));
+      assert.equal(await send.isEnabled(), false);
+      await checkFit(page, width, ['.review-source-check']);
+      await confirm.check();
+      await sameWrites(baseline);
+      assert.equal((await fixtureState()).review_requests, baseline.review_requests);
+      if (submit) {
+        await send.click();
+        await button(dialog, 'Xem góp ý').click();
+        await wait(dialog.locator('.script-review-note').first());
+        const after = await apiRequest(projectPath);
+        assert.equal(after.screenplay_reviews.at(-1).target_scene_id, restored.screenplay.scenes[1].id);
+        assert.deepEqual(after.screenplay_reviews.at(-1).source_screenplay, restored.screenplay);
+        assert.deepEqual(after.screenplay_handoff, latest.screenplay_handoff);
+        await dialog.locator('.review-panel-close').click();
+      } else await page.keyboard.press('Escape');
+      await wait(reader);
+      await eventual(async () => assert.ok(await trigger.evaluate(node => node === document.activeElement)));
+      assert.equal(await choices.inputValue(), 'current');
+      assert.equal(await pdf.inputValue(), firstPdf.screenplay_handoff.id);
+    }
+  }],
   ['doc-va-xuat-pdf', async ({ page, project, projectPath, width }) => {
     const [first, second] = project.screenplay.scenes;
     const current = await apiRequest(projectPath, 'PUT', scriptEdit(project, [{ ...first, blocks: [{ ...first.blocks[0], text: 'Lời thoại ở bản mới.' }, first.blocks[1]] }, second]));
