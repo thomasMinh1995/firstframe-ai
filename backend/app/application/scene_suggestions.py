@@ -824,7 +824,8 @@ def suggest_scenes(proposal: SceneProposal, provider: StructuredProvider, *, max
                     for key, required in requirements.items() if 1 <= int(key) <= len(candidates)}}
             if review_locks and not problem and semantic:
                 failures = semantic_review.review(reviewer or provider, review_locks, candidates,
-                                                  transitions, findings, language, trial=trial, profile=profile)
+                                                  transitions, findings, language, trial=trial, profile=profile,
+                                                  context=source.source.context)
                 confirmed = [d for d in pending_checks if not any(f.scene == d.scene for _, f in failures)]
                 if not failures and approved is not None:
                     approved.extend(pending_checks)

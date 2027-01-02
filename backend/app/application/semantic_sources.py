@@ -120,7 +120,7 @@ def beats(lines):
             yield key, part
 
 
-def closing_supported(cue, last):
+def closing_supported(cue, last, family=None):
     # Keep punctuation and case inside the quote, separate from the speaker cue.
     lock = FINAL_QUOTE.search(cue)
     found = re.fullmatch(r'([^“"]+)[“"]([^”"]+)[”"][.!]?', last)
@@ -135,6 +135,8 @@ def closing_supported(cue, last):
         return False
     if not re.fullmatch(r"[^,:]+ (?:hỏi|nói)(?: [\w -]+)?", lead) and not found[1].rstrip().endswith(":"):
         return False
+    if speaker and family and family.speaks(speaker[1], lead):
+        return True
     return not speaker or lead == speaker[1] or lead.startswith((speaker[1] + " hỏi", speaker[1] + " nói"))
 
 
@@ -174,12 +176,16 @@ def confirms_cause(actual, expected):
         r"\b(?:nhưng|rồi|và|đã|lại|sau|thì)\b", detail)
 
 
-def proven(item, checks, selected, sources, resolved):
+def proven(item, checks, selected, sources, resolved, family=None):
     """Only cited lines prove a condition. Any line may disprove continuity."""
     actions = [(k, text) for k, (n, field, text) in sources.items()
                if n == item.scene and field == "action"]
     if not checks or not actions or item.field != "action":
         return False
+    # Restrict the joint reading to two distinct local actions in narrative order.
+    if family and len(selected) == 2 and family.coordinated(
+            checks, [line for k, line in actions if k in selected]):
+        return True
     last, ending = actions[-1]
     used = set()
     stream = beats((k, text) for k, (_, field, text) in sources.items()
@@ -198,7 +204,7 @@ def proven(item, checks, selected, sources, resolved):
             if not re.fullmatch(r".+ (?:chưa|không) (?:đáp|trả lời|lên tiếng)", condition):
                 return False
         elif kind == "closing":
-            if (last not in selected or not closing_supported(condition, ending)
+            if (last not in selected or not closing_supported(condition, ending, family)
                     or any(n == item.scene and f == "transition" for n, f, _ in sources.values())):
                 return False
             used.add(last)
