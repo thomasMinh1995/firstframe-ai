@@ -1,4 +1,9 @@
 export const guideCopy = {
+  "Mực · Hướng dẫn sử dụng": "Mực · Help",
+  "Ẩn Mực": "Hide Mực",
+  "Hiện Mực": "Show Mực",
+  "Đặt lại vị trí Mực": "Reset Mực’s position",
+  "Bấm để mở hướng dẫn. Kéo hoặc dùng phím mũi tên để di chuyển.": "Open Help. Drag or use arrow keys to move.",
   "Đang kiểm tra lượt tạo nháp…": "Checking draft runs…",
   "Trợ lý sẽ gợi ý bước tiếp theo khi tải xong.": "The guide will suggest your next step when the list is ready.",
   "Chưa tải được danh sách lượt nháp.": "Couldn’t load draft runs.",

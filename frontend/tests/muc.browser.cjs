@@ -1,0 +1,108 @@
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {chromium} = require('playwright');
+const {setup, project} = require('./onboarding.browser.cjs');
+
+test('Mực · Workspace', async t => {
+  const browser = await chromium.launch({channel:'chrome'});
+  try {
+    for (const width of [1440,320,390]) await t.test(String(width),async () => {
+      const {page:p,close,mock} = await setup(browser,{
+        viewport:{width,height:width===320?568:844},mobile:width<400,projects:[project()]
+      });
+      try {
+        const button = name => p.getByRole('button',{name,exact:true});
+        const pet = button('Mực · Hướng dẫn sử dụng');
+        const help = button('Hướng dẫn sử dụng');
+        await help.waitFor();
+        await p.waitForFunction(() => !document.querySelector('#tour-help').disabled);
+        if (process.argv.includes('--disabled')) {
+          await help.click();
+          await button('Xem tour 7 bước').waitFor();
+          assert.equal(await p.locator('.muc-pet').count(),0);
+          assert.equal(await button('Ẩn Mực').count(),0);
+          return;
+        }
+        assert.equal(await pet.count(),1,'Mực visible on staging build');
+        const {x,y} = await pet.boundingBox();
+        const path = [[x+24,y+24],[x-10,y-12],[80,180]];
+        if (width<400) {
+          const session = await p.context().newCDPSession(p);
+          for (const [i,[x,y]] of path.entries()) await session.send('Input.dispatchTouchEvent',{
+            type:i?'touchMove':'touchStart',touchPoints:[{x,y}]
+          });
+          await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+        } else {
+          await p.mouse.move(...path[0]); await p.mouse.down();
+          for (const point of path.slice(1)) await p.mouse.move(...point);
+          await p.mouse.up();
+        }
+        assert.equal(await help.getAttribute('aria-expanded'),'false');
+        assert.ok(Math.abs((await pet.boundingBox()).x-56)<2);
+        await p.reload(); await pet.waitFor();
+        assert.ok(Math.abs((await pet.boundingBox()).x-56)<2);
+        await p.locator('.workspace-page-link').focus(); await p.keyboard.press('Tab');
+        assert.ok(await pet.evaluate(el=>el.matches(':focus-visible')));
+        await p.keyboard.press('ArrowLeft');
+        assert.ok((await pet.boundingBox()).x<55);
+        await p.keyboard.press('Enter');
+        await button('Đặt lại vị trí Mực').click();
+        await button('Ẩn Mực').click();
+        await p.keyboard.press('Escape');
+        assert.equal(await pet.count(),0);
+        await p.reload(); await help.click();
+        await button('Hiện Mực').click();
+        await button('Đóng trợ lý').click();
+        assert.ok(Math.abs((await pet.boundingBox()).x-x)<2);
+        const idea = p.locator('#idea');
+        await idea.focus();
+        await idea.evaluate(el => el.setSelectionRange(1,5));
+        await pet.click(); await button('Xem tour 7 bước').click();
+        await p.getByText('Bước 1/7',{exact:true}).waitFor();
+        assert.equal(await pet.isVisible(),false);
+        await button('Tiếp').click();
+        await p.getByText('Bước 2/7',{exact:true}).waitFor();
+        await p.keyboard.press('Escape'); await pet.waitFor();
+        await p.waitForFunction(() => document.activeElement.id==='idea');
+        assert.deepEqual(await idea.evaluate(el => [el.selectionStart,el.selectionEnd]),[1,5]);
+        assert.deepEqual(mock.calls.filter(c=>c.method!=='GET'),[]);
+        assert.deepEqual(mock.projects,[project()]);
+      } finally { await close(); }
+    });
+    if (!process.argv.includes('--disabled')) await t.test('Keyboard · storage denied',async () => {
+      const {page:p,close} = await setup(browser,{blockStorage:true,projects:[project()]});
+      try {
+        await p.locator('#ui-language').selectOption('en');
+        const pet = p.getByRole('button',{name:'Mực · Help'});
+        await pet.waitFor();
+        await p.locator('.workspace-page-link').focus();
+        await p.keyboard.press('Tab');
+        await p.keyboard.press('Space');
+        await p.getByRole('button',{name:'Hide Mực'}).waitFor();
+        await p.keyboard.press('Escape');
+        await p.waitForFunction(() => document.activeElement.matches('.muc-pet'));
+        await p.keyboard.press('ArrowRight');
+        await p.setViewportSize({width:320,height:480});
+        const box = await pet.boundingBox();
+        assert.ok(box.x>=0 && box.y>=0 && box.x+box.width<=320 && box.y+box.height<=480);
+      } finally {await close();}
+    });
+    if (!process.argv.includes('--disabled')) await t.test('Practice · 320×260',async () => {
+      const {checkExplore} = require('./guide-save-browser-helpers.cjs');
+      await checkExplore(browser,320,260,'history');
+      const {page:p,close} = await setup(browser,{viewport:{width:320,height:260},projects:[project()]});
+      try {
+        const button = name => p.getByRole('button',{name,exact:true});
+        const pet = button('Mực · Hướng dẫn sử dụng');
+        await pet.click();
+        await button('Xem tour 7 bước').click();
+        await button('Tiếp').click();
+        await button('Thực hành').click();
+        await p.locator('#idea:focus').waitFor();
+        assert.equal(await pet.isVisible(),false);
+        await button('Bỏ qua').click();
+        await pet.waitFor();
+      } finally {await close();}
+    });
+  } finally { await browser.close(); }
+});

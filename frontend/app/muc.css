@@ -1,0 +1,36 @@
+button.muc-pet {
+  position: fixed;
+  z-index: 8;
+  width: 60px;
+  height: 60px;
+  left: calc(100% - 76px);
+  top: calc(100dvh - 84px - env(safe-area-inset-bottom));
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+}
+button.muc-pet:active { cursor: grabbing; }
+button.muc-pet:focus-visible {
+  outline: 3px solid var(--focus);
+  box-shadow: 0 0 0 6px var(--panel);
+}
+button.muc-pet svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 4px rgb(32 35 66 / 24%));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .muc-pet svg { transition: transform .16s ease-out; }
+  .muc-pet:is(:hover,:focus-visible) svg { transform: rotate(-6deg) translateY(-2px); }
+}
+@media print { button.muc-pet { display: none; } }
+/* Leave compact practice screens to the progress bar and the task at hand. */
+@media (max-height: 400px) {
+  .story-workspace:has(#tour-progress) .muc-pet { display: none; }
+}
