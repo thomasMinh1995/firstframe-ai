@@ -62,9 +62,33 @@ def conditions(text, *, final=False):
     return context, checks
 
 
+def bind_source(item, sources, checks):
+    """Resolve on the validated copy. Never broaden the evidence for an edit."""
+    if item.verdict == "UNCERTAIN" and not item.quote and not item.source_id:
+        return item
+    lines = {k: text for k, (scene, field, text) in sources.items()
+             if (scene, field) == (item.scene, item.field)}
+    closing = item.verdict == "PASS" and any(kind == "closing" for kind, _ in checks)
+
+    def matches(line):
+        if line == item.quote:
+            return True
+        if not closing or not line.removesuffix(".").endswith(('”', '"')):
+            return False
+        return line.removesuffix(".") == item.quote.removesuffix(".")
+
+    # Legacy responses have no ID. Never guess between repeated occurrences.
+    keys = [k for k, line in lines.items() if (not item.source_id or item.source_id == k) and matches(line)]
+    if len(keys) != 1 or (item.reason == "missing" and (
+            item.field != "action" or keys[0] != next(reversed(lines)))):
+        raise MalformedProviderResponseError("Unbound outline review")
+    key, = keys
+    return item.model_copy(update={"source_id": key, "quote": lines[key]})
+
+
 def citations(item, sources, checks):
     extras = item.extra_ids
-    ids = {k for k, value in sources.items() if value == (item.scene, item.field, item.quote)}
+    ids = {item.source_id} if item.source_id else set()
     spanning = any(kind in {"state", "prior"} for kind, _ in checks)
     if (len(set(extras)) != len(extras) or ids.intersection(extras)
             or any(k not in sources or sources[k][0] > item.scene
@@ -142,6 +166,14 @@ def conflicting(item, checks, sources):
         target == other_target or {change, act} == {"ngồi xuống", "đứng lên"})
 
 
+def confirms_cause(actual, expected):
+    if actual == expected:
+        return True
+    detail = actual.removeprefix(expected + " vào ")
+    return detail != actual and bool(re.fullmatch(r"\w+(?: \w+){0,4}", detail)) and not re.search(
+        r"\b(?:nhưng|rồi|và|đã|lại|sau|thì)\b", detail)
+
+
 def proven(item, checks, selected, sources, resolved):
     """Only cited lines prove a condition. Any line may disprove continuity."""
     actions = [(k, text) for k, (n, field, text) in sources.items()
@@ -153,6 +185,7 @@ def proven(item, checks, selected, sources, resolved):
     stream = beats((k, text) for k, (_, field, text) in sources.items()
                    if k in selected and field == "action")
     actor = ""
+    cause = None
     for kind, condition in checks:
         if kind == "state":
             lock = Location(*LOCK.fullmatch(condition).groups())
@@ -176,8 +209,19 @@ def proven(item, checks, selected, sources, resolved):
             for key, actual in stream:
                 if kind != "prior" and sources[key][0] != item.scene:
                     continue
-                if kind == "cause" and actual.startswith(expected + " vào "):
-                    break
+                # Extra evidence must independently establish the same cause
+                # between the first match and the stop, in source order.
+                if kind == "stop" and cause and confirms_cause(actual, cause[0]):
+                    # A split beat can omit a reversal in the rest of its sentence.
+                    if not all(confirms_cause(canonical(sources[k][2]), cause[0]) for k in (cause[1], key)):
+                        return False
+                    used.add(key)
+                    continue
+                if kind == "cause":
+                    if confirms_cause(actual, expected):
+                        cause = (expected, key)
+                        break
+                    continue
                 if actual == expected:
                     actor = expected.split()[0]
                     break
@@ -190,5 +234,7 @@ def proven(item, checks, selected, sources, resolved):
                 return False
             if kind == "stop" and (last != key or not canonical(ending).endswith(expected)):
                 return False
+            if kind == "stop":
+                cause = None
             used.add(key)
     return selected == used

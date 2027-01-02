@@ -22,7 +22,8 @@ PASS/supported requires positive support or a consistent end state for a prohibi
 FAIL/contradiction requires direct conflicting evidence. FAIL/missing is only for a mandatory act absent
 after examining the entire completed outline. Cite the actual final action sentence as context for missing.
 For ambiguous references or insufficient evidence use UNCERTAIN/ambiguous, never guess.
-For each result copy a unique complete sentence from that scene into quote. Also give extra_ids:
+Set source_id to the sentence ID in the assigned scene and field. Copy its complete text into quote.
+Only for UNCERTAIN without a quote use an empty source_id. Also give extra_ids:
 the IDs of ALL OTHER sentences needed for checks in this requirement, [] if none. Use source IDs
 from the assigned scene only, except earlier state and prior evidence. Context is not a check. Do not cite
 unrelated sentences. Ground every ordered action, cause, final cut and persistent state. For UNCERTAIN only,
@@ -36,6 +37,7 @@ class Finding(BaseModel):
     scene: int = Field(ge=1)
     field: Literal["action", "transition"]
     quote: str = Field(max_length=500)
+    source_id: str = Field(default="", max_length=32)
     extra_ids: list[str]
     verdict: Literal["PASS", "FAIL", "UNCERTAIN"]
     reason: Literal["supported", "contradiction", "missing", "ambiguous"]
@@ -55,7 +57,7 @@ class UncertainReview(Exception):
 
 def policy():
     schema = json.dumps(ChecklistReview.model_json_schema(), sort_keys=True)
-    return sha256(("v3:" + PROMPT + schema).encode()).hexdigest()
+    return sha256(("v4:" + PROMPT + schema).encode()).hexdigest()
 
 
 def requirements(locks, size):
@@ -87,18 +89,15 @@ def bind(output, rules, scenes, links, decisions):
     failures = []
     unresolved = False
     verdicts = {"supported": "PASS", "contradiction": "FAIL", "missing": "FAIL", "ambiguous": "UNCERTAIN"}
-    for item in review.results:
+    for index, item in enumerate(review.results):
         rule = by_id[item.id]
         if (item.scene != rule["scene"] or item.verdict != verdicts[item.reason]
                 or bool(item.fix) != (item.verdict == "FAIL")):
             raise MalformedProviderResponseError(invalid)
         scene = scenes[item.scene - 1]
-        lines = sentences(scene.action if item.field == "action" else links[scene.id])
-        if (item.quote or item.verdict != "UNCERTAIN") and lines.count(item.quote) != 1:
-            raise MalformedProviderResponseError(invalid)
-        if item.reason == "missing" and (item.field != "action" or item.quote != lines[-1]):
-            raise MalformedProviderResponseError(invalid)
         _, checks = semantic_sources.conditions(rule["text"], final=rule.get("final", False))
+        item = semantic_sources.bind_source(item, sources, checks)
+        review.results[index] = item
         selected = semantic_sources.citations(item, sources, checks)
         if item.verdict == "PASS":
             resolved = any(reviewable(d) and covered(d, rule) and supports(d, item, scene) for d in decisions)
